@@ -1053,7 +1053,7 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(&u.message);
             });
@@ -1101,7 +1101,7 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                     let l = ui.label(t("Name"));

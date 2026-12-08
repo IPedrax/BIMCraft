@@ -562,7 +562,7 @@ impl BimApp {
             _ => None,
         };
         let mut copied = false;
-        let r = Modal::new(egui::Id::new("framing-dialog"), title).width(width).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("framing-dialog"), title).width(width).show(ctx, |ui| {
             popup::body(ui, |ui| match &mut dialog {
                 FramingDialog::System(d) => system_fields(ui, &model, d),
                 FramingDialog::Members(d) => members_fields(ui, &model, d),

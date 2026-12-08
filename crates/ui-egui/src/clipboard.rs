@@ -531,7 +531,7 @@ impl BimApp {
     fn paste_where_window(&mut self, ctx: &Context) {
         let Some(pasting) = self.paste_where.clone() else { return };
         let (mut same, mut by_hand, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::new("paste-where"), t("Paste in 3D")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("paste-where"), t("Paste in 3D")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(msg!("Where do the pasted elements go?")));
                 ui.add_space(6.0);
@@ -588,7 +588,7 @@ impl BimApp {
         let Some(d) = self.paste_choose.as_mut() else { return };
         let (mut ok, mut cancel) = (false, false);
         let title = if d.views { t(PasteMode::SelectedViews.label()) } else { t(PasteMode::SelectedLevels.label()) };
-        let r = Modal::new(egui::Id::new("paste-choose"), title).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("paste-choose"), title).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(if d.views { msg!("Paste into these views:") } else { msg!("Paste onto these levels:") }));
                 if d.offered.is_empty() {

@@ -197,7 +197,7 @@ impl BimApp {
         let shown: Vec<(String, PathBuf)> =
             self.templates.labels().into_iter().zip(self.templates.paths().iter().cloned()).take(MAX_SHOWN).collect();
         let more = self.templates.paths().len().saturating_sub(MAX_SHOWN);
-        let r = Modal::new(UiId::new("new-project"), t("New Project")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-project"), t("New Project")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Start from a template")).strong());
                 ui.add_space(4.0);

@@ -714,7 +714,7 @@ fn typed_so_far(ui: &Ui, typing: egui::Id, text: &mut String) {
             d.remove::<Began>(typing);
         });
     }
-    ui.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::new("codes cells drawn")).0.insert(typing));
+    ui.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::unique("codes cells drawn")).0.insert(typing));
 }
 
 /// No cell stays in typing: the rows were replaced or one was taken away, so the ids of the cells now name others' cells,
@@ -738,7 +738,7 @@ pub(crate) fn forget_typing(ctx: &egui::Context) {
         d.remove_by_type::<Typing>();
         d.remove_by_type::<Began>();
         d.remove_by_type::<First>();
-        let key = egui::Id::new("codes cells drawn");
+        let key = egui::Id::unique("codes cells drawn");
         for id in d.get_temp::<Drawn>(key).unwrap_or_default().0 {
             d.remove::<egui::text_edit::TextEditState>(id);
         }

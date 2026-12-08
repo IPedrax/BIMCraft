@@ -123,7 +123,7 @@ impl BimApp {
         let Some(d) = self.run_script.as_mut() else { return };
         let (mut try_it, mut run, mut close) = (false, false, false);
         let any = d.text.lines().any(|l| !l.trim().is_empty() && !l.trim().starts_with('#'));
-        let r = Modal::new(UiId::new("run-script"), t("Run Script")).width(640.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("run-script"), t("Run Script")).width(640.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let label = ui.label(t("Commands, one a line (id {json params}; # starts a comment):"));

@@ -7,7 +7,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::groups::{self as core_groups, Kind, Placement, RepeatingDetail, Scope};
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, Context, Id as UiId, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Context, Id as UiId, Role, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use crate::icons::Icon;
@@ -129,7 +129,7 @@ impl BimApp {
         let all = self.selection.len();
         let mut chosen = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-split"), t("Create Group")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("group-split"), t("Create Group")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(msg!(
                     "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing \
@@ -454,7 +454,7 @@ impl BimApp {
                 ui.selectable_value(&mut chosen, n.clone(), n);
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Group")));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Group")));
         c.response.labelled_by(l.id);
         self.group_type = chosen;
     }
@@ -470,7 +470,7 @@ impl BimApp {
                 ui.selectable_value(&mut chosen, n.clone(), n);
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Model Group")));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Model Group")));
         c.response.labelled_by(l.id);
         self.model_group_type = chosen;
         ui.checkbox(&mut self.group_flexible, t("Flexible")).on_hover_text(t(FLEXIBLE_TIP));
@@ -538,7 +538,7 @@ impl BimApp {
         let Some(c) = self.group_conflict.clone() else { return };
         let mut fix = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-conflict"), t(msg!("Group Changed"))).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("group-conflict"), t(msg!("Group Changed"))).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t(msg!(
                     "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."

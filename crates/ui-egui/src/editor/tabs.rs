@@ -321,7 +321,7 @@ impl BimApp {
         }
         let mut choice = None;
         let load = if nested { msg!("Load into Family and Close") } else { msg!("Load into Project and Close") };
-        let r = Modal::new(UiId::new("family-unsaved"), tf("Save changes to {}?", &[&name])).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-unsaved"), tf("Save changes to {}?", &[&name])).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("The family has changes that are not loaded. If you close it without loading, they are lost."));
             });

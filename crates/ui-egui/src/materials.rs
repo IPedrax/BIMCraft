@@ -16,8 +16,8 @@ use bimcraft_core::standard_colors::{self, Collection, Kept};
 use bimcraft_core::texture::{FILL_MAX_BYTES, FILL_MAX_SIDE, Kind as TextureKind, Sampler, Texture};
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, Mesh, Painter, Pos2, Rect, Response, RichText,
-    ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, Mesh, Painter, Pos2, Rect, Response, RichText, Role,
+    ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -253,7 +253,7 @@ fn pattern_tile(ui: &mut Ui, size: egui::Vec2, model: &Model, layers: &[((Patter
 /// A row of a drop-down of patterns: a swatch of it, and its name.
 fn pattern_row(ui: &mut Ui, model: &Model, choice: (Pattern, Option<&String>), name: &str, selected: bool, colour: Color32) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width().max(210.0), ROW), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, name));
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name));
     if selected || response.hovered() {
         ui.painter().rect_filled(rect, 2.0, if selected { pal().select_fill } else { pal().hover_fill });
     }
@@ -347,7 +347,7 @@ fn colour_button(ui: &mut Ui, d: &mut MaterialsDialog, asked: &mut Asked, (key, 
     let picked = d.picked.clone();
     let colour = d.pending.entry(key).or_insert(now);
     let r = crate::colour::srgb(ui, colour);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name));
+    r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, name));
     if released && *colour != now {
         asked.run = Some(json!({"name": picked, key: *colour}));
     }
@@ -382,7 +382,7 @@ fn library(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Aske
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         let (rect, r) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, d.starred_only, t("Favorites only")));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, d.starred_only, t("Favorites only")));
         if r.clicked() {
             d.starred_only = !d.starred_only;
         }
@@ -405,7 +405,7 @@ fn library(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Aske
             let Some(m) = model.materials.get(*name) else { continue };
             let selected = **name == d.picked;
             let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-            row.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, name.as_str()));
+            row.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name.as_str()));
             if selected || row.hovered() {
                 ui.painter().rect_filled(rect, 2.0, if selected { pal().select_fill } else { pal().hover_fill });
             }
@@ -415,9 +415,9 @@ fn library(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Aske
             // Its star, which a click turns on and off.
             let kept = d.starred.contains(*name);
             let spot = Rect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), vec2(20.0, 20.0));
-            let star = ui.interact(spot, ui.id().with(("material-star", *name)), Sense::click());
+            let star = ui.interact(spot, ui.scope_id().with(("material-star", *name)), Sense::click());
             let label = tf("Favorite {}", &[name.as_str()]);
-            star.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, kept, &label));
+            star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, kept, &label));
             if star.clicked() {
                 asked.star = Some(((*name).clone(), !kept));
             }
@@ -516,7 +516,7 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
                         }
                     },
                 );
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t(row.name)));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t(row.name)));
                 colour_button(ui, d, asked, (row.color_key, t(row.color_name)), row.color.unwrap_or([0, 0, 0]), released);
                 ui.end_row();
             }
@@ -572,7 +572,7 @@ fn fill_switch(ui: &mut Ui, d: &MaterialsDialog, asked: &mut Asked, cut: bool, i
             (image, msg!("Image"), names[1], msg!("A JPG or PNG picture in place of the patterns")),
         ] {
             let r = ui.selectable_label(on, t(text));
-            r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, t(label)));
+            r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, t(label)));
             if r.on_hover_text(t(hover)).clicked() && !on {
                 if image {
                     asked.run = Some(json!({"name": d.picked, key: null}));
@@ -622,7 +622,7 @@ fn image_fill(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
             }
             let label = if cut { msg!("Replace Cut Image") } else { msg!("Replace Surface Image") };
             let r = ui.button(t("Replace Image…"));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t(label)));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t(label)));
             let limits = tf(
                 "A JPG or PNG of up to {} MB, kept at up to {} px a side",
                 &[&(FILL_MAX_BYTES >> 20).to_string(), &FILL_MAX_SIDE.to_string()],
@@ -708,7 +708,7 @@ fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
     heading(ui, t("Preview"));
     let width = ui.available_width();
     let (rect, r) = ui.allocate_exact_size(vec2(width, CUBE as f32), Sense::click_and_drag());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, t("Material preview")));
+    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, t("Material preview")));
     let drag = r.drag_delta();
     if drag != egui::Vec2::ZERO {
         d.view[0] += f64::from(drag.x) * 0.01;
@@ -886,7 +886,7 @@ impl BimApp {
     fn colors_window(&mut self, ctx: &Context, d: &mut MaterialsDialog) {
         let Some(mut c) = d.colors.take() else { return };
         let (mut close, mut make, mut ask_file, mut import, mut remove) = (false, None, false, None, None);
-        let r = Modal::new(UiId::new("standard-colors"), t("Standard Colors")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("standard-colors"), t("Standard Colors")).width(520.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Collection"));
                 let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
@@ -924,7 +924,7 @@ impl BimApp {
             ui.add_space(6.0);
             let hint = t("Search by code or name");
             let search = ui.add(TextEdit::singleline(&mut c.search).hint_text(hint).desired_width(f32::INFINITY));
-            search.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, hint));
+            search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, hint));
             ui.add_space(4.0);
             let Some(x) = c.collections.get(c.shown) else { return };
             let found = x.search(c.search.trim());
@@ -938,7 +938,7 @@ impl BimApp {
                         let label = color.material_name(&x.id);
                         let on = c.code.as_ref() == Some(&color.code);
                         let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        row.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, &label));
+                        row.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &label));
                         if on || row.hovered() {
                             ui.painter().rect_filled(rect, 2.0, if on { pal().select_fill } else { pal().hover_fill });
                         }
@@ -1030,7 +1030,7 @@ impl BimApp {
         let mut asked = Asked::default();
         let mut close = false;
         let released = ctx.input(|i| !i.pointer.any_down());
-        let r = Modal::new(UiId::new("materials"), t("Materials")).width(WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("materials"), t("Materials")).width(WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if d.from_family {
                     ui.label(RichText::new(t(crate::editor::PROJECT_NOTE_MATERIALS)).strong());

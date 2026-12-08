@@ -301,7 +301,7 @@ impl BimApp {
             let label = ui.label(t("Show Underlay"));
             let mut on = u.as_ref().is_some_and(|u| u.on);
             let r = ui.checkbox(&mut on, "").labelled_by(label.id).on_hover_text(t("Show another view under this one"));
-            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, t("Show Underlay")));
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, t("Show Underlay")));
             if r.changed() {
                 toggle = Some(on);
             }
@@ -319,7 +319,7 @@ impl BimApp {
             }
             ui.label(t("Underlay Settings"));
             let r = crate::properties::wide_button(ui, t("Edit…"));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t("Edit Underlay Settings")));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("Edit Underlay Settings")));
             edit = r.clicked();
             ui.end_row();
         });
@@ -356,13 +356,13 @@ impl BimApp {
         let title = tf("Underlay Settings: {}", &[model.view_name(view).unwrap_or_default()]);
         let mut set: Option<serde_json::Value> = None;
         let (mut close, mut pick) = (false, None);
-        let r = Modal::new(egui::Id::new("underlay-settings"), title).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("underlay-settings"), title).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 egui::Grid::new("underlay-settings-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
                     let label = ui.label(t("Show Underlay"));
                     let mut on = u.as_ref().is_some_and(|u| u.on);
                     let r = ui.add_enabled(u.is_some(), egui::Checkbox::without_text(&mut on)).labelled_by(label.id);
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, u.is_some(), on, t("Show Underlay")));
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, u.is_some(), on, t("Show Underlay")));
                     if r.changed() {
                         set = Some(json!({"on": on}));
                     }
@@ -403,7 +403,7 @@ impl BimApp {
                                 );
                             }
                             let hex = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hex));
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hex));
                             if r.clicked() {
                                 set = Some(json!({"color": c}));
                             }

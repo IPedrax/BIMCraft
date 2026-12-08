@@ -243,7 +243,7 @@ impl BimApp {
             (all, _) => tf("View Range: {} plans", &[&all.len().to_string()]).to_string(),
         };
         let locked = d.template.is_some();
-        let r = Modal::new(UiId::new("view-range"), title).width(PICTURE_W + 40.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("view-range"), title).width(PICTURE_W + 40.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_enabled_ui(!locked, |ui| d.form.show(ui, m));
                 if let Some(n) = &d.template {

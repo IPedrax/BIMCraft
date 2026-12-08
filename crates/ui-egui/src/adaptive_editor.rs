@@ -4,7 +4,7 @@ use crate::lang::{t, tf};
 use bimcraft_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
 use bimcraft_core::family::{Expr, Kind as Holds, Val};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, DragValue, RichText, Role, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -283,7 +283,7 @@ fn pick<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &
     let name = ui.label(t(label));
     let shown = options.iter().find(|(v, _)| v == value).map(|(_, l)| t(l)).unwrap_or_default();
     // As wide as the group's value column.
-    let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::new("family-group-column"))).unwrap_or(160.0);
+    let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::unique("family-group-column"))).unwrap_or(160.0);
     let list = ComboBox::from_id_salt(label).selected_text(shown).width(column - 8.0).truncate().show_ui(ui, |ui| {
         for (v, l) in options {
             ui.selectable_value(value, *v, t(l));
@@ -421,13 +421,13 @@ fn expr_mut(node: &mut adaptive::Node, field: Field) -> Option<&mut Expr> {
 pub(crate) fn equals(ui: &mut Ui, label: &str, tied: bool) -> bool {
     let name = tf("Associate Family Parameter: {}", &[t(label)]);
     let r = ui.add(egui::Button::new("=").small().selected(tied)).on_hover_text(t("Associate Family Parameter"));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
     r.clicked()
 }
 
 /// The width of a row's field beside its "=".
 fn field_width(ui: &Ui) -> f32 {
-    let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::new("family-group-column"))).unwrap_or(160.0);
+    let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::unique("family-group-column"))).unwrap_or(160.0);
     (column - 34.0).max(40.0)
 }
 
@@ -712,7 +712,7 @@ pub(crate) fn associate(
 ) -> (bool, Option<NewParameter>) {
     let (mut done, mut add, mut ok, mut cancel) = (false, None, false, false);
     let title = if a.new.is_some() { t("Parameter Properties") } else { t("Associate Family Parameter") };
-    let r = crate::popup::Modal::new(egui::Id::new("associate-family-parameter"), title).width(380.0).show(ctx, |ui| {
+    let r = crate::popup::Modal::new(egui::Id::unique("associate-family-parameter"), title).width(380.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             if let Some((name, instance)) = &mut a.new {
                 egui::Grid::new("parameter-properties").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {

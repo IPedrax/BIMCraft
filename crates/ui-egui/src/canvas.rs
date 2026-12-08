@@ -19,8 +19,8 @@ use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
 use bimcraft_core::{floor_outline_faces, opening_of};
 use egui::{
-    Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Sense,
-    Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Role,
+    Sense, Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -5924,10 +5924,10 @@ impl BimApp {
             let anchor = if start { a - u * 32.0 } else { b + u * 32.0 };
             let size = p.layout_no_wrap(text.clone(), font.clone(), pal().accent).size() + vec2(10.0, 4.0);
             let at = Rect::from_center_size(anchor, size);
-            let field = ui.id().with(("wall angle", id, start));
+            let field = ui.scope_id().with(("wall angle", id, start));
             match &mut self.angle_edit {
                 Some((wall, which, typed)) if *wall == id && *which == start => {
-                    let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).horizontal_align(Align::Center));
+                    let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).align(Align2::CENTER_CENTER));
                     if edit.lost_focus() {
                         done = Some((start, ui.input(|i| !i.key_pressed(Key::Escape)).then(|| typed.clone())));
                     } else if !edit.has_focus() {
@@ -5937,7 +5937,7 @@ impl BimApp {
                 _ => {
                     let r = ui.interact(at, field, Sense::click());
                     let which = t(if start { "start" } else { "end" });
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Turn the wall about its {}: {}", &[which, &text])));
+                    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Turn the wall about its {}: {}", &[which, &text])));
                     p.rect_filled(at, 2.0, pal().surface);
                     p.text(at.center(), Align2::CENTER_CENTER, &text, font.clone(), if r.hovered() { pal().hover } else { pal().accent });
                     if r.clicked() {
@@ -5981,12 +5981,12 @@ impl BimApp {
     /// click elsewhere), and a null for a number left empty.
     fn number_field(&mut self, ui: &mut Ui, at: Rect, key: (Id, usize), text: &str, name: &str, look: NumberInk) -> Option<Option<String>> {
         let font = FontId::proportional(look.size);
-        let field = ui.id().with(("temporary dimension", key));
+        let field = ui.scope_id().with(("temporary dimension", key));
         let (mut done, mut start, mut escaped) = (None, false, false);
         match &mut self.dim_edit {
             Some((id, n, typed)) if (*id, *n) == key => {
                 self.over_dimension_control = true;
-                let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).horizontal_align(Align::Center));
+                let edit = ui.put(at.expand2(vec2(18.0, 2.0)), TextEdit::singleline(typed).id(field).align(Align2::CENTER_CENTER));
                 if edit.lost_focus() {
                     escaped = ui.input(|i| i.key_pressed(Key::Escape));
                     let typed = typed.trim().to_string();
@@ -6000,7 +6000,7 @@ impl BimApp {
                 if r.hovered() {
                     self.over_dimension_control = true;
                 }
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf(name, &[text])));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf(name, &[text])));
                 ui.painter().rect_filled(at, 2.0, pal().surface);
                 let ink = if r.hovered() { pal().hover } else { look.color };
                 ui.painter().text(at.center(), Align2::CENTER_CENTER, text, font, ink);
@@ -6039,12 +6039,13 @@ impl BimApp {
             let [(s0, _), (s1, _)] = pair else { continue };
             let at = on((s0 + s1) / 2.0) + side * 14.0;
             let locked = d.locked.iter().any(|l| l.segment == i);
-            let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.id().with(("dimension lock", id, i)), Sense::click());
+            let r =
+                ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.scope_id().with(("dimension lock", id, i)), Sense::click());
             if r.hovered() {
                 self.over_dimension_control = true;
             }
             let name = tf("Lock segment {}", &[&(i + 1).to_string()]);
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, locked, name.clone()));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, locked, name.clone()));
             let ink = if r.hovered() {
                 pal().hover
             } else if locked {
@@ -6075,11 +6076,11 @@ impl BimApp {
                 let at = Rect::from_center_size(on((s0 + s1) / 2.0) - side * 12.0, size);
                 // A larger button over the number, which opens the same Dimension Text the double click does.
                 let icon = Rect::from_center_size(at.center() - vec2(0.0, at.height() / 2.0 + 12.0), vec2(24.0, 20.0));
-                let r = ui.interact(icon, ui.id().with(("dimension text", id, i)), Sense::click());
+                let r = ui.interact(icon, ui.scope_id().with(("dimension text", id, i)), Sense::click());
                 if r.hovered() {
                     self.over_dimension_control = true;
                 }
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Dimension text")));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Dimension text")));
                 let ink = if r.hovered() { pal().hover } else { pal().accent_ink };
                 p.rect_filled(icon, 3.0, pal().surface);
                 p.rect_stroke(icon, 3.0, Stroke::new(1.0, ink), StrokeKind::Inside);
@@ -6240,11 +6241,11 @@ impl BimApp {
             let text = m.dimension_type(d).equality_text;
             let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
             let chip = Rect::from_center_size(at, size);
-            let r = ui.interact(chip, ui.id().with(("dimension eq", id)), Sense::click());
+            let r = ui.interact(chip, ui.scope_id().with(("dimension eq", id)), Sense::click());
             if r.hovered() {
                 self.over_dimension_control = true;
             }
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, d.equal, t("Equal")));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, d.equal, t("Equal")));
             let ink = if r.hovered() {
                 pal().hover
             } else if d.equal {
@@ -6378,11 +6379,12 @@ impl BimApp {
             }
             if d.alignment {
                 let at = screen(d.at) + vec2(12.0, -12.0);
-                let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.id().with(("alignment lock", id)), Sense::click());
+                let r =
+                    ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.scope_id().with(("alignment lock", id)), Sense::click());
                 if r.hovered() {
                     self.over_dimension_control = true;
                 }
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, true, t("Unlock alignment")));
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, true, t("Unlock alignment")));
                 padlock(&p, at, true, if r.hovered() { pal().hover } else { pal().accent });
                 if r.clicked() {
                     unlock = Some(id);
@@ -6396,12 +6398,16 @@ impl BimApp {
                 let [(s0, _), (s1, _)] = pair else { continue };
                 if d.locked.iter().any(|l| l.segment == i) {
                     let at = on((s0 + s1) / 2.0) + side * 14.0;
-                    let r = ui.interact(Rect::from_center_size(at, vec2(18.0, 20.0)), ui.id().with(("shown lock", id, i)), Sense::click());
+                    let r = ui.interact(
+                        Rect::from_center_size(at, vec2(18.0, 20.0)),
+                        ui.scope_id().with(("shown lock", id, i)),
+                        Sense::click(),
+                    );
                     if r.hovered() {
                         self.over_dimension_control = true;
                     }
                     let name = tf("Locked segment {}", &[&(i + 1).to_string()]);
-                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, true, name.clone()));
+                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, true, name.clone()));
                     padlock(&p, at, true, if r.hovered() { pal().hover } else { pal().muted });
                     if r.clicked() {
                         unlocked.push((id, i));
@@ -6420,8 +6426,8 @@ impl BimApp {
         // Align's offer, while its tool is on.
         let Some(lock) = self.drawing.align_lock.filter(|_| matches!(self.tool, Tool::Align(_))) else { return };
         let at = screen((lock.line.0 + lock.line.1) * 0.5) + vec2(12.0, -12.0);
-        let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.id().with("align lock"), Sense::click());
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, false, t("Lock alignment")));
+        let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 18.0)), ui.scope_id().with("align lock"), Sense::click());
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, false, t("Lock alignment")));
         padlock(&p, at, false, if r.hovered() { pal().hover } else { pal().accent });
         if r.clicked() {
             let (a, b) = (lock.reference, lock.line);
@@ -6491,11 +6497,11 @@ impl BimApp {
         // the wall's ends, where the temporary line is. A curved wall's length along its arc is no aligned dimension's.
         if w.arc == 0.0 {
             let icon = Rect::from_center_size(middle + vec2(0.0, size.y / 2.0 + 10.0), vec2(22.0, 16.0));
-            let r = ui.interact(icon, ui.id().with(("permanent dimension", id)), Sense::click());
+            let r = ui.interact(icon, ui.scope_id().with(("permanent dimension", id)), Sense::click());
             if r.hovered() {
                 self.over_dimension_control = true;
             }
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Make Dimension Permanent")));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Make Dimension Permanent")));
             let ink = if r.hovered() { pal().hover } else { pal().accent_ink };
             p.rect_filled(icon, 3.0, pal().surface);
             p.rect_stroke(icon, 3.0, Stroke::new(1.0, ink), StrokeKind::Inside);

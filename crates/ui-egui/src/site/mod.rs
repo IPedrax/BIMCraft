@@ -191,7 +191,7 @@ impl BimApp {
         }
         let mut pick = None;
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-area"), title).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-area"), title).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 if offline {
@@ -440,7 +440,7 @@ impl BimApp {
         let what = t("Fetching buildings from OpenStreetMap…");
         let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
         let mut cancel = false;
-        Modal::new(UiId::new("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
+        Modal::new(UiId::unique("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -466,7 +466,7 @@ impl BimApp {
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
         let mut close = false;
-        let r = Modal::new(UiId::new("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 for line in &s.lines {

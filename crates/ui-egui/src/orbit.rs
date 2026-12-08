@@ -2216,7 +2216,7 @@ impl BimApp {
         if let Some(heavy) = o.heavy {
             let pal = crate::style::pal();
             // Over the picture, below the view's tabs, as wide as reads easily.
-            egui::Area::new(egui::Id::new("heavy-3d-note"))
+            egui::Area::new(egui::Id::unique("heavy-3d-note"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.left_top() + vec2(12.0, 44.0))
                 .constrain_to(rect)

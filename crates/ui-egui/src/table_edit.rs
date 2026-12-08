@@ -304,7 +304,7 @@ impl BimApp {
             TableKind::Notes => t("Note Block"),
         };
         let (mut apply, mut close) = (false, false);
-        let modal = Modal::new(egui::Id::new("table-editor"), name.to_string()).width(640.0);
+        let modal = Modal::new(egui::Id::unique("table-editor"), name.to_string()).width(640.0);
         let response = modal.show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(t("Title:"));

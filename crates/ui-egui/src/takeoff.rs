@@ -47,7 +47,7 @@ impl BimApp {
         let Some(mut d) = self.new_takeoff.take() else { return };
         let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("new-takeoff"), t("New Material Takeoff")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-takeoff"), t("New Material Takeoff")).width(420.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Categories:"));

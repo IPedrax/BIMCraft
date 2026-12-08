@@ -167,8 +167,8 @@ use bimcraft_core::{element_json, render, schedule, stairs};
 use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{
     Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key,
-    KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, WidgetType, pos2, vec2,
+    KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, Popup, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -1635,7 +1635,7 @@ fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let width = lines.iter().map(|l| wide(l)).fold(0.0, f32::max) + 12.0;
     let (rect, r) = ui.allocate_exact_size(vec2(width.max(54.0), 60.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, false, &label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, false, &label));
     let (fill, stroke, ink) = match r.hovered() && enabled {
         true => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().text),
         false => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().text } else { pal().muted.gamma_multiply(0.6) }),
@@ -1654,7 +1654,7 @@ fn plugin_row(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let width = if ribbon::in_palette() { ui.available_width() } else { ui.available_width().max(200.0) };
     let (rect, r) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, false, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, false, label));
     let (fill, ink) = match r.hovered() && enabled {
         true => (pal().hover_fill, pal().text),
         false => (Color32::TRANSPARENT, if enabled { pal().text } else { pal().muted.gamma_multiply(0.6) }),
@@ -1690,7 +1690,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let width = lines.iter().map(|l| wide(l)).fold(0.0, f32::max) + 12.0;
     let (rect, r) = ui.allocate_exact_size(vec2(width.max(54.0), 60.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, &label));
     let (fill, stroke, mut ink) = match (active, r.hovered() && enabled) {
         (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
@@ -1735,7 +1735,7 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     let tip = crate::shortcuts::tip_with_shortcuts(name, tip);
     let (rect, r) = ui.allocate_exact_size(vec2(30.0, 25.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, label));
     let (fill, stroke, ink) = match (active, r.hovered() && enabled) {
         (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
@@ -1766,7 +1766,7 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, tr
     let width = if ribbon::in_palette() { ui.available_width() } else { ui.available_width().max(200.0) };
     let (rect, r) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, &label));
     let fill = match (active, r.hovered() && enabled) {
         (true, _) => pal().select_fill,
         (false, true) => pal().hover_fill,
@@ -1793,7 +1793,7 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, tr
 fn edit_tool(ui: &Ui, r: Response, rect: Rect, name: &str) -> Response {
     let shown = !ribbon::tool_hidden(name);
     let label = t(name);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, shown, label));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, shown, label));
     let p = ui.painter();
     if !shown {
         p.rect_filled(rect, 6.0, pal().panel.gamma_multiply(0.7));
@@ -1837,7 +1837,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
     let width = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size().x + 28.0;
     let (rect, r) = ui.allocate_exact_size(vec2(width, 16.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, label));
     let fill = match (active, r.hovered() && enabled) {
         (true, _) => pal().select_fill,
         (false, true) => pal().hover_fill,
@@ -1861,7 +1861,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
 fn icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     let label = t(label);
     let (rect, r) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
     let (ink, hover) = style::icon_inks();
     if r.hovered() {
         ui.painter().rect_filled(rect, 6.0, hover);
@@ -1876,7 +1876,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
 /// The app bar's AI button: lit while it is `on`, a checkbox to a screen reader, what a click turns on or off.
 fn toggle_button(ui: &mut Ui, icon: Icon, label: &str, on: bool, tip: &str) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, label));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label));
     let (ink, hover) = style::icon_inks();
     if on {
         ui.painter().rect_filled(rect, 6.0, pal().accent);
@@ -1924,7 +1924,7 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
     let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
         (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
@@ -2006,7 +2006,7 @@ fn add_panel(groups: &mut Vec<(String, Vec<String>)>, seen: &mut BTreeSet<String
 fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
     let label = t(label);
     let (rect, r) = ui.allocate_exact_size(vec2(32.0, 30.0), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, open, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, open, label));
     let (fill, ink) = match (open, r.hovered()) {
         (true, _) => (pal().select_fill, pal().accent_ink),
         (false, true) => (pal().hover_fill, pal().icon),
@@ -3324,7 +3324,7 @@ impl BimApp {
         // typing a space.
         if self.outline_pending
             && self.outline_side == crate::sketch::OutlineSide::Axis
-            && ctx.memory(|m| m.has_focus(egui::Id::new("outline-offset")))
+            && ctx.memory(|m| m.has_focus(egui::Id::unique("outline-offset")))
             && pressed(Modifiers::NONE, Key::Space)
         {
             self.outline_flip = !self.outline_flip;
@@ -3333,7 +3333,7 @@ impl BimApp {
         }
         // Space in Pick Walls' Offset field flips the line to the other face of its wall.
         if matches!(self.tool, Tool::SketchPick)
-            && ctx.memory(|m| m.has_focus(egui::Id::new("pick-offset")))
+            && ctx.memory(|m| m.has_focus(egui::Id::unique("pick-offset")))
             && pressed(Modifiers::NONE, Key::Space)
         {
             self.pick_flip = !self.pick_flip;
@@ -3344,7 +3344,7 @@ impl BimApp {
         // the line the last click makes follow it.
         if self.target().is_some()
             && self.shape().takes_offset()
-            && ctx.memory(|m| m.has_focus(egui::Id::new("draw-offset")))
+            && ctx.memory(|m| m.has_focus(egui::Id::unique("draw-offset")))
             && pressed(Modifiers::NONE, Key::Space)
         {
             self.drawing.offset_flip = !self.drawing.offset_flip;
@@ -5402,7 +5402,7 @@ impl BimApp {
         };
         let (rect, arrow) = ui.allocate_exact_size(vec2(12.0, 22.0), Sense::click());
         let label = t(if redo { msg!("Redo History") } else { msg!("Undo History") });
-        arrow.widget_info(|| WidgetInfo::labeled(WidgetType::Button, !names.is_empty(), label));
+        arrow.widget_info(|| WidgetInfo::labeled(Role::Button, !names.is_empty(), label));
         let (icon, hover) = style::icon_inks();
         if arrow.hovered() && !names.is_empty() {
             ui.painter().rect_filled(rect, 3.0, hover);
@@ -5426,7 +5426,7 @@ impl BimApp {
                     .iter()
                     .map(|name| {
                         let (_, row) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
-                        row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
+                        row.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
                         row
                     })
                     .collect();
@@ -5466,7 +5466,7 @@ impl BimApp {
                 let room = ui.available_width() - 32.0;
                 // The tab that has just been picked (or a contextual tab that has just come) is brought into view: the row
                 // scrolls in a window too narrow for it, and its last tabs are out of sight.
-                let seen = UiId::new("ribbon-tab-seen");
+                let seen = UiId::unique("ribbon-tab-seen");
                 let now = tab_key(self.tab);
                 let changed = ui.ctx().data(|d| d.get_temp::<u64>(seen)) != Some(now);
                 ui.ctx().data_mut(|d| d.insert_temp(seen, now));
@@ -5551,7 +5551,7 @@ impl BimApp {
     fn ribbon_peek(&mut self, ctx: &Context) {
         let tool = self.tool.clone();
         let frame = Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
-        let shown = Area::new(UiId::new("ribbon-peek"))
+        let shown = Area::new(UiId::unique("ribbon-peek"))
             .order(Order::Foreground)
             .fixed_pos(self.ribbon_bottom)
             .show(ctx, |ui| frame.show(ui, |ui| self.ribbon_panels(ui)).response.rect);
@@ -5717,7 +5717,7 @@ impl BimApp {
         Frame::new().inner_margin(Margin::symmetric(6, 4)).show(ui, |ui| {
             // A tab wider than the window folds its last panels; one still too wide scrolls sideways, each tab where it was
             // left.
-            let key = UiId::new(("ribbon-widths", tab_key(self.tab)));
+            let key = UiId::unique(("ribbon-widths", tab_key(self.tab)));
             let room = ui.available_width();
             egui::ScrollArea::horizontal().id_salt(tab_key(self.tab)).auto_shrink([false, true]).show(ui, |ui| {
                 ribbon::tab(ui, key, room, |ui| {
@@ -7312,7 +7312,7 @@ impl BimApp {
             // On its own row under the tabs, which the view is drawn below.
             let top = self.work.top().max(self.tabs_foot - g + 4.0);
             let frame = style::card([false; 4]).inner_margin(Margin::symmetric(10, 3));
-            let shown = Area::new(UiId::new("family-options-bar"))
+            let shown = Area::new(UiId::unique("family-options-bar"))
                 .order(Order::Middle)
                 .fixed_pos(pos2(view.left() + g, top + g))
                 .show(ctx, |ui| frame.show(ui, |ui| self.family_options(ui)).inner);
@@ -7329,7 +7329,7 @@ impl BimApp {
         let frame = style::card([false; 4]).inner_margin(Margin::symmetric(10, 3));
         // Below the tabs where they float over the view.
         let top = view.top().max(self.tabs_foot - g + 4.0);
-        let shown = Area::new(UiId::new("options-bar")).order(Order::Middle).fixed_pos(pos2(view.left() + g, top + g)).show(ctx, |ui| {
+        let shown = Area::new(UiId::unique("options-bar")).order(Order::Middle).fixed_pos(pos2(view.left() + g, top + g)).show(ctx, |ui| {
             // Kept short of the view's zoom buttons on the right, as far as its fields wrap (a drop-down doesn't).
             ui.set_max_width((view.width() - 2.0 * g - 60.0).max(200.0));
             // The card only round something: a tool with no name and no options shows none.
@@ -8224,7 +8224,7 @@ impl BimApp {
                 self.export_progress(ui);
                 let (r, funnel) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
                 icons::paint(ui.painter(), Icon::Filter, r, pal().icon);
-                funnel.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t("Filter Selection")));
+                funnel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("Filter Selection")));
                 if funnel.on_hover_text(t("Filter Selection")).clicked() {
                     // The family document's Filter on its tab (FE-20), never the project's from there.
                     match self.active_family_mut() {
@@ -8287,9 +8287,9 @@ impl BimApp {
             (self.view_rect, self.bar_cover(ctx))
         };
         let at = view.right_bottom() - vec2(16.0, 16.0 + cover);
-        let copied = egui::Id::new("warning copied");
+        let copied = egui::Id::unique("warning copied");
         let mut was: Option<String> = ctx.data_mut(|d| d.get_temp::<String>(copied));
-        Area::new(UiId::new("warning")).order(Order::Middle).fixed_pos(at).pivot(Align2::RIGHT_BOTTOM).show(ctx, |ui| {
+        Area::new(UiId::unique("warning")).order(Order::Middle).fixed_pos(at).pivot(Align2::RIGHT_BOTTOM).show(ctx, |ui| {
             Frame::popup(ui.style()).fill(pal().surface).stroke(Stroke::new(1.0, color)).show(ui, |ui| {
                 ui.set_max_width(380.0);
                 ui.horizontal(|ui| {
@@ -8317,7 +8317,7 @@ impl BimApp {
                 d.insert_temp(copied, was.unwrap_or_default());
             }
         });
-        ctx.move_to_top(egui::LayerId::new(Order::Middle, UiId::new("warning")));
+        ctx.move_to_top(egui::LayerId::new(Order::Middle, UiId::unique("warning")));
     }
 
     // ---------- the palettes: Properties, Project Browser (`dock.rs` docks them) ----------
@@ -8385,8 +8385,8 @@ impl BimApp {
                     // A family document's last tab closes the document: Close Family, as its × said before it had tabs.
                     let last = matches!(sheet, Sheet::Family(id, _) if self.doc_tabs(id).len() == 1);
                     let label = if last { t(msg!("Close Family")).to_string() } else { tf("Close {}", &[&name]) };
-                    let c = ui.interact(x, ui.id().with(("close view", sheet)), Sense::click());
-                    c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+                    let c = ui.interact(x, ui.scope_id().with(("close view", sheet)), Sense::click());
+                    c.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                     if c.hovered() {
                         ui.painter().rect_filled(x, 3.0, pal().hover_fill);
                     }
@@ -8452,7 +8452,7 @@ impl BimApp {
         let mut chosen = None;
         Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            let ground = ui.interact(ui.max_rect(), ui.id().with("schedule menu"), egui::Sense::click());
+            let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), egui::Sense::click());
             context::menu(&ground, &groups, &levels, &mut chosen);
             let name = self.view_name(self.sheet);
             ui.label(RichText::new(&name).heading());
@@ -8513,7 +8513,7 @@ impl BimApp {
                                     let text = if v.is_number() { text.monospace() } else { text };
                                     let r = ui.add(egui::Label::new(text));
                                     // Selected or not, for screen readers, as a selectable label says.
-                                    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, &said));
+                                    r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &said));
                                     cells = cells.union(r.rect);
                                 }
                                 ui.end_row();
@@ -8540,7 +8540,7 @@ impl BimApp {
                                 pos2(cells.left(), cells.top() - 3.0),
                                 pos2(table_right.max(cells.right() + 14.0), cells.bottom() + 3.0),
                             );
-                            let row = ui.interact(rect, ui.id().with(("schedule row", index)), Sense::click());
+                            let row = ui.interact(rect, ui.scope_id().with(("schedule row", index)), Sense::click());
                             if row.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                 ui.painter().rect_filled(rect, 2.0, pal().accent.gamma_multiply(0.12));
@@ -8711,7 +8711,7 @@ impl BimApp {
         }
         let mut choice = None;
         let name = self.session.model.name.clone();
-        let r = Modal::new(UiId::new("unsaved"), tf("Save changes to {}?", &[&name])).width(580.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("unsaved"), tf("Save changes to {}?", &[&name])).width(580.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("If you don't, the changes since it was last saved are lost."));
             });
@@ -8826,9 +8826,12 @@ impl Host for eframe::Frame {
         choose: &mut dyn FnMut(eframe::wgpu::Backend, eframe::egui_wgpu::SurfaceConfig) -> eframe::egui_wgpu::SurfaceConfig,
     ) {
         if let Some(state) = self.wgpu_render_state() {
-            let config = choose(state.adapter.get_info().backend, state.surface_config);
-            if config != state.surface_config {
-                self.set_wgpu_surface_config(config);
+            let backend = state.adapter.get_info().backend;
+            if let Some(current) = self.wgpu_surface_config() {
+                let config = choose(backend, current);
+                if config != current {
+                    self.set_wgpu_surface_config(config);
+                }
             }
         }
     }

@@ -52,8 +52,8 @@ use bimcraft_core::family::{
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
-    Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, Role, ScrollArea, Sense,
+    Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -857,7 +857,7 @@ impl FamilyEditor {
         let before = self.snaps;
         let before_grid = (self.snap_to_coordinates, self.snap_step);
         let mut close = false;
-        let r = Modal::new(UiId::new("family-snaps"), t("Snaps")).width(400.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-snaps"), t("Snaps")).width(400.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Object Snaps")).strong());
@@ -1306,7 +1306,7 @@ pub(crate) fn category_label(c: Category) -> String {
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
 fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
     let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
+    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
 }
 
 /// A drop-down of `options` for `current`, named `label`: what was picked, if it was.
@@ -1320,7 +1320,7 @@ fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option
             }
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.as_str()));
     picked
 }
 
@@ -1339,7 +1339,7 @@ fn computed(
     if kind == Holds::YesNo {
         let mut on = matches!(value, Some(Val::Number(x)) if *x != 0.0);
         let r = ui.add_enabled(false, egui::Checkbox::without_text(&mut on));
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, false, on, label.as_str()));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, false, on, label.as_str()));
         return;
     }
     let mut text = match value {
@@ -1349,7 +1349,7 @@ fn computed(
     };
     let r =
         ui.add_enabled_ui(false, |ui| ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(&mut text).id_salt(&label)));
-    r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, label.as_str()));
+    r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, label.as_str()));
 }
 
 /// A form's or a symbol's Visible row, as Revit's Properties have it: a tick, and "=" at its end to tie it to a yes/no parameter;
@@ -1364,7 +1364,7 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
         .horizontal(|ui| {
             let mut on = shows(visible, values);
             let r = ui.add_enabled(!tied, egui::Checkbox::without_text(&mut on)).labelled_by(l.id);
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, !tied, on, name.as_str()));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, !tied, on, name.as_str()));
             if r.changed() {
                 // Shown is what a form or a symbol is unless it says otherwise.
                 *visible = if on { String::new() } else { "0".into() };
@@ -1435,7 +1435,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                 .max_height(tall)
                 .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
                 .inner;
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
             if y.part == Part::Line {
                 ui.label(t("Line Style"));
@@ -1457,7 +1457,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                         ui.selectable_value(&mut y.pattern, name.clone(), name);
                     }
                 });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Pattern"))));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Pattern"))));
                 ui.end_row();
             }
             return;
@@ -1574,7 +1574,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                     ui.selectable_value(&mut y.subcategory, name.to_string(), t(name));
                 }
             });
-            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
         // Its own colour, or By Category: the element's (its category's, or what a view gives it).
@@ -1582,13 +1582,13 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         ui.horizontal(|ui| {
             let mut by_category = y.color.is_none();
             let r = ui.checkbox(&mut by_category, t(options::BY_CATEGORY));
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
             if r.changed() {
                 y.color = if by_category { None } else { Some([0, 0, 0]) };
             }
             let mut c = y.color.unwrap_or([0, 0, 0]);
             let r = ui.add_enabled_ui(y.color.is_some(), |ui| crate::colour::srgb(ui, &mut c)).inner;
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+            r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, format!("{} {n}", t("Colour"))));
             if r.changed() && y.color.is_some() {
                 y.color = Some(c);
             }
@@ -1597,7 +1597,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
         let r = ui.button(t("Edit…"));
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{} {n}", t("Symbol Visibility Settings"))));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{} {n}", t("Symbol Visibility Settings"))));
         open_visibility = r.clicked();
         ui.end_row();
     });
@@ -1787,7 +1787,7 @@ impl BimApp {
     pub(crate) fn new_family_window(&mut self, ctx: &Context) {
         let Some(mut picked) = self.new_family_dialog else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("new-family"), t("New Family")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-family"), t("New Family")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));

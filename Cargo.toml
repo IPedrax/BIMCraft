@@ -60,13 +60,13 @@ bimcraft-geofetch = { path = "crates/geofetch" }
 roxmltree = "0.21"
 # The map's tiles are PNGs: decoded and, in tests, encoded; the version the picture crates already pull in.
 png = "0.17"
-egui = "0.36"
-eframe = "0.36"
+egui = "0.37"
+eframe = "0.37"
 # The window without a graphics card (`ui-egui/src/software`): egui-winit as eframe pulls it, and softbuffer to show the pixels.
-egui-winit = "0.36"
+egui-winit = "0.37"
 softbuffer = "0.4"
 log = { version = "0.4", features = ["std"] }
-egui_kittest = "0.36"
+egui_kittest = "0.37"
 rfd = "0.17"
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"
@@ -86,7 +86,7 @@ ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 # Point clouds: LAZ, LAS compressed by LASzip, and COPC, read by the laz crate (Apache-2.0), without its `parallel` feature.
 laz = { version = "0.14", default-features = false }
 
-# egui-winit 0.36.2 gives the window an empty X11 WM_CLASS instance (`with_name(app_id, "")`), which
+# egui-winit gives the window an empty X11 WM_CLASS instance (`with_name(app_id, "")`), which
 # GNOME Shell matches to any launcher whose `StartupWMClass=` is empty (Remmina's Flatpak one is).
 # The vendored copy is that release with the one line changed to pass `app_id` as the instance too.
 # Drop this patch and `vendor/` once egui-winit upstream does the same.

@@ -502,7 +502,7 @@ pub(crate) fn show(
             if let Some(p) = clicked
                 && let Err(e) = transform_click(d, m, &r, p, plane.z)
             {
-                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::new("adaptive-view-problem"), e));
+                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::unique("adaptive-view-problem"), e));
             }
         } else {
             match &mut m.tool {

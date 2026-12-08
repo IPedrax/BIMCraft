@@ -86,7 +86,7 @@ impl BimApp {
     pub(crate) fn link_window(&mut self, ctx: &Context) {
         let Some(mut b) = self.link_box.take() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("link-model"), t("Link Model")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("link-model"), t("Link Model")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).strong());

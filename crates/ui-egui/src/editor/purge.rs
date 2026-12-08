@@ -43,7 +43,7 @@ impl FamilyEditor {
     pub(crate) fn purge_dialog(&mut self, ctx: &Context) {
         let Some(mut d) = self.purging.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-purge"), t("Purge Unused")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-purge"), t("Purge Unused")).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if d.parameters.is_empty() && d.nested.is_empty() {
                     ui.label(t("Nothing in the family is unused."));

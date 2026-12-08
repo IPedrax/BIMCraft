@@ -11,7 +11,7 @@ use bimcraft_core::codes::{self, BuildingCode, Codes, Discipline, Layer, ORDER};
 use bimcraft_core::model::{Element, Model};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, Ui, WidgetInfo};
 use serde_json::{Map, Value, json};
 
 use crate::BimApp;
@@ -507,7 +507,7 @@ fn rule_field(ui: &mut Ui, units: Units, key: &str, unit: &str, label: &str, v: 
     match v {
         Value::Bool(b) => {
             let r = ui.checkbox(b, "");
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Checkbox, true, label));
+            r.widget_info(|| WidgetInfo::labeled(Role::CheckBox, true, label));
         }
         Value::String(s) if !choices(key).is_empty() => {
             let now = choices(key).iter().find(|(k, _)| k == s).map_or(s.as_str(), |(_, l)| l);
@@ -516,7 +516,7 @@ fn rule_field(ui: &mut Ui, units: Units, key: &str, unit: &str, label: &str, v: 
                     ui.selectable_value(s, (*k).to_string(), t(l));
                 }
             });
-            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label));
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label));
         }
         Value::String(s) => {
             let r = if s.chars().count() > 40 {
@@ -524,12 +524,12 @@ fn rule_field(ui: &mut Ui, units: Units, key: &str, unit: &str, label: &str, v: 
             } else {
                 ui.add(egui::TextEdit::singleline(s).desired_width(260.0))
             };
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label));
         }
         Value::Number(n) if (n.is_u64() || n.is_i64()) && unit.is_empty() => {
             let mut x = n.as_i64().unwrap_or(0);
             let r = ui.add(DragValue::new(&mut x).range(0..=1_000_000));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, label));
+            r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, label));
             *v = json!(x);
         }
         Value::Number(n) => {
@@ -550,12 +550,12 @@ fn rule_field(ui: &mut Ui, units: Units, key: &str, unit: &str, label: &str, v: 
                     format!(" {unit}")
                 }))
             };
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, label));
+            r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, label));
             *v = json!(x);
         }
         Value::Array(_) | Value::Object(_) | Value::Null => {
             let r = ui.button(said(units, key, unit, v)).on_hover_text(t("Edit the table below"));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
             open = r.clicked();
         }
     }
@@ -763,17 +763,17 @@ fn room_kinds(ui: &mut Ui, units: Units, v: &mut Value) {
                 let n = (i + 1).to_string();
                 let mut kind = o.get("kind").and_then(Value::as_str).unwrap_or("").to_string();
                 let r = ui.add(egui::TextEdit::singleline(&mut kind).desired_width(130.0));
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, tf("Kind {} name", &[&n])));
+                r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Kind {} name", &[&n])));
                 if r.changed() {
                     o.insert("kind".into(), json!(kind));
                 }
                 // The names as a list typed with commas, kept as typed while it is being typed.
                 let names: Vec<String> =
                     o.get("names").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-                let id = ui.id().with(("room-kind-names", i));
+                let id = ui.scope_id().with(("room-kind-names", i));
                 let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| names.join(", "));
                 let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(240.0).hint_text(t("bedroom, dormitório")));
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, tf("Kind {} room names", &[&n])));
+                r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Kind {} room names", &[&n])));
                 if r.changed() {
                     let list: Vec<String> = text.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
                     o.insert("names".into(), json!(list));
@@ -795,7 +795,7 @@ fn room_kinds(ui: &mut Ui, units: Units, v: &mut Value) {
                             .custom_parser(|typed| units.parse(typed.trim().trim_end_matches("mm").trim()))
                     };
                     let r = ui.add(v);
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, label.as_str()));
+                    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, label.as_str()));
                     if r.changed() {
                         o.insert(key.into(), json!(x));
                     }
@@ -807,7 +807,7 @@ fn room_kinds(ui: &mut Ui, units: Units, v: &mut Value) {
                 let mut pc = o.get("light_min").and_then(Value::as_f64).unwrap_or(0.0) * 100.0;
                 ui.horizontal(|ui| {
                     let r = ui.add(DragValue::new(&mut pc).range(0.0..=100.0).speed(0.1).max_decimals(2).suffix(" %"));
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, tf("Kind {} natural light", &[&n])));
+                    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, tf("Kind {} natural light", &[&n])));
                     if r.changed() {
                         o.insert("light_min".into(), json!((pc / 100.0 * 1.0e6).round() / 1.0e6));
                     }
@@ -877,7 +877,7 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
         let row = egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 // A grip of six dots, drawn: no letter of the interface's fonts is one.
-                let handle = ui.dnd_drag_source(UiId::new(("amendment-drag", disc.key(), k)), k, |ui| {
+                let handle = ui.dnd_drag_source(UiId::unique(("amendment-drag", disc.key(), k)), k, |ui| {
                     let (rect, r) = ui.allocate_exact_size(egui::vec2(10.0, 16.0), egui::Sense::hover());
                     let colour = if r.hovered() { pal().accent } else { pal().muted };
                     for (x, y) in [(3.0, 4.0), (7.0, 4.0), (3.0, 8.0), (7.0, 8.0), (3.0, 12.0), (7.0, 12.0)] {
@@ -902,7 +902,7 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
                 let whose = if own { t("the project's") } else { t("BIMCraft's") };
                 ui.label(RichText::new(whose).color(pal().muted).small());
                 let r = ui.radio(target.as_deref() == Some(a.as_str()), t("save changes here"));
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::RadioButton, true, tf("Save changes in {}", &[&name])));
+                r.widget_info(|| WidgetInfo::labeled(Role::RadioButton, true, tf("Save changes in {}", &[&name])));
                 if r.clicked() {
                     target = Some(a.clone());
                 }
@@ -964,7 +964,7 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
                         }
                     }
                 });
-            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Choose Amendments")));
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Choose Amendments")));
         }
         let l = ui.label(t("New amendment:"));
         ui.add(egui::TextEdit::singleline(&mut d.amendment).desired_width(160.0).hint_text(t("Name"))).labelled_by(l.id);
@@ -1012,7 +1012,7 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 }
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Building Code")));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Building Code")));
         if base.checked.is_empty() {
             ui.label(RichText::new(t("not checked yet")).color(OUTSIDE).small()).on_hover_text(t(
                 "Nobody has checked these numbers against the official documents yet. Check a number before you rely on it.",
@@ -1070,7 +1070,7 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
         ui.vertical(|ui| {
             ui.set_width(230.0);
             let r = ui.add(egui::TextEdit::singleline(&mut d.search).hint_text(t("🔍 find a rule…")).desired_width(220.0));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Find a rule")));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Find a rule")));
             ui.add_space(4.0);
             if disc == Discipline::Electrical {
                 ui.label(RichText::new(t("Electrical Settings")).strong().small());
@@ -1330,7 +1330,7 @@ fn overview_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Actio
                 }
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Region Preset")));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Region Preset")));
         ui.label(RichText::new(t("sets all five tabs")).color(pal().muted).small());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             actions.export_all = ui.button(t("Export All…")).on_hover_text(t("Save the rules of all five tabs to one XML file")).clicked();
@@ -1407,7 +1407,7 @@ fn overview_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Actio
                 if let Some(v) = d.site.get_mut(key) {
                     let mut x = v.as_f64().unwrap_or(0.0);
                     let r = ui.add(DragValue::new(&mut x).speed(0.1).suffix(format!(" {unit}")));
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, t(label)));
+                    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, t(label)));
                     *v = json!(x);
                 }
             });
@@ -1509,7 +1509,7 @@ impl BimApp {
         let mut apply = None;
         let mut open_floor = false;
         let low = list.as_array().is_some_and(|l| l.iter().any(|f| f["rule"] == "headroom"));
-        let r = Modal::new(UiId::new("stair-code-findings"), t("Building Code Check")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("stair-code-findings"), t("Building Code Check")).width(460.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     findings(ui, &m, category, &list);
@@ -1654,7 +1654,7 @@ impl BimApp {
         let m = self.session.model.clone();
         let m = &m;
 
-        let r = Modal::new(UiId::new("building-codes-dialog"), t("Building Codes")).width(1000.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("building-codes-dialog"), t("Building Codes")).width(1000.0).min_height(560.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.label(RichText::new(t(
                     "The building codes this project follows, one tab for each discipline. You can change any rule, for example to match a state or city rule. Elements that break a rule are still built, and they are marked.",

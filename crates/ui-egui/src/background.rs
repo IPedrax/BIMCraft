@@ -224,7 +224,7 @@ impl BimApp {
     pub(crate) fn background_window(&mut self, ctx: &Context) {
         let Some(d) = self.background_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close, mut browse) = (false, false, false, false);
-        let r = Modal::new(UiId::new("background-dialog"), t("Background")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("background-dialog"), t("Background")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {

@@ -85,7 +85,7 @@ impl<T: PartialEq> Previous<T> {
 /// selection's. The rectangle once let go, in points (none for a click, which leaves the region armed), and the response, which
 /// the view's own wheel and middle button are handed (`editor::zoom`).
 pub(crate) fn drag(ui: &Ui, pane: Rect, from: &mut Option<Pos2>) -> (Option<Rect>, Response) {
-    let response = ui.interact(pane, Id::new("zoom-in-region"), Sense::click_and_drag());
+    let response = ui.interact(pane, Id::unique("zoom-in-region"), Sense::click_and_drag());
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
     }

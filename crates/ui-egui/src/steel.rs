@@ -388,7 +388,7 @@ impl BimApp {
         let has_selection = !self.selection.is_empty();
         let (mut calculate, mut export, mut make, mut close) = (false, false, false, false);
         let mut takeoff = false;
-        let r = Modal::new(UiId::new("steel"), t("Quantities")).width(780.0).min_height(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("steel"), t("Quantities")).width(780.0).min_height(420.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {

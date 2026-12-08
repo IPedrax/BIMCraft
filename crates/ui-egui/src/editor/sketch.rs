@@ -582,7 +582,7 @@ const CHAIN: &str = "family-sketch-chain";
 
 /// Chain, as the Options Bar last left it this session.
 pub(crate) fn chain(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(UiId::new(CHAIN))).unwrap_or(true)
+    ctx.data(|d| d.get_temp::<bool>(UiId::unique(CHAIN))).unwrap_or(true)
 }
 
 /// Where Pick Lines' Lock is kept for the session: off, unless the Options Bar turned it on (as Revit's starts).
@@ -590,7 +590,7 @@ const LOCK: &str = "family-sketch-lock";
 
 /// Pick Lines' Lock, as the Options Bar last left it this session.
 pub(crate) fn lock(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(UiId::new(LOCK))).unwrap_or(false)
+    ctx.data(|d| d.get_temp::<bool>(UiId::unique(LOCK))).unwrap_or(false)
 }
 
 /// Whether a line drawn is the Axis Line.
@@ -1839,7 +1839,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
         let shown = from.zip(to).map(|(a, b)| units.length(b - a)).unwrap_or_else(|| "?".into());
         let free = s.to.trim().parse::<f64>().is_ok_and(f64::is_finite);
-        let key = UiId::new("family-sketch-depth");
+        let key = UiId::unique("family-sketch-depth");
         let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
         let r = ui.add_enabled(free, TextEdit::singleline(&mut text).desired_width(90.0)).labelled_by(l.id);
         if r.changed()
@@ -1858,7 +1858,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     if s.tool.is_some_and(Shape::chains) && !s.axis_tool {
         let mut on = chain(ui.ctx());
         if ui.checkbox(&mut on, t("Chain")).changed() {
-            ui.ctx().data_mut(|d| d.insert_temp(UiId::new(CHAIN), on));
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(CHAIN), on));
             s.chain = on;
         }
         ui.separator();
@@ -1886,7 +1886,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
             msg!("Lock locks a line picked with no Offset, in a plan or an elevation")
         };
         if ui.add_enabled(usable, egui::Checkbox::new(&mut on, t("Lock"))).on_hover_text(t(tip)).on_disabled_hover_text(t(tip)).changed() {
-            ui.ctx().data_mut(|d| d.insert_temp(UiId::new(LOCK), on));
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(LOCK), on));
             s.lock = on;
         }
     }

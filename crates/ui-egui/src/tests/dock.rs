@@ -41,7 +41,7 @@ fn two_plans() -> (Harness<'static, BimApp>, Sheet, Sheet) {
 #[test]
 fn the_project_browser_scrolls_from_anywhere_across_its_palette() {
     let mut h = app(BOX);
-    let panel = egui::PanelState::load(&h.ctx, egui::Id::new("dock-left")).map(|s| s.outer_rect).unwrap();
+    let panel = egui::PanelState::load(&h.ctx, egui::Id::unique("dock-left")).map(|s| s.outer_rect).unwrap();
     let before = h.get_by_label("Views (all)").rect().top();
     // The wheel by the palette's right edge, where its scroll bar is, not past the end of the longest name.
     let at = pos2(panel.right() - 12.0, h.get_by_label("Views (all)").rect().bottom() + 60.0);
@@ -637,7 +637,7 @@ fn the_error_note_stays_above_the_split_windows() {
     h.state_mut().status = crate::Status { text: "boom".into(), error: true };
     h.run();
     let top = h.ctx.memory(|m| m.areas().top_layer_id(egui::Order::Middle)).expect("the note's layer");
-    assert_eq!(top.id, egui::Id::new("warning"));
+    assert_eq!(top.id, egui::Id::unique("warning"));
     let rect = h.ctx.memory(|m| m.area_rect(top.id)).expect("the note's box");
     let views = h.state().views_rect;
     assert!(

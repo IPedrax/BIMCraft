@@ -45,7 +45,7 @@ impl BimApp {
         let unit = self.session.model.units.name();
         let Some(b) = self.site.shell.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-shell"), t("Build Shell")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-shell"), t("Build Shell")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(tf("The outer walls, floors and roof of {} buildings.", &[&b.masses.len().to_string()]));

@@ -18,8 +18,8 @@ use bimcraft_core::places::{self, Kind as PlaceKind, Place, Suggestion};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, ComboBox, Context, CornerRadius, DragValue, Frame as UiFrame, Grid, Id as UiId, Layout, Margin, RichText, ScrollArea,
-    Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, ComboBox, Context, CornerRadius, DragValue, Frame as UiFrame, Grid, Id as UiId, Layout, Margin, RichText, Role,
+    ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -420,7 +420,7 @@ fn shown(mm: f64, (per, unit): &(f64, String)) -> String {
 fn grid_field(ui: &mut Ui, mm: &mut f64, (per, unit): &(f64, String), name: String) -> bool {
     let mut v = *mm / per;
     let r = ui.add(DragValue::new(&mut v).speed(0.01).fixed_decimals(3).suffix(format!(" {unit}")).min_decimals(3));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, name.clone()));
     let changed = r.changed() && v.is_finite();
     if changed {
         *mm = v * per;
@@ -437,14 +437,14 @@ fn length_field(ui: &mut Ui, mm: &mut f64, units: Units, name: String) -> bool {
             .custom_formatter(move |v, _| units.length(v))
             .custom_parser(move |s| units.parse(s)),
     );
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, name.clone()));
     r.changed()
 }
 
 /// A field for an angle, degrees.
 fn angle_field(ui: &mut Ui, deg: &mut f64, name: String) -> bool {
     let r = ui.add(DragValue::new(deg).speed(0.1).range(-360.0..=360.0).max_decimals(6).suffix("°"));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, name.clone()));
     r.changed()
 }
 
@@ -525,7 +525,7 @@ fn dial(ui: &mut Ui, angle: f64) {
     let label = c + dir * (radius + 7.0);
     p.text(label, egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(11.0), pal().accent);
     let tip = tf("True north is {}° from project north, clockwise", &[&format!("{angle:.3}")]);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, tip.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, tip.clone()));
     r.on_hover_text(tip);
 }
 
@@ -630,7 +630,7 @@ fn locations_tab(ui: &mut Ui, d: &mut CoordinatesDialog) {
         for (i, r) in d.rows.iter_mut().enumerate() {
             let n = (i + 1).to_string();
             let radio = ui.radio(d.active == i, "");
-            radio.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, d.active == i, tf("Location {} active", &[&n])));
+            radio.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, d.active == i, tf("Location {} active", &[&n])));
             if radio.clicked() {
                 d.active = i;
             }
@@ -638,15 +638,15 @@ fn locations_tab(ui: &mut Ui, d: &mut CoordinatesDialog) {
             ui.label(RichText::new(id).monospace().color(pal().muted))
                 .on_hover_text(t("Its id in the project, as every element and library entry has"));
             let name = ui.add_sized([170.0, 22.0], TextEdit::singleline(&mut r.name));
-            name.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, tf("Location {} name", &[&n])));
+            name.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Location {} name", &[&n])));
             grid_field(ui, &mut r.at.east, &grid, tf("Location {} east", &[&n]));
             grid_field(ui, &mut r.at.north, &grid, tf("Location {} north", &[&n]));
             grid_field(ui, &mut r.at.elevation, &grid, tf("Location {} elevation", &[&n]));
             angle_field(ui, &mut r.at.angle, tf("Location {} angle", &[&n]));
             let s = ui.add(DragValue::new(&mut r.at.scale).speed(0.0001).range(0.9..=1.1).fixed_decimals(6));
-            s.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, tf("Location {} scale", &[&n])));
+            s.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, tf("Location {} scale", &[&n])));
             let del = ui.add_enabled(!one && d.active != i, Button::new(t("Delete")).small());
-            del.widget_info(|| WidgetInfo::labeled(WidgetType::Button, !one && d.active != i, tf("Delete location {}", &[&n])));
+            del.widget_info(|| WidgetInfo::labeled(Role::Button, !one && d.active != i, tf("Delete location {}", &[&n])));
             if del.clicked() {
                 delete = Some(i);
             }
@@ -813,7 +813,7 @@ fn manage_tab(ui: &mut Ui, d: &mut CoordinatesDialog, units: Units) {
         for (id, name) in &d.sources {
             ui.horizontal(|ui| {
                 let b = ui.button(t("Acquire"));
-                b.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Acquire from {}", &[name])));
+                b.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Acquire from {}", &[name])));
                 if b.clicked() {
                     d.acquire = Some(*id);
                 }
@@ -888,7 +888,7 @@ fn found_row(ui: &mut Ui, i: &Info, on: bool, place: Option<&str>, why: Option<&
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let label = format!("EPSG:{} {}, {}", i.code, i.name, i.unit);
     let label = place.map_or_else(|| label.clone(), |p| format!("{p}: {label}"));
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, label.clone()));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label.clone()));
     let p = ui.painter();
     if on || r.hovered() {
         p.rect_filled(rect, 4.0, if on { pal().select_fill } else { pal().hover_fill });
@@ -918,7 +918,7 @@ fn found_row(ui: &mut Ui, i: &Info, on: bool, place: Option<&str>, why: Option<&
 fn place_row(ui: &mut Ui, p: &Place) {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     let label = p.label();
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, label.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, label.clone()));
     let painter = ui.painter();
     let y = rect.center().y + 1.0;
     // A pin: a dot with a ring, as on the map.
@@ -948,8 +948,8 @@ fn system_picker(ui: &mut Ui, d: &mut CoordinatesDialog) {
         let clear = 70.0;
         let (rect, r) = ui.allocate_exact_size(vec2((ui.available_width() - clear).max(200.0), 40.0), Sense::click());
         button = rect;
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Choose a map system")));
-        let open = egui::Popup::is_id_open(ui.ctx(), UiId::new("coordinates-system-list"));
+        r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Choose a map system")));
+        let open = egui::Popup::is_id_open(ui.ctx(), UiId::unique("coordinates-system-list"));
         let p = ui.painter();
         let fill = if r.hovered() || open { pal().hover_fill } else { pal().surface };
         p.rect_filled(rect, 6.0, fill);
@@ -991,7 +991,7 @@ fn system_picker(ui: &mut Ui, d: &mut CoordinatesDialog) {
         r.on_hover_cursor(egui::CursorIcon::PointingHand)
     });
     let r = r.inner;
-    let id = UiId::new("coordinates-system-list");
+    let id = UiId::unique("coordinates-system-list");
     let opened = r.clicked() && !egui::Popup::is_id_open(ui.ctx(), id);
     let mut picked: Option<(u32, Option<Place>)> = None;
     egui::Popup::from_toggle_button_response(&r)
@@ -1005,7 +1005,7 @@ fn system_picker(ui: &mut Ui, d: &mut CoordinatesDialog) {
                     .hint_text(t("A city, a country, an EPSG code or words of a name: São Paulo, Germany, 31983, UTM 23S"))
                     .desired_width(f32::INFINITY),
             );
-            s.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Find a map system")));
+            s.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Find a map system")));
             if opened {
                 s.request_focus();
             }
@@ -1067,7 +1067,7 @@ fn group_head(ui: &mut Ui, title: &str) {
 fn world_map(ui: &mut Ui, d: &mut CoordinatesDialog) {
     let size = vec2(ui.available_width(), 300.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click_and_drag());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, t("World map")));
+    r.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, t("World map")));
     if d.map_zoom < 0.0 {
         // A place picked: so many degrees across.
         d.map_zoom = rect.width() / -d.map_zoom;
@@ -1243,7 +1243,7 @@ impl BimApp {
         }
         let units = self.session.model.units;
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(UiId::new("coordinates"), t("Location")).width(980.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("coordinates"), t("Location")).width(980.0).min_height(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 summary(ui, &mut d);
@@ -1329,7 +1329,7 @@ impl BimApp {
             .filter(|e| matches!(e, Element::Link(l) if l.by != bimcraft_core::link::By::Manual))
             .count();
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new("coordinates-reset"), t("Reset Coordinates")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("coordinates-reset"), t("Reset Coordinates")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("Reset the project's coordinates?"));
                 ui.add_space(4.0);

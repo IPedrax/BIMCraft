@@ -68,7 +68,7 @@ impl BimApp {
         let mut patterns: Vec<String> = vec![t(SOLID).to_string()];
         patterns.extend(model.line_patterns.keys().cloned());
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("grid-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("grid-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked =
                     typeprops::head(ui, "grid-type", &tf("System Family: {}", &[t("Grid")]), &names, &d.name, &mut d.naming, true, true);
