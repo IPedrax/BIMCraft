@@ -135,7 +135,8 @@ fn f2_esc_leaves_the_name_and_a_duplicate_stays_in_the_row() {
     h.key_press(Key::Escape);
     h.run();
     assert!(h.query_by_role_and_label(Role::TextInput, "New name").is_none(), "the editor closes");
-    assert!(h.state().session.model.levels().iter().any(|(_, l)| l.name == "Level 1"), "Esc cancels");
+    let m = &h.state().session.model;
+    assert!(m.views().into_iter().all(|id| m.view_name(id) != Some("Ground")), "Esc cancels");
     // A name another level has is refused in the row: the field stays open with what was typed.
     h.key_press(Key::F2);
     h.run();

@@ -3268,6 +3268,13 @@ impl BimApp {
             }
             return;
         }
+        // Esc gives up the name being edited. egui has taken the field's focus by now, and left to the field, losing the focus
+        // would save it.
+        if self.browser_edit.is_some() && pressed(Modifiers::NONE, Key::Escape) {
+            self.browser_edit = None;
+            self.status = Status::default();
+            return;
+        }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
         if self.outline_pending
