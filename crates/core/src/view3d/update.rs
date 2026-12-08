@@ -124,6 +124,7 @@ impl Scene {
             near: std::sync::OnceLock::new(),
             masses,
             levels,
+            boxes: super::scope_boxes(after),
             scans,
             placements: out.placements,
             shapes,

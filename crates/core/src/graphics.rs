@@ -1606,6 +1606,11 @@ impl Look {
         if o.halftone { self.fade.apply(c) } else { c }
     }
 
+    /// The weight and the pattern the view gives element `id`'s projection lines, where it gives them.
+    pub fn projection_line(&self, id: Id) -> (Option<crate::pen::Pen>, Option<Dash>) {
+        self.over(id).map_or((None, None), |o| (o.projection.weight, o.projection.dash))
+    }
+
     /// How much of element `id`'s surface a 3D view sees through, percent.
     pub fn transparency(&self, id: Id) -> u8 {
         self.over(id).map_or(0, |o| o.transparency)

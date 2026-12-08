@@ -26,17 +26,21 @@ const REACH: f32 = 8.0;
 /// The outline box `b` would take with grip `g` dragged to `to`.
 pub(crate) fn dragged(b: &ScopeBox, g: Grip, to: P2) -> Option<Vec<P2>> {
     match g {
+        // A corner takes the two edges that meet there through the point, each square to itself, so the box stays a rectangle.
         Grip::Corner(k) => {
-            let mut ring = b.outline.clone();
-            *ring.get_mut(k)? = to;
-            Some(ring)
-        }
-        Grip::Edge(k) => {
             let n = b.outline.len();
-            let (a, c) = (*b.outline.get(k)?, b.outline[(k + 1) % n]);
-            b.edge_moved(k, (to - a).dot((c - a).unit().perp() * -1.0))
+            let before = edge(b, (k + n - 1) % n, to)?;
+            edge(&ScopeBox { outline: before, ..b.clone() }, k, to)
         }
+        Grip::Edge(k) => edge(b, k, to),
     }
+}
+
+/// The outline box `b` takes with edge `k` moved, square to itself, through `to`.
+fn edge(b: &ScopeBox, k: usize, to: P2) -> Option<Vec<P2>> {
+    let n = b.outline.len();
+    let (a, c) = (*b.outline.get(k)?, *b.outline.get((k + 1) % n)?);
+    b.edge_moved(k, (to - a).dot((c - a).unit().perp() * -1.0))
 }
 
 /// Each grip of box `b` and where it stands: its corners, then its edges' middles.
@@ -156,9 +160,16 @@ mod tests {
     }
 
     #[test]
-    fn a_corner_dragged_goes_where_it_is_dropped_and_an_edge_moves_square_to_itself() {
+    fn a_corner_dragged_goes_where_it_is_dropped_and_the_box_stays_a_rectangle() {
         let b = square();
-        assert_eq!(dragged(&b, Grip::Corner(2), P2(5000.0, 2500.0)).unwrap()[2], P2(5000.0, 2500.0));
+        let ring = dragged(&b, Grip::Corner(2), P2(5000.0, 2500.0)).unwrap();
+        assert_eq!(ring, vec![P2(0.0, 0.0), P2(5000.0, 0.0), P2(5000.0, 2500.0), P2(0.0, 2500.0)]);
+        // A turned box's corner takes its two edges along with it, and the box stays square.
+        let turned = ScopeBox { outline: bimcraft_core::scope_box::rectangle(P2(0.0, 0.0), P2(4000.0, 2000.0), 30.0), ..square() };
+        let far = turned.outline[2] + P2(700.0, 300.0);
+        let ring = dragged(&turned, Grip::Corner(2), far).unwrap();
+        assert!(ring[2].dist(far) < 0.01 && ScopeBox { outline: ring.clone(), ..square() }.is_rectangle(), "{ring:?}");
+        assert!(ring[0].dist(turned.outline[0]) < 0.01, "the opposite corner stays: {ring:?}");
         // The east edge (corner 1 to corner 2) dragged out to a point 1 m east and anywhere north: it moves 1 m, square.
         assert_eq!(
             dragged(&b, Grip::Edge(1), P2(5000.0, 9999.0)).unwrap(),

@@ -755,12 +755,7 @@ impl BimApp {
         match self.selection.as_slice() {
             [id] => match self.session.model.elements.get(*id) {
                 Some(
-                    Element::Floor(_)
-                    | Element::Ceiling(_)
-                    | Element::Shaft(_)
-                    | Element::FilledRegion(_)
-                    | Element::FramingSystem(_)
-                    | Element::ScopeBox(_),
+                    Element::Floor(_) | Element::Ceiling(_) | Element::Shaft(_) | Element::FilledRegion(_) | Element::FramingSystem(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,

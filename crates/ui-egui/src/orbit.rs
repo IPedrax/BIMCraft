@@ -712,7 +712,19 @@ fn attach_target(m: &Model, id: Id) -> bool {
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
 /// square for its ends or place. In the accent while held, in the hover colour under the pointer.
-fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<Handle>, hot: Option<Handle>, screen: impl Fn(P3) -> Pos2) {
+/// Handle `h` at `q`, an arrow along `arrow` (up from a top, down from a base, out of a scope box's side) where it has one,
+/// else a square.
+#[allow(clippy::too_many_arguments)]
+fn draw_handle(
+    p: &egui::Painter,
+    cam: &Camera,
+    h: Handle,
+    q: P3,
+    arrow: Option<P3>,
+    held: Option<Handle>,
+    hot: Option<Handle>,
+    screen: impl Fn(P3) -> Pos2,
+) {
     let at = screen(q);
     if !at.is_finite() {
         return;
@@ -720,9 +732,9 @@ fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<H
     let (k, held, hot) = (0, (held == Some(h)).then_some(0), (hot == Some(h)).then_some(0));
     let (fill, outline) = crate::section_box::grip_colours(k, held, hot);
     let stroke = Stroke::new(1.5, outline);
-    if h.vertical() {
-        let mut out = q;
-        out[2] += if h == Handle::Top { 1.0 } else { -1.0 } / cam.scale.max(1e-12);
+    if let Some(dir) = arrow {
+        let step = 1.0 / cam.scale.max(1e-12);
+        let out = [0, 1, 2].map(|k| q[k] + dir[k] * step);
         let d = screen(out) - at;
         if d.length() >= 0.25 {
             crate::section_box::arrow(p, at, d.normalized(), fill, stroke);
@@ -2294,13 +2306,18 @@ impl BimApp {
                 mesh
             }
         };
+        let look3 = o.look(&model);
+        let reach = f64::from(PICK) * f64::from(ppp);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
-            picker.as_ref().and_then(|p| p.at(&cam, x, y))
+            // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
+            // picture shows there stands in front of it.
+            let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
+                .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
+            edge.map(|(id, _)| Hit { id, face: "" }).or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
         };
         // The view's dimensions, as the core draws them through this camera: over the picture, whichever painter drew it, and
         // picked where they are drawn.
-        let look3 = o.look(&model);
         let marks = active.map(|v| dims3d::marks(&model, v, &cam, &look3, dims3d::SCREEN * f64::from(ppp))).unwrap_or_default();
         let dim_at = |at: Pos2| dims3d::pick(&marks, px(at), f64::from(PICK) * f64::from(ppp));
         let lit_dim = hover.filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && !picking).and_then(dim_at);
@@ -2670,7 +2687,8 @@ impl BimApp {
             p.extend(egui::Shape::dashed_line(&line, Stroke::new(if hot { 3.0 } else { 1.5 }, pal().accent), 8.0, 5.0));
         }
         for (h, q) in &own_handles {
-            draw_handle(&p, &cam, *h, *q, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
+            let arrow = single.and_then(|id| handles::arrow(&model, id, *h));
+            draw_handle(&p, &cam, *h, *q, arrow, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
         }
         // The drawing tools take their points on the face under the cursor (`workplane`), snapped as its level's plan snaps:
         // a wall chain under way on the plane its first point found, a run's end on the face it is clicked on (where there is

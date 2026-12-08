@@ -3269,6 +3269,8 @@ pub struct Scene {
     masses: BTreeSet<Id>,
     /// Each level's plane: its name, and the corners of its extent at its elevation.
     levels: Vec<(Id, String, [P3; 4])>,
+    /// Each scope box's twelve edges, drawn as lines over the picture as a level's are ([`box_marks`]).
+    boxes: Vec<(Id, Vec<[P3; 2]>)>,
     /// The scans point clouds place, drawn as dots over the surfaces.
     scans: Vec<Scan>,
     /// The components whose triangles are a shape of [`Scene::shapes`] placed, exactly: where in `tris` the copy starts, and
@@ -3557,6 +3559,7 @@ impl Scene {
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
             levels: Vec::new(),
+            boxes: Vec::new(),
             scans: Vec::new(),
             edges: OnceLock::new(),
             near: OnceLock::new(),
@@ -3663,6 +3666,7 @@ impl Scene {
             frames: pattern_frames(m),
             masses,
             levels,
+            boxes: scope_boxes(m),
             scans,
             edges: OnceLock::new(),
             near: OnceLock::new(),
@@ -3930,6 +3934,7 @@ impl Scene {
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
             levels: Vec::new(),
+            boxes: Vec::new(),
             scans: Vec::new(),
             edges: OnceLock::new(),
             near: OnceLock::new(),
@@ -3980,6 +3985,115 @@ fn whole_model(m: &Model, spans: &[Span]) -> (BTreeSet<Id>, Vec<(Id, String, [P3
         })
         .collect();
     (masses, levels, scans_of(m))
+}
+
+/// Each of `m`'s scope boxes and its twelve edges, which a 3D view draws as lines, never as a solid.
+pub(crate) fn scope_boxes(m: &Model) -> Vec<(Id, Vec<[P3; 2]>)> {
+    m.rare(crate::scope_box::CATEGORY)
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::ScopeBox(b)) => Some((id, b.edges())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The scope box of `m` whose edge pixel `at` of the picture through `cam` is within `reach` pixels of, of those `look` shows,
+/// cut by its section box, and how near the camera that point of the edge is (nearness as [`Camera::project`] gives it).
+/// An edge is a line a pixel wide and dashed, too fine to click on its pixels, so a click near it picks it, whole, as Revit's
+/// does; the nearest edge wins. Whether something in front hides it there is the caller's to weigh, against the surface the
+/// picture shows at `at`.
+pub fn box_at(m: &Model, cam: &Camera, look: &Look, at: (f64, f64), reach: f64) -> Option<(Id, f64)> {
+    let cut = look.section_box();
+    let at = P2(at.0, at.1);
+    let mut best: Option<(f64, Id, f64)> = None;
+    for (id, edges) in scope_boxes(m) {
+        if !look.shows(id) || crate::link::is_linked(id) {
+            continue;
+        }
+        for [a, b] in edges {
+            let Some([a, b]) = cut.map_or(Some([a, b]), |bx| within(a, b, bx)) else { continue };
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let (pa, pb) = (cam.project(a), cam.project(b));
+            let (p, q) = (P2(pa.0, pa.1), P2(pb.0, pb.1));
+            if !(p.0.is_finite() && p.1.is_finite() && q.0.is_finite() && q.1.is_finite()) {
+                continue;
+            }
+            let d = geom::dist_to_segment(at, p, q);
+            let long = (q - p).dot(q - p);
+            let t = if long > 1e-12 { ((at - p).dot(q - p) / long).clamp(0.0, 1.0) } else { 0.0 };
+            if d <= reach && best.is_none_or(|(e, ..)| d < e) {
+                best = Some((d, id, pa.2 + (pb.2 - pa.2) * t));
+            }
+        }
+    }
+    best.map(|(_, id, z)| (id, z))
+}
+
+/// The colour a scope box's edges have in a 3D view, as a plan's: Visibility/Graphics' colour over it.
+const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
+
+/// How a 3D view draws a scope box's edges: its colour, how many pixels wide (1 or 2), and its dash, pixels on and off
+/// (empty: solid).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxStyle {
+    pub color: Rgb,
+    pub wide: u8,
+    pub dash: Vec<f64>,
+}
+
+/// Scope box `id`'s style in a view of `look`: dash-dot and fine, as a plan draws it, unless the view's Visibility/Graphics
+/// gives its projection lines a colour, a weight or a pattern (the Scope Boxes category's, or the box's own).
+pub(crate) fn box_style(look: &Look, id: Id) -> BoxStyle {
+    let (weight, dash) = look.projection_line(id);
+    let dash = match dash {
+        Some(crate::graphics::Dash::Solid) => Vec::new(),
+        Some(crate::graphics::Dash::Dashed) => vec![8.0, 4.0],
+        Some(crate::graphics::Dash::Dotted) => vec![2.0, 4.0],
+        None => vec![12.0, 3.0, 2.0, 3.0],
+    };
+    BoxStyle { color: look.edge(id, SCOPE_BOX), wide: if weight.is_some_and(|p| p.0 >= 4) { 2 } else { 1 }, dash }
+}
+
+/// The marks of each of `boxes` that `style` gives a style: its edges, dashed on screen as the style says, as much of each as
+/// is in front of the eye and, with a section box `cut`, inside it. A box has no head: a mark's head is its first corner.
+pub(crate) fn box_marks(
+    boxes: &[(Id, Vec<[P3; 2]>)],
+    cam: &Camera,
+    cut: Option<(P3, P3)>,
+    style: &dyn Fn(Id) -> Option<BoxStyle>,
+) -> Vec<LevelMarks> {
+    // Past this many dashes along an edge (one seen from very near), it is drawn whole.
+    const MOST: f64 = 2000.0;
+    let mut marks = Vec::new();
+    for (id, edges) in boxes {
+        let Some(s) = style(*id) else { continue };
+        let mut lines = Vec::new();
+        for [a, b] in edges {
+            let Some([a, b]) = cut.map_or(Some([*a, *b]), |bx| within(*a, *b, bx)) else { continue };
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let (pa, pb) = (cam.project(a), cam.project(b));
+            let long = (pb.0 - pa.0).hypot(pb.1 - pa.1);
+            let period: f64 = s.dash.iter().sum();
+            if s.dash.len() < 2 || !long.is_finite() || period <= 0.0 || long / period > MOST {
+                lines.push(([a, b], s.wide));
+                continue;
+            }
+            let at = |t: f64| add(a, mul(sub(b, a), (t / long).clamp(0.0, 1.0)));
+            let (mut t, mut k) = (0.0, 0);
+            while t < long {
+                let step = s.dash[k % s.dash.len()];
+                if k % 2 == 0 {
+                    lines.push(([at(t), at(t + step)], s.wide));
+                }
+                t += step;
+                k += 1;
+            }
+        }
+        let first = edges.first().map_or([0.0; 3], |[a, _]| *a);
+        marks.push(LevelMarks { id: *id, color: s.color, lines, head: [first; 4] });
+    }
+    marks
 }
 
 /// How many elements a thread makes the triangles of at a time.
@@ -5282,7 +5396,15 @@ impl Scene {
             // A section box leaves out a level whose plane is above or below it, and cuts the rest to its sides.
             let levels = cut.map_or_else(|| self.levels.clone(), |k| levels_in(&self.levels, (k.lo, k.hi)));
             let mut actions: Vec<Action> = Vec::new();
-            for marks in level_marks(&levels, cam, &color) {
+            // The scope boxes' edges after them, as lines alone, picked as their box.
+            let styled = |id: Id| {
+                (plain || look.shows(id)).then(|| {
+                    let s = box_style(look, id);
+                    BoxStyle { color: tints.get(&id).copied().unwrap_or(s.color), ..s }
+                })
+            };
+            let boxes = box_marks(&self.boxes, cam, cut.map(|k| (k.lo, k.hi)), &styled);
+            for marks in level_marks(&levels, cam, &color).into_iter().chain(boxes) {
                 let (c, slot) = (marks.color, owners.len() as u32);
                 owners.push(marks.id);
                 for ([a, b], wide) in &marks.lines {

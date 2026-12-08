@@ -3272,6 +3272,13 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"outline": [[0, 0], [4000, 4000], [4000, 0], [0, 4000]], "name": "Crossed"}),
         json!({"outline": [[0, 0], [1, 0]], "min": [0, 0], "name": "x".repeat(100_000)}),
         json!({"min": [0, 0], "max": [1000, 1000], "bottom": 5, "top": 5, "name": "Sweep"}),
+        // A box that isn't a rectangle, a turned one, an edge aligned to a line of no direction, a crop shown as a word.
+        json!({"id": scope, "outline": [[0, 0], [4000, 0], [4500, 3000], [0, 3000]]}),
+        json!({"min": [0, 0], "max": [4000, 2000], "rotation": 30, "name": "Turned"}),
+        json!({"id": scope, "reference": [[0, 0], [0, 1e300]], "line": [[-1000, -1000], [9000, -1000]]}),
+        json!({"id": scope, "reference": [[0, 7500], [1000, 7500]], "line": [[-1000, 7000], [9000, 7000]]}),
+        json!({"id": scope, "crop_visible": "x"}),
+        json!({"id": on_box, "crop_visible": false}),
     ];
     // A distribution board with a circuit of a luminaire, and a second luminaire and an outlet out of it, which the circuit payloads
     // name: made after the views, so that no id the other payloads use moves.

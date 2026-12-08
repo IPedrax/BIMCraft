@@ -43,46 +43,46 @@ fn boxed() -> (Session, Id, Id, Id) {
 }
 
 #[test]
-fn a_scope_box_is_made_from_corners_an_outline_or_a_sketch_and_named() {
+fn a_scope_box_is_a_rectangle_made_from_corners_turned_and_named() {
     let mut s = Session::new();
     let a = run(&mut s, "scope_box", json!({"min": [0, 0], "max": [4000, 2000]}));
     assert_eq!(a["name"], "Scope Box 1");
     assert_eq!(a["bounds"], json!([[0.0, 0.0], [4000.0, 2000.0]]));
-    // Clockwise, it is wound counter-clockwise; an L is any ring.
-    let l = run(
-        &mut s,
-        "scope_box",
-        json!({"outline": [[0, 0], [0, 8000], [5000, 8000], [5000, 4000], [10000, 4000], [10000, 0]], "name": "L"}),
-    );
-    let Some(Element::ScopeBox(lb)) = s.model.elements.get(id(&l)) else { panic!() };
-    assert!(crate::geom::area(&lb.outline) > 0.0, "{:?}", lb.outline);
-    assert_eq!(lb.outline.len(), 6);
+    let Some(Element::ScopeBox(ab)) = s.model.elements.get(id(&a)) else { panic!() };
     // Heights by default: a metre under the lowest level, four over the highest.
     // (A new project's levels are at 0 and 3000.)
-    assert_eq!((lb.bottom, lb.top), (-1000.0, 7000.0));
-    let sketched = run(
-        &mut s,
-        "scope_box",
-        json!({"sketch": [
-            {"start": [0, 0], "end": [3000, 0]}, {"start": [3000, 0], "end": [3000, 3000]},
-            {"start": [3000, 3000], "end": [0, 3000]}, {"start": [0, 3000], "end": [0, 0]}
-        ], "bottom": 0, "top": 3000}),
-    );
-    assert_eq!(sketched["name"], "Scope Box 2");
-    // Turned 30°, its corners turn about its middle.
+    assert_eq!((ab.bottom, ab.top), (-1000.0, 7000.0));
+    // Turned 30°, its corners turn about its middle, and it is still a rectangle.
     let turned = run(&mut s, "scope_box", json!({"min": [0, 0], "max": [4000, 2000], "rotation": 30, "name": "T"}));
     let Some(Element::ScopeBox(t)) = s.model.elements.get(id(&turned)) else { panic!() };
-    assert!((t.outline[0].dist(t.outline[1]) - 4000.0).abs() < 0.01 && (t.outline[1].1 - t.outline[0].1 - 2000.0).abs() < 0.01);
-    // Its name is its own; a bow tie, a top under its bottom and an outline given twice are refused, saying what to do.
-    let err = s.execute("scope_box", &json!({"min": [0, 0], "max": [1000, 1000], "name": "L"})).unwrap_err();
+    assert!((t.outline[0].dist(t.outline[1]) - 4000.0).abs() < 0.01 && t.is_rectangle());
+    assert!((t.turn() - 30.0).abs() < 1e-3);
+    // Never an outline or a sketch: a box's faces stand square for the sections on it.
+    let err = s.execute("scope_box", &json!({"outline": [[0, 0], [4000, 0], [4000, 1000], [0, 1000]]})).unwrap_err();
+    assert!(err.contains("a rectangle") && err.contains("`min` and `max`"), "{err}");
+    let err = s
+        .execute("scope_box", &json!({"sketch": [{"start": [0, 0], "end": [3000, 0]}, {"start": [3000, 0], "end": [0, 3000]}]}))
+        .unwrap_err();
+    assert!(err.contains("a rectangle"), "{err}");
+    // An L or a skewed corner given through `modify` is refused too.
+    let b = id(&a);
+    let err = s
+        .execute("modify", &json!({"id": b, "outline": [[0, 0], [10000, 0], [10000, 4000], [5000, 4000], [5000, 8000], [0, 8000]]}))
+        .unwrap_err();
+    assert!(err.contains("has 6 corners"), "{err}");
+    let err = s.execute("modify", &json!({"id": b, "outline": [[0, 0], [4000, 0], [4500, 2000], [0, 2000]]})).unwrap_err();
+    assert!(err.contains("aren't square"), "{err}");
+    let err = s.execute("edit_boundary", &json!({"id": b})).unwrap_err();
+    assert!(err.contains("no sketch"), "{err}");
+    // A rectangle's four corners are taken, clockwise or not.
+    run(&mut s, "modify", json!({"id": b, "outline": [[0, 0], [0, 3000], [5000, 3000], [5000, 0]]}));
+    let Some(Element::ScopeBox(ab)) = s.model.elements.get(b) else { panic!() };
+    assert!(crate::geom::area(&ab.outline) > 0.0, "wound counter-clockwise: {:?}", ab.outline);
+    // Its name is its own; a top under its bottom is refused, saying what to do.
+    let err = s.execute("scope_box", &json!({"min": [0, 0], "max": [1000, 1000], "name": "T"})).unwrap_err();
     assert!(err.contains("already named"), "{err}");
-    let err =
-        s.execute("scope_box", &json!({"outline": [[0, 0], [4000, 0], [4000, 1000], [0, 3000], [0, 4000], [3000, 4000]]})).unwrap_err();
-    assert!(err.contains("isn't simple"), "{err}");
     let err = s.execute("scope_box", &json!({"min": [0, 0], "max": [1000, 1000], "bottom": 10, "top": 0})).unwrap_err();
     assert!(err.contains("above its bottom"), "{err}");
-    let err = s.execute("scope_box", &json!({"min": [0, 0], "max": [1000, 1000], "outline": [[0, 0], [1, 0], [1, 1]]})).unwrap_err();
-    assert!(err.contains("one way"), "{err}");
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_grid_on_a_box_runs_across_it_and_its_offsets_reach_past_or_stop_short() {
 }
 
 #[test]
-fn what_is_on_a_box_follows_it_moved_turned_resized_and_redrawn() {
+fn what_is_on_a_box_follows_it_moved_resized_and_aligned() {
     let (mut s, b, g1, ga) = boxed();
     let l1 = level_1(&s);
     run(&mut s, "modify", json!({"ids": [g1, ga, l1], "scope_box": b}));
@@ -119,24 +119,15 @@ fn what_is_on_a_box_follows_it_moved_turned_resized_and_redrawn() {
     // Or out to a point.
     run(&mut s, "scope_box_edge", json!({"id": b, "edge": 2, "to": [0, 10000]}));
     assert_eq!(grid(&s, g1), (P2(2000.0, 1000.0), P2(2000.0, 10000.0)));
-    // Redrawn as an L: the west half reaches north, the grid at x = 8000 stops where the L turns.
-    let g8 = id(&run(&mut s, "grid", json!({"start": [8000, 0], "end": [8000, 1000]})));
-    run(&mut s, "modify", json!({"id": g8, "scope_box": b}));
-    run(
-        &mut s,
-        "edit_boundary",
-        json!({"id": b, "sketch": [
-            {"start": [0, 0], "end": [10000, 0]}, {"start": [10000, 0], "end": [10000, 4000]},
-            {"start": [10000, 4000], "end": [5000, 4000]}, {"start": [5000, 4000], "end": [5000, 8000]},
-            {"start": [5000, 8000], "end": [0, 8000]}, {"start": [0, 8000], "end": [0, 0]}
-        ]}),
-    );
-    assert_eq!(grid(&s, g8), (P2(8000.0, 0.0), P2(8000.0, 4000.0)));
-    assert_eq!(grid(&s, g1), (P2(2000.0, 0.0), P2(2000.0, 8000.0)));
+    // Aligned: its north edge to a line 1 m further north moves that edge alone, and the grid with it.
+    run(&mut s, "align", json!({"id": b, "reference": [[0, 11000], [1000, 11000]], "line": [[0, 10000], [1000, 10000]]}));
+    assert_eq!(grid(&s, g1), (P2(2000.0, 1000.0), P2(2000.0, 11000.0)));
+    let Some(Element::ScopeBox(now)) = s.model.elements.get(b) else { panic!() };
+    assert!(now.is_rectangle() && now.bounds() == [P2(0.0, 1000.0), P2(12000.0, 11000.0)], "{:?}", now.outline);
     // Turned a quarter about its corner, a grid that no longer crosses it is refused, saying what to do.
     let err = s.execute("rotate", &json!({"ids": [b], "angle": 90, "about": [0, 0]})).unwrap_err();
     assert!(err.contains("no longer crosses"), "{err}");
-    // Undo takes back the redraw, and the grids with it.
+    // Undo takes back the alignment, and the grids with it.
     run(&mut s, "undo", json!({}));
     assert_eq!(grid(&s, g1), (P2(2000.0, 1000.0), P2(2000.0, 10000.0)));
 }
@@ -277,4 +268,126 @@ fn a_point_drawn_near_a_box_snaps_to_its_corner_and_its_edge() {
     assert_eq!((f.kind, f.at, f.source), (Kind::Endpoint, P2(10_000.0, 8_000.0), Some(b)));
     let f = snap(&s.model, l1, P2(5_030.0, 8_020.0), reach, &[], false, &Snaps::default());
     assert_eq!((f.kind, f.at), (Kind::Midpoint, P2(5_000.0, 8_000.0)));
+}
+
+#[test]
+fn a_plan_on_a_turned_box_turns_with_it_and_a_section_on_it_turns_too() {
+    let mut s = Session::new();
+    let l1 = level_1(&s);
+    let b = id(&run(&mut s, "scope_box", json!({"min": [0, 0], "max": [10000, 8000], "name": "Wing A"})));
+    let plan = id(&run(&mut s, "duplicate_view", json!({"view": l1, "name": "Wing A plan"})));
+    let section = id(&run(&mut s, "section", json!({"start": [-3000, 4000], "end": [15000, 4000]})));
+    run(&mut s, "modify", json!({"ids": [plan, section], "scope_box": b}));
+    assert_eq!(crate::render::view_angle(&s.model, plan), 0.0);
+    // Turned 30° about its middle: the plan turns back as far, so the box stands upright on screen, its crop the box exactly.
+    run(&mut s, "rotate", json!({"ids": [b], "angle": 30, "about": [5000, 4000]}));
+    assert!((crate::render::view_angle(&s.model, plan) + 30.0).abs() < 1e-3, "{}", crate::render::view_angle(&s.model, plan));
+    let c = crate::render::Crop::of(&s.model, plan).unwrap();
+    assert!(((c.hi.0 - c.lo.0) - 10_000.0).abs() < 0.01 && ((c.hi.1 - c.lo.1) - 8000.0).abs() < 0.01, "{c:?}");
+    let Some(Element::ScopeBox(bx)) = s.model.elements.get(b).cloned() else { panic!() };
+    for (p, q) in c.corners().iter().zip(&bx.outline) {
+        assert!(p.dist(*q) < 0.01, "the crop's corners are the box's: {:?} {:?}", c.corners(), bx.outline);
+    }
+    assert!(c.inside(P2(5000.0, 4000.0)) && !c.inside(P2(-500.0, 7500.0)));
+    // The section turned with it about the box's middle: square to it still, as long as the box is across it.
+    let v = s.model.section(section).unwrap().clone();
+    let along = (v.end - v.start).unit();
+    assert!((along.1.atan2(along.0).to_degrees() - 30.0).abs() < 1e-3, "{:?} {:?}", v.start, v.end);
+    assert!((v.start.dist(v.end) - 10_000.0).abs() < 0.01);
+    // A plan of it drawn turned: the image fits the box upright.
+    let d = crate::render::plan(&s.model, plan, 1000, 800);
+    assert!((d.view.angle + 30.0).abs() < 1e-3);
+    // A section put on a box it isn't square to is refused.
+    let skew = id(&run(&mut s, "section", json!({"start": [0, -2000], "end": [10000, -2000]})));
+    let err = s.execute("modify", &json!({"id": skew, "scope_box": b})).unwrap_err();
+    assert!(err.contains("isn't square"), "{err}");
+    assert!(crate::scope_box::fits(s.model.elements.get(section).unwrap(), &bx));
+    assert!(!crate::scope_box::fits(s.model.elements.get(skew).unwrap(), &bx));
+}
+
+#[test]
+fn a_3d_view_draws_a_boxs_edges_as_its_category_says_and_picks_it() {
+    use crate::view3d::Scene;
+    let (mut s, b, ..) = boxed();
+    // Something built inside it, for the view to fit round.
+    run(&mut s, "wall", json!({"points": [[1000, 1000], [9000, 1000], [9000, 7000], [1000, 7000]], "closed": true}));
+    let violet = |s: &Session| {
+        // The default 3D view's look, once a graphics command has made the view.
+        let look = s.model.default_3d().map_or_else(crate::graphics::Look::default, |v| crate::graphics::Look::of(&s.model, v));
+        let scene = Scene::new(&s.model);
+        let cam = scene.fit_in(-45.0, 30.0, 800, 600, &look);
+        let image = scene.render_in(&cam, &[], &look);
+        // Its violet: red over green, which the levels' blue hasn't.
+        let n = image.rgba.chunks(4).filter(|c| c[2] > c[1].saturating_add(50) && c[0] > c[1].saturating_add(15)).count();
+        (n, cam, image)
+    };
+    let (seen, cam, image) = violet(&s);
+    assert!(seen > 40, "its edges, dash-dot: {seen}");
+    // A click on an edge picks it: the middle of its top's south edge.
+    let (x, y, _) = cam.project([5000.0, 0.0, 7000.0]);
+    let picked =
+        (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))).find_map(|(dx, dy)| image.pick(x + f64::from(dx), y + f64::from(dy)));
+    assert_eq!(picked, Some(b));
+    // Its category hidden in the view, it isn't drawn.
+    run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["Scope Boxes"]}));
+    assert_eq!(violet(&s).0, 0);
+}
+
+#[test]
+fn a_selected_box_has_an_arrow_on_each_face_that_pushes_or_pulls_it() {
+    use crate::handles::{Handle, arrow, command, of};
+    let (mut s, b, ..) = boxed();
+    let handles = of(&s.model, b);
+    assert_eq!(handles.len(), 6, "{handles:?}");
+    assert_eq!(arrow(&s.model, b, Handle::Face(1)), Some([1.0, 0.0, 0.0]), "the east side's arrow points east");
+    // The east side pulled 2 m out, the top up to 9 m.
+    let (c, p) = command(&s.model, b, Handle::Face(1), P2(12_000.0, 4000.0), 3000.0).unwrap();
+    run(&mut s, c, p);
+    let (c, p) = command(&s.model, b, Handle::Top, P2(0.0, 0.0), 9000.0).unwrap();
+    run(&mut s, c, p);
+    let Some(Element::ScopeBox(now)) = s.model.elements.get(b) else { panic!() };
+    assert_eq!((now.bounds(), now.top), ([P2(0.0, 0.0), P2(12_000.0, 8000.0)], 9000.0));
+}
+
+#[test]
+fn a_views_crop_region_is_shown_unless_turned_off() {
+    let mut s = Session::new();
+    let l1 = level_1(&s);
+    let Some(Element::Level(l)) = s.model.elements.get(l1) else { panic!() };
+    assert!(l.crop_visible);
+    run(&mut s, "modify", json!({"id": l1, "crop_visible": false}));
+    let Some(Element::Level(l)) = s.model.elements.get(l1) else { panic!() };
+    assert!(!l.crop_visible);
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (back, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty());
+    assert!(matches!(back.elements.get(l1), Some(Element::Level(l)) if !l.crop_visible));
+}
+
+#[test]
+fn a_click_near_a_boxs_edge_in_3d_picks_it_unless_something_stands_in_front() {
+    use crate::view3d::{Scene, box_at};
+    let (mut s, b, ..) = boxed();
+    run(&mut s, "wall", json!({"points": [[1000, 1000], [9000, 1000], [9000, 7000], [1000, 7000]], "closed": true}));
+    let look = crate::graphics::Look::default();
+    let cam = Scene::new(&s.model).fit_in(-45.0, 30.0, 800, 600, &look);
+    // A few pixels off its top's south edge, on a gap of its dashes or not: the box.
+    let (x, y, _) = cam.project([5000.0, 0.0, 7000.0]);
+    assert_eq!(box_at(&s.model, &cam, &look, (x + 0.5, y + 4.0), 6.0).map(|(id, _)| id), Some(b));
+    for t in 0..40 {
+        let (x, y, _) = cam.project([f64::from(t) * 250.0, 0.0, 7000.0]);
+        assert_eq!(box_at(&s.model, &cam, &look, (x, y + 2.0), 6.0).map(|(id, _)| id), Some(b), "{t}");
+    }
+    // Far from every edge, nothing.
+    let (x, y, _) = cam.project([5000.0, 4000.0, 3000.0]);
+    assert_eq!(box_at(&s.model, &cam, &look, (x, y), 6.0), None);
+    // How near it is there, to weigh against the surface under the cursor.
+    let (x, y, z) = cam.project([0.0, 4000.0, -1000.0]);
+    let (_, near) = box_at(&s.model, &cam, &look, (x, y), 6.0).unwrap();
+    assert!((near - z).abs() < 1.0, "{near} {z}");
+    // Its category hidden, it isn't picked.
+    run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["Scope Boxes"]}));
+    let hidden = crate::graphics::Look::of(&s.model, s.model.default_3d().unwrap());
+    let (x, y, _) = cam.project([5000.0, 0.0, 7000.0]);
+    assert_eq!(box_at(&s.model, &cam, &hidden, (x, y), 6.0), None);
 }
