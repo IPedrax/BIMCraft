@@ -35,6 +35,7 @@ fn built(e: &Element) -> bool {
     !matches!(
         e,
         Element::Grid(_)
+            | Element::ScopeBox(_)
             | Element::Room(_)
             | Element::Dimension(_)
             | Element::Tag(_)

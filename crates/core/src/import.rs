@@ -4939,7 +4939,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 (start, end) = (end, start);
             }
             let tag = text(axis.args.first()).map_or_else(|| next_number(grid_names.iter().map(String::as_str)), String::from);
-            let gid = m.insert(Element::Grid(Grid { name: fresh(&mut grid_names, &tag), type_name: grid_type.clone(), start, end }));
+            let gid = m.insert(Element::Grid(Grid {
+                name: fresh(&mut grid_names, &tag),
+                type_name: grid_type.clone(),
+                start,
+                end,
+                scope_box: None,
+                start_offset: 0.0,
+                end_offset: 0.0,
+            }));
             from.insert(gid, who(id));
             origin.entry(id).or_insert(gid);
             elements_from.entry(id).or_default().push(gid);
@@ -4956,7 +4964,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let (Some(p), Some(q)) = (pts.first(), pts.last()) else { continue };
         let (start, end) = (micron(r.flat(*p)), micron(r.flat(*q)));
         let tag = text(g.args.get(2)).map_or_else(|| next_number(grid_names.iter().map(String::as_str)), String::from);
-        let gid = m.insert(Element::Grid(Grid { name: fresh(&mut grid_names, &tag), type_name: grid_type.clone(), start, end }));
+        let gid = m.insert(Element::Grid(Grid {
+            name: fresh(&mut grid_names, &tag),
+            type_name: grid_type.clone(),
+            start,
+            end,
+            scope_box: None,
+            start_offset: 0.0,
+            end_offset: 0.0,
+        }));
         from.insert(gid, who(id));
         origin.insert(id, gid);
         elements_from.entry(id).or_default().push(gid);

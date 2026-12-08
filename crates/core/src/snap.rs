@@ -475,7 +475,7 @@ impl<'a> Scene<'a> {
                 for ring in components.plan_rings(c) {
                     s.ring(&ring, Some(id));
                 }
-                for mark in m.component_marks(c) {
+                for (mark, _) in m.component_marks(c) {
                     match mark {
                         crate::family::Mark::Line(pts) => {
                             for w in pts.windows(2) {
@@ -484,6 +484,7 @@ impl<'a> Scene<'a> {
                         }
                         crate::family::Mark::Dot { centre, .. } => s.points.push((centre, Kind::Centre, Some(id))),
                         crate::family::Mark::Label { at, .. } => s.points.push((at, Kind::Anchor, Some(id))),
+                        crate::family::Mark::Fill { rings, .. } => rings.iter().for_each(|ring| s.ring(ring, Some(id))),
                     }
                 }
             }
@@ -689,6 +690,8 @@ impl<'a> Scene<'a> {
                 Element::Ramp(r) if r.level == level && near(&[r.start]) => s.points.push((r.start, Kind::Endpoint, of)),
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
+                // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
+                Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
                 Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
                     pdf_scene(&mut s, m, im, p, window, id)
@@ -1140,7 +1143,7 @@ fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P
     m.elements
         .iter()
         .filter_map(|(&id, e)| match e {
-            Element::PointCloud(pc) if look.shows(id) => Some(pc),
+            Element::PointCloud(pc) if pc.visible && look.shows(id) => Some(pc),
             _ => None,
         })
         .filter_map(|pc| {
@@ -1150,7 +1153,7 @@ fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P
             let (sin, cos) = pc.angle.to_radians().sin_cos();
             let d = p - pc.at;
             let local = [d.0 * cos + d.1 * sin, -d.0 * sin + d.1 * cos];
-            let q = cloud.nearest(local, reach, (cut - CUT_BAND - base, cut + CUT_BAND - base))?;
+            let q = cloud.nearest_of_all(local, reach, (cut - CUT_BAND - base, cut + CUT_BAND - base))?;
             let [x, y, _] = m.cloud_place(pc)(q);
             Some(P2(x, y))
         })

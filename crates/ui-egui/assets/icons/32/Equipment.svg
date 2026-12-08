@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Equipment</title>
+<g transform="translate(2.25 -0.12) scale(1.2500)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 3 19 9 15 11 3 5Z" fill="#f4f4f2"/>
+<path d="M3 5 15 11 15 22.8 3 16.8Z" fill="#b3b3b1"/>
+<path d="M15 11 19 9 19 20.8 15 22.8Z" fill="#dededc"/>
+<path d="M8.2 12.7 6.8 15.5l1.5.7-.5 2 2.8-3.1-1.6-.7Z" fill="#858583" stroke-width="0.54" transform="translate(9 13.9) scale(1.2) translate(-8.7 -15.45)"/>
+</g>
+</g>
+</svg>

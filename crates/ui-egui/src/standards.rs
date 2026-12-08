@@ -320,7 +320,7 @@ fn text_rows(ui: &mut Ui, salt: &str, f: &mut TextForm<'_>, fonts: &[String]) {
     ui.add(DragValue::new(f.width).range(0.1..=10.0).speed(0.01).max_decimals(2));
     ui.end_row();
     ui.label(t("Color"));
-    ui.color_edit_button_srgb(f.color);
+    crate::colour::srgb(ui, f.color);
     ui.end_row();
 }
 
@@ -500,7 +500,7 @@ fn dimension_type_fields(ui: &mut Ui, name: &str, dim: &mut DimensionType, fonts
         ui.checkbox(&mut dim.centre_mark, "");
         ui.end_row();
         ui.label("Color");
-        ui.color_edit_button_srgb(&mut dim.color);
+        crate::colour::srgb(ui, &mut dim.color);
         ui.end_row();
         ui.label("Text Font");
         let mut font = dim.font.clone();

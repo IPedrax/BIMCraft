@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ModelText</title>
+<g transform="translate(0.24 -0.28) scale(0.6900)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 6.5 L15 6.5 L15 10.5 L11 10.5 L11 20.5 L7 20.5 L7 10.5 L3 10.5 Z"/>
+<path d="M3 6.5 L7.5 3.5 L19.5 3.5 L15 6.5"/>
+<path d="M19.5 3.5 L19.5 7.5 L15 10.5"/>
+<path d="M11 20.5 L15.5 17.5 L15.5 10.2"/>
+</g>
+</g>
+</svg>

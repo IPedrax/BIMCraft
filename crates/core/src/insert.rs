@@ -611,14 +611,16 @@ struct Names {
     views: BTreeSet<String>,
     grids: BTreeSet<String>,
     sheets: BTreeSet<String>,
+    scope_boxes: BTreeSet<String>,
 }
 
 impl Names {
     fn of(m: &Model) -> Names {
-        let mut n = Names { views: BTreeSet::new(), grids: BTreeSet::new(), sheets: BTreeSet::new() };
+        let mut n = Names { views: BTreeSet::new(), grids: BTreeSet::new(), sheets: BTreeSet::new(), scope_boxes: BTreeSet::new() };
         for (id, e) in &m.elements {
             match e {
                 Element::Grid(g) => n.grids.insert(g.name.clone()),
+                Element::ScopeBox(b) => n.scope_boxes.insert(b.name.clone()),
                 Element::Sheet(sh) => n.sheets.insert(sh.number.clone()),
                 _ => m.view_name(*id).is_some_and(|v| n.views.insert(v.to_string())),
             };
@@ -638,6 +640,7 @@ impl Names {
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
             Element::RebarDetail(v) => (&mut v.name, &mut self.views),
             Element::Grid(g) => (&mut g.name, &mut self.grids),
+            Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),
             _ => return,
         };
