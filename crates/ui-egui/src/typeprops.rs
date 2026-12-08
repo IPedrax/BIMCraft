@@ -378,7 +378,7 @@ impl Table<'_> {
 
     /// A row of a colour.
     pub(crate) fn color(&mut self, label: &str, rgb: &mut [u8; 3]) {
-        self.row(label, |ui, l| ui.color_edit_button_srgb(rgb).labelled_by(l));
+        self.row(label, |ui, l| crate::colour::srgb(ui, rgb).labelled_by(l));
     }
 
     /// A row of what is worked out, not typed: a formula's value.

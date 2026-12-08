@@ -192,7 +192,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
                 name_field(ui, &mut s.name, tf("{}: Name", &[&who]));
                 pen_field(ui, &mut s.pen, tf("{}: Line Weight", &[&who]));
                 // Red, green and blue only: the alpha slider of an RGBA button premultiplies them and darkens the colour.
-                let r = ui.color_edit_button_srgb(&mut s.color);
+                let r = crate::colour::srgb(ui, &mut s.color);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, tf("{}: Colour", &[&who])));
                 let shown =
                     s.pattern.and_then(|p| names.iter().find(|(i, _)| *i == p)).map_or_else(|| t(SOLID).to_string(), |(_, n)| n.clone());

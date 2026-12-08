@@ -8462,6 +8462,26 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     assert!((low(m.component_pieces(c)) - want).abs() < 1e-6, "the test frames are the project's, whatever the level's elevation");
 }
 
+/// The Color dialog a swatch opens, over Visibility/Graphics' Line Graphics, in the three looks, to look at: run with
+/// `BIMCRAFT_COLOUR_UI_DUMP` a folder.
+#[test]
+fn the_color_dialog_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_COLOUR_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        shortcut(&mut h, "VV");
+        pick(&mut h, Role::Button, "Walls: Projection Lines");
+        pick(&mut h, Role::CheckBox, "Projection: Line color");
+        pick(&mut h, Role::Button, "Projection: Line color");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("colour-{name}.png"))).unwrap();
+    }
+}
+
 /// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `BIMCRAFT_VIEW_RANGE_UI_DUMP` a folder.
 #[test]
 fn view_range_and_halftone_dialogs_in_three_looks() {
