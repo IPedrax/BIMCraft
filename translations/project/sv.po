@@ -1117,3 +1117,15 @@ msgstr "Ja"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
+
+#: crates/core/src/loads.rs:83
+msgid "bath"
+msgstr "bath"
+
+#: crates/core/src/loads.rs:83
+msgid "bwc"
+msgstr "bwc"
+
+#: crates/core/src/loads.rs:83
+msgid "wc"
+msgstr "wc"

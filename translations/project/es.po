@@ -1117,3 +1117,15 @@ msgstr "Sí"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "espacial"
+
+#: crates/core/src/loads.rs:83
+msgid "bath"
+msgstr "baño"
+
+#: crates/core/src/loads.rs:83
+msgid "bwc"
+msgstr "aseo"
+
+#: crates/core/src/loads.rs:83
+msgid "wc"
+msgstr "sanitario"

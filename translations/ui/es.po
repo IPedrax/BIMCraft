@@ -31698,3 +31698,584 @@ msgstr ""
 #: crates/ui-egui/src/chain.rs:72
 msgid "{}: {} ({})"
 msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:951
+msgid "A new version is ready: press Check for update to enable Update now."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:969
+msgid ""
+"A plugin allowed to update can replace its own code without further "
+"questions. Allow it only for a publisher you trust."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:667
+msgid ""
+"A signed feed and the archive's SHA-256 are checked even when these are on."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:656
+msgid "Allow local update channels (development only; after restart)"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:653
+msgid "Allow unsigned plugin updates"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:650
+msgid "Ask before every plugin update"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:922
+msgid "Automatic updates: off"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:922
+msgid "Automatic updates: on"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:661
+msgid "Backups kept for a plugin"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:928
+msgid "Channel: {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:398
+msgid "Channel: {} · key {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:332 crates/ui-egui/src/plugins.rs:355
+msgid "Check for an update first."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:936
+msgid "Check for update"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:914
+msgid "Disable automatic updates"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:914
+msgid "Enable automatic updates"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:413
+msgid "Install"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:393
+msgid "Install the update?"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:841
+msgid "Last update: {} → {} · {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:927
+msgid "No channel declared"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:909
+msgid "Plugin updates"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:930
+msgid "Publisher key: {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:943
+msgid "Roll back"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:399
+msgid "Size: {} KB · released {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:407
+msgid ""
+"The new version takes effect at the next start. The old folder is kept as a "
+"backup."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:303
+msgid "The plugin may no longer update itself."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:302
+msgid "The plugin may now update itself."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:828
+msgid "Update installed; restart BIMCraft to run it."
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:648
+msgid "Update settings"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:397
+msgid "Version {} → {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:834
+msgid "{} is available from {}"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:225
+msgid "{} plugin update(s) installed; restart BIMCraft to run them."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:207
+msgid "A box of degrees"
+msgstr "Una caja de grados"
+
+#: crates/ui-egui/src/site/mod.rs:206
+msgid "A distance round the project's origin"
+msgstr "Una distancia alrededor del origen del proyecto"
+
+#: crates/ui-egui/src/site/map.rs:305
+msgid "A drag draws the box to fetch"
+msgstr "Arrastrar dibuja la caja a obtener"
+
+#: crates/ui-egui/src/site/map.rs:307
+msgid "A drag moves the map (so does the wheel pressed, or the right button)"
+msgstr "Arrastrar mueve el mapa (también la rueda pulsada o el botón derecho)"
+
+#: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
+msgid "Add Shortcut"
+msgstr "Añadir atajo"
+
+#: crates/ui-egui/src/lib.rs:5727
+msgid ""
+"Annotation Settings: line weights, line styles, line patterns and fill "
+"patterns"
+msgstr ""
+"Configuración de anotación: grosores, estilos y patrones de línea y patrones "
+"de relleno"
+
+#: crates/ui-egui/src/properties.rs:310
+msgid "Azimuth (°)"
+msgstr "Acimut (°)"
+
+#: crates/ui-egui/src/site/shell.rs:58
+msgid "Blank: from each building's levels, else 3 m."
+msgstr "En blanco: de las plantas de cada edificio, si no 3 m."
+
+#: crates/ui-egui/src/site/mod.rs:123 crates/ui-egui/src/site/shell.rs:48
+#: crates/ui-egui/src/site/shell.rs:134
+msgid "Build Shell"
+msgstr "Construir Envolvente"
+
+#: crates/ui-egui/src/site/mod.rs:121
+msgid ""
+"Build Shell: the outer walls, a floor at each storey, the roof and the doors "
+"of the selected buildings, as their OpenStreetMap tags describe them"
+msgstr ""
+"Construir Envolvente: los muros exteriores, un forjado en cada planta, la "
+"cubierta y las puertas de los edificios seleccionados, como los describen "
+"sus etiquetas de OpenStreetMap"
+
+#: crates/core/src/commands.rs:667
+msgid "Building Shell"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1440
+msgid ""
+"Click a form, a nested instance, a reference plane, a reference line or a "
+"dimension to select it; drag a selected plane to move it, a grip to turn or "
+"stretch."
+msgstr ""
+"Haz clic en una forma, una instancia anidada, un plano de referencia, una "
+"línea de referencia o una cota para seleccionarlo; arrastra un plano "
+"seleccionado para moverlo, un tirador para girar o estirar."
+
+#: crates/ui-egui/src/lib.rs:7065
+msgid ""
+"Click where its run ends: past its top, one run, as high as the Options Bar "
+"says; short of it, a landing. Esc cancels."
+msgstr ""
+"Haz clic donde termina el tramo: más allá de su parte superior, un tramo, a "
+"la altura que indica la barra de opciones; antes, un descanso. Esc cancela."
+
+#: crates/ui-egui/src/lib.rs:7069
+msgid ""
+"Click which way the next run goes from the landing: on, left, right, or back "
+"beside it."
+msgstr ""
+"Haz clic hacia donde sigue el siguiente tramo desde el descanso: de frente, "
+"a la izquierda, a la derecha o de vuelta a su lado."
+
+#: crates/ui-egui/src/shortcuts.rs:442
+msgid "Command / Tool:"
+msgstr "Comando / Herramienta:"
+
+#: crates/ui-egui/src/site/mod.rs:114
+msgid "Context"
+msgstr "Entorno"
+
+#: crates/ui-egui/src/site/shell.rs:63
+msgid "Doors at the entrances"
+msgstr "Puertas en las entradas"
+
+#: crates/ui-egui/src/site/map.rs:472
+msgid "Drag a box over the area to fetch."
+msgstr "Arrastre una caja sobre el área a obtener."
+
+#: crates/ui-egui/src/site/map.rs:462
+msgid "Drag to move, wheel to zoom, double click to zoom in"
+msgstr "Arrastre para mover, rueda para zoom, doble clic para acercar"
+
+#: crates/ui-egui/src/site/map.rs:305
+msgid "Draw box"
+msgstr "Dibujar caja"
+
+#: crates/ui-egui/src/site/mod.rs:208
+msgid "Draw the box on a map"
+msgstr "Dibujar la caja en un mapa"
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr ""
+"Cada uno es una longitud, y Superior puede dejarse vacío para el nivel de "
+"arriba."
+
+#: crates/ui-egui/src/properties.rs:311
+msgid "Elevation (°)"
+msgstr "Elevación (°)"
+
+#: crates/ui-egui/src/shortcuts.rs:232 crates/ui-egui/src/shortcuts.rs:235
+msgid "Failed to read file: {}"
+msgstr "Error al leer el archivo: {}"
+
+#: crates/ui-egui/src/site/mod.rs:268
+msgid "Fetch"
+msgstr "Obtener"
+
+#: crates/ui-egui/src/site/mod.rs:443
+msgid "Fetching"
+msgstr "Obteniendo"
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Fetching buildings from OpenStreetMap…"
+msgstr "Obteniendo edificios de OpenStreetMap…"
+
+#: crates/ui-egui/src/site/shell.rs:61
+msgid "Floors at each storey"
+msgstr "Forjados en cada planta"
+
+#: crates/ui-egui/src/site/mod.rs:257
+msgid "Give the area first: the query is made from its box."
+msgstr "Indique el área primero: la consulta se hace a partir de su caja."
+
+#: crates/ui-egui/src/site/map.rs:313
+msgid "Go"
+msgstr "Ir"
+
+#: crates/ui-egui/src/site/map.rs:310
+msgid "Go to"
+msgstr "Ir a"
+
+#: crates/ui-egui/src/site/mod.rs:294
+msgid "Height of a building with none: `{}` is not a length"
+msgstr "Altura de un edificio sin altura: `{}` no es una longitud"
+
+#: crates/ui-egui/src/site/mod.rs:299
+msgid "Height of a level: `{}` is not a length"
+msgstr "Altura de una planta: `{}` no es una longitud"
+
+#: crates/ui-egui/src/site/mod.rs:117 crates/ui-egui/src/site/mod.rs:176
+#: crates/ui-egui/src/site/mod.rs:431
+msgid "Import from OpenStreetMap"
+msgstr "Importar de OpenStreetMap"
+
+#: crates/ui-egui/src/site/mod.rs:116
+msgid ""
+"Import from OpenStreetMap: the buildings round the site's place, fetched "
+"from Overpass, as masses on the ground"
+msgstr ""
+"Importar de OpenStreetMap: los edificios alrededor del lugar del "
+"emplazamiento, obtenidos de Overpass, como masas sobre el terreno"
+
+#: crates/ui-egui/src/shortcuts.rs:409
+msgid "Load File..."
+msgstr "Cargar archivo..."
+
+#: crates/ui-egui/src/shortcuts.rs:241
+msgid "Loaded {} shortcuts from file."
+msgstr "Cargados {} atajos del archivo."
+
+#: crates/ui-egui/src/site/map.rs:329
+msgid "Map"
+msgstr "Mapa"
+
+#: crates/ui-egui/src/site/map.rs:419
+msgid "Map tiles are not here (yet)"
+msgstr "Las teselas del mapa aún no están"
+
+#: crates/ui-egui/src/properties.rs:430
+msgid "Max Slope (%)"
+msgstr "Pendiente máxima (%)"
+
+#: crates/ui-egui/src/site/map.rs:306
+msgid "Move map"
+msgstr "Mover mapa"
+
+#: crates/ui-egui/src/site/map.rs:419
+msgid "No map: this BIMCraft has no network access"
+msgstr "Sin mapa: este BIMCraft no tiene acceso a la red"
+
+#: crates/ui-egui/src/site/mod.rs:237
+msgid ""
+"No site location is set. Pick on Map or enter a box of degrees to see "
+"available systems."
+msgstr ""
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "Desfases respecto al nivel de la planta."
+
+#: crates/ui-egui/src/site/shell.rs:60
+msgid "Outer walls"
+msgstr "Muros exteriores"
+
+#: crates/ui-egui/src/site/mod.rs:254 crates/ui-egui/src/site/mod.rs:451
+msgid "Overpass query"
+msgstr "Consulta Overpass"
+
+#: crates/ui-egui/src/properties.rs:196
+msgid "Pattern Angle (°)"
+msgstr "Ángulo del patrón (°)"
+
+#: crates/ui-egui/src/site/map.rs:265
+msgid "Pick an Area on the Map"
+msgstr "Elegir un Área en el Mapa"
+
+#: crates/ui-egui/src/site/mod.rs:208
+msgid "Pick on Map…"
+msgstr "Elegir en el Mapa…"
+
+#: crates/ui-egui/src/properties.rs:3691
+msgid "Picture…"
+msgstr "Imagen…"
+
+#: crates/ui-egui/src/site/mod.rs:234
+msgid "Projected coordinate system"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:561
+msgid "Properties over the Project Browser, on the left, as at first"
+msgstr ""
+"Propiedades sobre el Navegador de proyectos, a la izquierda, como al "
+"principio"
+
+#: crates/ui-egui/src/site/mod.rs:477
+msgid "Query used"
+msgstr "Consulta usada"
+
+#: crates/ui-egui/src/shortcuts.rs:423 crates/ui-egui/src/shortcuts.rs:426
+msgid "Restore Defaults"
+msgstr "Restaurar valores predeterminados"
+
+#: crates/ui-egui/src/site/shell.rs:62
+msgid "Roof (the shape the OpenStreetMap tags give, else flat)"
+msgstr ""
+"Cubierta (la forma que dan las etiquetas de OpenStreetMap, si no plana)"
+
+#: crates/ui-egui/src/properties.rs:253
+msgid "Rotation (°)"
+msgstr "Rotación (°)"
+
+#: crates/ui-egui/src/shortcuts.rs:459
+msgid "Select an action to assign."
+msgstr "Seleccione una acción para asignar."
+
+#: crates/ui-egui/src/site/shell.rs:37
+msgid "Select the buildings (masses) first."
+msgstr "Seleccione los edificios (masas) primero."
+
+#: crates/ui-egui/src/site/mod.rs:242
+msgid "Sets Manage > Location to this area's centre using the chosen system:"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:468
+msgid "Shortcut '{}' added for '{}'."
+msgstr "Atajo '{}' añadido para '{}'."
+
+#: crates/ui-egui/src/shortcuts.rs:572
+msgid "Shortcut '{}' updated."
+msgstr "Atajo '{}' actualizado."
+
+#: crates/ui-egui/src/shortcuts.rs:436
+msgid "Shortcut Keys:"
+msgstr "Teclas de método abreviado:"
+
+#: crates/ui-egui/src/shortcuts.rs:456 crates/ui-egui/src/shortcuts.rs:565
+msgid "Shortcut keys are two characters, letters or numbers."
+msgstr "Las teclas de atajo son dos caracteres, letras o números."
+
+#: crates/ui-egui/src/shortcuts.rs:401
+msgid ""
+"Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for "
+"Wall."
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:54
+msgid "Storey height"
+msgstr "Altura de planta"
+
+#: crates/ui-egui/src/site/shell.rs:92
+msgid "Storey height: `{}` is not a length"
+msgstr "Altura de planta: `{}` no es una longitud"
+
+#: crates/ui-egui/src/site/map.rs:479
+msgid "The box can still be drawn on the lines, or typed."
+msgstr "La caja aún puede dibujarse sobre las líneas, o escribirse."
+
+#: crates/ui-egui/src/site/shell.rs:51
+msgid "The outer walls, floors and roof of {} buildings."
+msgstr "Los muros exteriores, forjados y cubierta de {} edificios."
+
+#: crates/ui-egui/src/presets.rs:217
+msgid ""
+"The palettes, the tools shown, the project scale and the layout, kept under "
+"this name"
+msgstr ""
+"Las paletas, las herramientas mostradas, la escala del proyecto y la "
+"disposición, guardadas con este nombre"
+
+#: crates/ui-egui/src/site/mod.rs:102
+msgid ""
+"The project's site has no place on Earth yet: give it a map system and its "
+"latitude and longitude in Manage > Location first."
+msgstr ""
+"El emplazamiento del proyecto aún no tiene lugar en la Tierra: dele un "
+"sistema de mapa y su latitud y longitud en Gestionar > Ubicación primero."
+
+#: crates/ui-egui/src/shortcuts.rs:464 crates/ui-egui/src/shortcuts.rs:567
+msgid "The shortcut '{}' already exists for '{}'."
+msgstr "El atajo '{}' ya existe para '{}'."
+
+#: crates/ui-egui/src/settings.rs:559
+msgid ""
+"The tools on the left, the Inspector over the Navigator on the right, as at "
+"first"
+msgstr ""
+"Las herramientas a la izquierda, el Inspector sobre el Navegador a la "
+"derecha, como al principio"
+
+#: crates/ui-egui/src/site/mod.rs:200
+msgid ""
+"This BIMCraft has no network access (BIMCRAFT_NO_NETWORK is set, or it runs "
+"in a sandbox that has none)."
+msgstr ""
+"Este BIMCraft no tiene acceso a la red (BIMCRAFT_NO_NETWORK está definido, o "
+"se ejecuta en un entorno aislado sin red)."
+
+#: crates/ui-egui/src/site/mod.rs:328 crates/ui-egui/src/site/mod.rs:375
+msgid "This BIMCraft has no network access."
+msgstr "Este BIMCraft no tiene acceso a la red."
+
+#: crates/ui-egui/src/lib.rs:4974
+msgid "Tick the tools this palette shows; Find still has the others"
+msgstr ""
+"Marca las herramientas que muestra esta paleta; Buscar sigue teniendo las "
+"demás"
+
+#: crates/ui-egui/src/site/map.rs:280
+msgid "Use This Box"
+msgstr "Usar Esta Caja"
+
+#: crates/ui-egui/src/site/map.rs:297
+msgid "Zoom in"
+msgstr "Acercar"
+
+#: crates/ui-egui/src/site/map.rs:300
+msgid "Zoom out"
+msgstr "Alejar"
+
+#: crates/ui-egui/src/canvas.rs:3890
+msgid "ramp: `{}` is not a slope"
+msgstr "rampa: `{}` no es una pendiente"
+
+#: crates/ui-egui/src/shortcuts.rs:242
+msgid "{} Skipped {}."
+msgstr "{} Omitidos: {}."
+
+#: crates/ui-egui/src/site/mod.rs:403
+msgid "{} are not over the terrain: they stand at the level"
+msgstr "{} no están sobre el terreno: quedan en la planta"
+
+#: crates/ui-egui/src/site/shell.rs:124
+msgid ""
+"{} buildings already have walls, floors or a roof made by face: Update to "
+"Face makes them follow the mass"
+msgstr ""
+"{} edificios ya tienen muros, forjados o cubierta hechos por cara: "
+"Actualizar a Cara hace que sigan la masa"
+
+#: crates/ui-egui/src/site/mod.rs:399
+msgid "{} buildings made, {} updated, {} left out"
+msgstr "{} edificios hechos, {} actualizados, {} omitidos"
+
+#: crates/ui-egui/src/site/mod.rs:410
+msgid "{} buildings with courtyards cut into {} pieces that leave them open"
+msgstr "{} edificios con patios cortados en {} piezas que los dejan abiertos"
+
+#: crates/ui-egui/src/site/mod.rs:406
+msgid "{} courtyards filled in"
+msgstr "{} patios rellenados"
+
+#: crates/ui-egui/src/site/shell.rs:119
+msgid "{} doors at the entrances"
+msgstr "{} puertas en las entradas"
+
+#: crates/ui-egui/src/site/mod.rs:418
+msgid "{} entrances and exits placed on their buildings"
+msgstr "{} entradas y salidas colocadas en sus edificios"
+
+#: crates/ui-egui/src/site/mod.rs:421
+msgid "{} entrances are not on any building"
+msgstr "{} entradas no están en ningún edificio"
+
+#: crates/ui-egui/src/site/mod.rs:441
+msgid "{} km²"
+msgstr "{} km²"
+
+#: crates/ui-egui/src/site/map.rs:468 crates/ui-egui/src/site/mod.rs:227
+msgid "{} km² (at most {})"
+msgstr "{} km² (como máximo {})"
+
+#: crates/ui-egui/src/site/mod.rs:424
+msgid "{} outlines kept: their parts cover too little of them"
+msgstr "{} contornos conservados: sus partes los cubren poco"
+
+#: crates/ui-egui/src/site/mod.rs:415
+msgid "{} outlines replaced by their building parts"
+msgstr "{} contornos sustituidos por sus partes de edificio"
+
+#: crates/ui-egui/src/canvas.rs:5779
+msgid "{} up"
+msgstr "{} de subida"
+
+#: crates/ui-egui/src/site/shell.rs:117
+msgid "{} walls, {} floors and {} roofs"
+msgstr "{} muros, {} forjados y {} cubiertas"
+
+#: crates/ui-egui/src/site/shell.rs:132
+msgid "… and {} more"
+msgstr "… y {} más"
+
+#: crates/core/src/commands.rs
+msgid "Fetch OpenStreetMap"
+msgstr ""
+
+#: crates/core/src/commands.rs
+msgid "Import OpenStreetMap"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs
+msgid "Installing agrees to this:"
+msgstr ""

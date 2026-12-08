@@ -170,6 +170,11 @@ mod framing_roof_output_tests;
 mod framing_roof_tests;
 #[cfg(test)]
 mod framing_tests;
+pub mod geo;
+#[cfg(test)]
+mod geo_site_tests;
+#[cfg(test)]
+mod geo_tests;
 pub mod geom;
 #[cfg(test)]
 mod georef_tests;
@@ -220,6 +225,7 @@ mod links_tests;
 pub mod loads;
 #[cfg(test)]
 mod macro_files_tests;
+pub mod map;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
@@ -240,6 +246,9 @@ mod openings_past_top_tests;
 mod oracle_tests;
 #[cfg(test)]
 mod origin_tests;
+pub mod osm;
+#[cfg(test)]
+mod osm_import_tests;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
@@ -331,6 +340,9 @@ pub mod shared;
 mod shared_parameter_tests;
 pub mod shared_parameters;
 pub mod sheet;
+pub mod shell;
+#[cfg(test)]
+mod shell_tests;
 pub mod shortcuts;
 pub mod site;
 pub mod skeleton;

@@ -1118,3 +1118,15 @@ msgstr "Tak"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
+
+#: crates/core/src/loads.rs:83
+msgid "bath"
+msgstr "Łazienka"
+
+#: crates/core/src/loads.rs:83
+msgid "bwc"
+msgstr "Łazienka z WC"
+
+#: crates/core/src/loads.rs:83
+msgid "wc"
+msgstr "WC"

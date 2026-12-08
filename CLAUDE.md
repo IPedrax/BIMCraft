@@ -41,14 +41,15 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   the model. Logic any front end needs (what a plan shows, what's under the cursor) belongs in the core: the canvas draws
   `render::draw` and picks with `Drawing::pick`. UI behaviour is tested with egui_kittest: clicks at model points
   (`BimApp::screen`), buttons by label, keys (`crates/ui-egui/src/tests.rs`).
-- **Only the desktop app reaches the network, and only through three crates.** `crates/update` is the updater: GitHub's
-  releases, checked at start unless the user turned it off. `crates/assistant` is the AI chat: the provider the user chose, only
-  once they have given a key and sent a message, and what the assistant reads of the open project goes with it. `crates/cowork` is
-  Co-Work: only the host or guests the user chose, by a code or an address, never a server, and discovery stays on the LAN. None
-  is a dependency of the core, the CLI or the MCP server, no other crate may use `ureq`, and a test reads every manifest. What
-  comes from the network is hostile. A `BimApp` starts with `updates: None` and no assistant network, so no test reaches it, and
-  Co-Work's tests stay on this machine's address. The checks are in [crates/update/CLAUDE.md](crates/update/CLAUDE.md),
-  [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md) and [crates/cowork/CLAUDE.md](crates/cowork/CLAUDE.md).
+- **Only the desktop app reaches the network, and only for these.** [`crates/update`](crates/update/CLAUDE.md): GitHub's
+  releases, checked at start unless the user turned it off; and, through [the plugin sandbox](crates/plugin/CLAUDE.md), the
+  HTTPS feed and archive of a plugin the user allowed to update, at start and when asked. [`crates/assistant`](crates/assistant/CLAUDE.md):
+  the AI provider the user chose, once they have given a key and sent a message; what it reads of the open project goes with
+  it. [`crates/cowork`](crates/cowork/CLAUDE.md): the host or guests the user chose, by a code or an address, never a server;
+  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings and map tiles when
+  asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
+  and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
+  every manifest. What comes from the network is hostile, and no test reaches it.
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
@@ -109,6 +110,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `render.rs`: plans (a display list to SVG and PNG, and picking); `render/regions.rs`: region and model foreground compositing; `render/dimensions.rs`: dimensions, as their types say. `dims.rs`: dimension types and the Dimension tool. `dims3d.rs`: dimensions in 3D views. `constraints.rs`: locked and equal dimensions, kept. `view3d.rs`: the 3D scene, its software rasterizer and picking; `view3d/background.rs`: its background; `view3d/gpu.rs`: its graphics card mesh and picking; `view3d/caps.rs`: what a section box cuts, filled. `view3d/tris.rs`: its triangles, each shape held once. `gltf.rs`: the scene as glTF 2.0 binary (.glb). `sheet.rs`, `pdf.rs`, `pdf_in.rs`: sheets, their PDF, placed PDFs. `titleblock.rs`, `title_starters.rs`: title blocks, their fields, and a standard's (UA form 3); read from DXF. `font.rs`: our own lettering. `text.rs`: text types, their fonts (the system's, IBM Plex and our lettering), a note's formatting runs and its layout; `text/system.rs`: the system's fonts, listed. Area: [views and graphics](docs/areas/views-and-graphics.md).
 - `graphics.rs`: Visibility/Graphics, view filters and templates (`Look`). `pen.rs`: line weights as pens and the project's Line Weights, widths on paper (paper space and model space: [views and graphics](docs/areas/views-and-graphics.md)). `styles.rs`: Object Styles, each model category's pens cut and seen. `lines.rs`: line patterns, line styles and detail lines; `lines/make.rs`: made from lines. `fills.rs`: fill patterns, filled region types and filled regions; `fills/make.rs`: a pattern made of lines drawn; `pat.rs`: PAT files. `groups.rs`, `groups/`: model groups and detail groups, their members kept to their types after each command, Edit Group, and repeating details ([groups](docs/areas/groups.md)). `schedule.rs`: schedules ([schedules](docs/areas/schedules.md)); `table.rs`: tables, legends and note blocks on sheets and views; `xlsx.rs`: a one-sheet workbook. `selection.rs`: Filter on a selection, by category or a parameter they share. `scale.rs`: Scale (RE). `phasing.rs`: phases and design options ([phasing](docs/areas/phasing.md)). `massing.rs`: what an element made from a mass remembers ([masses](docs/areas/massing.md)).
 - `export/`: the export engine, which `export` and `save` go through: each format behind one trait (`export/formats/`), pages laid out (`page.rs`), file names from templates (`naming.rs`); tests in `export_tests.rs` ([export](docs/areas/export.md)). `printset.rs`: print sets, Revit's View/Sheet Sets. `publish.rs`: publishing sets, the Publisher's presets, and `publish`. `ods.rs`: OpenDocument spreadsheets, a schedule as one. `ifc/v2x3.rs`: IFC2x3, the IFC4 writer's file turned as it is written.
+- `geo.rs`, `map.rs`, `osm.rs`, `shell.rs`: OpenStreetMap's buildings and their shells ([geofetch](docs/areas/geofetch.md), [OSM](docs/areas/osm-import.md)).
 - `link.rs`: linked models, other projects' built elements drawn in, never edited; `link/manage.rs`: Manage Links; `elevation.rs`: elevations looking at a picked edge; `elevation_types.rs`: spot/level label types; `headings.rs`: section/elevation types and headings; `underlay.rs`: view underlay; `view_range.rs`: a plan's view range and zones ([views and graphics](docs/areas/views-and-graphics.md)).
 - `dxf.rs`: DXF drawings read from the public reference. `cad.rs`: the drawings a project holds, and how an import colours, pens and dashes them ([CAD import](docs/areas/cad-import.md)). `mesh_in.rs`: OBJ and glTF read as families ([families](docs/areas/families.md#imported-3d-models)).
 - `family.rs`, `family/*.rs`, `csg.rs`, `fixtures.rs`, `favorites.rs`, `shared_parameters.rs`: families, their checks, solids cut from solids, starter fixtures, favorites, shared parameters ([modules](docs/areas/families.md#where-the-code-lives); [annotation](docs/areas/annotation-families.md)). `texture.rs`, `paint.rs`: textures and paint.
@@ -141,7 +143,9 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 `crates/i18n` (`bimcraft-i18n`; [notes](crates/i18n/CLAUDE.md)): embedded lookup, build-time PO compilation and the
 `cargo i18n` extraction, merge and validation tools. Area: [translations](docs/areas/translations.md).
 
-`crates/update` (the updater, the only code that phones home; notes and its module map: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)).
+`crates/geofetch`: [notes](crates/geofetch/CLAUDE.md), [area](docs/areas/geofetch.md).
+
+`crates/update` (the updater; notes and its module map: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)).
 
 `crates/assistant` (`bimcraft-assistant`, the AI chat, which the core never depends on; notes: [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md); area: [the assistant](docs/areas/assistant.md)): `anthropic.rs`, `openai.rs`, `gemini.rs`, `openrouter.rs` the provider clients (pure: a conversation to a request, a reply to a `Reply`); `net.rs` HTTPS to the four API hosts; `seal.rs` the saved key, scrambled under a secret built in; `tools.rs` the model's tools, run through `bridge::run`; `chat.rs` the turn loop on a `Session`; `testing.rs` a fake network. The Classification Manager asks through `complete` too.
 
