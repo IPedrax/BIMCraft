@@ -2715,6 +2715,7 @@ impl BimApp {
         ui.add_enabled_ui(held.is_none(), |ui| {
             if let Subject::Element(id) = subject {
                 self.connected_finishes(ui, &model, id);
+                self.array_panel(ui, &model, id);
             }
             self.curtain_part_panel(ui, &model);
             self.framing_member_panel(ui, &model);

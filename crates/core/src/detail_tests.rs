@@ -316,7 +316,7 @@ fn a_mirrored_group_turns_its_notes_with_it_and_keeps_them_readable() {
     let note = id_of(&run(&mut s, "text", json!({"text": "Fix", "at": [0, 0], "angle": 30})));
     run(&mut s, "create_group", json!({"ids": [note], "name": "Note"}));
     let angle = |s: &Session, turn: f64, mirrored: bool| {
-        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored };
+        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored, rise: 0.0 };
         match crate::groups::placed_type(&s.model, "Note", s.model.guid(100000), p).first() {
             Some(Element::Text(n)) => n.angle,
             e => panic!("{e:?}"),

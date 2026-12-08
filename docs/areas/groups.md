@@ -20,6 +20,8 @@ what it measures) may be grouped only with that element: a dimension of a detail
 regions. Elements outside a group may point into it (a tag on a grouped door, a dimension to a grouped wall): members keep their
 GUIDs, so those keep pointing.
 
+An array kept with Group and Associate is a row of groups of one type; how it is laid out and kept is in [arrays](arrays.md).
+
 ## How a type holds its members
 
 A type's members (`Member`, parts with an id and a GUID, as before) are elements in the group's own frame: about its origin,
@@ -55,6 +57,11 @@ looked at:
   member stretch: a level that is only some member's top (a wall to Level 2, Level 2 moved up) may be at any height, so long as
   everything else of the member stays where it was: the level it stands on, its plan and its offsets. A level a member stands on,
   moved, still moves all of it, and is still a conflict.
+
+A model group may stand above its level: `offset` (Revit's Origin Level Offset, `model_group {offset}`; `Placement::rise`)
+raises every member by it as it is placed (`relevel::lifted`, a door or a window with its wall), and Edit Group lowers them by
+it again as it captures them, so the type is the same at any height. `move` and `copy` with a dz change an instance's offset,
+not its members: arrays that go up are made so ([arrays](arrays.md)).
 
 Placed on another level (`model_group {level}` or `{levels: [...]}`, Revit's Paste Aligned to Selected Levels), a group's
 tokens go that many storeys up from there. A group that isn't flexible is placed only where those storeys are the type's

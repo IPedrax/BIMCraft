@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ArrayElevate</title>
+<g transform="translate(-0.08 -0.08) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 21V3.8 M17.6 5.7l1.9-1.9 1.9 1.9" fill="none"/>
+<path d="M3 17.2l6.2-2.6 6.2 2.6-6.2 2.9z" fill="#b3b3b1"/>
+<path d="M3 11l6.2-2.6 6.2 2.6-6.2 2.9z" fill="#f4f4f2"/>
+<path d="M3 4.8l6.2-2.6 6.2 2.6-6.2 2.9z" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

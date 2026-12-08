@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod array;
+#[cfg(test)]
+mod array_tests;
 pub mod assets;
 #[cfg(test)]
 mod assets_tests;

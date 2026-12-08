@@ -447,6 +447,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "move",
     "copy",
     "rotate",
+    "array",
     "mirror",
     "align",
     "offset",
@@ -781,10 +782,10 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "import_cad"
         | "reload_cad"
         | "point_cloud" => Category::File,
-        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "mirror" | "align" | "offset" | "corner" | "split" | "trim_extend"
-        | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode" | "vertex" | "convert_spline"
-        | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip" | "select_by_id" | "ids_of"
-        | "filter_selection" => Category::Edit,
+        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "array" | "edit_array" | "mirror" | "align" | "offset" | "corner"
+        | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode"
+        | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip"
+        | "select_by_id" | "ids_of" | "filter_selection" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
         | "dormer" | "sketch" => Category::Architecture,
@@ -927,6 +928,7 @@ pub const ACTIONS: &[&str] = &[
     "Copy",
     "Rotate",
     "Scale",
+    "Array",
     "Mirror Pick Axis",
     "Mirror Draw Axis",
     "Zoom to Fit",
@@ -2902,6 +2904,7 @@ impl BimApp {
             "Copy" => self.set_tool(Tool::Copy(None)),
             "Rotate" => self.set_tool(Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false }),
             "Scale" => self.set_tool(Tool::Scale(crate::scale::Step::Choose)),
+            "Array" => self.set_tool(Tool::Array(crate::array::Step::Choose)),
             "Mirror Pick Axis" => self.set_tool(Tool::Mirror { draw: false, start: None }),
             "Mirror Draw Axis" => self.set_tool(Tool::Mirror { draw: true, start: None }),
             "Mirror" => self.set_tool(Tool::Mirror { draw: false, start: None }),

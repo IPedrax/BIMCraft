@@ -3167,6 +3167,11 @@ impl BimApp {
         }
         // What an edit tool's click is on: the element and the point of it.
         let edit_hit = click.filter(|_| editing).and_then(|at| surface(&o.picker, &cam, at)).map(|s| (s.id, s.at));
+        // Array: the cursor on the work plane, what is under it for a path, and whether this frame clicked.
+        let arraying = matches!(self.tool, Tool::Array(_));
+        let array_under = hover.filter(|_| arraying).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
+        let array_at = hover.filter(|at| arraying && rect.contains(*at)).map(px);
+        let array_click = arraying && clicked.is_some();
         match clicked {
             Some(_) if self.roof_edge_edit.is_some() => self.roof_edge_pick(roof_edge_hit, click_modifiers(ui)),
             Some(_) if self.curtain_face_tool() => {
@@ -3205,6 +3210,7 @@ impl BimApp {
             Some(_) if trimming => {}
             Some(_) if attaching => {}
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
+            Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
                 self.status =
@@ -3273,6 +3279,9 @@ impl BimApp {
         if editing {
             self.paint_edit(&p, edit_point, &screen);
             self.paint_facing(&p, rect);
+        }
+        if arraying {
+            self.array_3d(&p, &cam, array_at, array_under, array_click, &screen);
         }
         // What a Pick of the work plane would take.
         let m = &self.session.model;

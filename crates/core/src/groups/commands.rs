@@ -137,7 +137,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => free_name(m, kind, if kind == Kind::Model { "Model Group" } else { "Group" }),
     };
-    let placement = Placement { at: origin, angle: 0.0, mirrored: false };
+    let placement = Placement { at: origin, angle: 0.0, mirrored: false, rise: 0.0 };
     let (t, levels, slots) = super::type_of(m, &ids, kind, on, placement).map_err(|e| bad(c, e))?;
     let element = match kind {
         Kind::Model => Element::ModelGroup(ModelGroup {
@@ -149,6 +149,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
             mirrored: false,
             members: slots,
             flexible: false,
+            offset: 0.0,
         }),
         Kind::Detail => {
             Element::DetailGroup(DetailGroup { view: on, type_name: name.clone(), at: origin, angle: 0.0, mirrored: false, members: slots })
@@ -165,7 +166,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
 }
 
 /// The lowest level elements `ids` name.
-fn lowest_level(m: &Model, ids: &[Id]) -> Option<Guid> {
+pub(crate) fn lowest_level(m: &Model, ids: &[Id]) -> Option<Guid> {
     let named: BTreeSet<Guid> =
         ids.iter().filter_map(|id| m.elements.get(*id)).flat_map(Element::refs).filter(|g| m.level(*g).is_some()).collect();
     super::storeys(m).into_iter().find(|g| named.contains(g))
@@ -194,7 +195,11 @@ fn fill(c: &str, s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
 /// The placement `p` gives: `at`, `angle` and `mirrored`.
 fn placement(c: &str, p: &Value) -> Result<Placement, String> {
     let at = point_opt(c, p, "at")?.ok_or_else(|| bad(c, "`at` [x, y], where the group's origin goes, is required"))?;
-    Ok(Placement { at, angle: degrees(num(c, p, "angle")?.unwrap_or(0.0)).rem_euclid(360.0), mirrored: flag(c, p, "mirrored")? })
+    let rise = num(c, p, "offset")?.unwrap_or(0.0);
+    if rise.abs() > crate::model::MAX_COORD {
+        return Err(bad(c, "`offset`, mm above the level, is out of range"));
+    }
+    Ok(Placement { at, angle: degrees(num(c, p, "angle")?.unwrap_or(0.0)).rem_euclid(360.0), mirrored: flag(c, p, "mirrored")?, rise })
 }
 
 /// Place Detail Group: one of type `type` in a view, its members made there.
@@ -222,7 +227,7 @@ pub(crate) fn detail_group(s: &mut Session, p: &Value) -> R {
 /// Paste Aligned to Selected Levels places copies.
 pub(crate) fn model_group(s: &mut Session, p: &Value) -> R {
     let c = "model_group";
-    only(c, p, &["type", "at", "angle", "mirrored", "level", "levels", "flexible"])?;
+    only(c, p, &["type", "at", "angle", "mirrored", "level", "levels", "flexible", "offset"])?;
     let m = &s.model;
     let type_name = name_param(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the model group to place, is required"))?;
     if !m.model_groups.contains_key(&type_name) {
@@ -261,6 +266,7 @@ pub(crate) fn model_group(s: &mut Session, p: &Value) -> R {
             mirrored: pl.mirrored,
             members: Vec::new(),
             flexible,
+            offset: pl.rise,
         };
         let id = s.model_mut().insert(Element::ModelGroup(g));
         all.extend(fill(c, s, id)?);

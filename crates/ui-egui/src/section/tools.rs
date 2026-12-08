@@ -37,6 +37,7 @@ impl BimApp {
         local: Option<(f32, f32)>,
         clicked: Option<(f32, f32)>,
         hovered: Option<Id>,
+        drawn: (&render::Drawing, Place),
     ) -> bool {
         // Move with a curtain grid picked moves that grid, on the wall's face (`curtain_face_tool`).
         if !matches!(
@@ -46,6 +47,7 @@ impl BimApp {
                 | Tool::Copy(_)
                 | Tool::Level
                 | Tool::Scale(_)
+                | Tool::Array(_)
                 | Tool::DetailLine(_)
                 | Tool::DetailView(_)
                 | Tool::Trim(_)
@@ -213,6 +215,48 @@ impl BimApp {
                     && let Some(at) = cursor
                 {
                     self.scale_point(at);
+                }
+            }
+            // Array: its points on the drawing plane, the items' outlines where they'd go, a click its next step.
+            Tool::Array(step) if step != crate::array::Step::Choose => {
+                if let Some(at) = cursor {
+                    let from = crate::BimApp::array_from(step).into_iter().chain(match step {
+                        crate::array::Step::Third(_, b) => Some(b),
+                        _ => None,
+                    });
+                    for a in from {
+                        p.line_segment([screen(a), screen(at)], egui::Stroke::new(1.0, stroke.color));
+                    }
+                    if let (Some(pv), Some(board)) = (self.array_preview(at, hovered), self.array_board()) {
+                        let thin = egui::Stroke::new(1.0, stroke.color);
+                        if board.detail {
+                            // What the view draws: its own lines, moved in the view.
+                            let (d, place) = drawn;
+                            let ids = bimcraft_core::groups::with_members(m, &self.selection);
+                            let n = pv.layout.items().min(crate::canvas::ARRAY_GHOSTS);
+                            let motions: Vec<_> = (1..n).map(|i| bimcraft_core::array::shown_motion(m, &pv.layout, i)).collect();
+                            let fs: Vec<Box<dyn Fn(egui::Pos2) -> egui::Pos2 + '_>> = motions
+                                .iter()
+                                .map(|r| {
+                                    Box::new(move |q: egui::Pos2| {
+                                        let moved = r.map(view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+                                        screen(moved)
+                                    }) as Box<dyn Fn(egui::Pos2) -> egui::Pos2>
+                                })
+                                .collect();
+                            crate::canvas::ghosts(p, place, d, &ids, &fs);
+                        } else {
+                            for [a, b] in self.array_edges(&pv) {
+                                p.line_segment([screen(board.project(a)), screen(board.project(b))], thin);
+                            }
+                        }
+                        crate::canvas::tag(p, screen(at) + egui::vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, pv.words());
+                    }
+                }
+                if clicked.is_some()
+                    && let Some(at) = cursor
+                {
+                    self.array_point(at, hovered);
                 }
             }
             Tool::DetailLine(ref path) => {
