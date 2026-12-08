@@ -2306,13 +2306,18 @@ impl BimApp {
                 mesh
             }
         };
+        let look3 = o.look(&model);
+        let reach = f64::from(PICK) * f64::from(ppp);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
-            picker.as_ref().and_then(|p| p.at(&cam, x, y))
+            // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
+            // picture shows there stands in front of it.
+            let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
+                .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
+            edge.map(|(id, _)| Hit { id, face: "" }).or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
         };
         // The view's dimensions, as the core draws them through this camera: over the picture, whichever painter drew it, and
         // picked where they are drawn.
-        let look3 = o.look(&model);
         let marks = active.map(|v| dims3d::marks(&model, v, &cam, &look3, dims3d::SCREEN * f64::from(ppp))).unwrap_or_default();
         let dim_at = |at: Pos2| dims3d::pick(&marks, px(at), f64::from(PICK) * f64::from(ppp));
         let lit_dim = hover.filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && !picking).and_then(dim_at);

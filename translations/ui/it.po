@@ -10621,7 +10621,7 @@ msgstr "Evidenzia ciò che è sotto il cursore"
 msgid "Home"
 msgstr "Home"
 
-#: crates/ui-egui/src/orbit.rs:3132
+#: crates/ui-egui/src/orbit.rs:3137
 msgid "Home View"
 msgstr "Vista iniziale"
 
@@ -16471,7 +16471,7 @@ msgstr "Scegli un cerchio o un arco, poi clicca dove va la quota."
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da quotare."
 
-#: crates/ui-egui/src/orbit.rs:2973
+#: crates/ui-egui/src/orbit.rs:2978
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 
@@ -16479,7 +16479,7 @@ msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 msgid "Pick a curved wall or an arc."
 msgstr "Scegli un muro curvo o un arco."
 
-#: crates/ui-egui/src/orbit.rs:2921
+#: crates/ui-egui/src/orbit.rs:2926
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Scegli una faccia di un muro, un solaio, un controsoffitto o una copertura su cui posizionarlo."
 
@@ -26919,7 +26919,7 @@ msgstr "Zoom indietro (2x)"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3293
 #: crates/ui-egui/src/editor/document.rs:1504
-#: crates/ui-egui/src/orbit.rs:3135
+#: crates/ui-egui/src/orbit.rs:3140
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
 msgid "Zoom to Fit"
@@ -27321,11 +27321,11 @@ msgstr "clicca una linea di griglia della facciata continua"
 msgid "click on the curtain wall"
 msgstr "clicca sulla facciata continua"
 
-#: crates/ui-egui/src/orbit.rs:3060
+#: crates/ui-egui/src/orbit.rs:3065
 msgid "click on the floor's top"
 msgstr "clicca sulla superficie superiore del solaio"
 
-#: crates/ui-egui/src/orbit.rs:2950
+#: crates/ui-egui/src/orbit.rs:2955
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "clicca sul piano di lavoro, dove la vista non gli è allineata"
 
@@ -28023,7 +28023,7 @@ msgstr "questa macchina"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2940
+#: crates/ui-egui/src/orbit.rs:2945
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:649
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -28708,7 +28708,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7541
-#: crates/ui-egui/src/orbit.rs:2723
+#: crates/ui-egui/src/orbit.rs:2728
 msgid "{} of {} {}"
 msgstr "{} di {} {}"
 

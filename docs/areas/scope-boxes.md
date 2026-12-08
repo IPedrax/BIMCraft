@@ -88,8 +88,9 @@ clips lines by (`clip`) and outlines (`corners`, in model terms). A plan that is
 - **Sections** draw a box as a rectangle, as far as the section's line crosses it and between the box's heights. A grid on
   a box is drawn as tall as the box.
 - **3D views** draw a box's twelve edges only, never a solid (`view3d::scope_boxes`, `box_marks`), as the levels' planes are
-  drawn: clipped to the section box, hidden behind what's in front, pickable, on both the processor and the graphics card
-  (`marks_cut`). Their colour, weight and pattern are the Scope Boxes category's projection line in the view's
+  drawn: clipped to the section box, hidden behind what's in front, on both the processor and the graphics card
+  (`marks_cut`). An edge is too fine and dashed to click on its pixels, so a click or a hover within the pick distance of
+  one picks the box (`view3d::box_at`), unless the surface the picture shows there stands in front of it. Their colour, weight and pattern are the Scope Boxes category's projection line in the view's
   Visibility/Graphics (`Look::projection_line`, `box_style`): violet and dash-dot unless it says otherwise; hidden there, they
   aren't drawn.
 

@@ -10620,7 +10620,7 @@ msgstr "Element unter dem Cursor hervorheben"
 msgid "Home"
 msgstr "Start"
 
-#: crates/ui-egui/src/orbit.rs:3132
+#: crates/ui-egui/src/orbit.rs:3137
 msgid "Home View"
 msgstr "Startansicht"
 
@@ -16470,7 +16470,7 @@ msgstr "Einen Kreis oder einen Bogen wählen, dann an die Stelle der Bemaßung k
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Eine Ecke, eine Kante oder eine Fläche des Modells zum Bemaßen wählen."
 
-#: crates/ui-egui/src/orbit.rs:2973
+#: crates/ui-egui/src/orbit.rs:2978
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -16478,7 +16478,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Eine gekrümmte Wand oder einen Bogen wählen."
 
-#: crates/ui-egui/src/orbit.rs:2921
+#: crates/ui-egui/src/orbit.rs:2926
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Fläche einer Wand, eines Bodens, einer Decke oder eines Dachs wählen, um es darauf zu platzieren."
 
@@ -26918,7 +26918,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3293
 #: crates/ui-egui/src/editor/document.rs:1504
-#: crates/ui-egui/src/orbit.rs:3135
+#: crates/ui-egui/src/orbit.rs:3140
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
 msgid "Zoom to Fit"
@@ -27320,11 +27320,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3060
+#: crates/ui-egui/src/orbit.rs:3065
 msgid "click on the floor's top"
 msgstr "auf die Oberseite des Bodens klicken"
 
-#: crates/ui-egui/src/orbit.rs:2950
+#: crates/ui-egui/src/orbit.rs:2955
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -28022,7 +28022,7 @@ msgstr "dieser Rechner"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2940
+#: crates/ui-egui/src/orbit.rs:2945
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:649
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -28707,7 +28707,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7541
-#: crates/ui-egui/src/orbit.rs:2723
+#: crates/ui-egui/src/orbit.rs:2728
 msgid "{} of {} {}"
 msgstr "{} von {} {}"
 

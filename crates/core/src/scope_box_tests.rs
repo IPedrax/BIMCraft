@@ -363,3 +363,31 @@ fn a_views_crop_region_is_shown_unless_turned_off() {
     assert!(left_out.is_empty());
     assert!(matches!(back.elements.get(l1), Some(Element::Level(l)) if !l.crop_visible));
 }
+
+#[test]
+fn a_click_near_a_boxs_edge_in_3d_picks_it_unless_something_stands_in_front() {
+    use crate::view3d::{Scene, box_at};
+    let (mut s, b, ..) = boxed();
+    run(&mut s, "wall", json!({"points": [[1000, 1000], [9000, 1000], [9000, 7000], [1000, 7000]], "closed": true}));
+    let look = crate::graphics::Look::default();
+    let cam = Scene::new(&s.model).fit_in(-45.0, 30.0, 800, 600, &look);
+    // A few pixels off its top's south edge, on a gap of its dashes or not: the box.
+    let (x, y, _) = cam.project([5000.0, 0.0, 7000.0]);
+    assert_eq!(box_at(&s.model, &cam, &look, (x + 0.5, y + 4.0), 6.0).map(|(id, _)| id), Some(b));
+    for t in 0..40 {
+        let (x, y, _) = cam.project([f64::from(t) * 250.0, 0.0, 7000.0]);
+        assert_eq!(box_at(&s.model, &cam, &look, (x, y + 2.0), 6.0).map(|(id, _)| id), Some(b), "{t}");
+    }
+    // Far from every edge, nothing.
+    let (x, y, _) = cam.project([5000.0, 4000.0, 3000.0]);
+    assert_eq!(box_at(&s.model, &cam, &look, (x, y), 6.0), None);
+    // How near it is there, to weigh against the surface under the cursor.
+    let (x, y, z) = cam.project([0.0, 4000.0, -1000.0]);
+    let (_, near) = box_at(&s.model, &cam, &look, (x, y), 6.0).unwrap();
+    assert!((near - z).abs() < 1.0, "{near} {z}");
+    // Its category hidden, it isn't picked.
+    run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["Scope Boxes"]}));
+    let hidden = crate::graphics::Look::of(&s.model, s.model.default_3d().unwrap());
+    let (x, y, _) = cam.project([5000.0, 0.0, 7000.0]);
+    assert_eq!(box_at(&s.model, &cam, &hidden, (x, y), 6.0), None);
+}

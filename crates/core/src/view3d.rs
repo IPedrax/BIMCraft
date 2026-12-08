@@ -3998,6 +3998,38 @@ pub(crate) fn scope_boxes(m: &Model) -> Vec<(Id, Vec<[P3; 2]>)> {
         .collect()
 }
 
+/// The scope box of `m` whose edge pixel `at` of the picture through `cam` is within `reach` pixels of, of those `look` shows,
+/// cut by its section box, and how near the camera that point of the edge is (nearness as [`Camera::project`] gives it).
+/// An edge is a line a pixel wide and dashed, too fine to click on its pixels, so a click near it picks it, whole, as Revit's
+/// does; the nearest edge wins. Whether something in front hides it there is the caller's to weigh, against the surface the
+/// picture shows at `at`.
+pub fn box_at(m: &Model, cam: &Camera, look: &Look, at: (f64, f64), reach: f64) -> Option<(Id, f64)> {
+    let cut = look.section_box();
+    let at = P2(at.0, at.1);
+    let mut best: Option<(f64, Id, f64)> = None;
+    for (id, edges) in scope_boxes(m) {
+        if !look.shows(id) || crate::link::is_linked(id) {
+            continue;
+        }
+        for [a, b] in edges {
+            let Some([a, b]) = cut.map_or(Some([a, b]), |bx| within(a, b, bx)) else { continue };
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let (pa, pb) = (cam.project(a), cam.project(b));
+            let (p, q) = (P2(pa.0, pa.1), P2(pb.0, pb.1));
+            if !(p.0.is_finite() && p.1.is_finite() && q.0.is_finite() && q.1.is_finite()) {
+                continue;
+            }
+            let d = geom::dist_to_segment(at, p, q);
+            let long = (q - p).dot(q - p);
+            let t = if long > 1e-12 { ((at - p).dot(q - p) / long).clamp(0.0, 1.0) } else { 0.0 };
+            if d <= reach && best.is_none_or(|(e, ..)| d < e) {
+                best = Some((d, id, pa.2 + (pb.2 - pa.2) * t));
+            }
+        }
+    }
+    best.map(|(_, id, z)| (id, z))
+}
+
 /// The colour a scope box's edges have in a 3D view, as a plan's: Visibility/Graphics' colour over it.
 const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
 

@@ -98,6 +98,26 @@ fn a_selected_box_shows_an_arrow_on_each_face_in_3d() {
     assert_eq!(bimcraft_core::handles::of(&h.state().session.model, b).len(), 6);
 }
 
+#[test]
+fn a_click_near_a_boxs_edge_in_3d_selects_it() {
+    let mut h = wide(&format!("{BOX}\nscope_box {{\"min\": [-1000, -1000], \"max\": [9000, 7000]}}"));
+    let (b, _) = the_box(&h);
+    press(&mut h, "Default 3D View");
+    h.run_steps(4);
+    // A few pixels off its top's south edge, wherever the dashes fall: the box.
+    let at = h.state().screen3([4000.0, -1000.0, 7000.0]) + vec2(1.0, 3.0);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, vec![b], "{}", h.state().status.text);
+    // A wall's face, far from its edges: the wall.
+    let at = h.state().screen3([4000.0, 0.0, 1500.0]);
+    click_at(&mut h, at);
+    assert!(
+        matches!(h.state().selection.as_slice(), [id] if matches!(h.state().session.model.elements.get(*id), Some(Element::Wall(_)))),
+        "{:?}",
+        h.state().selection
+    );
+}
+
 /// What a selected scope box looks like, for a person to look at: `BIMCRAFT_SCOPE_BOX_DUMP=<folder>` writes a turned box with
 /// its grips, the grids on it and its Properties in a plan turned with it, and the box in 3D with its arrows, in both profiles
 /// and the three looks.
