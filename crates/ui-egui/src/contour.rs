@@ -153,11 +153,9 @@ impl BimApp {
             }
             (ContourTarget::Roof { level }, Contour::One(_)) => {
                 let Some((on, offset, slope, overhang, gable, given)) = self.roof_plan(level, surface) else { return };
-                let (no_slope, gables) = roof_edge_lines(&lines);
                 let mut p =
                     self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": lines_json}));
-                p["no_slope_lines"] = json!(no_slope);
-                p["gable_lines"] = json!(gables);
+                roof_edge_params(&mut p, &lines);
                 if given {
                     p["offset"] = json!(offset);
                 }
@@ -336,11 +334,9 @@ impl BimApp {
         let mut params = Vec::with_capacity(regions.len());
         for (outer, holes) in regions {
             let lines = region_lines(&Region { outer, holes }, original);
-            let (no_slope, gables) = roof_edge_lines(&lines);
             let sketch = sketch_json(&lines);
             let mut p = self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": sketch}));
-            p["no_slope_lines"] = json!(no_slope);
-            p["gable_lines"] = json!(gables);
+            roof_edge_params(&mut p, &lines);
             if given {
                 p["offset"] = json!(offset);
             }
@@ -430,7 +426,6 @@ impl BimApp {
                 let Some(level) = m.elements.id(r.level) else { return false };
                 for region in &regions[1..] {
                     let lines = region_lines(region, &lines);
-                    let (no_slope, gables) = roof_edge_lines(&lines);
                     let mut p = json!({
                         "level": level,
                         "slope": r.slope,
@@ -438,9 +433,8 @@ impl BimApp {
                         "gable": r.gable,
                         "offset": r.offset,
                         "sketch": sketch_json(&lines),
-                        "no_slope_lines": no_slope,
-                        "gable_lines": gables,
                     });
+                    roof_edge_params(&mut p, &lines);
                     if !r.type_name.is_empty() {
                         p["type"] = json!(r.type_name);
                     }
@@ -628,6 +622,18 @@ fn sketch_json(lines: &[SketchLine]) -> Value {
 fn roof_edge_lines(lines: &[SketchLine]) -> (Vec<usize>, Vec<usize>) {
     let places = |edge: RoofEdge| lines.iter().enumerate().filter(|(_, l)| l.edge == Some(edge)).map(|(i, _)| i).collect();
     (places(RoofEdge::NoSlope), places(RoofEdge::Gable))
+}
+
+/// A new roof's sketch lines carry an edge state only when the user set one: with none, the roof keeps the Options
+/// Bar's `gable` instead of having an empty `gable_lines` clear it. An edited roof always sends both lists, so
+/// clearing every state there still clears the roof's `no_slope` and `gables`.
+fn roof_edge_params(p: &mut serde_json::Value, lines: &[SketchLine]) {
+    if lines.iter().all(|l| l.edge.is_none()) {
+        return;
+    }
+    let (no_slope, gables) = roof_edge_lines(lines);
+    p["no_slope_lines"] = json!(no_slope);
+    p["gable_lines"] = json!(gables);
 }
 
 /// `count` names no Framing System has yet, in the order they are free.
