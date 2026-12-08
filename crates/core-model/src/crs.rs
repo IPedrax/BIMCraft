@@ -219,6 +219,32 @@ impl Projector {
     }
 }
 
+/// A projected CRS ready to take many points; without the `proj` feature it refuses every point.
+#[cfg(not(feature = "proj"))]
+#[derive(Clone, Debug)]
+pub struct Projector {
+    code: u32,
+}
+
+#[cfg(not(feature = "proj"))]
+impl Projector {
+    pub fn new(code: u32) -> Result<Projector, String> {
+        Err(format!("EPSG:{code} needs BIMCraft built with the `proj` feature"))
+    }
+
+    pub fn code(&self) -> u32 {
+        self.code
+    }
+
+    pub fn to_wgs84(&self, _e: f64, _n: f64) -> Result<(f64, f64), String> {
+        Err("converting to WGS84 needs BIMCraft built with the `proj` feature".into())
+    }
+
+    pub fn from_wgs84(&self, _lon: f64, _lat: f64) -> Result<(f64, f64), String> {
+        Err("converting from WGS84 needs BIMCraft built with the `proj` feature".into())
+    }
+}
+
 /// Grid point `e`, `n` (mm) of CRS `code` in WGS84: longitude and latitude, degrees.
 #[cfg(feature = "proj")]
 pub fn to_wgs84(code: u32, e: f64, n: f64) -> Result<(f64, f64), String> {
