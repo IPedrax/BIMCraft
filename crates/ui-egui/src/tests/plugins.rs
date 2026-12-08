@@ -181,6 +181,21 @@ fn the_plugins_window_allows_updating_and_shows_the_channel() {
 }
 
 #[test]
+fn the_update_confirmation_says_why_it_needs_a_yes() {
+    let mut h = app(SAMPLE);
+    h.state_mut().plugin_update_prompt = Some(bimcraft_plugin::update::ConsentPrompt {
+        plugin: "sample".into(),
+        reasons: vec!["the publisher's key changed".into(), "the new version asks for files".into()],
+        ..Default::default()
+    });
+    h.run();
+    assert!(h.query_by_label_contains("the publisher's key changed").is_some());
+    assert!(h.query_by_label_contains("asks for files").is_some());
+    press(&mut h, "Cancel");
+    assert!(h.state().plugin_update_prompt.is_none(), "Cancel installs nothing");
+}
+
+#[test]
 fn find_lists_a_plugin_s_function_and_runs_it_as_its_button_does() {
     let dir = tempfile::tempdir().unwrap();
     folder(dir.path());

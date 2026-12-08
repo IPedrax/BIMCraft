@@ -46,21 +46,6 @@ enum Asked {
     Backups(usize),
 }
 
-/// What the window shows before an install: the plugin, both versions, the channel and its key, the size, the
-/// publisher's note, and why it asks at all. The plugin's own text is not translated.
-#[derive(Clone, Debug)]
-pub(crate) struct UpdatePrompt {
-    pub id: String,
-    pub name: String,
-    pub current: String,
-    pub next: String,
-    pub released: String,
-    pub size: u64,
-    pub notes: String,
-    pub host: String,
-    pub key: String,
-}
-
 /// How a plugin wrote its report: plain text, as every plugin did before Markdown, or Markdown for the window to lay out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReportFormat {
@@ -325,39 +310,21 @@ impl BimApp {
         }
     }
 
-    /// The confirmation the row opens before installing: the same facts the plugin's own call shows. It needs the
+    /// The confirmation the row opens before installing: what the archive is and every reason it needs a yes. It needs the
     /// user's own check first; the startup check alone doesn't offer the install.
     fn ask_install(&mut self, id: &str) {
         if !self.plugins.manual_check_ready(id) {
             self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true };
             return;
         }
-        match self.plugins.updater().cached(id) {
-            Some(check) if check.available != check.current => {
-                self.plugin_update_prompt = Some(UpdatePrompt {
-                    id: id.to_string(),
-                    name: self
-                        .plugins
-                        .plugins
-                        .iter()
-                        .find(|p| p.manifest.id == id)
-                        .map(|p| p.manifest.name.clone())
-                        .unwrap_or_else(|| id.to_string()),
-                    current: check.current,
-                    next: check.available,
-                    released: check.released,
-                    size: check.size,
-                    notes: check.notes,
-                    host: check.host,
-                    key: check.key,
-                });
-            }
-            _ => self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true },
+        match self.plugins.review_update(id) {
+            Ok(shown) => self.plugin_update_prompt = Some(shown),
+            Err(e) => self.status = crate::Status { text: e, error: true },
         }
     }
 
-    fn install_plugin_update(&mut self, id: &str) {
-        match self.plugins.apply_update(id, true) {
+    fn install_plugin_update(&mut self, shown: &update::ConsentPrompt) {
+        match self.plugins.apply_reviewed(shown) {
             Ok(installed) => {
                 self.status =
                     crate::Status { text: format!("{} installed. Restart BIMCraft to run it.", installed.installed), error: false };
@@ -384,23 +351,29 @@ impl BimApp {
         }
     }
 
-    /// The install confirmation, while it is open: both versions, the channel, its key and the publisher's note.
-    /// Install swaps the folder; Cancel and Escape close it with nothing changed.
+    /// The install confirmation, while it is open: both versions, the channel, its key, why it asks and the publisher's
+    /// note. Install is the yes to all of it; Cancel and Escape close it with nothing changed.
     pub(crate) fn plugin_update_window(&mut self, ctx: &Context) {
         let Some(prompt) = self.plugin_update_prompt.clone() else { return };
         let (mut install, mut close) = (false, false);
-        let notes = prompt.notes.clone();
         let r = Modal::new(UiId::new("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.id)).strong());
+                ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.plugin)).strong());
                 ui.label(tf("Version {} → {}", &[prompt.current.as_str(), prompt.next.as_str()]));
                 ui.label(tf("Channel: {} · key {}", &[prompt.host.as_str(), prompt.key.as_str()])).on_hover_text(&prompt.key);
                 ui.label(tf("Size: {} KB · released {}", &[&(prompt.size / 1024).to_string(), prompt.released.as_str()]));
-                if !notes.is_empty() {
+                if !prompt.reasons.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(t("Installing agrees to this:")).strong());
+                    for reason in &prompt.reasons {
+                        ui.label(format!("• {reason}"));
+                    }
+                }
+                if !prompt.notes.is_empty() {
                     ui.add_space(6.0);
                     ui.label(RichText::new(t("What's new")).strong());
-                    ui.label(&notes);
+                    ui.label(&prompt.notes);
                 }
                 ui.add_space(6.0);
                 ui.label(
@@ -416,9 +389,8 @@ impl BimApp {
             });
         });
         if install {
-            let id = prompt.id.clone();
             self.plugin_update_prompt = None;
-            self.install_plugin_update(&id);
+            self.install_plugin_update(&prompt);
             return;
         }
         if close || r.should_close() {

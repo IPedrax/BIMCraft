@@ -31707,3 +31707,7 @@ msgstr ""
 #: crates/core/src/commands.rs
 msgid "Import OpenStreetMap"
 msgstr ""
+
+#: crates/ui-egui/src/plugins.rs
+msgid "Installing agrees to this:"
+msgstr ""

@@ -131,7 +131,7 @@ impl By {
 
 /// What the user is shown when an install needs a question: the first one, a new key, new permissions, a lower
 /// version, or every version when the setting says so.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConsentPrompt {
     pub plugin: String,
     pub name: String,
@@ -141,6 +141,9 @@ pub struct ConsentPrompt {
     pub key: String,
     pub size: u64,
     pub notes: String,
+    pub released: String,
+    /// The archive the answer is about.
+    pub sha256: String,
     /// Why the question is asked, in the window's words: "the publisher's key is new", "it asks for files", …
     pub reasons: Vec<String>,
 }
@@ -169,6 +172,9 @@ impl Consent for Allow {
         true
     }
 }
+
+/// The last word on an install: given everything about it, go on or say why not.
+type Decide<'a> = dyn FnMut(ConsentPrompt) -> Result<(), String> + 'a;
 
 /// A feed read from a channel, as schema 1 writes it.
 #[derive(Clone, Debug, Deserialize)]
@@ -323,9 +329,41 @@ impl Updater {
         lock(&self.manual_ready).contains(id)
     }
 
-    /// Installs the newest version the channel offers. `approved` is the user's answer in the window; false means
-    /// the updater asks [`Consent`] for everything the check says needs a question.
+    /// Installs the newest version the channel offers. `approved` is a yes to whatever the install finds; false means
+    /// the updater asks [`Consent`] for everything that needs a question.
     pub fn apply(&self, target: &UpdateTarget, approved: bool, by: By) -> Result<Installed, String> {
+        self.apply_if(target, by, &mut |prompt| {
+            if approved || prompt.reasons.is_empty() {
+                return Ok(());
+            }
+            let answer = lock(&self.consent).clone();
+            if answer.confirm(&prompt) {
+                return Ok(());
+            }
+            self.log.note(&target.id, Level::Warning, "update refused by the user");
+            Err("the user declined".into())
+        })
+    }
+
+    /// What an install would put in place and every reason it needs a yes, with nothing installed: the window's question.
+    pub fn review(&self, target: &UpdateTarget) -> Result<ConsentPrompt, String> {
+        let mut shown = None;
+        let outcome = self.apply_if(target, By::Manual, &mut |prompt| {
+            shown = Some(prompt);
+            Err("only looked".into())
+        });
+        shown.ok_or_else(|| outcome.err().unwrap_or_default())
+    }
+
+    /// Installs what [`review`](Self::review) showed and nothing else: another archive, key or reason since is refused.
+    pub fn apply_reviewed(&self, target: &UpdateTarget, shown: &ConsentPrompt) -> Result<Installed, String> {
+        self.apply_if(target, By::Manual, &mut |now| {
+            if now == *shown { Ok(()) } else { Err("the update changed since you saw it: press Update now again".into()) }
+        })
+    }
+
+    /// The install, which `decide` allows or stops once everything about it is known and before the folders are swapped.
+    fn apply_if(&self, target: &UpdateTarget, by: By, decide: &mut Decide<'_>) -> Result<Installed, String> {
         if !self.allowed(target) {
             return Err(NOT_ALLOWED.to_string());
         }
@@ -352,7 +390,7 @@ impl Updater {
         // One update of this folder at a time; a stale lock is a reason, not something to guess about.
         let _lock = UpdateLock::acquire(folder)?;
         let temp = fresh_temp(folder, &target.id)?;
-        let outcome = self.install(target, &current_manifest, &checked, &temp, approved, by);
+        let outcome = self.install(target, &current_manifest, &checked, &temp, decide, by);
         let _ = std::fs::remove_dir_all(&temp);
         outcome
     }
@@ -363,7 +401,7 @@ impl Updater {
         current_manifest: &Manifest,
         checked: &Checked,
         temp: &Path,
-        approved: bool,
+        decide: &mut Decide<'_>,
         by: By,
     ) -> Result<Installed, String> {
         let feed = &checked.feed;
@@ -428,24 +466,19 @@ impl Updater {
         if lock(&self.state).settings.ask_before_every {
             reasons.push("you asked to confirm every update".to_string());
         }
-        if !approved && !reasons.is_empty() {
-            let prompt = ConsentPrompt {
-                plugin: target.id.clone(),
-                name: target.name.clone(),
-                current: checked.check.current.clone(),
-                next: feed.version.clone(),
-                host: checked.check.host.clone(),
-                key: checked.check.key.clone(),
-                size: checked.check.size,
-                notes: checked.check.notes.clone(),
-                reasons,
-            };
-            let answer = lock(&self.consent).clone();
-            if !answer.confirm(&prompt) {
-                self.log.note(&target.id, Level::Warning, "update refused by the user");
-                return Err("the user declined".into());
-            }
-        }
+        decide(ConsentPrompt {
+            plugin: target.id.clone(),
+            name: target.name.clone(),
+            current: checked.check.current.clone(),
+            next: feed.version.clone(),
+            host: checked.check.host.clone(),
+            key: checked.check.key.clone(),
+            size: checked.check.size,
+            notes: checked.check.notes.clone(),
+            released: checked.check.released.clone(),
+            sha256: hex.clone(),
+            reasons,
+        })?;
 
         // The permission may have been taken back while the archive was downloading: the swap must not happen.
         if !self.allowed(target) {
@@ -639,11 +672,12 @@ impl Updater {
         let settings = lock(&self.state).settings.clone();
         let host = bimcraft_update::net::host_of(&feed.module.url);
         let feed_host = bimcraft_update::net::host_of(&target.feed);
-        let signed = feed.signature.is_some();
+        // A key only the feed itself names proves nothing: with none in the manifest and none pinned, the feed is unsigned.
+        let anchored = target.public_key.is_some() || pinned.as_ref().is_some_and(|p| !p.key.is_empty());
         let mut key_change = false;
         let chosen_key;
         let signed_key;
-        if let Some(signature) = &feed.signature {
+        if let Some(signature) = feed.signature.as_ref().filter(|_| anchored) {
             let canonical = canonical(&feed)?;
             let mut candidates: Vec<String> = Vec::new();
             if let Some(p) = &pinned
@@ -683,7 +717,7 @@ impl Updater {
             if !settings.allow_unsigned {
                 return Err("the feed isn't signed, and unsigned updates aren't allowed in the settings".into());
             }
-            if target.public_key.is_some() || feed.public_key.is_some() {
+            if target.public_key.is_some() || (feed.signature.is_none() && feed.public_key.is_some()) {
                 return Err("the feed isn't signed, although the plugin declares a publisher key".into());
             }
             chosen_key = String::new();
@@ -705,7 +739,7 @@ impl Updater {
             sha256: feed.module.sha256.to_ascii_lowercase(),
             url: feed.module.url.clone(),
             key_change,
-            unsigned: !signed,
+            unsigned: signed_key.is_none(),
             downgrade: downgrade && allow_downgrade,
             up_to_date: up_to_date || (downgrade && !allow_downgrade),
         };

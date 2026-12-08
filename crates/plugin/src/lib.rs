@@ -713,6 +713,18 @@ impl Plugins {
         self.updater.apply(&target, approved, update::By::Manual)
     }
 
+    /// What Update now would install and why it needs a yes, with nothing installed.
+    pub fn review_update(&self, id: &str) -> Result<update::ConsentPrompt, String> {
+        let target = self.update_target(id)?;
+        self.updater.review(&target)
+    }
+
+    /// Installs what [`Plugins::review_update`] showed, and refuses when the channel offers something else now.
+    pub fn apply_reviewed(&self, shown: &update::ConsentPrompt) -> Result<update::Installed, String> {
+        let target = self.update_target(&shown.plugin)?;
+        self.updater.apply_reviewed(&target, shown)
+    }
+
     /// Swaps a plugin's folder with its newest backup (or `backup`, when given) and marks the restart.
     pub fn rollback_update(&self, id: &str, backup: Option<&Path>) -> Result<update::Installed, String> {
         let target = self.update_target(id)?;

@@ -1292,7 +1292,7 @@ pub struct BimApp {
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
     /// The confirmation before installing a plugin's newer version, while it is open.
-    pub(crate) plugin_update_prompt: Option<plugins::UpdatePrompt>,
+    pub(crate) plugin_update_prompt: Option<bimcraft_plugin::update::ConsentPrompt>,
     /// A plugin's function whose path the user is choosing in the system's dialog: its command, and the parameters with
     /// the path left to set. Running a function is one click on the ribbon, and a function that needs a file asks for
     /// it there.

@@ -198,8 +198,8 @@ fn without_the_update_permission_both_host_calls_answer_not_allowed() {
 #[test]
 fn after_the_grant_the_plugin_checks_its_channel_from_memory() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "caller", "0.2.1", FEED, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "caller", "0.2.1", FEED, Some(&publisher.key()));
     let archive = normal_archive("caller", "0.3.0", FEED, None);
     let feed = signed("caller", "0.3.0", &archive, &publisher);
     let net = network(feed, archive);
@@ -218,9 +218,9 @@ fn after_the_grant_the_plugin_checks_its_channel_from_memory() {
 #[test]
 fn a_feed_is_checked_before_the_archive_is_asked_for() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let mut feed = feed("demo", "0.3.0", &archive);
     publisher.sign(&mut feed);
@@ -265,9 +265,9 @@ fn another_id_another_abi_an_http_archive_and_an_absurd_size_are_refused() {
 #[test]
 fn the_archive_must_have_the_listed_size_and_digest() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let mut value = feed("demo", "0.3.0", &archive);
     value["module"]["sha256"] = json!("0".repeat(64));
@@ -278,7 +278,7 @@ fn the_archive_must_have_the_listed_size_and_digest() {
     assert!(e.contains("SHA-256"), "{e}");
 
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
     write_state(root.path(), "demo", true, None);
     let mut value = feed("demo", "0.3.0", &archive);
     value["module"]["size"] = json!(archive.len() + 1);
@@ -292,9 +292,9 @@ fn the_archive_must_have_the_listed_size_and_digest() {
 #[test]
 fn an_archive_needs_its_manifest_and_only_the_files_it_declares() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     for files in [
         vec![("plugin.wasm", module())],
         vec![
@@ -316,9 +316,9 @@ fn an_archive_needs_its_manifest_and_only_the_files_it_declares() {
 #[test]
 fn a_path_out_of_the_folder_and_a_symbolic_link_are_refused() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let manifest = serde_json::to_vec(&manifest("demo", "0.3.0", FEED, None)).unwrap();
     // `..` would write outside the plugin's folder.
     let escaping = zip_of(&[("plugin.json", &manifest), ("plugin.wasm", &module()), ("../escape.wasm", b"x")]);
@@ -347,9 +347,9 @@ fn a_path_out_of_the_folder_and_a_symbolic_link_are_refused() {
 #[test]
 fn the_same_version_is_not_an_update_and_an_older_one_needs_a_rollback() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.2.1", FEED, None);
     let feed = signed("demo", "0.2.1", &archive, &publisher);
     let plugins = loaded(root.path(), network(feed, archive));
@@ -360,7 +360,7 @@ fn the_same_version_is_not_an_update_and_an_older_one_needs_a_rollback() {
     assert!(e.contains("already installed"), "{e}");
 
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
     write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.2.0", FEED, None);
     let feed = signed("demo", "0.2.0", &archive, &publisher);
@@ -377,9 +377,9 @@ fn the_same_version_is_not_an_update_and_an_older_one_needs_a_rollback() {
 #[test]
 fn the_first_install_asks_and_the_next_one_does_not() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let feed = signed("demo", "0.3.0", &archive, &publisher);
     let plugins = loaded(root.path(), network(feed.clone(), archive.clone()));
@@ -407,6 +407,45 @@ fn the_first_install_asks_and_the_next_one_does_not() {
     assert_eq!(state["permissions"]["demo"], json!(["update"]));
     assert_eq!(state["update"]["demo"]["update_confirmed"], json!(true));
     assert!(plugins.update_history("demo").iter().any(|r| r.from == "0.2.1" && r.to == "0.3.0"));
+}
+
+#[test]
+fn a_key_only_the_feed_names_is_no_signature() {
+    let root = tempfile::tempdir().unwrap();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
+    write_state(root.path(), "demo", true, None);
+    let archive = normal_archive("demo", "0.3.0", FEED, None);
+    // Signed, and the signature matches the key the feed itself announces: anyone who writes the feed can do that.
+    let feed = signed("demo", "0.3.0", &archive, &Publisher::new());
+    let plugins = loaded(root.path(), network(feed, archive));
+    let e = plugins.check_update("demo", true).unwrap_err();
+    assert!(e.contains("unsigned"), "{e}");
+    plugins.set_update_settings(bimcraft_plugin::UpdateSettings { allow_unsigned: true, ..plugins.update_settings() }).unwrap();
+    assert!(plugins.check_update("demo", true).unwrap().unsigned);
+}
+
+#[test]
+fn the_window_installs_only_what_it_showed_with_every_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
+    let mut asks_files = manifest("demo", "0.3.0", FEED, None);
+    asks_files["permissions"] = json!(["update", "files"]);
+    let archive = zip_of(&[("plugin.json", &serde_json::to_vec(&asks_files).unwrap()), ("plugin.wasm", &module())]);
+    let feed = signed("demo", "0.3.0", &archive, &publisher);
+    let plugins = loaded(root.path(), network(feed, archive));
+    let shown = plugins.review_update("demo").unwrap();
+    assert!(shown.reasons.iter().any(|r| r.contains("asks for files")), "{:?}", shown.reasons);
+    assert!(shown.reasons.iter().any(|r| r.contains("first update")), "{:?}", shown.reasons);
+    assert_eq!(Plugins::load_from(Some(root.path())).plugins[0].manifest.version, "0.2.1", "looking installs nothing");
+    // The channel offers another archive of the same version before the user answers.
+    let other = normal_archive("demo", "0.3.0", FEED, None);
+    let swapped = loaded(root.path(), network(signed("demo", "0.3.0", &other, &publisher), other));
+    let e = swapped.apply_reviewed(&shown).unwrap_err();
+    assert!(e.contains("changed since you saw it"), "{e}");
+    assert_eq!(Plugins::load_from(Some(root.path())).plugins[0].manifest.version, "0.2.1");
+    assert_eq!(plugins.apply_reviewed(&shown).unwrap().installed, "0.3.0");
 }
 
 #[test]
@@ -448,9 +487,9 @@ fn an_unsigned_feed_needs_the_setting_and_a_question() {
 #[test]
 fn a_rollback_swaps_the_backup_back_and_leaves_the_permissions_alone() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, Some(("", true)));
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, Some(("", true)));
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let feed = signed("demo", "0.3.0", &archive, &publisher);
     let plugins = loaded(root.path(), network(feed, archive));
@@ -468,10 +507,10 @@ fn a_rollback_swaps_the_backup_back_and_leaves_the_permissions_alone() {
 #[test]
 fn one_update_at_a_time_is_said_by_the_lock() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
+    let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
     write_state(root.path(), "demo", true, Some(("", true)));
     std::fs::write(root.path().join(update::LOCK), "other").unwrap();
-    let publisher = Publisher::new();
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let feed = signed("demo", "0.3.0", &archive, &publisher);
     let plugins = loaded(root.path(), network(feed, archive));
@@ -482,8 +521,8 @@ fn one_update_at_a_time_is_said_by_the_lock() {
 #[test]
 fn the_start_installs_a_new_version_without_a_button_when_updating_is_allowed() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
     // The user allowed updating but never confirmed the channel by hand: the permission is the answer.
     write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.3.0", FEED, None);
@@ -513,9 +552,9 @@ fn a_start_does_nothing_once_updating_is_switched_off() {
 #[test]
 fn update_now_waits_for_the_windows_own_check() {
     let root = tempfile::tempdir().unwrap();
-    write_plugin(root.path(), "demo", "0.2.1", FEED, None);
-    write_state(root.path(), "demo", true, None);
     let publisher = Publisher::new();
+    write_plugin(root.path(), "demo", "0.2.1", FEED, Some(&publisher.key()));
+    write_state(root.path(), "demo", true, None);
     let archive = normal_archive("demo", "0.3.0", FEED, None);
     let feed = signed("demo", "0.3.0", &archive, &publisher);
     let plugins = loaded(root.path(), network(feed, archive));
