@@ -71,9 +71,8 @@ impl Kept {
     }
 }
 
-/// The selection being dragged: the view it is dragged in and the last pass that view was drawn in (shown no longer, the
-/// drag is given up), where the button went down (the view's millimetres) and the view as it was then (the pointer is read
-/// through it), what moves, the draft as it was, the types that didn't build before it, and how far it has gone.
+/// The selection being dragged: its view and the last pass that drew it (shown no longer, the drag is given up), where the
+/// button went down (the view's mm) and the view then (the pointer is read through it), what moves, and how it all was.
 #[derive(Clone)]
 pub(crate) struct MoveDrag {
     pub(super) which: Which,
@@ -83,6 +82,8 @@ pub(crate) struct MoveDrag {
     pub(super) view: bimcraft_core::render::View,
     items: Vec<Picked>,
     before: Kept,
+    /// The family as it was: what the drag's points snap to (`snap_in_view`).
+    pub(super) began: Result<Family, String>,
     broken: Vec<String>,
     /// Whether the family passed its checks (`Family::check`) as it was: then a move that fails them is refused.
     sound: bool,
@@ -91,8 +92,7 @@ pub(crate) struct MoveDrag {
     selected: Vec<Picked>,
     /// Whether it copies (Ctrl held) rather than moves: Ctrl as the button comes up decides.
     copy: bool,
-    /// A lone plane of the family's own, pressed with Ctrl: moved, it goes as its own drag takes it, square to itself
-    /// through its constraints.
+    /// A lone plane of the family's own, pressed with Ctrl: moved, it goes by its own drag, square to itself through its constraints.
     lone: Option<Guid>,
 }
 
@@ -226,7 +226,6 @@ impl FamilyEditor {
         // The types that don't solve or build as it is: a move isn't refused for them.
         let broken = self.broken_types();
         let items = self.selection.items().iter().copied().filter(|p| self.holds(*p) && shown.contains(p)).collect();
-        let selected = self.selection.items().to_vec();
         MoveDrag {
             which,
             seen,
@@ -234,10 +233,11 @@ impl FamilyEditor {
             view,
             items,
             before: Kept::of(self),
+            began: self.family(),
             broken,
             sound: self.sound(),
             last: [0.0; 3],
-            selected,
+            selected: self.selection.items().to_vec(),
             copy,
             lone,
         }

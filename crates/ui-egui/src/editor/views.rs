@@ -257,8 +257,8 @@ pub(crate) struct Views {
     /// Whether the hand is still within a click's few points (`select_box::still`) of where the button went down: a move of
     /// the selection and a plane's drag wait until it leaves them, so a shaky click moves nothing.
     still: bool,
-    /// Where a plane's drag began, snapped: Shift keeps its axis from here, while `drag` follows the last frame.
-    drag_origin: Option<P2>,
+    /// Where a plane's drag began, snapped (Shift keeps its axis from here, while `drag` follows), and the family then.
+    drag_origin: Option<(P2, Result<bimcraft_core::family::Family, String>)>,
     /// A symbolic line, an arc, a fill, a text, a label or a dot being drawn in the plan.
     pub(crate) symbol: Option<SymbolDraw>,
     /// A symbol being dragged: its place in the list, the grip taken (none, the whole symbol), and where the pointer was.
@@ -2667,7 +2667,7 @@ impl FamilyEditor {
                     Some(_) => {
                         let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
                         self.views.drag = Some((base, view));
-                        self.views.drag_origin = Some(base);
+                        self.views.drag_origin = Some((base, self.family()));
                     }
                     None => {
                         self.views.drag = None;
@@ -2681,7 +2681,7 @@ impl FamilyEditor {
             {
                 let shift = ui.input(|i| i.modifiers.shift);
                 let avoid = [Picked::Plane(g)];
-                let origin = self.views.drag_origin.unwrap_or(base);
+                let origin = self.views.drag_origin.as_ref().map_or(base, |d| d.0);
                 let to = self.snap_in_view(&c.staged, which, &then, raw, &[origin], shift, &avoid);
                 moved = Some((g, c.staged.vector(which, P2(to.0 - base.0, to.1 - base.1))));
                 self.views.drag = Some((to, then));
@@ -2975,7 +2975,10 @@ impl FamilyEditor {
     /// step from the last of them.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn snap_in_view(&self, st: &Staged, which: Which, view: &View, q: P2, from: &[P2], square: bool, avoid: &[Picked]) -> P2 {
-        let Ok(f) = self.family() else { return q };
+        // By the family as a drag in hand began: the draft holds what the hand has moved so far, which would hold the point back.
+        let plane = self.views.drag_origin.as_ref().filter(|_| self.views.drag.is_some()).map(|d| &d.1);
+        let began = self.views.moving.as_ref().map(|d| &d.began).or(plane);
+        let Ok(f) = began.map_or_else(|| self.family(), Clone::clone) else { return q };
         let values = self.values();
         // Shift keeps the drag square from where it began; a snap off the axis would break that, so it is not asked for.
         if square && let Some(base) = from.last().copied() {
