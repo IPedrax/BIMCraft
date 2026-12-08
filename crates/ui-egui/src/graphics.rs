@@ -1458,7 +1458,7 @@ fn colour_row(ui: &mut Ui, section: &str, what: &str, value: &mut Option<[u8; 3]
     }
     if let Some(rgb) = value {
         let name = format!("{}: {}", t(section), t(what));
-        let c = ui.color_edit_button_srgb(rgb);
+        let c = crate::colour::srgb(ui, rgb);
         c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
     } else {
         ui.label("");
@@ -1542,7 +1542,7 @@ fn pattern_rows(ui: &mut Ui, section: &str, s: &mut Style, model: &Model) {
                 });
                 c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, on, name.clone()));
                 let name = format!("{}: {}", t(section), t(color_label));
-                let c = ui.color_edit_button_srgb(&mut layer.color);
+                let c = crate::colour::srgb(ui, &mut layer.color);
                 c.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, on, name.clone()));
             });
         });

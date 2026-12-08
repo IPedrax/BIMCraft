@@ -239,7 +239,7 @@ impl BimApp {
                     ui.horizontal(|ui| {
                         let l = ui.label(t(label));
                         ui.add_space((110.0 - l.rect.width()).max(0.0));
-                        egui::color_picker::color_edit_button_srgb(ui, c).labelled_by(l.id);
+                        crate::colour::srgb(ui, c).labelled_by(l.id);
                     });
                 };
                 let stops_n = d.stops.len();
@@ -254,7 +254,7 @@ impl BimApp {
                         let mut gone = None;
                         for (i, stop) in d.stops.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
-                                egui::color_picker::color_edit_button_srgb(ui, &mut stop.color);
+                                crate::colour::srgb(ui, &mut stop.color);
                                 ui.add(egui::DragValue::new(&mut stop.at).range(0.0..=100.0).speed(0.5).suffix(" %"));
                                 if ui.add_enabled(stops_n > 1, egui::Button::new(t("Remove"))).clicked() {
                                     gone = Some(i);
@@ -306,7 +306,7 @@ impl BimApp {
                         .on_hover_text(t("At elevation 0 and below the view shows one colour, its edge following the camera as it turns"));
                     ui.add_enabled_ui(d.horizon, |ui| {
                         let l = ui.label(t("Ground"));
-                        egui::color_picker::color_edit_button_srgb(ui, &mut d.ground).labelled_by(l.id);
+                        crate::colour::srgb(ui, &mut d.ground).labelled_by(l.id);
                     });
                 });
                 // What it will look like, for colours: the horizon shown at the middle.

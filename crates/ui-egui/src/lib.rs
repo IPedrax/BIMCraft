@@ -24,6 +24,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod colour;
 mod context;
 mod contour;
 pub mod control;

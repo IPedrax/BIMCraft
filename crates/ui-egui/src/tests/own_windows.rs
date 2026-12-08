@@ -222,13 +222,14 @@ fn a_dialog_of_its_own_opens_at_its_whole_size_and_stays_so() {
     assert!(again.first().is_some_and(|s| (*s - *first).length() < 0.5), "{again:?} after {seen:?}");
 }
 
-/// A colour button's picker opened in a dialog of its own, in an egui of its own: the window's size, the button's
-/// rectangle and the picker's, in the dialog's window.
-fn colour_picker_in_a_dialog() -> (Vec2, Rect, Option<Rect>) {
+/// A colour's swatch clicked in a dialog of its own, in an egui of its own: the dialog's window before and after, and the
+/// Color window it opened, if any.
+fn colour_swatch_in_a_dialog() -> (Rect, Rect, Option<Rect>) {
     let ctx = Context::default();
     ctx.set_embed_viewports(false);
     renderer();
-    let (button, popup) = (std::cell::Cell::new(Rect::NOTHING), std::cell::Cell::new(None));
+    SHOWN.with(|s| s.borrow_mut().clear());
+    let button = std::cell::Cell::new(Rect::NOTHING);
     let mut rgb = [40, 40, 40];
     let dialog = egui::Id::new("colour-dialog");
     let window = ViewportId::from_hash_of(("dialog", dialog));
@@ -236,14 +237,9 @@ fn colour_picker_in_a_dialog() -> (Vec2, Rect, Option<Rect>) {
         QUEUE.with(|q| q.borrow_mut().entry(window).or_default().extend(events));
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1000.0))), ..RawInput::default() };
         let mut out = ctx.run_ui(input, |ui| {
-            let _ = crate::popup::Modal::new(dialog, "Colour").width(220.0).show(ui.ctx(), |ui| {
+            let _ = crate::popup::Modal::new(dialog, "Line Graphics").width(220.0).show(ui.ctx(), |ui| {
                 ui.label("Line color");
-                button.set(ui.color_edit_button_srgb(&mut rgb).rect);
-                let open = ui.ctx().memory(|m| {
-                    let layers = m.areas().visible_layer_ids();
-                    layers.iter().filter(|l| l.order == egui::Order::Foreground).find_map(|l| m.area_rect(l.id))
-                });
-                popup.set(open);
+                button.set(crate::colour::srgb(ui, &mut rgb).rect);
             });
         });
         out.textures_delta.clear();
@@ -251,6 +247,7 @@ fn colour_picker_in_a_dialog() -> (Vec2, Rect, Option<Rect>) {
     for _ in 0..3 {
         frame(vec![]);
     }
+    let before = window_rect(window);
     let at = button.get().center();
     frame(vec![Event::PointerMoved(at)]);
     for pressed in [true, false] {
@@ -259,16 +256,16 @@ fn colour_picker_in_a_dialog() -> (Vec2, Rect, Option<Rect>) {
     for _ in 0..6 {
         frame(vec![]);
     }
-    (window_rect(window).size(), button.get(), popup.get())
+    let colour = SHOWN.with(|s| s.borrow().values().find(|v| v.0 == "Color").map(|v| v.1));
+    (before, window_rect(window), colour)
 }
 
 #[test]
-fn a_colour_picker_in_a_dialog_of_its_own_is_whole_and_stands_below_its_button() {
-    let (window, button, popup) = colour_picker_in_a_dialog();
-    let Some(popup) = popup else { panic!("the picker opened") };
-    assert!(popup.height() > 150.0, "{popup:?}");
-    assert!(Rect::from_min_size(Pos2::ZERO, window).contains_rect(popup), "the window {window:?} holds the picker {popup:?} whole");
-    assert!(popup.top() >= button.bottom(), "below its button {button:?}, not pushed up over it: {popup:?}");
+fn a_colour_swatch_in_a_dialog_of_its_own_opens_the_color_dialog_in_a_window_of_its_own() {
+    let (before, after, colour) = colour_swatch_in_a_dialog();
+    let Some(colour) = colour else { panic!("the swatch opened a Color window of its own") };
+    assert!(colour.height() > 200.0, "it holds the whole picker: {colour:?}");
+    assert_eq!(before, after, "the dialog the swatch is in neither stretches nor moves");
 }
 
 #[test]

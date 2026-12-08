@@ -761,7 +761,7 @@ impl BimApp {
             ui.horizontal(|ui| {
                 let label = ui.label(t(label));
                 let mut picked = kept.unwrap_or(rgb(shown));
-                if ui.color_edit_button_srgb(&mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
+                if crate::colour::srgb(ui, &mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
                     *kept = Some(picked);
                 }
                 if kept.is_some() && ui.button(t(reset)).clicked() {
@@ -936,7 +936,7 @@ impl BimApp {
         heading(ui, "Point clouds");
         ui.horizontal(|ui| {
             let l = ui.label(t("High contrast colour"));
-            ui.color_edit_button_srgb(&mut self.scan_contrast)
+            crate::colour::srgb(ui, &mut self.scan_contrast)
                 .labelled_by(l.id)
                 .on_hover_text(t("What High Contrast Point Clouds, on the view control bar, draws a view's scans in"));
             if ui.button(t("Reset Colour")).clicked() {
@@ -952,7 +952,7 @@ fn graphics_later(ui: &mut Ui) {
     let (mut color, mut hover, mut ground) = (pal().accent, true, 0);
     ui.horizontal(|ui| {
         ui.label(t("Selection colour"));
-        ui.color_edit_button_srgba(&mut color);
+        crate::colour::srgba(ui, &mut color);
     });
     ui.checkbox(&mut hover, t("Highlight what's under the cursor"));
     ui.horizontal(|ui| {
