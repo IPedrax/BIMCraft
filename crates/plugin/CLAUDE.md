@@ -10,9 +10,9 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
   `crates/plugin-sdk`. `update_check` and `update_apply` are the exception to "everything is a command": the host reads
   the installed manifest's `update.feed`, and `update.rs` owns the network, the signature, the archive and the atomic
   folder swap; the guest never receives a URL, a file or a socket.
-- **No network of its own.** Only `Plugins::load_online`, which the desktop alone calls, gives the updater HTTPS; every
-  other way of reading the folder is offline, so a grant made in the window never lets the CLI or the MCP server reach the
-  network.
+- **No network of its own.** Only `Plugins::load_online`, which the desktop alone calls, gives the updater HTTPS (and not
+  with `BIMCRAFT_NO_UPDATE_CHECK` or in a Flatpak); every other way of reading the folder is offline, so a grant made in the
+  window never lets the CLI or the MCP server reach the network. A command a plugin runs finds no fetcher (`Session::geo`).
 - **No global state.** Plugins belong to a `Plugins` value and its commands to one `Session`; tests make a folder in a
   temporary directory, so two tests and two sessions never share a plugin.
 - **The disk is the core's word, not a list here.** A command that reads or writes files is marked on `Command.files`

@@ -346,7 +346,7 @@ struct Offline;
 
 impl bimcraft_update::Net for Offline {
     fn get(&self, _: &str, _: u64, _: &mut dyn std::io::Write) -> Result<(), String> {
-        Err("only the desktop app reaches the network".into())
+        Err("only the desktop app reaches the network, and never with BIMCRAFT_NO_UPDATE_CHECK set".into())
     }
 }
 
@@ -381,9 +381,10 @@ impl Plugins {
     }
 
     /// The folder at `folder`, read, with HTTPS for the update channels of the plugins the user allowed to update: for
-    /// the desktop app alone.
+    /// the desktop app alone, and not where its own updater may make no request.
     pub fn load_online(folder: Option<&Path>) -> Plugins {
-        Plugins::load_into_with_net(folder, Arc::new(Log::new()), None, Link::Https)
+        let link = if bimcraft_update::may_phone_home() { Link::Https } else { Link::Offline };
+        Plugins::load_into_with_net(folder, Arc::new(Log::new()), None, link)
     }
 
     /// The plugins loaded, each with `module` in place of its own module. It is how a test or an embedder runs
