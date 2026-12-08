@@ -187,7 +187,7 @@ impl BimApp {
         match self.sheet {
             // A dependent view's graphics are its parent's: Visibility/Graphics is for that one.
             Sheet::Plan(level) | Sheet::Ceiling(level) => {
-                self.session.model.plan_view(level).is_none_or(|v| v.parent.is_none()).then(|| json!(level))
+                self.session.model.plan_view(level).is_none_or(|v| v.parent.is_none() || v.primary).then(|| json!(level))
             }
             Sheet::Section(id) => Some(json!(id)),
             Sheet::View3D => Some(self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id))),

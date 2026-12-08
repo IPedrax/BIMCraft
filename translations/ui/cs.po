@@ -31289,3 +31289,43 @@ msgid ""
 "This project and that one now use the same file: rebuilding or deleting the "
 "index in either project changes it for both."
 msgstr ""
+
+#: crates/ui-egui/src/browser.rs:844
+msgid "A name can't be empty."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:839
+msgid "A name is at most {} characters."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:574
+msgid "A sheet's number changes in Properties."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:805
+msgid "Select an item in the Project Browser to rename."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:811
+msgid "This item can't be renamed."
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain truncated at {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain: {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:76
+msgid "Element {}"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:83
+msgid "Tab: select the chain, Shift+Tab: previous"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:72
+msgid "{}: {} ({})"
+msgstr ""

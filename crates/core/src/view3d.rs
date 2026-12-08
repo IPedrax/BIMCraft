@@ -3715,6 +3715,11 @@ impl Scene {
         }))
     }
 
+    /// The elements the scene draws, each once: what a 3D view may offer as a candidate.
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.spans.iter().map(|s| s.id)
+    }
+
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
         let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
         if ids.is_empty() {

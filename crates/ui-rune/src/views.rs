@@ -334,6 +334,7 @@ fn standard_name(m: &Model, cat: &str, english: &str) -> String {
 pub fn name(m: &Model, kind: ViewKind) -> String {
     match kind {
         ViewKind::Nothing => String::new(),
+        ViewKind::Ceiling(id) if m.level(id).is_some() => m.ceiling_view_name(id).unwrap_or_default().to_string(),
         ViewKind::Plan(id) | ViewKind::Ceiling(id) | ViewKind::Section(id) | ViewKind::Table(id) | ViewKind::View3D(Some(id)) => {
             m.view_name(id).unwrap_or_default().to_string()
         }
@@ -373,7 +374,10 @@ fn plans(m: &Model, ceiling: bool) -> Vec<Entry> {
     let of = |key: Id| if ceiling { ViewKind::Ceiling(key) } else { ViewKind::Plan(key) };
     let mut out = Vec::new();
     for (id, level) in m.levels() {
-        let mut entry = Entry::new(level.name.clone(), of(id));
+        // The level's own plan is a view of its own once renamed.
+        let own = m.primary_plan(id, ceiling);
+        let name = own.and_then(|v| m.view_name(v)).unwrap_or(&level.name);
+        let mut entry = Entry::new(name.to_string(), of(own.unwrap_or(id)));
         // The row of a level's floor plan keeps the key it had when levels were all the browser listed.
         if !ceiling {
             entry.key = format!("level-{id}");
@@ -427,7 +431,10 @@ fn tables(m: &Model, category: &str) -> Vec<Entry> {
         .rare(category)
         .into_iter()
         .filter_map(|id| Some((id, m.view_name(id)?.to_string())))
-        .filter(|(_, name)| category != "schedule" || schedule::builtin(Some(name), None).is_none())
+        .filter(|(id, name)| {
+            let standard = matches!(m.elements.get(*id), Some(Element::Schedule(sc)) if sc.standard);
+            category != "schedule" || (!standard && schedule::builtin(Some(name), None).is_none())
+        })
         .collect();
     v.sort_by_key(|(_, name)| name.to_lowercase());
     v.into_iter().map(|(id, name)| Entry::new(name, ViewKind::Table(id))).collect()

@@ -206,6 +206,30 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
+/// The Project Browser's entry named `label`, the topmost of them, not its view tab.
+fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::NodeT;
+    let rect = h.state().browser_rect;
+    let find = h.get_by_label("Search the Project Browser").rect();
+    let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
+    h.get_all_by_label(label)
+        .filter(|n| {
+            let at = n.rect().center();
+            rect.contains(at)
+                && at.y > find.bottom()
+                && n.accesskit_node().role() == Role::Button
+                && !tabs.iter().any(|tab| tab.contains(at))
+        })
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
+}
+
+/// Clicks the Project Browser's row named `label`: it is picked, and a view opens.
+fn pick_browser_row(h: &mut Harness<BimApp>, label: &str) {
+    browser_row_node(h, label).click_accesskit();
+    h.run();
+}
+
 /// A view's entry in the Project Browser while its tab is open too: the lower of the two.
 fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
@@ -7388,6 +7412,7 @@ mod browser;
 mod browser_delete;
 mod cad;
 mod camera_views;
+mod chain;
 mod chinese;
 mod classification;
 mod clipboard;

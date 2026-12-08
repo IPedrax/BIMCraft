@@ -457,6 +457,11 @@ pub struct Drawing {
     drawer: Option<Id>,
 }
 
+/// The elements of a ranked pick, in its order.
+fn ids_of(found: Vec<(Id, f64)>) -> Vec<Id> {
+    found.into_iter().map(|(id, _)| id).collect()
+}
+
 impl Drawing {
     /// Paint primitives in drawing order, paired with their top-level index for ownership and style.
     pub fn paint_prims(&self) -> impl DoubleEndedIterator<Item = (usize, &Prim)> {
@@ -906,22 +911,28 @@ impl Drawing {
     }
 
     fn pick_all_of(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
-        self.pick_among(0..self.prims.len(), at, tol, linked)
+        ids_of(self.pick_among(0..self.prims.len(), at, tol, linked))
     }
 
     /// [`Drawing::pick_all`] of a drawing that no longer changes (a window's, behind an `Arc`): through a grid of where its
     /// primitives are, made at the first pick, so a pick looks at those near `at` alone. A storey of the 100-storey tower draws
     /// 70,000 primitives, and the window picks under the pointer at every frame.
     pub fn pick_all_kept(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.pick_kept(at, tol, false)
+        ids_of(self.pick_kept(at, tol, false))
     }
 
     /// [`Drawing::pick_all_measured`] as [`Drawing::pick_all_kept`] picks.
     pub fn pick_all_measured_kept(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.pick_kept(at, tol, true)
+        ids_of(self.pick_kept(at, tol, true))
     }
 
-    fn pick_kept(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
+    /// [`Drawing::pick_all_kept`] with how near the cursor each element was drawn, in drawing pixels: what a caller orders
+    /// candidates by when it must not depend on the order primitives happen to be drawn in.
+    pub fn pick_all_ranked_kept(&self, at: (f32, f32), tol: f32) -> Vec<(Id, f64)> {
+        self.pick_kept(at, tol, false)
+    }
+
+    fn pick_kept(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<(Id, f64)> {
         let grid = self.grid.get_or_init(|| pick::Grid::of(self));
         let picked = if grid.of_len(self.prims.len()) {
             self.pick_among(grid.near(at, tol), at, tol, linked)
@@ -938,8 +949,8 @@ impl Drawing {
         picked
     }
 
-    /// [`Drawing::pick_all_of`] among primitives `among`, in the order they are drawn.
-    fn pick_among(&self, among: impl IntoIterator<Item = usize>, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
+    /// [`Drawing::pick_all_of`] among primitives `among`, in the order they are drawn, each element with its distance.
+    fn pick_among(&self, among: impl IntoIterator<Item = usize>, at: (f32, f32), tol: f32, linked: bool) -> Vec<(Id, f64)> {
         let p = P2(f64::from(at.0), f64::from(at.1));
         let ring = |pts: &[(f32, f32)]| -> Vec<P2> { pts.iter().map(|&(x, y)| P2(f64::from(x), f64::from(y))).collect() };
         let edges = |pts: &[P2], closed: bool| {
@@ -992,7 +1003,7 @@ impl Drawing {
         let mut found: Vec<(Id, (f64, usize))> = near.into_iter().collect();
         let top = |id: &Id| !self.on_top.contains(id);
         found.sort_by(|a, b| top(&a.0).cmp(&top(&b.0)).then(a.1.0.total_cmp(&b.1.0)).then(b.1.1.cmp(&a.1.1)));
-        found.into_iter().map(|(id, _)| id).collect()
+        found.into_iter().map(|(id, (d, _))| (id, d)).collect()
     }
 
     /// The elements drawn wholly inside the box between pixels `a` and `b`: Revit's window
