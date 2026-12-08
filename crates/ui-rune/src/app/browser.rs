@@ -105,6 +105,9 @@ impl App {
             (Action::DeleteType, Target::Type(category, name)) => {
                 self.run("delete_type", &json!({"category": category, "type": name}));
             }
+            (Action::NewFramingSystemType, Target::Group(_)) => {
+                self.open_command("type");
+            }
             (Action::ReloadLink, Target::Link(id)) => {
                 self.run("reload", &json!({"id": id}));
             }

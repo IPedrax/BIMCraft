@@ -102,6 +102,30 @@ impl Dialogs {
         }
     }
 
+    /// The box `field` of section row `row` of a framing rule's Sections (0 width, 1 depth, 2 plies, 3 density).
+    pub fn type_section_edit(&mut self, row: usize, field: usize) -> &mut TextEdit {
+        let section = self.types.as_mut().and_then(|d| d.sections.as_mut()).and_then(|s| s.get_mut(row));
+        match (section, field) {
+            (Some(s), 0) => &mut s.width,
+            (Some(s), 1) => &mut s.depth,
+            (Some(s), 2) => &mut s.plies,
+            (Some(s), 3) => &mut s.density,
+            (Some(s), 4) => &mut s.material,
+            _ => &mut self.scratch,
+        }
+    }
+
+    /// The box `field` of layer row `row` of a wall, floor or roof type (0 function, 1 material, 2 thickness).
+    pub fn type_layer_edit(&mut self, row: usize, field: usize) -> &mut TextEdit {
+        let layer = self.types.as_mut().and_then(|d| d.framing.as_mut()).and_then(|f| f.layers.get_mut(row));
+        match (layer, field) {
+            (Some(l), 0) => &mut l.function,
+            (Some(l), 1) => &mut l.material,
+            (Some(l), 2) => &mut l.thickness,
+            _ => &mut self.scratch,
+        }
+    }
+
     /// The box of field `i` of the open library manager.
     pub fn library_edit(&mut self, i: usize) -> &mut TextEdit {
         match self.library.as_mut().and_then(|d| d.fields.get_mut(i)) {

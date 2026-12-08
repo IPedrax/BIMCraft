@@ -19,6 +19,16 @@ pub struct Grip {
     pub to: P2,
 }
 
+/// A framing system's box grip being dragged: the system, its box as it stood, which of the eight grips, and where it would go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FramingGrip {
+    pub id: Id,
+    pub lo: [f64; 3],
+    pub hi: [f64; 3],
+    pub grip: usize,
+    pub to: P2,
+}
+
 /// The ends of an element that has grips, `(start, end)`: a wall's, a grid's or a run's.
 pub fn ends(m: &Model, id: Id) -> Option<(P2, P2)> {
     match m.elements.get(id)? {

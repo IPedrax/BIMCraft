@@ -52,6 +52,8 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("region", msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),
     ("massfloor", msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
     ("framing", msg!("category", "Framing"), msg!("category-plural", "Framing Types")),
+    ("framingsystem", msg!("category", "Framing System"), msg!("category-plural", "Framing Systems")),
+    ("structuralframing", msg!("category", "Framing"), msg!("category-plural", "Framing")),
     ("framingmember", msg!("category", "Framing Member"), msg!("category-plural", "Framing Members")),
     ("ramp", msg!("category", "Ramp"), msg!("category-plural", "Ramps")),
     ("railing", msg!("category", "Railing"), msg!("category-plural", "Railings")),

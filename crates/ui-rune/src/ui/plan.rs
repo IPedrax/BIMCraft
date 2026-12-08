@@ -101,6 +101,10 @@ pub fn plan(s: &App) -> El {
             text(words).key("plan-grip-tag").font(type_::LABEL).color(pal.accent).inert().pin(Some(x + 12.0), Some(y - 24.0), None, None)
         })
     });
+    // The eight grips of a framing system selected alone.
+    let framing_grips = s
+        .framing_grips_shown()
+        .map(|(points, live)| layer("plan-framing-grips", paint::grips_at(&points, live, &s.camera.view(size.0, size.1), &pal).shape));
     let mut layers =
         vec![base, lit("plan-selected", &selected, pal.accent, pal.accent_fill), lit("plan-hovered", &hovered, pal.hover, pal.hover_fill)];
     // What the others of a Co-Work session have selected or just changed, in their colours.
@@ -194,6 +198,7 @@ pub fn plan(s: &App) -> El {
         .children(stands)
         .children(tag(s, &pal))
         .children(grips)
+        .children(framing_grips)
         .children(grip_tag)
         .children(tempdim::dimensions(s, &pal))
         .children(draw_bar::bar(s))

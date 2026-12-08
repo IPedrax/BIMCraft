@@ -67,6 +67,12 @@ pub enum Action {
     /// The plan the row is, shown under the plan on screen (`underlay`); and the plan on screen's underlay taken off.
     ShowAsUnderlay,
     RemoveUnderlay,
+    /// A new Framing System type, for the group's menu.
+    NewFramingSystemType,
+    /// A framing system: its dialog, its members and its contour.
+    EditFramingSystem,
+    FramingPlaceMembers,
+    EditFramingBoundary,
 }
 
 impl Action {
@@ -87,6 +93,7 @@ impl Action {
                 | Action::RemoveLink
                 | Action::ShowAsUnderlay
                 | Action::RemoveUnderlay
+                | Action::NewFramingSystemType
         )
     }
 
@@ -132,6 +139,10 @@ impl Action {
             Action::RemoveLink => "Remove",
             Action::ShowAsUnderlay => "Show as Underlay",
             Action::RemoveUnderlay => "Remove Underlay",
+            Action::NewFramingSystemType => "New Type",
+            Action::EditFramingSystem => "Edit",
+            Action::FramingPlaceMembers => "Place Members",
+            Action::EditFramingBoundary => "Edit Boundary",
         }
     }
 
@@ -196,6 +207,14 @@ pub fn items(m: &Model, selection: &[Id], tool: bool, finishable: bool) -> Vec<V
                 Item::new(Action::AllowJoin, joins.iter().any(|j| !*j)),
             ]);
         }
+        // A framing system selected alone: its dialog, its members and its contour.
+        if selection.iter().any(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))) {
+            groups.push(vec![
+                Item::new(Action::EditFramingSystem, true),
+                Item::new(Action::FramingPlaceMembers, true),
+                Item::new(Action::EditFramingBoundary, true),
+            ]);
+        }
     }
     // The clipboard pasted: as Ctrl+V does in the view shown, or Aligned.
     groups.push(vec![
@@ -239,6 +258,7 @@ pub fn browser_items(m: &Model, target: &Target) -> Vec<Vec<Item>> {
             groups.push(vec![Item::new(Action::CreatePrintSet, crate::views::element_id(m, *kind).is_some())]);
         }
         Target::Type(..) => groups.push(vec![on(Action::EditType), on(Action::DeleteType)]),
+        Target::Group(label) if *label == crate::views::FRAMING_SYSTEM_TYPES => groups.push(vec![on(Action::NewFramingSystemType)]),
         Target::Link(_) => groups.push(vec![on(Action::ReloadLink), on(Action::RemoveLink)]),
         Target::Group(_) => {}
     }

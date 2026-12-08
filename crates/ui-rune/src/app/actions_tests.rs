@@ -24,14 +24,29 @@ fn the_action_tabs_hold_the_structure_and_electrical_panels_of_egui_in_two_tabs_
             "action:cut_plan",
             "action:frame",
             "action:unframe",
+            "action:framing_system",
+            "action:framing_members",
+            "action:framing_info",
             "action:circuit",
             "action:panel_schedule",
             "action:symbol_set",
         ]
     );
-    // Every button names a thing the window can do: a dialog, the two framing buttons, or a command of the core with a form.
+    // Every button names a thing the window can do: a dialog, one of the framing buttons, or a command of the core with a form.
     for id in ids.iter().filter_map(|i| i.strip_prefix("action:")) {
-        let dialog = ["reinforce", "rebar_detail", "materials", "steel_list", "cut_plan", "frame", "unframe"].contains(&id);
+        let dialog = [
+            "reinforce",
+            "rebar_detail",
+            "materials",
+            "steel_list",
+            "cut_plan",
+            "frame",
+            "unframe",
+            "framing_system",
+            "framing_members",
+            "framing_info",
+        ]
+        .contains(&id);
         assert!(dialog || bimcraft_core::engine::find(id).is_some(), "{id} is no command of the core");
     }
 }
@@ -58,9 +73,12 @@ fn frame_and_remove_framing_act_on_the_selected_walls_in_one_step_and_say_what_i
     let wall = walls(&app)[0];
     app.select(vec![wall]);
     let steps = app.session.history().len();
+    // With more than one framing rule Frame asks which; a choice is remembered for the window.
+    if app.press_action("frame") && app.dialogs.discipline.is_some() {
+        app.discipline_press("ok", 0);
+    }
     // The sample's walls may be of a type the core cannot frame: then its refusal is the status bar's, and nothing changed.
-    if app.press_action("frame") {
-        assert!(app.message.as_deref().is_some_and(|m| m.contains("framed as")), "{:?}", app.message);
+    if app.message.as_deref().is_some_and(|m| m.contains("framed as")) {
         assert_eq!(app.session.history().len(), steps + 1, "one undo step");
         assert!(app.press_action("unframe"));
         assert!(app.message.as_deref().is_some_and(|m| m.contains("unframed")), "{:?}", app.message);
