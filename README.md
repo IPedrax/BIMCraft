@@ -466,6 +466,9 @@ feature, `rvt`, which is on by default, so **a build that includes it is distrib
 `--no-default-features` is MIT OR Apache-2.0 as before. How the reader is sourced, and what it may and may not use, is in
 [docs/rvt-provenance.md](docs/rvt-provenance.md).
 
+The core also reads LAZ and COPC point clouds through [laz](https://github.com/tmontaigu/laz-rs), which is Apache-2.0 only
+and on by default, with `--no-default-features` on the apps too (see [NOTICE](NOTICE)).
+
 BIMCraft's logo, its icons, its stroke lettering and its sample house are original work, drawn or built in code. The desktop's
 interface is lettered in [IBM Plex](https://github.com/IBM/plex) Sans (its file says Copyright 2019 IBM Corp.) and Mono (Copyright
 2017 IBM Corp.), under the SIL Open Font License 1.1, with Reserved Font Name "Plex": the licence is in [assets/fonts](assets/fonts)

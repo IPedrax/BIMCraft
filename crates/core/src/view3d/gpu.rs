@@ -382,6 +382,10 @@ pub struct Mesh {
     pub wireframe: bool,
     /// The points of the scans the view shows, as many as a picture draws, after the opaque surfaces, in the processor's order.
     pub dots: Vec<Dot>,
+    /// Where in [`dots`](Self::dots) those of the scans the view sees through begin, which are drawn with the surfaces seen through.
+    pub clear_dots_from: usize,
+    /// The owners of the scans seen through: their points, and the nodes of their indexes, are drawn with the surfaces seen through.
+    pub clear_owners: Vec<u32>,
     dot_bvh: OnceLock<Bvh>,
     /// The edges a wireframe draws, in the order the processor draws them, which a later one is over an earlier by.
     pub wires: Vec<Wire>,
@@ -686,6 +690,8 @@ impl Mesh {
             wireframe,
             wires: Vec::new(),
             dots: Vec::new(),
+            clear_dots_from: 0,
+            clear_owners: Vec::new(),
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
             levels,
@@ -869,20 +875,35 @@ impl Mesh {
         // The points, every so many as the processor's picture takes them.
         let step = super::every(scans.iter().map(|s| s.points.len()).sum());
         mesh.dots.try_reserve_exact(scans.iter().map(|s| s.points.len().div_ceil(step)).sum()).map_err(room)?;
-        for scan in &scans {
+        // Those seen through after the rest (not in hidden line, where nothing is), their owners saying how much.
+        let alpha_of = |s: &super::Scan| if lines { 0 } else { s.alpha(plain, look) };
+        let ordered: Vec<&super::Scan> =
+            scans.iter().filter(|s| alpha_of(s) == 0).chain(scans.iter().filter(|s| alpha_of(s) > 0)).copied().collect();
+        let mut clear_dots_from = None;
+        for scan in ordered {
             if cancelled() {
                 return Ok(None);
             }
-            let owner = owner_of(&mut mesh, scan.owner, 0, look.edge(scan.owner, EDGE));
+            let alpha = alpha_of(scan);
+            if alpha > 0 && clear_dots_from.is_none() {
+                clear_dots_from = Some(mesh.dots.len());
+            }
+            let owner = owner_of(&mut mesh, scan.owner, alpha, look.edge(scan.owner, EDGE));
+            if alpha > 0 && !mesh.clear_owners.contains(&owner) {
+                mesh.clear_owners.push(owner);
+            }
+            let paint = scan.paint(plain, look);
             for (i, p) in scan.points.iter().enumerate().step_by(step) {
                 if i % 8192 == 0 && cancelled() {
                     return Ok(None);
                 }
-                let Rgb(r, g, b) = scan.colour(i, plain, look);
+                let at = scan.place(*p);
+                let Rgb(r, g, b) = paint.colour(i, at);
                 let color = u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
-                mesh.dots.push(Dot { at: scan.place(*p), color, owner });
+                mesh.dots.push(Dot { at, color, owner });
             }
         }
+        mesh.clear_dots_from = clear_dots_from.unwrap_or(mesh.dots.len());
         // The cube a box standing in is placed from, its faces' planes numbered past the scene's.
         let start = mesh.shape_vertices.len();
         let base = u32::try_from(scene.tris.len().max(scene.table.next)).map_err(|_| too_many())?.saturating_add(1);
@@ -1518,7 +1539,8 @@ impl Mesh {
         // those as near. A dot reaches a pixel and a half from its point.
         let size = (cam.width.clamp(1, super::MAX_SIDE) as usize, cam.height.clamp(1, super::MAX_SIDE) as usize);
         let pixel = (x.floor() as i64, y.floor() as i64);
-        let mut point: Option<(f32, usize)> = None;
+        // Opaque, then seen through.
+        let mut points: [Option<(f32, usize)>; 2] = [None, None];
         let near_dot = |b: (P3, P3)| outside(&project, b, (x, y), 2.0);
         self.dot_bvh().walk(&|n| (n.lo, n.hi), &near_dot, &mut |i| {
             let Some(dot) = self.dots.get(i).filter(|d| cut.as_ref().is_none_or(|k| k.holds(d.at))) else { return };
@@ -1527,15 +1549,18 @@ impl Mesh {
             let wide = super::DOT as i64;
             if (x0..x0 + wide).contains(&pixel.0) && (y0..y0 + wide).contains(&pixel.1) {
                 let z = seen.2 as f32;
+                let point = &mut points[usize::from(i >= self.clear_dots_from)];
                 if point.is_none_or(|(d, j)| z > d || z == d && i < j) {
-                    point = Some((z, i));
+                    *point = Some((z, i));
                 }
             }
         });
-        if let Some((z, i)) = point.filter(|(z, _)| found[0].is_none_or(|(d, ..)| *z > d))
-            && let Some(id) = self.dots.get(i).and_then(|d| self.owners.get(d.owner.checked_sub(1)? as usize))
-        {
-            found[0] = Some((z, usize::MAX, Hit { id: id.id, face: "" }, None));
+        for (k, point) in points.into_iter().enumerate() {
+            if let Some((z, i)) = point.filter(|(z, _)| found[k].is_none_or(|(d, ..)| *z > d))
+                && let Some(id) = self.dots.get(i).and_then(|d| self.owners.get(d.owner.checked_sub(1)? as usize))
+            {
+                found[k] = Some((z, usize::MAX, Hit { id: id.id, face: "" }, None));
+            }
         }
         let hit = |f: Option<(f32, usize, Hit, Option<[P3; 3]>)>| f.map(|(z, _, hit, tri)| (z, hit, tri));
         (hit(found[0]), hit(found[1]))
