@@ -3,7 +3,6 @@
 
 use super::*;
 use bimcraft_core::sketch::SketchLine;
-use egui_kittest::kittest::NodeT;
 
 /// The plan with the box of walls floored, the floor selected.
 fn floored() -> (Harness<'static, BimApp>, Id) {
