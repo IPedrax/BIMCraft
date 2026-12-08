@@ -104,8 +104,8 @@ jobs:
       - name: Core without LAZ
         if: matrix.name == 'Linux'
         run: |
-          cargo clippy -p bimcraft-core --no-default-features --all-targets -- -D warnings
-          cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features cloud
+          cargo clippy -p bimcraft-core --no-default-features --features pdf,ifc,dxf,xlsx,render,jpegxl,proj --all-targets -- -D warnings
+          cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features --features pdf,ifc,dxf,xlsx,render,jpegxl,proj cloud
 
       # The test fixture of the guest SDK is built with it for WebAssembly: the module the plugin tests load. It is
       # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin and
