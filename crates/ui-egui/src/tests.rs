@@ -52,7 +52,7 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
 
 /// The outer rect of a dock panel, as egui 0.38 stores it: the root UI's id salted with the panel's name.
 fn panel_rect(h: &Harness<BimApp>, salt: &str) -> egui::Rect {
-    let id = egui::ViewportId::ROOT.root_ui_id().with_salt(salt);
+    let id = egui::ViewportId::ROOT.root_ui_id().with_salt(egui::IdSalt::new(salt));
     egui::PanelState::load(&h.ctx, id).unwrap_or_else(|| panic!("the {salt} panel is shown")).outer_rect
 }
 
