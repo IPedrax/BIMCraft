@@ -15,10 +15,11 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::commands::{category, element_json_with};
+use crate::categories::category;
 use crate::family::{self, MAX_FORMULA};
 use crate::language::Language;
 use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Schedule};
+use crate::model_json::element_json_with;
 use crate::phasing;
 use crate::rooms::Rooms;
 use crate::units::Units;
@@ -1323,7 +1324,7 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
                 id,
                 e,
                 serde_json::json!({
-                    "id": id, "mass": ms.name, "level": level, "area_m2": crate::commands::m2(area),
+                    "id": id, "mass": ms.name, "level": level, "area_m2": crate::units::m2(area),
                     "perimeter_m": (perimeter / 10.0).round() / 100.0, "volume_m3": (m.mass_volume(ms, z, z + up) / 1e7).round() / 100.0,
                 }),
             ));
@@ -1349,7 +1350,7 @@ fn curtain_parts<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
             let json = match kind {
                 PartKind::Panel => serde_json::json!({
                     "id": id, "host": id, "type": s.type_name, "width": along, "height": up, "thickness": across,
-                    "area_m2": crate::commands::m2(along * up),
+                    "area_m2": crate::units::m2(along * up),
                 }),
                 PartKind::Mullion => {
                     let length = if matches!(p.address, Address::Vertical { .. } | Address::Corner { .. }) { up } else { along };
@@ -1688,6 +1689,7 @@ pub fn to_xlsx(t: &Table, name: &str) -> Vec<u8> {
 }
 
 /// The table as an OpenDocument spreadsheet (`.ods`) of one sheet named `name`, as [`to_xlsx`] writes it.
+#[cfg(feature = "xlsx")]
 pub fn to_ods(t: &Table, name: &str) -> Vec<u8> {
     let (headings, rows) = cells(t);
     crate::ods::spreadsheet(name, &headings, &rows)

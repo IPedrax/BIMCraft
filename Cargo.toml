@@ -19,6 +19,8 @@ trash = "5"
 tempfile = "3"
 rayon = "1.12"
 bimcraft-core = { path = "crates/core" }
+bimcraft-core-io = { path = "crates/core-io" }
+bimcraft-core-model = { path = "crates/core-model" }
 bimcraft-plugin = { path = "crates/plugin" }
 bimcraft-i18n = { path = "crates/i18n", default-features = false }
 serde = { version = "1", features = ["derive", "rc"] }

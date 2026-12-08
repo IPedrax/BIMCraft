@@ -115,6 +115,47 @@ jobs:
         if: runner.os == 'macOS' && always()
         run: sysctl hw.memsize vm.swapusage && vm_stat
 
+  # The core without its IO and picture layers: what an embedding or a headless tool builds. It proves the features in
+  # crates/core/Cargo.toml keep PDF (krilla, hayro), JPEG XL, map projections (proj4rs) and the XML readers out, and that the
+  # command catalog still answers without them (a command that needs a missing layer says so, rather than disappearing).
+  minimal:
+    name: Minimal core
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        shell: bash
+        run: rustup update stable && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Model and engine only
+        run: cargo check -p bimcraft-core --no-default-features --features model,engine
+
+      - name: Command line on the minimal core
+        run: |
+          cargo build -p bimcraft-cli --no-default-features --features model,engine
+          ./target/debug/bimcraft-cli commands > commands.json
+          for command in pdf_pages catalogue_export catalogue_import odt_template odt_set bcf_read bcf_view; do
+            grep -q "\"$command\"" commands.json || { echo "$command is missing from the catalog"; exit 1; }
+          done
+
+      # Cargo unifies the features of every crate in the graph, so a dependency that asks for bimcraft-core's defaults turns
+      # the layers back on. This is the check that none does (the reason the CLI and the plugin crates say
+      # `default-features = false`).
+      - name: No forbidden dependencies
+        run: |
+          cargo tree -p bimcraft-cli --no-default-features --features model,engine -e normal --prefix none > tree.txt
+          if grep -Eq '^(krilla|hayro|jxl-oxide|zune-jpegxl|proj4rs|quick-xml) v' tree.txt; then
+            echo "the minimal build pulled a layer it should not:"
+            grep -E '^(krilla|hayro|jxl-oxide|zune-jpegxl|proj4rs|quick-xml) v' tree.txt
+            exit 1
+          fi
+
   # What CLAUDE.md asks after touching ifc.rs: IfcOpenShell validates what BIMCraft writes, with the EXPRESS rules, and builds every
   # product's shape. The sample house, and ci/ifc-coverage.txt for what the sample doesn't reach (structure, runs, masses, phases).
   ifc:

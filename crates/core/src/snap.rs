@@ -690,6 +690,7 @@ impl<'a> Scene<'a> {
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
+                #[cfg(feature = "pdf")]
                 Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
                     pdf_scene(&mut s, m, im, p, window, id)
                 }
@@ -1054,13 +1055,16 @@ fn cad_scene(s: &mut Scene, m: &Model, ci: &crate::model::CadImport, p: P2, wind
 }
 
 /// A PDF's edge shorter than this, points, is taken for a step of a curve followed: its line is snapped to, not its ends.
+#[cfg(feature = "pdf")]
 const CURVE_STEP: f32 = 2.0;
 /// The most edges one placed PDF gives one snap.
+#[cfg(feature = "pdf")]
 const MAX_PDF_EDGES: usize = 4_000;
 
 /// What of a placed PDF that snaps (`PlacedImage::snaps`) lies within `window` mm of `p`: its lines' and its shapes' straight
 /// edges, their ends and middles, as a CAD import's, so a wall can be traced over a drawing; a step of a curve its line alone,
 /// and a letter nothing. They are the image's, `id`.
+#[cfg(feature = "pdf")]
 fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, window: f64, id: Id) {
     use crate::pdf_in::Item;
     let of = Some(id);

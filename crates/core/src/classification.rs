@@ -21,14 +21,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::commands::{bad, flag, only, string};
-use crate::engine::Session;
 use crate::ids::{Guid, Id};
 use crate::library::Kind as LibKind;
 use crate::model::{Element, MAX_TEXT, Model, ParameterKind, Scope};
-use crate::parameters::{self, Choices, Definition, TYPELESS};
-
-type R = Result<Value, String>;
+use crate::parameters::{self, Definition, TYPELESS};
+use crate::params::bad;
 
 /// The most tables a project holds.
 pub const MAX_TABLES: usize = 64;
@@ -41,11 +38,11 @@ pub const MAX_BRIEF: usize = 20_000;
 /// The most candidates a brief gives a category of one table.
 pub const MAX_CANDIDATES: usize = 400;
 /// The most assignments one `classify` makes.
-const MAX_ASSIGN: usize = 100_000;
+pub(crate) const MAX_ASSIGN: usize = 100_000;
 /// The longest reason an answer's row keeps.
 pub const MAX_REASON: usize = 400;
 /// How many refusals a message names.
-const NAMED: usize = 12;
+pub(crate) const NAMED: usize = 12;
 
 /// Every category that is built: what a classification of what something is can be for.
 const BUILT: &[&str] = &[
@@ -731,7 +728,7 @@ pub fn plan(ask: &Ask) -> Result<Plan, String> {
     };
     let categories_for = |key: &str, scope: Scope, default: &[&str]| -> Result<Vec<String>, String> {
         let cats: Vec<String> = match ask.categories.get(key) {
-            Some(list) => list.iter().map(|k| crate::commands::category(k)).collect(),
+            Some(list) => list.iter().map(|k| crate::categories::category(k)).collect(),
             None => default.iter().map(|s| s.to_string()).collect(),
         };
         if let Some(k) = cats.iter().find(|k| !crate::model::PARAMETER_CATEGORIES.contains(&k.as_str())) {
@@ -763,7 +760,7 @@ pub fn plan(ask: &Ask) -> Result<Plan, String> {
         if scope == Scope::Type && cats.len() < t.categories.len() && !out.notes.iter().any(|n| n == note) {
             out.notes.push(note.to_string());
         }
-        let (number, title) = sys.parameters_of(t);
+        let (number, title): (String, String) = sys.parameters_of(t);
         let group = format!("{} {}", sys.name, t.name);
         for (n, what) in [(&number, "number"), (&title, "title")] {
             out.definitions.push(Definition {
@@ -811,19 +808,19 @@ pub fn plan(ask: &Ask) -> Result<Plan, String> {
 
 /// Whether table `t`'s codes begin with its key (`Ss_25`, `3E 20`), so a file of all the system's tables is cut by it: its
 /// example says so, and a table with no example is taken to (a prefix that leaves nothing is taken back).
-fn prefixed(t: &TableDef) -> bool {
+pub(crate) fn prefixed(t: &TableDef) -> bool {
     !t.key.is_empty() && !t.key.contains(' ') && (t.example.is_empty() || t.example.contains(t.key))
 }
 
-fn ids() -> String {
+pub(crate) fn ids() -> String {
     SYSTEMS.iter().map(|s| s.id).collect::<Vec<_>>().join(", ")
 }
 
-fn keys(s: &SystemDef) -> String {
+pub(crate) fn keys(s: &SystemDef) -> String {
     s.tables.iter().map(|t| if t.key.is_empty() { "\"\"" } else { t.key }).collect::<Vec<_>>().join(", ")
 }
 
-fn system_json(s: &SystemDef) -> Value {
+pub(crate) fn system_json(s: &SystemDef) -> Value {
     json!({
         "id": s.id, "name": s.name, "publisher": s.publisher, "region": s.region, "note": s.note,
         "tables": s.tables.iter().map(|t| {
@@ -843,25 +840,7 @@ fn type_or_all(t: &TableDef) -> Vec<String> {
 }
 
 /// The `classification_systems` command: the systems BIMCraft knows, their tables and parameters, and what the project holds.
-pub(crate) fn systems(s: &mut Session, p: &Value) -> R {
-    let c = "classification_systems";
-    only(c, p, &["system"])?;
-    let list: Vec<Value> = match string(c, p, "system")? {
-        Some(id) => vec![system_json(system(&id).ok_or_else(|| bad(c, format!("there's no system `{id}`; there are {}", ids())))?)],
-        None => SYSTEMS.iter().map(system_json).collect(),
-    };
-    let m = &s.model;
-    let tables: Vec<Value> = m
-        .classification
-        .tables
-        .iter()
-        .map(|(n, t)| json!({"table": n, "system": t.system, "key": t.key, "edition": t.edition, "source": t.source, "codes": t.items.len()}))
-        .collect();
-    Ok(json!({"systems": list, "loaded": tables, "bindings": m.classification.bindings}))
-}
-
-/// What a newer table changes of the one loaded.
-fn changes(was: Option<&Table>, now: &[Item]) -> Value {
+pub(crate) fn changes(was: Option<&Table>, now: &[Item]) -> Value {
     let Some(was) = was else { return json!({"added": now.len(), "removed": 0, "retitled": 0}) };
     let old: HashMap<&str, &str> = was.items.iter().map(|i| (i.code.as_str(), i.title.as_str())).collect();
     let new: HashMap<&str, &str> = now.iter().map(|i| (i.code.as_str(), i.title.as_str())).collect();
@@ -872,109 +851,6 @@ fn changes(was: Option<&Table>, now: &[Item]) -> Value {
 }
 
 /// The `classification_table` command: a table read into the project from its file, or taken out.
-pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
-    let c = "classification_table";
-    only(c, p, &["path", "system", "table", "name", "edition", "prefix", "remove", "dry_run"])?;
-    if flag(c, p, "remove")? {
-        let name = string(c, p, "name")?.ok_or_else(|| bad(c, "`name` is the table to take out"))?;
-        let m = s.model_mut();
-        if m.classification.tables.remove(&name).is_none() {
-            return Err(bad(c, format!("there's no table `{name}`")));
-        }
-        return Ok(json!({"removed": name}));
-    }
-    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the table's .csv or .xlsx"))?;
-    let sys_id = string(c, p, "system")?.unwrap_or_else(|| "custom".to_string());
-    let sys = system(&sys_id);
-    if sys.is_none() && !sys_id.eq_ignore_ascii_case("custom") {
-        return Err(bad(c, format!("there's no system `{sys_id}`; there are {}, or custom for a table of your own", ids())));
-    }
-    let key = string(c, p, "table")?.unwrap_or_default();
-    let def = match sys {
-        Some(sys) if !sys.tables.is_empty() => {
-            Some(sys.table(&key).ok_or_else(|| bad(c, format!("{} has no table `{key}`; it has {}", sys.name, keys(sys))))?)
-        }
-        Some(sys) => {
-            return Err(bad(c, format!("{} has no tables of its own: load another system's table for its Category fields", sys.name)));
-        }
-        None => None,
-    };
-    let name = match (string(c, p, "name")?, sys, def) {
-        (Some(n), ..) => n.trim().to_string(),
-        (None, Some(sys), Some(t)) => sys.table_name(t),
-        _ => return Err(bad(c, "`name` is required for a custom table")),
-    };
-    if name.is_empty() {
-        return Err(bad(c, "`name` is required"));
-    }
-    // A file that holds every table of a system (Uniclass's in one sheet) is cut down to the one asked for.
-    let prefix = match string(c, p, "prefix")? {
-        Some(x) => Some(x),
-        None => def.filter(|t| prefixed(t)).map(|t| t.key.to_string()),
-    };
-    let mut read = read_table_file(&path, prefix.as_deref()).map_err(|e| bad(c, e))?;
-    // A prefix guessed from the table's key that leaves nothing is taken back: the file's codes are written another way.
-    if read.items.is_empty() && string(c, p, "prefix")?.is_none() {
-        read = read_table_file(&path, None).map_err(|e| bad(c, e))?;
-    }
-    let was = s.model.classification.tables.get(&name);
-    let changed = changes(was, &read.items);
-    let report = json!({"table": name, "codes": read.items.len(), "left_out": read.left_out, "changes": changed,
-                        "first": read.items.iter().take(5).collect::<Vec<_>>()});
-    if flag(c, p, "dry_run")? {
-        return Ok(report);
-    }
-    if was.is_none() && s.model.classification.tables.len() >= MAX_TABLES {
-        return Err(bad(c, format!("a project holds up to {MAX_TABLES} tables")));
-    }
-    let edition = string(c, p, "edition")?.unwrap_or_default();
-    let source = std::path::Path::new(&path).file_name().and_then(|f| f.to_str()).unwrap_or_default().chars().take(MAX_TEXT).collect();
-    let table = Table {
-        system: sys.map_or("custom", |s| s.id).to_string(),
-        key: def.map_or(key, |t| t.key.to_string()),
-        edition,
-        source,
-        items: read.items,
-    };
-    // Its id and GUID come with the library's next sync.
-    s.model_mut().classification.tables.insert(name, table);
-    Ok(report)
-}
-
-/// The `classification_parameters` command: a system's parameters made in the project (with the same GUIDs in every
-/// project) and bound to its tables.
-pub(crate) fn make_parameters(s: &mut Session, p: &Value) -> R {
-    let c = "classification_parameters";
-    let mut q = p.clone();
-    let dry_run = flag(c, p, "dry_run")?;
-    if let Some(o) = q.as_object_mut() {
-        o.remove("dry_run");
-    }
-    let ask: Ask = serde_json::from_value(q).map_err(|e| bad(c, e))?;
-    let made = plan(&ask)?;
-    let choices =
-        Choices { scopes: made.definitions.iter().filter_map(|d| Some((d.name.clone(), d.scope?))).collect(), ..Choices::default() };
-    let rows = parameters::plan(&s.model, &made.definitions, &choices);
-    let summary: Vec<Value> = rows
-        .iter()
-        .map(|r| json!({"name": r.here, "status": r.status, "scope": r.scope, "categories": r.categories, "notes": r.notes}))
-        .collect();
-    if dry_run {
-        return Ok(json!({"parameters": summary, "bindings": made.bindings, "notes": made.notes}));
-    }
-    if let Some(r) = rows.iter().find(|r| r.status == "conflict") {
-        return Err(bad(c, format!("`{}`: {}", r.name, r.notes.join("; "))));
-    }
-    parameters::apply(s, &rows, None, "").map_err(|e| e.replace("parameter_import", c))?;
-    let m = s.model_mut();
-    for b in made.bindings.iter() {
-        m.classification.bindings.retain(|x| x.parameter != b.parameter);
-        m.classification.bindings.push(b.clone());
-    }
-    Ok(json!({"parameters": summary, "bindings": made.bindings, "notes": made.notes}))
-}
-
-/// Whose value a binding's parameter is, and what it is for.
 fn param_of<'a>(m: &'a Model, b: &Binding) -> Option<&'a crate::model::ProjectParameter> {
     m.parameters.get(&b.parameter)
 }
@@ -1012,10 +888,10 @@ pub fn type_label(m: &Model, g: Guid) -> String {
 
 /// What one assignment writes: the parameter, whose (an element's or a type's), and the value.
 #[derive(Clone, Debug)]
-struct Write {
-    parameter: String,
-    owner: Target,
-    value: Option<Value>,
+pub(crate) struct Write {
+    pub(crate) parameter: String,
+    pub(crate) owner: Target,
+    pub(crate) value: Option<Value>,
 }
 
 /// One assignment as `classify` takes it.
@@ -1035,7 +911,7 @@ pub struct Assign {
 }
 
 /// The writes `a` makes, or why it can't.
-fn writes(m: &Model, a: &Assign) -> Result<(Vec<Write>, Value), String> {
+pub(crate) fn writes(m: &Model, a: &Assign) -> Result<(Vec<Write>, Value), String> {
     let t = target(m, &a.target).ok_or_else(|| format!("`{}` is no element or type", a.target))?;
     let bindings: Vec<&Binding> = match (&a.parameter, &a.table) {
         (Some(p), _) => vec![m.classification.binding(p).ok_or_else(|| format!("`{p}` takes no codes from a table"))?],
@@ -1086,7 +962,7 @@ fn writes(m: &Model, a: &Assign) -> Result<(Vec<Write>, Value), String> {
     Ok((out, shown))
 }
 
-fn owner_json(m: &Model, o: &Target) -> Value {
+pub(crate) fn owner_json(m: &Model, o: &Target) -> Value {
     match o {
         Target::Element(id) => json!({"element": id}),
         Target::Type(g) => json!({"type": type_label(m, *g), "guid": g}),
@@ -1094,67 +970,6 @@ fn owner_json(m: &Model, o: &Target) -> Value {
 }
 
 /// The `classify` command: codes written to elements or their types, from the tables their parameters are bound to.
-pub(crate) fn classify(s: &mut Session, p: &Value) -> R {
-    let c = "classify";
-    only(c, p, &["assign", "dry_run"])?;
-    let list: Vec<Assign> = p
-        .get("assign")
-        .cloned()
-        .ok_or_else(|| bad(c, "`assign` is a list of {target, table or parameter, code}"))
-        .and_then(|v| serde_json::from_value(v).map_err(|e| bad(c, format!("`assign`: {e}"))))?;
-    if list.len() > MAX_ASSIGN {
-        return Err(bad(c, format!("up to {MAX_ASSIGN} at once")));
-    }
-    let mut synced = (*s.model).clone();
-    synced.sync_library();
-    let mut all = Vec::new();
-    let mut rows = Vec::new();
-    let mut refused = Vec::new();
-    for (n, a) in list.iter().enumerate() {
-        match writes(&synced, a) {
-            Ok((w, shown)) => {
-                rows.push(json!({"target": a.target, "owner": w.first().map(|x| owner_json(&synced, &x.owner)), "set": shown}));
-                all.extend(w);
-            }
-            Err(e) => refused.push(format!("{}: {e}", n + 1)),
-        }
-    }
-    if flag(c, p, "dry_run")? {
-        return Ok(json!({"rows": rows, "refused": refused}));
-    }
-    if !refused.is_empty() {
-        let named: Vec<&String> = refused.iter().take(NAMED).collect();
-        return Err(bad(
-            c,
-            format!("{} can't be written: {}", refused.len(), named.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" | ")),
-        ));
-    }
-    *s.model_mut() = synced;
-    let m = s.model_mut();
-    for w in all {
-        match w.owner {
-            Target::Element(id) => {
-                if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
-                    match w.value {
-                        Some(v) => params.insert(w.parameter, v),
-                        None => params.remove(&w.parameter),
-                    };
-                }
-            }
-            Target::Type(g) => {
-                if let Some(q) = m.parameters.get_mut(&w.parameter) {
-                    match w.value {
-                        Some(v) => q.type_values.insert(g, v),
-                        None => q.type_values.remove(&g),
-                    };
-                }
-            }
-        }
-    }
-    Ok(json!({"rows": rows}))
-}
-
-/// What an element or a type holds of a binding's parameter.
 pub fn current<'a>(m: &'a Model, b: &Binding, t: &Target) -> Option<&'a str> {
     let q = m.parameters.get(&b.parameter)?;
     let v = match (t, q.scope) {
@@ -1171,7 +986,7 @@ pub fn current<'a>(m: &'a Model, b: &Binding, t: &Target) -> Option<&'a str> {
 }
 
 /// The elements a binding's parameter is for: what classifying it covers.
-fn elements_for<'a>(m: &'a Model, b: &Binding) -> Vec<(Id, &'a Element)> {
+pub(crate) fn elements_for<'a>(m: &'a Model, b: &Binding) -> Vec<(Id, &'a Element)> {
     let Some(q) = m.parameters.get(&b.parameter) else { return Vec::new() };
     m.elements
         .iter()
@@ -1302,7 +1117,7 @@ fn push_unique(list: &mut Vec<String>, v: Option<String>) {
 }
 
 /// The model with every type in the library, so each has its GUID: itself when it is (after any command it is), else a copy.
-fn synced(m: &Model) -> std::borrow::Cow<'_, Model> {
+pub(crate) fn synced(m: &Model) -> std::borrow::Cow<'_, Model> {
     if m.library_in_step() {
         std::borrow::Cow::Borrowed(m)
     } else {
@@ -1723,106 +1538,6 @@ pub fn read_answer(m: &Model, answer: &Value) -> Answer {
 }
 
 /// The `classification_brief` command: the brief an agent is handed, its instructions and the answer's schema.
-pub(crate) fn brief_command(s: &mut Session, p: &Value) -> R {
-    let c = "classification_brief";
-    only(c, p, &["tables", "rows", "elements", "candidates", "files"])?;
-    let files = p.get("files").and_then(Value::as_bool).unwrap_or(false);
-    let mut q = p.clone();
-    if let Some(o) = q.as_object_mut() {
-        o.remove("files");
-    }
-    let ask: BriefAsk = serde_json::from_value(q).map_err(|e| bad(c, e))?;
-    if let Some(r) = ask.rows.as_deref().filter(|r| !r.eq_ignore_ascii_case("all") && !r.eq_ignore_ascii_case("unclassified")) {
-        return Err(bad(c, format!("`rows` is `unclassified` or `all`, not `{r}`")));
-    }
-    let b = brief(&s.model, &ask).map_err(|e| bad(c, e))?;
-    Ok(json!({"instructions": instructions(&b, files), "brief": b, "schema": answer_schema()}))
-}
-
-/// The `classification_answer` command: an agent's answer checked against the project, nothing written.
-pub(crate) fn answer_command(s: &mut Session, p: &Value) -> R {
-    let c = "classification_answer";
-    only(c, p, &["answer"])?;
-    let v = match p.get("answer") {
-        Some(Value::String(t)) => json_in(t).ok_or_else(|| bad(c, "the answer holds no JSON object"))?,
-        Some(v) if !v.is_null() => v.clone(),
-        _ => return Err(bad(c, "`answer` is the agent's answer, as JSON or its text")),
-    };
-    serde_json::to_value(read_answer(&s.model, &v)).map_err(|e| bad(c, e))
-}
-
-/// The `classification_check` command: for each bound parameter, how much is classified, what isn't, and what holds a
-/// code its table doesn't.
-pub(crate) fn check_command(s: &mut Session, p: &Value) -> R {
-    let c = "classification_check";
-    only(c, p, &["table"])?;
-    let only_table = string(c, p, "table")?;
-    let m2 = synced(&s.model);
-    let m = m2.as_ref();
-    let mut out = Vec::new();
-    for b in m.classification.bindings.iter().filter(|b| only_table.as_ref().is_none_or(|t| *t == b.table)) {
-        let Some(q) = m.parameters.get(&b.parameter) else {
-            out.push(json!({"parameter": b.parameter, "table": b.table, "problem": "the parameter is gone"}));
-            continue;
-        };
-        let table = m.classification.tables.get(&b.table);
-        let mut owners: BTreeMap<String, (Target, Vec<Id>)> = BTreeMap::new();
-        for (id, e) in elements_for(m, b) {
-            let (k, t) = match q.scope {
-                Scope::Type => match parameters::type_guid(m, e) {
-                    Some(g) => (g.to_string(), Target::Type(g)),
-                    None => continue,
-                },
-                Scope::Instance => (id.to_string(), Target::Element(id)),
-            };
-            owners.entry(k).or_insert((t, Vec::new())).1.push(id);
-        }
-        let (mut done, mut missing, mut unknown) = (0usize, Vec::new(), Vec::new());
-        for (t, ids) in owners.values() {
-            match current(m, b, t) {
-                Some(code) if table.is_none_or(|tb| tb.find(code).is_some()) => done += 1,
-                Some(code) => unknown.push(json!({"owner": owner_json(m, t), "code": code, "elements": ids.len()})),
-                None => missing.push(json!({"owner": owner_json(m, t), "elements": ids.len()})),
-            }
-        }
-        out.push(json!({
-            "parameter": b.parameter, "table": b.table, "loaded": table.is_some(), "scope": q.scope,
-            "classified": done, "of": owners.len(), "unclassified": missing.iter().take(200).collect::<Vec<_>>(),
-            "unclassified_count": missing.len(), "not_in_table": unknown.iter().take(200).collect::<Vec<_>>(),
-        }));
-    }
-    Ok(json!({"bindings": out}))
-}
-
-impl Brief {
-    /// The brief cut into briefs of up to `n` rows, each with the candidates of the categories its rows are.
-    pub fn chunks(&self, n: usize) -> Vec<Brief> {
-        let n = n.max(1);
-        self.rows
-            .chunks(n)
-            .map(|rows| {
-                let cats: BTreeSet<&str> = rows.iter().map(|r| r.category.as_str()).collect();
-                let tables: BTreeSet<&String> = rows.iter().flat_map(|r| r.tables.keys()).collect();
-                let candidates = self
-                    .candidates
-                    .iter()
-                    .filter(|(t, _)| tables.contains(t))
-                    .map(|(t, by)| {
-                        (t.clone(), by.iter().filter(|(c, _)| cats.contains(c.as_str())).map(|(c, l)| (c.clone(), l.clone())).collect())
-                    })
-                    .collect();
-                let tables = self
-                    .tables
-                    .iter()
-                    .filter(|x| x.get("table").and_then(Value::as_str).is_some_and(|t| tables.iter().any(|n| n.as_str() == t)))
-                    .cloned()
-                    .collect();
-                Brief { tables, rows: rows.to_vec(), candidates }
-            })
-            .collect()
-    }
-}
-
 /// What an agent is handed for a brief: its instructions, the files beside them (the brief and each table, as `.csv`),
 /// and, for an agent that reads no files, the brief as text.
 pub struct Handover {
@@ -1831,7 +1546,6 @@ pub struct Handover {
     pub inline: String,
 }
 
-/// The handover of `brief` from the tables of `m`.
 pub fn handover(m: &Model, brief: &Brief, files: bool) -> Handover {
     let text = serde_json::to_string_pretty(brief).unwrap_or_default();
     let mut out = vec![("brief.json".to_string(), text.clone())];

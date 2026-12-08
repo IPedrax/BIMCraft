@@ -18,7 +18,7 @@ pub const MAX_SHAPES: usize = 1_000_000;
 /// How deep a block may be inside a block.
 pub const MAX_DEPTH: usize = 16;
 /// How far a file's coordinates may lie from its origin, in its own unit.
-pub const MAX_FILE_COORD: f64 = 1e12;
+pub use crate::geom::MAX_FILE_COORD;
 /// The most entities visited placing blocks (an array of a block of arrays): a bound on hostile nesting.
 const MAX_WORK: usize = 4_000_000;
 /// The most values one entity may hold: a polyline's vertices, a hatch's edges.
@@ -310,10 +310,7 @@ impl Dxf {
     }
 }
 
-/// The box round the boxes given.
-pub fn union(boxes: impl IntoIterator<Item = [P2; 2]>) -> Option<[P2; 2]> {
-    boxes.into_iter().reduce(|[lo, hi], [a, b]| [P2(lo.0.min(a.0), lo.1.min(a.1)), P2(hi.0.max(b.0), hi.1.max(b.1))])
-}
+pub use crate::geom::union;
 
 impl Shape {
     /// The box round it, drawing units: a circle's whole circle, an arc's sweep, a text's point.

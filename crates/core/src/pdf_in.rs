@@ -641,7 +641,7 @@ impl PdfDoc {
         self.packed.get_or_init(|| PdfFile {
             source: self.source.clone(),
             page: self.page,
-            pdf: crate::commands::base64(&crate::cloud::deflate(&self.bytes)),
+            pdf: crate::codec::base64(&crate::cloud::deflate(&self.bytes)),
         })
     }
 }

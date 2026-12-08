@@ -246,9 +246,9 @@ pub struct Session {
     verified: Option<Arc<Model>>,
     /// What a command does to a group it would change from inside, while `resolve_group` runs it: ungroup it, or make it a type
     /// of its own. None: the command is refused ([`crate::groups::CONFLICT`]).
-    pub(crate) group_fix: Option<crate::groups::commands::Fix>,
+    pub(crate) group_fix: Option<crate::commands::groups::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
-    pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    pub(crate) group_edit: Option<Box<crate::commands::groups::GroupEdit>>,
     /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
     pub views: crate::link::Views,
 }
@@ -788,13 +788,13 @@ impl Session {
                 }
                 // An elevation that looks at a reference looks at it from wherever the command left its mark.
                 if cmd.undoable {
-                    crate::elevation::keep(self, &before, verified);
+                    crate::commands::elevation::keep(self, &before, verified);
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    crate::constraints::keep(self, &before)?;
+                    crate::commands::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
-                    crate::rooms::follow(self, &before)?;
+                    crate::commands::rooms::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -808,7 +808,7 @@ impl Session {
                     }
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
-                    if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
+                    if crate::commands::groups_keep::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
                 }

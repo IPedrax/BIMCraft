@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 # What a session is: the model, its commands and Co-Work's deltas (`live.rs`). The core never depends on this crate.
-bimcraft-core = { workspace = true }
+bimcraft-core = { workspace = true, default-features = false, features = ["engine"] }
 serde_json = { workspace = true }
 # X25519, ChaCha20-Poly1305, SHA-256 and HMAC for the Noise handshake, and the system's random numbers: the updater's and the
 # assistant's ring.

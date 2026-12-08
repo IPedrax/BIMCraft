@@ -5,9 +5,11 @@
 //! the projections pure Rust (`proj4rs`, a transcription of PROJ.4). Datum shifts are the definitions' seven Helmert parameters,
 //! good to a metre or so: plenty for a map and the sun, and survey numbers never go through them, only shown ones.
 
+#[cfg(feature = "proj")]
 use proj4rs::proj::Proj;
 
 /// EPSG's WGS84, longitude and latitude.
+#[cfg(feature = "proj")]
 const WGS84: &str = "+proj=longlat +datum=WGS84 +no_defs";
 
 /// A projected CRS, as the project shows it.
@@ -38,10 +40,19 @@ fn def(code: u32) -> Option<crs_definitions::Def> {
 }
 
 /// Its name: the first quoted text of its WKT.
+#[cfg(feature = "proj")]
 fn name_of(d: &crs_definitions::Def) -> String {
     d.wkt.split('"').nth(1).unwrap_or("").to_string()
 }
 
+/// The name EPSG gives projected CRS `code`, from its WKT; none for a code that isn't projected.
+pub fn projected_name(code: u32) -> Option<String> {
+    let d = def(code)?;
+    let rest = d.wkt.strip_prefix("PROJCS[\"")?;
+    rest.split('"').next().map(str::to_string)
+}
+
+#[cfg(feature = "proj")]
 fn unit_of(to_meter: f64) -> String {
     if (to_meter - 1.0).abs() < 1e-12 {
         "metre".into()
@@ -66,6 +77,7 @@ pub fn known(code: u32) -> bool {
 }
 
 /// The projected CRS of EPSG code `code`; else why not.
+#[cfg(feature = "proj")]
 pub fn lookup(code: u32) -> Result<Info, String> {
     let d = def(code).ok_or_else(|| format!("EPSG:{code} isn't a CRS this version knows"))?;
     let p = Proj::from_proj_string(d.proj4).map_err(|e| format!("EPSG:{code} ({}) can't be projected: {e}", name_of(&d)))?;
@@ -78,7 +90,19 @@ pub fn lookup(code: u32) -> Result<Info, String> {
     Ok(Info { code, name: name_of(&d), unit: unit_of(p.to_meter()), to_meter: p.to_meter() })
 }
 
+#[cfg(not(feature = "proj"))]
+pub fn lookup(code: u32) -> Result<Info, String> {
+    match def(code) {
+        Some(d) => {
+            let _ = d;
+            Err(format!("EPSG:{code} needs BIMCraft built with the `proj` feature"))
+        }
+        None => Err(format!("EPSG:{code} isn't a CRS this version knows")),
+    }
+}
+
 /// The projected CRSs whose code is `text`, or whose name has every word of it (case and punctuation aside), up to `limit`.
+#[cfg(feature = "proj")]
 pub fn search(text: &str, limit: usize) -> Vec<Info> {
     let fold = |s: &str| -> String { s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect() };
     let text = fold(text);
@@ -112,8 +136,14 @@ pub fn search(text: &str, limit: usize) -> Vec<Info> {
     out
 }
 
+#[cfg(not(feature = "proj"))]
+pub fn search(_: &str, _: usize) -> Vec<Info> {
+    Vec::new()
+}
+
 /// A folded name with the words people search it by too: EPSG writes "TM" and "UTM" where people say transverse Mercator,
 /// and a few grids go by their initials ("DLTM", Dubai Local Transverse Mercator).
+#[cfg(feature = "proj")]
 fn aliased(name: String) -> String {
     let mut extra = String::new();
     for w in name.split_whitespace() {
@@ -130,6 +160,7 @@ fn aliased(name: String) -> String {
     name + &extra
 }
 
+#[cfg(feature = "proj")]
 fn projs(code: u32) -> Result<(Proj, Proj), String> {
     let d = def(code).ok_or_else(|| format!("EPSG:{code} isn't a CRS this version knows"))?;
     let grid = Proj::from_proj_string(d.proj4).map_err(|e| format!("EPSG:{code}: {e}"))?;
@@ -138,6 +169,7 @@ fn projs(code: u32) -> Result<(Proj, Proj), String> {
 }
 
 /// Grid point `e`, `n` (mm) of CRS `code` in WGS84: longitude and latitude, degrees.
+#[cfg(feature = "proj")]
 pub fn to_wgs84(code: u32, e: f64, n: f64) -> Result<(f64, f64), String> {
     let info = lookup(code)?;
     let (grid, geo) = projs(code)?;
@@ -151,6 +183,7 @@ pub fn to_wgs84(code: u32, e: f64, n: f64) -> Result<(f64, f64), String> {
 }
 
 /// WGS84 `lon`, `lat` (degrees) on the grid of CRS `code`, mm.
+#[cfg(feature = "proj")]
 pub fn from_wgs84(code: u32, lon: f64, lat: f64) -> Result<(f64, f64), String> {
     if !(lat.is_finite() && lat.abs() <= 90.0) {
         return Err(format!("the latitude must be degrees from -90 to 90, not {lat}"));
@@ -167,4 +200,14 @@ pub fn from_wgs84(code: u32, lon: f64, lat: f64) -> Result<(f64, f64), String> {
         return Err(format!("EPSG:{code}: {lon}, {lat} is off its map"));
     }
     Ok((e, n))
+}
+
+#[cfg(not(feature = "proj"))]
+pub fn to_wgs84(_code: u32, _e: f64, _n: f64) -> Result<(f64, f64), String> {
+    Err("converting to WGS84 needs BIMCraft built with the `proj` feature".into())
+}
+
+#[cfg(not(feature = "proj"))]
+pub fn from_wgs84(_code: u32, _lon: f64, _lat: f64) -> Result<(f64, f64), String> {
+    Err("converting from WGS84 needs BIMCraft built with the `proj` feature".into())
 }

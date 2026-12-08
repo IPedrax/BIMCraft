@@ -33,7 +33,7 @@ pub fn workbook(name: &str, headings: &[String], rows: &[Vec<Cell>]) -> Vec<u8> 
 }
 
 /// A part of a zip: its name, its bytes, and whether it goes in as it is (stored) rather than deflated.
-pub(crate) struct Part<'a> {
+pub struct Part<'a> {
     pub name: &'a str,
     pub data: &'a [u8],
     pub store: bool,
@@ -258,7 +258,7 @@ fn zip_entries(b: &[u8], budget: u64) -> Result<Vec<(String, Vec<u8>)>, String> 
 }
 
 /// What a sheet may be called: no `[]:*?/\`, not empty, at most 31 characters.
-pub(crate) fn sheet_name(name: &str) -> String {
+pub fn sheet_name(name: &str) -> String {
     let n: String = name.chars().filter(|c| !"[]:*?/\\".contains(*c) && !c.is_control()).take(MAX_NAME).collect();
     let n = n.trim().trim_matches('\'').to_string();
     if n.is_empty() { "Sheet1".into() } else { n }
@@ -305,7 +305,7 @@ fn sheet(headings: &[String], rows: &[Vec<Cell>]) -> String {
 }
 
 /// Text as XML holds it: the five entities escaped, and the control characters XML 1.0 can't hold left out.
-pub(crate) fn escape(s: &str) -> String {
+pub fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -323,7 +323,7 @@ pub(crate) fn escape(s: &str) -> String {
 }
 
 /// The parts as a zip, in their order, each deflated or stored as it says.
-pub(crate) fn zip(parts: &[Part]) -> Vec<u8> {
+pub fn zip(parts: &[Part]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for &Part { name, data, store } in parts {
@@ -392,7 +392,7 @@ const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 /// The parts of a zip by name, inflated; and checked against the CRC each header gives.
 #[cfg(test)]
-pub(crate) fn unzip(b: &[u8]) -> std::collections::BTreeMap<String, String> {
+pub fn unzip(b: &[u8]) -> std::collections::BTreeMap<String, String> {
     use std::io::Read;
     let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]) as usize;
     let u32_at = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);

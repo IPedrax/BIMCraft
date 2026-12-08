@@ -2,9 +2,8 @@
 //! its own ([`Section::reference`]) and looks square at it, from whichever side of it its mark stands on. Moved across the
 //! line, it turns round. Nothing ties it to what had the edge: the wall may move or go, the line stays where it was taken.
 
-use crate::engine::Session;
 use crate::geom::P2;
-use crate::ids::{Changed, Id};
+use crate::ids::Id;
 use crate::model::{Element, Face, Line, Model, Reference, Section, TOL};
 
 /// How far from its reference a mark stands when it is placed by a point on the reference itself, as a click on a wall is.
@@ -89,7 +88,7 @@ pub fn settle(v: &mut Section) -> bool {
     if start.dist(v.start) <= TOL && end.dist(v.end) <= TOL {
         return false;
     }
-    (v.start, v.end) = (crate::commands::micron(start), crate::commands::micron(end));
+    (v.start, v.end) = (crate::units::micron(start), crate::units::micron(end));
     true
 }
 
@@ -163,19 +162,19 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
     // Its mark stays where it is while its line changes under it.
     let pin = |v: &mut Section| {
         if elevation {
-            v.mark = Some(crate::commands::micron(mark(v)));
+            v.mark = Some(crate::units::micron(mark(v)));
         }
     };
     match part {
         Part::Mark if !elevation => return Err("a section has no mark apart from its line; move it whole".into()),
         Part::Mark => {
-            v.mark = Some(crate::commands::micron(mark(&v) + by));
+            v.mark = Some(crate::units::micron(mark(&v) + by));
             settle(&mut v);
         }
         Part::Line => {
             pin(&mut v);
             let by = look * by.dot(look);
-            (v.start, v.end) = (crate::commands::micron(v.start + by), crate::commands::micron(v.end + by));
+            (v.start, v.end) = (crate::units::micron(v.start + by), crate::units::micron(v.end + by));
         }
         Part::Start | Part::End => {
             if v.crop.is_none() {
@@ -188,9 +187,9 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
                 return Err(format!("that leaves its line {length:.0} mm long; it is at least {SHORTEST} mm"));
             }
             if part == Part::Start {
-                v.start = crate::commands::micron(v.start + u * d);
+                v.start = crate::units::micron(v.start + u * d);
             } else {
-                v.end = crate::commands::micron(v.end + u * d);
+                v.end = crate::units::micron(v.end + u * d);
             }
         }
         Part::Far => {
@@ -205,27 +204,6 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
         }
     }
     Ok(v)
-}
-
-/// After a command: every elevation it made or changed looks at its reference, however it was moved, turned or edited.
-pub(crate) fn keep(s: &mut Session, before: &Model, verified: bool) {
-    let turned = |m: &Model, id: Id| match m.elements.get(id) {
-        Some(Element::Elevation(v)) if v.reference.is_some() => {
-            let mut v = v.clone();
-            settle(&mut v).then_some((id, v))
-        }
-        _ => None,
-    };
-    let m = &s.model;
-    let fixed: Vec<(Id, Section)> = match (verified, m.changed_since(before)) {
-        (true, Changed::Ids(ids)) => ids.into_iter().filter_map(|id| turned(m, id)).collect(),
-        _ => m.elements.keys().filter_map(|id| turned(m, *id)).collect(),
-    };
-    for (id, v) in fixed {
-        if let Some(Element::Elevation(old)) = s.model_mut().elements.get_mut(id) {
-            *old = v;
-        }
-    }
 }
 
 #[cfg(test)]

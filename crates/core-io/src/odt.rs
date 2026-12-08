@@ -19,13 +19,13 @@ const MAX_FIELDS: usize = 256;
 const MAX_FIELD_NAME: usize = 256;
 const MAX_FIELD_VALUE: usize = 16_384;
 const MAX_FIELD_BYTES: usize = 16 << 20;
-pub(crate) const MAX_SET_FILES: usize = 32;
-pub(crate) const MAX_SET_BYTES: u64 = 256 << 20;
+pub const MAX_SET_FILES: usize = 32;
+pub const MAX_SET_BYTES: u64 = 256 << 20;
 const MAX_SET_XML: usize = 128 << 20;
 const XLINK_NS: &[u8] = b"http://www.w3.org/1999/xlink";
 const TEXT_NS: &[u8] = b"urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 
-pub(crate) fn template_path(path: &Path) -> Result<PathBuf, String> {
+pub fn template_path(path: &Path) -> Result<PathBuf, String> {
     let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     if !path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("odt")) || path.as_os_str().len() > 4096 {
         return Err("ODT path must name an .odt file and be at most 4096 bytes".into());
@@ -33,7 +33,7 @@ pub(crate) fn template_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-pub(crate) fn document_path(path: &Path) -> Result<PathBuf, String> {
+pub fn document_path(path: &Path) -> Result<PathBuf, String> {
     let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     let ok =
         path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("odt") || ext.eq_ignore_ascii_case("odm"));
@@ -43,14 +43,14 @@ pub(crate) fn document_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
+pub fn same_file(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     }
 }
 
-pub(crate) fn publish_set(staging: &Path, destination: &Path) -> std::io::Result<()> {
+pub fn publish_set(staging: &Path, destination: &Path) -> std::io::Result<()> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use rustix::fs::{CWD, RenameFlags, renameat_with};
@@ -60,7 +60,7 @@ pub(crate) fn publish_set(staging: &Path, destination: &Path) -> std::io::Result
     std::fs::rename(staging, destination)
 }
 
-pub(crate) fn read_template(path: &Path) -> Result<Vec<u8>, String> {
+pub fn read_template(path: &Path) -> Result<Vec<u8>, String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.file_type().is_symlink() {
         return Err("ODT template must be a regular file, not a link or special file".into());
@@ -76,7 +76,7 @@ pub(crate) fn read_template(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-pub(crate) fn fill(bytes: &[u8], fields: &BTreeMap<String, String>) -> Result<Vec<u8>, String> {
+pub fn fill(bytes: &[u8], fields: &BTreeMap<String, String>) -> Result<Vec<u8>, String> {
     let content = content_xml(bytes)?;
     let content = apply(&content, fields, true)?;
     write_content(bytes, &content)
@@ -276,7 +276,7 @@ fn has_formula(element: &BytesStart<'_>, reader: &NsReader<&[u8]>) -> Result<boo
 }
 
 /// Prepare every document before publishing the set.
-pub(crate) fn fill_set(sources: &[(PathBuf, Vec<u8>)], fields: &BTreeMap<String, String>) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub fn fill_set(sources: &[(PathBuf, Vec<u8>)], fields: &BTreeMap<String, String>) -> Result<Vec<(String, Vec<u8>)>, String> {
     validate_fields(fields, false)?;
     let mut names: Vec<String> = Vec::new();
     let mut canon = Vec::new();

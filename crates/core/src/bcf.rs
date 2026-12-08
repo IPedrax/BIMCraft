@@ -1,4 +1,5 @@
 //! Read BCF issues and open their viewpoints against the current project.
+#![cfg_attr(not(feature = "xlsx"), allow(dead_code, unused_imports))]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -210,6 +211,7 @@ impl Camera {
     }
 }
 
+#[cfg(feature = "xlsx")]
 fn xml<R: Read + Seek, T: serde::de::DeserializeOwned>(archive: &mut ZipArchive<R>, name: &str, remaining: &mut u64) -> Result<T, String> {
     let mut entry = archive.by_name(name).map_err(|e| format!("{name}: {e}"))?;
     let cap = (*remaining).min(MAX_XML);
@@ -232,6 +234,7 @@ fn archive_name(folder: &str, leaf: &str) -> Result<String, String> {
     Ok(format!("{folder}/{leaf}"))
 }
 
+#[cfg(feature = "xlsx")]
 fn archive(path: &Path) -> Result<(String, Vec<Issue>), String> {
     let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if f.metadata().map_err(|e| e.to_string())?.len() > MAX_ARCHIVE {
@@ -315,6 +318,7 @@ fn archive(path: &Path) -> Result<(String, Vec<Issue>), String> {
     Ok((version.id, topics))
 }
 
+#[cfg(feature = "xlsx")]
 pub(crate) fn read(_: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "bcf_read";
     only(c, p, &["path"])?;
@@ -355,6 +359,17 @@ fn resolve(r: &Component, f: &crate::link::Federation, ids: &BTreeMap<Guid, Vec<
     Some(*id)
 }
 
+#[cfg(not(feature = "xlsx"))]
+pub(crate) fn read(_: &mut Session, _: &Value) -> Result<Value, String> {
+    Err("reading BCF issues needs BIMCraft built with the `xlsx` feature".into())
+}
+
+#[cfg(not(feature = "xlsx"))]
+pub(crate) fn open(_: &mut Session, _: &Value) -> Result<Value, String> {
+    Err("opening a BCF viewpoint needs BIMCraft built with the `xlsx` feature".into())
+}
+
+#[cfg(feature = "xlsx")]
 pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "bcf_view";
     only(c, p, &["path", "topic", "viewpoint"])?;

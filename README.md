@@ -321,6 +321,16 @@ cargo build --release
 ./target/release/bimcraft-cli run --sample --save house.bimc --save house.ifc --save plan.png
 ```
 
+An embedding or a headless tool that needs only the model and its commands can leave PDF, JPEG XL, map projections and
+the XML readers out:
+
+```sh
+cargo build -p bimcraft-cli --no-default-features --features model,engine
+```
+
+The command catalog stays whole; a command whose layer is missing says which feature it needs. The features, what each
+one leaves out, and the crate split still to come are in [building features](docs/build-features.md).
+
 That builds the sample house and saves the project, an IFC4 file and the Level 1 plan:
 
 <p align="center">

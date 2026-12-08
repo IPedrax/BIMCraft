@@ -4,6 +4,31 @@ use std::ops::{Add, Mul, Sub};
 
 use serde::{Deserialize, Serialize};
 
+/// The largest coordinate a drawing file may hold.
+pub const MAX_FILE_COORD: f64 = 1e12;
+
+/// A ring's corners to the micron, from its south-west corner: the same boundary is the same points however its lines were
+/// arranged.
+pub fn tidy(ring: &[P2]) -> Vec<P2> {
+    let mut ring: Vec<P2> = corners(ring).into_iter().map(crate::units::micron).collect();
+    let south_west =
+        ring.iter().enumerate().min_by(|(_, a), (_, b)| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap_or(std::cmp::Ordering::Equal));
+    let first = south_west.map_or(0, |(i, _)| i);
+    ring.rotate_left(first);
+    ring
+}
+
+/// `v` as a unit vector, with its length; none for a vector of no length.
+pub fn unit3(v: [f64; 3]) -> Option<([f64; 3], f64)> {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    (len > 1e-9).then(|| ([v[0] / len, v[1] / len, v[2] / len], len))
+}
+
+/// The box round the boxes given.
+pub fn union(boxes: impl IntoIterator<Item = [P2; 2]>) -> Option<[P2; 2]> {
+    boxes.into_iter().reduce(|[lo, hi], [a, b]| [P2(lo.0.min(a.0), lo.1.min(a.1)), P2(hi.0.max(b.0), hi.1.max(b.1))])
+}
+
 /// A plan point or vector in millimetres (x east, y north), written as `[x, y]`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct P2(pub f64, pub f64);
@@ -343,7 +368,7 @@ pub fn line_intersection(a: P2, b: P2, c: P2, d: P2) -> Option<P2> {
 }
 
 /// Where `a`→`b` properly crosses `c`→`d`, as a parameter along `a`→`b` strictly inside (0, 1).
-pub(crate) fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
+pub fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
     let (r, s) = (b - a, d - c);
     let den = r.cross(s);
     if den.abs() <= 1e-12 * r.length() * s.length() {
@@ -456,7 +481,7 @@ pub fn micron(p: P2) -> P2 {
 
 /// [`faces`], the segments cut by every other: its twin, which tests hold it to.
 #[cfg(test)]
-pub(crate) fn faces_everywhere(segs: &[(P2, P2)], tol: f64) -> Vec<Vec<P2>> {
+pub fn faces_everywhere(segs: &[(P2, P2)], tol: f64) -> Vec<Vec<P2>> {
     faces_of(split_among(segs, tol, |_| (0..segs.len()).collect()), tol)
 }
 

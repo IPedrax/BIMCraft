@@ -10,7 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-bimcraft-core = { workspace = true }
+bimcraft-core = { workspace = true, default-features = false, features = ["engine"] }
 serde_json = { workspace = true }
 trash = { workspace = true }
 

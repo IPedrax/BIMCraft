@@ -319,15 +319,24 @@ impl Paged {
 
     /// Where a page of `layout` puts it: paper mm to its pixel, its pixel (0, 0) from the page's top left corner, and the
     /// printable area it is cut to.
-    pub fn place(&self, layout: &page::Layout, tile: &page::Tile) -> crate::pdf::Place {
+    pub fn place(&self, layout: &page::Layout, tile: &page::Tile) -> Place {
         let unit = self.n / self.drawing.view.scale;
         let m = layout.margin;
-        crate::pdf::Place {
+        Place {
             k: layout.factor * unit,
             at: P2(m - tile.at.0 * layout.factor, m - tile.at.1 * layout.factor),
             clip: Some([m, m, layout.paper.0 - 2.0 * m, layout.paper.1 - 2.0 * m]),
         }
     }
+}
+
+/// Where a drawing lies on its page: `k` paper mm to the drawing's pixel, its pixel (0, 0) `at` mm from the paper's top left
+/// corner, and drawn only inside `clip` (left, top, width, height, mm from the top left) when there is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub k: f64,
+    pub at: P2,
+    pub clip: Option<[f64; 4]>,
 }
 
 /// What a writer is given, made of a source.
@@ -368,6 +377,7 @@ pub struct Options {
     /// The elements selected, by GUID: what a BCF topic is about.
     pub selected: Vec<crate::ids::Guid>,
     /// A PDF's own: an archive standard, its version, pages as pictures, cut marks, and the document's title and author.
+    #[cfg(feature = "pdf")]
     pub pdf: crate::pdf::Settings,
 }
 

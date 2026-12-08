@@ -16,7 +16,7 @@ testing = []
 
 [dependencies]
 # The model a Revit file is read into. The core never depends on this crate, so the fence holds.
-bimcraft-core = { workspace = true }
+bimcraft-core = { workspace = true, default-features = false, features = ["engine"] }
 cfb = { workspace = true }
 flate2 = { workspace = true }
 memchr = { workspace = true }

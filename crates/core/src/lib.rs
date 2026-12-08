@@ -61,7 +61,7 @@ pub mod cowork;
 #[cfg(test)]
 mod cowork_tests;
 pub mod crosscheck;
-pub mod crs;
+pub use bimcraft_core_model::crs;
 mod csg;
 pub mod curtain;
 #[cfg(test)]
@@ -137,7 +137,7 @@ pub mod favorites;
 mod file_extension_tests;
 #[cfg(test)]
 mod file_tests;
-pub mod files;
+pub use bimcraft_core_io::files;
 pub mod fills;
 mod fixtures;
 #[cfg(test)]
@@ -166,7 +166,12 @@ mod framing_roof_output_tests;
 mod framing_roof_tests;
 #[cfg(test)]
 mod framing_tests;
-pub mod geom;
+pub use bimcraft_core_model::categories;
+pub use bimcraft_core_model::codec;
+pub use bimcraft_core_model::colour;
+pub use bimcraft_core_model::geom;
+pub use bimcraft_core_model::ifc_data;
+pub use bimcraft_core_model::params;
 #[cfg(test)]
 mod georef_tests;
 pub mod gltf;
@@ -225,8 +230,12 @@ pub mod mesh_in;
 #[cfg(test)]
 mod mesh_in_tests;
 pub mod model;
+pub(crate) mod model_json;
+pub(crate) mod motion;
 pub mod nbr5410;
 pub mod network;
+pub(crate) mod numbering;
+#[cfg(feature = "xlsx")]
 pub mod ods;
 #[cfg(test)]
 mod opening_subcategory_tests;
@@ -242,7 +251,9 @@ pub mod panel_schedule;
 mod parameter_tests;
 pub mod parameters;
 pub mod pat;
+#[cfg(feature = "pdf")]
 pub mod pdf;
+#[cfg(feature = "pdf")]
 pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
@@ -319,14 +330,14 @@ mod section_dimension_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
-pub mod shared;
+pub use bimcraft_core_model::shared;
 #[cfg(test)]
 mod shared_parameter_tests;
 pub mod shared_parameters;
 pub mod sheet;
 pub mod shortcuts;
 pub mod site;
-pub mod skeleton;
+pub use bimcraft_core_model::skeleton;
 pub mod sketch;
 pub mod snap;
 #[cfg(test)]
@@ -358,7 +369,7 @@ pub mod triangulation;
 pub mod underlay;
 #[cfg(test)]
 mod underlay_tests;
-pub mod units;
+pub use bimcraft_core_model::units;
 #[cfg(test)]
 mod units_tests;
 #[cfg(test)]
@@ -380,13 +391,14 @@ mod work_plane_tests;
 pub mod workplane;
 #[cfg(test)]
 mod workplane_tests;
-pub mod world;
-pub mod xlsx;
+pub use bimcraft_core_io::xlsx;
+pub use bimcraft_core_model::world;
 
 pub use commands::{
-    command_of, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only,
-    opening_of, roof_footprint, run_category_of, runs_of, stood_of,
+    command_of, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only, opening_of, roof_footprint,
+    run_category_of, runs_of, stood_of,
 };
+pub use model_json::{element_json, element_json_with};
 
 #[cfg(test)]
 mod connector_tests;
@@ -430,8 +442,10 @@ mod profile_tests;
 pub mod profiles;
 
 #[cfg(test)]
+#[cfg(test)]
 mod ods_catalogue_tests;
-mod odt;
+#[cfg(feature = "xlsx")]
+pub use bimcraft_core_io::odt;
 #[cfg(test)]
 mod odt_tests;
 pub mod standard_colors;

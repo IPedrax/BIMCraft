@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use super::commands::Fix;
-use super::{CONFLICT, Kind, instance, instances};
+use super::groups::Fix;
 use crate::engine::Session;
+use crate::groups::{CONFLICT, Kind, instance, instances};
 use crate::ids::{Changed, Id};
 use crate::model::Model;
 
@@ -16,7 +16,7 @@ const SAID: usize = 6;
 /// The groups command `before` → `s.model` touched, placed again or held to their types; `first_new` the first id it made.
 /// Whether it changed anything.
 pub fn keep(s: &mut Session, before: &Model, first_new: Id) -> Result<bool, String> {
-    if !super::any(&s.model) && !super::any(before) {
+    if !crate::groups::any(&s.model) && !crate::groups::any(before) {
         return Ok(false);
     }
     let was = std::sync::Arc::clone(&s.model);
@@ -35,12 +35,12 @@ pub fn keep(s: &mut Session, before: &Model, first_new: Id) -> Result<bool, Stri
         // Placed anew (moved, turned, copied, given another level or type): placed again from its type, unless its members
         // already stand as it places them.
         if before.elements.get(id) != Some(now) {
-            if super::unplaced(m, id) || !super::conflicts(m, id).is_empty() {
-                gone.extend(super::regenerate(s.model_mut(), id)?);
+            if crate::groups::unplaced(m, id) || !crate::groups::conflicts(m, id).is_empty() {
+                gone.extend(crate::groups::regenerate(s.model_mut(), id)?);
             }
             continue;
         }
-        let found = super::conflicts(m, id);
+        let found = crate::groups::conflicts(m, id);
         if !found.is_empty() {
             conflicts.push((id, found));
         }
@@ -48,7 +48,7 @@ pub fn keep(s: &mut Session, before: &Model, first_new: Id) -> Result<bool, Stri
     if !gone.is_empty() {
         let ids: Vec<Id> = gone.iter().filter_map(|g| s.model.elements.id(*g)).collect();
         if !ids.is_empty() {
-            crate::commands::delete_ids(s, &ids)?;
+            super::delete_ids(s, &ids)?;
         }
     }
     if conflicts.is_empty() {
@@ -58,13 +58,13 @@ pub fn keep(s: &mut Session, before: &Model, first_new: Id) -> Result<bool, Stri
         Some(Fix::Ungroup) => {
             let m = s.model_mut();
             for (id, _) in &conflicts {
-                super::commands::unplace(m, *id);
+                crate::groups::unplace(m, *id);
             }
             Ok(true)
         }
         Some(Fix::NewType) => {
             for (id, _) in &conflicts {
-                super::commands::own_type(s.model_mut(), *id)?;
+                crate::groups::own_type(s.model_mut(), *id)?;
             }
             Ok(true)
         }
@@ -80,7 +80,7 @@ fn touched(m: &Model, before: &Model) -> Vec<Id> {
     }
     let Changed::Ids(changed) = m.changed_since(before) else { return instances(m) };
     let mut out: BTreeSet<Id> = BTreeSet::new();
-    let (now, was) = (m.lookup(), super::any(before).then(|| before.lookup()));
+    let (now, was) = (m.lookup(), crate::groups::any(before).then(|| before.lookup()));
     for &id in &changed {
         if m.elements.get(id).and_then(instance).is_some() {
             out.insert(id);
@@ -105,7 +105,7 @@ fn adopt(s: &mut Session, first_new: Id) {
         .elements
         .iter()
         .filter(|(id, _)| **id >= first_new)
-        .filter(|(_, e)| super::kind_of(e).is_ok_and(|k| k == inst.kind))
+        .filter(|(_, e)| crate::groups::kind_of(e).is_ok_and(|k| k == inst.kind))
         .filter(|(_, e)| inst.kind == Kind::Model || m.annotation_plan(e) == Some(inst.on))
         .map(|(id, _)| m.guid(*id))
         .collect();
@@ -132,7 +132,7 @@ fn forget_deleted(s: &mut Session) {
     if went.is_empty() {
         return;
     }
-    if let Some(slots) = s.model_mut().elements.get_mut(id).and_then(super::slots_mut) {
+    if let Some(slots) = s.model_mut().elements.get_mut(id).and_then(crate::groups::slots_mut) {
         for slot in slots.iter_mut().filter(|x| went.contains(&x.member)) {
             (slot.element, slot.excluded) = (crate::ids::Guid::default(), true);
         }

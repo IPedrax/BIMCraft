@@ -1863,14 +1863,23 @@ pub const MAX_IMAGE_WIDTH: f64 = 1e7;
 impl PlacedImage {
     /// Its PDF page's size on paper, mm, when it is one the project holds as a drawing.
     pub fn paper(&self, m: &Model) -> Option<[f64; 2]> {
-        let d = m.pdfs.get(&self.picture)?.drawing();
-        Some([d.size[0] * 25.4 / 72.0, d.size[1] * 25.4 / 72.0])
+        #[cfg(feature = "pdf")]
+        {
+            let d = m.pdfs.get(&self.picture)?.drawing();
+            Some([d.size[0] * 25.4 / 72.0, d.size[1] * 25.4 / 72.0])
+        }
+        #[cfg(not(feature = "pdf"))]
+        {
+            let _ = m;
+            None
+        }
     }
 
     /// How tall it stands, mm: its width over its paper's aspect when it's a PDF's page (exact, so a drawing to scale lies
     /// true), else its picture's; none where the project doesn't hold its picture.
     pub fn height(&self, m: &Model) -> Option<f64> {
         let (w, h) = m.images.get(&self.picture)?.size();
+        #[cfg(feature = "pdf")]
         if let Some([pw, ph]) = m.pdfs.get(&self.picture).map(|d| d.drawing().size)
             && pw > 0.0
             && ph > 0.0
@@ -2039,7 +2048,7 @@ pub struct Schedule {
 impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
-        crate::commands::category(&self.of)
+        crate::categories::category(&self.of)
     }
 }
 
@@ -5450,7 +5459,7 @@ impl ProjectParameter {
                 return Err(format!("it has a set for {c}s, which it isn't for"));
             }
             named(&format!("the set for {c}s"), set)?;
-            if !crate::ifc::foreign_set(set) {
+            if !crate::ifc_data::foreign_set(set) {
                 return Err(format!("BIMCraft reads `{set}` into fields of its own; put {c}s' values in another set"));
             }
         }
@@ -5641,8 +5650,14 @@ pub struct Model {
     pub images: BTreeMap<String, Picture>,
     /// The PDFs' pages its images place, drawn as lines and fills: by the id of the picture of each in `images`, which an
     /// older version, leaving this out of a file, shows instead.
+    #[cfg(feature = "pdf")]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pdfs: BTreeMap<String, crate::pdf_in::PdfDoc>,
+    /// Without the `pdf` feature the pages are kept as the JSON they came in as: a project still opens, and the
+    /// pictures it places are drawn from `images` as an older version drew them.
+    #[cfg(not(feature = "pdf"))]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pdfs: BTreeMap<String, serde_json::Value>,
     /// The scans its point clouds place, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::cloud::deserialize_scans")]
     pub clouds: BTreeMap<String, Cloud>,
@@ -5786,8 +5801,8 @@ pub struct Model {
     pub georeference: Option<Georeference>,
     /// The GlobalIds of the IFC project, site and building it was read from, which its IFC export writes back. A project of
     /// BIMCraft's own has none and its file leaves them out, so it took no `FORMAT` step.
-    #[serde(default, skip_serializing_if = "crate::ifc::SpatialGuids::is_empty")]
-    pub spatial_guids: crate::ifc::SpatialGuids,
+    #[serde(default, skip_serializing_if = "crate::ifc_data::SpatialGuids::is_empty")]
+    pub spatial_guids: crate::ifc_data::SpatialGuids,
     /// The elements pinned where they are, by GUID: commands that place, draw or delete them refuse them until `unpin`. One of
     /// FORMAT 18's: a build that reads up to 17 would leave it out of a file and let them move.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -7768,7 +7783,7 @@ impl Model {
             return Err("align: the lines aren't parallel".into());
         }
         let across = (reference.1 - reference.0).unit().perp();
-        Ok(crate::commands::micron(origin + across * (reference.0 - line.0).dot(across)))
+        Ok(crate::units::micron(origin + across * (reference.0 - line.0).dot(across)))
     }
 
     /// Element `k` as messages name it: its id, or, when the project hasn't it, what `k` is.
@@ -7925,7 +7940,7 @@ impl Model {
         }
         match bounds {
             Some((lo, hi)) => {
-                [crate::commands::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::commands::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
+                [crate::units::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::units::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
             }
             None => [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)],
         }
@@ -7959,7 +7974,7 @@ impl Model {
             _ => P2(0.0, hi.1 + by),
         };
         let [a, b] = geom::move_edge(extent, k, edge);
-        Some([crate::commands::micron(a), crate::commands::micron(b)])
+        Some([crate::units::micron(a), crate::units::micron(b)])
     }
 
     /// Levels from lowest to highest.
@@ -8055,7 +8070,7 @@ impl Model {
             let q = place(p);
             [q, q]
         });
-        crate::dxf::union(corners)
+        crate::geom::union(corners)
     }
 
     /// The next level up from `level`.
@@ -8357,7 +8372,7 @@ impl Model {
         fn names<T>(m: &BTreeMap<String, T>) -> Vec<&str> {
             m.keys().map(String::as_str).collect()
         }
-        match crate::commands::category(category).as_str() {
+        match crate::categories::category(category).as_str() {
             "region" => names(&self.region_types),
             "text" => names(&self.text_types),
             "dimension" => names(&self.dimension_types),
@@ -8394,7 +8409,7 @@ impl Model {
     /// The type a new element of `category` gets when none is named: the one a new model starts
     /// with, else the first by name.
     pub fn default_type(&self, category: &str) -> Option<&str> {
-        let preferred = match crate::commands::category(category).as_str() {
+        let preferred = match crate::categories::category(category).as_str() {
             "region" => return fills::default_region_type(&self.region_types, self.language).map(String::as_str),
             "text" => return crate::text::default_type(&self.text_types).map(String::as_str),
             "dimension" => return crate::dims::default_type(&self.dimension_types, DimKind::Aligned).map(String::as_str),
@@ -8443,7 +8458,7 @@ impl Model {
     /// The family and type a new door or window gets in an interface that places families: the project's single door or fixed window
     /// at their usual size, else its first family of the category and that family's first type.
     pub fn default_family(&self, category: &str) -> Option<(&str, &str)> {
-        let (kind, usual, size) = match crate::commands::category(category).as_str() {
+        let (kind, usual, size) = match crate::categories::category(category).as_str() {
             "door" => (crate::family::Category::Door, "Single Door", "900 x 2100"),
             "window" => (crate::family::Category::Window, "Fixed Window", "1200 x 1500"),
             _ => return None,
@@ -13336,8 +13351,8 @@ impl Model {
                 point(&format!("{who} at"), ci.at)?;
                 coord(&format!("{who} angle"), ci.angle)?;
                 if !(ci.origin.is_finite()
-                    && ci.origin.0.abs() <= crate::dxf::MAX_FILE_COORD
-                    && ci.origin.1.abs() <= crate::dxf::MAX_FILE_COORD)
+                    && ci.origin.0.abs() <= crate::geom::MAX_FILE_COORD
+                    && ci.origin.1.abs() <= crate::geom::MAX_FILE_COORD)
                 {
                     return Err(format!("{who}: origin {:?} is past what a drawing holds", ci.origin));
                 }
@@ -14985,11 +15000,8 @@ fn known<'a, T>(who: &str, name: &str, types: &'a BTreeMap<String, T>) -> Result
 }
 
 /// SplitMix64: spreads a seed over all 64 bits.
-pub fn mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
+pub fn mix(z: u64) -> u64 {
+    crate::ids::mix(z)
 }
 
 fn fresh_uid() -> u64 {
@@ -15029,7 +15041,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for TopLevel<'a> {
 }
 
 /// A file from before pens (format 3 and older) as one after: each line weight of a view's, a filter's or a phase's
-/// overrides (the `weight` of a `cut` or `projection` style) was pixels of a sheet's drawing, [`crate::sheet::DENSITY`] to
+/// overrides (the `weight` of a `cut` or `projection` style) was pixels of a sheet's drawing, [`crate::units::SHEET_DENSITY`] to
 /// the mm, and is the pen nearest that wide on paper. A weight that isn't a number is left for reading to refuse.
 fn pens_from_pixels(v: &mut serde_json::Value) {
     use serde_json::Value;
@@ -15037,7 +15049,7 @@ fn pens_from_pixels(v: &mut serde_json::Value) {
         Value::Object(o) => {
             for (k, v) in o.iter_mut() {
                 if let ("cut" | "projection", Some(px)) = (k.as_str(), v.get("weight").and_then(Value::as_f64)) {
-                    v["weight"] = crate::pen::Pen::nearest(px / crate::sheet::DENSITY).0.into();
+                    v["weight"] = crate::pen::Pen::nearest(px / crate::units::SHEET_DENSITY).0.into();
                 }
                 pens_from_pixels(v);
             }

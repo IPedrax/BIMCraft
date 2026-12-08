@@ -474,14 +474,14 @@ fn points_of(m: &Model, id: Id, with: &BTreeSet<Id>) -> Vec<P2> {
         seen.borrow_mut().push(p);
         p
     };
-    let mo = crate::commands::Motion { map: &record, slide: Some(P2(0.0, 0.0)), mirror: false };
+    let mo = crate::motion::Motion { map: &record, slide: Some(P2(0.0, 0.0)), mirror: false };
     // A door or window alone is where its wall puts it.
     if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id)
         && m.elements.id(o.host).is_none_or(|h| !with.contains(&h))
     {
         return m.wall(o.host).map(|w| vec![Axis::of(w).at(o.offset, 0.0)]).unwrap_or_default();
     }
-    let _ = crate::commands::transformed("paste", m, id, &mo, with);
+    let _ = crate::motion::transformed("paste", m, id, &mo, with);
     seen.into_inner()
 }
 
@@ -687,7 +687,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             Ok(Sort::Model) if models => {
                 let by = t.model_by;
                 let map = model_mo(by);
-                let mo = crate::commands::Motion { map: &map, slide: Some(by), mirror: false };
+                let mo = crate::motion::Motion { map: &map, slide: Some(by), mirror: false };
                 let mut e = match e {
                     // A door or a window without its wall goes into a wall here, at that place.
                     Element::Door(o) | Element::Window(o) if !asked_guids.contains(&o.host) => match rehost(to, from, o, by, &t.levels) {
@@ -703,7 +703,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                             continue;
                         }
                     },
-                    _ => match crate::commands::transformed("paste", from, id, &mo, &asked) {
+                    _ => match crate::motion::transformed("paste", from, id, &mo, &asked) {
                         Ok(e) => e,
                         Err(why) => {
                             leave(id, e, why.trim_start_matches("paste: ").to_string());
@@ -728,8 +728,8 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 }
                 let shift = clip.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(frame)) + t.view_by;
                 let map = model_mo(shift);
-                let mo = crate::commands::Motion { map: &map, slide: Some(shift), mirror: false };
-                let mut e = match crate::commands::transformed("paste", from, id, &mo, &asked) {
+                let mo = crate::motion::Motion { map: &map, slide: Some(shift), mirror: false };
+                let mut e = match crate::motion::transformed("paste", from, id, &mo, &asked) {
                     Ok(e) => e,
                     Err(why) => {
                         leave(id, e, why.trim_start_matches("paste: ").to_string());
@@ -747,7 +747,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
     let mut kept = Vec::new();
     for (id, mut e) in staged {
         // A group's copy places its members anew (`groups::keep`), never the original's.
-        crate::groups::commands::as_copy(&mut e);
+        crate::groups::as_copy(&mut e);
         let here = |g: &Guid| t.in_place && to.elements.contains_key(*g);
         let copied = |g: &Guid| asked_guids.contains(g);
         let mut need = None;
@@ -947,7 +947,7 @@ fn renumber(m: &mut Model, ids: &[Id]) {
         if taken.is_empty() || !others.contains(&taken) {
             continue;
         }
-        let next = crate::commands::next_number(others.iter().map(String::as_str));
+        let next = crate::numbering::next_number(others.iter().map(String::as_str));
         match m.elements.get_mut(id) {
             Some(Element::Door(o) | Element::Window(o)) => o.mark = next,
             Some(Element::Room(r)) => r.number = next,

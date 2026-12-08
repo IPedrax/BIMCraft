@@ -19,6 +19,12 @@ debug = 0
 [profile.dev.package.bimcraft-core]
 debug = 0
 
+[profile.dev.package.bimcraft-core-io]
+debug = 0
+
+[profile.dev.package.bimcraft-core-model]
+debug = 0
+
 [profile.dev.package.bimcraft-cowork]
 debug = 0
 

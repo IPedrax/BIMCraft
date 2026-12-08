@@ -1,5 +1,8 @@
+#![cfg_attr(not(feature = "xlsx"), allow(unused_imports))]
+
 use super::{Path, R, Session, Value, bad, json, only, string};
 
+#[cfg(feature = "xlsx")]
 pub(super) fn catalogue_export(s: &mut Session, p: &Value) -> R {
     const C: &str = "catalogue_export";
     only(C, p, &["path"])?;
@@ -17,6 +20,12 @@ pub(super) fn catalogue_export(s: &mut Session, p: &Value) -> R {
     Ok(json!({"path":path}))
 }
 
+#[cfg(not(feature = "xlsx"))]
+pub(super) fn catalogue_export(_: &mut Session, _: &Value) -> R {
+    Err("exporting an ODS catalogue needs BIMCraft built with the `xlsx` feature".into())
+}
+
+#[cfg(feature = "xlsx")]
 pub(super) fn catalogue_import(s: &mut Session, p: &Value) -> R {
     const C: &str = "catalogue_import";
     only(C, p, &["path"])?;
@@ -29,4 +38,9 @@ pub(super) fn catalogue_import(s: &mut Session, p: &Value) -> R {
     let rows = crate::ods::read(&bytes).map_err(|e| bad(C, e))?;
     let count = crate::ods::apply_catalogue(s.model_mut(), &rows).map_err(|e| bad(C, e))?;
     Ok(json!({"rows":count}))
+}
+
+#[cfg(not(feature = "xlsx"))]
+pub(super) fn catalogue_import(_: &mut Session, _: &Value) -> R {
+    Err("importing an ODS catalogue needs BIMCraft built with the `xlsx` feature".into())
 }

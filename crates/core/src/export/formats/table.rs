@@ -63,8 +63,10 @@ impl Format for Xlsx {
     }
 }
 
+#[cfg(feature = "xlsx")]
 pub struct Ods;
 
+#[cfg(feature = "xlsx")]
 impl Format for Ods {
     fn id(&self) -> &'static str {
         "ods"
