@@ -112,6 +112,8 @@ pub struct Staged {
     pub room: (P3, P3),
     /// The family's reference lines, each from its start to its end: drawn over every view.
     lines: Vec<(P3, P3)>,
+    /// Its model lines, the same way: drawn over every view, as the family's lines.
+    pub(super) model_lines: Vec<super::ModelLine>,
 }
 
 /// How far the elevations stand outside what they look at.
@@ -220,7 +222,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     }
     let (mut lo, mut hi) = extents(family, values);
     // The reference lines are in the room too, so the planes' traces and the level run past them.
-    for p in family.lines.iter().flat_map(|l| [l.start, l.end]) {
+    for p in family.lines.iter().map(|l| [l.start, l.end]).chain(family.model_lines.iter().map(|l| [l.start, l.end])).flatten() {
         for i in 0..3 {
             (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
         }
@@ -275,7 +277,8 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         elevations.push((side, m.insert(Element::Elevation(section)), start));
     }
     let lines = family.lines.iter().map(|l| (l.start, l.end)).collect();
-    Staged { model: m, level, elevations, planes, room, lines }
+    let model_lines = family.model_lines.iter().filter(|l| shown(l.guid)).cloned().collect();
+    Staged { model: m, level, elevations, planes, room, lines, model_lines }
 }
 
 /// What one of a family's views draws, for a front end that paints it as vectors: its frame, its drawing (what picks), and
@@ -420,6 +423,8 @@ impl Staged {
             }
         };
         render::reference_lines(&mut drawing, &lines);
+        let model: Vec<(P2, P2)> = self.model_lines.iter().map(|l| (self.to_view(which, l.start), self.to_view(which, l.end))).collect();
+        render::family_model_lines(&mut drawing, &model);
         Ok(Lines { view, drawing, picture })
     }
 

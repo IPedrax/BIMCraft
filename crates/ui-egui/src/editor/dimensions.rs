@@ -813,8 +813,20 @@ impl FamilyEditor {
                             moving.push(l.guid);
                         }
                     }
+                    for line in &mut self.model_lines {
+                        if line.guid == g || matches!(line.host, PlaneRef::Line(host, _) if moving.contains(&host)) {
+                            for (k, delta) in by.iter().enumerate() {
+                                line.start[k] += delta;
+                                line.end[k] += delta;
+                            }
+                        }
+                    }
                 }
                 Edit::LineEnds(g, start, end) => {
+                    if let Some(l) = self.model_lines.iter_mut().find(|l| l.guid == g) {
+                        l.start = start;
+                        l.end = end;
+                    }
                     if let Some(l) = self.lines.iter_mut().find(|l| l.guid == g) {
                         l.start = start;
                         l.end = end;
@@ -900,13 +912,15 @@ impl FamilyEditor {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
                 let sound = |f: &Family| f.check(&|_| true).is_ok();
-                let was = sound(&f)
-                    .then(|| (self.forms.clone(), self.planes.clone(), self.lines.clone(), self.params.clone(), self.types.clone()));
+                let was = sound(&f).then(|| {
+                    let lines = (self.lines.clone(), self.model_lines.clone());
+                    (self.forms.clone(), self.planes.clone(), lines, self.params.clone(), self.types.clone())
+                });
                 self.apply_edits(edits);
                 if let Some(was) = was
                     && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
                 {
-                    (self.forms, self.planes, self.lines, self.params, self.types) = was;
+                    (self.forms, self.planes, (self.lines, self.model_lines), self.params, self.types) = was;
                     self.views.status = Some(tf("Align can't put it there: {}", &[&e]));
                     return;
                 }
