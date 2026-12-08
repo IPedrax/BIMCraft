@@ -48,7 +48,7 @@ impl Modal {
         self
     }
 
-    pub(crate) fn show<R>(self, ctx: &Context, content: impl FnOnce(&mut Ui) -> R) -> Response<R> {
+    pub(crate) fn show<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
         if crate::own_window::native(ctx) {
             return self.show_own(ctx, content);
         }
@@ -131,10 +131,27 @@ impl Modal {
         (close, drag)
     }
 
+    /// The dialog laid out in a window of its own, from its top left corner: its frame, title and content. Whether its × was
+    /// clicked, and the rectangle it took.
+    fn framed<R>(&self, ui: &mut Ui, room: Vec2, mut content: impl FnMut(&mut Ui) -> R) -> (bool, Rect) {
+        let width = self.width.min((room.x - FRAME_MARGIN).max(120.0)) + 2.0 * DIALOG_MARGIN;
+        let open = Rect::from_min_size(ui.max_rect().min, vec2(width, room.y));
+        let mut close = false;
+        let shown = ui.scope_builder(UiBuilder::new().max_rect(open), |ui| {
+            Frame::new().inner_margin(DIALOG_MARGIN).show(ui, |ui| {
+                self.fit(ui, room);
+                let (shut, _) = self.title_bar(ui);
+                close = shut;
+                content(ui);
+            })
+        });
+        (close, shown.inner.response.rect)
+    }
+
     /// The dialog in a window of the app's own on the desktop, which its title drags to any screen: as big as what it holds,
     /// first centred on the main window, which stays dimmed and takes no clicks behind it (a click there brings the dialog
     /// forward).
-    fn show_own<R>(self, ctx: &Context, content: impl FnOnce(&mut Ui) -> R) -> Response<R> {
+    fn show_own<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
         let id = ViewportId::from_hash_of(("dialog", self.id));
         let room = room(ctx);
         let backdrop = egui::Modal::new(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
@@ -143,8 +160,33 @@ impl Modal {
         }
         let size_id = self.id.with("own-size");
         let width = self.width.min((room.x - FRAME_MARGIN).max(120.0)) + 2.0 * DIALOG_MARGIN;
-        let size = ctx.data(|d| d.get_temp::<Vec2>(size_id)).unwrap_or(vec2(width, self.min_height.max(160.0)));
         let pos_id = self.id.with("own-position");
+        // A dialog just asked for is laid out once unseen, in the main window, before its window opens: opened at a guess and
+        // grown to what it measured, a window came up small and filled in over the next frames.
+        let shown_id = self.id.with("own-shown");
+        let frame = ctx.cumulative_frame_nr();
+        let last = ctx.data_mut(|d| {
+            let last = d.get_temp::<u64>(shown_id);
+            d.insert_temp(shown_id, frame);
+            last
+        });
+        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
+        if fresh {
+            let open = Rect::from_min_size(Pos2::ZERO, vec2(width, room.y));
+            let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));
+            let mut ui = Ui::new(ctx.clone(), self.id.with("measure"), UiBuilder::new().layer_id(layer).max_rect(open).invisible());
+            let (_, dialog) = self.framed(&mut ui, room, &mut content);
+            let size = dialog.size().min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
+            let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
+            ctx.data_mut(|d| {
+                d.insert_temp(size_id, size);
+                // Where it stood when it last closed, or centred on the main window.
+                d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0);
+            });
+            ctx.request_repaint();
+            return Response { embedded: None, close: false, closable: self.closable };
+        }
+        let size = ctx.data(|d| d.get_temp::<Vec2>(size_id)).unwrap_or(vec2(width, self.min_height.max(160.0)));
         let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
         let pos = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0));
         let builder = crate::own_window::borderless(ViewportBuilder::default())
@@ -154,7 +196,6 @@ impl Modal {
             .with_resizable(false)
             .with_minimize_button(false)
             .with_window_level(crate::own_window::level(crate::own_window::app_focused(ctx)));
-        let mut content = Some(content);
         let (close, measured) = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let ctx = ui.ctx().clone();
             // The viewport asked outside `data_mut`: the context's lock is held there, and asking for it again never returns.
@@ -163,30 +204,46 @@ impl Modal {
             let all = ui.max_rect();
             ui.painter().rect_filled(all, 0.0, ctx.global_style().visuals.window_fill);
             ui.painter().rect_stroke(all, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
-            let open = Rect::from_min_size(all.min, vec2(width, room.y));
-            let mut close = false;
-            let shown = ui.scope_builder(UiBuilder::new().max_rect(open), |ui| {
-                Frame::new().inner_margin(DIALOG_MARGIN).show(ui, |ui| {
-                    self.fit(ui, room);
-                    let (shut, _) = self.title_bar(ui);
-                    close = shut;
-                    if let Some(content) = content.take() {
-                        content(ui);
-                    }
-                })
-            });
+            // Every pass of the window draws the dialog: egui runs a pass again when it meets something new (a grid), and
+            // that pass is the one shown, so a dialog drawn only in the first came up empty and shrank to its title.
+            let (close, dialog) = self.framed(ui, room, &mut content);
             let escape = self.closable
                 && !egui::Popup::is_any_open(&ctx)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
             let asked = ctx.input(|i| i.viewport().close_requested());
-            (close || escape || asked, shown.inner.response.rect.size())
+            // What opened in it (a colour picker, a list) is drawn in the same window and cut at its edge, so the window
+            // holds it too.
+            let popups: Vec<Rect> = ctx.memory(|m| {
+                let layers = m.areas().visible_layer_ids();
+                layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
+            });
+            (close || escape || asked, holding(all, dialog, &popups))
         });
+        let measured = measured.min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
         if (measured - size).length() > 0.5 {
             ctx.data_mut(|d| d.insert_temp(size_id, measured));
             ctx.request_repaint();
         }
         Response { embedded: None, close, closable: self.closable }
     }
+}
+
+/// How big a dialog's window of its own must be to hold the dialog (`dialog`) and each popup open in it whole: egui keeps a
+/// popup inside the window (`window`), pushing it against an edge and cutting it there when the window is too small, so a
+/// popup against an edge asks for its own size more, below and to the right, where it would stand by what opened it; once
+/// it stands there, clear of the edge, the window holds it with a margin for its shadow and no more.
+fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
+    const SHADOW: f32 = 12.0;
+    let mut need = dialog;
+    for p in popups {
+        need = need.union(p.expand(SHADOW));
+        let inside = window.shrink(1.0);
+        let pushed = p.min.x <= inside.min.x || p.min.y <= inside.min.y || p.max.x >= inside.max.x || p.max.y >= inside.max.y;
+        if pushed {
+            need = need.union(Rect::from_min_size(window.min, dialog.size() + p.size() + Vec2::splat(SHADOW)));
+        }
+    }
+    need.max - window.min
 }
 
 /// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it

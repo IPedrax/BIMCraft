@@ -73,7 +73,7 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new(text).strong());
+                    ui.label(RichText::new(text.as_str()).strong());
                 });
             });
         });
