@@ -18,7 +18,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model) -> Result<(), String> {
     follow_levels(s, levels.as_ref())
 }
 
-fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(), String> {
+pub(crate) fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(), String> {
     let model = Arc::clone(&s.model);
     let m = &*model;
     let levels: Vec<Guid> = match levels {
