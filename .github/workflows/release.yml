@@ -148,7 +148,11 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --manifest-path crates/plugin/tests/sample-plugin/Cargo.toml --target wasm32-unknown-unknown --release
 
+      # No debug info: the arm64 runner stopped answering in the middle of this build (2026-12-08), which debug info makes large.
       - name: Test
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
         run: cargo test --workspace
 
       - name: Build and package
