@@ -983,6 +983,9 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
                 p.vline(x, r.y_range(), line);
                 let name = format!("{}: {}", row.name, t(k.name()));
                 let mut c = child(ui, at.shrink(2.0), Layout::centered_and_justified(egui::Direction::LeftToRight));
+                // As tall as the cell less its inset, never a button's own least height, which is the row's whole.
+                c.spacing_mut().interact_size.y = 0.0;
+                c.spacing_mut().button_padding.y = 0.0;
                 let b = c.add_enabled(enabled, Button::new(if picked { t("Override…") } else { "" }).frame(picked));
                 b.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name.clone()));
                 if b.clicked() {
