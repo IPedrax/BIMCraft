@@ -32061,3 +32061,341 @@ msgstr ""
 #: crates/ui-egui/src/plugins.rs
 msgid "Installing agrees to this:"
 msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1278
+msgid "A dimension keeps two references at least: delete it to take it away."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1321
+msgid ""
+"A labelled dimension measures one segment: take its label off to add a "
+"witness line."
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:105
+msgid ""
+"A profile is drawn on the plane square to its path: set the sweep's work "
+"plane in Sketch Path."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1060
+msgid "Align can't take that: {}."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1871
+msgid "Cancel Edit Mode: the path as it was, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1875
+msgid "Cancel Edit Mode: the profile as it was, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:583
+msgid "Ceiling Plan:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:852
+msgid ""
+"Close Inactive Views: keep this view and one view of every other open family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1724
+msgid ""
+"Draw the path: lines and arcs end to end, open or closed; then Finish Edit "
+"Mode."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1707
+msgid ""
+"Draw the top, on the plane at the blend's Second End; then Finish Edit Mode."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1316
+msgid "EQ needs two segments: the dimension is no longer EQ."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1223
+msgid "Edit Witness Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1271
+msgid "Edit Witness Lines works on an aligned dimension."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:716
+msgid ""
+"Edit Witness Lines: select an aligned dimension in a plan or an elevation "
+"first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:94
+msgid "Find All"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:796
+#: crates/ui-egui/src/editor/find_replace.rs:77
+msgid "Find/Replace"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:131
+msgid "Find/Replace: \"{}\" is in none of the family's text"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:794
+msgid "Find/Replace: find words in the family's text, and replace them"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:135
+msgid "Find/Replace: found in {} texts, selected"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:102
+msgid ""
+"Find/Replace: what replaces it can't hold { or }, which name a parameter."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:133
+msgid "Find/Replace: {} replaced"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1870
+msgid ""
+"Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1874
+msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:582
+msgid "Floor Plan:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:88
+msgid "In the family's text; what is in braces, a parameter, is left as it is."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:86
+msgid "Match case"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:87
+msgid "Match whole word only"
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:296
+msgid "No view shows {} flat: open {3D}, which sketches on any plane."
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:352
+msgid "Offsets from Ref. Level."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1324
+msgid "Pick a reference parallel to the dimension's."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1061
+msgid "Pick a reference plane, a reference line or a form's edge."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:190
+msgid "Repeat Last Command: no tool has been picked in this family yet."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:93
+msgid "Replace All"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:80
+msgid "Replace with:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1745
+msgid ""
+"Reveal Hidden Elements: what the view hides drawn in magenta, so it can be "
+"picked and unhidden"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1275
+msgid "Segment {} is locked: unlock it to change its witness lines."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2080
+msgid "Selection Box"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:372
+msgid "Selection Box boxes forms and nested instances:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:374
+msgid "Selection Box: select the forms or nested instances to box first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:394
+msgid "Selection Box: what is selected draws nothing in {3D} to box."
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:381
+msgid "Selection Box: {3D} can't be drawn."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1694
+msgid ""
+"Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish "
+"Edit Mode makes the sweep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1692
+msgid ""
+"Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; "
+"Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:849
+msgid "Tab Windows"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:849
+msgid "Tab Windows: show one family view at a time"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1172
+msgid ""
+"That plane is parallel to the work plane and crosses it nowhere: pick "
+"another, or set another work plane."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1333
+msgid "That reference lies on one the dimension has: it would measure nothing."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1168
+msgid ""
+"That runs square to the work plane, so it is no line on it: pick another, or "
+"set another work plane."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1709
+msgid ""
+"The base is closed: Edit Top to sketch the top, at the blend's Second End."
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:369
+msgid "The box is unchanged."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:733
+msgid "The dimension is gone: Edit Witness Lines ends."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1342
+msgid "The lock on segment {} went: it is two segments now."
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:287
+msgid "The path's plane"
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:288
+msgid "The profile's plane"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1705
+msgid ""
+"The top is closed: Finish Edit Mode makes the blend, or Edit Base to change "
+"its base."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:835
+msgid "Thin Lines: every line one pixel wide"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:843
+msgid "Tile Windows"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:844
+msgid "Tile Windows: show this family's open views together"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:506
+msgid "View-Specific Element Graphics"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:829
+msgid ""
+"Visibility/Graphics: what the view shown draws of each category, for the "
+"session"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1702
+msgid "Visual Style: how {3D} draws surfaces: Shaded, Hidden Line or Wireframe"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1312
+msgid ""
+"What would be left are points alone, which face no way to measure along."
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:325
+msgid "a view range is the floor plan's: open Floor Plans > Ref. Level"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:417
+msgid ""
+"an adaptive family's views hide for now only: use Temporary Hide/Isolate"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:303
+msgid "graphic display options are for {3D}: open it from the Project Browser"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:426
+msgid ""
+"reference planes have no category to hide in a family's view: Hide Element "
+"hides each"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:444
+msgid ""
+"select a form the view hides with its category first: Reveal Hidden Elements "
+"shows them"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:469
+msgid "select a form to override its graphics in the view first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:450
+msgid "select what the view hides first: Reveal Hidden Elements shows it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:422
+msgid "select what to hide in the view first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:291
+msgid "visual styles are for {3D}: open it from the Project Browser"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:655
+msgid "{} works in a plan or an elevation, not in {3D}."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:198
+msgid "{} works in a plan or an elevation."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:921
+msgid ""
+"A filled region takes up to {} loops of up to {} points each: draw fewer, or "
+"with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:665
+msgid ""
+"Filled Region: an area the family's plans fill, under their lines, sketched "
+"as closed loops"
+msgstr ""

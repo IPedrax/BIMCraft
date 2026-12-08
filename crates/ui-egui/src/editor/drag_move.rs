@@ -531,7 +531,7 @@ impl FamilyEditor {
                     if let Some(c) = y.dot.as_mut() {
                         ok &= by(&mut c.centre);
                     }
-                    // An annotation's filled region goes with it: every point of every ring.
+                    // A filled area goes with it: every point of every ring.
                     if let Some(f) = y.fill.as_mut() {
                         ok &= f.rings.iter_mut().flatten().all(by);
                     }

@@ -2058,12 +2058,8 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Mass(ms) if m.mass_cut_by(ms, r.cut) => extent.extend(m.mass_outline(ms, r.cut)),
             Element::Component(c) if c.level == level => {
                 extent.extend(components.outlines(c));
-                for mark in m.component_marks(c) {
-                    match mark {
-                        crate::family::Mark::Line(pts) => extent.extend(pts),
-                        crate::family::Mark::Dot { centre, .. } => extent.push(centre),
-                        crate::family::Mark::Label { at, .. } => extent.push(at),
-                    }
+                for (mark, _) in m.component_marks(c) {
+                    extent.extend(mark.points());
                 }
             }
             Element::Grid(g) => extent.extend([g.start, g.end]),
@@ -2149,7 +2145,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Component(c) => {
             component(&mut d, m, &m.component_pieces(c), false);
             if d.detail != Detail::Coarse {
-                marks(&mut d, &m.component_marks(c));
+                marks(&mut d, m, &m.component_marks(c));
             }
         }
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
@@ -3980,7 +3976,7 @@ fn section_base_cancellable(
         plane_name_px(&mut d, [(pa, short), (pb, short_a)], &rp.name, &mut lettered);
     }
     d.owner = None;
-    cut_traces(&mut d, &lettered);
+    cut_traces(&mut d, &lettered.boxes);
     if cancelled() {
         return None;
     }
@@ -4014,6 +4010,12 @@ pub(crate) fn reference_lines(d: &mut Drawing, lines: &[(P2, P2)]) {
 struct Lettered {
     boxes: Vec<[f32; 4]>,
     traces: Vec<Trace>,
+    /// What else a name keeps off, which cuts no trace: the elevation marks.
+    marks: Vec<[f32; 4]>,
+    /// Of `boxes`, the names lettered on their own trace (beyond an end, or slid in along it), which a plan cuts it under.
+    on_trace: Vec<[f32; 4]>,
+    /// The lines a name keeps off as it keeps off a mark: a plan's forms' outlines, in pixels.
+    lines: Vec<((f32, f32), (f32, f32))>,
 }
 
 /// A reference plane's trace in a drawing: the plane, and its ends in pixels.
@@ -4021,6 +4023,8 @@ type Trace = (Id, (f32, f32), (f32, f32));
 
 /// How many steps along its trace a crowded reference plane's name is tried at, beside it, by each end and on each side.
 const NAME_STEPS: usize = 3;
+/// How many steps in along its trace a reference plane's name is slid from beyond an end an elevation mark stands at.
+const SLIDE_STEPS: usize = 8;
 
 /// A reference plane's name, in the planes' green, lettered just beyond the end of its trace (pixels): `ends[0]` the end it
 /// goes by alone, `ends[1]` the other, each as (from, to), lettered beyond `to`. Where it would overlap a name `lettered`
@@ -4059,44 +4063,76 @@ fn plane_name_px(d: &mut Drawing, ends: [((f32, f32), (f32, f32)); 2], name: &st
         let back = along + (2.0 * along + gap) * n as f32;
         boxed((b.0 - dir.0 * back + across.0 * off, b.1 - dir.1 * back + across.1 * off))
     };
-    let mut places = vec![beyond(0), beyond(1)];
+    // On the trace by end `e`, slid `n` steps back along it from beyond the end (in from an elevation mark beyond it);
+    // the trace is cut under it, as beyond its end.
+    let slid = |e: usize, n: usize| {
+        let ((at, _), dir) = (beyond(e), axes(e).1);
+        let step = (w / 4.0 + gap) * dir.0.abs() + (h / 2.0 + gap) * dir.1.abs();
+        boxed((at.0 - dir.0 * step * n as f32, at.1 - dir.1 * step * n as f32))
+    };
+    let marked = |r: &[f32; 4]| lettered.marks.iter().any(|o| !(r[2] <= o[0] || o[2] <= r[0] || r[3] <= o[1] || o[3] <= r[1]));
+    // Slid no further in than its trace is long.
+    let slides = |e: usize| {
+        let (a, b) = ends[e];
+        let (len, dir) = ((b.0 - a.0).hypot(b.1 - a.1), axes(e).1);
+        let step = (w / 4.0 + gap) * dir.0.abs() + (h / 2.0 + gap) * dir.1.abs();
+        (1..=SLIDE_STEPS).take_while(move |n| step * *n as f32 <= len)
+    };
+    let mut places = vec![beyond(0)];
+    // Only a mark in the way beyond the end: in from it along the trace, before the other end.
+    if marked(&beyond(0).1) {
+        places.extend(slides(0).map(|n| slid(0, n)));
+    }
+    places.push(beyond(1));
+    if marked(&beyond(1).1) {
+        places.extend(slides(1).map(|n| slid(1, n)));
+    }
+    // Those so far are on the trace, or beyond its end; the rest, beside it.
+    let on = places.len();
     for n in 0..NAME_STEPS {
         for e in 0..2 {
             places.extend([beside(e, 1.0, n), beside(e, -1.0, n)]);
         }
     }
-    let clear = |r: &[f32; 4]| lettered.boxes.iter().all(|o| r[2] <= o[0] || o[2] <= r[0] || r[3] <= o[1] || o[3] <= r[1]);
+    let clear = |r: &[f32; 4]| {
+        lettered.boxes.iter().chain(&lettered.marks).all(|o| r[2] <= o[0] || o[2] <= r[0] || r[3] <= o[1] || o[3] <= r[1])
+            && !lettered.lines.iter().any(|(a, b)| clips(*a, *b, (r[0], r[1]), (r[2], r[3])))
+    };
     // Moved, a name also keeps off every other plane's trace, so it can't be read as that one's.
     let own = d.owner;
     let apart =
         |r: &[f32; 4]| clear(r) && !lettered.traces.iter().any(|(id, a, b)| Some(*id) != own && clips(*a, *b, (r[0], r[1]), (r[2], r[3])));
     let (width, height) = (d.view.width as f32, d.view.height as f32);
     let inside = |r: &[f32; 4]| r[0] >= 0.0 && r[1] >= 0.0 && r[2] <= width && r[3] <= height;
-    let (at, r) = if clear(&places[0].1) {
-        places[0]
+    let (k, (at, r)) = if clear(&places[0].1) {
+        (0, places[0])
     } else {
-        places
-            .iter()
-            .find(|(_, r)| apart(r) && inside(r))
-            .or_else(|| places.iter().find(|(_, r)| clear(r) && inside(r)))
-            .or_else(|| places.iter().find(|(_, r)| clear(r)))
-            .copied()
-            .unwrap_or(places[0])
+        let find = |ok: &dyn Fn(&[f32; 4]) -> bool| places.iter().position(|(_, r)| ok(r));
+        let k = find(&|r| apart(r) && inside(r)).or_else(|| find(&|r| clear(r) && inside(r))).or_else(|| find(&|r| clear(r))).unwrap_or(0);
+        (k, places[k])
     };
     lettered.boxes.push(r);
+    if k < on {
+        lettered.on_trace.push(r);
+    }
     d.text(name, at, h, REFERENCE_PLANE);
 }
 
 /// Every reference plane's trace of `d` cut where a name `lettered` lies on it, a gap round the name: a trace stops short of
 /// its own name, as Revit's runs up to it, and passes under no other plane's.
-fn cut_traces(d: &mut Drawing, lettered: &Lettered) {
-    if lettered.boxes.is_empty() {
+fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
+    if names.is_empty() {
         return;
     }
     // A gap round the name, however small the view letters it.
     let gap = d.px(3.0).max(4.0);
-    let boxes: Vec<[f32; 4]> = lettered.boxes.iter().map(|r| [r[0] - gap, r[1] - gap, r[2] + gap, r[3] + gap]).collect();
-    for i in 0..d.prims.len() {
+    let boxes: Vec<[f32; 4]> = names.iter().map(|r| [r[0] - gap, r[1] - gap, r[2] + gap, r[3] + gap]).collect();
+    d.mark();
+    d.subs.resize(d.prims.len(), None);
+    let mut next = 0;
+    while next < d.prims.len() {
+        let i = next;
+        next += 1;
         let Prim::Line { pts, dash: Some(_), color, .. } = &d.prims[i] else { continue };
         if *color != REFERENCE_PLANE || pts.len() != 2 || d.parts.get(i) == Some(&Part::Text) {
             continue;
@@ -4149,15 +4185,17 @@ fn cut_traces(d: &mut Drawing, lettered: &Lettered) {
         if let Prim::Line { pts, .. } = &mut d.prims[i] {
             *pts = first;
         }
-        let (owner, part, pen, sub) = (d.owners[i], d.parts[i], d.pens.get(i).copied().flatten(), d.subs.get(i).copied().flatten());
+        let (owner, part, pen, sub, stage, drawer) = (d.owners[i], d.parts[i], d.pens[i], d.subs[i], d.stages[i], d.drawers[i]);
         for piece in rest {
             let Prim::Line { width, color, dash, closed, .. } = template.clone() else { continue };
-            d.subs.resize(d.prims.len(), None);
-            d.subs.push(sub);
-            d.prims.push(Prim::Line { pts: piece, width, color, dash, closed });
-            d.owners.push(owner);
-            d.parts.push(part);
-            d.pens.push(pen);
+            d.prims.insert(next, Prim::Line { pts: piece, width, color, dash, closed });
+            d.owners.insert(next, owner);
+            d.parts.insert(next, part);
+            d.pens.insert(next, pen);
+            d.subs.insert(next, sub);
+            d.stages.insert(next, stage);
+            d.drawers.insert(next, drawer);
+            next += 1;
         }
     }
 }
@@ -5176,7 +5214,7 @@ pub(crate) fn plan_raw(
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
         if c.level == level {
             let shown = m.component_marks_in(c, d.detail);
-            marks(&mut d, &shown);
+            marks(&mut d, m, &shown);
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
@@ -5502,6 +5540,32 @@ pub(crate) fn plan_raw(
             }
         }
     }
+    // And what else a name keeps off: the elevation marks, and the outlines the plan draws of its components' forms (a name
+    // never lies over a form's lines). Found only where a plane is named, and among every element the plan looks at, drawn
+    // again or kept, so a plan drawn again letters its planes as the whole plan does.
+    let named = lettered.traces.iter().any(|(id, ..)| matches!(m.elements.get(*id), Some(Element::RefPlane(rp)) if !rp.name.is_empty()));
+    if named {
+        let (pw, ph) = (d.view.width as f32, d.view.height as f32);
+        let seen = |a: (f32, f32), b: (f32, f32)| a.0.max(b.0) >= 0.0 && a.0.min(b.0) <= pw && a.1.max(b.1) >= 0.0 && a.1.min(b.1) <= ph;
+        for &(_, e) in elements.iter().filter(|(id, _)| shown(*id)) {
+            match e {
+                Element::Elevation(v) if inside(crate::elevation::mark(v)) => {
+                    lettered.marks.push(elevation_mark_box(&d.view, m, v, d.k));
+                }
+                Element::Component(c) => {
+                    let (bottom, top) = components.heights(c);
+                    if up || bottom >= range.cut || top <= range.depth {
+                        continue;
+                    }
+                    for p in components.pieces(c).iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
+                        let px: Vec<(f32, f32)> = p.outline.iter().map(|q| d.view.px(*q)).collect();
+                        lettered.lines.extend((0..px.len()).map(|i| (px[i], px[(i + 1) % px.len()])).filter(|(a, b)| seen(*a, *b)));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     let mut room_labels = Vec::new();
     d.stage(stage::PROJECTION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
@@ -5735,6 +5799,8 @@ pub(crate) fn plan_raw(
             _ => {}
         }
     }
+    // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
+    cut_traces(&mut d, &lettered.on_trace);
     // Property text waits for room bounds, independent of element creation order. Hidden,
     // other-level and cropped-out room tags never take space here.
     room_labels.sort_by(|a, b| b[3].total_cmp(&a[3]));
@@ -5944,15 +6010,26 @@ fn toposolid_seen(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
     }
 }
 
-/// A family's plan marks, in the model's axes: its lines and lettering in the category's pen, its dots solid ink.
-fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
+/// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its fills first, under the
+/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines and lettering in the category's pen,
+/// its dots solid. A view's override of the element or its subcategory that sets a colour recolours them all
+/// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
+fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
-    for mark in marks {
+    let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    for (mark, color) in marks {
+        if let Mark::Fill { rings, pattern, origin, x } = mark {
+            fill_mark(d, m, rings, pattern.as_deref(), (*origin, *x), ink(color));
+        }
+    }
+    for (mark, color) in marks {
+        let ink = ink(color);
         match mark {
-            Mark::Line(pts) => d.line(pts, BY_CATEGORY, INK, false),
+            Mark::Fill { .. } => {}
+            Mark::Line(pts) => d.line(pts, BY_CATEGORY, ink, false),
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
-                    d.line(&line, BY_CATEGORY, INK, false);
+                    d.line(&line, BY_CATEGORY, ink, false);
                 }
             }
             Mark::Dot { centre, radius } => {
@@ -5963,10 +6040,42 @@ fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
                         P2(centre.0 + radius * c, centre.1 + radius * s)
                     })
                     .collect::<Vec<_>>();
-                d.fill(&[ring], INK);
+                d.fill(&[ring], ink);
             }
         }
     }
+}
+
+/// A component family's fill symbol: its rings nested as a drafting filled region's sketch is (`family::fill_profile`), each
+/// outline less its holes filled with fill pattern `pattern` of the project (none, or one it doesn't have, solid) in `color`,
+/// the pattern from `placed`'s origin along its x. A fill takes the view's fill colour override, a pattern's lines its line
+/// colour, as a symbol's lines do; rings that don't solve draw nothing.
+fn fill_mark(d: &mut Drawing, m: &Model, rings: &[Vec<P2>], pattern: Option<&str>, placed: (P2, P2), color: Rgb) {
+    let Ok(profile) = crate::family::fill_profile(rings) else { return };
+    let solid = crate::fills::FillPattern::default();
+    let p = match pattern {
+        None => &solid,
+        Some(name) => m.fill_patterns.get(name).unwrap_or_else(|| {
+            let note = format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid");
+            if d.notes.len() < 32 && !d.notes.contains(&note) {
+                d.notes.push(note);
+            }
+            &solid
+        }),
+    };
+    let (origin, x) = placed;
+    let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
+    let part = std::mem::replace(&mut d.part, Part::Projection);
+    for region in &profile.regions {
+        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+        let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
+        if p.is_solid() {
+            d.fill(&pieces, color);
+        } else {
+            fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+        }
+    }
+    d.part = part;
 }
 
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
@@ -7075,12 +7184,12 @@ fn opening(
             d.line(&[a, b], BY_CATEGORY, INK, false);
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
-        for (mark, sub) in m.opening_marks_in(e, detail) {
-            if sub.is_some_and(hides) {
-                continue;
-            }
+        // Their fills first, under every line of them.
+        let shown: Vec<_> = m.opening_marks_in(e, detail).into_iter().filter(|(_, sub, _)| !sub.is_some_and(hides)).collect();
+        let (regions, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(k, ..)| matches!(k, crate::family::Mark::Fill { .. }));
+        for (mark, sub, color) in regions.into_iter().chain(rest) {
             d.sub(sub);
-            marks(d, std::slice::from_ref(&mark));
+            marks(d, m, &[(mark, color)]);
         }
         d.sub(None);
         d.part(Part::Cut);
@@ -8473,17 +8582,19 @@ pub(crate) fn annotation_marks(
     } else {
         angle
     };
-    let marks = match crate::family::annotation::marks(family, values) {
+    let marks = match crate::family::annotation::marks_indexed(family, values) {
         Ok(v) => v,
         Err(e) => {
             note_once(d, format!("annotation {name}: {e}"));
             return;
         }
     };
+    // The colour symbol `i` gives itself, which it draws in instead of its line style's, filled region type's or text type's.
+    let own = |i: usize| family.symbols.get(i).and_then(|y| y.color);
     let place = AnnotationPlace { at, angle, mirrored, k };
     let px_per_unit = k * d.view.scale;
     // Fills first, so a mask hides the model under the rest of the symbol.
-    for mark in &marks {
+    for (i, mark) in &marks {
         let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
         let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
         let Some(first) = rings.first() else { continue };
@@ -8503,19 +8614,22 @@ pub(crate) fn annotation_marks(
         if let Some(t) = t {
             for (name, color) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
                 if let Some(p) = name.as_ref().and_then(|n| m.fill_patterns.get(n)) {
+                    let color = own(*i).unwrap_or(color);
                     layers.push((p, Rgb(color[0], color[1], color[2])));
                 }
             }
         }
         if layers.is_empty() && !masking {
-            d.fill(&pieces, Rgb(0, 0, 0));
+            let [r, g, b] = own(*i).unwrap_or_default();
+            d.fill(&pieces, Rgb(r, g, b));
         }
         for (p, color) in layers {
             fill_pattern(d, p, &rings, &pieces, color, (P2(0.0, 0.0), 0.0));
         }
         d.part = part;
     }
-    for mark in &marks {
+    for (i, mark) in &marks {
+        let ink = own(*i).map_or(INK, |[r, g, b]| Rgb(r, g, b));
         match mark {
             crate::family::annotation::PaperMark::Fill { .. } | crate::family::annotation::PaperMark::Dot { .. } => {
                 if let crate::family::annotation::PaperMark::Dot { centre, radius } = mark {
@@ -8527,14 +8641,18 @@ pub(crate) fn annotation_marks(
                             P2(x.0 + y * c, x.1 + y * s)
                         })
                         .collect();
-                    d.fill(&[ring], INK);
+                    d.fill(&[ring], ink);
                 }
             }
             crate::family::annotation::PaperMark::Line { pts, style } => {
                 let pts: Vec<P2> = pts.iter().map(|p| place.point(*p)).collect();
                 match style.as_deref().and_then(|n| m.line_styles.get(n)) {
-                    Some(st) => d.styled(m, st, pts.iter().map(|p| d.view.px(*p)).collect(), false),
-                    None => d.line(&pts, Pen::FINE, INK, false),
+                    Some(st) => {
+                        let mut st = st.clone();
+                        st.color = own(*i).unwrap_or(st.color);
+                        d.styled(m, &st, pts.iter().map(|p| d.view.px(*p)).collect(), false);
+                    }
+                    None => d.line(&pts, Pen::FINE, ink, false),
                 }
                 if let Some(n) = style
                     && !m.line_styles.contains_key(n)
@@ -8544,7 +8662,8 @@ pub(crate) fn annotation_marks(
             }
             crate::family::annotation::PaperMark::Label { at: label_at, height, text, align, text_type, valign, wrap } => {
                 let anchor = place.text(*label_at);
-                let color = text_type.as_deref().and_then(|n| m.text_types.get(n)).map_or(INK, |t| Rgb(t.color[0], t.color[1], t.color[2]));
+                let of_type = text_type.as_deref().and_then(|n| m.text_types.get(n)).map(|t| t.color);
+                let color = own(*i).or(of_type).map_or(INK, |[r, g, b]| Rgb(r, g, b));
                 match text_type.as_deref().and_then(|n| m.text_types.get(n)) {
                     Some(t) => {
                         let typed = match wrap {
@@ -9124,10 +9243,44 @@ pub fn detail_boundary_point([lo, hi]: [P2; 2], from: P2) -> P2 {
     near.map_or(c, |t| c + d * t)
 }
 
+/// An elevation mark's ring, in pixels across from its centre.
+const MARK_R: f32 = 9.0;
+/// How far an elevation mark's arrow reaches past its ring, in pixels.
+const MARK_ARROW: f32 = 7.0;
+/// How far an elevation mark's name stands behind its ring, in pixels.
+const MARK_NAME_GAP: f32 = 6.0;
+/// The room kept clear round an elevation mark's box ([`elevation_mark_box`]), in pixels.
+const MARK_CLEAR: f32 = 4.0;
+
+/// Where the text of an elevation mark of type `t` stands, its centre at pixel `c` and looking (`lx`, `ly`): behind it.
+fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (lx, ly): (f32, f32)) -> (f32, f32) {
+    let back = MARK_R + MARK_NAME_GAP + font::width(text, t.text_size as f32) / 2.0 * lx.abs() + MARK_NAME_GAP * ly.abs();
+    (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32)
+}
+
+/// The box an elevation mark takes in pixels (`[left, top, right, bottom]`), its ring, its arrow and its text, `k` times as
+/// big as annotation is, a gap round it: what [`elevation_mark`] draws.
+// shortcut: a mark drawn by an annotation family is taken to be the built-in mark's size; measure the family's own if names
+// start running into one.
+pub(crate) fn elevation_mark_box(view: &View, m: &Model, v: &Section, k: f32) -> [f32; 4] {
+    let c = view.px(crate::elevation::mark(v));
+    let (t, text) = (m.elevation_type(v), m.elevation_heading_text(v));
+    let at = mark_text_at(&t, &text, c, looking_px(view, v));
+    let (w, h) = (font::width(&text, t.text_size as f32), t.text_size as f32);
+    let reach = MARK_R + MARK_ARROW;
+    let grown = |from: f32, to: f32| from + (to - from) * k;
+    [
+        grown(c.0, (c.0 - reach).min(at.0 - w / 2.0)) - MARK_CLEAR,
+        grown(c.1, (c.1 - reach).min(at.1 - h / 2.0)) - MARK_CLEAR,
+        grown(c.0, (c.0 + reach).max(at.0 + w / 2.0)) + MARK_CLEAR,
+        grown(c.1, (c.1 + reach).max(at.1 + h / 2.0)) + MARK_CLEAR,
+    ]
+}
+
 /// An elevation's marker in plan, where its mark stands (its line's middle unless it was moved apart): a circle with a flag pointing the way it
 /// looks, and its label behind it. Its type says which mark and what text.
 fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
-    const R: f32 = 9.0;
+    const R: f32 = MARK_R;
     let t = m.elevation_type(v);
     let c = d.view.px(crate::elevation::mark(v));
     let text = m.elevation_heading_text(v);
@@ -9152,21 +9305,20 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
             d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
             d.stroke(ring, Pen::BUBBLE, INK, None, true);
             let side = (-ly * R * 0.8, lx * R * 0.8);
-            let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
+            let tip = R + MARK_ARROW;
+            let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * tip, c.1 + ly * tip), (c.0 - side.0, c.1 - side.1)];
             d.push(Prim::Fill { rings: vec![flag], color: INK });
         }
         crate::headings::ElevationMarker::Arrow => {
             let side = (-ly * R * 0.6, lx * R * 0.6);
-            let arrow = vec![(c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 + side.0, c.1 + side.1), (c.0 - side.0, c.1 - side.1)];
+            let tip = R + MARK_ARROW;
+            let arrow = vec![(c.0 + lx * tip, c.1 + ly * tip), (c.0 + side.0, c.1 + side.1), (c.0 - side.0, c.1 - side.1)];
             d.push(Prim::Fill { rings: vec![arrow], color: INK });
         }
         crate::headings::ElevationMarker::None => {}
     }
     let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-    let size = t.text_size as f32;
-    let back = R + 6.0 + font::width(&text, size) / 2.0 * lx.abs() + 6.0 * ly.abs();
-    let at = (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32);
-    d.text(&text, at, size, ink);
+    d.text(&text, mark_text_at(&t, &text, c, (lx, ly)), t.text_size as f32, ink);
     d.grow(from, c);
 }
 
@@ -9495,8 +9647,9 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
 
 /// A family's floor plan (F4), as Revit's family editor draws it: the project's plan of `level` (`draw`), and over it each
 /// component's forms seen from above whatever their height (a family's plan sees all of it), and where a form crosses the
-/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut`]). Project plans never cut a component.
-pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
+/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut`]). Project plans never cut a component. Once
+/// its View Range is set, `seen` the heights it sees, lowest and highest: a form wholly below or above them is left out.
+pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> Drawing {
     let mut d = draw(m, level, view);
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
     let look = Look::of(m, level);
@@ -9508,7 +9661,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
             continue;
         }
         let mut pieces = m.component_pieces(c);
-        pieces.retain(|p| plan_draws(p, d.detail, cut));
+        pieces.retain(|p| plan_draws(p, d.detail, cut) && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi));
         extra.owner = Some(id);
         extra.part(Part::Projection);
         component(&mut extra, m, &pieces, false);
