@@ -5,6 +5,7 @@
 //! Bar over it. What the ribbon asks for (Load into Project, closing it) is done after the frame is drawn (`family_asked`);
 //! Family Types and Family Category and Parameters are dialogs, as Revit's. The document has its own Undo and Redo, through
 //! the draft's history (`Draft`): the project's is never touched until the family is loaded into it.
+use super::select_box::Picked;
 use super::*;
 use crate::adaptive_view::{self, Draw};
 use crate::dock::Palette;
@@ -2524,6 +2525,71 @@ impl BimApp {
             }
             None => cam,
         };
+        // Tab's chain of reference lines in {3D}: their real 3D ends, projected as the picture shows them.
+        if ed.views.chain_view.is_some() {
+            ed.views.chain_clear();
+        }
+        let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
+        let shift = ui.input(|i| i.modifiers.shift);
+        let chain_lines: Vec<bimcraft_core::chain::ChainLine<Picked, [f64; 3]>> =
+            if ed.views.modify.is_none() && !ed.sketching() && (tab || ed.views.chain_active) {
+                ed.lines
+                    .iter()
+                    .filter_map(|l| {
+                        Some(bimcraft_core::chain::ChainLine {
+                            key: Picked::Line(l.guid),
+                            ends: bimcraft_core::chain::ChainEnds::of_segment(l.start, l.end)?,
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        let line_under: Vec<Picked> = input
+            .hover
+            .map(|at| {
+                let ppp = f64::from(input.ppp);
+                let (cx, cy) = (f64::from(at.x - pane.min.x) * ppp, f64::from(at.y - pane.min.y) * ppp);
+                let reach = f64::from(crate::canvas::PICK) * ppp;
+                let mut near: Vec<(Picked, f64)> = Vec::new();
+                for line in &chain_lines {
+                    let Some([a, b]) = cam.in_front(line.ends.a, line.ends.b) else { continue };
+                    let (x1, y1, _) = cam.project(a);
+                    let (x2, y2, _) = cam.project(b);
+                    if !(x1.is_finite() && y1.is_finite() && x2.is_finite() && y2.is_finite()) {
+                        continue;
+                    }
+                    let d = crate::sketch3d::to_segment(
+                        egui::Pos2::new(cx as f32, cy as f32),
+                        egui::Pos2::new(x1 as f32, y1 as f32),
+                        egui::Pos2::new(x2 as f32, y2 as f32),
+                    );
+                    if f64::from(d) <= reach {
+                        near.push((line.key, f64::from(d)));
+                    }
+                }
+                near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+                near.into_iter().map(|(key, _)| key).collect()
+            })
+            .unwrap_or_default();
+        if ed.views.chain_active {
+            let members = ed.views.chain_members();
+            if !line_under.iter().any(|p| members.contains(p)) {
+                ed.views.chain_clear();
+            }
+        }
+        if tab && ed.views.modify.is_none() && !ed.sketching() {
+            if ed.views.chain_active {
+                ed.views.chain_advance(shift);
+            } else if !line_under.is_empty() {
+                let list = crate::chain::candidates3d(&line_under, 64, |_| chain_lines.clone());
+                ed.views.chain_start3d(list, shift);
+            }
+            let n = ed.views.chain_members().len();
+            if n > 1 {
+                ed.views.said = Some(crate::chain::status(n, false));
+            }
+        }
         // A selected form's handles, where the view shows them as the hand found it: a press on one holds it, and the
         // drag is the handle's, not the view's.
         ed.keep_3d(ui.ctx().cumulative_pass_nr());
@@ -2580,7 +2646,16 @@ impl BimApp {
             if let Some(p) = click.filter(|p| !crate::orbit::Orbit::on_cube(pane, *p) && on_handle(*p).is_none()) {
                 match super::connector_marks::pick(&marks, &project, p) {
                     Some(i) => ed.select_connector(i),
-                    None => ed.click_3d(part_at(ed, p)),
+                    None => {
+                        let members = ed.views.chain_members();
+                        if !members.is_empty() && line_under.iter().any(|q| members.contains(q)) {
+                            ed.selection.apply(&members, super::select_box::How::Replace);
+                            ed.views.chain_clear();
+                        } else {
+                            ed.views.chain_clear();
+                            ed.click_3d(part_at(ed, p));
+                        }
+                    }
                 }
             }
             if response.double_clicked()

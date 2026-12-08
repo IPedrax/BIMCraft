@@ -29,11 +29,12 @@ mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
 mod carrier_fill;
+#[cfg(test)]
+mod ceiling_plan_tests;
 pub mod central;
 #[cfg(test)]
 mod central_tests;
-#[cfg(test)]
-mod ceiling_plan_tests;
+pub mod chain;
 #[cfg(test)]
 mod circuit_tests;
 mod clash;

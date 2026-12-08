@@ -31167,3 +31167,23 @@ msgstr ""
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr ""
 "• Breed / zwaar (0,50 mm — 0,70 mm): gesneden muren en dragende doorsneden."
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain truncated at {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain: {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:76
+msgid "Element {}"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:83
+msgid "Tab: select the chain, Shift+Tab: previous"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:72
+msgid "{}: {} ({})"
+msgstr ""

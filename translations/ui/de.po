@@ -31234,3 +31234,23 @@ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections
 msgstr ""
 "• Breit / Schwer (0,50 mm — 0,70 mm): geschnittene Wände und "
 "Tragwerksschnitte."
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain truncated at {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain: {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:76
+msgid "Element {}"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:83
+msgid "Tab: select the chain, Shift+Tab: previous"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:72
+msgid "{}: {} ({})"
+msgstr ""

@@ -2338,14 +2338,55 @@ impl BimApp {
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
         // its rails, posts, balusters and panels there.
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
-        let tabbed = std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) || tab;
+        let tabbed = std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) | tab;
+        // Tab's chain of the lines under the pointer: their axes projected as the picture shows them.
+        let chaining = modify && self.sketch.is_none() && self.roof_edge_edit.is_none();
+        let (chain_under, chain_lines) = if chaining && (tabbed || self.canvas.chain_active) {
+            let drawn: std::collections::BTreeSet<Id> = scene.ids().collect();
+            let lines = crate::chain::lines3d(&model, &drawn);
+            let under = hover
+                .map(|at| {
+                    let (cx, cy) = px(at);
+                    let reach = f64::from(PICK) * f64::from(ppp);
+                    let mut near = Vec::new();
+                    for line in &lines {
+                        let Some([a, b]) = cam.in_front(line.ends.a, line.ends.b) else { continue };
+                        let (x1, y1, _) = cam.project(a);
+                        let (x2, y2, _) = cam.project(b);
+                        if !(x1.is_finite() && y1.is_finite() && x2.is_finite() && y2.is_finite()) {
+                            continue;
+                        }
+                        let d = crate::sketch3d::to_segment(
+                            Pos2::new(cx as f32, cy as f32),
+                            Pos2::new(x1 as f32, y1 as f32),
+                            Pos2::new(x2 as f32, y2 as f32),
+                        );
+                        if f64::from(d) <= reach {
+                            near.push((line.key, f64::from(d)));
+                        }
+                    }
+                    crate::chain::order_3d(&model, near)
+                })
+                .unwrap_or_default();
+            (under, lines)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        if self.canvas.chain_active && modify {
+            let members = self.canvas.chain_members();
+            if !chain_under.iter().any(|id| members.contains(id)) {
+                self.canvas.chain_clear();
+            }
+        }
         // On a framed wall under the cursor, Tab goes through its members the cursor's ray passes through, nearest first.
+        let mut member_tabbed = false;
         if tabbed
             && let (Some(at), Some(id)) = (hover, hovered)
             && let Some(id) = crate::framing_members::tab_wall(&model, &selection, Some(id), self.tool == Tool::Modify)
         {
             let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
             if !list.is_empty() {
+                member_tabbed = true;
                 self.framing_member = crate::framing_members::next_member(self.framing_member.as_ref(), id, &list);
                 if self.framing_member.is_some() {
                     self.selection = vec![id];
@@ -2386,11 +2427,30 @@ impl BimApp {
                 self.selection = vec![id];
             }
         }
+        // A line's chain, after the curtain wall's parts: the whole path Tab lit, or the next line's.
+        if tabbed && modify && self.curtain_part.is_none() && !railing_tabbed && !member_tabbed {
+            if self.canvas.chain_active {
+                self.canvas.chain_advance(shift);
+            } else if !chain_under.is_empty() {
+                let list = crate::chain::candidates3d(&chain_under, 64, |_| chain_lines.clone());
+                self.canvas.chain_start(list, 0, shift);
+            }
+            let n = self.canvas.chain_members().len();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+            }
+        }
+        let hovered = self.canvas.chain_seed().or(hovered);
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         // A group selected lights its members, and one under the pointer (as a click would take it) does too; a curtain wall
         // selected stays as it is drawn, for the part Tab picks to be seen on it.
-        let hover_lit: Vec<Id> =
+        let mut hover_lit: Vec<Id> =
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
+        for id in self.canvas.chain_members() {
+            if !hover_lit.contains(&id) {
+                hover_lit.push(id);
+            }
+        }
         let tinted = crate::curtain::tinted_selection(&model, &lit_ids);
         let mut tints: Vec<(Id, Rgb)> = tinted
             .iter()
@@ -2912,8 +2972,11 @@ impl BimApp {
             }
             // A member of a group is picked as its group, as in a plan.
             Some(found) if modify => {
-                let found = self.group_picks(&model, &found.into_iter().collect::<Vec<_>>(), true);
-                self.pick_up(found, click_modifiers(ui))
+                let chain = self.canvas.chain_members();
+                let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
+                let found = self.group_picks(&model, &picked, true);
+                self.pick_up(found, click_modifiers(ui));
+                self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
             Some(Some(id)) if paint || unpaint => self.paint_face(id, face, unpaint),
@@ -2992,7 +3055,7 @@ impl BimApp {
             if let Some((from, to)) = selected_box {
                 self.sketch3d_box(&plane, from, to, click_modifiers(ui));
             }
-            self.sketch3d(ui, &response, &p, plane, click, under);
+            self.sketch3d(ui, &response, &p, plane, click, under, tabbed);
         }
         if let Some(ring) = patch.filter(|_| patch_lit) {
             let name = self.work_plane_name();
@@ -3024,6 +3087,14 @@ impl BimApp {
             if let Some(at) = click {
                 let aimed = aim(at);
                 self.work_plane_pick(aimed);
+            }
+        }
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, egui::Modifiers::NONE);
+                self.canvas.chain_clear();
             }
         }
         self.context_menu(&response);

@@ -505,7 +505,7 @@ impl FormSketch {
             _ => None,
         };
         let lit: Vec<usize> = self.fillet.into_iter().chain(self.trim.flatten().map(|(i, _)| i)).collect();
-        self.sketch.paint(p, shown, hovered, cursor, &lit);
+        self.sketch.paint(p, shown, hovered, cursor, &lit, &[]);
         for l in self.sketch.lines.iter().filter(|l| is_axis(l)) {
             let pts: Vec<Pos2> = l.points().into_iter().filter_map(at).collect();
             if let [a, b] = pts.as_slice() {

@@ -30407,3 +30407,23 @@ msgstr "• 特粗線 (0.70 mm — 筆 12)：被剖切的突出鋼筋混凝土�
 #: crates/ui-egui/src/standards.rs:94
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr "• 粗線 (0.50 mm — 0.70 mm)：被剖切的牆體與結構剖面。"
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain truncated at {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:82
+msgid "Chain: {} lines"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:76
+msgid "Element {}"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:83
+msgid "Tab: select the chain, Shift+Tab: previous"
+msgstr ""
+
+#: crates/ui-egui/src/chain.rs:72
+msgid "{}: {} ({})"
+msgstr ""

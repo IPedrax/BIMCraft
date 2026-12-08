@@ -929,6 +929,21 @@ crowded onto it, a stub left past a name going too (`render::cut_traces`): no na
 `crowded_plane_names_stay_clear_and_by_their_own_traces` hold these. These are what a family's plans and elevations draw its planes
 with ([families](families.md#the-familys-views)).
 
+## Tab and a line's chain
+
+In Modify, `Tab` over a line lights its tangent chain: the path of lines joined to it at shared ends, whatever the angle at a
+two-line corner, and at a three-way joint the straightest continuation alone (`chain::tangent_chain`, part of a plan's and a
+sketch's picking). Corners continue it, a contour closes on itself, and a T junction or a crossing in the middle joins
+nothing. The chain is one category and one context: in a plan, detail lines of its view, grids, reference plane traces,
+walls by their axis, beams, pipes, ducts, conduits, cable trays and room separators; in a section or an elevation, its
+detail lines; in a sketch, its lines; in a family's plan or elevation, its reference lines. A detail line never joins a
+wall, a grid or a reference plane, and hidden elements, links and geometry another view holds are out of it. The family
+editor chains its reference lines by their real 3D ends, so two lines its plan shows meeting but at different depths do not
+join. Lighting is pre-selection only: it changes neither the selection nor Undo, `Shift+Tab` steps back, `Esc` lets it go,
+and a click or Enter takes every line of it. In the 3D view the chain follows the projected axes of walls, grid lines, runs
+and separators; a family's 3D view chains its reference lines, and a 3D sketch its lines. How Tab and picking work is in
+[the desktop](desktop.md).
+
 ## Linked models
 
 A `Link` element (`link.rs`; commands `link` and `reload`) is another project shown in this one as a reference. The file holds its name, its

@@ -333,6 +333,11 @@ impl Shown {
         self.drawing.pick_all_kept(self.own(at), tol / self.place.k)
     }
 
+    /// [`Shown::pick_all`] with each element's distance from the pointer, in the drawing's pixels.
+    fn pick_all_ranked(&self, at: (f32, f32), tol: f32) -> Vec<(Id, f64)> {
+        self.drawing.pick_all_ranked_kept(self.own(at), tol / self.place.k)
+    }
+
     /// [`Shown::pick_all`] with what links build too: what a dimension may measure to.
     pub(crate) fn pick_all_measured(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
         self.drawing.pick_all_measured_kept(self.own(at), tol / self.place.k)
@@ -374,6 +379,8 @@ pub struct Canvas {
     level: Option<Id>,
     /// The model point under the cursor.
     pub cursor: Option<P2>,
+    /// Whether the pointer was over a view that takes Tab itself (the plan, a section or the 3D view) last frame.
+    pub(crate) over_view: bool,
     /// The pointer this frame, in points on the screen, and the typed angle last seen with the base it was typed from
     /// and the pointer it was typed at: a typed angle is the direction until the pointer moves off that spot, and mirrors
     /// into its other quadrants after.
@@ -385,6 +392,12 @@ pub struct Canvas {
     /// What's under the cursor, as `Drawing::pick_all` orders it, and how far Tab has gone.
     pub(crate) under: Vec<Id>,
     cycle: usize,
+    /// Tab's candidates for the lines under the cursor, and the one it has come to (`chain_active`): a chain of tangent
+    /// lines or a single line. Kept apart from `cycle`, which indexes `under` for the other Tab branches.
+    pub(crate) chain_candidates: Vec<crate::chain::Candidate<Id>>,
+    pub(crate) chain_index: usize,
+    pub(crate) chain_active: bool,
+    chain_view: Option<Id>,
     /// A crop region's grip being dragged: the view, and which edge (see [`grips`]).
     crop_drag: Option<(Id, usize)>,
     /// A callout's boundary grip being dragged: the callout, and which edge.
@@ -464,12 +477,17 @@ impl Default for Canvas {
             room: 0.0,
             level: None,
             cursor: None,
+            over_view: false,
             pointer: Cell::new(None),
             typed_angle: RefCell::new(None),
             grab: None,
             drag: None,
             under: Vec::new(),
             cycle: 0,
+            chain_candidates: Vec::new(),
+            chain_index: 0,
+            chain_active: false,
+            chain_view: None,
             crop_drag: None,
             callout_drag: None,
             callout_mark_drag: None,
@@ -513,6 +531,72 @@ impl Canvas {
         self.dwell.set(None);
     }
 
+    /// The lines Tab is lighting: the candidate's chain, or none when Tab has not chosen one.
+    pub(crate) fn chain_members(&self) -> Vec<Id> {
+        if !self.chain_active {
+            return Vec::new();
+        }
+        self.chain_candidates.get(self.chain_index).map(|c| c.members()).unwrap_or_default()
+    }
+
+    /// The one element under the pointer when Tab has no chain: what an ordinary click or Enter takes.
+    pub(crate) fn hover_candidate(&self) -> Option<Id> {
+        self.under.get(self.cycle % self.under.len().max(1)).copied()
+    }
+
+    /// The line Tab's candidate hangs from: what the plan lights as hovered, the chain's other lines being lit too.
+    pub(crate) fn chain_seed(&self) -> Option<Id> {
+        if !self.chain_active {
+            return None;
+        }
+        self.chain_candidates.get(self.chain_index).map(|c| c.seed())
+    }
+
+    /// Whether the chain Tab lit was cut at [`bimcraft_core::chain::CHAIN_MAX`].
+    pub(crate) fn chain_truncated(&self) -> bool {
+        self.chain_active && self.chain_candidates.get(self.chain_index).is_some_and(|c| c.truncated())
+    }
+
+    /// Let the chain go, saying whether one was lit: Escape and a click do this without touching the selection.
+    pub(crate) fn chain_clear(&mut self) -> bool {
+        let was = self.chain_active || !self.chain_candidates.is_empty();
+        self.chain_candidates.clear();
+        self.chain_index = 0;
+        self.chain_active = false;
+        self.chain_view = None;
+        was
+    }
+
+    /// The first Tab lights the first candidate; each after it steps on, Shift back.
+    pub(crate) fn chain_start(&mut self, candidates: Vec<crate::chain::Candidate<Id>>, view: Id, shift: bool) {
+        self.chain_view = Some(view);
+        self.chain_candidates = candidates;
+        self.chain_index = if shift { self.chain_candidates.len().saturating_sub(1) } else { 0 };
+        self.chain_active = !self.chain_candidates.is_empty();
+    }
+
+    pub(crate) fn chain_advance(&mut self, shift: bool) {
+        let n = self.chain_candidates.len();
+        if n == 0 {
+            self.chain_clear();
+            return;
+        }
+        self.chain_index = if shift { (self.chain_index + n - 1) % n } else { (self.chain_index + 1) % n };
+        self.chain_active = true;
+    }
+
+    /// A pointer that left the chain, or the view, lets it go; one that moved along the same chain keeps it.
+    fn chain_track(&mut self, under: &[Id], view: Id) {
+        if !self.chain_active {
+            return;
+        }
+        let members = self.chain_members();
+        let kept = self.chain_view == Some(view) && under.iter().any(|id| members.contains(id));
+        if !kept {
+            self.chain_clear();
+        }
+    }
+
     /// The typed angle's place is forgotten: the same number typed again later is the direction until its own pointer is
     /// swept, not one from the last session's.
     pub(crate) fn forget_typed_angle(&self) {
@@ -547,7 +631,7 @@ impl Canvas {
 
     /// Whether the cursor was over the plan last frame.
     pub fn hovering(&self) -> bool {
-        self.cursor.is_some()
+        self.cursor.is_some() || self.over_view
     }
 
     /// The model point the selection was taken by, while it is being dragged to move it.
@@ -587,6 +671,7 @@ impl Canvas {
     /// Note this frame's primary press or release over a view's `response`: where it went down and
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
+        self.over_view = response.hovered();
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
@@ -2393,7 +2478,12 @@ impl BimApp {
         let pick_mode = self.group_pick.filter(|_| scope.is_some());
         let picks = |ids: &[Id], boxed: bool| crate::groups::picks(&model, ids, scope.as_ref(), pick_mode, boxed);
         let under = match (&self.tool, local) {
-            (Tool::Modify, Some(q)) if !sketching => picks(&d.pick_all(q, PICK), false),
+            (Tool::Modify, Some(q)) if !sketching => {
+                let ranked = d.pick_all_ranked(q, PICK);
+                let picked = picks(&ranked.iter().map(|(id, _)| *id).collect::<Vec<_>>(), false);
+                let ranked: BTreeMap<Id, f64> = ranked.into_iter().collect();
+                crate::chain::order_under(&model, key, view.mm(q), picked, &ranked)
+            }
             _ => Vec::new(),
         };
         // A dimension under the cursor: Tab steps through its segments before its element.
@@ -2402,8 +2492,10 @@ impl BimApp {
                 if matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !d.alignment)
         });
         if under != c.under {
-            (c.under, c.cycle) = (under, 0);
+            (c.under, c.cycle) = (under.clone(), 0);
         }
+        // Tab's chain stays while the pointer moves along it, and goes when it leaves or the view changes.
+        c.chain_track(&under, key);
         // Without the app's input hook, as in a test, this frame's events still hold the Tab, so round it up here too.
         let (tab, face) = ui.input(|i| {
             let mut found = (false, false);
@@ -2442,6 +2534,8 @@ impl BimApp {
                 | Tool::Run(..)
         );
         let face = std::mem::take(&mut self.face_cycle) || face;
+        // Shift+Tab is the backwards step, whichever way the key reached the canvas.
+        let shift_tab = face;
         let tabbed = std::mem::take(&mut self.tab_cycle) || tab || (face && !chain);
         // Drawing a stair outside the rules, Tab takes the nearest stair that fits: its riser, tread and width. That Tab is the
         // stair's, not a wall face's.
@@ -2510,6 +2604,25 @@ impl BimApp {
                 segment_tabbed = true;
             }
         }
+        // In a sketch, Tab lights the tangent chain of the lines under the pointer, then each line on its own.
+        let mut sketch_tabbed = false;
+        if sketching
+            && self.tool == Tool::Modify
+            && tabbed
+            && !reference_tabbed
+            && !segment_tabbed
+            && !self.outline_pending
+            && let Some(sk) = self.sketch.as_mut()
+        {
+            sk.chain_tab(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale, shift_tab);
+            let n = sk.chain_length();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, sk.chain_truncated()), error: false };
+            } else if !self.status.error {
+                self.status = Status::default();
+            }
+            sketch_tabbed = sk.chain_active;
+        }
         // A ramp selected alone: Tab steps through its flights and landings, each picked on its own for Properties.
         if tabbed
             && !reference_tabbed
@@ -2531,19 +2644,19 @@ impl BimApp {
         // On a curtain wall that's selected and under the cursor, Tab goes through its parts there; else through what's under it.
         let free = self.tool == Tool::Modify;
         let on_cursor = c.under.get(c.cycle % c.under.len().max(1)).copied();
-        let parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::curtain::tab_wall(&model, &self.selection, &c.under, on_cursor, free)?;
             crate::curtain::parts_under(&model, &self.curtain_laid.of(&model, id), key, id, view.mm(q), view.scale)
         });
         // On a framed wall, Tab goes through its members the cut plane crosses there, nearest first.
-        let members = local.filter(|_| parts.is_none() && tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let members = local.filter(|_| parts.is_none() && tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::framing_members::tab_wall(&model, &self.selection, on_cursor, free)?;
             let reach = f64::from(PICK) / view.scale;
             let list = crate::framing_members::in_plan(&model, id, view.mm(q), model.plan_range(key).cut, reach);
             (!list.is_empty()).then_some((id, list))
         });
         // On the railing that's selected and under the cursor, Tab goes through its rails, posts, balusters and panels there.
-        let railing_parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let railing_parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::railingtype::railing_alone(&model, &self.selection).filter(|id| c.under.contains(id))?;
             let Some(Element::Railing(rl)) = model.elements.get(id) else { return None };
             let list = bimcraft_core::railings::parts_near(&model, rl, view.mm(q), f64::from(PICK) / view.scale);
@@ -2563,7 +2676,28 @@ impl BimApp {
                 self.selection = vec![id];
             }
         } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
-            c.cycle = (c.cycle + 1) % c.under.len();
+            // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
+            // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
+            // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
+            if self.tool == Tool::Modify && !self.outline_pending && !sketching && self.roof_edge_edit.is_none() {
+                let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
+                if !c.chain_active {
+                    let list = crate::chain::plan_candidates(&model, key, &under, &drawn, 64);
+                    c.chain_start(list, key, shift_tab);
+                } else {
+                    c.chain_advance(shift_tab);
+                }
+                if let Some(candidate) = c.chain_candidates.get(c.chain_index) {
+                    if candidate.is_chain() {
+                        let n = candidate.members().len();
+                        self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false };
+                    } else {
+                        self.status = Status { text: crate::chain::element_status(&model, candidate.seed()), error: false };
+                    }
+                }
+            } else {
+                c.cycle = (c.cycle + 1) % c.under.len();
+            }
         }
         // Tab steps the reading's fields; before the first point there are none, so it steps the wall's three references
         // under the pointer — its exterior face, its centre line and its interior face. Shift+Tab steps those three
@@ -2604,7 +2738,7 @@ impl BimApp {
         // While a rectangle is drawn, Tab moves between its width and its height; a line's or a wall's, its length and its angle.
         // From Idle the first Tab arms the length (nothing is typed yet, so there is nothing to move away from); after
         // that it swaps, and the field it moves onto is selected, so the first digit replaces rather than appends.
-        if tabbed && !wall_tabbed && !stair_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
+        if tabbed && !wall_tabbed && !stair_tabbed && !sketch_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
             if self.drawing.armed {
                 std::mem::swap(&mut self.typed_length, &mut self.drawing.other);
                 self.drawing.field = 1 - self.drawing.field.min(1);
@@ -2714,11 +2848,12 @@ impl BimApp {
             }
         };
         let hovered = match (&tool, local) {
-            (Tool::Modify, Some(_)) if !self.outline_pending => c.under.get(c.cycle).copied(),
+            (Tool::Modify, Some(_)) if !self.outline_pending => c.chain_seed().or_else(|| c.under.get(c.cycle).copied()),
             (_, Some(q)) => under_at(q),
             _ => None,
         }
         .filter(|_| self.roof_edge_edit.is_none());
+        let chain_members = c.chain_members();
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -3004,6 +3139,11 @@ impl BimApp {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
+        // The rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
+        let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
+        if !chain.is_empty() {
+            paint_hovered(&p, place, &d, &chain, self.thin);
+        }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
@@ -3102,6 +3242,14 @@ impl BimApp {
         if let Some(edit) = &self.roof_edge_edit {
             edit.paint(&p, |q| pos(rect.min, view.px(P2(q[0], q[1]))), local.map(|q| pos(rect.min, q)));
         }
+        // A Tab chain stays while the pointer moves along it, and goes when it leaves it or a tool takes over.
+        if let Some(sk) = self.sketch.as_mut() {
+            if matches!(self.tool, Tool::Modify) {
+                sk.chain_track(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale);
+            } else {
+                sk.chain_clear();
+            }
+        }
         if let Some(sk) = &self.sketch {
             let over = local
                 .filter(|_| matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none())
@@ -3128,7 +3276,8 @@ impl BimApp {
                     }
                 }
             }
-            sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit());
+            let chain = sk.chain_members();
+            sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit(), &chain);
             if let (Some(q), Some(c)) = (local, cursor) {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
@@ -3240,6 +3389,14 @@ impl BimApp {
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, Modifiers::NONE);
+                self.canvas.chain_clear();
+            }
+        }
         self.context_menu(&response);
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.
@@ -3788,7 +3945,11 @@ impl BimApp {
             Tool::Modify => {
                 self.canvas.stair_part = None;
                 self.canvas.ramp_part = None;
-                self.pick_up(hovered.into_iter().collect(), mods);
+                // A chain Tab lit is taken whole; a plain click still takes the one line under the pointer.
+                let chain = self.canvas.chain_members();
+                let picked = if chain.is_empty() { hovered.into_iter().collect() } else { chain };
+                self.pick_up(picked, mods);
+                self.canvas.chain_clear();
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
             Tool::Door | Tool::Window => {
