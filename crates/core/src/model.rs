@@ -308,6 +308,19 @@ pub struct Level {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it follows ([`crate::scope_box`]): its extent the box's plan bounds, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its south-west corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its north-east corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
+    /// The scope box its plan is cropped to: its crop the box's plan bounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_scope_box: Option<Guid>,
 }
 
 fn computation_height() -> f64 {
@@ -332,13 +345,17 @@ impl Level {
             computation_height: CUT_HEIGHT,
             elevation_base: Default::default(),
             underlay: None,
+            scope_box: None,
+            start_offset: 0.0,
+            end_offset: 0.0,
+            view_scope_box: None,
         }
     }
 }
 
 pub use crate::view_range::{PlanRange, ViewRange};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
     pub name: String,
@@ -346,6 +363,16 @@ pub struct Grid {
     pub type_name: String,
     pub start: P2,
     pub end: P2,
+    /// The scope box it follows ([`crate::scope_box`]): its ends where its line crosses the box, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its start reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its end reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
 }
 
 /// A room separation line, as Revit's: on `level`, from `start` to `end`. It bounds rooms as a wall
@@ -2068,6 +2095,9 @@ pub struct PlanView {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A detail view: a fragment of a plan, section or elevation, drawn larger at its own scale, with annotation of its own.
@@ -2153,6 +2183,9 @@ pub struct View3D {
     /// What shows where the model doesn't: the canvas's paper, colours or a picture (`view3d::background`).
     #[serde(default, skip_serializing_if = "crate::view3d::background::Background::is_none")]
     pub background: crate::view3d::background::Background,
+    /// The scope box it is cropped to: its section box the box ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A 3D view's camera: the model point its eye stands at, and the model point it looks at, in mm. The view is seen in
@@ -2203,6 +2236,7 @@ impl View3D {
             display: Default::default(),
             background: Default::default(),
             work_plane: None,
+            scope_box: None,
         }
     }
 }
@@ -2995,6 +3029,9 @@ pub struct Section {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to: its line as far as the box spans, its crop the box's heights ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 impl Section {
@@ -3212,17 +3249,21 @@ macro_rules! visit_refs {
         let f: &mut dyn FnMut(& $($m)? Guid) = $f;
         match $e {
             // A view's graphics, as `views_graphics` gives them.
-            Element::Level(Level { underlay, view_range, .. }) => {
+            Element::Level(Level { underlay, view_range, scope_box, view_scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
+                if let Some(g) = view_scope_box { f(g) }
                 // The levels its view range's planes are measured from.
                 for b in [& $($m)? view_range.top_from, & $($m)? view_range.bottom_from, & $($m)? view_range.depth_from] {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, .. }) | Element::Elevation(Section { underlay, .. }) => {
+            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
             }
             Element::View3D(v) => {
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(wp) = & $($m)? v.work_plane {
                     if let Some(g) = & $($m)? wp.level {
                         f(g)
@@ -3241,9 +3282,17 @@ macro_rules! visit_refs {
                     f(g)
                 }
             }
-            Element::Grid(_) | Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::Grid(g) => {
+                if let Some(b) = & $($m)? g.scope_box { f(b) }
+            }
+            Element::ScopeBox(b) => {
+                for g in & $($m)? b.hidden_in { f(g) }
+                for g in & $($m)? b.shown_in { f(g) }
+            }
+            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(g) = & $($m)? v.parent { f(g) }
                 if let Some(u) = & $($m)? v.underlay { f(& $($m)? u.view) }
                 for b in [& $($m)? v.view_range.top_from, & $($m)? v.view_range.bottom_from, & $($m)? v.view_range.depth_from] {
@@ -3800,6 +3849,8 @@ pub enum Element {
     /// A framing system: the owner of a set of framing members.
     #[serde(rename = "framingsystem")]
     FramingSystem(FramingSystem),
+    /// A scope box ([`crate::scope_box`]): an outline in plan between two heights that grids, levels and views follow.
+    ScopeBox(crate::scope_box::ScopeBox),
 }
 
 impl Element {
@@ -4018,6 +4069,7 @@ impl Element {
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
             Element::NorthArrow(_) => "northarrow",
+            Element::ScopeBox(_) => "scopebox",
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -8903,6 +8955,7 @@ impl Model {
             | Element::ProjectInfo(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
+            | Element::ScopeBox(_)
             | Element::View3D(_) => None,
         }
     }
@@ -12427,6 +12480,8 @@ impl Model {
                 e,
                 Element::Level(_)
                     | Element::Grid(_)
+                    // Its name is unique among them, and it holds what is on it to it.
+                    | Element::ScopeBox(_)
                     | Element::Link(_)
                     | Element::DetailGroup(_)
                     | Element::ModelGroup(_)
@@ -12586,6 +12641,7 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        crate::scope_box::check(self, id, e)?;
         if let Some(s) = e.imported() {
             self.check_imported(&who, s)?;
         } else if e.run().is_some_and(|r| r.imported.is_some()) {
@@ -13371,6 +13427,8 @@ impl Model {
                     }
                 }
             }
+            // Its rules, and those of what follows it, are `scope_box::check`'s, above.
+            Element::ScopeBox(_) => {}
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
                     return Err(format!("{who}: place a north arrow in a plan"));

@@ -64,6 +64,10 @@ const SWATCH_GAP: f64 = 6.0;
 pub(crate) const REFERENCE_PLANE: Rgb = Rgb(70, 140, 90);
 /// A mass's outline, dashed.
 const MASS: Rgb = Rgb(88, 112, 168);
+/// A scope box's outline and name: a muted violet, apart from the model's ink and the reference planes' green.
+pub(crate) const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
+/// A scope box's dash-dot, its on and off lengths on paper as an annotation line's.
+const SCOPE_BOX_DASH: [f32; 4] = [12.0, 3.0, 2.0, 3.0];
 /// Room for grid bubbles and the view title around the drawing, px.
 const MARGIN: f64 = 70.0;
 
@@ -1555,6 +1559,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
                 | Element::Spot(_)
                 | Element::NorthArrow(_)
                 | Element::Grid(_)
+                | Element::ScopeBox(_)
                 | Element::Level(_)
                 | Element::Room(_)
                 | Element::Section(_)
@@ -2001,6 +2006,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 }
             }
             Element::Grid(g) => extent.extend([g.start, g.end]),
+            Element::ScopeBox(b) if b.drawn_in(Some(key), b.crossed_at(r.cut)) => extent.extend(&b.outline),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
@@ -2101,6 +2107,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             property_outline(&mut d, pl);
             property_label(&mut d, m, pl, &[]);
         }
+        Element::ScopeBox(b) => scope_box(&mut d, b, None),
         Element::Roof(r) => roof(&mut d, m, id, r, false),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         _ => {}
@@ -2113,6 +2120,26 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
 }
 
 /// A bounded dash-dot outline.
+/// A scope box in a plan: its outline dash-dot, each edge as far as the crop lets it (as a grid stops at it), and its name
+/// over its northernmost corner.
+fn scope_box(d: &mut Drawing, b: &crate::scope_box::ScopeBox, crop: Option<[P2; 2]>) {
+    let dash = d.note_dash(&SCOPE_BOX_DASH);
+    for (a, q) in geom::ring_edges(&b.outline) {
+        if let Some((a, q)) = crop.map_or(Some((a, q)), |[lo, hi]| clip(a, q, lo, hi)) {
+            d.stroke(vec![d.view.px(a), d.view.px(q)], Pen::FINE, SCOPE_BOX, dash.clone(), false);
+        }
+    }
+    let top = b.outline.iter().copied().fold(None::<P2>, |best, p| match best {
+        Some(q) if q.1 > p.1 || (q.1 == p.1 && q.0 <= p.0) => Some(q),
+        _ => Some(p),
+    });
+    if let Some(top) = top.filter(|p| crop.is_none_or(|[lo, hi]| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1)) {
+        let (x, y) = d.view.px(top);
+        let (h, gap) = (d.px(10.0), d.px(6.0));
+        d.text(&b.name, (x, y - gap - h / 2.0), h, SCOPE_BOX);
+    }
+}
+
 fn property_outline(d: &mut Drawing, pl: &crate::model::PropertyLine) {
     let px: Vec<(f32, f32)> = pl.points.iter().chain(pl.points.first()).map(|p| d.view.px(*p)).collect();
     let length: f32 = px.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
@@ -3810,8 +3837,26 @@ fn section_base_cancellable(
         {
             let along = (x - v.start).dot(u);
             d.owner = Some(grid_id);
-            grid(&mut d, m, g, P2(along, lo - GRID_PAST), P2(along, hi + GRID_PAST), Some(m.guid(id)));
+            // On a scope box, it stands from the box's bottom to its top; else past every level.
+            let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
+                Some(Element::ScopeBox(b)) => (b.bottom, b.top),
+                _ => (lo - GRID_PAST, hi + GRID_PAST),
+            };
+            grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
         }
+    }
+    // Scope boxes its line crosses, where it is in their band: each as far along as its line runs inside, between its heights.
+    for box_id in m.rare(crate::scope_box::CATEGORY) {
+        let Some(Element::ScopeBox(b)) = m.elements.get(box_id).filter(|_| look.shows(box_id)) else { continue };
+        let Some((t0, t1)) = b.chord(v.start, v.end) else { continue };
+        if !b.drawn_in(Some(m.guid(id)), true) {
+            continue;
+        }
+        d.owner = Some(box_id);
+        let dash = d.note_dash(&SCOPE_BOX_DASH);
+        let ring = [P2(t0, b.bottom), P2(t1, b.bottom), P2(t1, b.top), P2(t0, b.top)];
+        let px: Vec<(f32, f32)> = ring.iter().map(|p| d.view.px(*p)).collect();
+        d.stroke(px, Pen::FINE, SCOPE_BOX, dash, true);
     }
     // Reference planes square to it (Revit's rule: their normal across the way it looks), their trace dashed green over
     // the whole frame and named at its end; one it looks straight at, or askew, has none.
@@ -5306,6 +5351,8 @@ pub(crate) fn plan_raw(
                     grid(&mut d, m, g, a, b, Some(key));
                 }
             }
+            // A scope box where the plan cuts between its heights, unless the view hides it (or shows it whatever it cuts).
+            Element::ScopeBox(b) if b.drawn_in(Some(key), b.crossed_at(range.cut)) => scope_box(&mut d, b, crop),
             Element::Room(r) if r.level == level && inside(r.point) && !up => {
                 // Its region was found for its colour, which is drawn behind the model.
                 let (region, redundant) = bounded.remove(&id).unwrap_or_default();

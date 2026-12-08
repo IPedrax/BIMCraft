@@ -124,6 +124,8 @@ enum Kind {
     PaperSize,
     /// A sheet's orientation: landscape or portrait.
     PaperOrientation,
+    /// The scope box a grid, a level or a view follows: None or one of the project's, a drop-down.
+    ScopeBox,
 }
 
 use Kind::*;
@@ -157,6 +159,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // A datum's offsets are from its scope box's boundary: none without one.
+        // (A beam's and a run's offsets of the same names are from their levels.)
+        (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
         _ => true,
     }
 }
@@ -285,6 +290,9 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "elevation", "Elevation", Length),
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
+            ("Extents", "start_offset", "Start Offset", Length),
+            ("Extents", "end_offset", "End Offset", Length),
         ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
@@ -292,7 +300,21 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "points", msg!("Boundary"), Outline),
             ("Dimensions", "area_m2", "Area", AreaShown),
         ],
-        "grid" => &[("Identity Data", "name", "Name", Text), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)],
+        "grid" => &[
+            ("Identity Data", "name", "Name", Text),
+            ("Extents", "scope_box", msg!("Scope Box"), ScopeBox),
+            ("Extents", "start_offset", msg!("Start Offset"), Length),
+            ("Extents", "end_offset", msg!("End Offset"), Length),
+            ("Other", "start", "Start", Point),
+            ("Other", "end", "End", Point),
+        ],
+        "scopebox" => &[
+            ("Identity Data", "name", "Name", Text),
+            ("Constraints", "bottom", msg!("Bottom"), Length),
+            ("Constraints", "top", msg!("Top"), Length),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Other", "followed_by", msg!("Followed By"), Shown),
+        ],
         "dimension" => &[
             ("Dimensions", "values", "Value", Values),
             ("Text", "prefix", msg!("Prefix"), Text),
@@ -367,6 +389,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             (msg!("Camera"), "azimuth", "Azimuth", Angle),
             ("Camera", "elevation", "Elevation", Angle),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), Flag),
@@ -527,6 +550,7 @@ fn rows(category: &str) -> &'static [Row] {
             (msg!("Extents"), "crop", "Crop View", Crop),
             ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
             ("Other", "start", "Start", Point),
             ("Other", "end", "End", Point),
         ],
@@ -595,6 +619,7 @@ const PLAN: &[Row] = &[
     ("Extents", "id", msg!("Associated Level"), LevelName),
     ("Extents", "elevation", msg!("Level Elevation"), Length),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "view_scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", msg!("View Range"), Range),
 ];
@@ -604,6 +629,7 @@ const PLAN_VIEW: &[Row] = &[
     ("Identity Data", "name", "View Name", Text),
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", "View Range", Range),
 ];
@@ -614,6 +640,7 @@ const PLAN_DEPENDENT: &[Row] = &[
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "parent", msg!("Parent View"), ViewName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "scope_box", "Scope Box", ScopeBox),
 ];
 
 /// Type `name` of `category` as the project's JSON holds it: `types` is the project's `Types` as JSON.
@@ -788,6 +815,7 @@ fn icon(category: &str) -> Icon {
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
         "northarrow" => Icon::NorthArrow,
+        "scopebox" => Icon::ScopeBox,
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,
@@ -3489,6 +3517,29 @@ impl BimApp {
                                 change = Some((key, Ok(if l == none { Value::Null } else { json!(l) })));
                             }
                         }
+                        // None, or one of the project's scope boxes by name; picked, by id.
+                        ScopeBox => {
+                            let none = t("None").to_string();
+                            let boxes: Vec<(Id, String, String)> = model
+                                .rare(bimcraft_core::scope_box::CATEGORY)
+                                .into_iter()
+                                .filter_map(|b| match model.elements.get(b) {
+                                    Some(Element::ScopeBox(sb)) => {
+                                        let guid = serde_json::to_value(model.guid(b)).ok()?.as_str()?.to_string();
+                                        Some((b, sb.name.clone(), guid))
+                                    }
+                                    _ => None,
+                                })
+                                .collect();
+                            let options: Vec<String> =
+                                std::iter::once(none.clone()).chain(boxes.iter().map(|(_, n, _)| n.clone())).collect();
+                            let now =
+                                boxes.iter().find(|(_, _, g)| val.as_str() == Some(g.as_str())).map_or(none.clone(), |(_, n, _)| n.clone());
+                            if let Some(picked) = combo(ui, (id, key), name.id, &now, &options) {
+                                let to = boxes.iter().find(|(_, n, _)| *n == picked).map_or(Value::Null, |(b, _, _)| json!(b));
+                                change = Some((key, Ok(to)));
+                            }
+                        }
                         TopLevel => {
                             let none = t("Unconnected");
                             let options: Vec<String> = std::iter::once(none.to_string()).chain(levels.iter().cloned()).collect();
@@ -3747,6 +3798,13 @@ impl BimApp {
                 let mut p = nested(key, val);
                 if let Some((k, v)) = also {
                     p[k] = v;
+                }
+                // A grid or a level taken off its scope box loses its offsets from the box's boundary with it.
+                if key == "scope_box"
+                    && p["scope_box"].is_null()
+                    && ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Grid(_) | Element::Level(_))))
+                {
+                    (p["start_offset"], p["end_offset"]) = (json!(0.0), json!(0.0));
                 }
                 p["ids"] = json!(ids);
                 if key == "slope"

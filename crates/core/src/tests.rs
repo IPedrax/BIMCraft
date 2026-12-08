@@ -3245,6 +3245,34 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 0]], "name": [], "level": []}),
         json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 3000], [0, 0], [0, 0]], "name": "Doubled"}),
     ];
+    // A scope box with a grid on it, made before the circuits' components (whose ids are read, not written), and what is thrown
+    // at it: outlines that cross themselves or reach past any coordinate, heights the wrong way round, an edge that isn't one,
+    // offsets of no size, a box that leaves its grid behind, a view that isn't one.
+    let scope = base
+        .execute("scope_box", &json!({"min": [-1000, -1000], "max": [9000, 7000], "name": "Sweep"}))
+        .map_or(Value::Null, |r| r["id"].clone());
+    let on_box = base.execute("grid", &json!({"start": [1000, -500], "end": [1000, 500]})).map_or(Value::Null, |r| r["id"].clone());
+    let _ = base.execute("modify", &json!({"id": on_box, "scope_box": scope}));
+    let scopes = [
+        json!({"id": scope, "edge": 0, "offset": 1e300}),
+        json!({"id": scope, "edge": u64::MAX, "offset": 10}),
+        json!({"id": scope, "edge": 1, "offset": -20000}),
+        json!({"id": scope, "edge": 2, "to": [1e300, 0]}),
+        json!({"id": scope, "edge": 3, "to": [0, 1000], "offset": 5}),
+        json!({"id": on_box, "edge": 0, "offset": 5}),
+        json!({"id": scope, "outline": [[0, 0], [4000, 4000], [4000, 0], [0, 4000]]}),
+        json!({"id": scope, "bottom": 1e300, "top": -1e300, "name": ""}),
+        json!({"id": scope, "hidden_in": [on_box], "shown_in": [scope]}),
+        json!({"id": on_box, "start_offset": f64::MAX, "end_offset": -1e300}),
+        json!({"id": on_box, "start_offset": -20000, "end_offset": -20000}),
+        json!({"id": on_box, "scope_box": on_box}),
+        json!({"ids": [scope], "by": [1e8, 0]}),
+        json!({"ids": [scope], "angle": 90, "about": [0, 0]}),
+        json!({"min": [0, 0], "max": [1e300, 1], "rotation": 1e300}),
+        json!({"outline": [[0, 0], [4000, 4000], [4000, 0], [0, 4000]], "name": "Crossed"}),
+        json!({"outline": [[0, 0], [1, 0]], "min": [0, 0], "name": "x".repeat(100_000)}),
+        json!({"min": [0, 0], "max": [1000, 1000], "bottom": 5, "top": 5, "name": "Sweep"}),
+    ];
     // A distribution board with a circuit of a luminaire, and a second luminaire and an outlet out of it, which the circuit payloads
     // name: made after the views, so that no id the other payloads use moves.
     let place = |s: &mut Session, family: &str| {
@@ -3333,6 +3361,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(nested)
         .chain(grips)
         .chain(plots)
+        .chain(scopes)
         .chain(marks)
         .chain(circuits)
         .chain(schedules)

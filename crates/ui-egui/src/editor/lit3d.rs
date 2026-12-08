@@ -208,6 +208,7 @@ impl FamilyEditor {
             display: Default::default(),
             work_plane: None,
             background: Default::default(),
+            scope_box: None,
         }));
         Ok(FamilyScene { model: Arc::clone(&s.model), part, key })
     }

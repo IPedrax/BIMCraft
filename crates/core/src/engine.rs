@@ -786,6 +786,10 @@ impl Session {
                 if !self.model.unsettled_work_planes().is_empty() {
                     self.model_mut().settle_work_planes();
                 }
+                // Grids, levels and views on a scope box follow it, and what the command put on one or changed meets it.
+                if cmd.undoable {
+                    crate::scope_box::keep(self, &before, verified);
+                }
                 // An elevation that looks at a reference looks at it from wherever the command left its mark.
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);

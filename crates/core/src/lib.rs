@@ -312,6 +312,9 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+pub mod scope_box;
+#[cfg(test)]
+mod scope_box_tests;
 #[cfg(test)]
 mod section_box_tests;
 #[cfg(test)]
