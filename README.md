@@ -806,7 +806,7 @@ crates/ui-egui         bimcraft-ui-egui: the desktop front end, a thin shell ove
   phasing.rs           Phasing, Design Options, the active option and the Phasing groups of Properties
   lang.rs              interface language selection and lookup in translations/ui/*.po; Chinese font support in lang/font.rs
   style.rs             a light and a dark palette and spacing
-  icons.rs             the icons, drawn in code on a 24 px grid, with fewer details at small sizes
+  icons.rs             the SVG icon catalog, with separate ribbon and compact drawings
   updates.rs           the update banner under the Options Bar, and the File menu's update items
   assistant.rs         the Assistant palette (AI): provider, model, key and the chat, over crates/assistant
 apps/bimcraft          the desktop app

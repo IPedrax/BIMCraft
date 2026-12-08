@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Component</title>
+<g transform="translate(0.24 -1.2) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 8.5 20 13.5 14 16.5 4 11.5Z" fill="#f4f4f2"/>
+<path d="M4 11.5 14 16.5 14 22.5 4 17.5Z" fill="#b3b3b1"/>
+<path d="M14 16.5 20 13.5 20 19.5 14 22.5Z" fill="#dededc"/>
+<path d="M8.7 3.7 13.2 5.95 8.8 8.15 4.3 5.9Z" fill="#f4f4f2"/>
+<path d="M4.3 5.9 8.8 8.15 8.8 13.55 4.3 11.3Z" fill="#b3b3b1"/>
+<path d="M8.8 8.15 13.2 5.95 13.2 11.35 8.8 13.55Z" fill="#dededc"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>DetailGroup</title>
+<g transform="translate(-0.08 -0.08) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5" fill="none" stroke-width="1.25"/>
+<path d="M7 15l4.3-6 M7 9h4.3 M14 14h3 M14 17h3" fill="none"/>
+</g>
+</g>
+</svg>

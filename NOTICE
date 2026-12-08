@@ -58,6 +58,8 @@ scopeguard (MIT OR Apache-2.0) on Windows; objc2 and objc2-foundation (MIT) and
 percent-encoding (MIT OR Apache-2.0) on macOS. log, once_cell and libc (MIT OR
 Apache-2.0) are shared with the rest of the build.
 
+The egui desktop renders its embedded SVG icons with resvg and usvg (MIT OR Apache-2.0).
+
 Plugins run in wasmi, a WebAssembly interpreter in Rust (MIT OR Apache-2.0);
 its own dependencies are wasmi_core, wasmi_ir and wasmi_collections (MIT OR
 Apache-2.0), wasmparser (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT),

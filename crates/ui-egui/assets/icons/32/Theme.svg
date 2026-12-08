@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Theme</title>
+<g transform="translate(-0.77 -0.77) scale(1.3978)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="8.8" fill="#f4f4f2"/>
+<path d="M12 3.2a8.8 8.8 0 0 0 0 17.6Z" fill="#858583"/>
+</g>
+</g>
+</svg>

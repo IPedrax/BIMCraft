@@ -1672,7 +1672,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
     let p = ui.painter();
     p.rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
-    icons::paint(p, icon, Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(26.0, 26.0)), ink);
+    icons::paint(p, icon, Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(32.0, 32.0)), ink);
     let text = match (active, enabled) {
         (true, _) => pal().accent_ink,
         (false, true) => pal().text,
@@ -1748,7 +1748,7 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, tr
     }
     let dim = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
     let ink = own.unwrap_or(if active { pal().accent_ink } else { pal().icon });
-    icons::paint(p, icon, Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(20.0, 20.0)), dim(ink));
+    icons::paint(p, icon, Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(16.0, 16.0)), dim(ink));
     let text = own.unwrap_or(if active { pal().accent_ink } else { pal().text });
     p.text(rect.left_center() + vec2(38.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), dim(text));
     if ribbon::editing_tools() {
@@ -6369,7 +6369,7 @@ impl BimApp {
             let tip = msg!(
                 "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
             );
-            let r = big_button(ui, Icon::Component, "Image", false, tip);
+            let r = big_button(ui, Icon::Image, "Image", false, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Import Image…")).clicked() {
                     self.image_dialog(ui.ctx(), false, false);

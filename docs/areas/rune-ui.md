@@ -384,7 +384,7 @@ copy keeps merging until then):
    `shortcuts.rs` and the ribbon's code are part of.
 2. **Form schemas** for the dialogs and Properties (a field is a name, a kind, a value in millimetres or a choice, a unit, a rule;
    `Units::length` and `Units::parse` apply in the core): the 18,000 lines of dialogs stop being written twice.
-3. **The icons as a drawing description** (strokes and polygons in a 24-point box): `icons.rs` paints them through egui calls today.
+3. **The icons as shared SVGs.** The egui catalog embeds the 16 px and 32 px drawings from `crates/ui-egui/assets/icons`.
 4. **Tool state machines** (what a click, a move or a key does in the Wall tool, the sketch, the Dimension tool, with their previews
    and the command they end in), now mixed into `canvas.rs` with egui events; the core already has the shapes (`draw.rs`, `snap.rs`,
    `alignment.rs`) and gets the machines.

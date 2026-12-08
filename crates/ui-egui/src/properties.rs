@@ -819,7 +819,7 @@ fn icon(category: &str) -> Icon {
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,
-        "image" => Icon::Component,
+        "image" => Icon::Image,
         _ => Icon::Plan,
     }
 }

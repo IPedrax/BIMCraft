@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Landing</title>
+<g transform="translate(0.44 0.69) scale(1.2808)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 11.6 12 7l9.5 4.6v3L12 19.2l-9.5-4.6Z" fill="#b3b3b1"/>
+<path d="M2.5 11.6 12 7l9.5 4.6-9.5 4.7Z" fill="#f4f4f2"/>
+<path d="M12 16.3v2.8" fill="none" stroke-width="1"/>
+<path d="M4 7.7l6.3-3.3 M5.8 9.2l6.5-3.4 M14.5 17.9l5.8-3.1 M16.2 19.5l5.6-3" fill="none"/>
+</g>
+</g>
+</svg>

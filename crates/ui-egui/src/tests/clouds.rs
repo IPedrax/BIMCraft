@@ -106,17 +106,21 @@ fn pick_colour(h: &mut Harness<BimApp>, to: [u8; 3]) {
 
 /// The tint of each picture the window painted this frame: the plan's scans, the one thing in it drawn as a texture besides text.
 fn picture_tints(h: &Harness<BimApp>) -> Vec<egui::Color32> {
-    fn walk(s: &egui::Shape, out: &mut Vec<egui::Color32>) {
+    // The textured quads that aren't icons: each icon is a texture too, loaded under the icon's name.
+    let textures = h.ctx.tex_manager();
+    let textures = textures.read();
+    let icon = |id: egui::TextureId| textures.meta(id).is_some_and(|m| crate::icons::Icon::ALL.iter().any(|i| i.name() == m.name));
+    fn walk(s: &egui::Shape, icon: &dyn Fn(egui::TextureId) -> bool, out: &mut Vec<egui::Color32>) {
         match s {
-            egui::Shape::Mesh(m) if m.vertices.len() == 4 && m.texture_id != egui::TextureId::default() => {
+            egui::Shape::Mesh(m) if m.vertices.len() == 4 && m.texture_id != egui::TextureId::default() && !icon(m.texture_id) => {
                 out.extend(m.vertices.first().map(|v| v.color));
             }
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, icon, out)),
             _ => {}
         }
     }
     let mut out = Vec::new();
-    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &icon, &mut out));
     out
 }
 
