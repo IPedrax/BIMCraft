@@ -2,8 +2,9 @@
 <title>ExtrusionRoof</title>
 <g transform="translate(0.24 2.67) scale(1.3131)">
 <g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.6 14.5 8 7.2l5.4 6.1 8-4L16 3.2l-8 4" fill="#dededc"/>
-<path d="M2.6 14.5v2.6L8 9.9l5.4 6.2 8-4.1V9.3 M13.4 13.3v2.8" fill="none"/>
+<path d="M8 7.2 13.4 13.3l8-4L16 3.2Z" fill="#dededc"/>
+<path d="M13.4 13.3l8-4v2.8l-8 4Z" fill="#f4f4f2"/>
+<path d="M8 7.2 13.4 13.3v2.8L8 9.9 3.84 14.59V11.89Z" fill="#f4f4f2"/>
 </g>
 </g>
 </svg>

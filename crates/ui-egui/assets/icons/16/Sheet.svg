@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>Sheet</title>
-<g transform="translate(-0.04 -0.04) scale(0.6700)">
-<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
-<path d="M5 3h10l4 4v14H5z M14.8 3.5V8h3.8 M8 17.5h8" fill="none"/>
-</g>
+<g fill="none" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11.9 3.5l2.5 2.5v6.5H1.6V3.5Z M11.9 3.5V6h2.5"/>
+<path d="M10.5 12.5v-2h3.9"/>
 </g>
 </svg>

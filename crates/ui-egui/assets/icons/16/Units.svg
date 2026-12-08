@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>Units</title>
-<g transform="translate(0.42 0.23) scale(0.6291)">
-<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.4 13.6 18.7 5.3l3 5.8-16.3 8.3z M7 11.5l1.5 2.8 M12.3 8.8l1.5 2.8" fill="none"/>
-</g>
+<g fill="none" stroke="#353535" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round">
+<rect x="1.6" y="3.5" width="12.8" height="9" rx="0.5"/>
+<rect x="3.5" y="5.5" width="2" height="4" rx="0.6"/>
+<path d="M7.5 9v2"/>
+<rect x="9.5" y="5.5" width="2" height="4" rx="0.6"/>
 </g>
 </svg>
