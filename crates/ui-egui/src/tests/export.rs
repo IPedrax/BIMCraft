@@ -253,7 +253,63 @@ fn pdf_creator_and_producer_can_be_set_omitted_and_reset_in_the_dialog() {
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.producer.as_deref(), Some(""));
 }
 
-/// The PDF Settings form in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
+#[test]
+fn vector_projected_edges_are_opt_in_and_the_preview_follows_pdf_content() {
+    use bimcraft_core::render::Prim;
+    use egui::accesskit::Toggled;
+
+    let mut h = app(r#"
+        roof {"extrusion":{"line":[[0,0],[8000,0]],"profile":[[-500,0],[3000,2000],[8500,0]],"from":0,"to":2700}}
+        object_styles {"categories":{"roof":{"projection":12}}}
+        section {"name":"Bay","start":[-900,-1000],"end":[8900,-1000]}
+        sheet {"name":"Views","title_block":"none"}
+        place {"sheet":"A101","view":"Bay","at":[120,150],"scale":50}
+    "#);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.state_mut().open_export(Some("pdf"));
+    h.run();
+    let label = "Vector projected edges";
+    let node = h.get_by_role_and_label(Role::CheckBox, label);
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False));
+    assert!(!node.accesskit_node().is_disabled());
+    let traced = |app: &BimApp, want: bool| {
+        app.export_dialog.as_ref().and_then(|d| d.preview_drawing()).is_some_and(|d| {
+            // The roof's projection pen at 1 : 50 (0.59 mm), absent from the legacy picture.
+            d.prims.iter().any(|p| matches!(p, Prim::Line { width, .. } if (*width - 2.95).abs() < 0.001)) == want
+        })
+    };
+    until(&mut h, |app| traced(app, false));
+    pick(&mut h, Role::CheckBox, label);
+    until(&mut h, |app| traced(app, true));
+    pick(&mut h, Role::RadioButton, "Raster");
+    assert!(h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().is_disabled());
+    until(&mut h, |app| traced(app, false));
+    pick(&mut h, Role::RadioButton, "Vector");
+    until(&mut h, |app| traced(app, true));
+    pick(&mut h, Role::CheckBox, label);
+    until(&mut h, |app| traced(app, false));
+
+    pick(&mut h, Role::CheckBox, label);
+    let page = h.state().export_dialog.as_ref().unwrap().options.page.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dialog.pdf");
+    press(&mut h, "Export…");
+    answer(&mut h, &path);
+    until(&mut h, |app| !app.exporting());
+    let pdf = std::fs::read(path).unwrap();
+    let path = dir.path().join("command.pdf");
+    h.state_mut()
+        .session
+        .execute("export", &json!({"path": path, "format": "pdf", "view": "A101", "page": page, "pdf": {"vector_projected_edges": true}}))
+        .unwrap();
+    assert!(pdf == std::fs::read(path).unwrap(), "the dialog and the command should write the same traced PDF");
+    h.state_mut().open_export(Some("pdf"));
+    h.run();
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().toggled(), Some(Toggled::False));
+}
+
+/// The Export and PDF Settings forms in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
 #[test]
 fn pdf_settings_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_PDF_DUMP") else { return };
@@ -265,6 +321,8 @@ fn pdf_settings_screenshots() {
             h.state_mut().light_canvas = light_canvas;
             h.key_press_modifiers(Modifiers::COMMAND, Key::P);
             h.run();
+            until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("export-{profile:?}-{look}.png"))).unwrap();
             press(&mut h, "PDF Settings…");
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("pdf-{profile:?}-{look}.png"))).unwrap();
         }

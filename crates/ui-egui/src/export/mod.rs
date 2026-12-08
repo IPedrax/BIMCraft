@@ -80,6 +80,7 @@ pub(crate) struct Dialog {
     /// The pages typed as a list, kept while another choice is picked.
     page_list: String,
     pub(crate) options: Options,
+    vector_projected_edges: bool,
     /// The scale typed, 1 : n, kept while another scale is picked.
     pub(crate) ratio: f64,
     /// A region of the view rather than all of it: the one drawn, once it is (`options.page.region` while chosen).
@@ -103,11 +104,11 @@ struct Printers {
 /// What the preview shows: the drawing as the setup has it (its region, colours and lines), made for that setup.
 type Shown = Result<(Arc<Paged>, Option<Arc<Drawing>>), String>;
 
-/// The drawing the preview lays out: made on a thread for a source, and kept while the source and the project are the same.
+/// The drawing the preview lays out, made on a thread.
 #[derive(Default)]
 struct Preview {
-    /// The source and the project it was made of.
-    of: Option<(Option<Id>, usize)>,
+    /// The source, the project and whether projected edges are traced.
+    of: Option<(Option<Id>, usize, bool)>,
     answer: Option<Receiver<Result<Paged, String>>>,
     made: Option<Result<Arc<Paged>, String>>,
     /// The drawing cut to the region and in the colours and lines of the setup, for that region, colour and hairlines.
@@ -239,6 +240,7 @@ impl BimApp {
             edit_sets: false,
             page_list: String::new(),
             options,
+            vector_projected_edges: false,
             ratio,
             custom: false,
             region: None,
@@ -322,9 +324,6 @@ impl BimApp {
             Some(ids) => ids.first().copied(),
             None => given,
         };
-        if format.paged() {
-            d.preview.ask(ctx, &model, shown);
-        }
         let printing = matches!(d.destination, Destination::Printer(_));
         let waiting = d.custom && d.options.page.region.is_none() && has_region(kind) && !all_sheets;
         let empty = many.as_ref().is_some_and(Vec::is_empty);
@@ -340,6 +339,8 @@ impl BimApp {
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
                         if format.paged() {
+                            let vector_edges = d.vector_edges(format.id());
+                            d.preview.ask(ctx, &model, shown, vector_edges);
                             Self::export_side(ui, &mut d, format.as_ref());
                         } else {
                             let (rect, _) = ui.allocate_exact_size(PREVIEW, Sense::hover());
@@ -411,6 +412,7 @@ impl BimApp {
             self.export_last.insert(d.format.clone(), kept);
             self.export_format = Some(d.format.clone());
             let (options, combine) = (d.options.clone(), all_sheets);
+            let vector_edges = d.vector_edges(format.id());
             match &d.destination {
                 Destination::Printer(printer) => {
                     let title = match given {
@@ -421,7 +423,7 @@ impl BimApp {
                         Some(id) => export::title(&model, Some(id), kind.unwrap_or(Kind::Project)),
                         None => model.name.clone(),
                     };
-                    self.print(printer.clone(), d.copies, items, options, title);
+                    self.print(printer.clone(), d.copies, items, options, title, vector_edges);
                 }
                 Destination::File => {
                     let what = format_name(format.as_ref());
@@ -429,7 +431,7 @@ impl BimApp {
                     let combine = combine && format.combines();
                     let each = all_sheets && !combine;
                     self.ask_path(ctx, &what, &[format.extension()], move |app, path| {
-                        app.export_to(path, items, options, combine, each);
+                        app.export_to(path, items, options, combine, each, vector_edges);
                     });
                 }
             }
@@ -442,7 +444,7 @@ impl BimApp {
 
     /// Writes `items` to the file `path` (a picture of several pages, a file a page beside it).
     /// `each`: a file for each item, named after `path` and the item's view.
-    pub(crate) fn export_to(&mut self, path: PathBuf, items: Vec<Item>, options: Options, combine: bool, each: bool) {
+    fn export_to(&mut self, path: PathBuf, items: Vec<Item>, options: Options, combine: bool, each: bool, vector_edges: bool) {
         let folder = path.parent().map(PathBuf::from).unwrap_or_default();
         let stem = path.file_stem().map(|s| literal(&s.to_string_lossy())).unwrap_or_default();
         let name = if each { format!("{stem} - {{SheetNumber}} {{ViewName}}") } else { stem.clone() };
@@ -454,13 +456,14 @@ impl BimApp {
             // The system's dialog asked before a file was written over.
             overwrite: true,
             options,
+            vector_projected_edges: vector_edges,
             ..Job::default()
         };
         self.start_export(job);
     }
 
     /// Prints `items` on `printer`: one PDF of them all, in a folder of its own that is removed once the spooler has it.
-    fn print(&mut self, printer: String, copies: u32, items: Vec<Item>, options: Options, title: String) {
+    fn print(&mut self, printer: String, copies: u32, items: Vec<Item>, options: Options, title: String, vector_edges: bool) {
         static PRINTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = PRINTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("bimcraft-print-{}-{n}", std::process::id()));
@@ -472,6 +475,7 @@ impl BimApp {
             combine: Some("print".to_string()),
             overwrite: true,
             options,
+            vector_projected_edges: vector_edges,
             ..Job::default()
         };
         let to = worker::PrintTo { spooler: Arc::clone(&self.spooler), printer, copies, media, title };
@@ -632,6 +636,10 @@ impl BimApp {
         }
         let laid = d.preview.layout(&d.options.page).and_then(Result::ok);
         format_options(ui, format, &mut d.options, &mut d.ratio, &mut d.page_list, laid.as_ref());
+        if format.id() == "pdf" {
+            ui.add_enabled(!d.options.pdf.raster, egui::Checkbox::new(&mut d.vector_projected_edges, t("Vector projected edges")))
+                .on_hover_text(t("Trace projected edges of sections and elevations placed on sheets"));
+        }
     }
 
     /// Beside the form: the preview, a PDF's own settings under it, and what the pages come to.
@@ -991,10 +999,19 @@ fn anchor_name(a: Anchor) -> &'static str {
 }
 
 impl Dialog {
+    fn vector_edges(&self, format: &str) -> bool {
+        self.vector_projected_edges && format == "pdf" && !self.options.pdf.raster
+    }
+
     /// Whether the preview's drawing has come, or said why not.
     #[cfg(test)]
     pub(crate) fn preview_ready(&self) -> bool {
         self.preview.made.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn preview_drawing(&self) -> Option<&Drawing> {
+        Some(&self.preview.made.as_ref()?.as_ref().ok()?.drawing)
     }
 
     /// Whether the printers have been looked for.
@@ -1041,9 +1058,9 @@ impl Printers {
 }
 
 impl Preview {
-    /// Asks for the drawing of `source` of the project `m`, when it isn't the one made or being made.
-    fn ask(&mut self, ctx: &Context, m: &Arc<Model>, source: Option<Id>) {
-        let of = (source, Arc::as_ptr(m) as usize);
+    /// Asks for the drawing with this source and projection setting, unless already made or being made.
+    fn ask(&mut self, ctx: &Context, m: &Arc<Model>, source: Option<Id>, vector_edges: bool) {
+        let of = (source, Arc::as_ptr(m) as usize, vector_edges);
         if self.of != Some(of) {
             self.of = Some(of);
             self.made = None;
@@ -1053,7 +1070,7 @@ impl Preview {
             let spawned = std::thread::Builder::new().name("export-preview".into()).spawn(move || {
                 let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let seen = bimcraft_core::link::seen(&m);
-                    match export::prepare(&m, &seen, source, Takes::Drawing)?.content {
+                    match export::prepare_with_projection(&m, &seen, source, Takes::Drawing, vector_edges)?.content {
                         Content::Drawing(paged) => Ok(*paged),
                         _ => Err("nothing to draw".to_string()),
                     }

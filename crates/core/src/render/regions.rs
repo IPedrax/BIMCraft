@@ -21,6 +21,7 @@ pub(super) struct Layers {
     /// What a section's picture shows, as runs of its pixels, when whoever draws the section has the picture to hand in, and
     /// whether it showed more than [`MAX_RUNS`] of them.
     runs: Option<(Vec<Prim>, bool)>,
+    pub(super) picture_owners: Option<Vec<(usize, Option<Id>)>>,
     /// What may keep ink above a region, found when one first asks.
     model: Option<Sources>,
     masks: Vec<Mask>,
@@ -99,6 +100,14 @@ impl Layers {
     /// The picture this drawing's section is over, drawn through `view` or at a multiple of it (a screen's pixels): its ink.
     pub(super) fn picture(&mut self, image: &Image, view: View) {
         self.runs = Some(runs(image, view));
+    }
+
+    /// Run the scan pixels through the same clipping as these already styled vector paths.
+    pub(super) fn projected(&mut self, image: &Image, view: View, lines: &[Prim]) {
+        let (mut ink, cut) = runs(image, view);
+        ink.extend_from_slice(lines);
+        self.runs = Some((ink, cut));
+        self.picture_owners = Some(Vec::new());
     }
 }
 
@@ -210,10 +219,10 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
     let Some(area) = Area::new(rings, &d.regions.masks) else { return };
     let (owner, view) = (d.owner, d.view);
     let Some(sources) = d.regions.model.as_mut() else { return };
-    let mut restored: Vec<Ink> = Vec::new();
+    let mut restored = Vec::new();
     for k in sources.grid.near((area.lo, area.hi), sources.of.len()) {
         let Some((source, stroke, made)) = sources.of.get_mut(k) else { continue };
-        let ink = match (made, source) {
+        let ink = match (made, &*source) {
             (Some(ink), _) => ink,
             (made, Source::Prim(i)) => made.insert(visible_one(
                 d.prims.as_slice(),
@@ -226,9 +235,16 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
             (_, Source::Picture) => continue,
         };
         for ink in ink.iter() {
+            let picture = d.regions.picture_owners.is_some() && matches!(source, Source::Picture);
             // A section's picture is no element's: its ink is the region's now, as its pattern is.
             let (owner, part) = if ink.owner.is_some() { (ink.owner, ink.part) } else { (owner, Part::Pattern) };
-            restored.extend(area.clip(&ink.prim, view, *stroke).into_iter().map(|prim| Ink { prim, owner, part, pen: ink.pen }));
+            for prim in area.clip(&ink.prim, view, *stroke) {
+                // Don't dress resolved picture ink in the region's graphics (including halftone).
+                if let Some(owners) = d.regions.picture_owners.as_mut().filter(|_| picture) {
+                    owners.push((d.prims.len() + restored.len(), owner));
+                }
+                restored.push(Ink { prim, owner: if picture { None } else { owner }, part, pen: ink.pen });
+            }
         }
     }
     // Its twin, which tests hold it to: every ink of the model layer worked out and clipped, the same lines and fills in the

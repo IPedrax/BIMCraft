@@ -122,6 +122,13 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   an empty or whitespace-only string omits the entry; any other string is used as given. These options also belong to
   a publishing entry's `options.pdf` and are saved only when set.
 
+  **Vector projected edges** (`pdf.vector_projected_edges` in `export`) traces the visible edges of sections and elevations
+  placed on sheets as vector lines. It starts unchecked, is disabled for raster PDF, and isn't saved in a publishing set.
+  With it on, the PDF can differ from the screen and PNG. A sampled gap to another element reads as an outline; a coplanar
+  joint with no surface change is missing, and reveals under about 0.2 mm on paper can disappear. Pens come from the
+  category of the surface in front; subcategories need passing through to the tracer once forms can name them (#472). A
+  viewport too busy to trace stops its sheet's export with an error that names it.
+
   For example, from the CLI:
 
   ```sh
@@ -174,8 +181,8 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   entry. Pages are all, a range, or Custom, a list typed. The preview draws every page, numbers each in light grey when
   there are several, greys those outside the range and draws the drawing on each with `canvas::paint`, in the colours
   and lines the setup asks for (`formats::styled`). The preview's drawing is made on a thread of its own and kept while
-  the source and the project stay the same. Under the form, the dialog says how many pages it makes, their size and the
-  scale.
+  the source, the project and the effective Vector projected edges setting stay the same. Under the form, the dialog
+  says how many pages it makes, their size and the scale.
 - **Export…** asks for the file in the system's dialog, then writes it with `worker.rs`. The job runs on a thread of its
   own, on a snapshot of the project, so editing goes on. The status bar shows a progress bar with Cancel Export.
   `poll_export` puts what was written, what wasn't and why, and whether it was cancelled in the status box. The file's name

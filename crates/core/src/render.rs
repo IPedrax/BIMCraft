@@ -22,11 +22,11 @@ use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder,
 
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
-use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
     LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, View3D, Wall,
 };
+use crate::model::{Guid, Viewport};
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
 use crate::texture::Sampler;
@@ -3017,12 +3017,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, &look), Some(again), cancelled)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, &look), Some(again), false, cancelled)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, false, cancelled)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, false, cancelled)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
     Some(SceneKept { scene, cam, clip, look, again })
@@ -3110,6 +3110,38 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
         panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
     }
     Some(picture)
+}
+
+/// The scan background, styled projection, and cut overlay of a placed section or elevation.
+pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: View) -> Result<Option<(Prim, Drawing)>, view3d::TraceError> {
+    let Some(id) = m.elements.id(vp.view) else { return Ok(None) };
+    let Some((cam, clip)) = section_camera(m, id, view) else { return Ok(None) };
+    let look = Look::of(m, id);
+    let scene = Scene::traced_section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), &cam, &clip, &look);
+    let mut image = scene.cut_in(&cam, &clip, &[], &look);
+    let mut projection = Drawing::new(view);
+    projection.weights = m.line_weights().at(vp.scale);
+    for path in scene.trace_cut(&mut image)? {
+        let Some((owner, sub)) = path.key else { continue };
+        projection.own(Some(owner));
+        projection.sub(sub);
+        let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+        let pen = style_of(m, Some(owner), styled).projection;
+        projection.stroke(path.points.into_iter().map(|[x, y]| (x as f32, y as f32)).collect(), pen, view3d::EDGE, None, path.closed);
+    }
+    look.dress(&mut projection);
+    projection.weigh(|_| false);
+    let mut over = section_base(m, w, id, view, 1.0, vp.scale);
+    if regions::wanted(m, id) {
+        over.regions.projected(&image, view, &projection.prims);
+    }
+    let over = section_finish(m, id, over);
+    for ((prim, owner), part) in over.prims.into_iter().zip(over.owners).zip(over.parts) {
+        keep(&mut projection, prim, owner, part, None);
+    }
+    projection.notes = over.notes;
+    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0 };
+    Ok(Some((bg, projection)))
 }
 
 /// What section or elevation `id` draws over its picture through `view`: where its line cuts
@@ -4119,6 +4151,9 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     d.owner = None;
     d.by_category(|o, sub| style_of(m, o, sub));
     look.dress(&mut d);
+    for (i, owner) in d.regions.picture_owners.take().into_iter().flatten() {
+        d.owners[i] = owner;
+    }
     d.weigh(|o| annotates(m, o));
     let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
     d.text_turned(&v.name, at, 16.0, 0.0, INK);
