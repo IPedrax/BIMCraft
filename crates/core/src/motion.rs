@@ -240,6 +240,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
+        Element::ScopeBox(b) => {
+            b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
+            if mo.mirror {
+                b.outline.reverse();
+            }
+        }
         Element::Rebar(rb) => {
             for q in &mut rb.path {
                 let moved = f(P2(q[0], q[1]));

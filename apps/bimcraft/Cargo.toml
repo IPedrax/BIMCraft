@@ -28,6 +28,7 @@ bimcraft-rvt = { workspace = true, optional = true }
 bimcraft-dwg = { workspace = true, optional = true }
 bimcraft-ui-egui = { workspace = true }
 bimcraft-update = { workspace = true }
+bimcraft-geofetch = { workspace = true }
 bimcraft-assistant = { workspace = true }
 # `--cowork-host`: Co-Work hosted with no window (`headless.rs`).
 bimcraft-cowork = { workspace = true }

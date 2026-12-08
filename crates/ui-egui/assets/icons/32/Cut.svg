@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Cut</title>
+<g transform="translate(-1.58 -1.51) scale(1.5029)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="6.6" cy="16.8" r="3" fill="#dededc"/>
+<circle cx="16.8" cy="16.8" r="3" fill="#dededc"/>
+<path d="M8.7 14.8 18.7 3.5 M14.7 14.8 5 3.5" fill="none"/>
+<circle cx="11.9" cy="11.1" r="0.7" fill="#353535"/>
+</g>
+</g>
+</svg>

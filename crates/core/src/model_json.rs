@@ -10,7 +10,7 @@ use crate::graphics;
 use crate::ids::Id;
 use crate::library::Kind as LibKind;
 
-use crate::model::{Column, Component, Floor, Mass, Unbound, Wall};
+use crate::model::{Column, Component, Floor, Level, Mass, PlanView, Section, Unbound, Wall};
 use crate::model::{Element, Model};
 use crate::rebar;
 use crate::sheet;
@@ -134,6 +134,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
     extra.insert("guid".into(), json!(m.guid(id)));
+    // Crop Region Visible, which a file leaves out while it is on.
+    if let Element::Level(Level { crop_visible, .. })
+    | Element::PlanView(PlanView { crop_visible, .. })
+    | Element::Section(Section { crop_visible, .. })
+    | Element::Elevation(Section { crop_visible, .. }) = e
+    {
+        extra.insert("crop_visible".into(), json!(crop_visible));
+    }
     // Room Bounding, which a file leaves out while it is on.
     if let Element::Wall(Wall { room_bounding, .. })
     | Element::Column(Column { room_bounding, .. })
@@ -301,6 +309,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PointCloud(pc) => {
+            // Shown at their defaults too, to be set by modify.
+            extra.insert("transparency".into(), json!(pc.transparency));
+            extra.insert("visible".into(), json!(pc.visible));
             if let Some(cloud) = m.clouds.get(&pc.cloud) {
                 extra.insert("points".into(), json!(cloud.len()));
                 extra.insert("source".into(), json!(cloud.source()));
@@ -618,6 +629,25 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
+        }
+        // Its size and its edges (numbered as `scope_box_edge` takes them), and what follows it.
+        Element::ScopeBox(b) => {
+            let [lo, hi] = b.bounds();
+            extra.insert("bounds".into(), json!([lo, hi]));
+            extra.insert("area_m2".into(), json!(m2(geom::area(&b.outline).abs())));
+            extra.insert("turn".into(), json!(hundredth(b.turn())));
+            let edges: Vec<Value> = geom::ring_edges(&b.outline)
+                .enumerate()
+                .map(|(k, (a, b))| json!({"edge": k, "from": a, "to": b, "length": hundredth(a.dist(b))}))
+                .collect();
+            extra.insert("edges".into(), json!(edges));
+            let guid = m.guid(id);
+            let on: Vec<Id> = m
+                .lookup()
+                .referrers(&guid)
+                .filter(|r| m.elements.get(*r).is_some_and(|e| crate::scope_box::followed(e).any(|g| g == guid)))
+                .collect();
+            extra.insert("followed_by".into(), json!(on));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));

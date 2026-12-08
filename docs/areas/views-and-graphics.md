@@ -28,6 +28,20 @@ With `detail_number`, `place` sets `Viewport::detail_number` on a section viewpo
 sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
 Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
 
+The names F2 in the Project Browser changes are the views' own fields: a plan view's, a level's own floor or ceiling plan's
+(see below), a section's or an elevation's, a callout's and a 3D view's. `rename` is the one command for them, by `id`, by
+`view` (a name, an id, or `{3D}`/`3D`), by `level` with `plan: floor|ceiling` for a level's own plan, and it makes the default
+3D view an element the first time it is renamed: `View3D { name: new, ..View3D::default_view() }`, answered with
+`created: true` and opened in the 3D tab by the window. `{3D}` and `3D` name the 3D view, so no other view may take them. A
+level's own floor and ceiling plans are `PlanView` elements with `primary: true` and `ceiling` saying which, hung from the
+level so its annotation shows, with a view range and graphics of their own (copied from the level, and changed like any plan
+view's); the first rename makes one (`created: true`), and its name is then the view's,
+not the level's. Until then the row falls back to the level's name. A primary plan may share its own level's name; another
+level's name is refused. A sheet's name changes with `rename` too; its number does not (it stays Properties' or `modify`'s),
+and a name that is another sheet's number is refused so `Model::sheet_numbered` stays unambiguous. Every new name is checked
+by `Model::check` (views' names are one each), which the engine runs before the command's step is kept, so a refusal leaves
+the project as it was.
+
 The built-in sheet title block fits each complete project name, sheet name, scale and sheet number within its own cell,
 with 4 mm clear at either side. Long values shrink uniformly; short values keep their usual lettering size and alignment.
 The full values remain in the project file. The desktop, rendered sheet images and PDF share this lettering.
@@ -159,7 +173,7 @@ parameters. A0 is 5945 × 4205 px and ARCH E 6096 × 4572 px; longer roll sheets
 or out-of-range dimensions on creation and editing alike.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
-`[0, 360)` and written only when it isn't 0 (FORMAT 22). Its frame, its paper and its contents turn together; its title
+`[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
 it, and `rotate` turns it about its middle (`about` may be left out for one viewport); a viewport is never copied or
 mirrored, and it turns apart from model elements. `footprint`, `spot` and `off_paper` use the turned bounds, so a view's
@@ -914,6 +928,21 @@ crowded onto it, a stub left past a name going too (`render::cut_traces`): no na
 `a_section_draws_the_reference_planes_square_to_it`, `the_names_of_two_planes_close_together_do_not_overlap` and
 `crowded_plane_names_stay_clear_and_by_their_own_traces` hold these. These are what a family's plans and elevations draw its planes
 with ([families](families.md#the-familys-views)).
+
+## Tab and a line's chain
+
+In Modify, `Tab` over a line lights its tangent chain: the path of lines joined to it at shared ends, whatever the angle at a
+two-line corner, and at a three-way joint the straightest continuation alone (`chain::tangent_chain`, part of a plan's and a
+sketch's picking). Corners continue it, a contour closes on itself, and a T junction or a crossing in the middle joins
+nothing. The chain is one category and one context: in a plan, detail lines of its view, grids, reference plane traces,
+walls by their axis, beams, pipes, ducts, conduits, cable trays and room separators; in a section or an elevation, its
+detail lines; in a sketch, its lines; in a family's plan or elevation, its reference lines. A detail line never joins a
+wall, a grid or a reference plane, and hidden elements, links and geometry another view holds are out of it. The family
+editor chains its reference lines by their real 3D ends, so two lines its plan shows meeting but at different depths do not
+join. Lighting is pre-selection only: it changes neither the selection nor Undo, `Shift+Tab` steps back, `Esc` lets it go,
+and a click or Enter takes every line of it. In the 3D view the chain follows the projected axes of walls, grid lines, runs
+and separators; a family's 3D view chains its reference lines, and a 3D sketch its lines. How Tab and picking work is in
+[the desktop](desktop.md).
 
 ## Linked models
 

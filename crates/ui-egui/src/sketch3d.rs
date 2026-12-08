@@ -223,6 +223,7 @@ impl BimApp {
     /// The sketch over the 3D view's picture, and what the hand does to it: a held grip let go moves the ends there; a click
     /// (`click`, with the element `under` it, for Pick Walls and Pick Lines) picks a line in Modify, or is the next point of
     /// the tool in hand.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn sketch3d(
         &mut self,
         ui: &Ui,
@@ -231,6 +232,7 @@ impl BimApp {
         plane: Plane,
         click: Option<Pos2>,
         under: Option<Id>,
+        tab: bool,
     ) {
         let m = std::sync::Arc::clone(&self.session.model);
         let (hover, latest, shift) =
@@ -249,6 +251,19 @@ impl BimApp {
         if let Some(at) = click {
             self.sketch3d_click(&m, &plane, at, under, click_modifiers(ui));
         }
+        // Tab's chain of sketch lines in {3D}, as in a plan; the view says whether Tab was pressed, the input hook having it.
+        if let Some(sk) = self.sketch.as_mut() {
+            let reach = plane.mm(f64::from(PICK));
+            if matches!(self.tool, Tool::Modify) {
+                if tab {
+                    sk.chain_tab(hover.and_then(|at| plane.at(at)), reach, shift);
+                } else {
+                    sk.chain_track(hover.and_then(|at| plane.at(at)), reach);
+                }
+            } else {
+                sk.chain_clear();
+            }
+        }
         let Some(sk) = &self.sketch else { return };
         let picking = matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
@@ -265,7 +280,7 @@ impl BimApp {
                 }
             }
         }
-        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit());
+        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
         // Pick Lines: the picked line beside the one under the pointer, by the Options Bar's Offset.
         if matches!(self.tool, Tool::SketchLine(_))
             && self.shape() == draw::Shape::PickLines
@@ -415,6 +430,10 @@ impl BimApp {
             Tool::Modify => {
                 let Some(sk) = &mut self.sketch else { return };
                 let hit = plane.line_at(sk, at);
+                if sk.chain_click(hit, mods) {
+                    return;
+                }
+                sk.chain_clear();
                 if !(mods.shift || mods.command || mods.ctrl) {
                     sk.picked.clear();
                 }

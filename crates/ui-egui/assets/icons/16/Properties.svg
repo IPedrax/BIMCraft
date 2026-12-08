@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Properties</title>
+<g transform="translate(-0.04 -0.04) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 7.2h18 M3 16.8h18" fill="none"/>
+<circle cx="8" cy="7.2" r="2.2" fill="none"/>
+<circle cx="15.8" cy="16.8" r="2.2" fill="none"/>
+</g>
+</g>
+</svg>

@@ -124,6 +124,10 @@ enum Kind {
     PaperSize,
     /// A sheet's orientation: landscape or portrait.
     PaperOrientation,
+    /// The scope box a grid, a level or a view follows: None or one of the project's, a drop-down.
+    ScopeBox,
+    /// A percent, 0 to 100, on a slider: set once it is let go, one undo step.
+    Percent,
 }
 
 use Kind::*;
@@ -157,6 +161,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // A datum's offsets are from its scope box's boundary: none without one.
+        // (A beam's and a run's offsets of the same names are from their levels.)
+        (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
         _ => true,
     }
 }
@@ -285,6 +292,9 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "elevation", "Elevation", Length),
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
+            ("Extents", "start_offset", "Start Offset", Length),
+            ("Extents", "end_offset", "End Offset", Length),
         ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
@@ -292,7 +302,22 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "points", msg!("Boundary"), Outline),
             ("Dimensions", "area_m2", "Area", AreaShown),
         ],
-        "grid" => &[("Identity Data", "name", "Name", Text), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)],
+        "grid" => &[
+            ("Identity Data", "name", "Name", Text),
+            ("Extents", "scope_box", msg!("Scope Box"), ScopeBox),
+            ("Extents", "start_offset", msg!("Start Offset"), Length),
+            ("Extents", "end_offset", msg!("End Offset"), Length),
+            ("Other", "start", "Start", Point),
+            ("Other", "end", "End", Point),
+        ],
+        "scopebox" => &[
+            ("Identity Data", "name", "Name", Text),
+            ("Constraints", "bottom", msg!("Bottom"), Length),
+            ("Constraints", "top", msg!("Top"), Length),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "turn", msg!("Rotation"), Shown),
+            ("Other", "followed_by", msg!("Followed By"), Shown),
+        ],
         "dimension" => &[
             ("Dimensions", "values", "Value", Values),
             ("Text", "prefix", msg!("Prefix"), Text),
@@ -367,6 +392,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             (msg!("Camera"), "azimuth", "Azimuth", Angle),
             ("Camera", "elevation", "Elevation", Angle),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), Flag),
@@ -525,8 +551,10 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
+            ("Extents", "crop_visible", msg!("Crop Region Visible"), Flag),
             ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
+            ("Extents", "scope_box", "Scope Box", ScopeBox),
             ("Other", "start", "Start", Point),
             ("Other", "end", "End", Point),
         ],
@@ -542,6 +570,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "cloud", msg!("Scan"), Shown),
             ("Identity Data", "source", "File", Shown),
             ("Identity Data", "points", "Points", Shown),
+            ("Graphics", "visible", msg!("Visible"), Flag),
+            ("Graphics", "transparency", msg!("Transparency"), Percent),
             ("Other", "at", msg!("Origin"), Point),
             ("Other", "angle", "Angle", Number),
         ],
@@ -595,6 +625,8 @@ const PLAN: &[Row] = &[
     ("Extents", "id", msg!("Associated Level"), LevelName),
     ("Extents", "elevation", msg!("Level Elevation"), Length),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "view_scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", msg!("View Range"), Range),
 ];
@@ -604,6 +636,8 @@ const PLAN_VIEW: &[Row] = &[
     ("Identity Data", "name", "View Name", Text),
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", "View Range", Range),
 ];
@@ -614,6 +648,8 @@ const PLAN_DEPENDENT: &[Row] = &[
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "parent", msg!("Parent View"), ViewName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
+    ("Extents", "scope_box", "Scope Box", ScopeBox),
 ];
 
 /// Type `name` of `category` as the project's JSON holds it: `types` is the project's `Types` as JSON.
@@ -788,10 +824,11 @@ fn icon(category: &str) -> Icon {
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
         "northarrow" => Icon::NorthArrow,
+        "scopebox" => Icon::ScopeBox,
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,
-        "image" => Icon::Component,
+        "image" => Icon::Image,
         _ => Icon::Plan,
     }
 }
@@ -1607,7 +1644,7 @@ impl RoomRows {
                         (*fill, *colour) = (true, c);
                     }
                 }
-                if ui.color_edit_button_srgb(colour).on_hover_text(t("Another colour")).labelled_by(l).changed() {
+                if crate::colour::srgb(ui, colour).on_hover_text(t("Another colour")).labelled_by(l).changed() {
                     *fill = true;
                 }
             });
@@ -2399,8 +2436,9 @@ impl BimApp {
             ([], _, Sheet::Section(id) | Sheet::Paper(id)) => Subject::Element(id),
             // A Callout opened as a plan or a section shows its own parameters, not its level's or its parent's.
             ([], _, Sheet::Plan(id)) if matches!(self.session.model.elements.get(id), Some(Element::DetailView(_))) => Subject::Element(id),
-            // Modify, and the tools that pick walls rather than place anything: the view.
-            ([], _, Sheet::Plan(level)) => Subject::Plan(level),
+            // Modify, and the tools that pick walls rather than place anything: the view. A level's floor plan is its
+            // primary `PlanView` once that is an element, and Properties edits that view's name.
+            ([], _, Sheet::Plan(level)) => Subject::Plan(self.session.model.primary_plan(level, false).unwrap_or(level)),
             ([], _, Sheet::Ceiling(_)) => Subject::CeilingPlan,
             ([], _, Sheet::View3D) => Subject::View3D,
             // A family document's Properties are its own (`family_properties`).
@@ -2626,7 +2664,7 @@ impl BimApp {
             Subject::New(category) => (tf("New {}", &[&lang::category(category, true)]), Vec::new(), &[][..]),
             Subject::Plan(level) => {
                 let rows = match self.session.model.plan_view(level) {
-                    Some(v) if v.parent.is_some() => PLAN_DEPENDENT,
+                    Some(v) if v.parent.is_some() && !v.primary => PLAN_DEPENDENT,
                     Some(_) => PLAN_VIEW,
                     None => PLAN,
                 };
@@ -2755,7 +2793,7 @@ impl BimApp {
                 crate::browser::Pick::View(Sheet::Plan(id)) => match model.elements.get(id) {
                     Some(Element::DetailView(_)) => (msg!("Callouts"), Some(id), rows("detail")),
                     _ => match model.plan_view(id) {
-                        Some(v) if v.parent.is_some() => (msg!("Floor Plans"), Some(id), PLAN_DEPENDENT),
+                        Some(v) if v.parent.is_some() && !v.primary => (msg!("Floor Plans"), Some(id), PLAN_DEPENDENT),
                         Some(_) => (msg!("Floor Plans"), Some(id), PLAN_VIEW),
                         None => (msg!("Floor Plans"), Some(id), PLAN),
                     },
@@ -3314,6 +3352,7 @@ impl BimApp {
     /// The elements' parameters, group by group: what they share shows, what varies is blank.
     /// An edit changes all of them, in one step.
     fn parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], rows: &[Row]) {
+        self.headed.clear();
         let Some(&id) = ids.first() else { return };
         let all = self.elements_json(model, ids);
         let Some(first) = all.first().map(Arc::clone) else { return };
@@ -3362,6 +3401,12 @@ impl BimApp {
         let paper = matches!(model.elements.get(id), Some(Element::Text(n)) if model.sheet(n.view).is_some());
         // A floor or a ceiling that follows a room: its level and offset are the room's, shown and not typed.
         let followed = self.follows_a_room(ids);
+        // The selected components' family, and their instance parameters' values: those of the parameter group a row's group
+        // is listed in that group, so the palette shows each group once.
+        let component = self.one_family(model, ids);
+        let materials: Vec<String> = model.materials.keys().cloned().collect();
+        let mut component_change = None;
+        self.headed = groups.clone();
         for group in groups {
             let open = !self.collapsed.contains(group);
             if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
@@ -3457,6 +3502,18 @@ impl BimApp {
                                 crop = Some(on);
                             }
                         }
+                        Percent => {
+                            // While it is dragged, the value is the slider's own; let go (or stepped by a key), the element's.
+                            let held = egui::Id::new(("percent", id, key));
+                            let mut v = ui.data(|d| d.get_temp::<f64>(held)).unwrap_or_else(|| val.as_f64().unwrap_or(0.0));
+                            let r = ui.add(egui::Slider::new(&mut v, 0.0..=100.0).step_by(1.0).suffix(" %")).labelled_by(name.id);
+                            if r.dragged() {
+                                ui.data_mut(|d| d.insert_temp(held, v));
+                            } else if r.drag_stopped() || r.changed() {
+                                ui.data_mut(|d| d.remove::<f64>(held));
+                                change = Some((key, Ok(json!(v.round().clamp(0.0, 100.0) as u8))));
+                            }
+                        }
                         Flag => {
                             let mut on = val.as_bool().unwrap_or(false);
                             let r = ui.checkbox(&mut on, "");
@@ -3487,6 +3544,34 @@ impl BimApp {
                                     also = Some(("limit_offset", json!(top - from)));
                                 }
                                 change = Some((key, Ok(if l == none { Value::Null } else { json!(l) })));
+                            }
+                        }
+                        // None, or one of the project's scope boxes by name; picked, by id. A section or an elevation is
+                        // offered only the boxes its line runs square to.
+                        ScopeBox => {
+                            let none = t("None").to_string();
+                            let fits = |sb: &bimcraft_core::scope_box::ScopeBox| {
+                                ids.iter().all(|v| model.elements.get(*v).is_none_or(|e| bimcraft_core::scope_box::fits(e, sb)))
+                            };
+                            let boxes: Vec<(Id, String, String)> = model
+                                .rare(bimcraft_core::scope_box::CATEGORY)
+                                .into_iter()
+                                .filter_map(|b| match model.elements.get(b) {
+                                    // The box it is on is listed whatever it is, so the drop-down says it.
+                                    Some(Element::ScopeBox(sb)) => {
+                                        let guid = serde_json::to_value(model.guid(b)).ok()?.as_str()?.to_string();
+                                        (fits(sb) || val.as_str() == Some(guid.as_str())).then(|| (b, sb.name.clone(), guid))
+                                    }
+                                    _ => None,
+                                })
+                                .collect();
+                            let options: Vec<String> =
+                                std::iter::once(none.clone()).chain(boxes.iter().map(|(_, n, _)| n.clone())).collect();
+                            let now =
+                                boxes.iter().find(|(_, _, g)| val.as_str() == Some(g.as_str())).map_or(none.clone(), |(_, n, _)| n.clone());
+                            if let Some(picked) = combo(ui, (id, key), name.id, &now, &options) {
+                                let to = boxes.iter().find(|(_, n, _)| *n == picked).map_or(Value::Null, |(b, _, _)| json!(b));
+                                change = Some((key, Ok(to)));
                             }
                         }
                         TopLevel => {
@@ -3718,8 +3803,17 @@ impl BimApp {
                     }
                     ui.end_row();
                 }
+                if let Some((family, values)) = component.as_ref() {
+                    let own =
+                        |p: &&bimcraft_core::family::Parameter| p.instance && matches!(p.group(), Under::Group(x) if x.label() == group);
+                    let params: Vec<_> = family.parameters.iter().filter(own).collect();
+                    if let Some(c) = self.component_rows(ui, id, values, &params, &f, &materials) {
+                        component_change = Some(c);
+                    }
+                }
             });
         }
+        self.apply_component_change(ids, component_change);
         if ids.len() == 1 && v["enclosed"] == json!(false) {
             ui.label(RichText::new(t("Not enclosed: the walls around it don't close.")).color(pal().error));
         }
@@ -3747,6 +3841,13 @@ impl BimApp {
                 let mut p = nested(key, val);
                 if let Some((k, v)) = also {
                     p[k] = v;
+                }
+                // A grid or a level taken off its scope box loses its offsets from the box's boundary with it.
+                if key == "scope_box"
+                    && p["scope_box"].is_null()
+                    && ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Grid(_) | Element::Level(_))))
+                {
+                    (p["start_offset"], p["end_offset"]) = (json!(0.0), json!(0.0));
                 }
                 p["ids"] = json!(ids);
                 if key == "slope"
@@ -4261,23 +4362,17 @@ impl BimApp {
     /// parameters name them, lengths and numbers under Dimensions, materials under Materials and
     /// Finishes, yes or no under Other; what a formula works out, shown. An edit changes them all.
     fn component_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let families: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)?.family().map(|(f, _)| f)).collect();
-        let families: Vec<&str> = families.into_iter().collect();
-        let (Some(&id), [name]) = (ids.first(), families.as_slice()) else { return };
-        let Some(f) = model.families.get(*name).filter(|_| ids.iter().all(|i| model.elements.get(i).is_some_and(|e| e.family().is_some())))
-        else {
-            return;
-        };
-        let values: Vec<Value> = self.elements_json(model, ids).iter().map(|j| j["values"].clone()).collect();
-        let shared = |k: &str| {
-            let v = values.first().map_or(&Value::Null, |v| &v[k]);
-            if values.iter().all(|x| &x[k] == v) { v.clone() } else { Value::Null }
-        };
-        let (units, materials): (Units, Vec<String>) = (model.units, model.materials.keys().cloned().collect());
+        let headed = std::mem::take(&mut self.headed);
+        let (Some(&id), Some((f, values))) = (ids.first(), self.one_family(model, ids)) else { return };
+        let materials: Vec<String> = model.materials.keys().cloned().collect();
         let fmt = Format::of(model, self.show_units);
         let mut change: Option<(String, Result<Value, String>)> = None;
-        // Revit's groups, then the family's own headings.
+        // The parameter groups, then the family's own headings; a parameter group the element's own fields headed already holds its
+        // parameters (`parameters`).
         for g in Under::listed(f.parameters.iter().filter(|p| p.instance).map(|p| p.group())) {
+            if matches!(&g, Under::Group(x) if headed.contains(&x.label())) {
+                continue;
+            }
             let params: Vec<_> = f.parameters.iter().filter(|p| p.instance && p.group() == g).collect();
             if params.is_empty() {
                 continue;
@@ -4296,54 +4391,90 @@ impl BimApp {
             }
             Frame::new().inner_margin(Margin { left: 8, right: 0, top: 2, bottom: 6 }).show(ui, |ui| {
                 Grid::new(("component", id, group)).num_columns(2).min_col_width(124.0).show(ui, |ui| {
-                    for p in params {
-                        let val = shared(&p.name);
-                        let name = ui.label(&p.name);
-                        let kind = match p.kind {
-                            Holds::Length => Length,
-                            Holds::Area => Mm2Shown,
-                            Holds::Volume => Mm3Shown,
-                            Holds::Angle => Angle,
-                            _ => Number,
-                        };
-                        match p.kind {
-                            // What a formula works out, or a reporting parameter reads: shown, not typed.
-                            _ if p.formula.is_some() || p.reporting => {
-                                ui.label(RichText::new(shown(kind, &val, &fmt)).color(pal().muted));
-                            }
-                            Holds::FamilyType => {
-                                ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
-                            }
-                            Holds::Text | Holds::Url => {
-                                if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "")
-                                {
-                                    change = Some((p.name.clone(), Ok(json!(typed))));
-                                }
-                            }
-                            Holds::YesNo => {
-                                let mut on = val.as_f64().is_some_and(|x| x != 0.0);
-                                let r = ui.checkbox(&mut on, "");
-                                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, &p.name));
-                                if r.labelled_by(name.id).changed() {
-                                    change = Some((p.name.clone(), Ok(json!(on))));
-                                }
-                            }
-                            Holds::Material => {
-                                if let Some(m) = combo(ui, (id, &p.name), name.id, val.as_str().unwrap_or_default(), &materials) {
-                                    change = Some((p.name.clone(), Ok(json!(m))));
-                                }
-                            }
-                            Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
-                                if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, &fmt), name.id, "") {
-                                    change = Some((p.name.clone(), parse(kind, &typed, units)));
-                                }
-                            }
-                        }
-                        ui.end_row();
+                    if let Some(c) = self.component_rows(ui, id, &values, &params, &fmt, &materials) {
+                        change = Some(c);
                     }
                 });
             });
         }
+        self.apply_component_change(ids, change);
+    }
+
+    /// The selected components' family, while they're all components of one, and each one's instance values.
+    fn one_family<'m>(&self, model: &'m Model, ids: &[Id]) -> Option<(&'m bimcraft_core::family::Family, Vec<Value>)> {
+        let families: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)?.family().map(|(f, _)| f)).collect();
+        let families: Vec<&str> = families.into_iter().collect();
+        let [name] = families.as_slice() else { return None };
+        let f = model.families.get(*name).filter(|_| ids.iter().all(|i| model.elements.get(i).is_some_and(|e| e.family().is_some())))?;
+        Some((f, self.elements_json(model, ids).iter().map(|j| j["values"].clone()).collect()))
+    }
+
+    /// Instance parameters `params` of a family, a row each in the grid being drawn, for the components whose `values` are
+    /// given (`id` the first): as its parameters name them; what a formula works out, shown. What was edited, if anything.
+    #[allow(clippy::too_many_arguments)]
+    fn component_rows(
+        &mut self,
+        ui: &mut Ui,
+        id: Id,
+        values: &[Value],
+        params: &[&bimcraft_core::family::Parameter],
+        fmt: &Format,
+        materials: &[String],
+    ) -> Option<(String, Result<Value, String>)> {
+        let shared = |k: &str| {
+            let v = values.first().map_or(&Value::Null, |v| &v[k]);
+            if values.iter().all(|x| &x[k] == v) { v.clone() } else { Value::Null }
+        };
+        let mut change = None;
+        for p in params {
+            let val = shared(&p.name);
+            let name = ui.label(&p.name);
+            let kind = match p.kind {
+                Holds::Length => Length,
+                Holds::Area => Mm2Shown,
+                Holds::Volume => Mm3Shown,
+                Holds::Angle => Angle,
+                _ => Number,
+            };
+            match p.kind {
+                // What a formula works out, or a reporting parameter reads: shown, not typed.
+                _ if p.formula.is_some() || p.reporting => {
+                    ui.label(RichText::new(shown(kind, &val, fmt)).color(pal().muted));
+                }
+                Holds::FamilyType => {
+                    ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
+                }
+                Holds::Text | Holds::Url => {
+                    if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "") {
+                        change = Some((p.name.clone(), Ok(json!(typed))));
+                    }
+                }
+                Holds::YesNo => {
+                    let mut on = val.as_f64().is_some_and(|x| x != 0.0);
+                    let r = ui.checkbox(&mut on, "");
+                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, &p.name));
+                    if r.labelled_by(name.id).changed() {
+                        change = Some((p.name.clone(), Ok(json!(on))));
+                    }
+                }
+                Holds::Material => {
+                    if let Some(m) = combo(ui, (id, &p.name), name.id, val.as_str().unwrap_or_default(), materials) {
+                        change = Some((p.name.clone(), Ok(json!(m))));
+                    }
+                }
+                Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+                    if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, fmt), name.id, "") {
+                        change = Some((p.name.clone(), parse(kind, &typed, fmt.units)));
+                    }
+                }
+            }
+            ui.end_row();
+        }
+        change
+    }
+
+    /// A component's instance parameter edited, for every selected component; or what was wrong with what was typed.
+    fn apply_component_change(&mut self, ids: &[Id], change: Option<(String, Result<Value, String>)>) {
         match change {
             Some((key, Ok(val))) => {
                 self.run("modify", json!({"ids": ids, "params": {key: val}}));

@@ -268,6 +268,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// schedule's `takeoff` spec (a schedule of `takeoff`, counting layers rather than elements). A file of 20 holds neither, and
 /// its materials are weighed by the densities their names say; a build that reads up to 20 would leave a takeoff out as a field
 /// it doesn't know, not "saved by a newer BIMCraft".
+/// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
+/// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
+/// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -289,6 +292,9 @@ pub struct Level {
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<[P2; 2]>,
     /// What its plan hides and how it draws the rest.
@@ -308,6 +314,19 @@ pub struct Level {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it follows ([`crate::scope_box`]): its extent the box's plan bounds, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its south-west corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its north-east corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
+    /// The scope box its plan is cropped to: its crop the box's plan bounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_scope_box: Option<Guid>,
 }
 
 fn computation_height() -> f64 {
@@ -326,19 +345,24 @@ impl Level {
             type_name: None,
             view_range: ViewRange::default(),
             crop: None,
+            crop_visible: true,
             extent: None,
             graphics: Graphics::default(),
             section_box: false,
             computation_height: CUT_HEIGHT,
             elevation_base: Default::default(),
             underlay: None,
+            scope_box: None,
+            start_offset: 0.0,
+            end_offset: 0.0,
+            view_scope_box: None,
         }
     }
 }
 
 pub use crate::view_range::{PlanRange, ViewRange};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
     pub name: String,
@@ -346,6 +370,16 @@ pub struct Grid {
     pub type_name: String,
     pub start: P2,
     pub end: P2,
+    /// The scope box it follows ([`crate::scope_box`]): its ends where its line crosses the box, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its start reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its end reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
 }
 
 /// A room separation line, as Revit's: on `level`, from `start` to `end`. It bounds rooms as a wall
@@ -1800,6 +1834,13 @@ pub struct PointCloud {
     pub offset: f64,
     #[serde(default)]
     pub angle: f64,
+    /// How much of what lies behind it shows through its points in the 3D view, percent: 0 (opaque) to 100. A view's own
+    /// transparency for it (Visibility/Graphics) counts too, the more of the two.
+    #[serde(default, skip_serializing_if = "is_clear")]
+    pub transparency: u8,
+    /// Whether any view shows it: off, no view draws it and nothing snaps to it, until it is on again.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub visible: bool,
 }
 
 /// A CAD drawing placed, Revit's import: the project's `cad`, its point `origin` (in its own units) on `at` on `level`, each of
@@ -2028,6 +2069,11 @@ pub struct Placed {
 pub struct Schedule {
     pub name: String,
     pub of: String,
+    /// The schedule of category `of` every project has (`schedule::VIEWS`), once it has been made the project's own:
+    /// renamed, or given fields, filters or a sort. Kept so a renamed built-in schedule stays its category's, and the
+    /// browser lists it once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub standard: bool,
     /// A multi-category schedule's categories (`schedule::MULTI`): none, every built one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
@@ -2061,10 +2107,20 @@ impl Schedule {
 pub struct PlanView {
     pub level: Guid,
     pub name: String,
+    /// The level's own plan, made an element when it is renamed: a dependent view of the level that shows its annotation,
+    /// with a name of its own. `plan_views` leaves it out, so the browser lists it once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub primary: bool,
+    /// A primary plan's kind: the level's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     #[serde(default)]
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
@@ -2077,6 +2133,9 @@ pub struct PlanView {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A detail view: a fragment of a plan, section or elevation, drawn larger at its own scale, with annotation of its own.
@@ -2162,6 +2221,9 @@ pub struct View3D {
     /// What shows where the model doesn't: the canvas's paper, colours or a picture (`view3d::background`).
     #[serde(default, skip_serializing_if = "crate::view3d::background::Background::is_none")]
     pub background: crate::view3d::background::Background,
+    /// The scope box it is cropped to: its section box the box ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A 3D view's camera: the model point its eye stands at, and the model point it looks at, in mm. The view is seen in
@@ -2212,6 +2274,7 @@ impl View3D {
             display: Default::default(),
             background: Default::default(),
             work_plane: None,
+            scope_box: None,
         }
     }
 }
@@ -2991,6 +3054,9 @@ pub struct Section {
     pub depth: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[f64; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// The line an elevation looks at, square to it from whichever side its mark stands on (`elevation.rs`): the edge it
     /// was placed on, kept as a line of its own, not a tie to what had the edge. One of FORMAT 18's, as `mark` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3004,6 +3070,9 @@ pub struct Section {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to: its line as far as the box spans, its crop the box's heights ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 impl Section {
@@ -3221,17 +3290,21 @@ macro_rules! visit_refs {
         let f: &mut dyn FnMut(& $($m)? Guid) = $f;
         match $e {
             // A view's graphics, as `views_graphics` gives them.
-            Element::Level(Level { underlay, view_range, .. }) => {
+            Element::Level(Level { underlay, view_range, scope_box, view_scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
+                if let Some(g) = view_scope_box { f(g) }
                 // The levels its view range's planes are measured from.
                 for b in [& $($m)? view_range.top_from, & $($m)? view_range.bottom_from, & $($m)? view_range.depth_from] {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, .. }) | Element::Elevation(Section { underlay, .. }) => {
+            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
             }
             Element::View3D(v) => {
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(wp) = & $($m)? v.work_plane {
                     if let Some(g) = & $($m)? wp.level {
                         f(g)
@@ -3250,9 +3323,17 @@ macro_rules! visit_refs {
                     f(g)
                 }
             }
-            Element::Grid(_) | Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::Grid(g) => {
+                if let Some(b) = & $($m)? g.scope_box { f(b) }
+            }
+            Element::ScopeBox(b) => {
+                for g in & $($m)? b.hidden_in { f(g) }
+                for g in & $($m)? b.shown_in { f(g) }
+            }
+            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(g) = & $($m)? v.parent { f(g) }
                 if let Some(u) = & $($m)? v.underlay { f(& $($m)? u.view) }
                 for b in [& $($m)? v.view_range.top_from, & $($m)? v.view_range.bottom_from, & $($m)? v.view_range.depth_from] {
@@ -3809,6 +3890,8 @@ pub enum Element {
     /// A framing system: the owner of a set of framing members.
     #[serde(rename = "framingsystem")]
     FramingSystem(FramingSystem),
+    /// A scope box ([`crate::scope_box`]): an outline in plan between two heights that grids, levels and views follow.
+    ScopeBox(crate::scope_box::ScopeBox),
 }
 
 impl Element {
@@ -4027,6 +4110,7 @@ impl Element {
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
             Element::NorthArrow(_) => "northarrow",
+            Element::ScopeBox(_) => "scopebox",
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -6934,17 +7018,18 @@ impl Model {
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
-    /// where it stands. A label is lettered upright in the family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Mark> {
+    /// where it stands, each with the colour its symbol gives it (none, the component's). A label is lettered upright in the
+    /// family's axes, so it turns (and mirrors) with the component.
+    pub fn component_marks(&self, c: &Component) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         self.component_marks_at(c, None)
     }
 
     /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Mark> {
+    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         self.component_marks_at(c, Some(detail))
     }
 
-    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Mark> {
+    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         if f.symbols.is_empty() {
             return Vec::new();
@@ -6955,8 +7040,8 @@ impl Model {
             return Vec::new();
         }
         let marks = f.values(&c.type_name, &c.params).and_then(|v| match detail {
-            Some(d) => f.marks_in(&v, d).map(|m| m.into_iter().map(|(k, _)| k).collect()),
-            None => f.marks(&v),
+            Some(d) => f.marks_in(&v, d),
+            None => f.marks_tagged(&v),
         });
         let Ok(marks) = marks else { return Vec::new() };
         let flip = if c.mirrored { -1.0 } else { 1.0 };
@@ -6964,7 +7049,7 @@ impl Model {
             let p = placed.place([q.0, flip * q.1, 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|k| k.map(place)).collect()
+        marks.iter().map(|(k, _, color)| (k.map(place), *color)).collect()
     }
 
     /// The lines dimensions measure to on component `c` in plan, as Revit's dimension a family instance: its family's
@@ -8258,10 +8343,19 @@ impl Model {
     }
 
     /// The crop plan `key` is drawn with: its own crop region, cut to the section box's sides when it follows the box.
+    /// A plan on a turned scope box has its crop in its own turned terms ([`crate::render::Crop`]): the section box's sides are
+    /// turned into them, and boxed.
     pub fn shown_crop(&self, key: impl Key) -> Option<[P2; 2]> {
+        let key = self.guid(key);
         let own = self.crop_of(key);
         let Some((lo, hi)) = self.plan_box(key) else { return own };
-        let (blo, bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        let (mut blo, mut bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        if let Some(t) = crate::scope_box::crop_turn(self, key).filter(|t| *t != 0.0) {
+            let (sin, cos) = t.to_radians().sin_cos();
+            let turned = [blo, P2(bhi.0, blo.1), bhi, P2(blo.0, bhi.1)].map(|p| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos));
+            blo = turned.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+            bhi = turned.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+        }
         Some(match own {
             Some([a, b]) => [P2(a.0.max(blo.0), a.1.max(blo.1)), P2(b.0.min(bhi.0), b.1.min(bhi.1))],
             None => [blo, bhi],
@@ -8300,16 +8394,18 @@ impl Model {
         self.rare("planview")
             .into_iter()
             .filter_map(|id| match self.elements.get(id) {
-                Some(Element::PlanView(v)) if self.same(v.level, level) => Some((id, v)),
+                // The level's own plan is not one of its plan views: the browser lists it in the level's row.
+                Some(Element::PlanView(v)) if !v.primary && self.same(v.level, level) => Some((id, v)),
                 _ => None,
             })
             .collect()
     }
 
     /// The plan whose view range, graphics (and so scale and detail) plan `key` follows: itself, or a dependent view's parent.
+    /// A level's own plan, made an element by a rename, hangs from its level for the annotation only: its settings are its own.
     pub fn plan_source(&self, key: impl Key) -> Guid {
         match self.elements.get(key) {
-            Some(Element::PlanView(PlanView { parent: Some(p), .. })) => *p,
+            Some(Element::PlanView(PlanView { parent: Some(p), primary: false, .. })) => *p,
             _ => self.guid(key),
         }
     }
@@ -8361,9 +8457,22 @@ impl Model {
     /// or in the same plan of the parent of a dependent view. A view that is no plan (a section, a sheet) has only itself.
     pub fn annotation_in(&self, e: &Element, key: impl Key, up: bool) -> bool {
         let Some(at) = self.annotation_plan(e) else { return false };
-        let key = self.guid(key);
-        Self::annotation_ceiling(e) == up
-            && (at == key || matches!(self.elements.get(key), Some(Element::PlanView(PlanView { parent: Some(p), .. })) if *p == at))
+        if Self::annotation_ceiling(e) != up {
+            return false;
+        }
+        let mut key = self.guid(key);
+        // A dependent view shows its parent's annotation; a level's own plan is a dependent of the level, so a dependent of it
+        // follows one more step.
+        for _ in 0..64 {
+            if at == key {
+                return true;
+            }
+            match self.elements.get(key) {
+                Some(Element::PlanView(PlanView { parent: Some(p), .. })) => key = *p,
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// The names of a category's types (wall, floor, door or window, in any case, singular or
@@ -8685,7 +8794,7 @@ impl Model {
                 Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
             })
             .collect();
-        let marks = marks.iter().map(|(k, sub)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub)).collect();
+        let marks = marks.iter().map(|(k, sub, color)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub, *color)).collect();
         Some((pieces, marks))
     }
 
@@ -8746,7 +8855,7 @@ impl Model {
             let p = placed.place([q.0, q.1, 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|(k, sub)| (k.map(place), *sub)).collect()
+        marks.iter().map(|(k, sub, color)| (k.map(place), *sub, *color)).collect()
     }
 
     /// The level an element stands on: a door's or window's is its wall's, a tag's its door's or
@@ -8918,6 +9027,7 @@ impl Model {
             | Element::ProjectInfo(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
+            | Element::ScopeBox(_)
             | Element::View3D(_) => None,
         }
     }
@@ -10051,7 +10161,8 @@ impl Model {
     /// none for another element.
     pub fn view_name(&self, id: impl Key) -> Option<&str> {
         match self.elements.get(id) {
-            Some(Element::Level(l)) => Some(&l.name),
+            // A level's floor plan is its own primary plan once that is an element (rename made it one).
+            Some(Element::Level(l)) => self.primary_plan(id, false).and_then(|p| self.view_name(p)).or(Some(&l.name)),
             Some(Element::Section(v) | Element::Elevation(v)) => Some(&v.name),
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
@@ -10064,19 +10175,44 @@ impl Model {
     }
 
     /// The views, by id: the levels' plans, the plan views, sections, elevations, detail views, schedules and 3D views. From
-    /// the lookup.
+    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan.
     pub fn views(&self) -> BTreeSet<Id> {
         let lookup = self.lookup();
-        let mut ids: BTreeSet<Id> = lookup.levels().collect();
+        let primary: BTreeSet<Guid> = lookup
+            .rare("planview")
+            .filter_map(|id| match self.elements.get(id) {
+                Some(Element::PlanView(v)) if v.primary && !v.ceiling => Some(v.level),
+                _ => None,
+            })
+            .collect();
+        let mut ids: BTreeSet<Id> = lookup.levels().filter(|id| !primary.contains(&self.guid(*id))).collect();
         for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"] {
             ids.extend(lookup.rare(cat));
         }
         ids
     }
 
-    /// The view named `name` (the first, by id, were two so named).
+    /// The level's own plan of that kind, once it is an element: its primary floor plan, or its ceiling plan.
+    pub fn primary_plan(&self, level: impl Key, ceiling: bool) -> Option<Id> {
+        let level = self.guid(level);
+        self.lookup().rare("planview").find(|id| match self.elements.get(*id) {
+            Some(Element::PlanView(v)) => v.primary && v.ceiling == ceiling && v.level == level,
+            _ => false,
+        })
+    }
+
+    /// A level's ceiling plan's name: its own primary plan's, or the level's own while it has none.
+    pub fn ceiling_view_name(&self, level: impl Key) -> Option<&str> {
+        self.primary_plan(level, true).and_then(|p| self.view_name(p)).or_else(|| self.level(level).map(|l| l.name.as_str()))
+    }
+
+    /// The view named `name` (the first, by id, were two so named). A level's name names its floor plan, which is its
+    /// primary `PlanView` once that is an element.
     pub fn view_named(&self, name: &str) -> Option<Id> {
-        self.views().into_iter().find(|id| self.view_name(*id) == Some(name))
+        self.views()
+            .into_iter()
+            .find(|id| self.view_name(*id) == Some(name))
+            .or_else(|| self.levels().into_iter().find(|(_, l)| l.name == name).and_then(|(id, _)| self.primary_plan(id, false)))
     }
 
     /// The sheets, by id.
@@ -10140,10 +10276,12 @@ impl Model {
     /// view has.
     pub fn free_view_name(&self, base: &str, numbered: bool) -> String {
         // The views from the lookup, rather than every element asked whether it is one.
-        let taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
+        let mut taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
         // Its twin, which tests hold it to: every element asked.
         #[cfg(test)]
         assert_eq!(taken, self.elements.keys().filter_map(|id| self.view_name(*id)).collect::<BTreeSet<&str>>());
+        // A level's name is taken too, while its own plan has another.
+        taken.extend(self.levels().into_iter().map(|(_, l)| l.name.as_str()));
         (1..)
             .map(|n| if n == 1 && !numbered { base.to_string() } else { format!("{base} {n}") })
             .find(|n| !taken.contains(n.as_str()))
@@ -12364,7 +12502,7 @@ impl Model {
 
     /// What [`Model::check`] asks of what the elements it went through hold in common.
     fn check_shared(&self, t: &Tally) -> Result<(), String> {
-        if let Some(n) = t.view_names.intersection(&t.level_names).next() {
+        if let Some(n) = t.view_names.intersection(&t.level_names).find(|n| t.primary_names.get(*n) != Some(*n)) {
             return Err(format!("a view is named `{n}`, as a level is; name it otherwise"));
         }
         for (host, v) in &t.spans {
@@ -12442,6 +12580,8 @@ impl Model {
                 e,
                 Element::Level(_)
                     | Element::Grid(_)
+                    // Its name is unique among them, and it holds what is on it to it.
+                    | Element::ScopeBox(_)
                     | Element::Link(_)
                     | Element::DetailGroup(_)
                     | Element::ModelGroup(_)
@@ -12590,6 +12730,9 @@ impl Model {
             link_names,
             view_names,
             twins,
+            standards,
+            primary_plans,
+            primary_names,
             sheet_numbers,
             placed,
             detail_numbers,
@@ -12601,6 +12744,7 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        crate::scope_box::check(self, id, e)?;
         if let Some(s) = e.imported() {
             self.check_imported(&who, s)?;
         } else if e.run().is_some_and(|r| r.imported.is_some()) {
@@ -13309,6 +13453,9 @@ impl Model {
                 point(&format!("{who} at"), pc.at)?;
                 coord(&format!("{who} offset"), pc.offset)?;
                 coord(&format!("{who} angle"), pc.angle)?;
+                if pc.transparency > 100 {
+                    return Err(format!("{who}: transparency is a percent, 0 to 100, not {}", pc.transparency));
+                }
             }
             Element::ProjectInfo(info) => {
                 info.check(&who)?;
@@ -13386,6 +13533,8 @@ impl Model {
                     }
                 }
             }
+            // Its rules, and those of what follows it, are `scope_box::check`'s, above.
+            Element::ScopeBox(_) => {}
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
                     return Err(format!("{who}: place a north arrow in a plan"));
@@ -13438,7 +13587,31 @@ impl Model {
                     return Err(format!("{who}: a view needs a name"));
                 }
                 crate::schedule::check(self, sc).map_err(|e| format!("{who} (`{}`): {e}", sc.name))?;
-                if let Some((of, name)) = crate::schedule::builtin(Some(&sc.name), None)
+                // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
+                // category's, so the browser lists it once and the category's built-in name stays taken.
+                let mine = sc.category();
+                let named = crate::schedule::builtin(Some(&sc.name), None);
+                if sc.standard {
+                    if crate::schedule::builtin(None, Some(&mine)).is_none() {
+                        return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                    }
+                    if let Some((of, _)) = named
+                        && of != mine
+                    {
+                        return Err(format!(
+                            "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
+                            sc.name, of
+                        ));
+                    }
+                    if !standards.insert(mine.clone()) {
+                        return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
+                    }
+                } else if let Some((of, _)) = named
+                    && !standards.insert(of.to_string())
+                {
+                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
+                }
+                if let Some((of, name)) = named
                     && !twins.insert(of)
                 {
                     return Err(format!("{who} (`{}`): another schedule is already the {of}s' {name}; call it something else", sc.name));
@@ -13495,15 +13668,31 @@ impl Model {
                     crop(&who, a, b)?;
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
-                // A level's name is its own plan's; a view of it takes another.
-                if self.levels().iter().any(|(_, l)| l.name == v.name) {
+                if v.primary {
+                    // A level's own plan, made an element: it hangs from its level and is the one of its kind there.
+                    if v.parent != Some(v.level) {
+                        return Err(format!("{who}: a level's own plan hangs from its level"));
+                    }
+                    if !primary_plans.insert((v.level, v.ceiling)) {
+                        let kind = if v.ceiling { "ceiling plan" } else { "floor plan" };
+                        return Err(format!("{who}: another {kind} is already this level's own"));
+                    }
+                    let level_name = self.level(v.level).map_or("", |l| l.name.as_str());
+                    primary_names.insert(v.name.as_str(), level_name);
+                } else if v.ceiling {
+                    return Err(format!("{who}: only a level's own plan is a ceiling plan"));
+                }
+                // A level's name is its own plan's; another view of it takes another.
+                if self.levels().iter().any(|(_, l)| l.name == v.name)
+                    && !(v.primary && self.level(v.level).is_some_and(|l| l.name == v.name))
+                {
                     return Err(format!("{who}: a level is already named `{}`; a plan view of it needs another name", v.name));
                 }
                 if let Some(p) = v.parent {
                     // Of a level's own plan, or of a plan view that is no dependent itself, on the same level.
                     let primary = match self.elements.get(p) {
                         Some(Element::Level(_)) => p == v.level,
-                        Some(Element::PlanView(o)) => o.parent.is_none() && o.level == v.level,
+                        Some(Element::PlanView(o)) => (o.parent.is_none() || o.primary) && o.level == v.level,
                         _ => false,
                     };
                     if !primary {
@@ -14593,6 +14782,12 @@ struct Tally<'a> {
     view_names: BTreeSet<&'a str>,
     /// The schedules every project has that the project has made its own: one each.
     twins: BTreeSet<&'a str>,
+    /// The categories whose standard schedule the project has made its own: one each.
+    standards: BTreeSet<String>,
+    /// Each level's primary floor and ceiling plan: one each, by the level's GUID and whether it is the ceiling plan.
+    primary_plans: BTreeSet<(Guid, bool)>,
+    /// A primary plan's name, and the name of its level: the one name a view may share with a level is its own.
+    primary_names: BTreeMap<&'a str, &'a str>,
     sheet_numbers: BTreeSet<&'a str>,
     /// Each view on a sheet: the sheet.
     placed: BTreeMap<Guid, Guid>,
@@ -14636,6 +14831,17 @@ impl<'a> Tally<'a> {
         once(&mut self.link_names, other.link_names)?;
         once(&mut self.view_names, other.view_names)?;
         once(&mut self.twins, other.twins)?;
+        for cat in other.standards {
+            if !self.standards.insert(cat) {
+                return None;
+            }
+        }
+        for plan in other.primary_plans {
+            if !self.primary_plans.insert(plan) {
+                return None;
+            }
+        }
+        self.primary_names.extend(other.primary_names);
         once(&mut self.sheet_numbers, other.sheet_numbers)?;
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
@@ -14703,7 +14909,7 @@ fn camera_ok(who: &str, cam: &ViewCamera) -> Result<(), String> {
 }
 
 /// Whether `r` is a plan's own view range that makes sense on its own ([`crate::view_range::range_ok`]).
-pub(crate) fn range_ok(who: &str, r: &ViewRange) -> Result<(), String> {
+pub fn range_ok(who: &str, r: &ViewRange) -> Result<(), String> {
     crate::view_range::range_ok(who, r, false)
 }
 

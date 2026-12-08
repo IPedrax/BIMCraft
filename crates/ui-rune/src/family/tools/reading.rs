@@ -14,7 +14,7 @@ use bimcraft_core::units::Units;
 use super::modify::{OffsetHit, Space, Tool, delta, offset_line, preview_map, snap_to};
 use super::{Hand, measure};
 use crate::family::FamilyDoc;
-use crate::family::select::{Picked, Pt};
+use crate::family::select::{Picked, Pt, plane_trace};
 use crate::family::views::Made;
 use crate::lang::t;
 
@@ -62,12 +62,12 @@ impl<'a> Reading<'a> {
         (a.dist(b) > 1e-6).then_some((a, b))
     }
 
-    /// The planes' and lines' traces a Modify tool's points and Measure's snap to, as the view's mm.
+    /// The planes' and lines' traces a Modify tool's points and Measure's snap to, in view mm: where they are, not their names.
     fn traces(&self) -> Vec<(P2, P2)> {
-        let scene = self.made.scene();
-        let planes = self.made.family.planes.iter().map(|p| Picked::Plane(p.guid));
-        let lines = self.made.family.lines.iter().map(|l| Picked::Line(l.guid));
-        planes.chain(lines).flat_map(|p| scene.pieces(p)).map(|[a, b]| (self.mm(a), self.mm(b))).collect()
+        let st = &self.made.staged;
+        let planes = self.made.family.planes.iter().filter_map(|p| plane_trace(st, self.which, &p.frame()));
+        let lines = self.made.family.lines.iter().map(|l| (st.to_view(self.which, l.start), st.to_view(self.which, l.end)));
+        planes.chain(lines).collect()
     }
 
     /// The point `p` of the canvas as a Modify tool's or Measure's click takes it: onto the references near it.

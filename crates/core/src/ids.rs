@@ -572,7 +572,13 @@ mod tests {
     use crate::model::Grid;
 
     fn grid() -> Element {
-        Element::Grid(Grid { name: "A".into(), type_name: "Grid - ISO 128".into(), start: P2(0.0, 0.0), end: P2(0.0, 1000.0) })
+        Element::Grid(Grid {
+            name: "A".into(),
+            type_name: "Grid - ISO 128".into(),
+            start: P2(0.0, 0.0),
+            end: P2(0.0, 1000.0),
+            ..Default::default()
+        })
     }
 
     #[test]
@@ -716,6 +722,7 @@ mod journal_tests {
                 end: crate::geom::P2(at, 1.0),
                 name: String::new(),
                 type_name: "Grid - ISO 128".into(),
+                ..Default::default()
             })
         };
         for id in 100_000..100_005 {
@@ -763,6 +770,7 @@ mod journal_tests {
                 end: crate::geom::P2(at, 1.0),
                 name: String::new(),
                 type_name: "Grid - ISO 128".into(),
+                ..Default::default()
             })
         };
         let mut es = Elements::new();

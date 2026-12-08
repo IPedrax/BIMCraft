@@ -6,7 +6,7 @@ members = ["crates/*", "apps/*"]
 exclude = ["crates/ui-rune"]
 
 [workspace.package]
-version = "0.12.0"
+version = "1.0.0-pre.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -44,6 +44,10 @@ proj4rs = { version = "0.3", default-features = false }
 crs-definitions = "0.6"
 bimcraft-ui-egui = { path = "crates/ui-egui" }
 bimcraft-update = { path = "crates/update" }
+# Ed25519 keys and signatures in the plugin's update feed are written as `ed25519:BASE64`.
+base64 = "0.22"
+# Reads an update archive. Only inflating is needed: a plugin's ZIP has no encryption and no exotic compression.
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
 # The assistant: an AI chat on the user's own key; the second code that reaches the network, desktop only.
 bimcraft-assistant = { path = "crates/assistant" }
 bimcraft-cowork = { path = "crates/cowork" }
@@ -52,6 +56,12 @@ bimcraft-pyaddins = { path = "crates/pyaddins" }
 bimcraft-rvt = { path = "crates/rvt" }
 # The DWG bridge: MIT OR Apache-2.0 itself, over acadrust (MPL-2.0, unmodified); the core never depends on it.
 bimcraft-dwg = { path = "crates/dwg" }
+# Fetching OpenStreetMap buildings and the map's tiles: network code that only the desktop app attaches.
+bimcraft-geofetch = { path = "crates/geofetch" }
+# OSM XML: pure Rust, forbid(unsafe_code), no DTDs, a limit on nodes; MIT OR Apache-2.0.
+roxmltree = "0.21"
+# The map's tiles are PNGs: decoded and, in tests, encoded; the version the picture crates already pull in.
+png = "0.17"
 egui = "0.36"
 eframe = "0.36"
 # The window without a graphics card (`ui-egui/src/software`): egui-winit as eframe pulls it, and softbuffer to show the pixels.
@@ -75,6 +85,15 @@ cap = "0.1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Text notes' fonts: IBM Plex's outlines, its weights too, read from the files the packages carry.
 ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
+# Point clouds: LAZ, LAS compressed by LASzip, and COPC, read by the laz crate (Apache-2.0), without its `parallel` feature.
+laz = { version = "0.14", default-features = false }
+
+# egui-winit 0.36.2 gives the window an empty X11 WM_CLASS instance (`with_name(app_id, "")`), which
+# GNOME Shell matches to any launcher whose `StartupWMClass=` is empty (Remmina's Flatpak one is).
+# The vendored copy is that release with the one line changed to pass `app_id` as the instance too.
+# Drop this patch and `vendor/` once egui-winit upstream does the same.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

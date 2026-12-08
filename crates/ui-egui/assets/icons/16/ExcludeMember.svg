@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ExcludeMember</title>
+<g transform="translate(-0.33 -0.37) scale(0.6537)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.3 .4) scale(.74)">
+<path d="M4 8V4h4 M4 16v4h4 M15 4h5v4" fill="none"/>
+<path d="M7.5 10.5l4.5-2 4.5 2v5L12 18l-4.5-2.5z" fill="none"/>
+</g>
+<rect x="14.5" y="14.5" width="6.3" height="6.3" rx="0.5" fill="none"/>
+<path d="M13.3 13.3l8.7 8.7" fill="none"/>
+</g>
+</g>
+</svg>
