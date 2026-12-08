@@ -1288,6 +1288,8 @@ pub struct BimApp {
     pub(crate) plugins_dialog: bool,
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
+    /// The confirmation before installing a plugin's newer version, while it is open.
+    pub(crate) plugin_update_prompt: Option<plugins::UpdatePrompt>,
     /// A plugin's function whose path the user is choosing in the system's dialog: its command, and the parameters with
     /// the path left to set. Running a function is one click on the ribbon, and a function that needs a file asks for
     /// it there.
@@ -2318,6 +2320,7 @@ impl BimApp {
             plugin_tabs: Vec::new(),
             plugins_dialog: false,
             plugin_report: None,
+            plugin_update_prompt: None,
             plugin_pick: None,
             plugin_panel_states: std::collections::BTreeMap::new(),
             plugin_forms: std::collections::BTreeMap::new(),
@@ -5068,6 +5071,7 @@ impl BimApp {
         (fresh.plugins, fresh.plugin_tabs) = (std::mem::take(&mut self.plugins), std::mem::take(&mut self.plugin_tabs));
         fresh.plugins_job = self.plugins_job.take();
         fresh.plugins_dialog = self.plugins_dialog;
+        fresh.plugin_update_prompt = self.plugin_update_prompt.take();
         fresh.plugin_panel_states = std::mem::take(&mut self.plugin_panel_states);
         fresh.plugin_forms = std::mem::take(&mut self.plugin_forms);
         fresh.plugin_form_open = self.plugin_form_open.take();
@@ -8534,6 +8538,7 @@ impl BimApp {
         self.new_project_window(ctx);
         self.plugins_window(ctx);
         self.plugin_report_window(ctx);
+        self.plugin_update_window(ctx);
         self.plugin_form_window(ctx);
         self.background_grid_window(ctx);
         self.underlay_window(ctx);

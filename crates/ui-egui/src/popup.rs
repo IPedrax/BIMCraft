@@ -69,7 +69,8 @@ impl Modal {
         let room = room(ctx);
         let response = egui::Modal::new(self.id).area(area).show(ctx, |ui| {
             self.fit(ui, room);
-            let (shut, drag) = self.title_bar(ui);
+            let margin = f32::from(ui.spacing().menu_margin.right);
+            let (shut, drag) = self.title_bar(ui, margin);
             close = shut;
             if drag.dragged() {
                 delta = drag.drag_delta();
@@ -100,18 +101,20 @@ impl Modal {
     }
 
     /// The title bar: the title, which drags the dialog, and the corner's close button. Whether the button was clicked, and
-    /// the title's response.
-    fn title_bar(&self, ui: &mut Ui) -> (bool, egui::Response) {
+    /// the title's response. The × stands on the frame's outer corner, `margin` out of the content's, on the dialog's own
+    /// layer so a dialog above this one covers it.
+    fn title_bar(&self, ui: &mut Ui, margin: f32) -> (bool, egui::Response) {
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), TITLE_HEIGHT), Sense::hover());
         ui.painter().rect_filled(bar, 3.0, pal().panel);
-        let close_rect = egui::Rect::from_min_max(egui::pos2(bar.right() - TITLE_HEIGHT, bar.top()), bar.right_bottom());
-        let title_rect = egui::Rect::from_min_max(bar.left_top(), close_rect.left_bottom());
+        let corner = bar.right_top() + vec2(margin - 2.0, 2.0 - margin);
+        let close_rect = Rect::from_min_size(corner - vec2(TITLE_HEIGHT, 0.0), Vec2::splat(TITLE_HEIGHT));
+        let title_rect = Rect::from_min_max(bar.left_top(), egui::pos2(close_rect.left(), bar.bottom()));
         let drag = ui.interact(title_rect, self.id.with("title"), Sense::drag()).on_hover_cursor(CursorIcon::Grab);
         crate::own_window::drag_by(ui, &drag);
         ui.put(title_rect.shrink2(vec2(6.0, 0.0)), Label::new(RichText::new(&self.title).heading()).truncate().selectable(false));
         // The × drawn as two strokes across most of its square, as big as a window's own close button.
         let sense = if self.closable { Sense::click() } else { Sense::hover() };
-        let r = ui.interact(close_rect.shrink(3.0), self.id.with("close"), sense);
+        let r = ui.interact(close_rect, self.id.with("close"), sense);
         let ink = match (self.closable, r.hovered()) {
             (false, _) => pal().muted.gamma_multiply(0.5),
             (true, true) => pal().text,
@@ -140,7 +143,7 @@ impl Modal {
         let shown = ui.scope_builder(UiBuilder::new().max_rect(open), |ui| {
             Frame::new().inner_margin(DIALOG_MARGIN).show(ui, |ui| {
                 self.fit(ui, room);
-                let (shut, _) = self.title_bar(ui);
+                let (shut, _) = self.title_bar(ui, DIALOG_MARGIN);
                 close = shut;
                 content(ui);
             })
