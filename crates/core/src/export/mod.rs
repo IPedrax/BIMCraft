@@ -464,6 +464,17 @@ impl Registry {
 /// model's writer is given (a writer that wants its links' elements too asks `link::seen`); `m` is it as its links make it,
 /// what its views draw.
 pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Takes) -> Result<Prepared, String> {
+    prepare_with_projection(project, m, id, takes, false)
+}
+
+/// Like [`prepare`], with optional projected edge tracing for sheets. Enable only for vector PDF.
+pub fn prepare_with_projection(
+    project: &Arc<Model>,
+    m: &Arc<Model>,
+    id: Option<Id>,
+    takes: Takes,
+    vector_edges: bool,
+) -> Result<Prepared, String> {
     let kind = kind_of(m, id).ok_or_else(|| match id {
         Some(id) => format!("element {id} isn't a view, a sheet or a schedule to export"),
         None => "nothing to export".to_string(),
@@ -477,7 +488,9 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
             let own = m.sheet(id).and_then(|s| s.paper());
-            let (drawing, traced) = crate::sheet::draw_traced(m, id).ok_or_else(|| format!("sheet {title} can't be drawn"))?;
+            let (drawing, traced) = crate::sheet::draw_with_projection(m, id, vector_edges)
+                .map_err(|viewport| format!("viewport {viewport} exceeded the projected edge trace budget"))?
+                .ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
             for (i, element) in traced {
                 if let Some(d) = drawn.get_mut(i) {
@@ -674,6 +687,8 @@ pub struct Job {
     /// Whether a file already there is written over; otherwise the new one is numbered.
     pub overwrite: bool,
     pub options: Options,
+    /// Trace the projected edges of placed sections and elevations in vector PDF sheets.
+    pub vector_projected_edges: bool,
     /// Tokens of its own, by name, beside the project's: a publishing set's `PrintSet` and `PublishSet`.
     pub tokens: BTreeMap<String, String>,
 }
@@ -785,6 +800,7 @@ pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Res
             break;
         }
         let combined = ids.len() > 1;
+        let vector_edges = job.vector_projected_edges && format.id() == "pdf" && !job.options.pdf.raster;
         let mut prepared = Vec::new();
         for id in &ids {
             let what = kind_of(&m, *id).map_or_else(String::new, |k| title(&m, *id, k));
@@ -793,7 +809,9 @@ pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Res
                 report.cancelled = true;
                 break;
             }
-            match prepare_for(model, &m, *id, format.as_ref()).and_then(|p| region(p, job.options.page.region)) {
+            match prepare_for_with_projection(model, &m, *id, format.as_ref(), vector_edges)
+                .and_then(|p| region(p, job.options.page.region))
+            {
                 Ok(p) => prepared.push(p),
                 Err(error) => report.failed.push(Failed { of: what, format: format.id().to_string(), error }),
             }
@@ -871,6 +889,16 @@ fn batch_id(m: &Model, batch: &[Prepared], ids: &[Option<Id>]) -> Option<Id> {
 
 /// [`prepare`] in the first kind of content `format` takes that the source gives.
 pub fn prepare_for(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, format: &dyn Format) -> Result<Prepared, String> {
+    prepare_for_with_projection(project, m, id, format, false)
+}
+
+fn prepare_for_with_projection(
+    project: &Arc<Model>,
+    m: &Arc<Model>,
+    id: Option<Id>,
+    format: &dyn Format,
+    vector_edges: bool,
+) -> Result<Prepared, String> {
     if format.status() == Status::Planned {
         return Err(format!("{} export isn't written yet", format.label()));
     }
@@ -878,7 +906,7 @@ pub fn prepare_for(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, format:
     let takes = format.takes().iter().find(|t| kind.gives().contains(t)).ok_or_else(|| {
         format!("{} can't be written as {}: it takes {}", kind.name().to_lowercase(), format.label(), describe(format.takes()))
     })?;
-    prepare(project, m, id, *takes)
+    prepare_with_projection(project, m, id, *takes, vector_edges)
 }
 
 fn describe(takes: &[Takes]) -> String {

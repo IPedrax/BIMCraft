@@ -332,7 +332,8 @@ pub static ALL: &[Command] = &[
          original|fit|{custom: n}, anchor?: centre|top_left…, colour?: colour|grey|black, hairlines?, dpi?: 150, region?: [x1, y1, \
          x2, y2] (only what lies inside: a plan's model mm, a sheet's paper mm; every drawing format), pages?: [first, \
          last] or \"1, 3, 5-7\"}. `pdf`: {archive?: none|a1b|a2b|a2u|a3b|a4 (PDF/A, checked as it is written: a file that wouldn't be one \
-         isn't written), version?: \"1.4\" to \"2.0\" (1.7), raster? (each page a picture at `page.dpi`), cut_marks? (the pages \
+         isn't written), version?: \"1.4\" to \"2.0\" (1.7), raster? (each page a picture at `page.dpi`), \
+         vector_projected_edges?: false (trace projected edges of sections and elevations placed on vector PDF sheets), cut_marks? (the pages \
          of a tiled drawing get hairlines in the margin where they meet), title?, author?, subject?, keywords?: [..], creator?, producer? (omitted/null: defaults; blank: omit; otherwise as given)}. \
          `ifc_origin` is IFC's, as `save` takes it; `selected` (ids or GUIDs) the elements a BCF topic is about. Returns `written` ({path, format, of}) and `failed` ({of, format, \
          error})",
@@ -6793,6 +6794,12 @@ fn export(s: &mut Session, p: &Value) -> R {
         (v, _) => sources.push(export_source(c, m, v.unwrap_or(&Value::Null))?),
     }
     let read = |key: &str| p.get(key).filter(|v| !v.is_null()).cloned();
+    let mut pdf = read("pdf");
+    let vector_projected_edges = match pdf.as_mut().and_then(Value::as_object_mut).and_then(|p| p.remove("vector_projected_edges")) {
+        None => false,
+        Some(Value::Bool(enabled)) => enabled,
+        Some(v) => return Err(bad(c, format!("`pdf.vector_projected_edges` must be a boolean, got {v}"))),
+    };
     let options = crate::export::Options {
         page: match read("page") {
             Some(v) => serde_json::from_value(v).map_err(|e| bad(c, format!("`page`: {e}")))?,
@@ -6804,7 +6811,7 @@ fn export(s: &mut Session, p: &Value) -> R {
             None => None,
         },
         ifc_origin: ifc_origin(c, p)?,
-        pdf: match read("pdf") {
+        pdf: match pdf {
             Some(v) => serde_json::from_value(v).map_err(|e| bad(c, format!("`pdf`: {e}")))?,
             None => Default::default(),
         },
@@ -6845,6 +6852,7 @@ fn export(s: &mut Session, p: &Value) -> R {
                 combine: Some(stem),
                 overwrite: true,
                 options,
+                vector_projected_edges,
                 ..Default::default()
             }
         }
@@ -6856,6 +6864,7 @@ fn export(s: &mut Session, p: &Value) -> R {
             combine: string(c, p, "combine")?,
             overwrite: flag(c, p, "overwrite")?,
             options,
+            vector_projected_edges,
             ..Default::default()
         },
         (None, None) => return Err(bad(c, "`path` (one file) or `folder` (a file each) is required")),

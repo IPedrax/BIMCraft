@@ -657,9 +657,15 @@ fn view_into(
     view: View,
     (ox, oy): (f32, f32),
     drawn: &mut Vec<(usize, Id)>,
+    projection: Option<(Prim, Drawing)>,
 ) -> Option<bool> {
     let inner = match m.elements.get(id) {
         Some(Element::Level(_) | Element::PlanView(_)) => render::draw_at(m, id, view, 1.0),
+        Some(Element::Section(_) | Element::Elevation(_)) if projection.is_some() => {
+            let (background, drawing) = projection?;
+            d.push(background.moved(ox, oy));
+            drawing
+        }
         Some(Element::Section(_) | Element::Elevation(_)) => {
             // Its regions keep the ink of this very picture.
             let w = work.get_or_init(|| render::SectionWork::new(m));
@@ -755,7 +761,7 @@ pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
     d.weights = m.line_weights().at(m.units.default_scale());
     let mut scene = None;
     let mut drawn = Vec::new();
-    view_into(&mut d, m, &work, &mut scene, guid, view, (0.0, 0.0), &mut drawn)?;
+    view_into(&mut d, m, &work, &mut scene, guid, view, (0.0, 0.0), &mut drawn, None)?;
     // Alone, its elements own what they draw.
     for (i, owner) in drawn {
         if let Some(o) = d.owners.get_mut(i) {
@@ -769,15 +775,16 @@ pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
 
 /// Sheet `id` on its paper: its title block, then each view on it, at its scale and titled.
 pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
-    draw_traced(m, id).map(|(d, _)| d)
+    draw_with_projection(m, id, false).ok().flatten().map(|(d, _)| d)
 }
 
-/// [`draw`], with the place of each primitive an element on a view draws and the element (which its viewport owns, for a
-/// pick): how an export puts it on the element's layer.
-pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usize, Id)>)> {
-    let sheet = m.sheet(id)?;
+type SheetDrawing = (Drawing, Vec<(usize, Id)>);
+
+/// Draw the sheet and track its primitive owners, optionally tracing vector projection in placed sections and elevations.
+/// A trace that exceeds its budget fails the sheet with the viewport's id instead of returning a partial drawing.
+pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Result<Option<SheetDrawing>, Id> {
+    let Some(paper) = m.sheet(id).and_then(|sheet| sheet.paper()) else { return Ok(None) };
     let guid = m.guid(id);
-    let paper = sheet.paper()?;
     // What is on it, in the order of its ids: its viewports, and the 2D drawn on it.
     let on: Vec<(Id, &Element)> = m.on_sheet(id).into_iter().filter_map(|id| Some((id, m.elements.get(id)?))).collect();
     let views: Vec<(Id, &Viewport)> = on
@@ -810,7 +817,12 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         let start = d.prims.len();
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        let titled = view_into(&mut d, m, &work, &mut scene, vp.view, view, (ox, oy), &mut drawn);
+        let projection = if traced && matches!(m.elements.get(vp.view), Some(Element::Section(_) | Element::Elevation(_))) {
+            render::section_trace(m, work.get_or_init(|| render::SectionWork::new(m)), vp, view).map_err(|_| vid)?
+        } else {
+            None
+        };
+        let titled = view_into(&mut d, m, &work, &mut scene, vp.view, view, (ox, oy), &mut drawn, projection);
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
         d.rotate_from(start, middle, vp.angle);
         if titled != Some(true) {
@@ -876,7 +888,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
     }
     d.own(None);
     d.weigh(|_| true);
-    Some((d, drawn))
+    Ok(Some((d, drawn)))
 }
 
 #[cfg(test)]
@@ -884,12 +896,133 @@ mod tests {
     use super::*;
     use crate::engine::Session;
     use crate::geom::P2;
+    use crate::graphics::testing::run;
     use crate::render::{POCHE, png};
+    use serde_json::json;
 
     fn pixel(png: &[u8], (x, y): (f32, f32)) -> (u8, u8, u8) {
         let pm = tiny_skia::Pixmap::decode_png(png).unwrap();
         let c = pm.pixel(x as u32, y as u32).unwrap();
         (c.red(), c.green(), c.blue())
+    }
+
+    fn traced_fixture_sheet(s: &mut Session, view: Id) -> (Id, Id) {
+        let id = run(s, "sheet", json!({"name": "Views", "title_block": "none"}))["id"].as_u64().unwrap();
+        let vp = run(s, "place", json!({"sheet": "A101", "view": view, "at": [210, 145], "scale": 50}))["id"].as_u64().unwrap();
+        (id, vp)
+    }
+
+    #[test]
+    fn traced_sheet_styles_clips_and_turns_the_projection() {
+        let mut s = Session::new();
+        let mut wall = |x, y| run(&mut s, "wall", json!({"points": [[x, y], [x + 1200, y]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        let (near, seen, far) = (wall(0, -750), wall(1500, 0), wall(5200, 3000));
+        let cabinet = run(&mut s, "component", json!({"family": "Base Cabinet", "at": [3900, 1700]}))["id"].as_u64().unwrap();
+        let round = run(&mut s, "column", json!({"at": [5100, 900], "type": "Round 300"}))["id"].as_u64().unwrap();
+        let floor =
+            run(&mut s, "floor", json!({"level": "Level 2", "boundary": [[5500, 500], [7900, 500], [7900, 1400], [5500, 1400]]}))["id"]
+                .as_u64()
+                .unwrap();
+        let attached = run(&mut s, "column", json!({"at": [5950, 900], "type": "Round 300", "attach_top": floor}))["id"].as_u64().unwrap();
+        let structural =
+            run(&mut s, "structural_column", json!({"at": [7500, 900], "type": "Concrete Round 400", "attach_top": floor}))["id"]
+                .as_u64()
+                .unwrap();
+        let scan = tempfile::Builder::new().suffix(".xyz").tempfile().unwrap();
+        std::fs::write(scan.path(), "6800 1000 1800 12 123 234\n").unwrap();
+        run(&mut s, "point_cloud", json!({"path": scan.path(), "units": "mm", "origin": "file"}));
+        let elevation =
+            run(&mut s, "elevation", json!({"reference": [[-1000, 0], [8000, 0]], "at": [3500, -1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "modify", json!({"id": elevation, "near": 500, "depth": 3000}));
+        run(&mut s, "object_styles", json!({"categories": {"casework": {"projection": 8}}}));
+        run(
+            &mut s,
+            "graphics",
+            json!({"view": elevation, "hide": ["floor"], "categories": {"wall": {"projection": {"weight": 12, "color": "#ac0020"}}}}),
+        );
+        let (sheet, vp) = traced_fixture_sheet(&mut s, elevation);
+        for n in [50.0, 100.0] {
+            run(&mut s, "modify", json!({"id": vp, "scale": n, "angle": 90}));
+            let (d, drawn) = draw_with_projection(&s.model, sheet, true).unwrap().unwrap();
+            let image = |d: &Drawing| d.prims.iter().find(|p| matches!(p, Prim::Image { .. })).unwrap().clone();
+            let Prim::Image { rgba, angle, .. } = image(&d) else { panic!("missing picture") };
+            let Prim::Image { rgba: legacy, .. } = image(&draw(&s.model, sheet).unwrap()) else { panic!("missing legacy picture") };
+            assert_ne!(angle, 0.0);
+            let dots = |bytes: &[u8]| bytes.as_chunks::<4>().0.iter().filter(|p| **p == [12, 123, 234, 255]).count();
+            assert!(dots(&rgba) > 0 && dots(&rgba) == dots(&legacy));
+            assert!(rgba.as_chunks::<4>().0.iter().all(|p| *p == [255; 4] || *p == [12, 123, 234, 255]));
+            assert!(!drawn.iter().any(|&(_, id)| id == near || id == far));
+            for owner in [round, attached, structural] {
+                let column: Vec<_> = drawn.iter().filter_map(|&(i, id)| (id == owner).then_some(&d.prims[i])).collect();
+                assert!(
+                    matches!(column.as_slice(), [Prim::Line { pts, closed: true, .. }] if pts.len() == 5),
+                    "column {owner} at 1:{n} should have one rectangular silhouette, got {} paths",
+                    column.len()
+                );
+            }
+            for (owner, pen, expected) in [(seen, 12, Rgb(172, 0, 32)), (cabinet, 8, view3d::EDGE)] {
+                let lines: Vec<_> = drawn.iter().filter_map(|&(i, id)| (id == owner).then_some(&d.prims[i])).collect();
+                let w = (s.model.line_weights().at(n).mm(Pen(pen), false) * DENSITY) as f32;
+                assert!(!lines.is_empty());
+                assert!(lines.iter().all(|p| matches!(p, Prim::Line { width, color, .. } if (*width, *color) == (w, expected))));
+                // The wall's long, vertical silhouette turns into a horizontal stroke on the paper.
+                assert!(owner != seen || lines.iter().any(|p| matches!(p, Prim::Line { pts, .. } if pts.windows(2).any(|p| (p[0].0 - p[1].0).abs() > 140.0 && (p[0].1 - p[1].1).abs() < 0.01))));
+            }
+        }
+    }
+
+    #[test]
+    fn traced_sheet_returns_the_edge_cap_error() {
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "column", "name": "Strip", "width": 20, "depth": 100}));
+        // At 1:50, each of the 140 isolated strips contributes two 3700-pixel sides, exceeding the million-edge cap.
+        for i in 0..140 {
+            run(&mut s, "column", json!({"at": [40 * i, 500], "type": "Strip", "height": 37000}));
+        }
+        let sec = run(&mut s, "section", json!({"start": [-500, 0], "end": [6100, 0]}))["id"].as_u64().unwrap();
+        let (sheet, vp) = traced_fixture_sheet(&mut s, sec);
+        assert!(draw_with_projection(&s.model, sheet, false).unwrap().is_some());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("over-budget.pdf");
+        let p = json!({"format": "pdf", "view": sheet, "path": path, "pdf": {"vector_projected_edges": true}});
+        let error = s.execute("export", &p).unwrap_err();
+        assert!(error.contains(&format!("viewport {vp} exceeded the projected edge trace budget")), "{error}");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn traced_sheet_regions_keep_only_uncovered_projection() {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Two forms", "options": {"cut_in_views": true}, "types": {"A": {}}, "forms": [
+            {"profile": [[0, -300], [1800, -300], [1800, 1800], [0, 1800]], "to": 2000},
+            {"profile": [[700, 600], [2400, 600], [2400, 900], [700, 900]], "to": 1300}]}),
+        );
+        let owner = run(&mut s, "component", json!({"family": "Two forms", "at": [0, 0]}))["id"].as_u64().unwrap();
+        let sec = run(&mut s, "section", json!({"start": [-500, 0], "end": [4000, 0]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": sec, "elements": {owner.to_string(): {"projection": {"weight": 12, "color": "#ff0000"}}}}));
+        let (sheet, vp) = traced_fixture_sheet(&mut s, sec);
+        run(&mut s, "filled_region_type", json!({"name": "Blue", "foreground": "Solid fill", "foreground_color": [0, 0, 255]}));
+        let corners = [[800, 800], [3200, 800], [3200, 1600], [800, 1600]];
+        run(
+            &mut s,
+            "filled_region",
+            json!({"view": sec, "type": "Blue", "line_style": null,
+            "sketch": (0..4).map(|i| [corners[i], corners[(i + 1) % 4]]).collect::<Vec<_>>()}),
+        );
+        for masking in [false, true] {
+            run(&mut s, "filled_region_type", json!({"name": "Blue", "masking": masking}));
+            let (d, drawn) = draw_with_projection(&s.model, sheet, true).unwrap().unwrap();
+            let (v, (ox, oy)) = frame(&s.model, vp).unwrap();
+            let [inside, outside] = [1500.0, 2700.0].map(|x| P2(x, 1300.0)).map(|p| v.px(p)).map(|(x, y)| (x + ox, y + oy));
+            assert!(drawn.iter().any(|&(i, id)| id == owner && matches!(&d.prims[i], Prim::Line { pts, color: Rgb(255, 0, 0), .. }
+                if pts.windows(2).any(|p| p[0].0.min(p[1].0) < inside.0 && p[0].0.max(p[1].0) > inside.0 && (p[0].1 - inside.1).abs() < 2.0))));
+            let png = png(&d).unwrap();
+            assert_eq!(pixel(&png, inside), (0, 0, 255));
+            assert_eq!(pixel(&png, outside), if masking { (0, 0, 255) } else { (255, 0, 0) });
+        }
     }
 
     #[test]
