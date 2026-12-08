@@ -52,7 +52,10 @@ jobs:
           # 150 for Windows: on 2026-12-07 a green run took 85 minutes, and with 31 pull requests joined over it the next was cut
           # off at 100 in the desktop's tests, 2,393 of 2,464 reported and none failing.
           - { name: Windows, runner: windows-latest, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
-          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          # 150 for macOS: no run of this branch finds a cache to restore (only main saves one, and main's macOS job is
+          # cancelled by the next push long before it finishes), so the build is from scratch: 60 minutes, then 65 of
+          # tests. On 2026-12-08 it reached 120 with 2,142 of the desktop's 2,657 tests passed and none failing.
+          - { name: macOS, runner: macos-15, timeout: 150, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
 
