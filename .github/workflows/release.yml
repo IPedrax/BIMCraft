@@ -122,6 +122,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The workspace's debug builds and test binaries filled the runner's disk on 2026-12-08 ("No space left on device").
+      # These preinstalled SDKs are not used here.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+
       # The X11, Wayland and GL headers egui's window builds against; the tools that check the
       # desktop entry and the AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
       # Ubuntu's archive can hang a download for the job's six hours; a slow mirror has taken 17 minutes.
