@@ -206,6 +206,30 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
+/// The Project Browser's entry named `label`, the topmost of them, not its view tab.
+fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::NodeT;
+    let rect = h.state().browser_rect;
+    let find = h.get_by_label("Search the Project Browser").rect();
+    let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
+    h.get_all_by_label(label)
+        .filter(|n| {
+            let at = n.rect().center();
+            rect.contains(at)
+                && at.y > find.bottom()
+                && n.accesskit_node().role() == Role::Button
+                && !tabs.iter().any(|tab| tab.contains(at))
+        })
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
+}
+
+/// Clicks the Project Browser's row named `label`: it is picked, and a view opens.
+fn pick_browser_row(h: &mut Harness<BimApp>, label: &str) {
+    browser_row_node(h, label).click_accesskit();
+    h.run();
+}
+
 /// A view's entry in the Project Browser while its tab is open too: the lower of the two.
 fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
@@ -5912,6 +5936,21 @@ fn visibility_graphics_hides_and_overrides_by_category_in_the_active_view_alone(
 }
 
 #[test]
+fn visibility_graphics_override_buttons_stand_inside_their_row() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "VV");
+    // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
+    click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
+        let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
+        // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.
+        assert!(b.height() <= 18.5, "{cell}: {b:?} is taller than its row leaves it");
+        assert!(b.top() >= half.top() + 1.5 && b.bottom() <= half.bottom() - 1.5, "{cell}: {b:?} sticks out of {half:?}");
+    }
+}
+
+#[test]
 fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
@@ -7373,6 +7412,8 @@ mod browser;
 mod browser_delete;
 mod cad;
 mod camera_views;
+mod canvas_overlaps;
+mod chain;
 mod chinese;
 mod classification;
 mod clipboard;
@@ -7424,6 +7465,7 @@ mod objectstyles;
 mod orbit_key;
 mod origin;
 mod own_windows;
+mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
@@ -7435,6 +7477,7 @@ mod printsets;
 mod profile;
 mod project_templates;
 mod projectinfo;
+mod properties_groups;
 mod publisher;
 mod purge;
 mod pyaddins;
@@ -7448,10 +7491,12 @@ mod ribbon_fit;
 mod rooms;
 mod run_script_shortcut;
 mod scale;
+mod scope_boxes;
 mod section_box;
 mod shape3d;
 mod sheets;
 mod shortcuts_kept;
+mod site;
 mod sketch;
 mod sketch3d;
 mod smallest;
@@ -8447,6 +8492,26 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     assert!((low(m.component_pieces(c)) - want).abs() < 1e-6, "the test frames are the project's, whatever the level's elevation");
 }
 
+/// The Color dialog a swatch opens, over Visibility/Graphics' Line Graphics, in the three looks, to look at: run with
+/// `BIMCRAFT_COLOUR_UI_DUMP` a folder.
+#[test]
+fn the_color_dialog_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_COLOUR_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        shortcut(&mut h, "VV");
+        pick(&mut h, Role::Button, "Walls: Projection Lines");
+        pick(&mut h, Role::CheckBox, "Projection: Line color");
+        pick(&mut h, Role::Button, "Projection: Line color");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("colour-{name}.png"))).unwrap();
+    }
+}
+
 /// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `BIMCRAFT_VIEW_RANGE_UI_DUMP` a folder.
 #[test]
 fn view_range_and_halftone_dialogs_in_three_looks() {
@@ -8543,6 +8608,7 @@ mod family_already_exists;
 mod family_angles;
 mod family_blend;
 mod family_box_select;
+mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
 mod family_dimensions;
@@ -8551,16 +8617,20 @@ mod family_drag_copy;
 mod family_drag_move;
 mod family_edges_not_hull;
 mod family_exit;
+mod family_find_replace;
 mod family_handle_params;
 mod family_handle_review;
 mod family_handle_snap;
 mod family_handles_3d;
+mod family_hide_override;
+mod family_icons;
 mod family_manage;
 mod family_measure;
 mod family_model_lines;
 mod family_modify;
 mod family_modify_3d;
 mod family_modify_3d_more;
+mod family_modify_3d_refs;
 mod family_nav3d;
 mod family_open;
 mod family_origin;
@@ -8569,16 +8639,21 @@ mod family_pivots;
 mod family_properties;
 mod family_reference_line;
 mod family_selection;
+mod family_selection_box;
 mod family_shape_handles;
 mod family_sketch;
 mod family_sketch_dimensions;
 mod family_sketch_locks;
+mod family_sweep_modes;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
 mod family_types_dialog;
+mod family_view_graphics;
 mod family_views;
 mod family_visibility;
+mod family_windows;
+mod family_witness_lines;
 #[cfg(test)]
 mod family_work_plane;
 mod family_zoom;

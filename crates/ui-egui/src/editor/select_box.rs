@@ -210,6 +210,7 @@ impl FamilyEditor {
 impl FamilyEditor {
     /// `p` alone selected, whatever was selected let go: as a click or the Project Browser selects one.
     pub(crate) fn select_only(&mut self, p: Picked) {
+        self.views.chain_clear();
         self.selection.apply(&[p], How::Replace);
     }
 
@@ -261,6 +262,7 @@ impl FamilyEditor {
     /// A click on `hit` in a plan or an elevation (none: on nothing), with the keys `mods` held: Ctrl adds it, Shift takes
     /// it away, else it alone is selected; a click on nothing lets the selection go, unless Ctrl or Shift is held.
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
+        self.views.chain_clear();
         match (hit, How::of(mods)) {
             (Some(p), how) => self.selection.apply(&[p], how),
             (None, How::Replace) => self.let_everything_go(),
@@ -483,6 +485,15 @@ impl Scene<'_> {
                     Ok(Some(Mark::Label { at, height, text, align })) => {
                         bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
+                    // A fill's rings, each closed: picked and boxed by its outline, as its lines would be.
+                    Ok(Some(Mark::Fill { rings, .. })) => rings
+                        .iter()
+                        .flat_map(|ring| {
+                            let mut closed = ring.clone();
+                            closed.extend(ring.first().copied());
+                            open(&closed)
+                        })
+                        .collect(),
                     _ => Vec::new(),
                 }
             }

@@ -244,13 +244,13 @@ impl BimApp {
                     if left.is_empty() {
                         ui.label(t("Nothing was left out."));
                     }
-                    for note in left {
+                    for &note in &left {
                         note_row(ui, note);
                     }
                     if !noted.is_empty() {
                         ui.add_space(8.0);
                         ui.label(RichText::new(t("Noted")).strong());
-                        for note in noted {
+                        for &note in &noted {
                             note_row(ui, note);
                         }
                     }

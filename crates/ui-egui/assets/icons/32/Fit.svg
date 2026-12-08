@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Fit</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6" fill="none"/>
+<path d="M7.5 10V7.5H10 M14 16.5h2.5V14" fill="none"/>
+</g>
+</g>
+</svg>

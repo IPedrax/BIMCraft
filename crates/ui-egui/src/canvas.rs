@@ -92,6 +92,10 @@ pub(crate) struct PlanCache {
     outlines: Option<(Weak<Model>, HashMap<Id, RoomOutline>)>,
     /// What the drawing shown was drawn of, for the next of the same view after an edit to draw again only what it changed.
     kept: Kept,
+    /// The drawing shown left out points of scans' indexes not read yet (`render::from_cache`), and the drawing asked of the
+    /// worker to draw it whole, reading them: asked once for each.
+    partial: bool,
+    completing: Option<(Weak<Model>, Id, View, bool)>,
 }
 
 /// What a drawing was drawn of. A copy of a canvas draws its own whole first.
@@ -125,6 +129,7 @@ struct PlanDone {
     level: Id,
     view: View,
     ceiling: bool,
+    attached: usize,
     drawing: Arc<Drawing>,
     kept: render::PlanKept,
     made: Option<crate::retained::Made>,
@@ -132,6 +137,7 @@ struct PlanDone {
 
 fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDone> {
     let PlanJob { model, level, view, ceiling, pipeline, look, selected, hovered } = job;
+    let attached = attached(&model);
     // A view moved is drawn whole; what it is drawn of is kept for an edit to draw again from.
     let (drawing, kept) = render::draw_near_kept(&model, level, view, ceiling, None);
     let drawing = Arc::new(drawing);
@@ -145,7 +151,12 @@ fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDon
     if cancel.cancelled() {
         return None;
     }
-    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, drawing, kept, made })
+    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, attached, drawing, kept, made })
+}
+
+/// How many of the model's scans have their index open: a drawing made before one was opened is made again.
+fn attached(model: &Model) -> usize {
+    model.clouds.values().filter(|c| c.indexed().is_some()).count()
 }
 
 /// A copy of a canvas asks for its own.
@@ -158,24 +169,96 @@ impl Clone for PlanWork {
     }
 }
 
-type PlanShot = (Weak<Model>, Id, View, bool, Arc<Drawing>);
+/// A drawing shown: of which model, level, view, plan or ceiling, with how many scans' indexes open.
+type PlanShot = (Weak<Model>, Id, View, bool, usize, Arc<Drawing>);
 
 impl PlanCache {
+    /// The drawing of a view at `view`: the one shown, or made now of the points of scans' indexes read already, the rest asked
+    /// of a worker ([`PlanCache::complete`]).
     pub(crate) fn drawing(&mut self, model: &Arc<Model>, level: Id, view: View, ceiling: bool) -> Arc<Drawing> {
-        if let Some((m, id, v, up, drawing)) = &self.shown
+        let open = attached(model);
+        if let Some((m, id, v, up, n, drawing)) = &self.shown
             && m.ptr_eq(&Arc::downgrade(model))
             && *id == level
             && *v == view
             && *up == ceiling
+            && *n == open
         {
             return Arc::clone(drawing);
         }
-        // Drawn again from the drawing shown where it is of the same view: what an edit changed, and what is near it.
-        let (drawing, kept) = render::draw_near_kept(model, level, view, ceiling, self.kept.0.take());
+        // Drawn again from the drawing shown where it is of the same view: what an edit changed, and what is near it. Not from one
+        // that left points of scans' indexes out, or was made with other indexes open: its scans would be kept as they were.
+        let from = !self.partial && self.shown.as_ref().is_some_and(|(.., n, _)| *n == open);
+        let before = self.kept.0.take().filter(|_| from);
+        let ((drawing, kept), missing) = render::from_cache(|| render::draw_near_kept(model, level, view, ceiling, before));
         let drawing = Arc::new(drawing);
         self.kept = Kept(Some(kept));
-        self.shown = Some((Arc::downgrade(model), level, view, ceiling, Arc::clone(&drawing)));
+        self.partial = missing > 0;
+        self.shown = Some((Arc::downgrade(model), level, view, ceiling, open, Arc::clone(&drawing)));
         drawing
+    }
+
+    /// Where the drawing shown of a view at `view` left out points of scans' indexes not read yet, the same drawing asked of the
+    /// worker, which reads them, and shown once it comes: the cache is then warm, and the next drawings are whole at once.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn complete(
+        &mut self,
+        ctx: &egui::Context,
+        model: &Arc<Model>,
+        level: Id,
+        view: View,
+        ceiling: bool,
+        pipeline: Option<&Arc<crate::retained::Pipeline>>,
+        look: crate::retained::Look,
+    ) -> Option<Arc<Drawing>> {
+        if !self.partial {
+            return None;
+        }
+        let weak = Arc::downgrade(model);
+        if let Some(done) = self.work.0.as_ref().and_then(crate::view_worker::Latest::take)
+            && done.model.ptr_eq(&weak)
+            && (done.level, done.view, done.ceiling) == (level, view, ceiling)
+        {
+            self.shown = Some((done.model, level, view, ceiling, done.attached, Arc::clone(&done.drawing)));
+            self.kept = Kept(Some(done.kept));
+            self.completing = None;
+            match done.made {
+                Some(made) => self.retained.adopt(made),
+                None => self.retained = Default::default(),
+            }
+            self.partial = false;
+            ctx.request_repaint();
+            return Some(done.drawing);
+        }
+        // Only a view that stands still: one that moves asks for its drawings anyway.
+        let still = self.shown.as_ref().is_some_and(|(m, id, v, up, ..)| m.ptr_eq(&weak) && *id == level && *v == view && *up == ceiling);
+        if !still {
+            return None;
+        }
+        let asked = self.completing.as_ref().is_some_and(|(m, id, v, up)| m.ptr_eq(&weak) && *id == level && *v == view && *up == ceiling);
+        let wake = ctx.clone();
+        let worker = self.work.0.get_or_insert_with(|| crate::view_worker::Latest::new(plan_job, move || wake.request_repaint()));
+        if !asked {
+            let (selected, hovered) = self.retained.tints();
+            worker.request(PlanJob {
+                model: Arc::clone(model),
+                level,
+                view,
+                ceiling,
+                pipeline: pipeline.cloned(),
+                look,
+                selected,
+                hovered,
+            });
+            self.completing = Some((weak, level, view, ceiling));
+        }
+        // A worker that fails leaves the drawing as it is, its points read on the next one.
+        let _ = worker.start();
+        let _ = worker.take_error();
+        if worker.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        None
     }
 
     /// The drawing to show of a view at `view` on a card: the last whole one, while a worker makes the one for `view`, so that moving never
@@ -198,17 +281,19 @@ impl PlanCache {
             && done.model.ptr_eq(&Arc::downgrade(model))
             && (done.level, done.ceiling) == (level, ceiling)
         {
-            self.shown = Some((done.model, level, done.view, ceiling, done.drawing));
+            self.shown = Some((done.model, level, done.view, ceiling, done.attached, done.drawing));
             self.kept = Kept(Some(done.kept));
             match done.made {
                 Some(made) => self.retained.adopt(made),
                 None => self.retained = Default::default(),
             }
+            self.partial = false;
         }
+        let open = attached(model);
         let Some(drawing) = self
             .shown
             .as_ref()
-            .filter(|(m, id, _, up, _)| m.ptr_eq(&Arc::downgrade(model)) && *id == level && *up == ceiling)
+            .filter(|(m, id, _, up, n, _)| m.ptr_eq(&Arc::downgrade(model)) && *id == level && *up == ceiling && *n == open)
             .map(|(.., drawing)| Arc::clone(drawing))
         else {
             return self.drawing(model, level, view, ceiling);
@@ -278,6 +363,7 @@ impl PlanCache {
     pub(crate) fn suspend(&mut self) {
         self.work = PlanWork::default();
         self.kept = Kept(None);
+        self.completing = None;
     }
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
@@ -333,6 +419,11 @@ impl Shown {
         self.drawing.pick_all_kept(self.own(at), tol / self.place.k)
     }
 
+    /// [`Shown::pick_all`] with each element's distance from the pointer, in the drawing's pixels.
+    fn pick_all_ranked(&self, at: (f32, f32), tol: f32) -> Vec<(Id, f64)> {
+        self.drawing.pick_all_ranked_kept(self.own(at), tol / self.place.k)
+    }
+
     /// [`Shown::pick_all`] with what links build too: what a dimension may measure to.
     pub(crate) fn pick_all_measured(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
         self.drawing.pick_all_measured_kept(self.own(at), tol / self.place.k)
@@ -374,6 +465,8 @@ pub struct Canvas {
     level: Option<Id>,
     /// The model point under the cursor.
     pub cursor: Option<P2>,
+    /// Whether the pointer was over a view that takes Tab itself (the plan, a section or the 3D view) last frame.
+    pub(crate) over_view: bool,
     /// The pointer this frame, in points on the screen, and the typed angle last seen with the base it was typed from
     /// and the pointer it was typed at: a typed angle is the direction until the pointer moves off that spot, and mirrors
     /// into its other quadrants after.
@@ -385,6 +478,12 @@ pub struct Canvas {
     /// What's under the cursor, as `Drawing::pick_all` orders it, and how far Tab has gone.
     pub(crate) under: Vec<Id>,
     cycle: usize,
+    /// Tab's candidates for the lines under the cursor, and the one it has come to (`chain_active`): a chain of tangent
+    /// lines or a single line. Kept apart from `cycle`, which indexes `under` for the other Tab branches.
+    pub(crate) chain_candidates: Vec<crate::chain::Candidate<Id>>,
+    pub(crate) chain_index: usize,
+    pub(crate) chain_active: bool,
+    chain_view: Option<Id>,
     /// A crop region's grip being dragged: the view, and which edge (see [`grips`]).
     crop_drag: Option<(Id, usize)>,
     /// A callout's boundary grip being dragged: the callout, and which edge.
@@ -464,12 +563,17 @@ impl Default for Canvas {
             room: 0.0,
             level: None,
             cursor: None,
+            over_view: false,
             pointer: Cell::new(None),
             typed_angle: RefCell::new(None),
             grab: None,
             drag: None,
             under: Vec::new(),
             cycle: 0,
+            chain_candidates: Vec::new(),
+            chain_index: 0,
+            chain_active: false,
+            chain_view: None,
             crop_drag: None,
             callout_drag: None,
             callout_mark_drag: None,
@@ -513,6 +617,72 @@ impl Canvas {
         self.dwell.set(None);
     }
 
+    /// The lines Tab is lighting: the candidate's chain, or none when Tab has not chosen one.
+    pub(crate) fn chain_members(&self) -> Vec<Id> {
+        if !self.chain_active {
+            return Vec::new();
+        }
+        self.chain_candidates.get(self.chain_index).map(|c| c.members()).unwrap_or_default()
+    }
+
+    /// The one element under the pointer when Tab has no chain: what an ordinary click or Enter takes.
+    pub(crate) fn hover_candidate(&self) -> Option<Id> {
+        self.under.get(self.cycle % self.under.len().max(1)).copied()
+    }
+
+    /// The line Tab's candidate hangs from: what the plan lights as hovered, the chain's other lines being lit too.
+    pub(crate) fn chain_seed(&self) -> Option<Id> {
+        if !self.chain_active {
+            return None;
+        }
+        self.chain_candidates.get(self.chain_index).map(|c| c.seed())
+    }
+
+    /// Whether the chain Tab lit was cut at [`bimcraft_core::chain::CHAIN_MAX`].
+    pub(crate) fn chain_truncated(&self) -> bool {
+        self.chain_active && self.chain_candidates.get(self.chain_index).is_some_and(|c| c.truncated())
+    }
+
+    /// Let the chain go, saying whether one was lit: Escape and a click do this without touching the selection.
+    pub(crate) fn chain_clear(&mut self) -> bool {
+        let was = self.chain_active || !self.chain_candidates.is_empty();
+        self.chain_candidates.clear();
+        self.chain_index = 0;
+        self.chain_active = false;
+        self.chain_view = None;
+        was
+    }
+
+    /// The first Tab lights the first candidate; each after it steps on, Shift back.
+    pub(crate) fn chain_start(&mut self, candidates: Vec<crate::chain::Candidate<Id>>, view: Id, shift: bool) {
+        self.chain_view = Some(view);
+        self.chain_candidates = candidates;
+        self.chain_index = if shift { self.chain_candidates.len().saturating_sub(1) } else { 0 };
+        self.chain_active = !self.chain_candidates.is_empty();
+    }
+
+    pub(crate) fn chain_advance(&mut self, shift: bool) {
+        let n = self.chain_candidates.len();
+        if n == 0 {
+            self.chain_clear();
+            return;
+        }
+        self.chain_index = if shift { (self.chain_index + n - 1) % n } else { (self.chain_index + 1) % n };
+        self.chain_active = true;
+    }
+
+    /// A pointer that left the chain, or the view, lets it go; one that moved along the same chain keeps it.
+    fn chain_track(&mut self, under: &[Id], view: Id) {
+        if !self.chain_active {
+            return;
+        }
+        let members = self.chain_members();
+        let kept = self.chain_view == Some(view) && under.iter().any(|id| members.contains(id));
+        if !kept {
+            self.chain_clear();
+        }
+    }
+
     /// The typed angle's place is forgotten: the same number typed again later is the direction until its own pointer is
     /// swept, not one from the last session's.
     pub(crate) fn forget_typed_angle(&self) {
@@ -547,7 +717,7 @@ impl Canvas {
 
     /// Whether the cursor was over the plan last frame.
     pub fn hovering(&self) -> bool {
-        self.cursor.is_some()
+        self.cursor.is_some() || self.over_view
     }
 
     /// The model point the selection was taken by, while it is being dragged to move it.
@@ -587,6 +757,7 @@ impl Canvas {
     /// Note this frame's primary press or release over a view's `response`: where it went down and
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
+        self.over_view = response.hovered();
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
@@ -1744,6 +1915,7 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Copy(start)
         | Tool::Section(start)
         | Tool::DetailView(start)
+        | Tool::ScopeBox(start)
         | Tool::Measure(start)
         | Tool::Run(_, start) => start.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
@@ -1813,6 +1985,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::PatternCorner(start)
         | Tool::Shaft(start)
         | Tool::DetailView(start)
+        | Tool::ScopeBox(start)
         | Tool::RepeatingDetail(start) => start.iter().copied().collect(),
         _ => Vec::new(),
     }
@@ -2377,6 +2550,8 @@ impl BimApp {
             None if processor => c.drawing.moving(ui.ctx(), &model, key, view, up, None, look),
             None => c.drawing.drawing(&model, key, view, up),
         };
+        // What a drawing left out of scans' indexes, read on the worker and shown when it comes.
+        let d = c.drawing.complete(ui.ctx(), &model, key, view, up, pipeline.as_ref(), look).unwrap_or(d);
         let d = Shown::new(d, view, rect.min);
         // What the pointer is over, for a snap reference to mark: the plan's picking, whichever tool is drawing.
         let picked = local.map(|q| d.pick_all(q, PICK)).unwrap_or_default();
@@ -2391,7 +2566,12 @@ impl BimApp {
         let pick_mode = self.group_pick.filter(|_| scope.is_some());
         let picks = |ids: &[Id], boxed: bool| crate::groups::picks(&model, ids, scope.as_ref(), pick_mode, boxed);
         let under = match (&self.tool, local) {
-            (Tool::Modify, Some(q)) if !sketching => picks(&d.pick_all(q, PICK), false),
+            (Tool::Modify, Some(q)) if !sketching => {
+                let ranked = d.pick_all_ranked(q, PICK);
+                let picked = picks(&ranked.iter().map(|(id, _)| *id).collect::<Vec<_>>(), false);
+                let ranked: BTreeMap<Id, f64> = ranked.into_iter().collect();
+                crate::chain::order_under(&model, key, view.mm(q), picked, &ranked)
+            }
             _ => Vec::new(),
         };
         // A dimension under the cursor: Tab steps through its segments before its element.
@@ -2400,8 +2580,10 @@ impl BimApp {
                 if matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !d.alignment)
         });
         if under != c.under {
-            (c.under, c.cycle) = (under, 0);
+            (c.under, c.cycle) = (under.clone(), 0);
         }
+        // Tab's chain stays while the pointer moves along it, and goes when it leaves or the view changes.
+        c.chain_track(&under, key);
         // Without the app's input hook, as in a test, this frame's events still hold the Tab, so round it up here too.
         let (tab, face) = ui.input(|i| {
             let mut found = (false, false);
@@ -2440,6 +2622,8 @@ impl BimApp {
                 | Tool::Run(..)
         );
         let face = std::mem::take(&mut self.face_cycle) || face;
+        // Shift+Tab is the backwards step, whichever way the key reached the canvas.
+        let shift_tab = face;
         let tabbed = std::mem::take(&mut self.tab_cycle) || tab || (face && !chain);
         // Drawing a stair outside the rules, Tab takes the nearest stair that fits: its riser, tread and width. That Tab is the
         // stair's, not a wall face's.
@@ -2508,6 +2692,25 @@ impl BimApp {
                 segment_tabbed = true;
             }
         }
+        // In a sketch, Tab lights the tangent chain of the lines under the pointer, then each line on its own.
+        let mut sketch_tabbed = false;
+        if sketching
+            && self.tool == Tool::Modify
+            && tabbed
+            && !reference_tabbed
+            && !segment_tabbed
+            && !self.outline_pending
+            && let Some(sk) = self.sketch.as_mut()
+        {
+            sk.chain_tab(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale, shift_tab);
+            let n = sk.chain_length();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, sk.chain_truncated()), error: false };
+            } else if !self.status.error {
+                self.status = Status::default();
+            }
+            sketch_tabbed = sk.chain_active;
+        }
         // A ramp selected alone: Tab steps through its flights and landings, each picked on its own for Properties.
         if tabbed
             && !reference_tabbed
@@ -2529,19 +2732,19 @@ impl BimApp {
         // On a curtain wall that's selected and under the cursor, Tab goes through its parts there; else through what's under it.
         let free = self.tool == Tool::Modify;
         let on_cursor = c.under.get(c.cycle % c.under.len().max(1)).copied();
-        let parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::curtain::tab_wall(&model, &self.selection, &c.under, on_cursor, free)?;
             crate::curtain::parts_under(&model, &self.curtain_laid.of(&model, id), key, id, view.mm(q), view.scale)
         });
         // On a framed wall, Tab goes through its members the cut plane crosses there, nearest first.
-        let members = local.filter(|_| parts.is_none() && tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let members = local.filter(|_| parts.is_none() && tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::framing_members::tab_wall(&model, &self.selection, on_cursor, free)?;
             let reach = f64::from(PICK) / view.scale;
             let list = crate::framing_members::in_plan(&model, id, view.mm(q), model.plan_range(key).cut, reach);
             (!list.is_empty()).then_some((id, list))
         });
         // On the railing that's selected and under the cursor, Tab goes through its rails, posts, balusters and panels there.
-        let railing_parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed).and_then(|q| {
+        let railing_parts = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
             let id = crate::railingtype::railing_alone(&model, &self.selection).filter(|id| c.under.contains(id))?;
             let Some(Element::Railing(rl)) = model.elements.get(id) else { return None };
             let list = bimcraft_core::railings::parts_near(&model, rl, view.mm(q), f64::from(PICK) / view.scale);
@@ -2561,7 +2764,28 @@ impl BimApp {
                 self.selection = vec![id];
             }
         } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
-            c.cycle = (c.cycle + 1) % c.under.len();
+            // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
+            // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
+            // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
+            if self.tool == Tool::Modify && !self.outline_pending && !sketching && self.roof_edge_edit.is_none() {
+                let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
+                if !c.chain_active {
+                    let list = crate::chain::plan_candidates(&model, key, &under, &drawn, 64);
+                    c.chain_start(list, key, shift_tab);
+                } else {
+                    c.chain_advance(shift_tab);
+                }
+                if let Some(candidate) = c.chain_candidates.get(c.chain_index) {
+                    if candidate.is_chain() {
+                        let n = candidate.members().len();
+                        self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false };
+                    } else {
+                        self.status = Status { text: crate::chain::element_status(&model, candidate.seed()), error: false };
+                    }
+                }
+            } else {
+                c.cycle = (c.cycle + 1) % c.under.len();
+            }
         }
         // Tab steps the reading's fields; before the first point there are none, so it steps the wall's three references
         // under the pointer — its exterior face, its centre line and its interior face. Shift+Tab steps those three
@@ -2602,7 +2826,7 @@ impl BimApp {
         // While a rectangle is drawn, Tab moves between its width and its height; a line's or a wall's, its length and its angle.
         // From Idle the first Tab arms the length (nothing is typed yet, so there is nothing to move away from); after
         // that it swaps, and the field it moves onto is selected, so the first digit replaces rather than appends.
-        if tabbed && !wall_tabbed && !stair_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
+        if tabbed && !wall_tabbed && !stair_tabbed && !sketch_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
             if self.drawing.armed {
                 std::mem::swap(&mut self.typed_length, &mut self.drawing.other);
                 self.drawing.field = 1 - self.drawing.field.min(1);
@@ -2712,11 +2936,12 @@ impl BimApp {
             }
         };
         let hovered = match (&tool, local) {
-            (Tool::Modify, Some(_)) if !self.outline_pending => c.under.get(c.cycle).copied(),
+            (Tool::Modify, Some(_)) if !self.outline_pending => c.chain_seed().or_else(|| c.under.get(c.cycle).copied()),
             (_, Some(q)) => under_at(q),
             _ => None,
         }
         .filter(|_| self.roof_edge_edit.is_none());
+        let chain_members = c.chain_members();
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -2731,6 +2956,7 @@ impl BimApp {
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.image_grip_drag(ui, &response, rect, &view);
+        self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
@@ -2754,6 +2980,7 @@ impl BimApp {
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
             && self.image_grip.is_none()
+            && self.scope_box_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
@@ -3000,6 +3227,11 @@ impl BimApp {
             let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
+        // The rest of Tab's chain, in the hover colour under the line it hangs from; what is selected keeps the accent.
+        let chain: HashSet<Id> = chain_members.into_iter().filter(|id| !marked.contains(id) && Some(*id) != painted_hover).collect();
+        if !chain.is_empty() {
+            paint_hovered(&p, place, &d, &chain, self.thin);
+        }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
@@ -3098,6 +3330,14 @@ impl BimApp {
         if let Some(edit) = &self.roof_edge_edit {
             edit.paint(&p, |q| pos(rect.min, view.px(P2(q[0], q[1]))), local.map(|q| pos(rect.min, q)));
         }
+        // A Tab chain stays while the pointer moves along it, and goes when it leaves it or a tool takes over.
+        if let Some(sk) = self.sketch.as_mut() {
+            if matches!(self.tool, Tool::Modify) {
+                sk.chain_track(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale);
+            } else {
+                sk.chain_clear();
+            }
+        }
         if let Some(sk) = &self.sketch {
             let over = local
                 .filter(|_| matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none())
@@ -3124,7 +3364,8 @@ impl BimApp {
                     }
                 }
             }
-            sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit());
+            let chain = sk.chain_members();
+            sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit(), &chain);
             if let (Some(q), Some(c)) = (local, cursor) {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
@@ -3231,10 +3472,19 @@ impl BimApp {
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, Modifiers::NONE);
+                self.canvas.chain_clear();
+            }
+        }
         self.context_menu(&response);
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.
@@ -3307,6 +3557,28 @@ impl BimApp {
         }
         let Some(region) = render::crop_region(&self.session.model, id) else { return Vec::new() };
         let at = |p: P2| pos(rect.min, view.px(p));
+        // Crop Region Visible off: neither the region nor its grips.
+        let m = &self.session.model;
+        let (visible, boxed) = match m.elements.get(id) {
+            Some(Element::Level(l)) => (l.crop_visible, l.view_scope_box.is_some()),
+            Some(Element::PlanView(v)) => (v.crop_visible, v.scope_box.is_some()),
+            Some(Element::Section(v) | Element::Elevation(v)) => (v.crop_visible, v.scope_box.is_some()),
+            _ => (true, false),
+        };
+        if !visible {
+            return Vec::new();
+        }
+        // On a scope box, the crop is the box's: its region shows (a plan's turned with the box), with no grips to move it.
+        if boxed {
+            let ring = match render::Crop::of(m, id).filter(|_| m.section(id).is_none()) {
+                Some(c) => c.corners().map(at).to_vec(),
+                None => {
+                    let [lo, hi] = region;
+                    [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(at).to_vec()
+                }
+            };
+            return vec![Shape::closed_line(ring, Stroke::new(1.0, canvas_pal().muted))];
+        }
         let modify = self.tool == Tool::Modify;
         if modify
             && response.drag_started_by(PointerButton::Primary)
@@ -3761,7 +4033,11 @@ impl BimApp {
             Tool::Modify => {
                 self.canvas.stair_part = None;
                 self.canvas.ramp_part = None;
-                self.pick_up(hovered.into_iter().collect(), mods);
+                // A chain Tab lit is taken whole; a plain click still takes the one line under the pointer.
+                let chain = self.canvas.chain_members();
+                let picked = if chain.is_empty() { hovered.into_iter().collect() } else { chain };
+                self.pick_up(picked, mods);
+                self.canvas.chain_clear();
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
             Tool::Door | Tool::Window => {
@@ -4337,6 +4613,29 @@ impl BimApp {
                 match first {
                     None => self.tool = Tool::PatternCorner(Some(p)),
                     Some(a) => self.pattern_corners(a, p),
+                }
+            }
+            // A scope box: two opposite corners; then it is selected, to put what follows it on it in Properties.
+            &Tool::ScopeBox(first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), false);
+                // Upright on screen: in a turned plan (on a turned box, or to true north) the corners are taken in its turned terms,
+                // and the box turned back as far.
+                let (sin, cos) = v.angle.to_radians().sin_cos();
+                let turn = |q: P2, s: f64| P2(q.0 * cos - q.1 * s, q.0 * s + q.1 * cos);
+                let (into, out) = (|q: P2| turn(q, sin), |q: P2| turn(q, -sin));
+                match first.map(|a| (a, into(a), into(p))) {
+                    None => self.tool = Tool::ScopeBox(Some(p)),
+                    Some((_, a, b)) if (a.0 - b.0).abs() > TOL && (a.1 - b.1).abs() > TOL => {
+                        let (lo, hi) = (P2(a.0.min(b.0), a.1.min(b.1)), P2(a.0.max(b.0), a.1.max(b.1)));
+                        let (mid, half) = (out((lo + hi) * 0.5), (hi - lo) * 0.5);
+                        let rotation = if v.angle == 0.0 { 0.0 } else { -v.angle };
+                        let params = json!({"min": point(mid - half), "max": point(mid + half), "rotation": rotation});
+                        if let Some(made) = self.run("scope_box", params) {
+                            self.tool = Tool::Modify;
+                            self.selection = made["id"].as_u64().into_iter().collect();
+                        }
+                    }
+                    Some(_) => {}
                 }
             }
             // A callout's fragment: two opposite corners, on a plan, a section or an elevation.
@@ -6548,6 +6847,7 @@ impl BimApp {
             | Tool::Copy(_)
             | Tool::Section(None)
             | Tool::DetailView(None)
+            | Tool::ScopeBox(None)
             | Tool::Shaft(None)
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
@@ -6594,10 +6894,12 @@ impl BimApp {
                     near: None,
                     depth: None,
                     crop: None,
+                    crop_visible: true,
                     reference: None,
                     mark: None,
                     graphics: Default::default(),
                     underlay: None,
+                    scope_box: None,
                 }));
                 return;
             }
@@ -6619,10 +6921,12 @@ impl BimApp {
                         near: None,
                         depth: None,
                         crop: None,
+                        crop_visible: true,
                         reference,
                         mark: None,
                         graphics: Default::default(),
                         underlay: None,
+                        scope_box: None,
                     }));
                 }
                 return;
@@ -7069,11 +7373,17 @@ impl BimApp {
                 p.add(Shape::closed_line(c.to_vec(), stroke));
                 return;
             }
-            // The fragment a callout would take: the rectangle to the cursor.
+            // The fragment a callout would take, or a scope box: the rectangle to the cursor.
             &Tool::DetailView(Some(a)) => {
                 let b = self.found(sc, q, &[a], false);
                 let c = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|pt| sc.screen(pt));
                 p.add(Shape::closed_line(c.to_vec(), stroke));
+                return;
+            }
+            // A scope box stands upright on screen, however the plan is turned.
+            &Tool::ScopeBox(Some(a)) => {
+                let (a, b) = (sc.screen(a), sc.screen(self.found(sc, q, &[a], false)));
+                p.add(Shape::closed_line(vec![a, egui::pos2(b.x, a.y), b, egui::pos2(a.x, b.y)], stroke));
                 return;
             }
             // The slope arrow a click would make, and its slope.
@@ -7614,5 +7924,27 @@ mod text_carrier_tests {
             assert!(!actual.is_empty());
             assert_eq!(actual, shapes(fallback));
         }
+    }
+}
+
+#[cfg(test)]
+mod scan_plan_tests {
+    use super::*;
+
+    /// A plan drawn again after an edit keeps its scans as they were drawn: not from a drawing that left their index's points out.
+    #[test]
+    fn a_plan_edited_before_its_scans_points_are_read_still_asks_for_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = bimcraft_core::engine::Session::new();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [0.0, 0.0]);
+        let level = s.model.levels()[0].0;
+        // The scan's middle on screen, near enough to want the nodes below the few points the project holds.
+        let view = View { scale: 0.2, cx: 0.0, cy: 0.0, width: 600, height: 400, angle: 0.0 };
+        let mut cache = PlanCache::default();
+        cache.drawing(&s.model, level, view, false);
+        assert!(cache.partial, "the index's nodes are not read yet");
+        s.execute("wall", &json!({"points": [[0, 2000], [3000, 2000]]})).unwrap();
+        cache.drawing(&s.model, level, view, false);
+        assert!(cache.partial, "still not read");
     }
 }

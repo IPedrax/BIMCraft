@@ -496,7 +496,7 @@ A materialized member is drawn as a section where a plan cuts it and as a solid 
 plan are a system's contour, never its members. It is a schedule row of `structuralframing` and an `IfcMember`/`IfcBeam` by
 role, linked to its host and system, with its own GUID made from them and its key. Hiding `structuralframing` hides the
 materialized members while the host's computed framing stays as it was; a plugin that materializes a framed host's members may
-`unframe` it so the two are not drawn twice. A file with framing members or systems is FORMAT 22.
+`unframe` it so the two are not drawn twice. A file with framing members or systems is FORMAT 21.
 
 #### Floors
 

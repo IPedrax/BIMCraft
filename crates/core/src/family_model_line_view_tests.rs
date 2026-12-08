@@ -333,3 +333,38 @@ fn a_scene_turned_for_a_cards_section_turns_its_model_lines_with_its_triangles()
         assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6), "{got:?} for {want:?}");
     }
 }
+
+#[test]
+fn a_plan_drawn_again_after_an_edit_draws_a_components_model_line_where_it_stands_now() {
+    use crate::{
+        geom::P2,
+        render::{self, View},
+    };
+    let mut s = Session::new();
+    let id = placed(&mut s, Value::Null);
+    let level = s.model.levels().into_iter().next().unwrap().0;
+    let view = View { cx: -600., cy: 0., scale: 0.25, angle: 0., width: 900, height: 600 };
+    let (_, mut kept) = render::draw_near_kept(&s.model, level, view, false, None);
+    let mut again = 0;
+    // Each edit's plan drawn again from the draw before is held to the whole plan by the twin in `draw_kept`, and here by its
+    // pixels; the model line, well away from its component's box, is where the edit put it.
+    let edits = [
+        ("move", json!({"ids": [id], "by": [0, 600]}), Some(P2(-600., 600.))),
+        ("wall", json!({"points": [[-600, -800], [-600, 200]], "type": "Interior - 100mm"}), Some(P2(-600., 600.))),
+        ("rotate", json!({"ids": [id], "about": [0, 0], "angle": 180}), Some(P2(600., -600.))),
+        ("delete", json!({"ids": [id]}), None),
+        ("undo", json!({}), Some(P2(600., -600.))),
+    ];
+    for (command, params, line) in edits {
+        run(&mut s, command, params.clone());
+        let (d, k) = render::draw_near_kept(&s.model, level, view, false, Some(kept));
+        again += usize::from(k.again);
+        let whole = render::draw_near(&s.model, level, view);
+        assert!(render::rgba(&d, None).unwrap() == render::rgba(&whole, None).unwrap(), "after {command} {params}: other pixels");
+        if let Some(at) = line {
+            assert_eq!(d.pick(view.px(at), 1.), Some(id), "after {command} {params}: its model line at {at:?}");
+        }
+        kept = k;
+    }
+    assert!(again >= 3, "only {again} of the edits drawn again rather than whole");
+}

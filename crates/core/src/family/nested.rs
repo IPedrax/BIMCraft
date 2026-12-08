@@ -273,7 +273,7 @@ impl Family {
                 let q = placed.point([p.0, p.1, 0.0]);
                 P2(q[0], q[1])
             };
-            out.extend(nested.marks_metered(&own, detail, meter).map_err(who)?.into_iter().map(|(m, sub)| (m.map(to), sub)));
+            out.extend(nested.marks_metered(&own, detail, meter).map_err(who)?.into_iter().map(|(m, sub, color)| (m.map(to), sub, color)));
         }
         Ok(out)
     }

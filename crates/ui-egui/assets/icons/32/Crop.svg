@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Crop</title>
+<g transform="translate(0.08 0.08) scale(1.3265)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.5 2.7v14.8h14.8 M2.7 6.5h14.8v14.8" fill="none"/>
+<path d="M9.8 14.2 14.2 9.8" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

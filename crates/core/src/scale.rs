@@ -29,6 +29,8 @@ pub fn scaled(e: &Element, about: P2, k: f64) -> Result<Element, &'static str> {
             // Its pattern is its type's, the same size; it starts where its origin goes.
             r.pattern_origin = f(r.pattern_origin);
         }
+        // Its outline about `about`; what is on it follows (`scope_box::keep`).
+        Element::ScopeBox(b) => b.outline.iter_mut().for_each(|q| *q = micron(f(*q))),
         // Its path; the detail repeated along it is a group's, the same size and as far apart.
         Element::RepeatingDetail(r) => (r.start, r.end) = (f(r.start), f(r.end)),
         // Its line goes where its point goes; what it measures says what it reads.

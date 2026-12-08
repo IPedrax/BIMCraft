@@ -370,6 +370,7 @@ pub fn category(category: &str, several: bool) -> String {
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
         "northarrow" => (msg!("category", "North Arrow"), msg!("category-plural", "North Arrows")),
+        "scopebox" => (msg!("category", "Scope Box"), msg!("category-plural", "Scope Boxes")),
         "schedule" => (msg!("category", "Schedule"), msg!("category-plural", "Schedules")),
         "view3d" => (msg!("category", "3D View"), msg!("category-plural", "3D Views")),
         "link" => (msg!("category", "Linked Model"), msg!("category-plural", "Linked Models")),

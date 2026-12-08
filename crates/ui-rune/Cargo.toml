@@ -1,7 +1,7 @@
 [package]
 name = "bimcraft-ui-rune"
 description = "BIMCraft's desktop front end in Rune: a thin shell over the core's Session (experimental; a workspace of its own)"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.99"

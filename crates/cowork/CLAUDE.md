@@ -40,3 +40,7 @@ It talks only to peers the user chose, by a code or an address, never to a serve
 Tests run on this machine's address only, with short `Timing`s (`tests::quick`), and take a few seconds:
 `cargo test -p bimcraft-cowork`. A test against a window that hosts uses the default `Timing`, as the window does: a guest that
 expects pings sooner than the host sends them takes the line for broken.
+
+## Module map
+
+`code.rs` the join code; `noise.rs` the handshake and the ciphers; `wire.rs` frames and the writer thread; `host.rs` and `guest.rs` the two sides; `discovery.rs` finding hosts on the LAN; `knock.rs` asking to join without the code, by six digits both compare; `live.rs` a session on a `Session`, the host's and a guest's, which the window pumps.

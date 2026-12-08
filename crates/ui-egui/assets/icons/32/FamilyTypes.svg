@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FamilyTypes</title>
+<g transform="translate(-0.25 -0.25) scale(1.3542)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4.5" y="2.9" width="15" height="18.2" rx="1.3" fill="#f4f4f2"/>
+<path d="M5 3.3h14v4.1H5Z" fill="#b3b3b1"/>
+<path d="M5 12.1h14 M5 16.5h14 M10.8 7.8v12.7" fill="none" stroke-width="1"/>
+</g>
+</g>
+</svg>

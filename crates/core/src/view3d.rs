@@ -125,10 +125,18 @@ pub struct DisplayOptions {
     pub silhouette: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ambient_shadows: bool,
+    /// Eye-dome lighting: a scan's points shaded where they lie behind their neighbours on the screen, so its edges read without
+    /// normals (Boucheny's, as Potree and CloudCompare draw it). On unless turned off, as theirs is: a file says so only when off.
+    #[serde(default = "shown", skip_serializing_if = "is_shown")]
+    pub eye_dome: bool,
 }
 
 fn shown() -> bool {
     true
+}
+
+fn is_shown(on: &bool) -> bool {
+    *on
 }
 
 fn is_none(px: &u32) -> bool {
@@ -137,7 +145,7 @@ fn is_none(px: &u32) -> bool {
 
 impl Default for DisplayOptions {
     fn default() -> DisplayOptions {
-        DisplayOptions { edges: true, silhouette: 0, ambient_shadows: false }
+        DisplayOptions { edges: true, silhouette: 0, ambient_shadows: false, eye_dome: true }
     }
 }
 
@@ -3269,6 +3277,8 @@ pub struct Scene {
     masses: BTreeSet<Id>,
     /// Each level's plane: its name, and the corners of its extent at its elevation.
     levels: Vec<(Id, String, [P3; 4])>,
+    /// Each scope box's twelve edges, drawn as lines over the picture as a level's are ([`box_marks`]).
+    boxes: Vec<(Id, Vec<[P3; 2]>)>,
     /// The scans point clouds place, drawn as dots over the surfaces.
     scans: Vec<Scan>,
     /// The components' model lines (FE-15), drawn over the surfaces where nothing nearer hides them.
@@ -3414,15 +3424,24 @@ pub(crate) struct Facet {
 }
 
 /// A scan as a point cloud places it: its points and colours (shared with the model's), and where they go.
+#[derive(Clone)]
 struct Scan {
     owner: Id,
     points: Arc<Vec<[f32; 3]>>,
     colours: Option<Arc<Vec<[u8; 3]>>>,
+    /// Each point's intensity, 0 to 255, if its file had one.
+    intensity: Option<Arc<Vec<u8>>>,
     /// Its middle in the model, and the cosine and sine of its turn.
     at: P3,
     turn: (f64, f64),
     /// The corners of the box round its points in the model, for fitting the view to it.
     corners: [P3; 8],
+    /// Its intensities' ranks ([`crate::cloud::Cloud::intensity_levels`]).
+    stretch: Arc<[u8; 256]>,
+    /// How much of what lies behind it its own transparency lets show, percent.
+    clearness: u8,
+    /// How far under the model's heights its placed points are: a card's section turns the scene about a point at a height.
+    sunk: f64,
 }
 
 impl Scan {
@@ -3433,11 +3452,52 @@ impl Scan {
 }
 
 impl Scan {
-    /// Point `i`'s colour: its own, or the grey of one with none; the view's, unless it gives none.
-    fn colour(&self, i: usize, plain: bool, look: &Look) -> Rgb {
+    /// How much of what lies behind it shows through its points, percent: its own transparency, or the view's for it, the more.
+    pub(crate) fn alpha(&self, plain: bool, look: &Look) -> u8 {
+        let view = if plain { 0 } else { look.transparency(self.owner) };
+        self.clearness.max(view).min(100)
+    }
+
+    /// How `look` colours this scan's points, worked out once for a picture.
+    fn paint<'a>(&'a self, plain: bool, look: &'a Look) -> Paint<'a> {
+        let colour = if plain { crate::graphics::ScanColour::default() } else { look.scan_colour(self.owner) };
+        let (foot, head) = self.corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| (lo.min(c[2]), hi.max(c[2])));
+        let low = colour.low.map_or(foot, |z| z - self.sunk);
+        let high = colour.high.map_or(head, |z| z - self.sunk);
+        Paint { scan: self, by: colour.by, low, high, plain, look }
+    }
+}
+
+/// How a view colours one scan's points ([`crate::graphics::ScanColour`]): what it colours them by, the heights its ramp runs
+/// between, and the view's own colour over them.
+pub(crate) struct Paint<'a> {
+    scan: &'a Scan,
+    by: crate::graphics::ScanBy,
+    low: f64,
+    high: f64,
+    plain: bool,
+    look: &'a Look,
+}
+
+impl Paint<'_> {
+    /// Point `i`'s colour, placed at `at`: by its height, its intensity or its own (the grey of one with none); the view's,
+    /// unless it gives none.
+    fn colour(&self, i: usize, at: P3) -> Rgb {
+        use crate::graphics::ScanBy;
         let grey = Rgb(crate::cloud::GREY, crate::cloud::GREY, crate::cloud::GREY);
-        let base = self.colours.as_ref().and_then(|c| c.get(i)).map_or(grey, |c| Rgb(c[0], c[1], c[2]));
-        if plain { base } else { look.surface(self.owner, base) }
+        let own = || self.scan.colours.as_ref().and_then(|c| c.get(i)).map_or(grey, |c| Rgb(c[0], c[1], c[2]));
+        let base = match self.by {
+            ScanBy::Elevation if self.high > self.low => crate::graphics::ramp((at[2] - self.low) / (self.high - self.low)),
+            ScanBy::Elevation => crate::graphics::ramp(0.5),
+            ScanBy::Intensity => self
+                .scan
+                .intensity
+                .as_ref()
+                .and_then(|l| l.get(i))
+                .map_or_else(own, |&v| crate::graphics::intensity_colour(v, &self.scan.stretch)),
+            ScanBy::Normal => own(),
+        };
+        if self.plain { base } else { self.look.surface(self.scan.owner, base) }
     }
 }
 
@@ -3473,6 +3533,131 @@ pub fn scene_kept_in(before: &Model, after: &Model, view: Option<Id>) -> bool {
     let unseen = |m: &Model, id: Id| m.elements.get(id).is_none_or(|e| matches!(e, Element::View3D(_) | Element::Dimension3D(_)));
     changed.iter().all(|id| unseen(before, *id) && unseen(after, *id))
         && Look::of_3d_view(before, view).with_section_box(None) == Look::of_3d_view(after, view).with_section_box(None)
+}
+
+/// A point's nearness as a number whose order is the nearness's, the nearest the least.
+fn near_key(z: f32) -> u32 {
+    let b = z.to_bits();
+    let ordered = if b >> 31 == 1 { !b } else { b | 0x8000_0000 };
+    !ordered
+}
+
+/// The nearness a [`near_key`] was made of.
+fn from_near_key(k: u32) -> f32 {
+    let ordered = !k;
+    f32::from_bits(if ordered >> 31 == 1 { ordered & 0x7FFF_FFFF } else { !ordered })
+}
+
+/// What [`raster_points`] kept at a pixel: the point's nearness, colour and scan's slot; none where no point was.
+fn unkey(key: u64) -> Option<(f32, Rgb, usize)> {
+    (key != u64::MAX).then(|| {
+        let c = (key >> 8) as u32;
+        (from_near_key((key >> 32) as u32), Rgb((c >> 16) as u8, (c >> 8) as u8, c as u8), (key & 0xFF) as usize)
+    })
+}
+
+/// The points of `scans` (each with its slot among the scene's scans and its step) a picture of `(w, h)` from `cam` keeps, as
+/// one number at each pixel: the nearest point's nearness, colour and slot ([`unkey`]), drawn side by side on the render pool
+/// with an atomic least. Scans past the 256th slot are drawn by the last one's. A cancelled picture's is left as it got.
+fn raster_points(
+    scans: &[(usize, &Scan, usize)],
+    (cam, clip, cut): (&Camera, Option<&Clip>, Option<&Boxed>),
+    (w, h): (usize, usize),
+    (plain, look): (bool, &Look),
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Vec<u64> {
+    use rayon::prelude::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    const CHUNK: usize = 1 << 15;
+    let pixels: Vec<AtomicU64> = (0..w * h).map(|_| AtomicU64::new(u64::MAX)).collect();
+    let k = cam.projector();
+    let jobs: Vec<(usize, &Scan, usize, usize)> = scans
+        .iter()
+        .flat_map(|&(n, scan, step)| (0..scan.points.len()).step_by(CHUNK * step.max(1)).map(move |from| (n, scan, step.max(1), from)))
+        .collect();
+    let draw = |&(n, scan, step, from): &(usize, &Scan, usize, usize)| {
+        if cancelled() {
+            return;
+        }
+        let paint = scan.paint(plain, look);
+        let slot = n.min(255) as u64;
+        for i in (from..(from + CHUNK * step).min(scan.points.len())).step_by(step) {
+            let Some(p) = scan.points.get(i) else { break };
+            let at = scan.place(*p);
+            if cut.is_some_and(|b| !b.holds(at)) {
+                continue;
+            }
+            let (x, y, z) = k.at(at);
+            if clip.is_some_and(|c| z > c.near || c.far.is_some_and(|f| z < c.near - f) || x < c.x.0 || x > c.x.1 || y < c.y.0 || y > c.y.1)
+            {
+                continue;
+            }
+            let Some((x0, y0)) = dot_at((x, y, z), (w, h)) else { continue };
+            let Rgb(r, g, b) = paint.colour(i, at);
+            let key = u64::from(near_key(z as f32)) << 32 | u64::from(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)) << 8 | slot;
+            for py in y0.max(0)..(y0 + DOT as i64).min(h as i64) {
+                for px in x0.max(0)..(x0 + DOT as i64).min(w as i64) {
+                    if let Some(cell) = pixels.get(py as usize * w + px as usize) {
+                        cell.fetch_min(key, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+    };
+    match (w * h >= POOL_PIXELS).then(render_pool).flatten() {
+        Some(pool) => pool.install(|| jobs.par_iter().for_each(draw)),
+        None => jobs.iter().for_each(draw),
+    }
+    pixels.into_iter().map(AtomicU64::into_inner).collect()
+}
+
+/// How much eye-dome lighting darkens: Potree's 300 at a strength of 1.
+const DOME: f64 = 300.0;
+
+/// How lit each pixel of a picture whose depths are `depth` is by eye-dome lighting, 0 to 1: of its four neighbours two pixels
+/// off, how far (in the log of the distance from the eye) it lies behind those nearer, averaged, and shaded by `exp(-DOME x)`.
+/// A depth is nearness as a picture keeps it: `d² / a - d` in perspective, with the eye `eye` from the target, else mm toward
+/// the camera, where the distance is taken from an eye `span` mm before the nearest thing in the picture (ten widths of the
+/// view, so a surface's slope across it isn't a step). A pixel with nothing at it, or whose neighbours all lie behind it, is
+/// lit whole.
+pub fn eye_dome(depth: &[f32], (w, h): (usize, usize), eye: Option<f64>, span: f64) -> Vec<f32> {
+    let near = depth.iter().copied().filter(|z| z.is_finite()).fold(f32::NEG_INFINITY, f32::max);
+    // The distance from the eye, mm, which the log is taken of.
+    let far = |z: f32| -> Option<f64> {
+        if !z.is_finite() {
+            return None;
+        }
+        let z = f64::from(z);
+        let a = match eye {
+            Some(e) if z + e > 0.0 => e * e / (z + e),
+            Some(_) => return None,
+            None => f64::from(near) - z + span.max(1.0),
+        };
+        (a > 0.0).then(|| a.ln())
+    };
+    let logs: Vec<Option<f64>> = depth.iter().map(|&z| far(z)).collect();
+    let mut out = vec![1.0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let k = y * w + x;
+            let Some(Some(me)) = logs.get(k) else { continue };
+            let (mut sum, mut n) = (0.0, 0);
+            for (dx, dy) in [(2_i64, 0_i64), (-2, 0), (0, 2), (0, -2)] {
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    continue;
+                }
+                n += 1;
+                if let Some(Some(them)) = logs.get(ny as usize * w + nx as usize) {
+                    sum += (me - them).max(0.0);
+                }
+            }
+            if n > 0 {
+                out[k] = (-(sum / f64::from(n)) * DOME).exp() as f32;
+            }
+        }
+    }
+    out
 }
 
 /// The most points a picture draws, as Revit's density does: past it, every so many of each scan's.
@@ -3600,6 +3785,11 @@ impl Scene {
         }))
     }
 
+    /// The elements the scene draws, each once: what a 3D view may offer as a candidate.
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.spans.iter().map(|s| s.id)
+    }
+
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
         let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
         if ids.is_empty() {
@@ -3627,6 +3817,7 @@ impl Scene {
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
             levels: Vec::new(),
+            boxes: Vec::new(),
             scans: Vec::new(),
             strokes: Vec::new(),
             edges: OnceLock::new(),
@@ -3734,6 +3925,7 @@ impl Scene {
             frames: pattern_frames(m),
             masses,
             levels,
+            boxes: scope_boxes(m),
             scans,
             strokes: strokes_of(m),
             edges: OnceLock::new(),
@@ -3978,6 +4170,7 @@ impl Scene {
             let (c, s) = scan.turn;
             scan.turn = (c * cos - s * sin, s * cos + c * sin);
             scan.corners = scan.corners.map(turn);
+            scan.sunk += about[2];
         }
         for (_, _, corners) in &mut self.levels {
             *corners = corners.map(turn);
@@ -4006,6 +4199,7 @@ impl Scene {
             frames: BTreeMap::new(),
             masses: BTreeSet::new(),
             levels: Vec::new(),
+            boxes: Vec::new(),
             scans: Vec::new(),
             strokes: Vec::new(),
             edges: OnceLock::new(),
@@ -4057,6 +4251,115 @@ fn whole_model(m: &Model, spans: &[Span]) -> (BTreeSet<Id>, Vec<(Id, String, [P3
         })
         .collect();
     (masses, levels, scans_of(m))
+}
+
+/// Each of `m`'s scope boxes and its twelve edges, which a 3D view draws as lines, never as a solid.
+pub(crate) fn scope_boxes(m: &Model) -> Vec<(Id, Vec<[P3; 2]>)> {
+    m.rare(crate::scope_box::CATEGORY)
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::ScopeBox(b)) => Some((id, b.edges())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The scope box of `m` whose edge pixel `at` of the picture through `cam` is within `reach` pixels of, of those `look` shows,
+/// cut by its section box, and how near the camera that point of the edge is (nearness as [`Camera::project`] gives it).
+/// An edge is a line a pixel wide and dashed, too fine to click on its pixels, so a click near it picks it, whole, as Revit's
+/// does; the nearest edge wins. Whether something in front hides it there is the caller's to weigh, against the surface the
+/// picture shows at `at`.
+pub fn box_at(m: &Model, cam: &Camera, look: &Look, at: (f64, f64), reach: f64) -> Option<(Id, f64)> {
+    let cut = look.section_box();
+    let at = P2(at.0, at.1);
+    let mut best: Option<(f64, Id, f64)> = None;
+    for (id, edges) in scope_boxes(m) {
+        if !look.shows(id) || crate::link::is_linked(id) {
+            continue;
+        }
+        for [a, b] in edges {
+            let Some([a, b]) = cut.map_or(Some([a, b]), |bx| within(a, b, bx)) else { continue };
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let (pa, pb) = (cam.project(a), cam.project(b));
+            let (p, q) = (P2(pa.0, pa.1), P2(pb.0, pb.1));
+            if !(p.0.is_finite() && p.1.is_finite() && q.0.is_finite() && q.1.is_finite()) {
+                continue;
+            }
+            let d = geom::dist_to_segment(at, p, q);
+            let long = (q - p).dot(q - p);
+            let t = if long > 1e-12 { ((at - p).dot(q - p) / long).clamp(0.0, 1.0) } else { 0.0 };
+            if d <= reach && best.is_none_or(|(e, ..)| d < e) {
+                best = Some((d, id, pa.2 + (pb.2 - pa.2) * t));
+            }
+        }
+    }
+    best.map(|(_, id, z)| (id, z))
+}
+
+/// The colour a scope box's edges have in a 3D view, as a plan's: Visibility/Graphics' colour over it.
+const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
+
+/// How a 3D view draws a scope box's edges: its colour, how many pixels wide (1 or 2), and its dash, pixels on and off
+/// (empty: solid).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxStyle {
+    pub color: Rgb,
+    pub wide: u8,
+    pub dash: Vec<f64>,
+}
+
+/// Scope box `id`'s style in a view of `look`: dash-dot and fine, as a plan draws it, unless the view's Visibility/Graphics
+/// gives its projection lines a colour, a weight or a pattern (the Scope Boxes category's, or the box's own).
+pub(crate) fn box_style(look: &Look, id: Id) -> BoxStyle {
+    let (weight, dash) = look.projection_line(id);
+    let dash = match dash {
+        Some(crate::graphics::Dash::Solid) => Vec::new(),
+        Some(crate::graphics::Dash::Dashed) => vec![8.0, 4.0],
+        Some(crate::graphics::Dash::Dotted) => vec![2.0, 4.0],
+        None => vec![12.0, 3.0, 2.0, 3.0],
+    };
+    BoxStyle { color: look.edge(id, SCOPE_BOX), wide: if weight.is_some_and(|p| p.0 >= 4) { 2 } else { 1 }, dash }
+}
+
+/// The marks of each of `boxes` that `style` gives a style: its edges, dashed on screen as the style says, as much of each as
+/// is in front of the eye and, with a section box `cut`, inside it. A box has no head: a mark's head is its first corner.
+pub(crate) fn box_marks(
+    boxes: &[(Id, Vec<[P3; 2]>)],
+    cam: &Camera,
+    cut: Option<(P3, P3)>,
+    style: &dyn Fn(Id) -> Option<BoxStyle>,
+) -> Vec<LevelMarks> {
+    // Past this many dashes along an edge (one seen from very near), it is drawn whole.
+    const MOST: f64 = 2000.0;
+    let mut marks = Vec::new();
+    for (id, edges) in boxes {
+        let Some(s) = style(*id) else { continue };
+        let mut lines = Vec::new();
+        for [a, b] in edges {
+            let Some([a, b]) = cut.map_or(Some([*a, *b]), |bx| within(*a, *b, bx)) else { continue };
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let (pa, pb) = (cam.project(a), cam.project(b));
+            let long = (pb.0 - pa.0).hypot(pb.1 - pa.1);
+            let period: f64 = s.dash.iter().sum();
+            if s.dash.len() < 2 || !long.is_finite() || period <= 0.0 || long / period > MOST {
+                lines.push(([a, b], s.wide));
+                continue;
+            }
+            let at = |t: f64| add(a, mul(sub(b, a), (t / long).clamp(0.0, 1.0)));
+            let (mut t, mut k) = (0.0, 0);
+            while t < long {
+                let step = s.dash[k % s.dash.len()];
+                if k % 2 == 0 {
+                    lines.push(([at(t), at(t + step)], s.wide));
+                }
+                t += step;
+                k += 1;
+            }
+        }
+        let first = edges.first().map_or([0.0; 3], |[a, _]| *a);
+        marks.push(LevelMarks { id: *id, color: s.color, lines, head: [first; 4] });
+    }
+    marks
 }
 
 /// How many elements a thread makes the triangles of at a time.
@@ -4294,16 +4597,226 @@ fn scans_of(m: &Model) -> Vec<Scan> {
     m.rare("pointcloud")
         .iter()
         .filter_map(|id| {
-            let Some(Element::PointCloud(pc)) = m.elements.get(*id) else { return None };
+            let Some(Element::PointCloud(pc)) = m.elements.get(*id).filter(|e| matches!(e, Element::PointCloud(pc) if pc.visible)) else {
+                return None;
+            };
             let cloud = m.clouds.get(&pc.cloud)?;
-            let (points, colours) = (cloud.shared_points(), cloud.shared_colours());
+            let (points, colours, intensity) = (cloud.shared_points(), cloud.shared_colours(), cloud.shared_intensity());
             let (lo, hi) = m.cloud_box(*id)?;
             let corners = std::array::from_fn(|k| std::array::from_fn(|axis| if k >> axis & 1 == 0 { lo[axis] } else { hi[axis] }));
             let (sin, cos) = pc.angle.to_radians().sin_cos();
             let at = [pc.at.0, pc.at.1, m.elevation(pc.level) + pc.offset];
-            Some(Scan { owner: *id, points, colours, at, turn: (cos, sin), corners })
+            Some(Scan {
+                owner: *id,
+                points,
+                colours,
+                intensity,
+                at,
+                turn: (cos, sin),
+                corners,
+                stretch: cloud.intensity_levels(),
+                clearness: pc.transparency.min(100),
+                sunk: 0.0,
+            })
         })
         .collect()
+}
+
+/// The points of the model's indexed scans that a picture reads below the top the project holds ([`scan_detail`]).
+#[derive(Default)]
+pub struct Detail {
+    scans: Vec<Scan>,
+    /// The nodes it would draw that weren't read: a picture made from what's cached.
+    pub missing: usize,
+}
+
+impl Detail {
+    /// How many points it holds.
+    pub fn points(&self) -> usize {
+        self.scans.iter().map(|s| s.points.len()).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.scans.is_empty()
+    }
+
+    /// Its points as `mesh`'s dots, of the elements the mesh draws, coloured as `look` colours them.
+    pub fn dots(&self, mesh: &gpu::Mesh, look: &Look) -> Vec<gpu::Dot> {
+        let plain = look.is_plain();
+        let mut out = Vec::with_capacity(self.points());
+        for scan in &self.scans {
+            let Some(owner) = mesh.owners.iter().position(|o| o.id == scan.owner) else { continue };
+            let paint = scan.paint(plain, look);
+            for (i, p) in scan.points.iter().enumerate() {
+                let at = scan.place(*p);
+                let Rgb(r, g, b) = paint.colour(i, at);
+                out.push(gpu::Dot { at, color: u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16, owner: owner as u32 + 1 });
+            }
+        }
+        out
+    }
+}
+
+/// The scans with an index open, and the nodes picked of them: which scan (by its place there) and which node.
+type Chosen = (Vec<(Scan, Arc<crate::cloud::lod::Indexed>)>, Vec<(usize, usize)>);
+
+/// The points of the model's indexed scans `cam` sees below the top the project holds, as `look` shows them: of each scan, the
+/// nodes of its index whose points are more than [`crate::cloud::lod::SPREAD`] px apart in the picture's parent, ranked across
+/// every scan by how big they are on the screen, no more than `most` points among them all. With `load`, a node not yet read is read; without, it's counted `missing`.
+fn chosen(m: &Model, cam: &Camera, look: &Look, most: usize) -> Chosen {
+    let plain = look.is_plain();
+    let scans: Vec<(Scan, Arc<crate::cloud::lod::Indexed>, &crate::model::PointCloud)> = scans_of(m)
+        .into_iter()
+        .filter(|s| plain || look.shows(s.owner))
+        .filter_map(|s| {
+            let Some(Element::PointCloud(pc)) = m.elements.get(s.owner) else { return None };
+            let ix = m.clouds.get(&pc.cloud)?.indexed()?.clone();
+            Some((s, ix, pc))
+        })
+        .collect();
+    if scans.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let k = cam.projector();
+    let (w, h) = (f64::from(cam.width), f64::from(cam.height));
+    let section = if plain { None } else { look.section_box() };
+    // What each scan's node shows on the screen: none where the picture or the section box doesn't, else how many pixels a
+    // millimetre takes at its nearest.
+    let seens: Vec<Box<crate::cloud::lod::Seen<'_>>> = scans
+        .iter()
+        .map(|(_, _, pc)| {
+            let place = m.cloud_place(pc);
+            Box::new(move |lo: [f64; 3], hi: [f64; 3]| -> Option<f64> {
+                let corners: [P3; 8] =
+                    std::array::from_fn(|c| place(std::array::from_fn(|a| (if c >> a & 1 == 0 { lo[a] } else { hi[a] }) as f32)));
+                if let Some((blo, bhi)) = section {
+                    let (clo, chi) = corners.iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(l, h), p| {
+                        (std::array::from_fn(|a| l[a].min(p[a])), std::array::from_fn(|a| h[a].max(p[a])))
+                    });
+                    if (0..3).any(|a| chi[a] < blo[a] || clo[a] > bhi[a]) {
+                        return None;
+                    }
+                }
+                let nearest = corners.iter().map(|p| k.ahead(*p)).fold(f64::INFINITY, f64::min);
+                let ahead = corners.iter().map(|p| k.ahead(*p)).fold(f64::NEG_INFINITY, f64::max);
+                if ahead <= NEAR {
+                    return None;
+                }
+                if nearest > NEAR {
+                    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                    for p in &corners {
+                        let (x, y, _) = k.at(*p);
+                        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                    }
+                    if x1 < 0.0 || y1 < 0.0 || x0 > w || y0 > h {
+                        return None;
+                    }
+                }
+                Some(k.px_per_mm(nearest.max(NEAR)))
+            }) as Box<crate::cloud::lod::Seen<'_>>
+        })
+        .collect();
+    // One budget for them all, the nodes taken by how big they are on the screen whichever scan they're of.
+    let asked: Vec<(&crate::cloud::lod::Indexed, &crate::cloud::lod::Seen<'_>)> =
+        scans.iter().zip(&seens).map(|((_, ix, _), seen)| (ix.as_ref(), seen.as_ref())).collect();
+    let picked = crate::cloud::lod::select(&asked, most);
+    drop(asked);
+    drop(seens);
+    (scans.into_iter().map(|(s, ix, _)| (s, ix)).collect(), picked)
+}
+
+pub fn scan_detail(m: &Model, cam: &Camera, look: &Look, most: usize, load: bool) -> Detail {
+    let (scans, picked) = chosen(m, cam, look, most);
+    let mut out = Detail::default();
+    for (k, i) in picked {
+        let Some((scan, ix)) = scans.get(k) else { continue };
+        match if load { ix.fetch(i) } else { ix.cached(i) } {
+            Some(p) => out.scans.push(Scan {
+                points: Arc::clone(&p.points),
+                colours: p.colours.clone(),
+                intensity: p.intensity.clone(),
+                ..scan.clone()
+            }),
+            None if !ix.settled(i) => out.missing += 1,
+            None => {}
+        }
+    }
+    out
+}
+
+/// A node of a scan's index a 3D picture wants ([`scan_wanted`]): the point cloud it's of, its index and its number there.
+#[derive(Clone)]
+pub struct Want {
+    pub owner: Id,
+    pub index: Arc<crate::cloud::lod::Indexed>,
+    pub node: usize,
+    scan: Scan,
+}
+
+impl Want {
+    /// Which node it is, of all the indexes open: what a cache of them keys it by.
+    pub fn key(&self) -> (u64, usize) {
+        (self.index.uid(), self.node)
+    }
+}
+
+/// The nodes of the model's indexed scans a picture from `cam` wants, most needed first, ranked across every scan as
+/// [`scan_detail`] ranks them, no more than `most` points: what a view streams, reading what it hasn't on threads of its own and
+/// drawing what it has. Nothing is read here.
+pub fn scan_wanted(m: &Model, cam: &Camera, look: &Look, most: usize) -> Vec<Want> {
+    let (scans, picked) = chosen(m, cam, look, most);
+    picked
+        .into_iter()
+        .filter_map(|(k, node)| {
+            let (scan, ix) = scans.get(k)?;
+            Some(Want { owner: scan.owner, index: Arc::clone(ix), node, scan: scan.clone() })
+        })
+        .collect()
+}
+
+/// A node's points as a card draws them ([`node_dots`]): each a place within the node's box in the model, quantized to 16 bits
+/// along each axis from `min` by `step` (mm, from the mesh's origin), and its colour as the view gives it. Six words of 16 bits a
+/// point and a colour of 32: `words` holds `x | y << 16`, `z`, `colour` for each.
+pub struct NodeDots {
+    pub owner: Id,
+    pub min: [f32; 3],
+    pub step: [f32; 3],
+    pub words: Vec<u32>,
+    pub count: u32,
+}
+
+/// Node `want`'s points `points`, placed as its scan is and coloured as `look` colours them, for a card whose mesh is about
+/// `origin`.
+pub fn node_dots(look: &Look, origin: P3, want: &Want, points: &crate::cloud::lod::Points) -> NodeDots {
+    let scan = Scan {
+        points: Arc::clone(&points.points),
+        colours: points.colours.clone(),
+        intensity: points.intensity.clone(),
+        ..want.scan.clone()
+    };
+    let paint = scan.paint(look.is_plain(), look);
+    let placed: Vec<P3> = scan.points.iter().map(|p| scan.place(*p)).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in &placed {
+        for a in 0..3 {
+            lo[a] = lo[a].min(p[a]);
+            hi[a] = hi[a].max(p[a]);
+        }
+    }
+    let step: [f64; 3] = std::array::from_fn(|a| ((hi[a] - lo[a]) / 65535.0).max(1e-6));
+    let mut words = Vec::with_capacity(placed.len() * 3);
+    for (i, p) in placed.iter().enumerate() {
+        let q: [u32; 3] = std::array::from_fn(|a| ((p[a] - lo[a]) / step[a]).round().clamp(0.0, 65535.0) as u32);
+        let Rgb(r, g, b) = paint.colour(i, *p);
+        words.extend([q[0] | q[1] << 16, q[2], u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16]);
+    }
+    NodeDots {
+        owner: want.owner,
+        min: std::array::from_fn(|a| (lo[a] - origin[a]) as f32),
+        step: step.map(|v| v as f32),
+        count: placed.len() as u32,
+        words,
+    }
 }
 
 impl Scene {
@@ -4641,6 +5154,13 @@ impl Scene {
         self.picture_cancellable_scaled(cam, None, tints, look, scale, &|| false)
     }
 
+    /// [`Scene::render_in_scaled`], with the points `detail` read of the scans' indexes drawn as theirs.
+    pub fn render_detailed_scaled(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look, detail: &Detail, scale: PictureScale) -> Image {
+        let mut image = self.render_detailed(&scale.camera(cam), tints, look, detail);
+        (image.view_width, image.view_height) = (cam.width.max(1), cam.height.max(1));
+        image
+    }
+
     /// A section's or an elevation's picture: what `clip` keeps, in hidden line (faces the paper's
     /// colour, edges dark), for the cut to be drawn over.
     pub fn cut(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)]) -> Image {
@@ -4650,6 +5170,23 @@ impl Scene {
     /// A section's or an elevation's picture of what `look` shows.
     pub fn cut_in(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)], look: &Look) -> Image {
         self.picture(cam, Some(clip), tints, look)
+    }
+
+    /// [`Scene::cut_in`], with the points `detail` read of the scans' indexes drawn as theirs.
+    pub fn cut_detailed(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)], look: &Look, detail: &Detail) -> Image {
+        self.picture_with(cam, Some(clip), tints, look, &|| false, &detail.scans)
+    }
+
+    /// [`Scene::cut_detailed`], stopping with an empty picture once `cancelled`.
+    pub(crate) fn cut_detailed_cancellable(
+        &self,
+        (cam, clip): (&Camera, &Clip),
+        tints: &[(Id, Rgb)],
+        look: &Look,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        detail: &Detail,
+    ) -> Image {
+        self.picture_with(cam, Some(clip), tints, look, cancelled, &detail.scans)
     }
 
     /// The triangles `keep` takes, drawn into `into`'s depths and hits: the nearest at each pixel of a
@@ -5054,94 +5591,36 @@ impl Scene {
     }
 
     /// The points of the scans `keep` takes that `clip` keeps, drawn into `depth` and `hit` as dots [`DOT`] wide where they are
-    /// nearer than what is there, no more than [`DRAWN`] of them; each pixel's colour, which is none where no scan is kept.
-    #[allow(clippy::too_many_arguments)]
+    /// nearer than what is there, no more than [`DRAWN`] of them (and all of `more`, what was read of their indexes); each
+    /// pixel's colour, which is none where no scan is kept.
     fn dots(
         &self,
         (cam, clip, cut): (&Camera, Option<&Clip>, Option<&Boxed>),
         (w, h): (usize, usize),
         keep: impl Fn(&Scan) -> bool,
-        plain: bool,
-        look: &Look,
+        (plain, look, more): (bool, &Look, &[Scan]),
         (depth, hit): (&mut [f32], &mut [u32]),
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Vec<Rgb> {
-        struct Dot {
-            x0: i64,
-            y0: i64,
-            z: f32,
-            slot: u32,
-            colour: Rgb,
-        }
         let kept: Vec<(usize, &Scan)> = self.scans.iter().enumerate().filter(|(_, s)| keep(s)).collect();
         if kept.is_empty() {
             return Vec::new();
         }
-        const ROWS: usize = 32;
-        let bands = h.div_ceil(ROWS);
-        let mut bins: Vec<Vec<u32>> = vec![Vec::new(); bands];
-        let mut points: Vec<Dot> = Vec::new();
-        let step = every(kept.iter().map(|(_, s)| s.points.len()).sum());
-        for (n, scan) in kept {
-            let slot = (self.tris.len() + n) as u32;
-            for (i, p) in scan.points.iter().enumerate().step_by(step) {
-                if i % 65536 == 0 && cancelled() {
-                    return Vec::new();
-                }
-                let at = scan.place(*p);
-                if cut.is_some_and(|k| !k.holds(at)) {
-                    continue;
-                }
-                let (x, y, z) = cam.project(at);
-                if clip.is_some_and(|k| {
-                    z > k.near || k.far.is_some_and(|f| z < k.near - f) || x < k.x.0 || x > k.x.1 || y < k.y.0 || y > k.y.1
-                }) {
-                    continue;
-                }
-                let Some((x0, y0)) = dot_at((x, y, z), (w, h)) else { continue };
-                let colour = scan.colour(i, plain, look);
-                let first = y0.max(0) as usize / ROWS;
-                let last = ((y0 + DOT as i64 - 1).min(h as i64 - 1).max(0) as usize) / ROWS;
-                let index = points.len() as u32;
-                points.push(Dot { x0, y0, z: z as f32, slot, colour });
-                for bin in bins.iter_mut().take(last + 1).skip(first) {
-                    bin.push(index);
-                }
-            }
-        }
         let mut dots = vec![PAPER; w * h];
-        // Each band draws every point it holds, in the order the points came in, and keeps only its own rows.
-        let band = |first: usize, depth: &mut [f32], hit: &mut [u32], dots: &mut [Rgb]| {
-            let end = (first + ROWS).min(h);
-            for &n in &bins[first / ROWS] {
-                let d = &points[n as usize];
-                for py in d.y0.max(first as i64)..(d.y0 + DOT as i64).min(end as i64) {
-                    for px in d.x0.max(0)..(d.x0 + DOT as i64).min(w as i64) {
-                        let k = (py as usize - first) * w + px as usize;
-                        if let (Some(depth), Some(slot), Some(colour)) = (depth.get_mut(k), hit.get_mut(k), dots.get_mut(k))
-                            && d.z > *depth
-                        {
-                            (*depth, *slot, *colour) = (d.z, d.slot, d.colour);
-                        }
-                    }
-                }
-            }
-        };
-        let size = w * ROWS;
-        if let Some(pool) = (w * h >= POOL_PIXELS && !points.is_empty() && h > ROWS).then(render_pool).flatten() {
-            use rayon::prelude::*;
-            pool.install(|| {
-                depth.par_chunks_mut(size).zip(hit.par_chunks_mut(size)).zip(dots.par_chunks_mut(size)).enumerate().for_each(
-                    |(i, ((d, h), c))| {
-                        if !cancelled() {
-                            band(i * ROWS, d, h, c);
-                        }
-                    },
-                )
-            });
-        } else {
-            for (i, ((d, h), c)) in depth.chunks_mut(size).zip(hit.chunks_mut(size)).zip(dots.chunks_mut(size)).enumerate() {
-                band(i * ROWS, d, h, c);
+        let step = every(kept.iter().map(|(_, s)| s.points.len()).sum());
+        // The points read of the scans' indexes, each as its scan's: all of them, the selection having kept them few enough.
+        let more = more.iter().filter_map(|m| kept.iter().find(|(_, s)| s.owner == m.owner).map(|(n, _)| (*n, m, 1)));
+        let all: Vec<(usize, &Scan, usize)> = kept.iter().map(|(n, s)| (*n, *s, step)).chain(more).collect();
+        // Every point at once, side by side, as a compute shader draws them (Schütz, Kerbl and Wimmer, 2022): each writes
+        // its nearness, its colour and its scan's slot into one 64-bit number at each pixel of its dot, and the least number
+        // (the nearest point; between two as near, the same one every time) stays. Then the points nearer than the surfaces.
+        let nearest = raster_points(&all, (cam, clip, cut), (w, h), (plain, look), cancelled);
+        for (k, key) in nearest.into_iter().enumerate() {
+            let Some((z, colour, n)) = unkey(key) else { continue };
+            if let (Some(d), Some(s), Some(c)) = (depth.get_mut(k), hit.get_mut(k), dots.get_mut(k))
+                && z > *d
+            {
+                (*d, *s, *c) = (z, (self.tris.len() + n) as u32, colour);
             }
         }
         dots
@@ -5181,6 +5660,24 @@ impl Scene {
         tints: &[(Id, Rgb)],
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Image {
+        self.picture_with(cam, clip, tints, look, cancelled, &[])
+    }
+
+    /// The picture `cam` takes of what `look` shows, with the points `detail` read of the scans' indexes
+    /// ([`scan_detail`]) drawn as theirs.
+    pub fn render_detailed(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look, detail: &Detail) -> Image {
+        self.picture_with(cam, None, tints, look, &|| false, &detail.scans)
+    }
+
+    fn picture_with(
+        &self,
+        cam: &Camera,
+        clip: Option<&Clip>,
+        tints: &[(Id, Rgb)],
+        look: &Look,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        more: &[Scan],
     ) -> Image {
         if cancelled() {
             return Image::empty();
@@ -5246,18 +5743,53 @@ impl Scene {
         // The scans' points, each a dot in its colour where nothing opaque is nearer; in a section's picture, those between its
         // line and its far clip. A pixel a point shows holds its scan's slot, after the triangles', and the point's colour.
         let first = self.tris.len();
-        let dots = self.dots((cam, clip, cut), (w, h), |s| plain || look.shows(s.owner), plain, look, (&mut depth, &mut hit), cancelled);
+        // A scan the view sees through is drawn as a surface seen through is, after the rest (not in a section's hidden line).
+        let veiled = |s: &Scan| !flat && s.alpha(plain, look) > 0;
+        let scan_shown = |s: &Scan| plain || look.shows(s.owner);
+        let opaque_scans = |s: &Scan| scan_shown(s) && !veiled(s);
+        let mut dots = self.dots((cam, clip, cut), (w, h), opaque_scans, (plain, look, more), (&mut depth, &mut hit), cancelled);
         if cancelled() {
             return Image::empty();
         }
+        // Eye-dome lighting: each point darkened by how far it lies behind its neighbours on the screen.
+        if display.eye_dome && !dots.is_empty() {
+            let dome = eye_dome(&depth, (w, h), cam.eye_distance(), 10.0 * w as f64 / cam.scale.max(1e-9));
+            for (k, c) in dots.iter_mut().enumerate() {
+                if hit.get(k).is_some_and(|&t| t as usize >= first && t != u32::MAX)
+                    && let Some(&l) = dome.get(k)
+                {
+                    *c = Rgb((f32::from(c.0) * l) as u8, (f32::from(c.1) * l) as u8, (f32::from(c.2) * l) as u8);
+                }
+            }
+        }
         // Only a picture with something in it to see through needs the second pass, and its buffers.
-        let through_any = self.tris.par_any_unplaced(|t| shown(&t) && see_through(&t));
+        let through_surfaces = self.tris.par_any_unplaced(|t| shown(&t) && see_through(&t));
+        let through_scans = self.scans.iter().any(|s| scan_shown(s) && veiled(s));
+        let through_any = through_surfaces || through_scans;
         let (mut seen, mut seen_lit, mut near) = (Vec::new(), Vec::new(), Vec::new());
         if through_any {
             near = vec![f32::NEG_INFINITY; w * h];
             (seen, seen_lit) = (vec![u32::MAX; w * h], vec![0.0; w * h]);
+        }
+        if through_surfaces {
             let clear = |t: &Tri| shown(t) && see_through(t);
             self.raster((cam, clip, cut), (w, h), clear, Some(&depth), &corner_light, (&mut near, &mut seen, &mut seen_lit));
+        }
+        // The points of the scans seen through, where nearer than what is opaque and than the surface seen through there: the
+        // nearest of those holds the pixel, its scan's slot in `seen` and its colour in `veil`.
+        let mut veil = Vec::new();
+        if through_scans {
+            let mut z: Vec<f32> = depth.iter().zip(&near).map(|(a, b)| a.max(*b)).collect();
+            let mut slot = vec![u32::MAX; w * h];
+            let veils = |s: &Scan| scan_shown(s) && veiled(s);
+            veil = self.dots((cam, clip, cut), (w, h), veils, (plain, look, more), (&mut z, &mut slot), cancelled);
+            for (k, s) in slot.iter().enumerate() {
+                if *s != u32::MAX
+                    && let (Some(seen), Some(near), Some(z)) = (seen.get_mut(k), near.get_mut(k), z.get(k))
+                {
+                    (*seen, *near) = (*s, *z);
+                }
+            }
         }
         // How lit a triangle is, as its face turns to the light; and its flat colour, which a section's is the paper's: worked out
         // for the pixels that show it, not for every triangle of a big scene.
@@ -5309,6 +5841,11 @@ impl Scene {
             let scan = self.scans.get((*hit.get(k)? as usize).checked_sub(first)?)?;
             Some((scan.owner, *dots.get(k)?))
         };
+        // The point of a scan seen through at pixel `k`: its colour, its scan, and how much of what is behind it shows.
+        let veiled_at = |k: usize| {
+            let scan = self.scans.get((*seen.get(k)? as usize).checked_sub(first)?)?;
+            Some((*veil.get(k)?, scan.owner, scan.alpha(plain, look)))
+        };
         let pixel = |k: usize, tints: &BTreeMap<Id, Rgb>| {
             // A surface's edge is where it meets another surface or nothing; a point is not one.
             let outline = outlined.as_ref().is_some_and(|o| o.get(k) == Some(&true));
@@ -5331,6 +5868,7 @@ impl Scene {
             // tinted one always a little, or selecting it would show nothing).
             let c = match through(k)
                 .and_then(|t| Some((shaded(t, k, &seen_lit, &near)?, self.tris.get(t)?.owner, self.tris.get(t)?.alpha(look))))
+                .or_else(|| veiled_at(k))
             {
                 Some((s, owner, alpha)) => {
                     let tint = tints.get(&owner);
@@ -5428,7 +5966,15 @@ impl Scene {
             // A section box leaves out a level whose plane is above or below it, and cuts the rest to its sides.
             let levels = cut.map_or_else(|| self.levels.clone(), |k| levels_in(&self.levels, (k.lo, k.hi)));
             let mut actions: Vec<Action> = Vec::new();
-            for marks in level_marks(&levels, cam, &color) {
+            // The scope boxes' edges after them, as lines alone, picked as their box.
+            let styled = |id: Id| {
+                (plain || look.shows(id)).then(|| {
+                    let s = box_style(look, id);
+                    BoxStyle { color: tints.get(&id).copied().unwrap_or(s.color), ..s }
+                })
+            };
+            let boxes = box_marks(&self.boxes, cam, cut.map(|k| (k.lo, k.hi)), &styled);
+            for marks in level_marks(&levels, cam, &color).into_iter().chain(boxes) {
                 let (c, slot) = (marks.color, owners.len() as u32);
                 owners.push(marks.id);
                 for ([a, b], wide) in &marks.lines {
@@ -6085,6 +6631,15 @@ impl Projector {
     /// How far in front of the eye `p` is, mm; infinitely, in a parallel view.
     fn ahead(&self, p: P3) -> f64 {
         self.eye.map_or(f64::INFINITY, |(_, e)| e - dot(sub(p, self.target), self.back))
+    }
+
+    /// How many pixels a millimetre takes across the picture `ahead` mm in front of the eye: the same everywhere in a parallel
+    /// view.
+    fn px_per_mm(&self, ahead: f64) -> f64 {
+        match self.eye {
+            None => self.scale,
+            Some((f, _)) => f / ahead,
+        }
     }
 
     /// The parts of triangle `p` at least [`NEAR`] in front of the eye, each as the weights of its corners on `p`'s: the
@@ -8622,17 +9177,17 @@ mod tests {
     fn graphic_display_options_are_set_read_kept_in_the_file_undone_and_refused_when_wrong() {
         use serde_json::json;
         let mut s = house();
-        let none = json!({"view": null, "edges": true, "silhouette": 0, "ambient_shadows": false});
+        let none = json!({"view": null, "edges": true, "silhouette": 0, "ambient_shadows": false, "eye_dome": true});
         assert_eq!(s.execute("graphic_display_options", &json!({})).unwrap(), none);
         assert!(s.model.default_3d().is_none(), "reading makes no view");
         let r = s.execute("graphic_display_options", &json!({"silhouette": 3, "ambient_shadows": true})).unwrap();
         let v = s.model.default_3d().unwrap();
-        assert_eq!(r, json!({"view": v, "edges": true, "silhouette": 3, "ambient_shadows": true}));
+        assert_eq!(r, json!({"view": v, "edges": true, "silhouette": 3, "ambient_shadows": true, "eye_dome": true}));
         // What is left out stays; by GD, as Revit's shortcut, and by the view's name.
         let r = s.execute("GD", &json!({"view": "{3D}", "edges": false})).unwrap();
-        assert_eq!(r, json!({"view": v, "edges": false, "silhouette": 3, "ambient_shadows": true}));
+        assert_eq!(r, json!({"view": v, "edges": false, "silhouette": 3, "ambient_shadows": true, "eye_dome": true}));
         let shown = Look::of_3d(&s.model).display();
-        assert_eq!(shown, DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true });
+        assert_eq!(shown, DisplayOptions { edges: false, silhouette: 3, ambient_shadows: true, eye_dome: true });
         // Kept in the file, and read back.
         let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
@@ -8660,7 +9215,7 @@ mod tests {
         assert!(wide.check().unwrap_err().contains("silhouette 40 px wide"));
         // Undone, a step at a time.
         s.execute("undo", &json!({})).unwrap();
-        assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true });
+        assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true, eye_dome: true });
         s.execute("undo", &json!({})).unwrap();
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions::default());
     }

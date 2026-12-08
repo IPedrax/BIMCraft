@@ -237,3 +237,12 @@ fn a_mixed_picking_with_a_used_type_rolls_the_whole_batch_back() {
     assert!(h.state().session.model.types.wall.contains_key("Used 100"));
     assert_eq!(h.state().session.history().len(), steps, "there was no step to undo");
 }
+
+#[test]
+fn del_on_a_renamed_level_plan_still_takes_the_level() {
+    let mut h = app(r#"rename {"level": "Level 2", "plan": "floor", "rename": "Roof Plan"}"#);
+    click_in(&mut h, "Roof Plan", Modifiers::NONE);
+    key(&mut h, Key::Delete);
+    let m = &h.state().session.model;
+    assert!(m.levels().iter().all(|(_, l)| l.name != "Level 2"), "{}", h.state().status.text);
+}

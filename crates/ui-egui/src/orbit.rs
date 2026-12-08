@@ -191,6 +191,12 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
     Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh })
 }
 
+/// How many of their points the 3D view draws at most, unless the user said (Settings > Graphics): on the card, and on the processor.
+/// The same since the processor draws points side by side on every thread (`view3d::raster_points`): ten million took 24 ms there
+/// on 32 threads, three million 21.
+pub(crate) const DETAIL_CARD: usize = 10_000_000;
+pub(crate) const DETAIL_PROCESSOR: usize = 10_000_000;
+
 /// Caps made: of which model, for which box.
 type Capped = (Arc<Model>, (P3, P3), Arc<Caps>);
 
@@ -584,6 +590,12 @@ pub struct Orbit {
     /// Fly mode, while the view flies (`fly.rs`); and whether the window holds the pointer for it.
     pub(crate) fly: Option<crate::fly::Fly>,
     pub(crate) fly_held: bool,
+    /// The nodes of indexed scans streamed in as the camera moves (`stream.rs`), and which of them the picture on screen was
+    /// drawn with: the card's nodes' version, or how many the processor's had come in.
+    pub(crate) stream: crate::stream::Stream,
+    painted_nodes: Option<(bool, u64)>,
+    /// How many of those points it draws at most (Settings > Graphics): none for [`DETAIL_CARD`] or [`DETAIL_PROCESSOR`].
+    pub(crate) detail_most: Option<u32>,
 }
 
 /// The next view's slot on the card.
@@ -655,6 +667,9 @@ impl Default for Orbit {
             caps_requested: None,
             fly: None,
             fly_held: false,
+            stream: crate::stream::Stream::default(),
+            painted_nodes: None,
+            detail_most: None,
         }
     }
 }
@@ -712,7 +727,19 @@ fn attach_target(m: &Model, id: Id) -> bool {
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
 /// square for its ends or place. In the accent while held, in the hover colour under the pointer.
-fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<Handle>, hot: Option<Handle>, screen: impl Fn(P3) -> Pos2) {
+/// Handle `h` at `q`, an arrow along `arrow` (up from a top, down from a base, out of a scope box's side) where it has one,
+/// else a square.
+#[allow(clippy::too_many_arguments)]
+fn draw_handle(
+    p: &egui::Painter,
+    cam: &Camera,
+    h: Handle,
+    q: P3,
+    arrow: Option<P3>,
+    held: Option<Handle>,
+    hot: Option<Handle>,
+    screen: impl Fn(P3) -> Pos2,
+) {
     let at = screen(q);
     if !at.is_finite() {
         return;
@@ -720,9 +747,9 @@ fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<H
     let (k, held, hot) = (0, (held == Some(h)).then_some(0), (hot == Some(h)).then_some(0));
     let (fill, outline) = crate::section_box::grip_colours(k, held, hot);
     let stroke = Stroke::new(1.5, outline);
-    if h.vertical() {
-        let mut out = q;
-        out[2] += if h == Handle::Top { 1.0 } else { -1.0 } / cam.scale.max(1e-12);
+    if let Some(dir) = arrow {
+        let step = 1.0 / cam.scale.max(1e-12);
+        let out = [0, 1, 2].map(|k| q[k] + dir[k] * step);
         let d = screen(out) - at;
         if d.length() >= 0.25 {
             crate::section_box::arrow(p, at, d.normalized(), fill, stroke);
@@ -877,19 +904,96 @@ const CUBE_FACES: [(P3, &str, f64, f64); 6] = [
     ([-1., 0., 0.], msg!("LEFT"), 180., 0.),
 ];
 
-/// What a click on the ViewCube asks for: Home (the house over its corner), or to look from a face's side, the camera's azimuth
-/// and elevation.
+/// What a click on the ViewCube asks for: Home (the house over its corner), or to look from the side of the zone clicked (a
+/// face, an edge or a corner), the camera's azimuth and elevation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Cube {
     Home,
     Look(f64, f64),
 }
 
-/// Whether `p` is inside the convex polygon `poly`.
-fn inside(poly: &[Pos2], p: Pos2) -> bool {
-    let side = |a: Pos2, b: Pos2| (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-    let sides: Vec<f32> = (0..poly.len()).map(|i| side(poly[i], poly[(i + 1) % poly.len()])).collect();
-    sides.iter().all(|s| *s >= 0.) || sides.iter().all(|s| *s <= 0.)
+/// How far a face's edge and corner zones reach in from its rim, as a part of half its width.
+const CUBE_BAND: f64 = 0.3;
+
+/// A zone of the ViewCube, by the direction it looks at the model from: -1, 0 or 1 along x, y and z. A face has one of them
+/// set, an edge two (those of the two faces it joins), a corner three.
+pub(crate) type Zone = [i8; 3];
+
+/// -1, 0 or 1 as `c` is, of a unit axis.
+fn sign(c: f64) -> i8 {
+    if c > 0.5 {
+        1
+    } else if c < -0.5 {
+        -1
+    } else {
+        0
+    }
+}
+
+/// A face of the ViewCube turned to the eye: its outward normal, the two axes round it, and where it stands on screen, its
+/// centre and half its width along each of those axes; and its name.
+struct Side {
+    normal: P3,
+    axes: (usize, usize),
+    centre: Pos2,
+    along: (egui::Vec2, egui::Vec2),
+    label: &'static str,
+}
+
+impl Side {
+    /// The point of the face at `u` and `v`, each from -1 to 1 across it along its two axes.
+    fn at(&self, u: f64, v: f64) -> Pos2 {
+        self.centre + self.along.0 * u as f32 + self.along.1 * v as f32
+    }
+
+    fn outline(&self) -> Vec<Pos2> {
+        vec![self.at(-1., -1.), self.at(1., -1.), self.at(1., 1.), self.at(-1., 1.)]
+    }
+
+    /// Where `at` is on the face, as `(u, v)`; none off it, or when the face is seen edge on.
+    fn uv(&self, at: Pos2) -> Option<(f64, f64)> {
+        let (a, b, d) = (self.along.0, self.along.1, at - self.centre);
+        let det = f64::from(a.x * b.y - a.y * b.x);
+        if det.abs() < 1e-6 {
+            return None;
+        }
+        let (u, v) = (f64::from(d.x * b.y - d.y * b.x) / det, f64::from(a.x * d.y - a.y * d.x) / det);
+        (u.abs() <= 1.0 && v.abs() <= 1.0).then_some((u, v))
+    }
+
+    /// The zone at `at`: the face's own in its middle, and within the band of its rim the edge's or the corner's there.
+    fn zone(&self, at: Pos2) -> Option<Zone> {
+        let (u, v) = self.uv(at)?;
+        let band = |t: f64| {
+            if t > 1.0 - CUBE_BAND {
+                1
+            } else if t < CUBE_BAND - 1.0 {
+                -1
+            } else {
+                0
+            }
+        };
+        let mut zone = self.normal.map(sign);
+        zone[self.axes.0] = band(u);
+        zone[self.axes.1] = band(v);
+        Some(zone)
+    }
+
+    /// The part of the face that is `zone`'s: its middle for the face's own, a strip along its rim for an edge's, a square
+    /// in its corner for a corner's; none when the zone isn't on this face.
+    fn part(&self, zone: Zone) -> Option<Vec<Pos2>> {
+        let own = self.normal.map(sign);
+        if !(0..3).all(|k| k == self.axes.0 || k == self.axes.1 || zone[k] == own[k]) {
+            return None;
+        }
+        let span = |side: i8| match side {
+            -1 => (-1.0, CUBE_BAND - 1.0),
+            1 => (1.0 - CUBE_BAND, 1.0),
+            _ => (CUBE_BAND - 1.0, 1.0 - CUBE_BAND),
+        };
+        let ((u0, u1), (v0, v1)) = (span(zone[self.axes.0]), span(zone[self.axes.1]));
+        Some(vec![self.at(u0, v0), self.at(u1, v0), self.at(u1, v1), self.at(u0, v1)])
+    }
 }
 
 /// The ViewCube, which turns a view's camera: where it stands, its faces, what a click on it asks for and how it is drawn. It
@@ -929,8 +1033,8 @@ impl Orbit {
         Self::cube_rect(rect).contains(at) || Self::home_rect(rect).contains(at)
     }
 
-    /// The ViewCube's faces that face the camera, each on screen with its name and the view it gives.
-    pub(crate) fn cube_faces(cam: &Camera, rect: Rect) -> Vec<(Vec<Pos2>, &'static str, f64, f64)> {
+    /// The ViewCube's faces that face the camera, as they stand on screen.
+    fn cube_sides(cam: &Camera, rect: Rect) -> Vec<Side> {
         let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-89.0, 89.0).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
@@ -939,45 +1043,98 @@ impl Orbit {
         let box_ = Self::cube_rect(rect);
         let (c, half) = (box_.center(), box_.width() as f64 * 0.27);
         let dot = |p: P3, q: P3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        let on = |p: P3| c + vec2((dot(p, right) * half) as f32, (-dot(p, up) * half) as f32);
+        // A direction of the cube's own, as it lies on screen.
+        let across = |p: P3| vec2((dot(p, right) * half) as f32, (-dot(p, up) * half) as f32);
         CUBE_FACES
             .iter()
             .filter(|(n, ..)| dot(*n, back) > 0.02)
-            .map(|(n, label, az, el)| {
+            .map(|(n, label, ..)| {
                 // The face's two other axes, round it in turn.
                 let k = n.iter().position(|v| v.abs() > 0.5).unwrap_or(2);
-                let (u, v) = ((k + 1) % 3, (k + 2) % 3);
-                let corner = |su: f64, sv: f64| {
-                    let mut p = *n;
-                    p[u] = su;
-                    p[v] = sv;
-                    on(p)
+                let axes = ((k + 1) % 3, (k + 2) % 3);
+                let axis = |i: usize| {
+                    let mut p = [0.0; 3];
+                    p[i] = 1.0;
+                    across(p)
                 };
-                (vec![corner(-1., -1.), corner(1., -1.), corner(1., 1.), corner(-1., 1.)], *label, *az, *el)
+                Side { normal: *n, axes, centre: c + across(*n), along: (axis(axes.0), axis(axes.1)), label }
             })
             .collect()
     }
 
-    /// What a click at `at` on the ViewCube in view `rect`, seen through `cam`, asks for: Home on the house, else the side of the
-    /// face there; nothing off them.
+    /// The ViewCube's faces that face the camera, each on screen with its name and the view it gives. Tests find a face by it.
+    #[cfg(test)]
+    pub(crate) fn cube_faces(cam: &Camera, rect: Rect) -> Vec<(Vec<Pos2>, &'static str, f64, f64)> {
+        let face = |s: &Side| {
+            let (azimuth, elevation) = Self::cube_look(s.normal.map(sign));
+            (s.outline(), s.label, azimuth, elevation)
+        };
+        Self::cube_sides(cam, rect).iter().map(face).collect()
+    }
+
+    /// The ViewCube's zone at `at` in view `rect`, seen through `cam`: a face's in its middle; within the band of its rim
+    /// the edge's it shares with the face beside it, or the corner's it shares with two. None off the cube.
+    pub(crate) fn cube_zone(cam: &Camera, rect: Rect, at: Pos2) -> Option<Zone> {
+        Self::cube_sides(cam, rect).iter().find_map(|s| s.zone(at))
+    }
+
+    /// The camera's azimuth and elevation that look at the model from `zone`: a face's as the table has them (the top's and
+    /// the bottom's a degree short of straight down and up, facing north), an edge's and a corner's from between their faces
+    /// (45° up over an edge of the top, 35.26° over a corner).
+    pub(crate) fn cube_look(zone: Zone) -> (f64, f64) {
+        if let Some((.., az, el)) = CUBE_FACES.iter().find(|(n, ..)| n.map(sign) == zone) {
+            return (*az, *el);
+        }
+        let d = zone.map(f64::from);
+        let flat = d[0].hypot(d[1]);
+        (if flat > 0.0 { d[1].atan2(d[0]).to_degrees() } else { -90.0 }, d[2].atan2(flat).to_degrees())
+    }
+
+    /// What a click at `at` on the ViewCube in view `rect`, seen through `cam`, asks for: Home on the house, else the side of
+    /// the zone there, a face's, an edge's or a corner's; nothing off them.
     pub(crate) fn cube_click(cam: &Camera, rect: Rect, at: Pos2) -> Option<Cube> {
         if Self::home_rect(rect).contains(at) {
             return Some(Cube::Home);
         }
-        Self::cube_faces(cam, rect).into_iter().find(|(poly, ..)| inside(poly, at)).map(|(_, _, az, el)| Cube::Look(az, el))
+        Self::cube_zone(cam, rect, at).map(|zone| {
+            let (azimuth, elevation) = Self::cube_look(zone);
+            Cube::Look(azimuth, elevation)
+        })
     }
 
-    /// The ViewCube drawn on `p` in view `rect` as `cam` turns it, as Revit's: the faces turned to the eye, named, the one under
-    /// `hover` lit; the house over its corner.
+    /// Where `zone` shows on the ViewCube: the middle of its part on each face that has it (an edge's on two when both show,
+    /// a corner's on three). Tests click and hover there.
+    #[cfg(test)]
+    pub(crate) fn cube_zone_at(cam: &Camera, rect: Rect, zone: Zone) -> Vec<Pos2> {
+        let middle = |part: Vec<Pos2>| part.iter().fold(Pos2::ZERO, |a, q| a + q.to_vec2() / part.len() as f32);
+        Self::cube_sides(cam, rect).iter().filter_map(|s| s.part(zone)).map(middle).collect()
+    }
+
+    /// The ViewCube drawn on `p` in view `rect` as `cam` turns it: the faces turned to the eye, named; the zone
+    /// under `hover` lit on every face that shows it (a face's middle, an edge's strip on both its faces, a corner's square on
+    /// all three); the house over its corner.
     pub(crate) fn draw_cube(p: &egui::Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>) {
         let cp = canvas_pal();
         let face_fill = if crate::style::canvas_dark() { Color32::from_rgb(92, 97, 106) } else { Color32::from_rgb(236, 237, 239) };
         let edge = if crate::style::canvas_dark() { Color32::from_rgb(150, 155, 165) } else { Color32::from_rgb(120, 124, 130) };
-        for (poly, label, ..) in Self::cube_faces(cam, rect) {
-            let lit = hover.is_some_and(|h| inside(&poly, h));
-            let centre = poly.iter().fold(Pos2::ZERO, |a, q| a + q.to_vec2() / poly.len() as f32);
-            p.add(egui::Shape::convex_polygon(poly, if lit { cp.hover.gamma_multiply(0.6) } else { face_fill }, Stroke::new(1.0, edge)));
-            p.text(centre, egui::Align2::CENTER_CENTER, t(label), egui::FontId::proportional(9.5), cp.text.gamma_multiply(0.85));
+        let sides = Self::cube_sides(cam, rect);
+        let lit = hover.and_then(|h| Self::cube_zone(cam, rect, h));
+        for side in &sides {
+            p.add(egui::Shape::convex_polygon(side.outline(), face_fill, Stroke::NONE));
+            if let Some(part) = lit.and_then(|zone| side.part(zone)) {
+                p.add(egui::Shape::convex_polygon(part, cp.hover.gamma_multiply(0.6), Stroke::NONE));
+            }
+        }
+        // The faces' outlines over the fills, so that a lit strip doesn't thin the rim it lies along.
+        for side in &sides {
+            p.add(egui::Shape::closed_line(side.outline(), Stroke::new(1.0, edge)));
+            p.text(
+                side.at(0.0, 0.0),
+                egui::Align2::CENTER_CENTER,
+                t(side.label),
+                egui::FontId::proportional(9.5),
+                cp.text.gamma_multiply(0.85),
+            );
         }
         let home = Self::home_rect(rect);
         let home_lit = hover.is_some_and(|h| home.contains(h));
@@ -1188,7 +1345,7 @@ impl Orbit {
 
     /// The caps of section box `cut` on `model`: those made already, else asked of the worker (with the solids found for a model
     /// they are still the solids of, so a box moved only cuts its faces again); none until they come back.
-    fn caps_for(&mut self, ctx: &egui::Context, model: &Arc<Model>, cut: (P3, P3)) -> Option<Arc<Caps>> {
+    pub(crate) fn caps_for(&mut self, ctx: &egui::Context, model: &Arc<Model>, cut: (P3, P3)) -> Option<Arc<Caps>> {
         if let Some(done) = self.cap_worker.as_ref().and_then(crate::view_worker::Latest::take)
             && done.view == self.view
         {
@@ -1547,6 +1704,56 @@ impl Orbit {
         OnCard::Ready(mesh, failed)
     }
 
+    /// How many points of the scans' indexes the picture draws at most: the user's, else the card's or the processor's.
+    fn nodes_most(&self, on_card: bool) -> usize {
+        self.detail_most.map_or(if on_card { DETAIL_CARD } else { DETAIL_PROCESSOR }, |n| n as usize)
+    }
+
+    /// The nodes of `model`'s indexed scans streamed for the picture through `cam` (`stream.rs`): ranked again as the camera, the
+    /// model or the look changes, read by the loaders, and on the card (`gpu`, drawing `mesh`) sent up a few a frame. What the
+    /// picture is drawn with: on the card, the version of the nodes it draws; on the processor, how many nodes have come in for
+    /// it. Nothing at all where no scan has its index open.
+    fn stream_nodes(
+        &mut self,
+        ctx: &egui::Context,
+        model: &Arc<Model>,
+        cam: Camera,
+        reboxed: Option<(P3, P3)>,
+        mesh: Option<&Arc<Mesh>>,
+        gpu: Option<&mut crate::gpu::Gpu>,
+    ) -> Option<(bool, u64)> {
+        if !crate::stream::Stream::wanted_in(model) {
+            self.stream.reset();
+            if let Some(gpu) = gpu {
+                gpu.node_packing(None);
+            }
+            return None;
+        }
+        let view = self.view;
+        match (mesh, gpu) {
+            (Some(mesh), Some(gpu)) => {
+                let most = self.nodes_most(true);
+                // Another view's nodes were on the card since: those held of this one's are gone with them.
+                if gpu.node_packing(self.stream.pack()) {
+                    self.stream.ask_again();
+                }
+                self.stream.frame(ctx, model, view, &cam, reboxed, most, crate::stream::On::Card(mesh), &|k| gpu.has_node(k));
+                gpu.node_packing(self.stream.pack());
+                let (ready, wanted) = self.stream.waiting();
+                gpu.upload_nodes(ready, wanted, crate::stream::FRAME_BYTES);
+                if self.stream.busy() {
+                    ctx.request_repaint();
+                }
+                Some((true, gpu.draw_nodes(self.stream.wanted())))
+            }
+            _ => {
+                let most = self.nodes_most(false);
+                self.stream.frame(ctx, model, view, &cam, reboxed, most, crate::stream::On::Processor, &|_| false);
+                Some((false, self.stream.shown(ctx)))
+            }
+        }
+    }
+
     /// The picture of `shot` on `p`, over the view's ground: drawn on the card from `mesh` where there is one, else on the
     /// processor, and with it what picks in it ([`Picker`]). It is drawn again only where what it shows has changed; the work
     /// plane's marks alone are laid again over it as it was. A card that fails is given up and the processor draws: what to say.
@@ -1567,6 +1774,10 @@ impl Orbit {
         if let Some(gpu) = card.gpu.as_mut() {
             gpu.see_through = !backdrop.is_none();
         }
+        // The nodes of indexed scans streamed in as the camera moves: drawn with the mesh on the card, or by the processor.
+        let on_card = mesh.filter(|_| card.gpu.is_some());
+        let nodes = self.stream_nodes(ctx, model, cam, reboxed, on_card, card.gpu.as_mut());
+        let same_nodes = self.painted_nodes == nodes;
         // The ground, which a canvas colour of the user's changes without making the drawing dark or light.
         let dark = color(render::PAPER);
         let same_caps = |held: &Option<Arc<Caps>>| match (held, &caps) {
@@ -1574,8 +1785,9 @@ impl Orbit {
             (None, None) => true,
             _ => false,
         };
-        if !matches!(&self.shown, Some((m, c, t, k, g, b, h, s)) if Arc::ptr_eq(m, model) && *c == cam && t.as_slice() == tints && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h) && *s == scale)
+        if !matches!(&self.shown, Some((m, c, t, k, g, b, h, s)) if Arc::ptr_eq(m, model) && *c == cam && t.as_slice() == tints && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h) && *s == scale && same_nodes)
         {
+            self.painted_nodes = nodes;
             // The card's picture, if it makes one; the processor's if not, and if the card fails it for good.
             let (mut drawn, mut exact) = (false, true);
             if let (Some(mesh), Some(gpu)) = (mesh, card.gpu.as_mut()) {
@@ -1600,7 +1812,9 @@ impl Orbit {
                 // As the view shown says: what it hides, and the colours it draws in.
                 let look = self.look(model);
                 let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
-                let mut image = scene.render_in_scaled(&cam, tints, &look, scale);
+                // The nodes the indexes' cache holds of those the picture wants; the loaders read the rest.
+                let detail = nodes.map(|_| view3d::scan_detail(model, &cam, &look, self.nodes_most(false), false)).unwrap_or_default();
+                let mut image = scene.render_detailed_scaled(&cam, tints, &look, &detail, scale);
                 // Caps, marks and picking are the full picture's: a stand-in while the camera moves is only for showing.
                 if scale.is_full()
                     && let Some(caps) = &caps
@@ -1965,6 +2179,7 @@ impl BimApp {
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
         let paste_box = paste_plane.and_then(|_| self.paste_extent(&bimcraft_core::clipboard::Frame::ThreeD));
         let o = &mut self.orbit;
+        o.detail_most = self.scan_points;
         (o.rect, o.ppp) = (rect, ppp);
         o.show_view(&model, active);
         // The camera changed elsewhere than by the hand in this view (dragged on a plan, a command, undo): the picture stands
@@ -2294,13 +2509,18 @@ impl BimApp {
                 mesh
             }
         };
+        let look3 = o.look(&model);
+        let reach = f64::from(PICK) * f64::from(ppp);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
-            picker.as_ref().and_then(|p| p.at(&cam, x, y))
+            // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
+            // picture shows there stands in front of it.
+            let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
+                .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
+            edge.map(|(id, _)| Hit { id, face: "" }).or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
         };
         // The view's dimensions, as the core draws them through this camera: over the picture, whichever painter drew it, and
         // picked where they are drawn.
-        let look3 = o.look(&model);
         let marks = active.map(|v| dims3d::marks(&model, v, &cam, &look3, dims3d::SCREEN * f64::from(ppp))).unwrap_or_default();
         let dim_at = |at: Pos2| dims3d::pick(&marks, px(at), f64::from(PICK) * f64::from(ppp));
         let lit_dim = hover.filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && !picking).and_then(dim_at);
@@ -2321,14 +2541,55 @@ impl BimApp {
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
         // its rails, posts, balusters and panels there.
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
-        let tabbed = std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) || tab;
+        let tabbed = std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) | tab;
+        // Tab's chain of the lines under the pointer: their axes projected as the picture shows them.
+        let chaining = modify && self.sketch.is_none() && self.roof_edge_edit.is_none();
+        let (chain_under, chain_lines) = if chaining && (tabbed || self.canvas.chain_active) {
+            let drawn: std::collections::BTreeSet<Id> = scene.ids().collect();
+            let lines = crate::chain::lines3d(&model, &drawn);
+            let under = hover
+                .map(|at| {
+                    let (cx, cy) = px(at);
+                    let reach = f64::from(PICK) * f64::from(ppp);
+                    let mut near = Vec::new();
+                    for line in &lines {
+                        let Some([a, b]) = cam.in_front(line.ends.a, line.ends.b) else { continue };
+                        let (x1, y1, _) = cam.project(a);
+                        let (x2, y2, _) = cam.project(b);
+                        if !(x1.is_finite() && y1.is_finite() && x2.is_finite() && y2.is_finite()) {
+                            continue;
+                        }
+                        let d = crate::sketch3d::to_segment(
+                            Pos2::new(cx as f32, cy as f32),
+                            Pos2::new(x1 as f32, y1 as f32),
+                            Pos2::new(x2 as f32, y2 as f32),
+                        );
+                        if f64::from(d) <= reach {
+                            near.push((line.key, f64::from(d)));
+                        }
+                    }
+                    crate::chain::order_3d(&model, near)
+                })
+                .unwrap_or_default();
+            (under, lines)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        if self.canvas.chain_active && modify {
+            let members = self.canvas.chain_members();
+            if !chain_under.iter().any(|id| members.contains(id)) {
+                self.canvas.chain_clear();
+            }
+        }
         // On a framed wall under the cursor, Tab goes through its members the cursor's ray passes through, nearest first.
+        let mut member_tabbed = false;
         if tabbed
             && let (Some(at), Some(id)) = (hover, hovered)
             && let Some(id) = crate::framing_members::tab_wall(&model, &selection, Some(id), self.tool == Tool::Modify)
         {
             let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
             if !list.is_empty() {
+                member_tabbed = true;
                 self.framing_member = crate::framing_members::next_member(self.framing_member.as_ref(), id, &list);
                 if self.framing_member.is_some() {
                     self.selection = vec![id];
@@ -2369,11 +2630,30 @@ impl BimApp {
                 self.selection = vec![id];
             }
         }
+        // A line's chain, after the curtain wall's parts: the whole path Tab lit, or the next line's.
+        if tabbed && modify && self.curtain_part.is_none() && !railing_tabbed && !member_tabbed {
+            if self.canvas.chain_active {
+                self.canvas.chain_advance(shift);
+            } else if !chain_under.is_empty() {
+                let list = crate::chain::candidates3d(&chain_under, 64, |_| chain_lines.clone());
+                self.canvas.chain_start(list, 0, shift);
+            }
+            let n = self.canvas.chain_members().len();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+            }
+        }
+        let hovered = self.canvas.chain_seed().or(hovered);
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         // A group selected lights its members, and one under the pointer (as a click would take it) does too; a curtain wall
         // selected stays as it is drawn, for the part Tab picks to be seen on it.
-        let hover_lit: Vec<Id> =
+        let mut hover_lit: Vec<Id> =
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
+        for id in self.canvas.chain_members() {
+            if !hover_lit.contains(&id) {
+                hover_lit.push(id);
+            }
+        }
         let tinted = crate::curtain::tinted_selection(&model, &lit_ids);
         let mut tints: Vec<(Id, Rgb)> = tinted
             .iter()
@@ -2670,7 +2950,8 @@ impl BimApp {
             p.extend(egui::Shape::dashed_line(&line, Stroke::new(if hot { 3.0 } else { 1.5 }, pal().accent), 8.0, 5.0));
         }
         for (h, q) in &own_handles {
-            draw_handle(&p, &cam, *h, *q, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
+            let arrow = single.and_then(|id| handles::arrow(&model, id, *h));
+            draw_handle(&p, &cam, *h, *q, arrow, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
         }
         // The drawing tools take their points on the face under the cursor (`workplane`), snapped as its level's plan snaps:
         // a wall chain under way on the plane its first point found, a run's end on the face it is clicked on (where there is
@@ -2894,8 +3175,11 @@ impl BimApp {
             }
             // A member of a group is picked as its group, as in a plan.
             Some(found) if modify => {
-                let found = self.group_picks(&model, &found.into_iter().collect::<Vec<_>>(), true);
-                self.pick_up(found, click_modifiers(ui))
+                let chain = self.canvas.chain_members();
+                let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
+                let found = self.group_picks(&model, &picked, true);
+                self.pick_up(found, click_modifiers(ui));
+                self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
             Some(Some(id)) if paint || unpaint => self.paint_face(id, face, unpaint),
@@ -2974,7 +3258,7 @@ impl BimApp {
             if let Some((from, to)) = selected_box {
                 self.sketch3d_box(&plane, from, to, click_modifiers(ui));
             }
-            self.sketch3d(ui, &response, &p, plane, click, under);
+            self.sketch3d(ui, &response, &p, plane, click, under, tabbed);
         }
         if let Some(ring) = patch.filter(|_| patch_lit) {
             let name = self.work_plane_name();
@@ -3006,6 +3290,14 @@ impl BimApp {
             if let Some(at) = click {
                 let aimed = aim(at);
                 self.work_plane_pick(aimed);
+            }
+        }
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, egui::Modifiers::NONE);
+                self.canvas.chain_clear();
             }
         }
         self.context_menu(&response);

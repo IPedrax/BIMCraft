@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>RefPlane</title>
+<g transform="translate(0.4 0.33) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 7.8 16.5 2.8v13.5L5 21.3Z" fill="#f4f4f2"/>
+<path d="M2.5 17 7 15 M9.5 13.8l5.4-2.5 M17.5 10.2l4-1.8" fill="none"/>
+</g>
+</g>
+</svg>
