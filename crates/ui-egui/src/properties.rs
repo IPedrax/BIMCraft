@@ -787,6 +787,7 @@ fn icon(category: &str) -> Icon {
         "region" => Icon::FilledRegion,
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
+        "northarrow" => Icon::NorthArrow,
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,
@@ -5960,6 +5961,14 @@ fn blank(kind: schedule::Kind) -> Value {
     }
 }
 
+/// The schedule categories as New Schedule lists them: Multi-Category is separate and first, and the
+/// rest follow in the order of the names the interface shows.
+pub(crate) fn new_schedule_categories() -> Vec<&'static str> {
+    let mut categories = schedule::categories();
+    categories.sort_by_cached_key(|cat| lang::sort_key(&lang::category(cat, true)));
+    categories
+}
+
 impl BimApp {
     /// View > Schedules > Schedule/Quantities: a category and a name, and OK makes the schedule,
     /// opens it, and opens its properties on Fields.
@@ -5972,8 +5981,8 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
                 ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    // Multi-Category first, as Revit's list has it.
-                    for cat in std::iter::once(schedule::MULTI).chain(schedule::categories()) {
+                    // Multi-Category first, as Revit's list has it; the rest as the window names them.
+                    for cat in std::iter::once(schedule::MULTI).chain(new_schedule_categories()) {
                         if ui.selectable_label(d.category == Some(cat), lang::category(cat, true)).clicked() {
                             d.category = Some(cat);
                             // Named after it, as one of its kind there isn't yet.

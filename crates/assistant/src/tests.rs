@@ -15,7 +15,7 @@ use crate::net::{Net, Request, Ureq, allowed};
 use crate::testing::Fake;
 use crate::{
     Attached, Body, Call, Chat, Done, Line, MAX_FILES, MAX_FILES_TOTAL, Msg, Provider, Status, Usage, anthropic, clip, complete, gemini,
-    key_ok, model_ok, openai, tools,
+    key_ok, model_ok, openai, openrouter, tools,
 };
 
 const KEY: &str = "sk-test-0123456789abcdef";
@@ -233,6 +233,96 @@ fn gemini_malformed_blocked_and_refused_replies_are_errors() {
     assert_eq!(r.raw["role"], "model");
 }
 
+fn openrouter_reply(message: Value, finish: &str) -> String {
+    json!({"id": "gen-1", "choices": [{"message": message, "finish_reason": finish}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+    .to_string()
+}
+
+#[test]
+fn openrouter_reads_a_text_answer_and_a_reasoning_models_own_words() {
+    let message = json!({"role": "assistant", "content": "Hello there", "reasoning": "Levels first."});
+    let r = openrouter::parse(200, &openrouter_reply(message, "stop")).unwrap();
+    assert_eq!((r.text.as_str(), r.thinking.as_str(), r.calls.len()), ("Hello there", "Levels first.", 0));
+}
+
+#[test]
+fn openrouter_reads_a_tool_call_and_replays_it_but_not_its_reasoning() {
+    let message = json!({"role": "assistant", "content": "Drawing.", "reasoning": "why",
+        "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "execute", "arguments": WALL}}]});
+    let r = openrouter::parse(200, &openrouter_reply(message, "tool_calls")).unwrap();
+    assert_eq!(r.text, "Drawing.");
+    assert_eq!(r.calls, vec![Call { id: "call_1".into(), name: "execute".into(), args: serde_json::from_str(WALL).unwrap() }]);
+    let done = Done { id: "call_1".into(), name: "execute".into(), text: "{\"id\":100200}".into(), error: false };
+    let sent = openrouter::request("openai/gpt-6.2-astra", KEY, &[Msg::user("a wall"), Msg::Assistant(r), Msg::Results(vec![done])]);
+    let body: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!((body["model"].as_str(), body["messages"][0]["role"].as_str()), (Some("openai/gpt-6.2-astra"), Some("system")));
+    assert_eq!(body["messages"][1], json!({"role": "user", "content": "a wall"}));
+    assert_eq!(body["messages"][2]["role"], "assistant");
+    assert_eq!(body["messages"][2]["tool_calls"][0]["function"]["name"], "execute");
+    assert!(body["messages"][2].get("reasoning").is_none(), "the model's reasoning is its own record, not sent again");
+    // Each result is its own `tool` message naming the call it answers.
+    assert_eq!(body["messages"][3], json!({"role": "tool", "tool_call_id": "call_1", "content": "{\"id\":100200}"}));
+    assert_eq!(body["tools"][0]["type"], "function");
+    assert_eq!(body["tools"][0]["function"]["name"], tools::all()[0].name);
+    assert_eq!(sent.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert!(sent.headers.contains(&("Authorization".into(), format!("Bearer {KEY}"))));
+    assert!(!sent.body.contains(KEY) && !sent.url.contains(KEY));
+}
+
+#[test]
+fn openrouter_reads_two_tool_calls_and_keeps_bad_arguments_for_the_tool_to_refuse() {
+    let message = json!({"role": "assistant", "content": null, "tool_calls": [
+        {"id": "call_a", "type": "function", "function": {"name": "inspect_model", "arguments": "{}"}},
+        {"id": "call_b", "type": "function", "function": {"name": "execute", "arguments": "{not json"}},
+    ]});
+    let r = openrouter::parse(200, &openrouter_reply(message, "tool_calls")).unwrap();
+    assert_eq!(r.calls.len(), 2);
+    assert_eq!(r.calls[1].args, json!("{not json"));
+    let mut s = Session::new();
+    assert!(tools::run(&mut s, &r.calls[1], Access::Edit).unwrap_err().contains("JSON object"));
+}
+
+#[test]
+fn openrouter_malformed_replies_failures_and_refusals_are_errors() {
+    for body in ["", "<html>", "[]", "{}", r#"{"choices": []}"#, r#"{"choices": [{"message": {"tool_calls": [{"id": "x"}]}}]}"#] {
+        assert!(openrouter::parse(200, body).is_err(), "{body:?}");
+    }
+    let e = openrouter::parse(429, r#"{"error":{"message":"Rate limit exceeded","code":429}}"#).unwrap_err();
+    assert!(e.contains("429") && e.contains("Rate limit"), "{e}");
+    let failed =
+        json!({"choices": [{"message": {"role": "assistant"}, "finish_reason": "error", "error": {"message": "upstream is down"}}]})
+            .to_string();
+    assert!(openrouter::parse(200, &failed).unwrap_err().contains("upstream is down"));
+    let filtered = openrouter_reply(json!({"role": "assistant", "content": ""}), "content_filter");
+    assert!(openrouter::parse(200, &filtered).unwrap_err().contains("declined"));
+    let words = openrouter::parse(200, &openrouter_reply(json!({"role": "assistant", "content": "Half"}), "length")).unwrap();
+    assert!(words.text.starts_with("Half") && words.text.contains("cut off"));
+    let cut = openrouter_reply(
+        json!({"role": "assistant", "tool_calls": [{"id": "c", "type": "function", "function": {"name": "execute", "arguments": "{"}}]}),
+        "length",
+    );
+    assert!(openrouter::parse(200, &cut).unwrap_err().contains("cut off"));
+}
+
+#[test]
+fn openrouter_reads_the_model_catalogue_and_drops_what_is_not_an_id() {
+    let net = Fake::default().reply(
+        200,
+        json!({"data": [{"id": "openai/gpt-6.2-astra"}, {"id": "anthropic/claude-sonnet-5.5"}, {"id": "not a model"}, {"noid": 1}, {"id": "x-ai/grok-4.7"}]})
+            .to_string(),
+    );
+    let ids = openrouter::catalog(&net).unwrap();
+    assert_eq!(ids, ["anthropic/claude-sonnet-5.5", "openai/gpt-6.2-astra", "x-ai/grok-4.7"], "sorted, and what is not an id dropped");
+    assert_eq!(net.seen()[0].url, "https://openrouter.ai/api/v1/models");
+    let bad = Fake::default().reply(500, r#"{"error":{"message":"the router had a problem"}}"#);
+    assert!(openrouter::catalog(&bad).unwrap_err().contains("the router had a problem"));
+    assert!(
+        openrouter::catalog(&Fake::default().reply(200, r#"{"data": []}"#)).is_err(),
+        "an empty catalogue is an error, not an empty list"
+    );
+}
+
 #[test]
 fn a_key_or_model_that_is_no_key_or_model_never_reaches_a_request() {
     let net = Fake::default();
@@ -260,11 +350,13 @@ fn every_provider_lists_models_the_ids_of_which_pass() {
 // ---------- the network ----------
 
 #[test]
-fn the_assistant_talks_to_its_three_hosts_over_https_and_to_nothing_else() {
+fn the_assistant_talks_to_its_four_hosts_over_https_and_to_nothing_else() {
     for yes in [
         "https://api.anthropic.com/v1/messages",
         "https://api.openai.com/v1/responses",
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        "https://openrouter.ai/api/v1/chat/completions",
+        "https://openrouter.ai/api/v1/models",
         "https://API.OPENAI.COM/v1/responses",
     ] {
         assert!(allowed(yes), "{yes}");
@@ -837,6 +929,13 @@ fn every_provider_gives_its_thinking_apart_from_the_answer_and_asks_for_it() {
     assert_eq!((r.thinking.as_str(), r.text.as_str()), ("Checking.", "Hi"));
     let body: Value = serde_json::from_str(&gemini::request("gemini-3.8-flash", KEY, &[Msg::user("x")]).body).unwrap();
     assert_eq!(body["generationConfig"]["thinkingConfig"]["includeThoughts"], true);
+
+    // OpenRouter reads a reasoning model's own words from the message; the router returns them unasked, so nothing is sent to ask.
+    let o = openrouter_reply(json!({"role": "assistant", "content": "Hi", "reasoning": "Checking."}), "stop");
+    let r = openrouter::parse(200, &o).unwrap();
+    assert_eq!((r.thinking.as_str(), r.text.as_str()), ("Checking.", "Hi"));
+    let body: Value = serde_json::from_str(&openrouter::request("openai/gpt-6.2-astra", KEY, &[Msg::user("x")]).body).unwrap();
+    assert_eq!(body["messages"][0]["role"], "system", "the system prompt is the first message");
 }
 
 #[test]
@@ -847,6 +946,8 @@ fn every_provider_counts_the_tokens_of_a_reply_in_its_own_fields() {
     assert_eq!(openai::parse(200, &o.to_string()).unwrap().usage, Usage { input: 40, output: 9 });
     let g = json!({"candidates": [{"finishReason": "STOP", "content": {"parts": []}}], "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 4, "thoughtsTokenCount": 6}});
     assert_eq!(gemini::parse(200, &g.to_string()).unwrap().usage, Usage { input: 30, output: 10 });
+    let o = json!({"choices": [{"message": {"role": "assistant"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 40, "completion_tokens": 9}});
+    assert_eq!(openrouter::parse(200, &o.to_string()).unwrap().usage, Usage { input: 40, output: 9 });
     // A reply with no count, or a hostile one, counts as none and never panics.
     let hostile = json!({"content": [], "usage": {"input_tokens": "lots", "output_tokens": -1}});
     assert_eq!(anthropic::parse(200, &hostile.to_string()).unwrap().usage, Usage::default());
@@ -874,6 +975,11 @@ fn files_go_before_the_words_in_each_providers_own_form() {
     let g = body(gemini::request("gemini-3.8-flash", KEY, &history));
     assert_eq!(g["contents"][0]["parts"][1], json!({"inlineData": {"mimeType": "image/png", "data": "AAAA"}}));
     assert_eq!(g["contents"][0]["parts"][2], json!({"text": "what is this?"}));
+    // OpenRouter carries the files in the first user message, the system prompt being its own message before it.
+    let o = body(openrouter::request("openai/gpt-6.2-astra", KEY, &history));
+    assert_eq!(o["messages"][1]["content"][0], json!({"type": "text", "text": "<file name=\"notes.txt\">\ntwo walls\n</file>"}));
+    assert_eq!(o["messages"][1]["content"][1], json!({"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}));
+    assert_eq!(o["messages"][1]["content"][2], json!({"type": "text", "text": "what is this?"}));
     assert!(!a.to_string().contains(KEY));
 }
 

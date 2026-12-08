@@ -1343,6 +1343,7 @@ fn plan_filter<'a>(
             | Element::Dimension(_)
             | Element::Tag(_)
             | Element::Spot(_)
+            | Element::NorthArrow(_)
             | Element::DetailGroup(_)
             | Element::RepeatingDetail(_) => m.annotation_in(e, key, false),
             // A model group draws nothing of its own: its members are drawn as themselves.
@@ -1552,6 +1553,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
                 | Element::Text(_)
                 | Element::Table(_)
                 | Element::Spot(_)
+                | Element::NorthArrow(_)
                 | Element::Grid(_)
                 | Element::Level(_)
                 | Element::Room(_)
@@ -2031,6 +2033,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::DetailGroup(g) if m.annotation_in(e, key, false) => extent.push(g.at),
             Element::RepeatingDetail(r) if m.annotation_in(e, key, false) => extent.extend([r.start, r.end]),
             Element::Spot(sp) if m.annotation_in(e, key, false) => extent.push(sp.at),
+            Element::NorthArrow(n) if m.annotation_in(e, key, false) => extent.push(n.at),
             _ => {}
         }
     }
@@ -2060,6 +2063,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
+        Element::NorthArrow(n) => north_arrow(&mut d, m, n.at),
         Element::Section(v) => section_mark(&mut d, m, id, v, on),
         Element::Elevation(v) => elevation_mark(&mut d, m, v, on),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
@@ -5580,6 +5584,7 @@ pub(crate) fn plan_raw(
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key, up) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
             Element::Spot(sp) if m.annotation_in(e, key, up) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
+            Element::NorthArrow(n) if m.annotation_in(e, key, up) && inside(n.at) => north_arrow(&mut d, m, n.at),
             // A section's line is cropped as a line is.
             Element::Section(v) => section_mark(&mut d, m, id, v, Some(key)),
             Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v, Some(key)),
@@ -5651,6 +5656,7 @@ pub(crate) fn plan_finish(
                         | Element::Annotation(_)
                         | Element::Table(_)
                         | Element::Spot(_)
+                        | Element::NorthArrow(_)
                         | Element::Elevation(_)
                 )
             })
@@ -8620,6 +8626,19 @@ fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center:
         });
     }
     d.part = part;
+}
+
+/// The location's angle is clockwise from project north. The plan's counter-clockwise turn puts true north back up.
+fn north_arrow(d: &mut Drawing, m: &Model, at: P2) {
+    let (east, north) = (m.site().rotation - d.view.angle).to_radians().sin_cos();
+    let (dx, dy) = (east as f32, -north as f32);
+    let base = d.view.px(at);
+    let zoom = d.k;
+    let point = |forward, side| (base.0 + zoom * (forward * dx - side * dy), base.1 + zoom * (forward * dy + side * dx));
+    let tip = point(32.0, 0.0);
+    d.stroke(vec![base, tip], BY_CATEGORY, INK, None, false);
+    d.stroke(vec![point(22.0, -5.0), tip, point(22.0, 5.0)], BY_CATEGORY, INK, None, false);
+    d.text("N", point(44.0, 0.0), d.px(10.0), INK);
 }
 
 /// A spot slope: from its point an arrow 24 px long pointing downhill, and the fall over it, as `1.5%`; on the level, `0%`

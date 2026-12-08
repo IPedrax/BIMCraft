@@ -76,6 +76,14 @@ fn wall_tool(h: &mut Harness<BimApp>, label: &str) {
     press(h, label);
 }
 
+fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
+    // A narrow ribbon folds a panel under its name.
+    if h.query_by_label(label).is_none() {
+        press(h, &format!("{panel} ▾"));
+    }
+    press(h, label);
+}
+
 fn press(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label(label).click();
     h.run();
@@ -322,8 +330,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows can start outside the table's viewport; scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() {
+    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
+    // scroll as a user would before clicking.
+    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
         h.get_by_role_and_label(role, label).scroll_to_me();
         h.run();
     }
@@ -910,16 +919,128 @@ fn the_selection_stays_as_views_change_and_a_schedule_shows_and_picks_it() {
     let selected = |h: &Harness<BimApp>, name: &str| h.get_by_label(name).accesskit_node().toggled();
     use egui::accesskit::Toggled;
     assert_eq!((selected(&h, "Hall"), selected(&h, "Den")), (Some(Toggled::True), Some(Toggled::False)), "its row is highlighted");
-    // A click on a row picks what it lists; Ctrl adds.
+    // A click on a row picks what it lists; Ctrl adds, Shift takes away.
     h.get_by_label("Den").click();
     h.run();
     assert_eq!(h.state().selection, [den]);
     h.get_by_label("Hall").click_modifiers(Modifiers::COMMAND);
     h.run();
     assert_eq!(h.state().selection, [den, hall]);
+    h.get_by_label("Hall").click_modifiers(Modifiers::SHIFT);
+    h.run();
+    assert_eq!(h.state().selection, [den], "Shift takes the row away");
+    h.get_by_label("Hall").click();
+    h.run();
+    assert_eq!(h.state().selection, [hall], "a plain click replaces");
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
-    assert_eq!(h.state().selection, [den, hall], "and back in the plan");
+    assert_eq!(h.state().selection, [hall], "and back in the plan");
+}
+
+#[test]
+fn a_click_anywhere_on_a_schedule_row_picks_what_the_row_lists() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    // The gap between two columns, the empty area to the right, and a blank cell all pick.
+    for at in [pos2(row.right() + 12.0, row.center().y), pos2(row.left() + 1.0, row.center().y)] {
+        click_at(&mut h, at);
+        assert_eq!(h.state().selection, [den], "{at:?}");
+    }
+    // The heading is not a row: a click on it changes nothing. Properties has a field named Number too,
+    // so the one in the view is the heading.
+    let view = h.state().view_rect;
+    let heading =
+        h.get_all_by_label("Number").map(|n| n.rect()).find(|r| view.contains(r.center())).expect("the heading in the schedule").center();
+    click_at(&mut h, heading);
+    assert_eq!(h.state().selection, [den], "the heading changes nothing");
+}
+
+#[test]
+fn a_grouped_schedule_row_picks_every_element_it_lists() {
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\ndoor {{\"at\": [6000, 0]}}"));
+    h.state_mut()
+        .session
+        .execute(
+            "schedule",
+            &json!({
+                "name": "Doors by type", "category": "door", "grouped": true,
+                "fields": ["Type", "Count"], "sort": ["Type"]
+            }),
+        )
+        .unwrap();
+    h.run();
+    browse(&mut h, "Doors by type");
+    let doors: Vec<Id> = ids(&h, "door");
+    let at = h.state().schedule_rows.iter().find(|(_, _, row)| row.len() > 1).map(|(_, rect, _)| rect.center()).expect("the grouped row");
+    click_at(&mut h, at);
+    let (mut got, mut want) = (h.state().selection.clone(), doors);
+    got.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(got, want, "both doors of the group are picked");
+}
+
+#[test]
+fn a_right_click_on_a_schedule_row_opens_its_menu_without_changing_the_pick() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    click_at(&mut h, pos2(row.center().x, row.center().y));
+    assert_eq!(h.state().selection, [den]);
+    assert!(h.query_by_label("Cancel").is_none(), "no menu yet");
+    // The gap after the row's text is the row's too: its menu opens there, and the pick is kept. The
+    // contextual ribbon may have moved the view, so the row is measured again.
+    let row = h.get_by_label("Den").rect();
+    let at = pos2(row.right() + 12.0, row.center().y);
+    assert_eq!(offered(&mut h, at, &["Cancel"]), ["Cancel"], "the row's menu is open");
+    assert_eq!(h.state().selection, [den], "the right click changes nothing");
+}
+
+#[test]
+fn a_click_on_the_schedules_empty_ground_drops_the_pick() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    click_at(&mut h, row.center());
+    assert_eq!(h.state().selection, [den]);
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Element(id) if id == den));
+    // Below the table is the schedule's own ground: a click there drops the pick, as Escape does, and the
+    // palette shows the schedule again.
+    let bottom = h.state().schedule_rows.iter().map(|(_, rect, _)| rect.bottom()).fold(f32::MIN, f32::max);
+    let at = pos2(h.state().view_rect.center().x, bottom + 20.0);
+    click_at(&mut h, at);
+    assert!(h.state().selection.is_empty(), "the pick is dropped");
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Schedule), "Properties shows the schedule");
+}
+
+#[test]
+fn a_schedule_pick_is_shown_in_the_plan_the_section_and_the_3d_view() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}"));
+    let hall = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Hall"));
+    browse(&mut h, "Room Schedule");
+    let at = h.get_by_label("Hall").rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [hall]);
+    // Every open view keeps it and lights it; a section is checked when the project has one.
+    let mut sheets = vec![Sheet::View3D];
+    sheets.extend(h.state().views.iter().copied().filter(|s| matches!(s, Sheet::Section(_))));
+    for sheet in sheets {
+        h.state_mut().open_sheet(sheet);
+        h.run();
+        assert_eq!(h.state().selection, [hall], "{sheet:?} keeps it");
+        assert!(h.state().lit_selection().contains(&hall), "{sheet:?} lights it");
+    }
+    topmost(&mut h, "Level 1");
+    assert_eq!(h.state().selection, [hall], "and back in the plan");
 }
 
 #[test]
@@ -940,11 +1061,11 @@ fn a_ctrl_chord_runs_at_once_and_ctrl_is_never_part_of_a_sequence() {
     chord(&mut h, Key::Z, Modifiers::COMMAND);
     h.step();
     assert_eq!(walls(&h), 2, "undone at once");
-    // Ctrl held and F is Ctrl+F, which no action has: nothing happens, and no sequence is typed either.
-    chord(&mut h, Key::F, Modifiers::COMMAND);
+    // Ctrl held and J is Ctrl+J, which no action has: nothing happens, and no sequence is typed either.
+    chord(&mut h, Key::J, Modifiers::COMMAND);
     h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
     h.run();
-    assert_eq!(walls(&h), 2, "Ctrl+F does nothing");
+    assert_eq!(walls(&h), 2, "Ctrl+J does nothing");
     // A sequence is typed plainly: W and A are Wall, with no Ctrl.
     shortcut(&mut h, "WA");
     assert!(matches!(h.state().tool, Tool::Wall(_)));
@@ -2261,7 +2382,7 @@ fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     type_into(&mut h, "Label:", "");
     // Tag All, back on the Annotate tab: the window too.
     press(&mut h, "Annotate");
-    press(&mut h, "Tag All");
+    press_in_panel(&mut h, "Tag", "Tag All");
     assert_eq!(ids(&h, "tag").len(), 4);
     // A tag drags like anything else; it sat outside, the door swinging in.
     key(&mut h, Key::Escape);
@@ -4732,6 +4853,156 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
 }
 
 #[test]
+fn the_new_schedule_dialog_lists_categories_alphabetically() {
+    let mut expected: Vec<String> = bimcraft_core::schedule::categories().iter().map(|c| crate::lang::category(c, true)).collect();
+    expected.sort_by_key(|name| name.to_lowercase());
+    expected.insert(0, crate::lang::category(bimcraft_core::schedule::MULTI, true));
+
+    let actual: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+        .chain(crate::properties::new_schedule_categories())
+        .map(|c| crate::lang::category(c, true))
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(actual.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
+    assert_eq!(actual.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+
+    // The dialog draws its first rows in the same order.
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
+    let (multi, beams, trays) = (top("Multi-Category"), top("Beams"), top("Cable Trays"));
+    assert!(multi < beams && beams < trays, "{multi} {beams} {trays}");
+}
+
+#[test]
+fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
+    use crate::lang::Lang;
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+        let mut h = app(BOX);
+        h.state_mut().lang = language;
+        h.run();
+        let rows: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+            .chain(crate::properties::new_schedule_categories())
+            .map(|c| crate::lang::category(c, true))
+            .collect();
+        assert_eq!(rows.len(), bimcraft_core::schedule::categories().len() + 1, "{language:?}");
+        assert_eq!(rows[0], crate::lang::category(bimcraft_core::schedule::MULTI, true), "{language:?}");
+        assert!(
+            rows[1..].windows(2).all(|w| crate::lang::sort_key(&w[0]) <= crate::lang::sort_key(&w[1])),
+            "{language:?} is not alphabetical: {rows:?}"
+        );
+
+        // The dialog's first category after Multi-Category is the one that order names.
+        press(&mut h, crate::lang::t("View"));
+        press(&mut h, crate::lang::t("Schedules"));
+        press(&mut h, crate::lang::t("Schedule/Quantities…"));
+        assert!(h.get_all_by_role_and_label(Role::Button, &rows[1]).next().is_some(), "{language:?} {}", rows[1]);
+    }
+}
+
+/// A label whose words each start with a capital and whose other letters are lower case. Words are
+/// split at spaces and hyphens; the category labels have no lowercase particles of their own.
+fn is_title_case(name: &str) -> bool {
+    let words: Vec<&str> = name.split([' ', '-']).filter(|w| !w.is_empty()).collect();
+    !words.is_empty()
+        && words.iter().all(|word| {
+            let mut chars = word.chars();
+            chars.next().is_some_and(char::is_uppercase) && chars.all(|c| !c.is_alphabetic() || c.is_lowercase())
+        })
+}
+
+#[test]
+fn every_schedule_category_name_is_title_case() {
+    use crate::lang::{Lang, category, set};
+    set(Lang::English);
+    for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+        for several in [false, true] {
+            let name = category(key, several);
+            assert!(is_title_case(&name), "{key} (several: {several}): {name:?}");
+        }
+    }
+}
+
+#[test]
+fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
+    use crate::lang::{Lang, category, set};
+    for language in Lang::ALL {
+        if language.is_chinese() {
+            continue; // Hanzi has no case.
+        }
+        set(language);
+        for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+            for several in [false, true] {
+                let name = category(key, several);
+                assert!(name.chars().next().is_some_and(char::is_uppercase), "{language:?} {key}: {name:?} starts in lower case");
+            }
+        }
+    }
+    set(Lang::English);
+}
+
+#[test]
+fn the_core_category_list_keeps_the_models_order_and_keys() {
+    let categories = bimcraft_core::schedule::categories();
+    assert_eq!(categories.len(), 36);
+    assert_eq!(categories.first().copied(), Some("propertyline"));
+    assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
+    assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
+}
+
+#[test]
+fn the_first_category_of_the_sorted_list_still_names_its_schedule() {
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    pick(&mut h, Role::Button, "Beams");
+    let named = {
+        use egui_kittest::kittest::NodeT;
+        h.get_by_role_and_label(Role::TextInput, "Name:").accesskit_node().value()
+    };
+    assert_eq!(named.as_deref(), Some("Beam Schedule"));
+    press(&mut h, "OK");
+    assert_eq!(ids(&h, "schedule").len(), 1);
+}
+
+/// A text table's row in the browser opens the view the table is on: Delete on the row takes the table, never the view.
+#[test]
+fn delete_on_a_text_tables_browser_row_takes_the_table_not_its_view() {
+    let mut h = app(r#"sheet {"name":"Notes"}"#);
+    let sheet = ids(&h, "sheet")[0];
+    let table = json!({"sheet": sheet, "at": [100, 100], "title": "Doors", "columns": [{"heading": "Mark"}], "rows": [["D1"]]});
+    h.state_mut().run("table", table);
+    h.run();
+    assert_eq!(ids(&h, "table").len(), 1);
+    h.get_by_label("TextTable: Doors").scroll_to_me();
+    h.run();
+    let at = h.get_by_label("TextTable: Doors").rect().center();
+    right_click_at(&mut h, at);
+    press(&mut h, "Delete");
+    assert!(ids(&h, "table").is_empty(), "the table is gone");
+    assert_eq!(ids(&h, "sheet"), [sheet], "the sheet it was on stays");
+}
+
+#[test]
+fn a_material_takeoff_is_made_from_the_schedules_list_and_opened() {
+    let mut h = app(SAMPLE);
+    let before = ids(&h, "schedule").len();
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Material Takeoff…");
+    press(&mut h, "OK");
+    let after = ids(&h, "schedule");
+    assert_eq!(after.len(), before + 1, "the dialog made one view");
+    let sc = *after.iter().max().unwrap();
+    let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc) else { panic!("no schedule {sc}") };
+    assert!(s.takeoff.is_some(), "it is a material takeoff, not an element schedule");
+    assert_eq!(h.state().sheet, Sheet::Table(sc), "its table is open");
+}
+
+#[test]
 fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes() {
     let mut h = app(&format!("{SAMPLE}\nschedule {{\"name\": \"Extras\", \"category\": \"multicategory\"}}"));
     let sc = find(&h, |e| matches!(e, Element::Schedule(s) if s.name == "Extras"));
@@ -7101,6 +7372,7 @@ mod asset_manager;
 mod assistant;
 mod autosave;
 mod browser;
+mod browser_delete;
 mod cad;
 mod camera_views;
 mod chinese;
@@ -7153,6 +7425,7 @@ mod notes;
 mod objectstyles;
 mod orbit_key;
 mod origin;
+mod own_windows;
 mod parameters;
 mod patterns;
 mod perspective;
@@ -7171,9 +7444,11 @@ mod qol;
 mod railing;
 mod rebar_detail;
 mod reinforce;
+mod renovation;
 mod revit;
 mod ribbon_fit;
 mod rooms;
+mod run_script_shortcut;
 mod scale;
 mod section_box;
 mod shape3d;
@@ -7886,7 +8161,7 @@ fn a_selected_levels_plane_has_a_grip_on_each_edge_in_3d_that_drags_it() {
 }
 
 #[test]
-fn run_script_tries_a_script_then_runs_it_as_one_undo_step_and_never_touches_a_file() {
+fn run_script_tries_then_runs_in_parts_and_writes_only_when_run() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall").len();
     // Manage grew past what a narrower window shows of it: wide enough for its last panel.
@@ -7906,11 +8181,23 @@ fn run_script_tries_a_script_then_runs_it_as_one_undo_step_and_never_touches_a_f
     assert!(h.state().run_script.is_none());
     assert!(!h.state().status.error && h.state().status.text.starts_with("Ran 2 lines as one undo step."), "{}", h.state().status.text);
     assert_eq!(h.state().session.history().last().copied(), Some("Script"));
-    // A line that would write a file is refused before anything runs, and the dialog says which.
+    // A save is a barrier: Try checks it and writes nothing; Run writes it.
+    let file = std::env::temp_dir().join(format!("bimcraft-run-script-{}.bimc", std::process::id()));
+    let _ = std::fs::remove_file(&file);
     press(&mut h, "Run Script");
-    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nsave {\"path\": \"/tmp/x.bimcraft\"}");
-    press(&mut h, "Run");
+    type_into(&mut h, field, &format!("wall {{\"points\": [[30000, 0], [34000, 0]]}}\nsave {{\"path\": {}}}", json!(file)));
+    press(&mut h, "Try");
+    assert!(!file.exists(), "Try writes no file");
     assert_eq!(ids(&h, "wall").len(), walls + 2);
+    press(&mut h, "Run");
+    assert!(file.exists(), "Run wrote the file");
+    assert_eq!(ids(&h, "wall").len(), walls + 3);
+    assert!(!h.state().status.error && h.state().status.text.contains("saved"), "{}", h.state().status.text);
+    let _ = std::fs::remove_file(&file);
+    press(&mut h, "Run Script");
+    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nnope");
+    press(&mut h, "Run");
+    assert_eq!(ids(&h, "wall").len(), walls + 3, "the failing part was taken back");
     assert!(h.state().run_script.as_ref().is_some_and(|d| d.said().is_some_and(|(s, error)| error && s.contains("line 2"))));
     press(&mut h, "Close");
     assert!(h.state().run_script.is_none());

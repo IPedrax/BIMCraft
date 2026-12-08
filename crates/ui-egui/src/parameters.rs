@@ -78,8 +78,9 @@ fn group_values_name(vary: bool) -> &'static str {
 
 /// What Revit's Values are aligned per group type and Values can vary by group instance mean, for the drop-down's hover.
 pub(crate) const GROUP_VALUES_TIP: &str = msg!(
-    "Aligned per group type: a grouped element's value is its group type's, the same in every group of it, and changes in Edit Group. \
-     Vary by group instance: each group's element holds its own, set in Properties with the element Tab-selected, without Edit Group."
+    "Aligned per group type: an element in a group takes its value from the group type. It is the same in every copy of the group, \
+     and you change it in Edit Group. Vary by group instance: the element in each group has its own value. Select it with Tab and set \
+     it in Properties, without Edit Group."
 );
 
 /// A drop-down of Aligned per group type and Vary by group instance, read by assistive tools as `label`.
@@ -105,8 +106,24 @@ fn wrapped(ui: &mut Ui, text: impl Into<String>, width: f32) {
     });
 }
 
-/// How tall a tab's two sides are, whatever they hold.
-const SIDES: f32 = 420.0;
+/// How tall every tab is, whatever it holds, so the window stays one size from tab to tab.
+const TAB_HEIGHT: f32 = 440.0;
+
+/// How tall the line under a tab is, where the window says what happened.
+const MESSAGE_HEIGHT: f32 = 22.0;
+
+/// How tall a tab's two sides are: the tab, less its row of buttons.
+const SIDES: f32 = TAB_HEIGHT - 36.0;
+
+/// A tab's own area: `TAB_HEIGHT` tall, so a tab that holds less doesn't shrink the window, and one that holds more scrolls.
+fn tab_area(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(vec2(width, TAB_HEIGHT), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        ui.set_height(TAB_HEIGHT);
+        add(ui);
+    });
+}
 
 /// A tab's two sides, next to each other: `SIDES` tall, so what they hold, a rule between them too, can't stretch the window.
 fn sides(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
@@ -115,6 +132,132 @@ fn sides(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         ui.set_height(SIDES);
         add(ui);
     });
+}
+
+/// A heading for a part of a tab, as the Location window's.
+fn heading(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).strong().size(14.0));
+}
+
+/// A line under a heading: what that part is for.
+fn note(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).color(pal().muted));
+}
+
+/// A part of a tab on the card colour, to set it apart from the white part under it.
+fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    crate::style::card([false; 4])
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// A small rounded tag with a count in it, as the Location window's.
+fn chip(ui: &mut Ui, text: &str, ink: egui::Color32) {
+    egui::Frame::new().fill(pal().bar).corner_radius(egui::CornerRadius::same(9)).inner_margin(egui::Margin::symmetric(8, 2)).show(
+        ui,
+        |ui| {
+            ui.label(RichText::new(text).color(ink).size(12.0));
+        },
+    );
+}
+
+/// What an import does with a parameter, as the comparison's middle column shows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mark {
+    /// Comes in, new or changed: a blue arrow.
+    Load,
+    /// The project has it as the file does: a green tick.
+    Same,
+    /// Needs a decision: a red exclamation mark.
+    Decide,
+    /// Left out: a grey dash.
+    Skip,
+}
+
+const BLUE: egui::Color32 = egui::Color32::from_rgb(0x2F, 0x7B, 0xE0);
+const GREEN: egui::Color32 = egui::Color32::from_rgb(0x2E, 0xA0, 0x4E);
+
+impl Mark {
+    fn of(status: &str) -> Mark {
+        match status {
+            "create" | "modify" => Mark::Load,
+            "existing" => Mark::Same,
+            "conflict" => Mark::Decide,
+            _ => Mark::Skip,
+        }
+    }
+
+    fn colour(self) -> egui::Color32 {
+        match self {
+            Mark::Load => BLUE,
+            Mark::Same => GREEN,
+            Mark::Decide => pal().error,
+            Mark::Skip => pal().muted,
+        }
+    }
+}
+
+/// What an import does with a parameter, in words: what the mark says to someone who can't see it.
+fn status_words(status: &str) -> &'static str {
+    match status {
+        "create" => msg!("Will be added"),
+        "modify" => msg!("Will be updated"),
+        "existing" => msg!("Already in the project"),
+        "conflict" => msg!("Needs a decision"),
+        _ => msg!("Skipped"),
+    }
+}
+
+/// The comparison's middle column: an arrow, a tick, an exclamation mark or a dash, painted.
+fn mark(ui: &mut Ui, status: &str) {
+    let m = Mark::of(status);
+    let (rect, r) = ui.allocate_exact_size(vec2(28.0, 22.0), egui::Sense::hover());
+    let p = ui.painter_at(rect.expand(1.0));
+    let c = rect.center();
+    let ink = m.colour();
+    let stroke = egui::Stroke::new(2.2, ink);
+    match m {
+        Mark::Load => {
+            // From the right side to the left: from the file into the project.
+            p.line_segment([c + vec2(9.0, 0.0), c + vec2(-7.0, 0.0)], stroke);
+            p.line_segment([c + vec2(-8.0, 0.0), c + vec2(-2.0, -6.0)], stroke);
+            p.line_segment([c + vec2(-8.0, 0.0), c + vec2(-2.0, 6.0)], stroke);
+        }
+        Mark::Same => {
+            p.line_segment([c + vec2(-7.0, 0.0), c + vec2(-2.0, 5.0)], stroke);
+            p.line_segment([c + vec2(-2.0, 5.0), c + vec2(8.0, -6.0)], stroke);
+        }
+        Mark::Decide => {
+            p.circle_filled(c, 9.0, ink);
+            p.line_segment([c + vec2(0.0, -5.0), c + vec2(0.0, 1.5)], egui::Stroke::new(2.2, egui::Color32::WHITE));
+            p.circle_filled(c + vec2(0.0, 5.0), 1.3, egui::Color32::WHITE);
+        }
+        Mark::Skip => {
+            p.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], stroke);
+        }
+    }
+    let words = t(status_words(status));
+    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, words));
+    r.on_hover_text(words);
+}
+
+/// One side of the comparison: a parameter's name, and under it what it holds, whose it is and what it's for.
+fn side(ui: &mut Ui, name: &str, detail: &str) {
+    ui.label(RichText::new(name).strong());
+    ui.add(Label::new(RichText::new(detail).color(pal().muted).size(12.0)).wrap());
+}
+
+/// What a parameter holds, whether each element or each type has it, and what it's for, as one line.
+fn detail(kind: ParameterKind, scope: Scope, categories: &[String]) -> String {
+    let mut parts = vec![t(kind_name(kind)).to_string(), t(scope_name(scope)).to_string()];
+    if !categories.is_empty() {
+        parts.push(category_names(categories.iter()));
+    }
+    parts.join(" · ")
 }
 
 /// A menu of checkboxes that stays open while they're ticked.
@@ -220,6 +363,8 @@ impl Row {
 /// A file being imported: what a dry run says, and what's been decided about it.
 struct Review {
     path: String,
+    /// The dictionary the file is, for the comparison to name; none for a file that's only a table.
+    dictionary: Option<String>,
     report: Value,
     map: BTreeMap<String, Option<String>>,
     resolve: BTreeMap<String, String>,
@@ -513,10 +658,10 @@ impl ParameterManager {
             let Some(p) = r.original.as_ref().and_then(|n| m.parameters.get(n)) else { continue };
             match (p.scope, r.scope) {
                 (Scope::Instance, Scope::Type) if r.usage.values > 0 => {
-                    out.push(tf("Apply wipes the values {} elements have of {}.", &[&r.usage.values.to_string(), &r.name]));
+                    out.push(tf("Apply removes the values of {}. Elements that have one: {}.", &[&r.name, &r.usage.values.to_string()]));
                 }
                 (Scope::Type, Scope::Instance) if !p.type_values.is_empty() => {
-                    out.push(tf("Apply copies each type's value of {} to its elements.", &[&r.name]));
+                    out.push(tf("Apply copies the value of {} from each type to its elements.", &[&r.name]));
                 }
                 _ => {}
             }
@@ -564,8 +709,10 @@ impl BimApp {
     }
 
     fn begin_review(&mut self, d: &mut ParameterManager, path: &str, names: Option<Vec<String>>, replace: bool) {
+        let dictionary = self.session.model.dictionaries.iter().find(|(_, r)| r.path == path).map(|(n, _)| n.clone());
         let mut review = Review {
             path: path.to_string(),
+            dictionary,
             report: Value::Null,
             map: BTreeMap::new(),
             resolve: BTreeMap::new(),
@@ -591,7 +738,7 @@ impl BimApp {
             p["names"] = json!(names);
         }
         if let Some(r) = self.manage(&mut d, "parameter_export", p) {
-            d.message = Some((tf("{} parameters exported.", &[&r["parameters"].to_string()]), false));
+            d.message = Some((tf("Parameters exported: {}.", &[&r["parameters"].to_string()]), false));
         }
         self.parameter_manager = Some(d);
     }
@@ -641,7 +788,7 @@ impl BimApp {
         let Some(mut d) = self.parameter_manager.take() else { return };
         let definitions: Vec<Definition> = d.family_rows.iter().map(FamilyRow::definition_of).collect();
         if let Some(r) = self.manage(&mut d, "parameter_export", json!({"path": path, "definitions": definitions})) {
-            d.message = Some((tf("{} parameters exported.", &[&r["parameters"].to_string()]), false));
+            d.message = Some((tf("Parameters exported: {}.", &[&r["parameters"].to_string()]), false));
         }
         self.parameter_manager = Some(d);
     }
@@ -685,11 +832,17 @@ impl BimApp {
         let Some(mut d) = self.parameter_manager.take() else { return };
         let model = Arc::clone(&self.session.model);
         let mut close = false;
+        let (mut cancel_review, mut apply_review) = (false, false);
         let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters")).width(1040.0).min_height(560.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 if d.review.is_some() {
-                    self.review_view(ui, ctx, &mut d, &model);
+                    // In place of the tabs, as tall as their row, so the window keeps its size.
+                    ui.horizontal(|ui| {
+                        let _ = ui.selectable_label(true, t("Import Parameters"));
+                    });
+                    ui.separator();
+                    tab_area(ui, |ui| self.review_view(ui, &mut d, &model));
                 } else {
                     ui.horizontal(|ui| {
                         for (tab, label) in [
@@ -707,57 +860,100 @@ impl BimApp {
                         }
                     });
                     ui.separator();
-                    match d.tab {
+                    tab_area(ui, |ui| match d.tab {
                         Tab::Parameters => self.parameters_tab(ui, ctx, &mut d, &model),
                         Tab::Categories => categories_tab(ui, &mut d, &model),
                         Tab::Families => self.families_tab(ui, ctx, &mut d, &model),
                         Tab::Transfer => self.transfer_tab(ui, &mut d, &model),
                         Tab::Dictionaries => self.dictionaries_tab(ui, ctx, &mut d, &model),
-                    }
-                }
-                if let Some((text, error)) = &d.message {
-                    ui.add_space(4.0);
-                    ui.label(if *error { RichText::new(text).color(pal().error) } else { RichText::new(text) });
-                }
-            });
-            popup::footer(ui, |ui| {
-                if d.tab == Tab::Families && d.review.is_none() {
-                    let (made, families) = d.family_counts(&model);
-                    ui.label(tf("{} parameters will be created in {} families", &[&made.to_string(), &families.to_string()]));
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close = ui.button(t("Close")).clicked();
-                        if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
-                            self.apply_family_rows(&mut d);
-                        }
-                        if ui.button(t("Clear")).clicked() {
-                            d.family_rows.clear();
-                            d.families_checked.clear();
-                            d.message = None;
-                        }
                     });
-                    return;
                 }
-                let (create, modify, existing, delete) = d.counts(&model);
-                ui.label(tf(
-                    "{} parameters | create {} | modify {} | existing {} | delete {}",
-                    &[&d.rows.len().to_string(), &create.to_string(), &modify.to_string(), &existing.to_string(), &delete.to_string()],
-                ));
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    let ops = d.ops(&model);
-                    if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
-                        && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
-                    {
-                        d.reload(&self.session.model);
-                        d.message = Some((t("Applied.").to_string(), false));
-                    }
-                    if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
-                        d.reload(&model);
-                        d.message = None;
+                // Always a line for it, said or not, so the window doesn't grow when there's something to say.
+                ui.add_space(4.0);
+                let width = ui.available_width();
+                ui.allocate_ui_with_layout(vec2(width, MESSAGE_HEIGHT), Layout::top_down(Align::Min), |ui| {
+                    ui.set_height(MESSAGE_HEIGHT);
+                    if let Some((text, error)) = &d.message {
+                        let colour = if *error { pal().error } else { pal().text };
+                        ScrollArea::vertical().id_salt("parameters-message").max_height(MESSAGE_HEIGHT).show(ui, |ui| {
+                            ui.label(RichText::new(text).color(colour));
+                        });
                     }
                 });
             });
+            // One row: what's staged on the left, the buttons on the right, whatever the page, so it's always one height.
+            popup::footer(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(review) = &d.review {
+                        let r = &review.report;
+                        let conflicts = r["conflict"].as_u64().unwrap_or(0);
+                        let work =
+                            r["create"].as_u64().unwrap_or(0) + r["modify"].as_u64().unwrap_or(0) + r["existing"].as_u64().unwrap_or(0);
+                        let ready = work > 0 && (conflicts == 0 || review.skip_conflicts);
+                        if !ready && conflicts > 0 {
+                            ui.label(
+                                RichText::new(t("Choose a decision for each red row, or tick Skip parameters that need a decision."))
+                                    .color(pal().muted),
+                            );
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            apply_review = ui.add_enabled(ready, Button::new(t("Import"))).clicked();
+                            cancel_review = ui.button(t("Cancel")).clicked();
+                        });
+                        return;
+                    }
+                    if d.tab == Tab::Families {
+                        let (made, families) = d.family_counts(&model);
+                        ui.label(tf("Families checked: {}   Parameters to create: {}", &[&families.to_string(), &made.to_string()]));
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close = ui.button(t("Close")).clicked();
+                            if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
+                                self.apply_family_rows(&mut d);
+                            }
+                            if ui.button(t("Clear")).clicked() {
+                                d.family_rows.clear();
+                                d.families_checked.clear();
+                                d.message = None;
+                            }
+                        });
+                        return;
+                    }
+                    let (create, modify, existing, delete) = d.counts(&model);
+                    ui.label(tf(
+                        "Parameters: {}   New: {}   Changed: {}   Unchanged: {}   To delete: {}",
+                        &[&d.rows.len().to_string(), &create.to_string(), &modify.to_string(), &existing.to_string(), &delete.to_string()],
+                    ));
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                        let ops = d.ops(&model);
+                        if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
+                            && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
+                        {
+                            d.reload(&self.session.model);
+                            d.message = Some((t("Changes applied.").to_string(), false));
+                        }
+                        if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
+                            d.reload(&model);
+                            d.message = None;
+                        }
+                    });
+                })
+            });
         });
+        if cancel_review {
+            d.review = None;
+            d.message = None;
+        }
+        if apply_review && let Some(review) = d.review.take() {
+            match self.manage(&mut d, "parameter_import", review.params(false)) {
+                Some(r) => {
+                    d.reload(&self.session.model);
+                    d.loaded = None;
+                    d.message = Some((tf("Imported. New: {}. Updated: {}.", &[&r["create"].to_string(), &r["modify"].to_string()]), false));
+                }
+                None => d.review = Some(review),
+            }
+        }
         if !(close || r.should_close()) {
             self.parameter_manager = Some(d);
         }
@@ -765,7 +961,7 @@ impl BimApp {
 
     fn parameters_tab(&mut self, ui: &mut Ui, ctx: &Context, d: &mut ParameterManager, model: &Arc<Model>) {
         ui.horizontal(|ui| {
-            if ui.button(t("Add Parameter")).clicked() {
+            if ui.button(t("New Parameter")).clicked() {
                 let name = (1..)
                     .map(|n| format!("{} {n}", t("Parameter")))
                     .find(|n| !d.rows.iter().any(|r| r.name == *n) && !model.parameters.contains_key(n))
@@ -805,35 +1001,44 @@ impl BimApp {
                 }
             });
             self.batch_menu(ui, d, model);
-            ui.checkbox(&mut d.show_existing, t("Show Existing Parameters"));
+            let any = d.rows.iter().any(|r| r.checked);
+            ui.add_enabled_ui(any, |ui| {
+                let menu = check_menu(ui, t("Rename Checked"), |ui| {
+                    Grid::new("parameter-rename").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        for (label, text) in [
+                            (msg!("Prefix"), &mut d.prefix),
+                            (msg!("Suffix"), &mut d.suffix),
+                            (msg!("Find"), &mut d.find),
+                            (msg!("Replace with"), &mut d.replace),
+                        ] {
+                            ui.label(t(label));
+                            field(ui, text, 160.0, t(label));
+                            ui.end_row();
+                        }
+                    });
+                    if ui.button(t("Rename")).clicked() {
+                        ui.close();
+                        for r in d.rows.iter_mut().filter(|r| r.checked) {
+                            let mid = if d.find.is_empty() { r.name.clone() } else { r.name.replace(&d.find, &d.replace) };
+                            r.name = format!("{}{mid}{}", d.prefix, d.suffix);
+                        }
+                    }
+                });
+                menu.on_disabled_hover_text(t("Check the parameters to rename first."));
+            });
+            self.add_to_dictionary_menu(ui, d, model);
+            ui.checkbox(&mut d.show_existing, t("Show Unchanged"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 field(ui, &mut d.search, 180.0, t("Search"));
                 ui.label(t("Search:"));
-            });
-        });
-        ui.collapsing(t("Rename Checked"), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(t("Prefix:"));
-                field(ui, &mut d.prefix, 90.0, t("Prefix"));
-                ui.label(t("Suffix:"));
-                field(ui, &mut d.suffix, 90.0, t("Suffix"));
-                ui.label(t("Find:"));
-                field(ui, &mut d.find, 110.0, t("Find"));
-                ui.label(t("Replace:"));
-                field(ui, &mut d.replace, 110.0, t("Replace"));
-                if ui.button(t("Rename")).clicked() {
-                    for r in d.rows.iter_mut().filter(|r| r.checked) {
-                        let mid = if d.find.is_empty() { r.name.clone() } else { r.name.replace(&d.find, &d.replace) };
-                        r.name = format!("{}{mid}{}", d.prefix, d.suffix);
-                    }
-                }
             });
         });
         ui.add_space(4.0);
         let needle = d.search.trim().to_lowercase();
         let groups: BTreeSet<String> = d.rows.iter().map(|r| r.group.clone()).filter(|g| !g.is_empty()).collect();
         let mut pick_group: Option<(usize, String)> = None;
-        ScrollArea::both().max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
+        let table = (ui.available_height() - 44.0).max(80.0);
+        ScrollArea::both().max_height(table).auto_shrink([false, false]).show(ui, |ui| {
             Grid::new("parameter-table").striped(true).num_columns(11).spacing([8.0, 4.0]).show(ui, |ui| {
                 let all = !d.rows.is_empty() && d.rows.iter().all(|r| r.checked);
                 let mut every = all;
@@ -866,10 +1071,10 @@ impl BimApp {
                     let label = r.name.clone();
                     tick(ui, &mut r.checked, &tf("Check {}", &[&label]));
                     let (mark, tip) = match (r.deleted, &r.original, changed) {
-                        (true, _, _) => ("×", t("To be deleted")),
-                        (_, None, _) => ("+", t("To be made")),
-                        (_, _, true) => ("●", t("To be changed")),
-                        _ => ("✓", t("As the project has it")),
+                        (true, _, _) => ("×", t("Will be deleted")),
+                        (_, None, _) => ("+", t("New")),
+                        (_, _, true) => ("●", t("Changed")),
+                        _ => ("✓", t("Unchanged")),
                     };
                     ui.label(mark).on_hover_text(tip);
                     field(ui, &mut r.name, 180.0, &tf("Name of {}", &[&label]));
@@ -909,7 +1114,7 @@ impl BimApp {
                     let u = &r.usage;
                     let total = u.values + u.schedules + u.filters + u.tags + u.formulas;
                     ui.label(total.to_string()).on_hover_text(tf(
-                        "{} values, {} schedules, {} filters, {} tags, {} formulas",
+                        "Values: {}, schedules: {}, filters: {}, tags: {}, formulas: {}",
                         &[
                             &u.values.to_string(),
                             &u.schedules.to_string(),
@@ -927,14 +1132,54 @@ impl BimApp {
         {
             r.group = g;
         }
-        for warning in d.scope_warnings(model) {
-            ui.label(RichText::new(warning).color(pal().muted));
+        ScrollArea::vertical().id_salt("parameter-notes").max_height(40.0).show(ui, |ui| {
+            for warning in d.scope_warnings(model) {
+                ui.label(RichText::new(warning).color(pal().muted));
+            }
+            if d.rows.is_empty() {
+                note(ui, t("There are no project parameters yet. Click New Parameter to make one, or use Import/Export to bring them in from a file."));
+            }
+        });
+    }
+
+    /// Add Checked to Dictionary: the parameters checked, written into a dictionary the project has loaded.
+    fn add_to_dictionary_menu(&mut self, ui: &mut Ui, d: &mut ParameterManager, model: &Arc<Model>) {
+        let names = d.checked_names();
+        let targets: Vec<(String, String)> =
+            model.dictionaries.iter().filter(|(_, r)| is_dictionary_file(&r.path)).map(|(n, r)| (n.clone(), r.path.clone())).collect();
+        let why = match (names.is_empty(), targets.is_empty()) {
+            (_, true) => Some(t("Load a dictionary on the Dictionaries tab first.")),
+            (true, _) => Some(t("Check the parameters to add first.")),
+            _ => None,
+        };
+        let mut picked: Option<(String, String)> = None;
+        ui.add_enabled_ui(why.is_none(), |ui| {
+            let menu = ui.menu_button(t("Add Checked to Dictionary"), |ui| {
+                for (name, path) in &targets {
+                    if ui.button(name).on_hover_text(path).clicked() {
+                        ui.close();
+                        picked = Some((name.clone(), path.clone()));
+                    }
+                }
+            });
+            if let Some(why) = why {
+                menu.response.on_disabled_hover_text(why);
+            }
+        });
+        let Some((name, path)) = picked else { return };
+        let p = json!({"names": names, "skip_conflicts": true});
+        if d.open.as_ref().is_some_and(|o| o.path == path) {
+            self.dictionary_change(d, &path, p);
+        } else {
+            let mut p = p;
+            p["path"] = json!(path);
+            if self.manage(d, "dictionary", p).is_none() {
+                return;
+            }
+            d.loaded = None;
         }
-        if d.rows.is_empty() {
-            ui.label(
-                RichText::new(t("No project parameters yet: Add Parameter makes one, Import/Export brings them from a file."))
-                    .color(pal().muted),
-            );
+        if !d.message.as_ref().is_some_and(|(_, error)| *error) {
+            d.message = Some((tf("The checked parameters were added to {}.", &[&name]), false));
         }
     }
 
@@ -955,8 +1200,8 @@ impl BimApp {
                 d.rows.iter_mut().filter(|r| r.checked).for_each(|r| r.deleted = true);
             }
             if ui
-                .add_enabled(any, Button::new(t("Make Project Parameters")))
-                .on_hover_text(t("No longer from a dictionary. They keep their GUIDs."))
+                .add_enabled(any, Button::new(t("Unlink from Dictionary")))
+                .on_hover_text(t("They become project parameters and keep their GUIDs."))
                 .clicked()
             {
                 ui.close();
@@ -964,13 +1209,13 @@ impl BimApp {
             }
             if ui
                 .button(t("Purge Unused"))
-                .on_hover_text(t("Delete the parameters no value, schedule, filter, tag or formula uses."))
+                .on_hover_text(t("Delete the parameters that no value, schedule, filter, tag or formula uses."))
                 .clicked()
             {
                 ui.close();
                 if let Some(r) = self.manage(d, "parameter_purge", json!({})) {
                     d.reload(&self.session.model);
-                    d.message = Some((tf("{} parameters purged.", &[&r["purged"].as_array().map_or(0, Vec::len).to_string()]), false));
+                    d.message = Some((tf("Parameters purged: {}.", &[&r["purged"].as_array().map_or(0, Vec::len).to_string()]), false));
                 }
             }
             ui.separator();
@@ -996,179 +1241,255 @@ impl BimApp {
         });
     }
 
-    fn review_view(&mut self, ui: &mut Ui, _ctx: &Context, d: &mut ParameterManager, model: &Arc<Model>) {
+    /// An import as a comparison: what the project has on the left, what the file has on the right, and between them what
+    /// happens: a blue arrow for what comes in, a green tick for what's there already, a red mark for a decision, made in the row.
+    fn review_view(&mut self, ui: &mut Ui, d: &mut ParameterManager, model: &Arc<Model>) {
         let Some(mut review) = d.review.take() else { return };
         let mut again = false;
-        let (mut cancel, mut apply) = (false, false);
-        ui.label(RichText::new(tf("Import from {}", &[&review.path])).strong());
-        let r = &review.report;
-        let number = |k: &str| r[k].as_u64().unwrap_or(0).to_string();
-        ui.label(tf(
-            "create {} | modify {} | existing {} | conflict {} | skip {}",
-            &[&number("create"), &number("modify"), &number("existing"), &number("conflict"), &number("skip")],
-        ));
-        // The categories the file names that have no answer here.
-        let unmapped: Vec<String> =
-            r["unmapped"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-        let mut mapped: Vec<String> = review.map.keys().cloned().collect();
-        mapped.retain(|k| !unmapped.contains(k));
-        if !unmapped.is_empty() || !mapped.is_empty() {
+        let r = review.report.clone();
+        let rows: Vec<Value> = r["rows"].as_array().cloned().unwrap_or_default();
+        let source = review.dictionary.clone().unwrap_or_else(|| table::stem(&review.path));
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                heading(ui, &tf("Import from {}", &[&source]));
+                ui.add_space(8.0);
+                let number = |k: &str| r[k].as_u64().unwrap_or(0);
+                for (key, words, ink) in [
+                    ("create", msg!("To add: {}"), BLUE),
+                    ("modify", msg!("To update: {}"), BLUE),
+                    ("existing", msg!("Already in the project: {}"), GREEN),
+                    ("conflict", msg!("Need a decision: {}"), pal().error),
+                    ("skip", msg!("Skipped: {}"), pal().muted),
+                ] {
+                    let n = number(key);
+                    if n > 0 || key == "create" {
+                        chip(ui, &tf(words, &[&n.to_string()]), if n > 0 { ink } else { pal().muted });
+                    }
+                }
+            });
+            ui.label(RichText::new(&review.path).color(pal().muted).size(12.0));
             ui.add_space(4.0);
-            ui.label(RichText::new(t("Category Mapping")).strong());
-            Grid::new("parameter-mapping").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-                for raw in unmapped.iter().chain(&mapped) {
-                    ui.label(raw);
-                    let now = review.map.get(raw).cloned();
-                    let shown = match &now {
-                        Some(Some(c)) => lang::category(c, true),
-                        Some(None) => t("Leave Out").to_string(),
-                        None => t("Choose...").to_string(),
-                    };
-                    let combo = ComboBox::from_id_salt(("map", raw)).selected_text(shown).width(180.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(matches!(now, Some(None)), t("Leave Out")).clicked() {
-                            review.map.insert(raw.clone(), None);
-                            again = true;
+            ui.horizontal(|ui| {
+                again |= ui.checkbox(&mut review.replace, t("Remove categories the file doesn't list")).changed();
+                ui.checkbox(&mut review.skip_conflicts, t("Skip parameters that need a decision"));
+                ui.separator();
+                ui.label(t("Set all to:"));
+                for s in [Scope::Instance, Scope::Type] {
+                    if ui.button(t(scope_name(s))).clicked() {
+                        for row in &rows {
+                            review.scopes.insert(row["name"].as_str().unwrap_or("").to_string(), s);
                         }
-                        for c in PARAMETER_CATEGORIES {
-                            if ui.selectable_label(now == Some(Some(c.to_string())), lang::category(c, true)).clicked() {
-                                review.map.insert(raw.clone(), Some(c.to_string()));
+                        again = true;
+                    }
+                }
+            });
+            // The categories the file names that have no answer here.
+            let unmapped: Vec<String> =
+                r["unmapped"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+            let mut mapped: Vec<String> = review.map.keys().cloned().collect();
+            mapped.retain(|k| !unmapped.contains(k));
+            if !unmapped.is_empty() || !mapped.is_empty() {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t("The file's categories:")).strong());
+                    for raw in unmapped.iter().chain(&mapped) {
+                        ui.label(raw);
+                        let now = review.map.get(raw).cloned();
+                        let shown = match &now {
+                            Some(Some(c)) => lang::category(c, true),
+                            Some(None) => t("Leave Out").to_string(),
+                            None => t("Choose...").to_string(),
+                        };
+                        let combo = ComboBox::from_id_salt(("map", raw)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+                            if ui.selectable_label(matches!(now, Some(None)), t("Leave Out")).clicked() {
+                                review.map.insert(raw.clone(), None);
                                 again = true;
                             }
-                        }
-                    });
-                    let label = tf("Map {}", &[raw]);
-                    combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
-                    ui.end_row();
-                }
-            });
-        }
-        let broad: Vec<&str> = r["broad"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        if !broad.is_empty() {
-            ui.label(
-                RichText::new(tf("These go on every component, the nearest category there is here: {}", &[&broad.join(", ")]))
-                    .color(pal().muted),
-            );
-        }
-        // A file that names no categories, as a Revit shared parameter file.
-        ui.collapsing(t("Categories for rows that name none"), |ui| {
-            Grid::new("parameter-default-categories").num_columns(4).spacing([12.0, 2.0]).show(ui, |ui| {
-                for (i, c) in PARAMETER_CATEGORIES.iter().enumerate() {
-                    let mut on = review.categories.contains(*c);
-                    if ui.checkbox(&mut on, lang::category(c, true)).changed() {
-                        if on {
-                            review.categories.insert((*c).to_string());
-                        } else {
-                            review.categories.remove(*c);
-                        }
-                        again = true;
-                    }
-                    if i % 4 == 3 {
-                        ui.end_row();
-                    }
-                }
-            });
-        });
-        ui.horizontal(|ui| {
-            again |= ui.checkbox(&mut review.replace, t("Take off categories the file doesn't list")).changed();
-            ui.checkbox(&mut review.skip_conflicts, t("Skip rows that need a decision"));
-        });
-        ui.add_space(4.0);
-        let rows: Vec<Value> = r["rows"].as_array().cloned().unwrap_or_default();
-        ui.horizontal(|ui| {
-            ui.label(t("Make All:"));
-            for s in [Scope::Instance, Scope::Type] {
-                if ui.button(t(scope_name(s))).clicked() {
-                    for row in &rows {
-                        review.scopes.insert(row["name"].as_str().unwrap_or("").to_string(), s);
-                    }
-                    again = true;
-                }
-            }
-        });
-        ScrollArea::vertical().max_height(240.0).auto_shrink([false, true]).show(ui, |ui| {
-            Grid::new("parameter-review").striped(true).num_columns(6).spacing([10.0, 4.0]).show(ui, |ui| {
-                for head in [msg!("Status"), msg!("In the File"), msg!("Here"), msg!("Instance/Type"), msg!("Decision"), msg!("Notes")] {
-                    ui.label(RichText::new(t(head)).strong());
-                }
-                ui.end_row();
-                for row in &rows {
-                    let name = row["name"].as_str().unwrap_or("").to_string();
-                    let status = row["status"].as_str().unwrap_or("");
-                    let word = match status {
-                        "create" => t("Create"),
-                        "modify" => t("Modify"),
-                        "existing" => t("Existing"),
-                        "conflict" => t("Conflict"),
-                        _ => t("Skip"),
-                    };
-                    ui.label(if status == "conflict" { RichText::new(word).color(pal().error) } else { RichText::new(word) });
-                    ui.label(&name);
-                    ui.label(row["here"].as_str().unwrap_or(""));
-                    let mut scope: Scope = serde_json::from_value(row["scope"].clone()).unwrap_or_default();
-                    if scope_combo(ui, ("review-scope", &name), &mut scope, &tf("Instance or Type of {}", &[&name])) {
-                        review.scopes.insert(name.clone(), scope);
-                        again = true;
-                    }
-                    let taken = row["decide"].as_bool().unwrap_or(false) || review.resolve.contains_key(&name);
-                    if taken {
-                        let now = review.resolve.get(&name).cloned().unwrap_or_default();
-                        let shown = match now.as_str() {
-                            "same" => t("The Same Parameter"),
-                            "separate" => t("Keep Separate"),
-                            "skip" => t("Skip"),
-                            _ => t("Choose..."),
-                        };
-                        let combo = ComboBox::from_id_salt(("resolve", &name)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                            for (value, label) in
-                                [("same", msg!("The Same Parameter")), ("separate", msg!("Keep Separate")), ("skip", msg!("Skip"))]
-                            {
-                                if ui.selectable_label(now == value, t(label)).clicked() {
-                                    review.resolve.insert(name.clone(), value.to_string());
+                            for c in PARAMETER_CATEGORIES {
+                                if ui.selectable_label(now == Some(Some(c.to_string())), lang::category(c, true)).clicked() {
+                                    review.map.insert(raw.clone(), Some(c.to_string()));
                                     again = true;
                                 }
                             }
                         });
-                        let label = tf("Decision for {}", &[&name]);
+                        let label = tf("Map {}", &[raw]);
                         combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
-                    } else {
-                        ui.label("");
+                        ui.add_space(8.0);
                     }
-                    let notes: Vec<&str> =
-                        row["notes"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-                    wrapped(ui, notes.join("; "), 360.0);
-                    ui.end_row();
-                }
-            });
+                });
+            }
+            let broad: Vec<&str> = r["broad"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            if !broad.is_empty() {
+                note(ui, &tf("These have no matching category here, so they go on all components: {}", &[&broad.join(", ")]));
+            }
+            // A file that names no categories, as a Revit shared parameter file.
+            let mut none = |ui: &mut Ui, again: &mut bool| {
+                Grid::new("parameter-default-categories").num_columns(6).spacing([12.0, 2.0]).show(ui, |ui| {
+                    for (i, c) in PARAMETER_CATEGORIES.iter().enumerate() {
+                        let mut on = review.categories.contains(*c);
+                        if ui.checkbox(&mut on, lang::category(c, true)).changed() {
+                            if on {
+                                review.categories.insert((*c).to_string());
+                            } else {
+                                review.categories.remove(*c);
+                            }
+                            *again = true;
+                        }
+                        if i % 6 == 5 {
+                            ui.end_row();
+                        }
+                    }
+                });
+            };
+            check_menu(ui, t("Categories for Parameters That Have None"), |ui| none(ui, &mut again));
         });
+        ui.add_space(6.0);
         let left: Vec<&str> = r["left_out"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let room = (ui.available_height() - if left.is_empty() { 4.0 } else { 30.0 }).max(80.0);
+        let theirs = if review.dictionary.is_some() { msg!("In Dictionary") } else { msg!("In File") };
+        const SIDE: f32 = 300.0;
+        // Each row as tall as its tallest side, its cells from the top, so a long note never runs over the next row.
+        let columns = |ui: &mut Ui, cells: [&mut dyn FnMut(&mut Ui); 4]| {
+            let [a, b, c, e] = cells;
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                for (width, add) in [(SIDE, a), (28.0, b), (SIDE, c)] {
+                    ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                        ui.set_width(width);
+                        add(ui);
+                    });
+                }
+                let width = ui.available_width().max(200.0);
+                ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(width);
+                    e(ui);
+                });
+            });
+        };
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            columns(
+                ui,
+                [
+                    &mut |ui: &mut Ui| {
+                        ui.label(RichText::new(t("In Project")).strong());
+                    },
+                    &mut |_: &mut Ui| {},
+                    &mut |ui: &mut Ui| {
+                        ui.label(RichText::new(t(theirs)).strong());
+                    },
+                    &mut |ui: &mut Ui| {
+                        ui.label(RichText::new(t("Decision and Notes")).strong());
+                    },
+                ],
+            );
+        });
+        ScrollArea::vertical().id_salt("parameter-review").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
+            for (i, row) in rows.iter().enumerate() {
+                let name = row["name"].as_str().unwrap_or("").to_string();
+                let here = row["here"].as_str().unwrap_or("").to_string();
+                let status = row["status"].as_str().unwrap_or("");
+                // The project's: under the name it will have, or the name the file gives it, taken by another.
+                let ours = (status != "create")
+                    .then(|| model.parameters.get_key_value(&here).or_else(|| model.parameters.get_key_value(&name)))
+                    .flatten();
+                let kind: ParameterKind = serde_json::from_value(row["kind"].clone()).unwrap_or(ParameterKind::Text);
+                let mut scope: Scope = serde_json::from_value(row["scope"].clone()).unwrap_or_default();
+                let categories: Vec<String> = row["categories"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let notes: Vec<&str> = row["notes"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                let (mut new_scope, mut new_resolve): (Option<Scope>, Option<String>) = (None, None);
+                let fill = if i % 2 == 0 { pal().bar.gamma_multiply(0.6) } else { egui::Color32::TRANSPARENT };
+                egui::Frame::new().fill(fill).corner_radius(egui::CornerRadius::same(4)).inner_margin(egui::Margin::symmetric(8, 6)).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(ui.available_width());
+                        columns(
+                            ui,
+                            [
+                                &mut |ui: &mut Ui| match ours {
+                                    Some((n, p)) => side(ui, n, &detail(p.kind, p.scope, &p.categories)),
+                                    None => side(ui, "—", t("Not in the project")),
+                                },
+                                &mut |ui: &mut Ui| mark(ui, status),
+                                &mut |ui: &mut Ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new(&name).strong());
+                                        if scope_combo(ui, ("review-scope", &name), &mut scope, &tf("Instance or Type of {}", &[&name])) {
+                                            new_scope = Some(scope);
+                                        }
+                                    });
+                                    let mut parts = vec![t(kind_name(kind)).to_string()];
+                                    if !categories.is_empty() {
+                                        parts.push(category_names(categories.iter()));
+                                    }
+                                    ui.add(Label::new(RichText::new(parts.join(" · ")).color(pal().muted).size(12.0)).wrap());
+                                },
+                                &mut |ui: &mut Ui| {
+                                    let taken = row["decide"].as_bool().unwrap_or(false) || review.resolve.contains_key(&name);
+                                    if taken {
+                                        let now = review.resolve.get(&name).cloned().unwrap_or_default();
+                                        let shown = match now.as_str() {
+                                            "same" => t("Same Parameter"),
+                                            "separate" => t("Keep Both"),
+                                            "skip" => t("Skip"),
+                                            _ => t("Choose..."),
+                                        };
+                                        let combo = ComboBox::from_id_salt(("resolve", &name)).selected_text(shown).width(150.0).show_ui(
+                                            ui,
+                                            |ui| {
+                                                for (value, label, tip) in [
+                                                    (
+                                                        "same",
+                                                        msg!("Same Parameter"),
+                                                        msg!("Treat the file's parameter as the project's one."),
+                                                    ),
+                                                    ("separate", msg!("Keep Both"), msg!("Add the file's parameter under a new name.")),
+                                                    ("skip", msg!("Skip"), msg!("Leave the file's parameter out.")),
+                                                ] {
+                                                    if ui.selectable_label(now == value, t(label)).on_hover_text(t(tip)).clicked() {
+                                                        new_resolve = Some(value.to_string());
+                                                    }
+                                                }
+                                            },
+                                        );
+                                        let label = tf("Decision for {}", &[&name]);
+                                        combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
+                                    }
+                                    if !notes.is_empty() {
+                                        ui.add(Label::new(RichText::new(notes.join("; ")).color(pal().muted).size(12.0)).wrap());
+                                    }
+                                },
+                            ],
+                        );
+                    },
+                );
+                if let Some(scope) = new_scope {
+                    review.scopes.insert(name.clone(), scope);
+                    again = true;
+                }
+                if let Some(value) = new_resolve {
+                    review.resolve.insert(name.clone(), value);
+                    again = true;
+                }
+            }
+            if rows.is_empty() {
+                note(ui, t("The file has no parameters to import."));
+            }
+        });
         if !left.is_empty() {
-            ui.collapsing(tf("Left out or changed ({})", &[&left.len().to_string()]), |ui| {
-                ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
-                    for l in left {
-                        ui.label(l);
+            let n = left.len().to_string();
+            check_menu(ui, &tf("Left out or changed ({})", &[&n]), |ui| {
+                ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                    for l in &left {
+                        ui.label(*l);
                     }
                 });
             });
         }
-        ui.add_space(6.0);
-        let conflicts = r["conflict"].as_u64().unwrap_or(0);
-        let work = r["create"].as_u64().unwrap_or(0) + r["modify"].as_u64().unwrap_or(0) + r["existing"].as_u64().unwrap_or(0);
-        ui.horizontal(|ui| {
-            cancel = ui.button(t("Cancel Import")).clicked();
-            apply = ui.add_enabled(work > 0 && (conflicts == 0 || review.skip_conflicts), Button::new(t("Import"))).clicked();
-        });
-        let _ = model;
-        if cancel {
-            d.message = None;
-            return;
-        }
-        if apply {
-            if let Some(r) = self.manage(d, "parameter_import", review.params(false)) {
-                d.reload(&self.session.model);
-                d.message = Some((tf("Imported: {} made, {} changed.", &[&r["create"].to_string(), &r["modify"].to_string()]), false));
-                return;
-            }
-        } else if again && let Some(r) = self.manage(d, "parameter_import", review.params(true)) {
+        if again && let Some(r) = self.manage(d, "parameter_import", review.params(true)) {
             review.report = r;
             d.message = None;
         }
@@ -1188,8 +1509,10 @@ impl BimApp {
         };
         if let Some(r) = self.manage(d, "family_parameter_add", json!({"families": d.families_checked, "parameters": parameters})) {
             let of = |k: &str| r["families"].as_array().map_or(0, |a| a.iter().map(|f| f[k].as_array().map_or(0, Vec::len)).sum::<usize>());
-            d.message =
-                Some((tf("{} added, {} skipped: their names are taken.", &[&of("added").to_string(), &of("skipped").to_string()]), false));
+            d.message = Some((
+                tf("Added: {}. Skipped because the name is already taken: {}.", &[&of("added").to_string(), &of("skipped").to_string()]),
+                false,
+            ));
             d.family_rows.clear();
         }
     }
@@ -1201,7 +1524,7 @@ impl BimApp {
             return;
         }
         ui.horizontal(|ui| {
-            ui.menu_button(t("Add Parameter"), |ui| {
+            ui.menu_button(t("New Parameter"), |ui| {
                 if ui.button(t("Family Parameter")).clicked() {
                     ui.close();
                     let name = (1..)
@@ -1397,7 +1720,7 @@ impl BimApp {
                     });
                     if d.family_rows.is_empty() {
                         ui.add_space(8.0);
-                        ui.label(RichText::new(t("Add Parameter makes one for the families checked. A type parameter's value goes on all their types; each type can then change it in Type Properties.")).color(pal().muted));
+                        note(ui, t("Check families on the left, then click New Parameter to add one to them. A type parameter's value goes on all of their types. You can then change it for each type in Type Properties."));
                     }
                 });
             });
@@ -1424,7 +1747,7 @@ impl BimApp {
                 });
                 combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Family")));
             });
-            ScrollArea::vertical().id_salt("family-parameters").max_height(320.0).show(left, |ui| {
+            ScrollArea::vertical().id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
                 Grid::new("family-parameter-table").striped(true).num_columns(5).spacing([8.0, 3.0]).show(ui, |ui| {
                     for head in ["", msg!("Name"), msg!("Type of Parameter"), msg!("Instance/Type"), msg!("Formula")] {
                         ui.label(RichText::new(if head.is_empty() { "" } else { t(head) }).strong());
@@ -1496,7 +1819,10 @@ impl BimApp {
                         r["families"].as_array().map_or(0, |a| a.iter().map(|f| f[k].as_array().map_or(0, Vec::len)).sum::<usize>())
                     };
                     d.message = Some((
-                        tf("{} added, {} skipped: their names are taken.", &[&of("added").to_string(), &of("skipped").to_string()]),
+                        tf(
+                            "Added: {}. Skipped because the name is already taken: {}.",
+                            &[&of("added").to_string(), &of("skipped").to_string()],
+                        ),
                         false,
                     ));
                 }
@@ -1504,6 +1830,8 @@ impl BimApp {
         });
     }
 
+    /// The Dictionaries tab: on the card at the top, the dictionaries the project has loaded, and which one is active; under it, the
+    /// active one's parameters, edited and saved to its file, and added to the project through the comparison.
     fn dictionaries_tab(&mut self, ui: &mut Ui, ctx: &Context, d: &mut ParameterManager, model: &Arc<Model>) {
         let remembered = ctx.data(|m| m.get_temp::<String>(pick_memory()));
         d.settle_pick(model, remembered);
@@ -1515,91 +1843,93 @@ impl BimApp {
                 m.remove_temp::<String>(pick_memory());
             }
         });
-        ui.label(RichText::new(t("In This Project")).strong());
-        if model.dictionaries.is_empty() {
-            ui.label(RichText::new(t("No dictionary is loaded in this project yet.")).color(pal().muted));
-        }
-        let loaded = d.loaded(model);
-        let mut update: Option<String> = None;
-        ScrollArea::vertical().id_salt("dictionaries-used-rows").max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
-            Grid::new("dictionaries-used").striped(true).num_columns(5).spacing([12.0, 4.0]).show(ui, |ui| {
-                if !model.dictionaries.is_empty() {
-                    for head in [msg!("Dictionary"), msg!("Label"), msg!("Revision"), msg!("File"), ""] {
-                        ui.label(RichText::new(if head.is_empty() { "" } else { t(head) }).strong());
-                    }
-                    ui.end_row();
-                }
-                for (name, r) in &model.dictionaries {
-                    ui.label(name);
-                    ui.label(&r.version);
-                    let file = loaded.get(&r.path).and_then(Option::as_ref).map(|f| f.revision);
-                    let said = match file {
-                        None if !is_dictionary_file(&r.path) => RichText::new(t("Imported from this file")).color(pal().muted),
-                        None => RichText::new(tf("{}; the file can't be read", &[&r.revision.to_string()])).color(pal().error),
-                        Some(_) if r.revision == 0 => RichText::new(t("Loaded; nothing taken from it yet")).color(pal().muted),
-                        Some(n) if n > r.revision => {
-                            RichText::new(tf("This project has {}, the file {}", &[&r.revision.to_string(), &n.to_string()]))
-                                .color(pal().error)
-                        }
-                        Some(_) => RichText::new(tf("{}, up to date", &[&r.revision.to_string()])),
-                    };
-                    ui.label(said);
-                    wrapped(ui, r.path.as_str(), 320.0);
-                    if ui
-                        .add_enabled(!r.path.is_empty(), Button::new(tf("Check {}", &[name])))
-                        .on_hover_text(t("Show what its file would change."))
-                        .clicked()
-                    {
-                        update = Some(r.path.clone());
-                    }
-                    ui.end_row();
-                }
-            });
-        });
-        if let Some(path) = update {
-            self.begin_review(d, &path, None, false);
-            return;
-        }
-        ui.separator();
-        // Unsaved edits would be lost by showing another: Save Dictionary first.
+        // Unsaved edits would be lost by making another active: Save Dictionary first.
         let dirty = d.open.as_ref().is_some_and(Open::dirty);
+        let loaded = d.loaded(model);
         let mut remove: Option<String> = None;
-        ui.horizontal(|ui| {
-            ui.label(t("Dictionary:"));
-            let names: Vec<&String> = model.dictionaries.iter().filter(|(_, r)| is_dictionary_file(&r.path)).map(|(n, _)| n).collect();
-            ui.add_enabled_ui(!dirty && !names.is_empty(), |ui| {
-                let shown = d.pick.clone().unwrap_or_default();
-                let combo = ComboBox::from_id_salt("dictionary-in-use").selected_text(shown).width(220.0).show_ui(ui, |ui| {
-                    for n in &names {
-                        let tip = model.dictionaries.get(*n).map(|r| r.path.as_str()).unwrap_or_default();
-                        if ui.selectable_label(d.pick.as_ref() == Some(*n), n.as_str()).on_hover_text(tip).clicked() {
-                            d.pick = Some((*n).clone());
+        card(ui, |ui| {
+            heading(ui, t("Dictionaries in This Project"));
+            note(
+                ui,
+                t(
+                    "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below.",
+                ),
+            );
+            ui.add_space(4.0);
+            ScrollArea::vertical().id_salt("dictionaries-used-rows").max_height(84.0).auto_shrink([false, true]).show(ui, |ui| {
+                if model.dictionaries.is_empty() {
+                    ui.label(RichText::new(t("No dictionary is loaded yet.")).color(pal().muted));
+                    return;
+                }
+                Grid::new("dictionaries-used").striped(true).num_columns(5).spacing([12.0, 4.0]).show(ui, |ui| {
+                    for head in [msg!("Active"), msg!("Dictionary"), msg!("Label"), msg!("Revision"), msg!("File")] {
+                        ui.label(RichText::new(t(head)).strong());
+                    }
+                    ui.end_row();
+                    for (name, r) in &model.dictionaries {
+                        let usable = is_dictionary_file(&r.path);
+                        let on = d.pick.as_ref() == Some(name);
+                        let radio = ui.add_enabled(usable && (!dirty || on), egui::RadioButton::new(on, ""));
+                        let label = tf("Use {}", &[name]);
+                        radio.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, usable, on, label.clone()));
+                        if !usable {
+                            radio.on_disabled_hover_text(t("Parameters were imported from this file. It is not a dictionary to edit."));
+                        } else if dirty && !on {
+                            radio.on_disabled_hover_text(t("Save the dictionary first: it has unsaved changes."));
+                        } else if radio.clicked() {
+                            d.pick = Some(name.clone());
                             d.message = None;
                         }
+                        ui.label(name);
+                        ui.label(&r.version);
+                        let file = loaded.get(&r.path).and_then(Option::as_ref).map(|f| f.revision);
+                        let said = match file {
+                            None if !usable => RichText::new(t("Imported from this file")).color(pal().muted),
+                            None => {
+                                RichText::new(tf("Revision {}. The file can't be read.", &[&r.revision.to_string()])).color(pal().error)
+                            }
+                            Some(_) if r.revision == 0 => RichText::new(t("Loaded. Nothing imported yet.")).color(pal().muted),
+                            Some(n) if n > r.revision => RichText::new(tf(
+                                "Out of date: the project has revision {}, the file has {}",
+                                &[&r.revision.to_string(), &n.to_string()],
+                            ))
+                            .color(pal().error),
+                            Some(_) => RichText::new(tf("Revision {}, up to date", &[&r.revision.to_string()])),
+                        };
+                        ui.label(said);
+                        wrapped(ui, r.path.as_str(), 360.0);
+                        ui.end_row();
                     }
                 });
-                combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Dictionary in use")));
-                if dirty {
-                    combo.response.on_disabled_hover_text(t("Save Dictionary first: there are changes not saved."));
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let filter = parameters::DICTIONARY_EXTENSION;
+                if ui
+                    .add_enabled(!dirty, Button::new(t("New Dictionary...")))
+                    .on_hover_text(t("Make a new dictionary file and load it."))
+                    .clicked()
+                {
+                    let dialog =
+                        rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]).set_file_name(format!("parameters.{filter}"));
+                    self.ask_file(ctx, dialog, true, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
+                }
+                if ui
+                    .add_enabled(!dirty, Button::new(t("Load Dictionary...")))
+                    .on_hover_text(t("Load a dictionary file into the project."))
+                    .clicked()
+                {
+                    let dialog = rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]);
+                    self.ask_file(ctx, dialog, false, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
+                }
+                if ui
+                    .add_enabled(!dirty && d.pick.is_some(), Button::new(t("Remove from Project")))
+                    .on_hover_text(t("The project stops using the active dictionary. The file is not deleted."))
+                    .clicked()
+                {
+                    remove = d.pick.clone();
                 }
             });
-            let filter = parameters::DICTIONARY_EXTENSION;
-            if ui.add_enabled(!dirty, Button::new(t("New Dictionary..."))).clicked() {
-                let dialog =
-                    rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]).set_file_name(format!("parameters.{filter}"));
-                self.ask_file(ctx, dialog, true, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
-            }
-            if ui.add_enabled(!dirty, Button::new(t("Open Dictionary..."))).clicked() {
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]);
-                self.ask_file(ctx, dialog, false, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
-            }
-            if ui
-                .add_enabled(!dirty && d.pick.is_some(), Button::new(t("Remove from Project")))
-                .on_hover_text(t("The project stops loading this dictionary. Its file stays where it is."))
-                .clicked()
-            {
-                remove = d.pick.clone();
-            }
         });
         if let Some(name) = remove {
             if self.manage(d, "dictionary_mount", json!({"name": name, "remove": true})).is_some() {
@@ -1614,28 +1944,37 @@ impl BimApp {
         if d.open.as_ref().map(|o| o.path.as_str()) != d.pick.as_ref().and_then(|n| model.dictionaries.get(n)).map(|r| r.path.as_str()) {
             ui.ctx().request_repaint();
         }
+        ui.add_space(8.0);
         let Some(mut open) = d.open.take() else {
-            let said = match d.pick.as_ref().and_then(|n| model.dictionaries.get(n)) {
-                Some(r) => RichText::new(tf("{} can't be read. Open Dictionary finds it again where it is now.", &[&r.path])).color(pal().error),
-                None => RichText::new(t("A dictionary is a file of parameter definitions to share between projects: keep it on a shared drive or in a Git repository.")).color(pal().muted),
-            };
-            ui.label(said);
+            if let Some(r) = d.pick.as_ref().and_then(|n| model.dictionaries.get(n)) {
+                ui.label(RichText::new(tf("{} can't be read. Use Load Dictionary to find the file.", &[&r.path])).color(pal().error));
+            } else if !model.dictionaries.is_empty() {
+                note(ui, t("Choose the active dictionary above to see its parameters."));
+            } else {
+                note(ui, t("Keep dictionaries on a shared drive or in a Git repository, so every project reads the same file."));
+            }
             return;
         };
-        ui.add_space(4.0);
+        let name = d.pick.clone().unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.label(tf("Revision {}, changed {}", &[&open.dictionary.revision.to_string(), &open.dictionary.changed]))
-                .on_hover_text(t("Counts up by itself each time the file is saved, so a project can tell it is behind."));
-            ui.label(t("Label:")).on_hover_text(t("A name of your own for this state, such as 2026 standard. Nothing compares it."));
+            heading(ui, &tf("Parameters in {}", &[&name]));
+            ui.add_space(12.0);
+            ui.label(
+                RichText::new(tf("Revision {}, saved {}", &[&open.dictionary.revision.to_string(), &open.dictionary.changed]))
+                    .color(pal().muted),
+            )
+            .on_hover_text(t("It goes up by one each time the file is saved, so a project can tell when it is out of date."));
+            ui.add_space(8.0);
+            ui.label(t("Label:")).on_hover_text(t("Your own name for this version, such as 2026 standard. It is only a label."));
             field(ui, &mut open.version, 120.0, t("Label"));
         });
         let path = open.path.clone();
         let mut change: Option<Value> = None;
-        let mut take: Option<(Vec<String>, bool)> = None;
-        ui.horizontal_wrapped(|ui| {
+        let mut take: Option<Vec<String>> = None;
+        ui.horizontal(|ui| {
             let any = open.rows.iter().any(|r| r.checked);
             check_menu(ui, t("Edit"), |ui| {
-                if ui.button(t("Add Parameter")).clicked() {
+                if ui.button(t("New Parameter")).clicked() {
                     ui.close();
                     let name = (1..)
                         .map(|n| format!("{} {n}", t("Parameter")))
@@ -1646,21 +1985,12 @@ impl BimApp {
                         definition: Definition { name, scope: Some(Scope::Instance), ..Definition::default() },
                     });
                 }
-                let checked_project = d.checked_names();
-                if ui
-                    .add_enabled(!checked_project.is_empty(), Button::new(t("Add Checked Project Parameters")))
-                    .on_disabled_hover_text(t("Check them on the Parameters tab first."))
-                    .clicked()
-                {
-                    ui.close();
-                    change = Some(json!({"names": checked_project, "skip_conflicts": true}));
-                }
-                if ui.button(t("Merge File...")).clicked() {
+                if ui.button(t("Merge File...")).on_hover_text(t("Add the parameters of another file to this dictionary.")).clicked() {
                     ui.close();
                     let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"]);
                     self.ask_file(ctx, dialog, false, |app, path| app.parameters_merge_into_dictionary(&path.to_string_lossy()));
                 }
-                if ui.add_enabled(any, Button::new(t("Remove Checked"))).clicked() {
+                if ui.add_enabled(any, Button::new(t("Delete Checked"))).clicked() {
                     ui.close();
                     open.rows.retain(|r| !r.checked);
                 }
@@ -1690,29 +2020,21 @@ impl BimApp {
                 change = Some(json!({}));
             }
             let saved = !open.dirty();
-            if ui.add_enabled(any && saved, Button::new(t("Add Checked to Project"))).clicked() {
-                take = Some((open.rows.iter().filter(|r| r.checked).map(|r| r.definition.name.clone()).collect(), false));
-            }
-            let here: Vec<String> = open
-                .rows
-                .iter()
-                .filter(|r| r.definition.guid.is_some_and(|g| parameters::here_by_guid(model, g).is_some()))
-                .map(|r| r.definition.name.clone())
-                .collect();
-            if ui
-                .add_enabled(saved && !here.is_empty(), Button::new(t("Update Project")))
-                .on_hover_text(t(
-                    "Show what the project's copies of these parameters would change to match this dictionary, categories too.",
-                ))
-                .clicked()
-            {
-                take = Some((here, true));
+            let add = ui.add_enabled(any && saved, Button::new(t("Add Checked to Project")));
+            let add = if saved {
+                add.on_disabled_hover_text(t("Check the parameters to add first."))
+            } else {
+                add.on_disabled_hover_text(t("Save the dictionary first: it has unsaved changes."))
+            };
+            if add.on_hover_text(t("Compare the checked parameters with the project's, then import them.")).clicked() {
+                take = Some(open.rows.iter().filter(|r| r.checked).map(|r| r.definition.name.clone()).collect());
             }
         });
-        ScrollArea::both().id_salt("dictionary-rows").max_height(280.0).auto_shrink([false, false]).show(ui, |ui| {
+        let table = (ui.available_height() - 4.0).max(80.0);
+        ScrollArea::both().id_salt("dictionary-rows").max_height(table).auto_shrink([false, false]).show(ui, |ui| {
             Grid::new("dictionary-table").striped(true).num_columns(9).spacing([8.0, 4.0]).show(ui, |ui| {
                 let mut every = !open.rows.is_empty() && open.rows.iter().all(|r| r.checked);
-                if tick(ui, &mut every, t("Check All Definitions")) {
+                if tick(ui, &mut every, t("Check All")) {
                     open.rows.iter_mut().for_each(|r| r.checked = every);
                 }
                 for head in [
@@ -1732,13 +2054,16 @@ impl BimApp {
                     dictionary_row(ui, i, r);
                 }
             });
+            if open.rows.is_empty() {
+                note(ui, t("This dictionary has no parameters yet. Use Edit > New Parameter, or Add Checked to Dictionary on the Parameters tab."));
+            }
         });
         d.open = Some(open);
         if let Some(p) = change {
             self.dictionary_change(d, &path, p);
         }
-        if let Some((names, replace)) = take {
-            self.begin_review(d, &path, Some(names), replace);
+        if let Some(names) = take {
+            self.begin_review(d, &path, Some(names), false);
         }
     }
 }
@@ -1855,7 +2180,7 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
     });
     let picked: Vec<usize> = d.rows.iter().enumerate().filter(|(_, r)| r.checked && !r.deleted).map(|(i, _)| i).collect();
     if picked.is_empty() {
-        right.label(RichText::new(t("Check parameters to give them categories.")).color(pal().muted));
+        note(right, t("Check parameters on the left to choose their categories."));
         return;
     }
     // Copy another's.
@@ -1880,8 +2205,8 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
         }
     }
     let needle = d.category_filter.trim().to_lowercase();
-    ScrollArea::vertical().id_salt("category-list").max_height(330.0).show(right, |ui| {
-        Grid::new("parameter-categories").num_columns(2).spacing([16.0, 3.0]).show(ui, |ui| {
+    ScrollArea::vertical().id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
+        Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {
                 let name = lang::category(cat, true);
@@ -1903,7 +2228,7 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
                     }
                 }
                 column += 1;
-                if column % 2 == 0 {
+                if column % 3 == 0 {
                     ui.end_row();
                 }
             }

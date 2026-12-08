@@ -517,6 +517,9 @@ impl BimApp {
                     self.agent_lifecycle_done(&request, value);
                 }
                 self.active_option = self.session.option.clone();
+                if let Request::Execute { command, params, .. } = &request {
+                    self.renovation_ran(command, params, &result);
+                }
                 result
             };
             let _ = reply.send(bridge::reply(result));

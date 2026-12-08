@@ -533,6 +533,18 @@ fn a_grip_moved_on_a_picked_boundary_line_makes_it_an_ordinary_line() {
 /// A roof over the box's footprint, its east and west edges at 45° and the others at the roof's 30°.
 const SLOPED: &str = r#"roof {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]], "slope": 30, "slopes": [0, 45, 0, 45]}"#;
 
+/// Finish Edit Mode, scrolled to first: BIMCraft's palette lists every tool of a sketch, so its Mode panel is far down it.
+fn finish_edit_mode(h: &mut Harness<BimApp>) {
+    press_scrolled(h, "Finish Edit Mode");
+}
+
+/// A button of the Tools palette, which BIMCraft's lists one under another: scrolled to, then pressed.
+fn press_scrolled(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
+    press(h, label);
+}
+
 #[test]
 fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_both_profiles() {
     for rev in [false, true] {
@@ -562,7 +574,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Enter);
         assert!(h.state().status.error && h.state().status.text.contains("from 0 to 75"), "rev {rev}: {}", h.state().status.text);
         assert_eq!(slope(&h), "20", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert!(h.state().sketch.is_none(), "rev {rev}: {}", h.state().status.text);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 45.0, 0.0, 45.0]), "rev {rev}");
         assert_eq!(h.state().session.history().last(), Some(&"Edit Boundary"), "rev {rev}");
@@ -576,7 +588,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Backspace);
         key(&mut h, Key::Enter);
         assert_eq!(slope(&h), "", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 0.0, 0.0, 45.0]), "rev {rev}");
         // A floor's sketch has no slope to give.
         let floor = format!("{BOX}\nfloor {{}}");
@@ -591,6 +603,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         assert!(f.query_by_role_and_label(Role::TextInput, "Degrees").is_none(), "rev {rev}");
     }
 }
+
 #[test]
 fn overall_roof_pitch_offers_each_choice_and_warns_before_changing_the_eave() {
     for rev in [false, true] {

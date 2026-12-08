@@ -66,7 +66,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
 | Beams, columns, footings, pipes, conduits, fixtures | [structure and MEP](../../docs/areas/structure-and-mep.md), [disciplines](../../docs/disciplines.md) |
-| Concrete, formwork and steel of a member, bar marks, the steel list, the cut plan | [quantities](../../docs/areas/quantities.md) |
+| Concrete, formwork and steel of a member, bar marks, the steel list, the cut plan, material takeoffs | [quantities](../../docs/areas/quantities.md) |
 | A reinforced member's detail drawing (beam, column, footing, floor): sets of bars, tags, sections | [rebar detail](../../docs/areas/rebar-detail.md) |
 | IFC export or import | [looking at the result](../../docs/areas/looking-at-results.md): the IfcOpenShell checks; [grid exchange](../../docs/areas/ifc-exchange.md) |
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
@@ -117,7 +117,9 @@ The core caches what it works out from the model and keeps the whole computation
 A new element kind or field reaches it in three places: its rules in `Model::check_element` (or the project rules round it), its
 references in `visit_refs!` (the lookup follows them both ways), and anything a cache reads that the element's own change doesn't
 say (a type, a level, a neighbour) as a dependency of that cache. A new part of an element (`HasPart`) goes in `library.rs`'s
-`element_parts` too, so a command's library is synced by what it changed.
+`element_parts` too, so a command's library is synced by what it changed. An imported shape (`imported.rs`) is drawn only while
+its key holds, which reads the element's type, what it points at and the doors and windows in it: a cache of 3D geometry
+rebuilds an element when any of those changes, as it does for its layers and voids.
 A new kind is also edited at random by one of the oracles, or named in `oracle_tests.rs`'s `NOT_EDITED_AT_RANDOM`:
 `every_kind_of_element_is_edited_at_random_or_named_as_not` fails until one or the other is done.
 

@@ -50,6 +50,7 @@ icon_names! {
     Properties,
     TypeProperties,
     Delete,
+    Edit,
     Filter,
     Close,
     Plan,
@@ -112,6 +113,7 @@ icon_names! {
     ProjectNorth,
     SpotSlope,
     SpotCoordinate,
+    NorthArrow,
     ConvertLines,
     Angular,
     Radial,
@@ -173,6 +175,8 @@ icon_names! {
     Settings,
     Dock,
     Minimize,
+    FullScreen,
+    ExitFullScreen,
     Expand,
     Search,
     Legend,
@@ -489,6 +493,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 10.0), (10.0, 17.0)]);
                 g.line(&[(14.0, 10.0), (14.0, 17.0)]);
             }
+        }
+        Icon::Edit => {
+            // A pencil, its point at the lower left.
+            g.closed(&[(4.0, 20.0), (5.0, 15.0), (16.0, 4.0), (20.0, 8.0), (9.0, 19.0)]);
+            g.line(&[(15.0, 5.0), (19.0, 9.0)]);
+            g.line(&[(5.0, 15.0), (9.0, 19.0)]);
         }
         Icon::Filter => {
             g.closed(&[(3.0, 4.0), (21.0, 4.0), (14.0, 12.0), (14.0, 19.0), (10.0, 21.0), (10.0, 12.0)]);
@@ -1176,6 +1186,11 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(12.0, 4.0), (21.0, 4.0)]);
             g.line(&[(12.0, 8.0), (19.0, 8.0)]);
         }
+        Icon::NorthArrow => {
+            g.line(&[(12.0, 21.0), (12.0, 11.0)]);
+            g.line(&[(8.0, 15.0), (12.0, 11.0), (16.0, 15.0)]);
+            g.line(&[(9.5, 8.0), (9.5, 3.0), (14.5, 8.0), (14.5, 3.0)]);
+        }
         Icon::SpotSlope => {
             // A falling top, an arrow down it, and its fall written over.
             g.line(&[(3.0, 13.0), (21.0, 19.0)]);
@@ -1715,6 +1730,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
         }
         Icon::Minimize => {
             g.line(&[(4.0, 15.0), (12.0, 7.0), (20.0, 15.0)]);
+        }
+        Icon::FullScreen => {
+            // Four corners pointing out.
+            g.line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            g.line(&[(15.0, 4.0), (20.0, 4.0), (20.0, 9.0)]);
+            g.line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
+            g.line(&[(9.0, 20.0), (4.0, 20.0), (4.0, 15.0)]);
+        }
+        Icon::ExitFullScreen => {
+            // Four corners pointing in.
+            g.line(&[(4.0, 9.0), (9.0, 9.0), (9.0, 4.0)]);
+            g.line(&[(15.0, 4.0), (15.0, 9.0), (20.0, 9.0)]);
+            g.line(&[(20.0, 15.0), (15.0, 15.0), (15.0, 20.0)]);
+            g.line(&[(9.0, 20.0), (9.0, 15.0), (4.0, 15.0)]);
         }
         Icon::Expand => {
             g.line(&[(4.0, 9.0), (12.0, 17.0), (20.0, 9.0)]);

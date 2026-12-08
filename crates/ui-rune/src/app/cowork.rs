@@ -362,6 +362,13 @@ impl App {
             Happened::Joined(name) => tf("{} joined the session", &[&name]),
             Happened::Left(name, why) => tf("{} left the session: {}", &[&name, &why]),
             Happened::Failed(why) => why,
+            Happened::Rejoined(name) if matches!(self.cowork.live, Some(Live::Host(_))) => tf("{} came back to the session", &[&name]),
+            Happened::Rejoined(host) => tf("Back in {}'s session", &[&host]),
+            Happened::Rejoining(why) => tf("The line to the host broke ({}): coming back…", &[&why]),
+            Happened::Receiving { done, total } => {
+                let mb = |b: u64| format!("{:.1}", b as f64 / 1_048_576.0);
+                tf("Receiving from the host: {} of {} MB", &[&mb(done), &mb(total)])
+            }
             Happened::Edited(by, ids) => {
                 let colour = others_of(&self.cowork.live).and_then(|o| o.get(&by)).map_or(0, |o| o.colour);
                 self.cowork.flashes.push((now, colour, ids));
