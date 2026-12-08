@@ -1445,10 +1445,13 @@ pub struct BimApp {
     /// Every row picked in the Project Browser, in the order picked: views, links, types and families too.
     browser_sel: Vec<browser::BrowserSel>,
     browser_anchor: Option<browser::BrowserSel>,
-    /// Whether the last click was in the Project Browser, which takes Delete for the rows it picks.
+    /// Whether the last click was in the Project Browser, which takes Delete for the rows it picks, and F2.
     browser_focus: bool,
     /// Where the Project Browser's palette was drawn, last frame, to tell its clicks from the window's.
     browser_rect: Rect,
+    /// The row F2 renames (the last one clicked), and the name being edited on it.
+    browser_ren: Option<browser::Ren>,
+    browser_edit: Option<browser::BrowserEdit>,
     /// Expand All or Collapse All, for the next frame's groups.
     browser_fold: Option<bool>,
     /// The export being written, on a thread of its own.
@@ -2395,6 +2398,8 @@ impl BimApp {
             browser_anchor: None,
             browser_focus: false,
             browser_rect: Rect::ZERO,
+            browser_ren: None,
+            browser_edit: None,
             browser_fold: None,
             browser_reveal: None,
             browser_scroll: false,
@@ -2670,7 +2675,12 @@ impl BimApp {
 
     fn view_name(&self, sheet: Sheet) -> String {
         match sheet {
-            Sheet::Plan(key) | Sheet::Ceiling(key) => self.session.model.view_name(key).map_or_else(|| "Floor Plan".into(), String::from),
+            Sheet::Plan(key) => self.session.model.view_name(key).map_or_else(|| "Floor Plan".into(), String::from),
+            Sheet::Ceiling(key) => {
+                let m = &self.session.model;
+                let name = if m.level(key).is_some() { m.ceiling_view_name(key) } else { m.view_name(key) };
+                name.map_or_else(|| "Ceiling Plan".into(), String::from)
+            }
             Sheet::View3D => {
                 self.active_3d().and_then(|id| self.session.model.view_name(id).map(String::from)).unwrap_or_else(|| "{3D}".into())
             }
@@ -3248,6 +3258,15 @@ impl BimApp {
             self.browser_delete();
             return;
         }
+        // A second F2 while the name is being edited selects the whole name, as File Explorer does, rather than opening a
+        // second editor; the field, which has the keyboard, would otherwise take the key for nothing.
+        if self.browser_edit.is_some() && pressed(Modifiers::NONE, Key::F2) {
+            if let Some(edit) = &mut self.browser_edit {
+                edit.focus = true;
+                edit.select_all = true;
+            }
+            return;
+        }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
         if self.outline_pending
@@ -3285,6 +3304,14 @@ impl BimApp {
         let events: Vec<Event> = ctx.input(|i| i.events.clone());
         // A text field keeps its letters, but Save, Save As, Open, New, Find and Settings may be
         // pressed there: they do not take text away.
+        // F2 renames the row picked in the Project Browser, before the shortcuts: F2 may be bound to a tool, and the
+        // browser's Rename is the function key Revit's is. With no row picked it falls through to its shortcut (Floor
+        // Plan by default), so the browser does not swallow a key it has nothing to rename.
+        let picked = self.browser_ren.as_ref().is_some_and(|ren| self.ren_exists(ren));
+        if self.browser_focus && picked && !ctx.text_edit_focused() && pressed(Modifiers::NONE, Key::F2) {
+            self.begin_browser_rename(None);
+            return;
+        }
         if ctx.egui_wants_keyboard_input() {
             self.typed.clear();
             self.global_shortcuts(ctx, &events);
@@ -4778,7 +4805,8 @@ impl BimApp {
             })
             .collect();
         let plans = m.levels().into_iter().flat_map(|(id, l)| {
-            let own = std::iter::once((json!(id), tf("Floor Plan: {}", &[&l.name]), l.name.as_str()));
+            let name = m.view_name(id).unwrap_or(&l.name);
+            let own = std::iter::once((json!(id), tf("Floor Plan: {}", &[name]), name));
             own.chain(m.plan_views(id).into_iter().map(|(v, pv)| (json!(v), tf("Floor Plan: {}", &[&pv.name]), pv.name.as_str())))
         });
         let cuts = m.elements.iter().filter_map(|(id, e)| match e {
@@ -4804,7 +4832,9 @@ impl BimApp {
             .rare("schedule")
             .into_iter()
             .filter_map(|id| match m.elements.get(id) {
-                Some(Element::Schedule(sc)) if schedule::builtin(Some(&sc.name), None).is_none() => Some((id, sc.name.as_str())),
+                Some(Element::Schedule(sc)) if !sc.standard && schedule::builtin(Some(&sc.name), None).is_none() => {
+                    Some((id, sc.name.as_str()))
+                }
                 _ => None,
             })
             .collect();
