@@ -31199,3 +31199,857 @@ msgstr "Destra"
 msgctxt "side"
 msgid "Top"
 msgstr "Sopra"
+
+#: crates/ui-egui/src/standards.rs:138
+msgid "0.75 in (19.05 mm) binding margin"
+msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
+
+#: crates/ui-egui/src/standards.rs:218
+msgid "45° Oblique Stroke (Tick)"
+msgstr "Tratto obliquo a 45°"
+
+#: crates/ui-egui/src/parameters.rs:1620
+msgid ""
+"A dictionary is a file of parameter definitions to share between projects: "
+"keep it on a shared drive or in a Git repository."
+msgstr ""
+"Un dizionario è un file di definizioni di parametri da condividere tra "
+"progetti: tienilo su un disco condiviso o in un repository Git."
+
+#: crates/ui-egui/src/parameters.rs:1629
+msgid ""
+"A name of your own for this state, such as 2026 standard. Nothing compares "
+"it."
+msgstr ""
+"Un nome tuo per questo stato, come standard 2026. Non viene confrontato con "
+"niente."
+
+#: crates/ui-egui/src/display.rs:76
+msgid ""
+"A scan's points darkened where they lie behind their neighbours, so its "
+"edges read"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:162
+msgid "ASME / AIA: 180 mm"
+msgstr "ASME / AIA: 180 mm"
+
+#: crates/ui-egui/src/standards.rs:93
+msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+msgstr "ASME Y14.2 e AIA National CAD Standard (NCS):"
+
+#: crates/ui-egui/src/standards.rs:225
+msgid "Above dimension line (continuous)"
+msgstr "Sopra la linea di quota (continua)"
+
+#: crates/ui-egui/src/standards.rs:169
+msgid "Active (NBR 17067: A4 module folding with ear)"
+msgstr "Attiva (NBR 17067: piegatura a modulo A4 con aletta)"
+
+#: crates/ui-egui/src/parameters.rs:1651
+msgid "Add Checked Project Parameters"
+msgstr "Aggiungi i parametri di progetto spuntati"
+
+#: crates/ui-egui/src/parameters.rs:1400
+msgid ""
+"Add Parameter makes one for the families checked. A type parameter's value "
+"goes on all their types; each type can then change it in Type Properties."
+msgstr ""
+"Aggiungi parametro ne crea uno per le famiglie spuntate. Il valore di un "
+"parametro del tipo va su tutti i loro tipi; ogni tipo può poi cambiarlo in "
+"Proprietà del tipo."
+
+#: crates/ui-egui/src/parameters.rs:81
+msgid ""
+"Aligned per group type: a grouped element's value is its group type's, the "
+"same in every group of it, and changes in Edit Group. Vary by group "
+"instance: each group's element holds its own, set in Properties with the "
+"element Tab-selected, without Edit Group."
+msgstr ""
+"Allineato per tipo di gruppo: il valore di un elemento in un gruppo è quello "
+"del tipo di gruppo, lo stesso in ogni gruppo di quel tipo, e si cambia in "
+"Modifica gruppo. Varia per istanza di gruppo: l'elemento di ogni gruppo ha "
+"il proprio, impostato nelle Proprietà con l'elemento selezionato con Tab, "
+"senza Modifica gruppo."
+
+#: crates/ui-egui/src/standards.rs:106
+msgid "Annotation Pens (mm on paper):"
+msgstr "Penne di annotazione (mm sulla carta):"
+
+#: crates/ui-egui/src/parameters.rs:752
+msgid "Applied."
+msgstr "Applicato."
+
+#: crates/ui-egui/src/parameters.rs:519
+msgid "Apply copies each type's value of {} to its elements."
+msgstr "Applica copia il valore di {} di ogni tipo sui suoi elementi."
+
+#: crates/ui-egui/src/parameters.rs:516
+msgid "Apply wipes the values {} elements have of {}."
+msgstr "Applica cancella i valori che {} elementi hanno di {}."
+
+#: crates/ui-egui/src/parameters.rs:872
+msgid "As the project has it"
+msgstr "Come nel progetto"
+
+#: crates/ui-egui/src/settings.rs:866
+msgid "Beside Each Project"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:858
+msgid "Beside each project"
+msgstr ""
+
+#: crates/core/src/cloud/index.rs:741
+msgid "Building the index"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1157
+msgid "Cancel Import"
+msgstr "Annulla importazione"
+
+#: crates/ui-egui/src/parameters.rs:1053
+msgid "Categories for rows that name none"
+msgstr "Categorie per le righe che non ne indicano"
+
+#: crates/ui-egui/src/parameters.rs:1017
+msgid "Category Mapping"
+msgstr "Corrispondenza delle categorie"
+
+#: crates/ui-egui/src/standards.rs:226
+msgid "Centered in dimension line break"
+msgstr "Centrato nell'interruzione della linea di quota"
+
+#: crates/ui-egui/src/parameters.rs:1715
+msgid "Check All Definitions"
+msgstr "Spunta tutte le definizioni"
+
+#: crates/ui-egui/src/parameters.rs:1858
+msgid "Check parameters to give them categories."
+msgstr "Spunta i parametri per assegnare loro delle categorie."
+
+#: crates/ui-egui/src/parameters.rs:1652
+msgid "Check them on the Parameters tab first."
+msgstr "Prima spuntali nella scheda Parametri."
+
+#: crates/ui-egui/src/settings.rs:862
+msgid "Choose…"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:412
+msgid "Color Mode"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:275
+msgid ""
+"Configure national and international technical drawing standards (NBR, ISO, "
+"ANSI, EU). Adapting the program applies standard line weights, sheet "
+"formats, object styles, and dimensioning conventions."
+msgstr ""
+"Configura le norme nazionali e internazionali del disegno tecnico (NBR, ISO, "
+"ANSI, EU). Adattando il programma si applicano spessori linea, formati dei "
+"layout, stili oggetto e convenzioni di quotatura secondo la norma."
+
+#: crates/ui-egui/src/parameters.rs:1101
+msgid "Conflict"
+msgstr "Conflitto"
+
+#: crates/ui-egui/src/parameters.rs:1628
+msgid ""
+"Counts up by itself each time the file is saved, so a project can tell it is "
+"behind."
+msgstr ""
+"Aumenta da solo a ogni salvataggio del file, così un progetto può capire di "
+"essere indietro."
+
+#: crates/ui-egui/src/lib.rs:6053
+msgid "Decimal places"
+msgstr "Cifre decimali"
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "Decision"
+msgstr "Decisione"
+
+#: crates/ui-egui/src/clouds.rs:177
+msgid "Delete Index"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:779
+msgid "Delete Index…"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:181
+msgid ""
+"Delete the index of {}? Its file is deleted for good; the scan keeps the "
+"points the project holds, and Rebuild Index can't bring it back."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:967
+msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
+msgstr ""
+"Elimina i parametri che nessun valore, abaco, filtro, etichetta o formula "
+"usa."
+
+#: crates/ui-egui/src/orbit.rs:1861
+msgid ""
+"Detail shown from {} to {}; {} elements farther away are left out to fit the "
+"memory there is."
+msgstr ""
+"Dettaglio mostrato da {} a {}; {} elementi più lontani sono esclusi per "
+"stare nella memoria disponibile."
+
+#: crates/ui-egui/src/parameters.rs:1581
+msgid "Dictionary in use"
+msgstr "Dizionario in uso"
+
+#: crates/ui-egui/src/standards.rs:216
+msgid "Dimension Terminator:"
+msgstr "Terminale di quota:"
+
+#: crates/ui-egui/src/standards.rs:223
+msgid "Dimension Text Placement:"
+msgstr "Posizione del testo di quota:"
+
+#: crates/ui-egui/src/standards.rs:210
+msgid ""
+"Dimension lines, witness lines, terminators, text placement, and level "
+"marker symbols."
+msgstr ""
+"Linee di quota, linee di richiamo, terminali, posizione del testo e simboli "
+"di quota dei piani."
+
+#: crates/ui-egui/src/clouds.rs:136
+msgid ""
+"Every point goes in a file beside the project's, which views read as they "
+"come near; the project keeps a share of them"
+msgstr ""
+
+#: crates/ui-egui/src/display.rs:75
+msgid "Eye-Dome Lighting"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:219
+msgid "Filled Arrowhead"
+msgstr "Freccia piena"
+
+#: crates/ui-egui/src/browser.rs:776
+msgid "Find Index…"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:167
+msgid "Folding Marks:"
+msgstr "Segni di piegatura:"
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "Here"
+msgstr "Qui"
+
+#: crates/ui-egui/src/clouds.rs:422
+msgid "High"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:853
+msgid ""
+"How many points of indexed scans the 3D view draws once it stands still. "
+"Auto: 10 million, on the graphics card or the processor"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:86
+msgid "ISO 128 / EN ISO 128 Line Series:"
+msgstr "Serie di linee ISO 128 / EN ISO 128:"
+
+#: crates/ui-egui/src/standards.rs:137
+msgid "ISO 5457: 20 mm filing margin"
+msgstr "ISO 5457: margine di archiviazione 20 mm"
+
+#: crates/ui-egui/src/standards.rs:161
+msgid "ISO 7200: 180 mm"
+msgstr "ISO 7200: 180 mm"
+
+#: crates/ui-egui/src/parameters.rs:1168
+msgid "Imported: {} made, {} changed."
+msgstr "Importati: {} creati, {} modificati."
+
+#: crates/ui-egui/src/parameters.rs:1518
+msgid "In This Project"
+msgstr "In questo progetto"
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "In the File"
+msgstr "Nel file"
+
+#: crates/ui-egui/src/standards.rs:170
+msgid "Inactive (flat storage)"
+msgstr "Inattiva (archiviazione in piano)"
+
+#: crates/ui-egui/src/clouds.rs:392
+msgid "Intensity"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:99
+msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+msgstr "Norme sulle linee JIS Z 8310 / JIS A 0150:"
+
+#: crates/ui-egui/src/parameters.rs:1117 crates/ui-egui/src/parameters.rs:1123
+msgid "Keep Separate"
+msgstr "Tieni separati"
+
+#: crates/ui-egui/src/clouds.rs:135
+msgid "Keep full detail (index beside the project)"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:131
+msgid "Left Filing / Binding Margin:"
+msgstr "Margine sinistro di archiviazione / rilegatura:"
+
+#: crates/ui-egui/src/browser.rs:341
+msgid "Legends are coming in a later version."
+msgstr "Le legende arriveranno in una versione successiva."
+
+#: crates/ui-egui/src/standards.rs:256
+msgid "Level Marker Symbol:"
+msgstr "Simbolo di quota del piano:"
+
+#: crates/ui-egui/src/parameters.rs:1539
+msgid "Loaded; nothing taken from it yet"
+msgstr "Caricato; non ne è stato ancora preso niente"
+
+#: crates/ui-egui/src/clouds.rs:422
+msgid "Low"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1078
+msgid "Make All:"
+msgstr "Rendi tutti:"
+
+#: crates/ui-egui/src/parameters.rs:958
+msgid "Make Project Parameters"
+msgstr "Crea parametri di progetto"
+
+#: crates/core/src/cloud/index.rs:624 crates/core/src/cloud.rs:766
+msgid "Measuring the scan"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:136
+msgid "NBR 16752: 25 mm on all formats"
+msgstr "NBR 16752: 25 mm su tutti i formati"
+
+#: crates/ui-egui/src/standards.rs:160
+msgid "NBR 16752: max 178 mm"
+msgstr "NBR 16752: max 178 mm"
+
+#: crates/ui-egui/src/standards.rs:78
+msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+msgstr "Gerarchia delle linee architettoniche NBR 16861 / NBR 6492:"
+
+#: crates/ui-egui/src/standards.rs:177
+msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+msgstr "Regole di piegatura NBR 17067 (Dobramento de Folha):"
+
+#: crates/ui-egui/src/standards.rs:246
+msgid "NBR 17068: 1 to 2 mm clearance"
+msgstr "NBR 17068: distanza da 1 a 2 mm"
+
+#: crates/ui-egui/src/standards.rs:235
+msgid "NBR 17068: 2 to 3 mm extension"
+msgstr "NBR 17068: prolungamento da 2 a 3 mm"
+
+#: crates/ui-egui/src/standards.rs:258
+msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+msgstr "NBR 6492: bersaglio in pianta (±0,00), triangolo equilatero in sezione"
+
+#: crates/ui-egui/src/parameters.rs:1520
+msgid "No dictionary is loaded in this project yet."
+msgstr "In questo progetto non è ancora caricato nessun dizionario."
+
+#: crates/ui-egui/src/parameters.rs:959
+msgid "No longer from a dictionary. They keep their GUIDs."
+msgstr "Non più da un dizionario. Mantengono i loro GUID."
+
+#: crates/ui-egui/src/parameters.rs:935
+msgid ""
+"No project parameters yet: Add Parameter makes one, Import/Export brings "
+"them from a file."
+msgstr ""
+"Ancora nessun parametro di progetto: Aggiungi parametro ne crea uno, Importa/"
+"Esporta li prende da un file."
+
+#: crates/ui-egui/src/standards.rs:252
+msgid "Nominal Text Height:"
+msgstr "Altezza nominale del testo:"
+
+#: crates/ui-egui/src/clouds.rs:392
+msgid "Normal"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1592
+msgid "Open Dictionary..."
+msgstr "Apri dizionario..."
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr "L'apertura di {} è stata annullata; il progetto resta com'era."
+
+#: crates/ui-egui/src/standards.rs:143
+msgid "Other Borders (Top, Right, Bottom):"
+msgstr "Altri margini (superiore, destro, inferiore):"
+
+#: crates/ui-egui/src/standards.rs:124
+msgid ""
+"Paper sizes, sheet borders, filing margins, title blocks, and folding "
+"specifications."
+msgstr ""
+"Formati della carta, margini dei layout, margini di archiviazione, cartigli "
+"e regole di piegatura."
+
+#: crates/ui-egui/src/standards.rs:187
+msgid ""
+"Pen assignments by model category: how walls, columns, doors, windows, and "
+"floors draw."
+msgstr ""
+"Assegnazione delle penne per categoria di modello: come si disegnano muri, "
+"pilastri, porte, finestre e solai."
+
+#: crates/ui-egui/src/standards.rs:73
+msgid ""
+"Pen widths conforming to the selected standard: fine, medium, and heavy line "
+"hierarchies on paper."
+msgstr ""
+"Spessori delle penne conformi alla norma scelta: gerarchie di linee sottili, "
+"medie e spesse sulla carta."
+
+#: crates/ui-egui/src/section/tools.rs:131
+msgid "Pick levels, perpendicular grids or detail lines in this view."
+msgstr ""
+"Scegli piani, linee di griglia perpendicolari o linee di dettaglio in questa "
+"vista."
+
+#: crates/ui-egui/src/footer.rs:281 crates/ui-egui/src/graphics.rs:1281
+#: crates/ui-egui/src/graphics.rs:1318
+msgid "Point Cloud Colours"
+msgstr ""
+
+#: crates/ui-egui/src/footer.rs:280
+msgid ""
+"Point Cloud Colours: draw this view's scans in their own colours, by their "
+"height, or by their intensity"
+msgstr ""
+
+#: crates/core/src/commands.rs:424
+msgid "Point Cloud Index"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5861
+msgid ""
+"Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the "
+"project, one file or a survey's stations as one scan, drawn in the 3D view, "
+"plans and sections and snapped to"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:163
+msgid "Point cloud index"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:857
+msgid "Point cloud index folder"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:838
+msgid "Point cloud memory"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:849
+msgid "Points drawn in 3D"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6040
+msgid "Project Units (UN): how lengths show and read; now {}"
+msgstr ""
+"Unità di progetto (UN): come si mostrano e si leggono le lunghezze; ora {}"
+
+#: crates/ui-egui/src/editor/document.rs:710
+msgid "Project Units: how lengths show and read, the project's; now {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:47
+msgid "Projection Method:"
+msgstr "Metodo di proiezione:"
+
+#: crates/core/src/cloud.rs:765 crates/core/src/cloud.rs:802
+msgid "Reading the points"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:274
+msgid "Reading {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:274
+msgid "Reading {} was cancelled."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:778
+msgid "Rebuild Index"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:339
+msgid "Rebuilding the index of {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:339
+msgid "Rebuilding the index of {} was cancelled."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:39
+msgid "Region / Country:"
+msgstr "Regione / Paese:"
+
+#: crates/ui-egui/src/browser.rs:777
+msgid "Reload Index"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1663
+msgid "Remove Checked"
+msgstr "Rimuovi gli spuntati"
+
+#: crates/ui-egui/src/standards.rs:325
+msgid "Reset to NBR Defaults"
+msgstr "Ripristina predefiniti NBR"
+
+#: crates/ui-egui/src/parameters.rs:1627
+msgid "Revision {}, changed {}"
+msgstr "Revisione {}, modificata {}"
+
+#: crates/ui-egui/src/properties.rs:2295
+msgid "Roof's slope"
+msgstr "Pendenza della copertura"
+
+#: crates/ui-egui/src/parameters.rs:1583
+msgid "Save Dictionary first: there are changes not saved."
+msgstr "Prima salva il dizionario: ci sono modifiche non salvate."
+
+#: crates/ui-egui/src/scale.rs:78
+msgid ""
+"Scale takes detail lines, filled regions, dimensions, CAD drawings, images "
+"and PDFs: text, families and model elements keep their size"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:808
+msgid "Show Existing Parameters"
+msgstr "Mostra i parametri esistenti"
+
+#: crates/ui-egui/src/parameters.rs:1550
+msgid "Show what its file would change."
+msgstr "Mostra cosa cambierebbe il suo file."
+
+#: crates/ui-egui/src/parameters.rs:1705
+msgid ""
+"Show what the project's copies of these parameters would change to match "
+"this dictionary, categories too."
+msgstr ""
+"Mostra come cambierebbero le copie di questi parametri nel progetto per "
+"corrispondere a questo dizionario, comprese le categorie."
+
+#: crates/ui-egui/src/parameters.rs:1073
+msgid "Skip rows that need a decision"
+msgstr "Salta le righe che richiedono una decisione"
+
+#: crates/ui-egui/src/properties.rs:2308
+msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+msgstr ""
+"Pendenza: un numero di gradi da 0 a {}, o vuoto per quella della copertura"
+
+#: crates/core/src/cloud/index.rs:685
+msgid "Sorting the points"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:293
+msgid "Standard Preset"
+msgstr "Preimpostazione normativa"
+
+#: crates/ui-egui/src/standards.rs:259
+msgid "Standard elevation marker triangle"
+msgstr "Triangolo standard del simbolo di quota"
+
+#: crates/ui-egui/src/standards.rs:61
+msgid "Standards Included in this Preset:"
+msgstr "Norme incluse in questa preimpostazione:"
+
+#: crates/ui-egui/src/standards.rs:51
+msgid "Suggested Units:"
+msgstr "Unità consigliate:"
+
+#: crates/ui-egui/src/parameters.rs:1072
+msgid "Take off categories the file doesn't list"
+msgstr "Togli le categorie che il file non elenca"
+
+#: crates/ui-egui/src/parameters.rs:1116 crates/ui-egui/src/parameters.rs:1123
+msgid "The Same Parameter"
+msgstr "Lo stesso parametro"
+
+#: crates/ui-egui/src/clouds.rs:139
+msgid "The project has no file yet: the index is kept beside the scan's file."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1598
+msgid "The project stops loading this dictionary. Its file stays where it is."
+msgstr ""
+"Il progetto smette di caricare questo dizionario. Il suo file resta dov'è."
+
+#: crates/ui-egui/src/parameters.rs:1048
+msgid "These go on every component, the nearest category there is here: {}"
+msgstr ""
+"Questi vanno su ogni componente, la categoria più vicina che c'è qui: {}"
+
+#: crates/ui-egui/src/editor.rs:607
+msgid ""
+"This changes the project's units now, not on Load into Project; the "
+"project's Undo takes it back."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1541
+msgid "This project has {}, the file {}"
+msgstr "Questo progetto ha {}, il file {}"
+
+#: crates/ui-egui/src/standards.rs:155
+msgid "Title Block Width:"
+msgstr "Larghezza del cartiglio:"
+
+#: crates/ui-egui/src/parameters.rs:871
+msgid "To be changed"
+msgstr "Da modificare"
+
+#: crates/ui-egui/src/parameters.rs:869
+msgid "To be deleted"
+msgstr "Da eliminare"
+
+#: crates/ui-egui/src/parameters.rs:870
+msgid "To be made"
+msgstr "Da creare"
+
+#: crates/ui-egui/src/editor/document.rs:838
+msgid "Trim/Extend"
+msgstr "Taglia/Estendi"
+
+#: crates/ui-egui/src/parameters.rs:1703
+msgid "Update Project"
+msgstr "Aggiorna il progetto"
+
+#: crates/ui-egui/src/settings.rs:841
+msgid ""
+"What the points read of scans' indexes may take while views draw them. Auto "
+"takes a share of the memory that's free"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:860
+msgid ""
+"Where a scan's index (every point of it) is kept, and where a project copied "
+"without its indexes looks for them"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:111
+msgid "Width (mm)"
+msgstr "Larghezza (mm)"
+
+#: crates/ui-egui/src/standards.rs:241
+msgid "Witness Line Gap:"
+msgstr "Distanza linea di richiamo:"
+
+#: crates/ui-egui/src/standards.rs:230
+msgid "Witness Line Overshoot:"
+msgstr "Sporgenza linea di richiamo:"
+
+#: crates/ui-egui/src/parameters.rs:1007
+msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
+msgstr "crea {} | modifica {} | esistenti {} | conflitti {} | salta {}"
+
+#: crates/ui-egui/src/scale.rs:74
+msgid "select the annotation, CAD drawing, image or PDF to scale first"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:247
+msgid "standard gap"
+msgstr "distanza standard"
+
+#: crates/ui-egui/src/standards.rs:236
+msgid "standard overshoot"
+msgstr "sporgenza standard"
+
+#: crates/ui-egui/src/clouds.rs:427
+msgid "the scan's own"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:768
+msgid "{} (index missing)"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:767
+msgid "{} (index on host)"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1192 crates/ui-egui/src/parameters.rs:1499
+msgid "{} added, {} skipped: their names are taken."
+msgstr "{} aggiunti, {} saltati: i loro nomi sono già usati."
+
+#: crates/ui-egui/src/parameters.rs:1619
+msgid "{} can't be read. Open Dictionary finds it again where it is now."
+msgstr "{} non si può leggere. Apri dizionario lo ritrova dove si trova ora."
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr "{} è ancora in apertura."
+
+#: crates/ui-egui/src/standards.rs:147
+msgid "{} mm for A0/A1"
+msgstr "{} mm per A0/A1"
+
+#: crates/ui-egui/src/standards.rs:148
+msgid "{} mm for A2-A4"
+msgstr "{} mm per A2-A4"
+
+#: crates/ui-egui/src/parameters.rs:594 crates/ui-egui/src/parameters.rs:644
+msgid "{} parameters exported."
+msgstr "{} parametri esportati."
+
+#: crates/ui-egui/src/parameters.rs:973
+msgid "{} parameters purged."
+msgstr "{} parametri eliminati."
+
+#: crates/ui-egui/src/parameters.rs:726
+msgid "{} parameters will be created in {} families"
+msgstr "Verranno creati {} parametri in {} famiglie"
+
+#: crates/ui-egui/src/parameters.rs:742
+msgid "{} parameters | create {} | modify {} | existing {} | delete {}"
+msgstr "{} parametri | crea {} | modifica {} | esistenti {} | elimina {}"
+
+#: crates/ui-egui/src/properties.rs:1447
+msgid "{} up to {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:912
+msgid "{} values, {} schedules, {} filters, {} tags, {} formulas"
+msgstr "{} valori, {} abachi, {} filtri, {} etichette, {} formule"
+
+#: crates/ui-egui/src/properties.rs:1444
+msgid "{}, flat"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1544
+msgid "{}, up to date"
+msgstr "{}, aggiornato"
+
+#: crates/ui-egui/src/parameters.rs:1538
+msgid "{}; the file can't be read"
+msgstr "{}; il file non si può leggere"
+
+#: crates/ui-egui/src/standards.rs:180
+msgid ""
+"• 25 mm left binding margin is preserved without punching through drawing "
+"contents."
+msgstr ""
+"• Il margine di rilegatura sinistro di 25 mm è mantenuto senza forare il "
+"contenuto del disegno."
+
+#: crates/ui-egui/src/standards.rs:90
+msgid "• Annotation and hatching: 0.18 mm (Pen 3 / 4)."
+msgstr "• Annotazioni e tratteggi: 0,18 mm (penna 3 / 4)."
+
+#: crates/ui-egui/src/standards.rs:88
+msgid "• Cut lines: 0.50 mm (Pen 10) for main building elements."
+msgstr ""
+"• Linee in sezione: 0,50 mm (penna 10) per gli elementi edilizi principali."
+
+#: crates/ui-egui/src/standards.rs:83
+msgid ""
+"• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile "
+"patterns."
+msgstr ""
+"• Linea extra sottile (0,13 mm — penna 1): retini dei materiali e motivi "
+"delle piastrelle."
+
+#: crates/ui-egui/src/standards.rs:178
+msgid ""
+"• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder "
+"archival."
+msgstr ""
+"• Il formato piegato finale è A4 (210 mm x 297 mm) per l'archiviazione "
+"verticale e in raccoglitore."
+
+#: crates/ui-egui/src/standards.rs:82
+msgid ""
+"• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness "
+"lines, grid lines, and axes."
+msgstr ""
+"• Linea sottile (0,18 mm — penna 3 / 4): proiezioni, linee di quota, linee "
+"di richiamo, griglie e assi."
+
+#: crates/ui-egui/src/standards.rs:181
+msgid ""
+"• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-"
+"left."
+msgstr ""
+"• I grandi formati (A0, A1, A2) hanno una piega triangolare ad aletta di 105 "
+"mm in alto a sinistra."
+
+#: crates/ui-egui/src/standards.rs:95
+msgid "• Medium (0.35 mm): Secondary elements, fixtures, and door swings."
+msgstr ""
+"• Media (0,35 mm): elementi secondari, arredi fissi e aperture delle porte."
+
+#: crates/ui-egui/src/standards.rs:81
+msgid ""
+"• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."
+msgstr ""
+"• Linea media (0,35 mm — penna 7): porte, finestre, falegnamerie e alzate "
+"delle scale."
+
+#: crates/ui-egui/src/standards.rs:89
+msgid "• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."
+msgstr "• Contorni in vista: 0,25 mm (penna 5) o 0,35 mm (penna 7)."
+
+#: crates/ui-egui/src/standards.rs:100
+msgid "• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."
+msgstr "• Gruppi di linee standard: 0,18, 0,25, 0,35, 0,50, 0,70 mm."
+
+#: crates/ui-egui/src/standards.rs:87
+msgid ""
+"• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."
+msgstr ""
+"• Rapporto standard tra spessori di linea 1 : √2 (0,18, 0,25, 0,35, 0,50, "
+"0,70, 1,00 mm)."
+
+#: crates/ui-egui/src/standards.rs:79
+msgid ""
+"• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan "
+"and section."
+msgstr ""
+"• Linea spessa (0,50 mm — penna 10): muri ed elementi strutturali tagliati "
+"in pianta e in sezione."
+
+#: crates/ui-egui/src/standards.rs:96
+msgid ""
+"• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text "
+"notes, and crosshatching."
+msgstr ""
+"• Sottile (0,18 mm — 0,25 mm): linee di quota, linee di richiamo, note di "
+"testo e tratteggi."
+
+#: crates/ui-egui/src/standards.rs:179
+msgid ""
+"• Title block (legenda) is located at bottom right and remains visible on "
+"the folded cover."
+msgstr ""
+"• Il cartiglio (legenda) è in basso a destra e resta visibile sulla "
+"copertina piegata."
+
+#: crates/ui-egui/src/standards.rs:80
+msgid ""
+"• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced "
+"concrete columns and beams cut."
+msgstr ""
+"• Linea molto spessa (0,70 mm — penna 12): pilastri e travi in cemento "
+"armato principali tagliati."
+
+#: crates/ui-egui/src/standards.rs:94
+msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
+msgstr "• Spessa (0,50 mm — 0,70 mm): muri tagliati e sezioni strutturali."

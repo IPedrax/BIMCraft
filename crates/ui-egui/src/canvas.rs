@@ -92,6 +92,10 @@ pub(crate) struct PlanCache {
     outlines: Option<(Weak<Model>, HashMap<Id, RoomOutline>)>,
     /// What the drawing shown was drawn of, for the next of the same view after an edit to draw again only what it changed.
     kept: Kept,
+    /// The drawing shown left out points of scans' indexes not read yet (`render::from_cache`), and the drawing asked of the
+    /// worker to draw it whole, reading them: asked once for each.
+    partial: bool,
+    completing: Option<(Weak<Model>, Id, View, bool)>,
 }
 
 /// What a drawing was drawn of. A copy of a canvas draws its own whole first.
@@ -125,6 +129,7 @@ struct PlanDone {
     level: Id,
     view: View,
     ceiling: bool,
+    attached: usize,
     drawing: Arc<Drawing>,
     kept: render::PlanKept,
     made: Option<crate::retained::Made>,
@@ -132,6 +137,7 @@ struct PlanDone {
 
 fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDone> {
     let PlanJob { model, level, view, ceiling, pipeline, look, selected, hovered } = job;
+    let attached = attached(&model);
     // A view moved is drawn whole; what it is drawn of is kept for an edit to draw again from.
     let (drawing, kept) = render::draw_near_kept(&model, level, view, ceiling, None);
     let drawing = Arc::new(drawing);
@@ -145,7 +151,12 @@ fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDon
     if cancel.cancelled() {
         return None;
     }
-    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, drawing, kept, made })
+    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, attached, drawing, kept, made })
+}
+
+/// How many of the model's scans have their index open: a drawing made before one was opened is made again.
+fn attached(model: &Model) -> usize {
+    model.clouds.values().filter(|c| c.indexed().is_some()).count()
 }
 
 /// A copy of a canvas asks for its own.
@@ -158,24 +169,96 @@ impl Clone for PlanWork {
     }
 }
 
-type PlanShot = (Weak<Model>, Id, View, bool, Arc<Drawing>);
+/// A drawing shown: of which model, level, view, plan or ceiling, with how many scans' indexes open.
+type PlanShot = (Weak<Model>, Id, View, bool, usize, Arc<Drawing>);
 
 impl PlanCache {
+    /// The drawing of a view at `view`: the one shown, or made now of the points of scans' indexes read already, the rest asked
+    /// of a worker ([`PlanCache::complete`]).
     pub(crate) fn drawing(&mut self, model: &Arc<Model>, level: Id, view: View, ceiling: bool) -> Arc<Drawing> {
-        if let Some((m, id, v, up, drawing)) = &self.shown
+        let open = attached(model);
+        if let Some((m, id, v, up, n, drawing)) = &self.shown
             && m.ptr_eq(&Arc::downgrade(model))
             && *id == level
             && *v == view
             && *up == ceiling
+            && *n == open
         {
             return Arc::clone(drawing);
         }
-        // Drawn again from the drawing shown where it is of the same view: what an edit changed, and what is near it.
-        let (drawing, kept) = render::draw_near_kept(model, level, view, ceiling, self.kept.0.take());
+        // Drawn again from the drawing shown where it is of the same view: what an edit changed, and what is near it. Not from one
+        // that left points of scans' indexes out, or was made with other indexes open: its scans would be kept as they were.
+        let from = !self.partial && self.shown.as_ref().is_some_and(|(.., n, _)| *n == open);
+        let before = self.kept.0.take().filter(|_| from);
+        let ((drawing, kept), missing) = render::from_cache(|| render::draw_near_kept(model, level, view, ceiling, before));
         let drawing = Arc::new(drawing);
         self.kept = Kept(Some(kept));
-        self.shown = Some((Arc::downgrade(model), level, view, ceiling, Arc::clone(&drawing)));
+        self.partial = missing > 0;
+        self.shown = Some((Arc::downgrade(model), level, view, ceiling, open, Arc::clone(&drawing)));
         drawing
+    }
+
+    /// Where the drawing shown of a view at `view` left out points of scans' indexes not read yet, the same drawing asked of the
+    /// worker, which reads them, and shown once it comes: the cache is then warm, and the next drawings are whole at once.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn complete(
+        &mut self,
+        ctx: &egui::Context,
+        model: &Arc<Model>,
+        level: Id,
+        view: View,
+        ceiling: bool,
+        pipeline: Option<&Arc<crate::retained::Pipeline>>,
+        look: crate::retained::Look,
+    ) -> Option<Arc<Drawing>> {
+        if !self.partial {
+            return None;
+        }
+        let weak = Arc::downgrade(model);
+        if let Some(done) = self.work.0.as_ref().and_then(crate::view_worker::Latest::take)
+            && done.model.ptr_eq(&weak)
+            && (done.level, done.view, done.ceiling) == (level, view, ceiling)
+        {
+            self.shown = Some((done.model, level, view, ceiling, done.attached, Arc::clone(&done.drawing)));
+            self.kept = Kept(Some(done.kept));
+            self.completing = None;
+            match done.made {
+                Some(made) => self.retained.adopt(made),
+                None => self.retained = Default::default(),
+            }
+            self.partial = false;
+            ctx.request_repaint();
+            return Some(done.drawing);
+        }
+        // Only a view that stands still: one that moves asks for its drawings anyway.
+        let still = self.shown.as_ref().is_some_and(|(m, id, v, up, ..)| m.ptr_eq(&weak) && *id == level && *v == view && *up == ceiling);
+        if !still {
+            return None;
+        }
+        let asked = self.completing.as_ref().is_some_and(|(m, id, v, up)| m.ptr_eq(&weak) && *id == level && *v == view && *up == ceiling);
+        let wake = ctx.clone();
+        let worker = self.work.0.get_or_insert_with(|| crate::view_worker::Latest::new(plan_job, move || wake.request_repaint()));
+        if !asked {
+            let (selected, hovered) = self.retained.tints();
+            worker.request(PlanJob {
+                model: Arc::clone(model),
+                level,
+                view,
+                ceiling,
+                pipeline: pipeline.cloned(),
+                look,
+                selected,
+                hovered,
+            });
+            self.completing = Some((weak, level, view, ceiling));
+        }
+        // A worker that fails leaves the drawing as it is, its points read on the next one.
+        let _ = worker.start();
+        let _ = worker.take_error();
+        if worker.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        None
     }
 
     /// The drawing to show of a view at `view` on a card: the last whole one, while a worker makes the one for `view`, so that moving never
@@ -198,17 +281,19 @@ impl PlanCache {
             && done.model.ptr_eq(&Arc::downgrade(model))
             && (done.level, done.ceiling) == (level, ceiling)
         {
-            self.shown = Some((done.model, level, done.view, ceiling, done.drawing));
+            self.shown = Some((done.model, level, done.view, ceiling, done.attached, done.drawing));
             self.kept = Kept(Some(done.kept));
             match done.made {
                 Some(made) => self.retained.adopt(made),
                 None => self.retained = Default::default(),
             }
+            self.partial = false;
         }
+        let open = attached(model);
         let Some(drawing) = self
             .shown
             .as_ref()
-            .filter(|(m, id, _, up, _)| m.ptr_eq(&Arc::downgrade(model)) && *id == level && *up == ceiling)
+            .filter(|(m, id, _, up, n, _)| m.ptr_eq(&Arc::downgrade(model)) && *id == level && *up == ceiling && *n == open)
             .map(|(.., drawing)| Arc::clone(drawing))
         else {
             return self.drawing(model, level, view, ceiling);
@@ -278,6 +363,7 @@ impl PlanCache {
     pub(crate) fn suspend(&mut self) {
         self.work = PlanWork::default();
         self.kept = Kept(None);
+        self.completing = None;
     }
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
@@ -2379,6 +2465,8 @@ impl BimApp {
             None if processor => c.drawing.moving(ui.ctx(), &model, key, view, up, None, look),
             None => c.drawing.drawing(&model, key, view, up),
         };
+        // What a drawing left out of scans' indexes, read on the worker and shown when it comes.
+        let d = c.drawing.complete(ui.ctx(), &model, key, view, up, pipeline.as_ref(), look).unwrap_or(d);
         let d = Shown::new(d, view, rect.min);
         // What the pointer is over, for a snap reference to mark: the plan's picking, whichever tool is drawing.
         let picked = local.map(|q| d.pick_all(q, PICK)).unwrap_or_default();
@@ -7675,5 +7763,27 @@ mod text_carrier_tests {
             assert!(!actual.is_empty());
             assert_eq!(actual, shapes(fallback));
         }
+    }
+}
+
+#[cfg(test)]
+mod scan_plan_tests {
+    use super::*;
+
+    /// A plan drawn again after an edit keeps its scans as they were drawn: not from a drawing that left their index's points out.
+    #[test]
+    fn a_plan_edited_before_its_scans_points_are_read_still_asks_for_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = bimcraft_core::engine::Session::new();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [0.0, 0.0]);
+        let level = s.model.levels()[0].0;
+        // The scan's middle on screen, near enough to want the nodes below the few points the project holds.
+        let view = View { scale: 0.2, cx: 0.0, cy: 0.0, width: 600, height: 400, angle: 0.0 };
+        let mut cache = PlanCache::default();
+        cache.drawing(&s.model, level, view, false);
+        assert!(cache.partial, "the index's nodes are not read yet");
+        s.execute("wall", &json!({"points": [[0, 2000], [3000, 2000]]})).unwrap();
+        cache.drawing(&s.model, level, view, false);
+        assert!(cache.partial, "still not read");
     }
 }

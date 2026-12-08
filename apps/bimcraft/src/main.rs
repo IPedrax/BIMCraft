@@ -301,6 +301,8 @@ fn main() -> ExitCode {
     setup.device_descriptor = std::sync::Arc::new(move |adapter| {
         let mut descriptor = asked(adapter);
         descriptor.required_limits = bimcraft_ui_egui::limits_for(adapter, descriptor.required_limits);
+        // 64-bit atomics where the card has them, for the 3D view's points; a card without them draws them as quads.
+        descriptor.required_features = bimcraft_ui_egui::features_for(adapter, descriptor.required_features);
         descriptor
     });
     // What draws the window: the processor where the machine has no graphics card (`bimcraft_ui_egui::software`), else eframe on
@@ -349,6 +351,7 @@ fn main() -> ExitCode {
         };
         software::window::run(app, options.viewport, Box::new(start))
     } else {
+        let log = files.as_ref().map(|f| f.log.clone());
         // The update check runs on a thread of its own, started once the window exists: it never delays the start.
         let start = move |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
             let info = cc.wgpu_render_state.as_ref().map(|state| state.adapter.get_info());
@@ -357,6 +360,10 @@ fn main() -> ExitCode {
                 format!("{} ({:?}, {:?}{kind}, driver {} {})", info.name, info.backend, info.device_type, info.driver, info.driver_info)
             });
             up.window_up(&mut app, &cc.egui_ctx, adapter.as_deref().unwrap_or("no wgpu adapter"));
+            if let (Some(log), Some(state)) = (log.as_ref(), cc.wgpu_render_state.as_ref()) {
+                let by = bimcraft_ui_egui::points_drawn_by(state.device.features());
+                startup::note(log, &format!("3D view's points: {by}"));
+            }
             // No graphics card: the frames are paced by what they cost the processor, and the status bar says so.
             if let Some(info) = info.filter(|info| bimcraft_ui_egui::pacing::software(info.device_type, &info.name)) {
                 app.software_rendering(&info.name);

@@ -126,6 +126,8 @@ enum Kind {
     PaperOrientation,
     /// The scope box a grid, a level or a view follows: None or one of the project's, a drop-down.
     ScopeBox,
+    /// A percent, 0 to 100, on a slider: set once it is let go, one undo step.
+    Percent,
 }
 
 use Kind::*;
@@ -568,6 +570,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "cloud", msg!("Scan"), Shown),
             ("Identity Data", "source", "File", Shown),
             ("Identity Data", "points", "Points", Shown),
+            ("Graphics", "visible", msg!("Visible"), Flag),
+            ("Graphics", "transparency", msg!("Transparency"), Percent),
             ("Other", "at", msg!("Origin"), Point),
             ("Other", "angle", "Angle", Number),
         ],
@@ -3488,6 +3492,18 @@ impl BimApp {
                             r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, label));
                             if r.labelled_by(name.id).changed() {
                                 crop = Some(on);
+                            }
+                        }
+                        Percent => {
+                            // While it is dragged, the value is the slider's own; let go (or stepped by a key), the element's.
+                            let held = egui::Id::new(("percent", id, key));
+                            let mut v = ui.data(|d| d.get_temp::<f64>(held)).unwrap_or_else(|| val.as_f64().unwrap_or(0.0));
+                            let r = ui.add(egui::Slider::new(&mut v, 0.0..=100.0).step_by(1.0).suffix(" %")).labelled_by(name.id);
+                            if r.dragged() {
+                                ui.data_mut(|d| d.insert_temp(held, v));
+                            } else if r.drag_stopped() || r.changed() {
+                                ui.data_mut(|d| d.remove::<f64>(held));
+                                change = Some((key, Ok(json!(v.round().clamp(0.0, 100.0) as u8))));
                             }
                         }
                         Flag => {
