@@ -173,7 +173,7 @@ parameters. A0 is 5945 × 4205 px and ARCH E 6096 × 4572 px; longer roll sheets
 or out-of-range dimensions on creation and editing alike.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
-`[0, 360)` and written only when it isn't 0 (FORMAT 22). Its frame, its paper and its contents turn together; its title
+`[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
 it, and `rotate` turns it about its middle (`about` may be left out for one viewport); a viewport is never copied or
 mirrored, and it turns apart from model elements. `footprint`, `spot` and `off_paper` use the turned bounds, so a view's
