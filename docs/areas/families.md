@@ -498,7 +498,8 @@ A line may be drawn on an earlier line's plane, never a later one's.
 The `family` command also accepts straight `model_lines`. Each line has a `start` and an `end` in family coordinates,
 an optional `host` (default Ref. Level), and a part id and GUID. Both endpoints must lie on the host. Replace the list
 with `model_lines`, patch a line by id or GUID with `model_line`, or remove it with `delete_model_line`. Removing a line
-takes it out of any dimension that references it. Earlier families open with an empty list.
+takes it out of any dimension that references it. Earlier families open with an empty list. In the family editor, a
+model line goes with the plane or line it is drawn on when that is moved, rotated, mirrored or scaled.
 
 A family dimension references a model line with `{"model_line": guid}` for its edge or
 `{"model_line": guid, "point": "start" | "end"}` for an endpoint. An aligned dimension measures to the plane through the
@@ -507,8 +508,11 @@ dimension can change the length of the line. Model lines and dimension reference
 
 Placed components show their lines in project plans, sections, elevations and 3D. Selecting a line selects its
 component. Project plans draw lines that reach the view range, including a line that lies below the component's
-solid forms. The line's Visibility Settings and subcategory control its appearance. Door and window lines follow
-the opening's hand, facing, origin and wall placement.
+solid forms; a reflected ceiling plan draws none, as it draws none of a component's forms. The line's Visibility
+Settings and subcategory control its appearance. Door and window lines follow the opening's hand, facing, origin and
+wall placement, and a plan draws those that reach from its view depth to its cut, as it does a component's. Each
+shape's lines (its family, type, mirroring and values) are solved once and kept with its pieces
+(`Derived::model_lines`), and a 3D view's update makes again only the lines of the elements it makes again.
 
 A form's `host` is a `PlaneRef`, `{"plane": guid}` or `{"line": guid, "face": …}`, Ref. Level when none: its profile is
 drawn in the host's axes and `from` and `to` run along its normal (Revit's Extrusion Start and End); a revolve turns in it

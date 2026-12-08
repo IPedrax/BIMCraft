@@ -295,3 +295,41 @@ fn fit_includes_a_placed_familys_model_line_beyond_its_solids() {
     let point = cam.project([-60000., 0., 500.]);
     assert!(drawn_near(&scene.render_in(&cam, &[], &look), point, id, None));
 }
+
+#[test]
+fn a_desks_model_line_on_the_floor_is_in_its_levels_plan_and_not_in_its_ceiling_plan() {
+    use crate::{
+        geom::P2,
+        render::{self, View},
+    };
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name":"Desk","category":"furniture","types":{"A":{}},
+        "forms":[{"profile":[[0,0],[1200,0],[1200,600],[0,600]],"from":700,"to":740}],
+        "model_lines":[{"start":[-900,-300,0],"end":[-300,-300,0]}]}),
+    );
+    let id = id_of(run(&mut s, "component", json!({"family":"Desk","at":[0,0]})));
+    let view = View { cx: -600., cy: -300., scale: 0.5, angle: 0., width: 450, height: 300 };
+    let at = view.px(P2(-600., -300.));
+    assert_eq!(render::draw(&s.model, 100000, view).pick(at, 1.), Some(id), "in the floor plan");
+    assert_ne!(render::draw_ceiling(&s.model, 100000, view).pick(at, 1.), Some(id), "not in the reflected ceiling plan");
+}
+
+#[test]
+fn a_scene_turned_for_a_cards_section_turns_its_model_lines_with_its_triangles() {
+    use crate::view3d::gpu::Mesh;
+    let mut s = Session::new();
+    placed(&mut s, Value::Null);
+    let look = Look::of_3d(&s.model);
+    // A quarter turn counter-clockwise about (100, 0, 0), then moved so that point is the origin: (x, y) to (-(y), x - 100).
+    let turned = Scene::new(&s.model).turned([100.0, 0.0, 0.0], 90.0);
+    let strokes = Mesh::new(&turned, &look).unwrap().strokes_cut(&[], None);
+    assert_eq!(strokes.len(), 1);
+    let [a, b] = strokes[0].0;
+    let want = |p: [f64; 3]| [-p[1], p[0] - 100.0, p[2]];
+    for (got, want) in [(a, want(FROM)), (b, want(TO))] {
+        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6), "{got:?} for {want:?}");
+    }
+}

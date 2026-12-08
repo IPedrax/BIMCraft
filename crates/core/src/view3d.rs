@@ -3303,30 +3303,35 @@ pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
         return out;
     }
     for (&owner, e) in m.elements.iter() {
-        let (lines, placement) = match e {
-            Element::Component(c) => {
-                let lines = m.component_model_line_parts(c);
-                if lines.is_empty() {
-                    continue;
-                }
-                (lines, m.component_placement(c))
-            }
-            Element::Door(o) | Element::Window(o) => {
-                let lines = m.opening_model_line_parts(e);
-                if lines.is_empty() {
-                    continue;
-                }
-                let Some(placed) = m.opening_placement(o) else { continue };
-                (lines, placed)
-            }
-            _ => continue,
-        };
-        let x = placement.axes[0];
-        for (ends, vis, sub) in lines {
-            out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
-        }
+        strokes_of_element(m, owner, e, &mut out);
     }
     out
+}
+
+/// Element `owner`'s model lines (`e`, a component, a door or a window), onto `out`.
+pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
+    let (lines, placement) = match e {
+        Element::Component(c) => {
+            let lines = m.component_model_line_parts(c);
+            if lines.is_empty() {
+                return;
+            }
+            (lines, m.component_placement(c))
+        }
+        Element::Door(o) | Element::Window(o) => {
+            let lines = m.opening_model_line_parts(e);
+            if lines.is_empty() {
+                return;
+            }
+            let Some(placed) = m.opening_placement(o) else { return };
+            (lines, placed)
+        }
+        _ => return,
+    };
+    let x = placement.axes[0];
+    for (ends, vis, sub) in lines {
+        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
+    }
 }
 
 /// A point as a camera projects it: across, down and its depth.

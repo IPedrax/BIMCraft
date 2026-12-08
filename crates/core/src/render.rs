@@ -1248,14 +1248,11 @@ fn plan_candidates<'a>(
         let found = match (group, m.elements.get(one)) {
             (crate::derived::Group::Component { .. }, Some(Element::Component(c))) => {
                 let (mut under, mut over) = components.local_heights(c);
-                if let Some(f) = m.families.get(&c.family).filter(|f| !f.model_lines.is_empty())
-                    && let Ok(values) = f.values(&c.type_name, &c.params)
-                {
-                    for (ends, _) in f.model_line_segments(&values, None, true) {
-                        for p in ends {
-                            under = under.min(p[2]);
-                            over = over.max(p[2]);
-                        }
+                let lines = m.component_local_model_lines(c);
+                for (ends, ..) in lines.iter().filter(|(_, vis, _)| crate::family::model_line_shown(*vis, None, true)) {
+                    for p in ends {
+                        under = under.min(p[2]);
+                        over = over.max(p[2]);
                     }
                 }
                 if under > over {
@@ -2119,7 +2116,9 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
         Element::Door(o) | Element::Window(o) => {
             if let Some(w) = m.wall(o.host) {
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, &|_| false, true);
+                // A selected one's model lines, all of them, as a component's are.
+                let all = (f64::NEG_INFINITY, f64::INFINITY);
+                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true);
             }
         }
         Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default(), false),
@@ -4998,8 +4997,9 @@ pub(crate) fn plan_raw(
                 component(&mut d, m, &pieces, look.no_fill(id, false));
             }
         }
-        // Project the model lines (FE-15) that the plan sees between its cut plane and its view depth.
-        for ([a, b], sub) in m.component_model_lines(c, Some(d.detail), true) {
+        // Project the model lines (FE-15) that the plan sees between its cut plane and its view depth; a reflected ceiling
+        // plan, which draws none of a component's forms, draws none of its model lines either.
+        for ([a, b], sub) in if up { Vec::new() } else { m.component_model_lines(c, Some(d.detail), true) } {
             if model_line_in_plan([a, b], &range) {
                 d.sub(sub);
                 d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
@@ -5300,7 +5300,7 @@ pub(crate) fn plan_raw(
         {
             d.owner = Some(id);
             let paint_gap = m.elements.id(o.host).is_none_or(|id| !look.no_fill(id, true));
-            opening(&mut d, m, e, o, w, range.cut, shown(id), &|sub| graphics.hides(sub), paint_gap);
+            opening(&mut d, m, e, o, w, range.cut, (range.depth, range.cut), shown(id), &|sub| graphics.hides(sub), paint_gap);
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range);
             }
@@ -6818,6 +6818,7 @@ fn opening(
     o: &Opening,
     w: &Wall,
     cut: f64,
+    reach: (f64, f64),
     shown: bool,
     hides: &dyn Fn(&str) -> bool,
     paint_gap: bool,
@@ -6911,13 +6912,14 @@ fn opening(
             d.sub(sub);
             marks(d, std::slice::from_ref(&mark));
         }
-        // Its family's model lines (FE-15), each in its subcategory as a mark is.
+        // Its family's model lines (FE-15) that reach from the plan's view depth to its cut (`reach`), as a component's do,
+        // each in its subcategory as a mark is.
         for ([a, b], sub) in m.opening_model_lines(e, detail) {
-            if sub.is_some_and(hides) {
+            if sub.is_some_and(hides) || a[2].min(b[2]) > reach.1 + TOL || a[2].max(b[2]) < reach.0 - TOL {
                 continue;
             }
             d.sub(sub);
-            d.line(&[a, b], BY_CATEGORY, INK, false);
+            d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
         }
         d.sub(None);
         d.part(Part::Cut);

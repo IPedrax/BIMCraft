@@ -2090,8 +2090,8 @@ impl Gpu {
     }
 }
 
-/// Pass 5: the marks over the picture in `targets`, where nothing opaque is nearer, through pipeline `marking`.
-/// A wireframe composites its model lines after its surface edges, including when those edges are streamed.
+/// The components' model lines (FE-15) over the picture in `targets`, `count` of them, through `pipeline` (the lines'): after a
+/// wireframe's surface edges, those drawn in batches too, so that no edge covers them.
 fn draw_model_wires(
     pipeline: &wgpu::RenderPipeline,
     targets: &Targets,
@@ -2118,6 +2118,7 @@ fn draw_model_wires(
     pass.draw(0..6, 0..count);
 }
 
+/// Pass 5: the marks over the picture in `targets`, where nothing opaque is nearer, through pipeline `marking`.
 fn mark(marking: &wgpu::RenderPipeline, targets: &Targets, encoder: &mut wgpu::CommandEncoder, bind: &wgpu::BindGroup) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("marks"),

@@ -57,6 +57,16 @@ pub type TaggedModelLine = ([[f64; 3]; 2], Option<&'static str>);
 /// A model line before a project's view applies its visibility settings.
 pub type ModelLinePart = ([[f64; 3]; 2], Option<Visibility>, Option<&'static str>);
 
+/// Whether a model line with Visibility Settings `vis` (none: shown everywhere) is drawn in a plan (`plan`) or any view, at
+/// `detail`; at any detail level when `detail` is none. Never in a plan's projection when it is only shown when cut.
+pub fn model_line_shown(vis: Option<Visibility>, detail: Option<crate::graphics::Detail>, plan: bool) -> bool {
+    match (vis, detail) {
+        (Some(v), Some(d)) => v.at(d) && (!plan || v.plan) && !v.only_when_cut,
+        (Some(v), None) => !plan || v.plan,
+        (None, _) => true,
+    }
+}
+
 pub use planes::{
     CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DATUMS, Face, Frame, MAX_LINES, MAX_PLANES, ModelLine, PlaneRef, Planes, REF_LEVEL, RefLine,
     RefPlane, Reference, datums,
@@ -2751,11 +2761,7 @@ impl Family {
     ) -> Vec<TaggedModelLine> {
         self.model_line_parts(values)
             .into_iter()
-            .filter(|(_, vis, _)| match (vis, detail) {
-                (Some(v), Some(d)) => v.at(d) && (!plan || v.plan) && !v.only_when_cut,
-                (Some(v), None) => !plan || v.plan,
-                (None, _) => true,
-            })
+            .filter(|(_, vis, _)| model_line_shown(*vis, detail, plan))
             .map(|(ends, _, sub)| (ends, sub))
             .collect()
     }
