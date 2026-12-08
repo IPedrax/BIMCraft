@@ -5,7 +5,7 @@
 <path d="M3 16C8 5 12 23 18.2 11.4" fill="none"/>
 <circle cx="3" cy="16" r="1.35" fill="#f4f4f2"/>
 <circle cx="18.2" cy="11.4" r="1.35" fill="#f4f4f2"/>
-<path d="M14.2 6.9a3.7 3.7 0 1 1 6.7 1.6 M14 4.3v3.1h3" fill="none"/>
+<path d="M20.8 8.76A3.4 3.4 0 1 0 14.2 7.6V8 M12.6 6.6 14.2 8.2 15.8 6.6" fill="none"/>
 </g>
 </g>
 </svg>
