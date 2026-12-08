@@ -557,6 +557,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "sysinfo",
+ "wgpu",
 ]
 
 [[package]]

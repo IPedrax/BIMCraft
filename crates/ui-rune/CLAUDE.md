@@ -28,6 +28,14 @@ So here, inside `crates/ui-rune`:
   this crate's and the workflow's `rustup toolchain install`, and read the `default` features of `crates/rune/Cargo.toml`: ours are those minus
   `ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `png` (the web's) and `wayland-csd-title`. `cargo metadata` fetches the revision and rebuilds
   `Cargo.lock` without compiling anything; CI is the compiler. Rune never rewrites `dev`, and a pin is a hash, never a branch.
+- **GL on Linux.** The manifest adds a Linux-only direct `wgpu` dependency with `gles` (the comment there says why): Rune's wgpu is
+  Vulkan-only on Linux, so without it a machine with no Vulkan adapter (the Fermi card of discussion #751) stays on the CPU painter
+  although Mesa's GL works. Nothing calls wgpu here; the feature unifies with Rune's pin. Force the adapter with `WGPU_ADAPTER_NAME`
+  (a case-insensitive part of the name `glxinfo -B` prints); `--software` still means the CPU painter. On the Fermi machine the GL
+  path runs: `WGPU_ADAPTER_NAME=NVC1` logs `GPU "NVC1" (wgpu; Gl, Other)` and renders the sample house headless (14,683
+  instances); dense-plan costs and the unforced pick on a Vulkan machine are not measured. Another driver may still refuse a
+  storage-buffer pipeline; if device or pipeline creation fails, that is an upstream question, not a manifest one. Removing the
+  `[target.'cfg(target_os = "linux")'.dependencies]` table restores the old path.
 - The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
   `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
   (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest

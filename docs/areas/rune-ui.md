@@ -269,6 +269,31 @@ still overrides the builder), a Windows rule that a machine whose only adapters 
 `software.rs` is now `CpuFirst::Only` on the `App`, for `--software` and `BIMCRAFT_SOFTWARE=1`, with no second start; the default (`Auto`)
 needs no flag on those machines. A pinned `WGPU_ADAPTER_NAME`, `RUNE_CPU_FIRST=0` or `CpuFirst::Off` opts out of the rule.
 
+## GL on Linux (2026-12-08)
+
+Rune's wgpu on Linux compiles the Vulkan backend only (at the pinned revision, `crates/rune-gpu/Cargo.toml` enables `wgpu`'s `vulkan`
+for Linux and `gles` for Android alone). On a machine with no Vulkan adapter — the Fermi Quadro 600 of discussion #751, where Mesa
+offers OpenGL 4.3 through `NVC1` — Rune therefore had no GPU path and drew with its CPU painter, while the 0.12.0 egui build used
+OpenGL.
+
+`crates/ui-rune/Cargo.toml` now carries a Linux-only direct dependency on the same `wgpu ~30.0.1` with the `gles` feature. Nothing in
+this crate calls wgpu: Cargo unifies features across the graph, so Rune's own `wgpu` is built with `gles` too, and Rune's
+`wgpu_instance()` (`rune/src/render/device.rs`, `Backends::all()`) enumerates the GL adapter. Rune's adapter picker
+(`rune-gpu/src/pick.rs`) takes it where no Vulkan adapter is usable.
+
+To force the GL adapter, name it the way `glxinfo -B` prints it: `WGPU_ADAPTER_NAME=NVC1`; `WGPU_POWER_PREF=low` or `high` steers
+the choice too. `--software` (or `BIMCRAFT_SOFTWARE=1`) still forces Rune's CPU painter and is unchanged.
+
+Status: the dependency was added on 2026-12-08; `cargo check` compiles it, and on the Fermi machine Rune ran on the GL
+backend: `WGPU_ADAPTER_NAME=NVC1` logs `GPU "NVC1" (wgpu; Gl, Other)` and a headless snapshot of the sample house renders 14,683
+instances; the unforced snapshot is byte-identical, and the window's process holds EGL/gallium and `/dev/dri/renderD128`, so the
+default path is GL too. What is not measured is the dense-plan cost (wheel, pan, hover) and the adapter choice on a machine where
+Vulkan works. Another driver may still refuse a pipeline: the springs use a storage buffer (`rune-gpu/src/springs.rs`), and storage
+buffers, formats, `DUAL_SOURCE_BLENDING`, `IMMEDIATES` and limits vary by driver. If device or pipeline creation fails, the fix
+belongs upstream — a Rune `gl`/`gles` feature or a supported fallback — not here, and the CPU painter remains. The other risk
+is adapter preference: on a machine where Vulkan works, GL must not silently replace it; check the chosen adapter on such a machine
+before treating this as a default.
+
 ## The unknowns
 
 Read from Rune's sources and docs at the pinned revision; what a run on the CI machines showed is marked (run).
