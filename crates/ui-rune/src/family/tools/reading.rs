@@ -62,8 +62,7 @@ impl<'a> Reading<'a> {
         (a.dist(b) > 1e-6).then_some((a, b))
     }
 
-    /// The planes' and lines' traces a Modify tool's points and Measure's snap to, as the view's mm: where they are, as egui's
-    /// `snap_targets` has them, not what the view draws of them, which is a plane's name too and would pull a click onto a letter.
+    /// The planes' and lines' traces a Modify tool's points and Measure's snap to, in view mm: where they are, not their names.
     fn traces(&self) -> Vec<(P2, P2)> {
         let st = &self.made.staged;
         let planes = self.made.family.planes.iter().filter_map(|p| plane_trace(st, self.which, &p.frame()));
