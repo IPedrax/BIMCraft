@@ -6811,15 +6811,19 @@ fn opening(
         let pieces = m.opening_pieces(e);
         let mut cut_rings: Vec<Vec<P2>> = Vec::new();
         for piece in pieces.iter().filter(|p| p.bottom <= cut && cut < p.top && drawn(p)) {
-            let rings = view3d::level_slice(&piece.tris, cut);
+            let outlines = view3d::level_outlines(&piece.tris, cut);
+            let rings = view3d::regions(&outlines);
             if rings.is_empty() {
                 d.line(&piece.outline, BY_CATEGORY, INK, true);
                 cut_rings.push(piece.outline.clone());
+                continue;
             }
-            for ring in rings {
-                d.line(&ring, BY_CATEGORY, INK, true);
-                cut_rings.push(ring);
+            // Drawn by its outlines (a frame's cut round its opening is two rings, not the pieces it is covered by); what
+            // it covers by its regions.
+            for ring in &outlines {
+                d.line(ring, BY_CATEGORY, INK, true);
             }
+            cut_rings.extend(rings);
         }
         d.part(Part::Projection);
         // What lies below the cut plane (F10b: a sill member, the frame's lower rail between its jambs), seen from it in
@@ -9273,7 +9277,7 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
 
 /// A family's floor plan (F4), as Revit's family editor draws it: the project's plan of `level` (`draw`), and over it each
 /// component's forms seen from above whatever their height (a family's plan sees all of it), and where a form crosses the
-/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut`]). Project plans never cut a component.
+/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut_outlines`]). Project plans never cut a component.
 pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
     let mut d = draw(m, level, view);
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
@@ -9292,7 +9296,8 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
         component(&mut extra, m, &pieces, false);
         extra.part(Part::Cut);
         for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
-            for ring in crate::family::views::plan_cut(&p.tris, cut) {
+            // Its outlines, never the pieces of a region with a hole (a ring's cut is two circles).
+            for ring in crate::family::views::plan_cut_outlines(&p.tris, cut) {
                 extra.line(&ring, Pen::CUT, INK, true);
             }
         }

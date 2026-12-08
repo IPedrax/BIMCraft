@@ -6367,8 +6367,8 @@ msgstr "Hình trụ"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7136
-#: crates/core/src/render.rs:7652
+#: crates/core/src/render.rs:7140
+#: crates/core/src/render.rs:7656
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -25146,8 +25146,8 @@ msgstr "Kiểu:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7136
-#: crates/core/src/render.rs:7652
+#: crates/core/src/render.rs:7140
+#: crates/core/src/render.rs:7656
 msgid "UP"
 msgstr "LÊN"
 

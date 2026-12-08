@@ -499,6 +499,13 @@ pub fn new_line(st: &Staged, which: Which, on: &super::Frame, a: P2, b: P2) -> R
     Ok(Some((onto(a), onto(b))))
 }
 
+/// Where the level plane at height `z` cuts closed mesh `tris`, as its outlines in plan (mm): each loop the plane cuts its
+/// skin in, an outline and its holes alike, what the cut is drawn with ([`view3d::level_outlines`]). A ring's cut is its two
+/// circles, never the pieces a region with a hole is made of ([`plan_cut`]).
+pub fn plan_cut_outlines(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
+    view3d::level_outlines(tris, z)
+}
+
 /// Where the level plane at height `z` cuts closed mesh `tris`, as rings in plan (mm). The same slicing a section's cut is
 /// ([`view3d::slice`]), on the mesh turned so its height is the section's depth.
 pub fn plan_cut(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
@@ -932,6 +939,70 @@ mod tests {
         s.execute("component", &json!({"family": "Box", "type": "T", "at": [0, 0]})).unwrap();
         let values = f.values("T", &BTreeMap::new()).unwrap();
         stage(std::sync::Arc::unwrap_or_clone(s.model.clone()), f, &values, &|_| true)
+    }
+
+    /// A ring 100 in and 300 out, `high` tall, turned `turn` degrees about the family's up axis.
+    fn revolved(high: f64, turn: f64) -> Family {
+        let corners = [[100.0, 0.0], [300.0, 0.0], [300.0, high], [100.0, high], [100.0, 0.0]];
+        let mut lines: Vec<serde_json::Value> = corners.windows(2).map(|w| json!({"start": w[0], "end": w[1]})).collect();
+        lines.push(json!({"start": [0, 0], "end": [0, 1], "axis": true}));
+        serde_json::from_value(json!({
+            "category": "generic", "types": {"T": {}},
+            "forms": [{"host": {"plane": crate::family::CENTER_FRONT_BACK}, "sketch": lines, "to": turn}],
+        }))
+        .unwrap()
+    }
+
+    /// A plan of a revolve draws its two circles and nothing across its section, below the cut (its flat top: the triangles a
+    /// flat face is made of leave no line inside it) and across it (its cut: two rings, not the pieces of a region with a
+    /// hole), whole and part of a turn.
+    #[test]
+    fn a_revolves_plan_draws_its_rings_and_nothing_across_its_section() {
+        for (high, turn) in [(500.0, 360.0), (2000.0, 360.0), (500.0, 270.0), (2000.0, 270.0)] {
+            let mut st = staged(&revolved(high, turn));
+            let shown = st.draw_lines(Which::Plan, 800, 800, 1.0, P2(0.0, 0.0)).unwrap();
+            let mut across = Vec::new();
+            let mut on_rings = 0;
+            for prim in &shown.drawing.prims {
+                let render::Prim::Line { pts, closed, .. } = prim else { continue };
+                let ends = if *closed { pts.first().map(|&p| (p, *pts.last().unwrap())) } else { None };
+                for (p, q) in pts.windows(2).map(|w| (w[0], w[1])).chain(ends) {
+                    let (a, b) = (shown.view.mm(p), shown.view.mm(q));
+                    let (ra, rb) = (a.0.hypot(a.1), b.0.hypot(b.1));
+                    let ring = |r: f64| (r - 100.0).abs() < 8.0 || (r - 300.0).abs() < 8.0;
+                    // From one ring to the other: only a part turn's ends, which run straight out from the axis.
+                    let radial = (a.1.atan2(a.0) - b.1.atan2(b.0)).abs() < 1e-3;
+                    if ring(ra) && ring(rb) && (ra - rb).abs() > 50.0 && !(turn < 360.0 && radial) {
+                        across.push((a, b));
+                    } else if ring(ra) && ring(rb) {
+                        on_rings += 1;
+                    }
+                }
+            }
+            assert!(on_rings >= 16, "{high} {turn}: its rings drawn: {on_rings}");
+            assert!(across.is_empty(), "{high} {turn}: {} lines across its section: {:?}", across.len(), &across[..across.len().min(4)]);
+        }
+    }
+
+    /// Where a whole revolve crosses the cut, its cut is two loops, the circles 100 and 300 out, where the regions it covers
+    /// are more (a region has no hole); a box's cut is the one loop its region is, as before.
+    #[test]
+    fn a_cut_is_outlined_by_its_loops() {
+        let tris = |f: &Family| f.pieces(&f.values("T", &BTreeMap::new()).unwrap()).unwrap().remove(0).tris;
+        let ring = tris(&revolved(2000.0, 360.0));
+        let outlines = plan_cut_outlines(&ring, 1200.0);
+        assert_eq!(outlines.len(), 2, "two loops: {outlines:?}");
+        // Each loop all on one circle, one the inner, one the outer.
+        let on = |o: &[P2], r: f64| o.iter().all(|q| (q.0.hypot(q.1) - r).abs() < 5.0);
+        assert!(outlines.iter().any(|o| on(o, 100.0)) && outlines.iter().any(|o| on(o, 300.0)), "{outlines:?}");
+        assert!(plan_cut(&ring, 1200.0).len() > 2, "the regions are the ring in pieces");
+        // A box: one loop, the same as its one region.
+        let boxed = tris(&boxed(0.0, 2000.0));
+        let (outlines, regions) = (plan_cut_outlines(&boxed, 1200.0), plan_cut(&boxed, 1200.0));
+        assert_eq!((outlines.len(), regions.len()), (1, 1));
+        assert!((geom::area(&outlines[0]) - geom::area(&regions[0])).abs() < 1e-3);
+        assert!((geom::area(&outlines[0]) - 500.0 * 300.0).abs() < 1e-3, "{}", geom::area(&outlines[0]));
+        assert!(plan_cut_outlines(&boxed, 2500.0).is_empty());
     }
 
     fn pixel(s: &Shown, at: (f32, f32)) -> [u8; 4] {

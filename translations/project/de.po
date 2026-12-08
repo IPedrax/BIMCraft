@@ -157,8 +157,8 @@ msgstr "Schraffur"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:7136
-#: crates/core/src/render.rs:7652
+#: crates/core/src/render.rs:7140
+#: crates/core/src/render.rs:7656
 msgid "DN"
 msgstr "AB"
 
@@ -365,7 +365,7 @@ msgstr "Absperrventil"
 
 #: crates/core/src/family.rs:3651
 #: crates/core/src/model.rs:4837
-#: crates/core/src/view3d.rs:2499
+#: crates/core/src/view3d.rs:2522
 msgid "Glass"
 msgstr "Glas"
 
@@ -1054,8 +1054,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:7136
-#: crates/core/src/render.rs:7652
+#: crates/core/src/render.rs:7140
+#: crates/core/src/render.rs:7656
 msgid "UP"
 msgstr "AUF"
 
