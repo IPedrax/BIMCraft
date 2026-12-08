@@ -2569,16 +2569,22 @@ impl BimApp {
     }
 
     pub(crate) fn properties(&mut self, ui: &mut Ui) {
-        if self.roof_edge_edit.is_some() {
-            self.roof_edge_properties(ui);
-            return;
-        }
-        if self.roof_edge_launcher(ui) {
-            return;
-        }
         if self.editing_roof_profile() {
             ui.heading(t("Roof Profile"));
             self.roof_profile_coordinates(ui);
+            return;
+        }
+        // A roof's sketch with edges picked shows the edges' state, not the view's parameters.
+        if let Some(sk) = &self.sketch
+            && sk.roof
+            && !sk.picked.is_empty()
+        {
+            ui.heading(if sk.picked.len() == 1 {
+                t("Roof Edge").to_string()
+            } else {
+                tf("{} Roof Edges", &[&sk.picked.len().to_string()])
+            });
+            self.sketch_slope(ui);
             return;
         }
         // A new selection starts the filter over.
@@ -2685,6 +2691,7 @@ impl BimApp {
             self.layer_picture(ui, &model);
             self.opening_picker(ui, &model);
             self.floor_slope(ui, &model);
+            self.roof_edge_properties(ui, &model);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
             if !ids.is_empty() {
@@ -3022,52 +3029,71 @@ impl BimApp {
         }
     }
 
-    /// A roof's sketch (a new roof's footprint or Edit Boundary's) with lines picked: their Slope, the angle in degrees the roof's
-    /// edges along them rise at, blank for the roof's own. Several picked lines show mixed values honestly and change together, and
-    /// Finish Edit Mode sends it with the lines for the core to give the edges along the line theirs (`slopes`).
+    /// A footprint sketch's selected lines set the slope sent to `edit_boundary` on Finish: whether their edges raise a
+    /// slope at all (a dropdown: Defines Slope, No Slope, or a gable), and their own degrees. Several picked at once share
+    /// one change, and a state they don't share shows as Mixed; a number typed sets the slope of each of them.
     fn sketch_slope(&mut self, ui: &mut Ui) {
+        use bimcraft_core::sketch::RoofEdge;
         let Some(sk) = &self.sketch else { return };
-        let roof = match sk.of {
-            crate::sketch::Of::Contour(draft) => matches!(draft.target, crate::contour::ContourTarget::Roof { .. }),
-            crate::sketch::Of::Edit(id) => matches!(self.session.model.elements.get(id), Some(Element::Roof(_))),
-            _ => false,
-        };
-        let picked: Vec<usize> = sk.picked.iter().copied().collect();
-        let (true, Some(&i)) = (roof, picked.first()) else { return };
-        let lines: Vec<_> = picked.iter().filter_map(|i| sk.lines.get(*i)).collect();
-        let Some(line) = lines.first() else { return };
-        let slope = line.slope.unwrap_or(0.0);
-        let mixed_pitch = lines.iter().any(|l| l.slope.unwrap_or(0.0) != slope);
-        let current = if mixed_pitch {
-            t("Varies").to_string()
-        } else if slope > 0.0 {
-            roof_pitch_text(slope)
-        } else {
-            String::new()
-        };
-        let mut defines = line.defines_slope.unwrap_or(true);
-        let mixed = lines.iter().any(|l| l.defines_slope.unwrap_or(true) != defines);
-        if mixed {
-            defines = false;
-        }
-        if ui.add(egui::Checkbox::new(&mut defines, t("Defines Slope")).indeterminate(mixed)).changed()
-            && let Some(sk) = &mut self.sketch
-        {
-            for &i in &picked {
-                if let Some(line) = sk.lines.get_mut(i) {
-                    line.defines_slope = Some(defines);
-                }
-            }
-        }
-        if !defines && !mixed {
+        if !sk.roof {
             return;
         }
+        let picked: Vec<usize> = sk.picked.iter().copied().filter(|i| sk.lines.get(*i).is_some()).collect();
+        if picked.is_empty() {
+            return;
+        }
+        let i = picked[0];
+        let states: Vec<Option<RoofEdge>> = picked.iter().map(|i| sk.lines[*i].edge).collect();
+        // A gable an old roof keeps is read as an edge without a slope.
+        let level = |e: Option<RoofEdge>| matches!(e, Some(RoofEdge::NoSlope | RoofEdge::Gable));
+        let kind = if states.iter().all(|s| level(*s)) {
+            1
+        } else if states.iter().all(Option::is_none) {
+            0
+        } else {
+            3
+        };
+        let kind_label = |k: u8| match k {
+            0 => t("Defines Slope"),
+            1 => t("No Slope"),
+            _ => t("Mixed"),
+        };
+        let own = |i: usize| sk.lines[i].slope.filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
+        let slopes: Vec<String> = picked.iter().map(|i| own(*i)).collect();
+        let same_slope = slopes.windows(2).all(|w| w[0] == w[1]);
+        let current = if same_slope { slopes[0].clone() } else { String::new() };
+        let mut choice = kind;
         let mut typed = None;
-        grid(ui, ("sketch-slope", &picked), |ui| {
-            let name = ui.label(t("Slope"));
-            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)"));
+        grid(ui, ("sketch-edge", i), |ui| {
+            ui.label(t("Slope"));
+            ComboBox::from_id_salt(("sketch-edge-kind", i)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, 0, t("Defines Slope"));
+                ui.selectable_value(&mut choice, 1, t("No Slope"));
+            });
             ui.end_row();
+            if choice == 0 {
+                let label = if same_slope { t("Degrees").to_string() } else { format!("{} ({})", t("Degrees"), t("Mixed")) };
+                let name = ui.label(label);
+                typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Roof's slope"));
+                ui.end_row();
+            }
         });
+        if choice != kind {
+            let edge = match choice {
+                0 => None,
+                1 => Some(RoofEdge::NoSlope),
+                _ => return,
+            };
+            if let Some(sk) = &mut self.sketch {
+                for &i in &picked {
+                    sk.set_roof_edge(i, edge);
+                }
+            }
+            return;
+        }
+        if choice != 0 {
+            return;
+        }
         let Some(typed) = typed else { return };
         let max = bimcraft_core::model::MAX_SLOPE;
         match if typed.trim().is_empty() { Some(0.0) } else { roof_pitch(&typed) } {
@@ -3087,6 +3113,102 @@ impl BimApp {
                 };
             }
         }
+    }
+
+    /// The roof selected with edges of its footprint: whether those edges raise a slope and whether they stand upright as
+    /// gables, each change one step of undo for all of them at once. A state they don't share shows as Mixed.
+    fn roof_edge_properties(&mut self, ui: &mut Ui, model: &Model) {
+        let Some(&(id, _)) = self.roof_edges.first() else { return };
+        if self.selection.as_slice() != [id] {
+            return;
+        }
+        let Some(Element::Roof(r)) = model.elements.get(id) else { return };
+        if r.extrusion.is_some() {
+            return;
+        }
+        let n = r.edges().count();
+        let mut edges: Vec<usize> = self.roof_edges.iter().filter(|(rid, _)| *rid == id).map(|(_, i)| *i).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        edges.retain(|i| *i < n);
+        if edges.is_empty() {
+            return;
+        }
+        let up = model.roof_uprights(r).unwrap_or_default();
+        // A gable an old roof keeps is read as an edge without a slope.
+        let defines_vals: Vec<bool> = edges.iter().map(|i| !r.no_slope.contains(i) && up.get(*i) != Some(&true)).collect();
+        let same = |v: &[bool]| v.windows(2).all(|w| w[0] == w[1]);
+        let defines = same(&defines_vals).then(|| defines_vals[0]);
+        let kind = if defines == Some(true) {
+            0
+        } else if defines == Some(false) {
+            1
+        } else {
+            3
+        };
+        let kind_label = |k: u8| match k {
+            0 => t("Defines Slope"),
+            1 => t("No Slope"),
+            _ => t("Mixed"),
+        };
+        let own = |i: usize| r.slopes.get(i).copied().filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
+        let slopes: Vec<String> = edges.iter().map(|i| own(*i)).collect();
+        let same_slope = slopes.windows(2).all(|w| w[0] == w[1]);
+        let current = if same_slope { slopes[0].clone() } else { String::new() };
+        let one = edges.len() == 1;
+        ui.label(if one { t("Roof Edge").to_string() } else { tf("{} Roof Edges", &[&edges.len().to_string()]) });
+        let mut choice = kind;
+        let mut typed = None;
+        grid(ui, ("roof-edge", id), |ui| {
+            ui.label(t("Slope"));
+            ComboBox::from_id_salt(("roof-edge-kind", id)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, 0, t("Defines Slope"));
+                ui.selectable_value(&mut choice, 1, t("No Slope"));
+            });
+            ui.end_row();
+            if choice == 0 {
+                let label = if same_slope { t("Degrees").to_string() } else { format!("{} ({})", t("Degrees"), t("Mixed")) };
+                let name = ui.label(label);
+                let field_id = id.wrapping_mul(1000).wrapping_add(edges[0] as Id);
+                typed = self.field(ui, field_id, "roof-edge-slope", current, name.id, t("Roof's slope"));
+                ui.end_row();
+            }
+        });
+        if choice != kind {
+            let (defines_to, gable_to) = match choice {
+                0 => (Some(true), Some(false)),
+                1 => (Some(false), Some(false)),
+                _ => return,
+            };
+            let Some((gables, no_slope, slopes)) = self.roof_edges_state(model, r, &edges, defines_to, gable_to) else { return };
+            let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
+            if !slopes.is_empty() {
+                p["slopes"] = json!(slopes);
+            }
+            self.run("modify", p);
+            return;
+        }
+        if choice != 0 {
+            return;
+        }
+        let Some(typed) = typed else { return };
+        let max = bimcraft_core::model::MAX_SLOPE;
+        let Some(slope) = Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x)))
+        else {
+            self.status =
+                Status { text: tf("Slope: a number of degrees from 0 to {}, or blank for the roof's", &[&max.to_string()]), error: true };
+            return;
+        };
+        let mut slopes = r.slopes.clone();
+        if slopes.len() < n {
+            slopes.resize(n, 0.0);
+        }
+        for &i in &edges {
+            slopes[i] = slope;
+        }
+        let mut p = json!({"id": id});
+        p["slopes"] = if slopes.iter().all(|s| *s <= 0.0) { json!([]) } else { json!(slopes) };
+        self.run("modify", p);
     }
 
     /// A boundary line that Pick Walls placed, picked alone in Modify: the wall it came from, whether it follows the
