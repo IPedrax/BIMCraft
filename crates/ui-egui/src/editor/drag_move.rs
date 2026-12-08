@@ -82,7 +82,7 @@ pub(crate) struct MoveDrag {
     pub(super) view: bimcraft_core::render::View,
     items: Vec<Picked>,
     before: Kept,
-    /// The family as it was: what the drag's points snap to (`snap_in_view`).
+    /// The family as it was: what a copy's points snap to (`snap_in_view`).
     pub(super) began: Result<Family, String>,
     broken: Vec<String>,
     /// Whether the family passed its checks (`Family::check`) as it was: then a move that fails them is refused.
@@ -91,7 +91,7 @@ pub(crate) struct MoveDrag {
     /// What was selected as it began: what a copy's preview, a refusal and Escape put back.
     selected: Vec<Picked>,
     /// Whether it copies (Ctrl held) rather than moves: Ctrl as the button comes up decides.
-    copy: bool,
+    pub(super) copy: bool,
     /// A lone plane of the family's own, pressed with Ctrl: moved, it goes by its own drag, square to itself through its constraints.
     lone: Option<Guid>,
 }
