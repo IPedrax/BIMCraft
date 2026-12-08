@@ -18,7 +18,8 @@ startup, tags) is [the desktop](../../docs/areas/desktop.md).
 - **An application dialog** uses `popup::Modal` with a title, `popup::body` for the scrolling form, and `popup::footer` for its
   bottom actions. Observe the returned `should_close()` so the corner close button and Escape follow Cancel/Close. A dialog is as tall as
   what it holds (at least its `min_height`, at most the window less a margin, the body scrolling past that), measured each
-  frame, so it shrinks when its content does: never size it from what its area took last frame.
+  frame, so it shrinks when its content does: never size it from what its area took last frame. Its content may run more than
+  once a frame (egui's passes, in a window of its own too), so it borrows what it shows and never moves it out.
 - **A palette or a window** that docks or floats goes through `dock.rs`; settings the user keeps go in `settings.rs`
   (`settings.json`), never in a project.
 - **The 3D view has two painters**: the core's software picture and the card's (`gpu.rs`, `gpu.wgsl`; the design is in

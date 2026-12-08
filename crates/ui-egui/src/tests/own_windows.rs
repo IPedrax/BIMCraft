@@ -4,13 +4,15 @@
 //! by events at points in it.
 
 use super::*;
-use egui::{Context, Event, ImmediateViewport, RawInput, Rect, ViewportId, ViewportInfo};
+use egui::{Context, Event, ImmediateViewport, RawInput, Rect, Vec2, ViewportId, ViewportInfo};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 thread_local! {
     /// Each window of the app's own shown so far: its title and where it stands on the desktop.
     static SHOWN: RefCell<HashMap<ViewportId, (String, Rect)>> = RefCell::new(HashMap::new());
+    /// How many passes each window's last frame ran: the last is the one shown.
+    static PASSES: RefCell<HashMap<ViewportId, usize>> = RefCell::new(HashMap::new());
     /// The events waiting for a window's next frame.
     static QUEUE: RefCell<HashMap<ViewportId, Vec<Event>>> = RefCell::new(HashMap::new());
 }
@@ -19,6 +21,12 @@ thread_local! {
 /// immediate viewports do, with the events sent to it ([`send`]).
 fn own_windows(h: &mut Harness<BimApp>) {
     h.ctx.set_embed_viewports(false);
+    renderer();
+    h.run();
+}
+
+/// Each window of the app's own runs its frame inside the main window's, as eframe's immediate viewports do.
+fn renderer() {
     Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let ImmediateViewport { ids, builder, mut viewport_ui_cb } = viewport;
         let size = builder.inner_size.unwrap_or(vec2(400.0, 300.0));
@@ -38,9 +46,9 @@ fn own_windows(h: &mut Harness<BimApp>) {
         input.viewports.insert(ids.this, info);
         // eframe hands the window's textures to the card; here nothing draws them.
         let mut out = ctx.run_ui(input, |ui| viewport_ui_cb(ui));
+        PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
     });
-    h.run();
 }
 
 /// The window of the app's own whose title is `title`.
@@ -183,4 +191,129 @@ fn a_floating_view_inside_the_main_window_takes_the_first_wheel_over_it_too() {
     h.run();
     assert_eq!(h.state().sheet, two);
     assert!(scale(&h, two) > before * 1.05, "{} then {}", before, scale(&h, two));
+}
+
+/// The sizes a window of its own has been given, frame by frame, while `title` is open.
+fn sizes(h: &mut Harness<BimApp>, title: &str, frames: usize) -> Vec<Vec2> {
+    (0..frames)
+        .filter_map(|_| {
+            h.step();
+            SHOWN.with(|s| s.borrow().values().find(|v| v.0 == title).map(|v| v.1.size()))
+        })
+        .collect()
+}
+
+#[test]
+fn a_dialog_of_its_own_opens_at_its_whole_size_and_stays_so() {
+    let mut h = app(BOX);
+    own_windows(&mut h);
+    h.state_mut().open_graphics(0);
+    let title = "Visibility/Graphics Overrides for Floor Plan: Level 1";
+    let seen = sizes(&mut h, title, 8);
+    let Some(first) = seen.first() else { panic!("no window of its own is called {title}") };
+    assert!(first.y > 300.0, "it opens as tall as what it holds: {seen:?}");
+    assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "and never grows after it opened, item by item: {seen:?}");
+    // Opened again, it is measured again before its window opens.
+    h.state_mut().vg_dialog = None;
+    h.run();
+    SHOWN.with(|s| s.borrow_mut().clear());
+    h.state_mut().open_graphics(0);
+    let again = sizes(&mut h, title, 4);
+    assert!(again.first().is_some_and(|s| (*s - *first).length() < 0.5), "{again:?} after {seen:?}");
+}
+
+/// A colour button's picker opened in a dialog of its own, in an egui of its own: the window's size, the button's
+/// rectangle and the picker's, in the dialog's window.
+fn colour_picker_in_a_dialog() -> (Vec2, Rect, Option<Rect>) {
+    let ctx = Context::default();
+    ctx.set_embed_viewports(false);
+    renderer();
+    let (button, popup) = (std::cell::Cell::new(Rect::NOTHING), std::cell::Cell::new(None));
+    let mut rgb = [40, 40, 40];
+    let dialog = egui::Id::new("colour-dialog");
+    let window = ViewportId::from_hash_of(("dialog", dialog));
+    let mut frame = |events: Vec<Event>| {
+        QUEUE.with(|q| q.borrow_mut().entry(window).or_default().extend(events));
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1000.0))), ..RawInput::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            let _ = crate::popup::Modal::new(dialog, "Colour").width(220.0).show(ui.ctx(), |ui| {
+                ui.label("Line color");
+                button.set(ui.color_edit_button_srgb(&mut rgb).rect);
+                let open = ui.ctx().memory(|m| {
+                    let layers = m.areas().visible_layer_ids();
+                    layers.iter().filter(|l| l.order == egui::Order::Foreground).find_map(|l| m.area_rect(l.id))
+                });
+                popup.set(open);
+            });
+        });
+        out.textures_delta.clear();
+    };
+    for _ in 0..3 {
+        frame(vec![]);
+    }
+    let at = button.get().center();
+    frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }]);
+    }
+    for _ in 0..6 {
+        frame(vec![]);
+    }
+    (window_rect(window).size(), button.get(), popup.get())
+}
+
+#[test]
+fn a_colour_picker_in_a_dialog_of_its_own_is_whole_and_stands_below_its_button() {
+    let (window, button, popup) = colour_picker_in_a_dialog();
+    let Some(popup) = popup else { panic!("the picker opened") };
+    assert!(popup.height() > 150.0, "{popup:?}");
+    assert!(Rect::from_min_size(Pos2::ZERO, window).contains_rect(popup), "the window {window:?} holds the picker {popup:?} whole");
+    assert!(popup.top() >= button.bottom(), "below its button {button:?}, not pushed up over it: {popup:?}");
+}
+
+#[test]
+fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into_it() {
+    let ctx = Context::default();
+    ctx.set_embed_viewports(false);
+    renderer();
+    let dialog = egui::Id::new("grid-dialog");
+    let window = ViewportId::from_hash_of(("dialog", dialog));
+    // The last pass the dialog's content was drawn in, in its window.
+    let drawn = std::cell::Cell::new(None);
+    let frame = |grid: bool| {
+        drawn.set(None);
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1000.0))), ..RawInput::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            let _ = crate::popup::Modal::new(dialog, "Grid").width(300.0).show(ui.ctx(), |ui| {
+                if ui.ctx().viewport_id() == window {
+                    drawn.set(Some(ui.ctx().current_pass_index()));
+                }
+                ui.label("A line before the table");
+                if grid {
+                    egui::Grid::new("new-grid").show(ui, |ui| {
+                        for row in 0..8 {
+                            ui.label(format!("Row {row}"));
+                            ui.label("A value");
+                            ui.end_row();
+                        }
+                    });
+                }
+            });
+        });
+        out.textures_delta.clear();
+        let passes = PASSES.with(|p| p.borrow().get(&window).copied());
+        (drawn.get(), passes)
+    };
+    for _ in 0..3 {
+        frame(false);
+    }
+    let before = window_rect(window).height();
+    let (drawn, passes) = frame(true);
+    let Some(passes) = passes else { panic!("the dialog has a window of its own") };
+    assert!(passes > 1, "a new grid runs the window's pass again");
+    assert_eq!(drawn, Some(passes - 1), "the dialog is drawn in the last pass, the one shown, not left empty there");
+    for _ in 0..3 {
+        frame(true);
+    }
+    assert!(window_rect(window).height() > before + 100.0, "the window grows to the grid: {before} then {:?}", window_rect(window));
 }
