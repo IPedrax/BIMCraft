@@ -27231,7 +27231,7 @@ msgstr ""
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:197
+#: crates/ui-egui/src/contour.rs:195
 msgid "ceiling: `{}` is not a height"
 msgstr "Decke: `{}` ist keine Höhe"
 
@@ -27720,7 +27720,7 @@ msgstr ""
 msgid "roof: `{}` is not a slope"
 msgstr "Dach: `{}` ist keine Neigung"
 
-#: crates/ui-egui/src/contour.rs:509
+#: crates/ui-egui/src/contour.rs:503
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "Dach: Neigung `{}` und Überstand `{}` müssen Zahlen sein"
 
@@ -27814,8 +27814,8 @@ msgstr ""
 msgid "sets all five tabs"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:234
-#: crates/ui-egui/src/contour.rs:274
+#: crates/ui-egui/src/contour.rs:232
+#: crates/ui-egui/src/contour.rs:272
 msgid "shaft: {}"
 msgstr "Schacht: {}"
 
