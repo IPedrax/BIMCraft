@@ -147,7 +147,13 @@ pub fn plan(s: &App) -> El {
         })
         .on_wheel(|s: &mut App, e, tx| {
             s.tick(tx.clock());
-            s.zoom(e.x, e.y, (e.dy * 0.002).exp());
+            let factor = (e.dy * 0.002).exp();
+            if s.cam == CameraMode::Live {
+                s.zoom_smooth(e.x, e.y, factor);
+                tx.wake_after(Duration::from_millis(16));
+            } else {
+                s.zoom(e.x, e.y, factor);
+            }
             settle_soon(s, tx);
             true
         })

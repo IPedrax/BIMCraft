@@ -182,8 +182,10 @@ elements; the plan of a level is the dense picture the Rune window shows):
   was meant for, a Windows machine with no card on the CPU renderer over a plan of the house's size (a wheel notch a twenty-fifth, a
   pan step two fifths), level over the tower there, and mixed or worse on Linux and on any software-GPU path, where Rune seems to draw
   a scaled subtree again in full each frame (the cost sits in the live frames, not in the core). I have not profiled why. The window
-  therefore opens in `CameraMode::Live` on Windows and `Exact` elsewhere (`BIMCRAFT_RUNE_CAMERA=live` or `exact` chooses), to be measured
-  again when Rune's Linux CPU renderer is released. A real card, which composites a scaled layer for nothing, was not measured.
+  therefore opened in `CameraMode::Live` on Windows and `Exact` elsewhere; since 2026-12-08 it opens in `Live` everywhere
+  (`BIMCRAFT_RUNE_CAMERA=exact` keeps the old path): Linux now draws through GL, where the software-Vulkan caveat does not apply, and the
+  wheel eases to its target over 0.12 s instead of jumping. To be measured again when Rune's Linux CPU renderer is released. A real card,
+  which composites a scaled layer for nothing, was not measured.
 
   Two more runs say how far to trust the table. The Windows house, `Live` again (runs 45532642548 and 45538998003): a wheel notch 2.8 to
   3.4 and then 4.2 to 5.6 ms, a pan step 13.6 and then 18.1 to 18.4 against 33 for `Exact`: the runners differ by a third, the win does not.
@@ -438,7 +440,8 @@ window whichever way it goes, a click leaves it armed, Escape disarms it) and Pr
 `zoom.rs`; the wheel and a pan are no steps). Their Revit shortcuts (ZF, ZR, ZO, ZP) wait for the shared registry. Slice 3, the live camera, is the
 answer to the naive wheel and drag of "What costs what", and its measurement there is mixed: a wheel notch or a pan moves the last drawing through
 `live_offset` and `live_scale` (`App::glide`; hover and picks map the pointer back into the drawing), and the core draws it exactly once the camera has been
-still for 150 ms (`ui::poll`) or a click, a box or a command needs it. It is the default on Windows only (`CameraMode`). Rune's `Live` is a lock-free 128-bit atomic and asserts that the CPU has them, so the
+still for 150 ms (`ui::poll`) or a click, a box or a command needs it. It is the default everywhere since 2026-12-08 (`CameraMode`;
+`BIMCRAFT_RUNE_CAMERA=exact` keeps the old path), and the wheel eases the scale to its target over 0.12 s rather than jumping. Rune's `Live` is a lock-free 128-bit atomic and asserts that the CPU has them, so the
 crate would stop at start on one that does not (x86_64 before 2007, riscv64); Rune's own platforms have them. Slice 4, snapping, is built
 (`snapping.rs`, `paint/snap.rs`, `App::landing`, `picked`, `pick_point`): with a tool in hand the pointer lands as egui's does, through the core's
 `snap::snap` (what the plan has there, an angle step from the last point picked, else the nearest 10 mm) and the temporary alignment guides
