@@ -611,6 +611,7 @@ impl BimApp {
         if empty {
             click = Some(None);
         }
+        let clicked_row = click.is_some();
         if let Some(ren) = click {
             // A click on another row finishes the name being edited first, as the field losing the focus does, then the row
             // does what it is clicked for.
@@ -627,7 +628,7 @@ impl BimApp {
         }
         // Scrolled once; a click anywhere hands the browser back to the user and the highlight goes.
         self.browser_scroll = false;
-        if act.is_some() {
+        if act.is_some() || clicked_row {
             self.browser_reveal = None;
         }
         self.browser_fold = None;
@@ -738,7 +739,16 @@ impl BimApp {
         click: &mut Option<Option<Ren>>,
     ) {
         let left: Vec<String> = words.iter().filter(|w| spans(&node.label, w).is_none()).cloned().collect();
-        let text = marked(ui, &node.label, words);
+        let sel = node.sel.clone();
+        // A view opens on a double click: its row is filled by the pick alone, while the view on screen is underlined,
+        // so a picked view and the open one never look alike.
+        let view_row = node.pick().is_some();
+        let on = match &sel {
+            Some(s) if view_row => self.browser_sel.contains(s) || (self.browser_sel.is_empty() && node.on),
+            Some(s) => self.browser_sel.contains(s) || (self.browser_sel.len() <= 1 && node.on),
+            None => node.on,
+        };
+        let text = marked(ui, &node.label, words, view_row && node.on && !on);
         // Its right-click menu: Rename, Delete (when the row can be deleted), its own items, a print set of what is picked (or
         // of what it holds), and folding.
         let menu = |ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>, delete_label: Option<&'static str>| {
@@ -803,14 +813,9 @@ impl BimApp {
             if editing {
                 return;
             }
-            let sel = node.sel.clone();
-            let on = match &sel {
-                Some(s) => self.browser_sel.contains(s) || (self.browser_sel.len() <= 1 && node.on),
-                None => node.on,
-            };
             let r = if let Some(drag) = node.drag.clone() {
                 // The row senses the drag from the start: one widget with one id and one
-                // accessibility node, so a press and release still opens the schedule.
+                // accessibility node, so a press and release still picks the schedule.
                 let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
                 r.dnd_set_drag_payload(drag);
                 if ui.ctx().is_being_dragged(r.id)
@@ -830,7 +835,7 @@ impl BimApp {
             };
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
-            let row_clicked = if node.drag.is_some() {
+            let (row_clicked, row_double) = if node.drag.is_some() {
                 let dragging_key = egui::Id::new("schedule-dragging");
                 let release_key = egui::Id::new("schedule-drag-release");
                 let pressed = ui.input(|i| i.pointer.any_pressed());
@@ -846,6 +851,7 @@ impl BimApp {
                 }
                 let dragging = ui.data(|d| d.get_temp::<bool>(dragging_key).unwrap_or(false));
                 let clicked = r.clicked() && !dragging;
+                let double = r.double_clicked() && !dragging;
                 if released {
                     ui.data_mut(|d| d.insert_temp(release_key, true));
                 } else if ui.data(|d| d.get_temp::<bool>(release_key).unwrap_or(false)) {
@@ -854,26 +860,39 @@ impl BimApp {
                         d.insert_temp(release_key, false);
                     });
                 }
-                clicked
+                (clicked, double)
             } else {
-                r.clicked()
+                (r.clicked(), r.double_clicked())
             };
-            if row_clicked {
+            // A double click opens a view; a single click only picks it. The second click of a double click may report both,
+            // so the double is asked first.
+            if row_double {
+                *click = Some(node.rename.clone());
+                self.browser_focus = true;
+                if let Some(s) = sel.clone() {
+                    self.browser_sel = vec![s.clone()];
+                    self.browser_anchor = Some(s);
+                    self.sync_browser_picked();
+                }
+                *act = Some(node.act.clone());
+            } else if row_clicked {
                 *click = Some(node.rename.clone());
                 // The row's own click is the focus, whatever the palette's rect measured last frame.
                 self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
-                *act = Some(match sel.clone() {
-                    Some(s) if mods.command || mods.shift => Act::Choose(s, mods.shift, mods.command),
-                    _ => {
-                        if let Some(s) = sel.clone() {
-                            self.browser_sel = vec![s.clone()];
-                            self.browser_anchor = Some(s);
-                            self.sync_browser_picked();
-                        }
-                        node.act.clone()
+                if let Some(s) = sel.clone().filter(|_| mods.command || mods.shift) {
+                    *act = Some(Act::Choose(s, mods.shift, mods.command));
+                } else {
+                    if let Some(s) = sel.clone() {
+                        self.browser_sel = vec![s.clone()];
+                        self.browser_anchor = Some(s);
+                        self.sync_browser_picked();
                     }
-                });
+                    // A view or a sheet is picked by a click and opened by a double click.
+                    if !view_row {
+                        *act = Some(node.act.clone());
+                    }
+                }
             }
             if node.rename.is_some() && self.browser_ren == node.rename {
                 paint_selected(ui, r.rect);
@@ -1488,18 +1507,20 @@ impl BimApp {
             Node::group(t("3D Views"), true, {
                 // Every 3D view: the default `{3D}` (made when first changed; shown even before it exists), then each
                 // camera view. Opening one stands the 3D tab where its camera looks from.
+                // The 3D tab is the one on screen: `active_3d` alone names the view it would show, even from a plan.
+                let open = self.sheet == Sheet::View3D;
                 let active = self.active_3d();
                 let mut three: Vec<Node> = vec![
                     match m.default_3d() {
-                        Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), active == Some(id)).renamed(Ren::View(id)),
-                        None => Node::leaf("{3D}", Act::Open3D(None), active.is_none()).renamed(Ren::Default3D),
+                        Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), open && active == Some(id)).renamed(Ren::View(id)),
+                        None => Node::leaf("{3D}", Act::Open3D(None), open && active.is_none()).renamed(Ren::Default3D),
                     }
                     .not_deletable(),
                 ];
                 // A rare kind, kept by the lookup: the browser is built every frame.
                 three.extend(m.lookup().rare("view3d").filter_map(|id| Some((id, m.elements.get(id)?))).filter_map(|(id, e)| match e {
                     Element::View3D(v) if v.name != "{3D}" => {
-                        Some(Node::leaf(&v.name, Act::Open3D(Some(id)), active == Some(id)).renamed(Ren::View(id)))
+                        Some(Node::leaf(&v.name, Act::Open3D(Some(id)), open && active == Some(id)).renamed(Ren::View(id)))
                     }
                     _ => None,
                 }));
@@ -1835,15 +1856,17 @@ fn paint_refused(ui: &Ui, rect: Rect) {
     ui.painter().rect_stroke(rect.expand(1.0), 2.0, Stroke::new(1.0, pal().error), StrokeKind::Outside);
 }
 
-/// A name with what the search's words matched in it marked.
-fn marked(ui: &Ui, label: &str, words: &[String]) -> egui::WidgetText {
+/// A name with what the search's words matched in it marked; underlined for the view on screen.
+fn marked(ui: &Ui, label: &str, words: &[String], underline: bool) -> egui::WidgetText {
     let mut hits: Vec<(usize, usize)> = words.iter().filter_map(|w| spans(label, w)).flatten().collect();
     if hits.is_empty() {
-        return label.into();
+        let text = egui::RichText::new(label);
+        return if underline { text.underline().into() } else { text.into() };
     }
     hits.sort();
     let font = TextStyle::Body.resolve(ui.style());
-    let plain = TextFormat { font_id: font.clone(), color: ui.visuals().text_color(), ..Default::default() };
+    let line = if underline { Stroke::new(1.0, pal().accent) } else { Stroke::NONE };
+    let plain = TextFormat { font_id: font.clone(), color: ui.visuals().text_color(), underline: line, ..Default::default() };
     let lit = TextFormat { background: pal().accent.gamma_multiply(0.3), ..plain.clone() };
     let mut job = LayoutJob::default();
     let mut at = 0;

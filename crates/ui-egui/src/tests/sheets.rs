@@ -158,12 +158,18 @@ fn a_project_schedule_dragged_to_a_sheet_is_placed_as_it_is_without_making_anoth
 }
 
 #[test]
-fn clicking_a_schedule_row_still_opens_it_now_that_the_row_can_be_dragged() {
+fn a_schedule_row_is_picked_by_a_click_and_opened_by_a_double_click_now_that_it_can_be_dragged() {
     let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
     h.get_by_label("Room Schedule").scroll_to_me();
     h.run();
     let row = h.get_by_label("Room Schedule").rect().center();
     click_at(&mut h, row);
+    assert!(matches!(h.state().sheet, Sheet::Plan(_)), "a click picks the schedule, it does not open it");
+    assert!(matches!(
+        h.state().browser_sel.first(),
+        Some(crate::browser::BrowserSel::View(crate::browser::Pick::View(Sheet::Schedule("room"))))
+    ));
+    double_click_at(&mut h, row);
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
 }
 

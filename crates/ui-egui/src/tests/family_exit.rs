@@ -520,17 +520,21 @@ fn views(h: &mut Harness<BimApp>, name: &str) {
     browser_entry(h, "Level 1");
 }
 
-/// The Project Browser's first entry `label` (a floor plan's before its ceiling plan's), not a view's tab of that name.
+/// The Project Browser's first entry `label` (a floor plan's before its ceiling plan's), not a view's tab of that name,
+/// opened by a double click.
 fn browser_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
+    h.run_steps(15);
     // The browser is docked on the left, under Properties; the views' tabs start right of it.
     let entry = h
         .get_all_by_label(label)
         .filter(|n| n.rect().left() < 300.0)
         .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == entry).click_accesskit();
+    h.get_by(|n| Some(n.id()) == entry).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == entry).rect().center();
+    double_click_at(h, pos);
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {

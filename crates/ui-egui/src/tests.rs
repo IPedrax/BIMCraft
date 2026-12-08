@@ -200,10 +200,12 @@ fn press_near(h: &mut Harness<BimApp>, name: &str, beside: &str) {
     click_at(h, pos.unwrap());
 }
 
-/// A view in the Project Browser, opened as screen readers do: it may lie below the browser's fold.
+/// A view in the Project Browser, opened by a double click: it may lie below the browser's fold.
 fn browse(h: &mut Harness<BimApp>, label: &str) {
-    h.get_by_label(label).click_accesskit();
+    h.run_steps(15); // Age earlier clicks before the scroll moves the row.
+    browser_row_node(h, label).scroll_to_me();
     h.run();
+    double_click_at(h, browser_row(h, label));
 }
 
 /// The Project Browser's entry named `label`, the topmost of them, not its view tab.
@@ -224,18 +226,26 @@ fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest:
         .unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
 }
 
-/// Clicks the Project Browser's row named `label`: it is picked, and a view opens.
+/// The point of the Project Browser's row named `label`; not its view tab.
+fn browser_row(h: &Harness<BimApp>, label: &str) -> Pos2 {
+    browser_row_node(h, label).rect().center()
+}
+
+/// Clicks the Project Browser's row named `label`: it is picked; a view opens on a double click.
 fn pick_browser_row(h: &mut Harness<BimApp>, label: &str) {
     browser_row_node(h, label).click_accesskit();
     h.run();
 }
 
-/// A view's entry in the Project Browser while its tab is open too: the lower of the two.
+/// A view's entry in the Project Browser while its tab is open too: the lower of the two, opened by a double click.
 fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
+    h.run_steps(15);
     let entry = h.get_all_by_label(label).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == entry).click_accesskit();
+    h.get_by(|n| Some(n.id()) == entry).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == entry).rect().center();
+    double_click_at(h, pos);
 }
 
 /// A primary click on the plan at a model point.
@@ -260,6 +270,18 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
     h.run();
     for pressed in [true, false] {
         h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+}
+
+/// Two primary clicks at a point on screen in one frame: a double click. Callers age earlier clicks first, or they make this
+/// pair the third and fourth of a run and egui sees neither as a double click. The events go into one frame directly:
+/// `event` queues each one for a frame of its own, and at a 0.25 s step the two clicks would be 0.5 s apart, past egui's
+/// double-click delay.
+fn double_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+    h.input_mut().events.push(Event::PointerMoved(pos));
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     }
     h.run();
 }
@@ -577,8 +599,7 @@ fn a_tool_acts_where_the_button_went_down_in_sections_and_on_sheets_too() {
     type_into(&mut h, "Text:", "Tiled floor");
     browse(&mut h, "Section 1");
     drag(&mut h, P2(3000.0, 2500.0), P2(5000.0, 2500.0));
-    h.get_by_label("A101 - Unnamed").click_accesskit();
-    h.run();
+    browse(&mut h, "A101 - Unnamed");
     drag(&mut h, P2(50.0, 50.0), P2(120.0, 50.0));
     let notes = ids(&h, "text");
     assert_eq!(notes.len(), 2, "a note in the section and one on the sheet");
@@ -918,9 +939,8 @@ fn the_browser_opens_level_plans_and_schedules() {
     // Its floor plan, over its ceiling plan.
     topmost(&mut h, "Level 2");
     assert_eq!(h.state().sheet, Sheet::Plan(100001));
-    // Below the browser's fold, past the elevations and sections: reached as screen readers do.
-    h.get_by_label("Room Schedule").click_accesskit();
-    h.run();
+    // Below the browser's fold, past the elevations and sections: scrolled to, then opened by a double click.
+    browse(&mut h, "Room Schedule");
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
     assert!(h.query_by_label("Kitchen").is_some(), "a row of the room schedule");
 }
@@ -3265,8 +3285,7 @@ fn text_notes_go_where_clicked_in_plans_sections_and_sheets() {
     browse(&mut h, "Section 1");
     assert_eq!((h.state().sheet, &h.state().tool), (Sheet::Section(section), &Tool::Text));
     click(&mut h, P2(3000.0, 2500.0));
-    h.get_by_label("A101 - Unnamed").click_accesskit();
-    h.run();
+    browse(&mut h, "A101 - Unnamed");
     click(&mut h, P2(50.0, 50.0));
     let notes = ids(&h, "text");
     assert_eq!((field(&h, notes[1], "view"), field(&h, notes[1], "at")), (json!(section), json!([3000.0, 2500.0])));
@@ -4633,8 +4652,10 @@ fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     assert_eq!(h.state().tool, Tool::Modify);
     // The browser's Ceiling Plans open the level's reflected ceiling plan: its tiles pick the ceiling.
     let lowest = h.get_all_by_label("Level 1").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == lowest).click_accesskit();
+    h.get_by(|n| Some(n.id()) == lowest).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == lowest).rect().center();
+    double_click_at(&mut h, pos);
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
     assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
     click(&mut h, P2(1000.0, 3000.0));
@@ -6999,8 +7020,7 @@ fn a_view_that_does_not_show_the_active_option_says_so_and_picking_it_again_show
     assert!(!h.state().active_option_unseen(), "Level 1 shows it now");
     // Level 2's plan still shows the primary: what is made there in Low would not be seen.
     // By its row in the browser, whichever side of the palette's fold that lies.
-    h.get_all_by_label("Level 2").next().unwrap().click_accesskit();
-    h.run();
+    browse(&mut h, "Level 2");
     assert!(plan_graphics(&h, 100001).options.is_empty());
     assert!(h.state().active_option_unseen());
     // The same pick again shows it in the view on screen.
