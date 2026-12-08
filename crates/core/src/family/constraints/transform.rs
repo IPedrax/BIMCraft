@@ -70,6 +70,8 @@ pub struct Transformed {
     pub family: Family,
     pub planes: Vec<Guid>,
     pub lines: Vec<Guid>,
+    /// The model lines drawn on what it took, which went with it.
+    pub model_lines: Vec<Guid>,
     pub forms: Vec<usize>,
     pub dimensions: Vec<Guid>,
     /// The dimensions deleted: each measured between what is taken and what isn't, and no longer could.
@@ -398,6 +400,6 @@ impl Family {
             }
         }
         out.dimensions.retain(|d| !dropped.contains(&d.guid));
-        Ok(Transformed { family: out, planes, lines, forms, dimensions, dropped })
+        Ok(Transformed { family: out, planes, lines, model_lines, forms, dimensions, dropped })
     }
 }
