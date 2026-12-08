@@ -4168,15 +4168,16 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
         if let Prim::Line { pts, .. } = &mut d.prims[i] {
             *pts = first;
         }
+        let (owner, part, pen, sub, stage, drawer) = (d.owners[i], d.parts[i], d.pens[i], d.subs[i], d.stages[i], d.drawers[i]);
         for piece in rest {
             let Prim::Line { width, color, dash, closed, .. } = template.clone() else { continue };
             d.prims.insert(next, Prim::Line { pts: piece, width, color, dash, closed });
-            d.owners.insert(next, d.owners[i]);
-            d.parts.insert(next, d.parts[i]);
-            d.pens.insert(next, d.pens[i]);
-            d.subs.insert(next, d.subs[i]);
-            d.stages.insert(next, d.stages[i]);
-            d.drawers.insert(next, d.drawers[i]);
+            d.owners.insert(next, owner);
+            d.parts.insert(next, part);
+            d.pens.insert(next, pen);
+            d.subs.insert(next, sub);
+            d.stages.insert(next, stage);
+            d.drawers.insert(next, drawer);
             next += 1;
         }
     }

@@ -395,8 +395,8 @@ fn to_draw(
         only.extend(old.elements.iter().copied().filter(|id| m.elements.get(*id).is_some_and(together)));
     }
     // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
-    let marks = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
-    if changed.iter().any(|&id| marks(m, id) || marks(before, id)) {
+    let in_the_way = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
+    if changed.iter().any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
         only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::RefPlane(_)))));
     }
     only
