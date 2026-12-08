@@ -128,6 +128,8 @@ fn del_deletes_a_custom_schedule_and_closes_its_tab() {
     let mut h = app(&format!("{SHEETS}\nschedule {{\"name\": \"Areas\", \"category\": \"walls\"}}"));
     let schedule = find(&h, |e| matches!(e, Element::Schedule(s) if s.name == "Areas"));
     click_in(&mut h, "Areas", Modifiers::NONE);
+    assert_ne!(h.state().sheet, Sheet::Table(schedule), "a click picks the schedule, it does not open it");
+    browse(&mut h, "Areas");
     assert_eq!(h.state().sheet, Sheet::Table(schedule));
     key(&mut h, Key::Delete);
     assert!(h.state().session.model.elements.get(schedule).is_none());
