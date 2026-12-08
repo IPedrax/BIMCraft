@@ -3312,6 +3312,28 @@ impl BimApp {
         }
         let Some(region) = render::crop_region(&self.session.model, id) else { return Vec::new() };
         let at = |p: P2| pos(rect.min, view.px(p));
+        // Crop Region Visible off: neither the region nor its grips.
+        let m = &self.session.model;
+        let (visible, boxed) = match m.elements.get(id) {
+            Some(Element::Level(l)) => (l.crop_visible, l.view_scope_box.is_some()),
+            Some(Element::PlanView(v)) => (v.crop_visible, v.scope_box.is_some()),
+            Some(Element::Section(v) | Element::Elevation(v)) => (v.crop_visible, v.scope_box.is_some()),
+            _ => (true, false),
+        };
+        if !visible {
+            return Vec::new();
+        }
+        // On a scope box, the crop is the box's: its region shows (a plan's turned with the box), with no grips to move it.
+        if boxed {
+            let ring = match render::Crop::of(m, id).filter(|_| m.section(id).is_none()) {
+                Some(c) => c.corners().map(at).to_vec(),
+                None => {
+                    let [lo, hi] = region;
+                    [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(at).to_vec()
+                }
+            };
+            return vec![Shape::closed_line(ring, Stroke::new(1.0, canvas_pal().muted))];
+        }
         let modify = self.tool == Tool::Modify;
         if modify
             && response.drag_started_by(PointerButton::Primary)
@@ -4347,10 +4369,19 @@ impl BimApp {
             // A scope box: two opposite corners; then it is selected, to put what follows it on it in Properties.
             &Tool::ScopeBox(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), false);
-                match first {
+                // Upright on screen: in a turned plan (on a turned box, or to true north) the corners are taken in its turned terms,
+                // and the box turned back as far.
+                let (sin, cos) = v.angle.to_radians().sin_cos();
+                let turn = |q: P2, s: f64| P2(q.0 * cos - q.1 * s, q.0 * s + q.1 * cos);
+                let (into, out) = (|q: P2| turn(q, sin), |q: P2| turn(q, -sin));
+                match first.map(|a| (a, into(a), into(p))) {
                     None => self.tool = Tool::ScopeBox(Some(p)),
-                    Some(a) if (a.0 - p.0).abs() > TOL && (a.1 - p.1).abs() > TOL => {
-                        if let Some(made) = self.run("scope_box", json!({"min": point(a), "max": point(p)})) {
+                    Some((_, a, b)) if (a.0 - b.0).abs() > TOL && (a.1 - b.1).abs() > TOL => {
+                        let (lo, hi) = (P2(a.0.min(b.0), a.1.min(b.1)), P2(a.0.max(b.0), a.1.max(b.1)));
+                        let (mid, half) = (out((lo + hi) * 0.5), (hi - lo) * 0.5);
+                        let rotation = if v.angle == 0.0 { 0.0 } else { -v.angle };
+                        let params = json!({"min": point(mid - half), "max": point(mid + half), "rotation": rotation});
+                        if let Some(made) = self.run("scope_box", params) {
                             self.tool = Tool::Modify;
                             self.selection = made["id"].as_u64().into_iter().collect();
                         }
@@ -6614,6 +6645,7 @@ impl BimApp {
                     near: None,
                     depth: None,
                     crop: None,
+                    crop_visible: true,
                     reference: None,
                     mark: None,
                     graphics: Default::default(),
@@ -6640,6 +6672,7 @@ impl BimApp {
                         near: None,
                         depth: None,
                         crop: None,
+                        crop_visible: true,
                         reference,
                         mark: None,
                         graphics: Default::default(),
@@ -7092,10 +7125,16 @@ impl BimApp {
                 return;
             }
             // The fragment a callout would take, or a scope box: the rectangle to the cursor.
-            &Tool::DetailView(Some(a)) | &Tool::ScopeBox(Some(a)) => {
+            &Tool::DetailView(Some(a)) => {
                 let b = self.found(sc, q, &[a], false);
                 let c = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|pt| sc.screen(pt));
                 p.add(Shape::closed_line(c.to_vec(), stroke));
+                return;
+            }
+            // A scope box stands upright on screen, however the plan is turned.
+            &Tool::ScopeBox(Some(a)) => {
+                let (a, b) = (sc.screen(a), sc.screen(self.found(sc, q, &[a], false)));
+                p.add(Shape::closed_line(vec![a, egui::pos2(b.x, a.y), b, egui::pos2(a.x, b.y)], stroke));
                 return;
             }
             // The slope arrow a click would make, and its slope.

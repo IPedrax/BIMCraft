@@ -878,23 +878,26 @@ pub static ALL: &[Command] = &[
         "scope_box",
         ui_msg!("Scope Box"),
         &[],
-        "{outline?: [[x,y],…] | sketch?: lines as a floor's | min?: [x,y], max?: [x,y], rotation?, name?, bottom?, top?} a \
-         named scope box, as Revit's (View > Scope Box): an outline in plan, any simple ring (a rectangle, an L, any shape; \
-         a sketch is solved into one ring; corners `min` and `max` make a rectangle, turned `rotation` degrees \
-         counter-clockwise about its middle), standing from elevation `bottom` to `top` (mm; 1000 under the lowest level and \
-         4000 over the highest unless given). Its name is unique among scope boxes (`Scope Box 1`, … unless given). \
-         Put grids and levels on it with `modify {ids, scope_box: id}`: a grid then runs where its line crosses the outline \
-         (first in to last out) and a level over the box's plan bounds; each has `start_offset` and `end_offset` (mm, \
-         0 by default: exactly at the boundary; positive past it, negative inside; a level's start is its south-west corner, \
-         its end the north-east), and `scope_box: null` lets it go. A level must stand between the box's heights, and a grid \
-         must cross it. Crop views to it: a plan with `modify {id: plan view, scope_box}` (a level's own plan: \
-         `view_scope_box`), a section or an elevation with `scope_box` (its line as far as the box spans, its crop the box's \
-         heights), a 3D view with `scope_box` (its section box). Every datum and view on a box follows it after every \
-         command: `move`, `rotate`, `mirror`, `copy`, `modify {outline, bottom, top}`, `scope_box_edge` and \
-         `edit_boundary {id, sketch}` all take them along. Plans draw it while their level is between its heights, unless \
-         `hidden_in` lists the view; `shown_in` lists views that draw it anyway (`modify`); Visibility/Graphics' Scope Boxes \
-         category hides every one. `elements` gives bounds, area_m2, edges (numbered for `scope_box_edge`) and \
-         followed_by. Deleting it lets what followed it go, keeping its extents. Returns id, name, bounds",
+        "{min: [x,y], max: [x,y], rotation?, name?, bottom?, top?} a named scope box, as Revit's (View > Scope Box): always a \
+         rectangle in plan, the one from corner `min` to corner `max` turned `rotation` degrees counter-clockwise about its \
+         middle, standing from elevation `bottom` to `top` (mm; 1000 under the lowest level and 4000 over the highest unless \
+         given), so its faces stand square to one another; it has no sketch (`edit_boundary` refuses it), and `modify \
+         {outline}` takes only a rectangle's four corners. Its name is unique among scope boxes (`Scope Box 1`, … unless \
+         given). Put grids and levels on it with `modify {ids, scope_box: id}`: a grid then runs where its line crosses the \
+         outline and a level over the box's plan bounds; each has `start_offset` and `end_offset` (mm, 0 by default: \
+         exactly at the boundary; positive past it, negative inside; a level's start is its south-west corner, its end the \
+         north-east), and `scope_box: null` lets it go. A level must stand between the box's heights, and a grid must cross \
+         it. Crop views to it: a plan with `modify {id: plan view, scope_box}` (a level's own plan: `view_scope_box`), \
+         which on a turned box turns with it, the box upright on screen; a section or an elevation with `scope_box`, its line \
+         square to the box's sides (along or across), cropped to as far as the box spans and to its heights, and turned with \
+         the box when the box turns; a 3D view with `scope_box` (its section box: the box's plan bounds and heights). Every \
+         datum and view on a box follows it after every command: `move`, `rotate`, `mirror`, `copy`, `align` (an edge \
+         aligned to a parallel line moves that edge alone), `modify {outline, bottom, top}` and `scope_box_edge` all take \
+         them along. Plans draw it while their level is between its heights, unless `hidden_in` lists the view; `shown_in` \
+         lists views that draw it anyway (`modify`); 3D views draw its twelve edges, in the colour, weight and dash \
+         Visibility/Graphics gives the Scope Boxes category, which hides every one. `elements` gives bounds, area_m2, turn \
+         (degrees), edges (numbered for `scope_box_edge`) and followed_by. Deleting it lets what followed it go, keeping \
+         their extents. Returns id, name, bounds",
         crate::scope_box::command,
     )
     .menu("View > Scope Box"),
@@ -5190,6 +5193,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
     extra.insert("guid".into(), json!(m.guid(id)));
+    // Crop Region Visible, which a file leaves out while it is on.
+    if let Element::Level(Level { crop_visible, .. })
+    | Element::PlanView(PlanView { crop_visible, .. })
+    | Element::Section(Section { crop_visible, .. })
+    | Element::Elevation(Section { crop_visible, .. }) = e
+    {
+        extra.insert("crop_visible".into(), json!(crop_visible));
+    }
     // Room Bounding, which a file leaves out while it is on.
     if let Element::Wall(Wall { room_bounding, .. })
     | Element::Column(Column { room_bounding, .. })
@@ -5679,6 +5690,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let [lo, hi] = b.bounds();
             extra.insert("bounds".into(), json!([lo, hi]));
             extra.insert("area_m2".into(), json!(m2(geom::area(&b.outline).abs())));
+            extra.insert("turn".into(), json!(hundredth(b.turn())));
             let edges: Vec<Value> = geom::ring_edges(&b.outline)
                 .enumerate()
                 .map(|(k, (a, b))| json!({"edge": k, "from": a, "to": b, "length": hundredth(a.dist(b))}))
@@ -18869,18 +18881,12 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
     }
-    // A scope box's outline, one ring: with no sketch, its edges as one to start from.
-    if let Element::ScopeBox(b) = &e {
-        let now = sketch::lines_of(&b.outline, &[]);
-        let Some((r, _)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
-        if !r.holes.is_empty() {
-            return Err(bad(c, "the sketch has a loop inside its outline; a scope box is one ring: draw it without"));
-        }
-        let mut new = b.clone();
-        new.outline = r.outer.iter().copied().map(micron).collect();
-        let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
-        s.model_mut().elements.insert(id, Element::ScopeBox(new));
-        return Ok(json!({"id": id, "area_m2": m2(r.area())}));
+    // A scope box is a rectangle, so that the sections on it stand square to its faces: it has no sketch.
+    if let Element::ScopeBox(_) = &e {
+        return Err(bad(
+            c,
+            format!("{id} is a scope box, a rectangle with no sketch: move its edges (`scope_box_edge`, or Align), or move or turn it"),
+        ));
     }
     // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
@@ -19365,6 +19371,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         near,
         depth,
         crop: None,
+        crop_visible: true,
         reference: None,
         mark: None,
         graphics: Graphics::default(),
@@ -19457,6 +19464,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             near,
             depth,
             crop: None,
+            crop_visible: true,
             reference: Some([line.0, line.1]),
             mark: None,
             graphics: Graphics::default(),
@@ -19511,6 +19519,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 near,
                 depth,
                 crop: None,
+                crop_visible: true,
                 reference: None,
                 mark: None,
                 graphics: Graphics::default(),
@@ -19848,6 +19857,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         name: name.clone(),
         view_range: if dependent { Default::default() } else { view_range },
         crop: m.crop_of(view),
+        crop_visible: true,
         graphics: if dependent { Graphics::default() } else { graphics },
         parent: dependent.then_some(source),
         section_box: section_box && !dependent,
@@ -25439,8 +25449,29 @@ fn align_element(s: &mut Session, p: &Value) -> R {
     {
         return Err(bad(c, "a door or window can only slide along its host wall; align its jambs, or align the wall"));
     }
-    let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
-    relocate(c, s, &[id], &mo, None)?;
+    // A scope box's edge aligned along a line it is parallel to moves that edge alone, its neighbours keeping their lines: Align
+    // sets its outline as `scope_box_edge` does. Turned to meet a line at an angle, the whole box goes.
+    if let Some(Element::ScopeBox(b)) = s.model.elements.get(id)
+        && placement.angle.abs() <= 1e-9
+        && let Some((k, out)) = {
+            let picked = line("line")?;
+            let n = b.outline.len();
+            (0..n).find_map(|k| {
+                let (a, q) = (b.outline[k], b.outline[(k + 1) % n]);
+                let u = (q - a).unit();
+                let on = |x: P2| (x - a).cross(u).abs() <= TOL;
+                (on(picked.0) && on(picked.1)).then(|| (k, u.perp() * -1.0))
+            })
+        }
+    {
+        let outline = b.edge_moved(k, placement.by.dot(out)).ok_or_else(|| bad(c, format!("edge {k} of scope box {id} can't be moved")))?;
+        let mut new = b.clone();
+        new.outline = outline;
+        s.model_mut().elements.insert(id, Element::ScopeBox(new));
+    } else {
+        let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
+        relocate(c, s, &[id], &mo, None)?;
+    }
     let (reference, line) = (line("reference")?, line("line")?);
     let moved = (placement.map(line.0), placement.map(line.1));
     let lock = if flag(c, p, "lock")? { Some(alignment_lock(c, s, id, id_opt(c, p, "to")?, reference, moved)?) } else { None };

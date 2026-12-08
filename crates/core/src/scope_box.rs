@@ -7,8 +7,10 @@
 //! the box spans and to its heights, a 3D view's section box to the box. [`keep`] holds them to it after every command, so a
 //! box moved, turned, resized or redrawn takes everything on it along, in every view at once.
 //!
-//! The outline is any simple ring, counter-clockwise (an L or any other shape, not only a rectangle); a rectangle turned is
-//! its four corners turned. Detail: [scope boxes](../../../docs/areas/scope-boxes.md).
+//! The outline is always a rectangle, its four corners counter-clockwise, turned any way: its faces stand square to one
+//! another, so a section or an elevation on it runs square to them, and a plan on a turned one turns with it. It is set by
+//! its corners and its turn, its edges moved ([`ScopeBox::edge_moved`]), and moved, turned, mirrored and aligned; never
+//! sketched. Detail: [scope boxes](../../../docs/areas/scope-boxes.md).
 
 use std::collections::BTreeSet;
 use std::ops::Not;
@@ -33,7 +35,7 @@ pub const ABOVE: f64 = 4000.0;
 #[serde(deny_unknown_fields)]
 pub struct ScopeBox {
     pub name: String,
-    /// Its outline in plan, counter-clockwise, without the first corner again at the end: a simple ring of 3 or more.
+    /// Its outline in plan: a rectangle's four corners, counter-clockwise, without the first again at the end.
     pub outline: Vec<P2>,
     /// The elevation of its bottom, mm.
     pub bottom: f64,
@@ -65,7 +67,79 @@ pub fn rectangle(lo: P2, hi: P2, rotation: f64) -> Vec<P2> {
     [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].into_iter().map(turn).collect()
 }
 
+/// How far, mm, a corner may stand off square: what rounding the corners of a turned rectangle to the micron leaves.
+const SQUARE: f64 = 0.01;
+
+/// `p` turned `angle` degrees counter-clockwise about the origin.
+fn turned(p: P2, angle: f64) -> P2 {
+    let (s, c) = angle.to_radians().sin_cos();
+    P2(p.0 * c - p.1 * s, p.0 * s + p.1 * c)
+}
+
+/// `angle`, degrees, as the nearest of its quarter turns leaves it: in (-45, 45].
+fn quarter(angle: f64) -> f64 {
+    let a = angle.rem_euclid(90.0);
+    if a > 45.0 { a - 90.0 } else { a }
+}
+
 impl ScopeBox {
+    /// Whether its outline is a rectangle: four corners, each square, every side with length.
+    pub fn is_rectangle(&self) -> bool {
+        let [a, b, c, d] = self.outline.as_slice() else { return false };
+        let ring = [*a, *b, *c, *d];
+        (0..4).all(|i| {
+            let (p, q, r) = (ring[i], ring[(i + 1) % 4], ring[(i + 2) % 4]);
+            let (along, len) = ((q - p).unit(), p.dist(q));
+            len > TOL && q.dist(r) > TOL && (r - q).dot(along).abs() <= SQUARE
+        })
+    }
+
+    /// How far it is turned, degrees counter-clockwise: its first edge's direction, as the nearest quarter turn leaves it.
+    pub fn turn(&self) -> f64 {
+        match self.outline.as_slice() {
+            [a, b, ..] => {
+                let d = *b - *a;
+                let t = quarter(d.1.atan2(d.0).to_degrees());
+                if t.is_finite() { t } else { 0.0 }
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Its bounds seen turned `angle` degrees counter-clockwise: the box round its corners turned so. A plan turned by the
+    /// opposite of its turn sees it upright, these being its corners exactly.
+    pub fn bounds_turned(&self, angle: f64) -> [P2; 2] {
+        let mut lo = P2(f64::INFINITY, f64::INFINITY);
+        let mut hi = P2(f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for p in self.outline.iter().map(|p| turned(*p, angle)) {
+            lo = P2(lo.0.min(p.0), lo.1.min(p.1));
+            hi = P2(hi.0.max(p.0), hi.1.max(p.1));
+        }
+        [micron(lo), micron(hi)]
+    }
+
+    /// Whether a line along `along` runs square to its sides: along one, or across.
+    pub fn square_to(&self, along: P2) -> bool {
+        let (u, [a, b, ..]) = (along.unit(), self.outline.as_slice()) else { return false };
+        let side = (*b - *a).unit();
+        u != P2(0.0, 0.0) && (u.cross(side).abs() <= 1e-6 || u.dot(side).abs() <= 1e-6)
+    }
+
+    /// Its middle in plan.
+    pub fn middle(&self) -> P2 {
+        let [lo, hi] = self.bounds();
+        (lo + hi) * 0.5
+    }
+
+    /// Its twelve edges in space: round its bottom, round its top, and its four corners up.
+    pub fn edges(&self) -> Vec<[[f64; 3]; 2]> {
+        let at = |p: P2, z: f64| [p.0, p.1, z];
+        let n = self.outline.len();
+        let ring = |z: f64| (0..n).map(move |i| [at(self.outline[i], z), at(self.outline[(i + 1) % n], z)]);
+        let up = self.outline.iter().map(|p| [at(*p, self.bottom), at(*p, self.top)]);
+        ring(self.bottom).chain(ring(self.top)).chain(up).collect()
+    }
+
     /// Its plan bounds: its south-west and north-east corners.
     pub fn bounds(&self) -> [P2; 2] {
         let mut lo = P2(f64::INFINITY, f64::INFINITY);
@@ -219,10 +293,14 @@ pub fn follow(m: &Model, e: &Element) -> Option<Element> {
                 l.extent = Some(extent);
             }
             if let Some(b) = boxed(l.view_scope_box) {
-                l.crop = Some(b.bounds().map(micron));
+                l.crop = Some(b.bounds_turned(-b.turn()));
             }
         }
-        Element::PlanView(v) => v.crop = Some(boxed(v.scope_box)?.bounds().map(micron)),
+        // A plan on a turned box turns with it ([`crop_turn`]): its crop is the box upright, in the turned plan's terms.
+        Element::PlanView(v) => {
+            let b = boxed(v.scope_box)?;
+            v.crop = Some(b.bounds_turned(-b.turn()));
+        }
         Element::Section(v) | Element::Elevation(v) => {
             let (start, end, crop) = boxed(v.scope_box)?.section_frame(v)?;
             (v.start, v.end, v.crop) = (start, end, Some(crop));
@@ -264,10 +342,39 @@ pub(crate) fn keep(s: &mut Session, before: &Model, verified: bool) {
         changed.iter().filter(|id| matches!(m.elements.get(**id), Some(Element::ScopeBox(_)))).map(|id| m.guid(*id)).collect();
     let mut on: BTreeSet<Id> =
         changed.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| followed(e).next().is_some())).collect();
+    // A section or an elevation on a box the command turned, and didn't turn itself, turns with it about its middle, so it
+    // stays square to its sides where it stood on it.
+    let mut turned_with: Vec<(Id, Element)> = Vec::new();
     if !boxes.is_empty() {
         let lookup = m.lookup();
+        let own: BTreeSet<Id> = changed.iter().copied().collect();
+        for g in &boxes {
+            let (Some(id), Some(Element::ScopeBox(now))) = (m.elements.id(*g), m.elements.get(*g)) else { continue };
+            let Some(Element::ScopeBox(was)) = before.elements.get(id) else { continue };
+            let Some(by) = turned_by(was, now) else { continue };
+            let (from, to) = (was.middle(), now.middle());
+            let carry = |p: P2| micron(to + turned(p - from, by));
+            for r in lookup.referrers(g) {
+                if let (false, Some(Element::Section(v) | Element::Elevation(v))) = (own.contains(&r), m.elements.get(r))
+                    && v.scope_box == Some(*g)
+                {
+                    let mut e = m.elements.get(r).cloned().unwrap_or(Element::Section(v.clone()));
+                    if let Element::Section(v) | Element::Elevation(v) = &mut e {
+                        (v.start, v.end) = (carry(v.start), carry(v.end));
+                    }
+                    turned_with.push((r, e));
+                }
+            }
+        }
         on.extend(boxes.iter().flat_map(|g| lookup.referrers(g)));
     }
+    if !turned_with.is_empty() {
+        let m = s.model_mut();
+        for (id, e) in turned_with {
+            m.elements.insert(id, e);
+        }
+    }
+    let m = &s.model;
     let moved: Vec<(Id, Element)> = on.into_iter().filter_map(|id| Some((id, follow(m, m.elements.get(id)?)?))).collect();
     if moved.is_empty() {
         return;
@@ -275,6 +382,42 @@ pub(crate) fn keep(s: &mut Session, before: &Model, verified: bool) {
     let m = s.model_mut();
     for (id, e) in moved {
         m.elements.insert(id, e);
+    }
+}
+
+/// How far box `now` is turned from how it was, `was`, degrees counter-clockwise: by its first edge, which a turn, a move or
+/// a mirror carries along with the rest (and which a mirror, reversed and wound again, leaves square to where it was). None
+/// for no turn.
+fn turned_by(was: &ScopeBox, now: &ScopeBox) -> Option<f64> {
+    let dir = |b: &ScopeBox| match b.outline.as_slice() {
+        [a, q, ..] => Some((*q - *a).1.atan2((*q - *a).0).to_degrees()),
+        _ => None,
+    };
+    let by = (dir(now)? - dir(was)?).rem_euclid(360.0);
+    let by = if by > 180.0 { by - 360.0 } else { by };
+    (by.is_finite() && by.abs() > 1e-9 && (by.abs() - 360.0).abs() > 1e-9).then_some(by)
+}
+
+/// How far plan `key` is turned on screen because of its scope box, degrees counter-clockwise: the opposite of a turned
+/// box's turn, so the box stands upright; none for a plan on no box. Its crop is in those turned terms.
+pub fn crop_turn(m: &Model, key: impl crate::ids::Key) -> Option<f64> {
+    let g = match m.elements.get(key)? {
+        Element::Level(l) => l.view_scope_box?,
+        Element::PlanView(v) => v.scope_box?,
+        _ => return None,
+    };
+    match m.elements.get(g)? {
+        Element::ScopeBox(b) => Some(-b.turn()),
+        _ => None,
+    }
+}
+
+/// Whether view `view` may be put on box `b`: any plan or 3D view; a section or an elevation whose line runs square to
+/// its sides.
+pub fn fits(view: &Element, b: &ScopeBox) -> bool {
+    match view {
+        Element::Section(v) | Element::Elevation(v) => b.square_to(v.end - v.start),
+        _ => true,
     }
 }
 
@@ -299,18 +442,22 @@ pub(crate) fn check(m: &Model, id: Id, e: &Element) -> Result<(), String> {
             if b.name.trim().is_empty() || b.name.len() > crate::model::MAX_TEXT {
                 return Err(format!("{who}: a scope box needs a name of 1 to {} bytes", crate::model::MAX_TEXT));
             }
-            if b.outline.len() < 3 || b.outline.len() > crate::model::MAX_POINTS {
-                return Err(format!("{who}: its outline needs 3 to {} corners", crate::model::MAX_POINTS));
+            if b.outline.len() != 4 {
+                return Err(format!(
+                    "{who}: a scope box is a rectangle, and its outline has {} corners: give it four, or make it with `min`, `max` and `rotation`",
+                    b.outline.len()
+                ));
             }
             for p in &b.outline {
                 if !p.is_finite() || p.0.abs() > crate::model::MAX_COORD || p.1.abs() > crate::model::MAX_COORD {
                     return Err(format!("{who}: its outline has a corner at {p:?}, off the plan"));
                 }
             }
-            if geom::area(&b.outline).abs() <= TOL * TOL {
-                return Err(format!("{who}: its outline encloses no area"));
+            if !b.is_rectangle() {
+                return Err(format!(
+                    "{who}: a scope box is a rectangle, so that its faces stand square for the sections and elevations on it, and its corners aren't square: give it a rectangle's corners, or move its edges (`scope_box_edge`)"
+                ));
             }
-            crate::site::check(&who, &b.outline).map_err(|e| e.replace("its boundary", "its outline"))?;
             for (k, z) in [("bottom", b.bottom), ("top", b.top)] {
                 if !z.is_finite() || z.abs() > crate::model::MAX_COORD {
                     return Err(format!("{who}: its `{k}` is {z}; give an elevation in mm"));
@@ -407,6 +554,12 @@ pub(crate) fn check(m: &Model, id: Id, e: &Element) -> Result<(), String> {
         Element::Section(v) | Element::Elevation(v) => {
             if let Some(sb) = v.scope_box {
                 let b = boxed(sb, "scope box")?;
+                if !b.square_to(v.end - v.start) {
+                    return Err(format!(
+                        "{who}: its line isn't square to scope box `{}`'s sides, and a section or an elevation on a box runs along them or across: turn it square to the box, or take it off (`scope_box: null`)",
+                        b.name
+                    ));
+                }
                 if b.section_frame(v).is_none() {
                     return Err(format!("{who}: its line has no length across scope box `{}`", b.name));
                 }
@@ -479,38 +632,26 @@ pub fn free_name(m: &Model, base: &str) -> String {
     (2..).map(|k| format!("{base} {k}")).find(|n| !taken.contains(n)).unwrap_or_default()
 }
 
-/// `scope_box`: a new scope box, from its outline, a sketch or two corners (turned), between two heights.
+/// `scope_box`: a new scope box, the rectangle of two corners turned about its middle, between two heights.
 pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
-    use crate::commands::{bad, num, only, point_opt, points, ring, sketched, string};
+    use crate::commands::{bad, num, only, point_opt, string};
     let c = "scope_box";
-    only(c, p, &["name", "outline", "sketch", "min", "max", "rotation", "bottom", "top"])?;
+    if p.get("outline").is_some_and(|v| !v.is_null()) || p.get("sketch").is_some_and(|v| !v.is_null()) {
+        return Err(bad(
+            c,
+            "a scope box is a rectangle: give its corners `min` and `max`, and `rotation` to turn it, not an outline or a sketch",
+        ));
+    }
+    only(c, p, &["name", "min", "max", "rotation", "bottom", "top"])?;
     let m = &s.model;
-    let corners = (point_opt(c, p, "min")?, point_opt(c, p, "max")?);
-    let rotation = num(c, p, "rotation")?;
-    let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
-    let outline = match (sketched(c, p, "", &[])?, given("outline"), corners) {
-        (Some(_), true, _) | (Some(_), _, (Some(_), _) | (_, Some(_))) | (None, true, (Some(_), _) | (_, Some(_))) => {
-            return Err(bad(c, "give its outline one way: `outline`, `sketch`, or the corners `min` and `max`"));
-        }
-        (Some((r, _)), false, _) if r.holes.is_empty() => r.outer,
-        (Some(_), false, _) => return Err(bad(c, "the sketch has a loop inside its outline; a scope box is one ring: draw it without")),
-        (None, true, _) => ring(points(c, p, "outline")?),
-        (None, false, (Some(lo), Some(hi))) => {
-            let r = rotation.unwrap_or(0.0);
-            if !r.is_finite() {
-                return Err(bad(c, format!("`rotation` is {r}; give degrees, counter-clockwise")));
-            }
-            rectangle(lo, hi, r)
-        }
-        (None, false, _) => return Err(bad(c, "give its outline: `outline` [[x, y], …], a `sketch`, or the corners `min` and `max`")),
+    let (Some(lo), Some(hi)) = (point_opt(c, p, "min")?, point_opt(c, p, "max")?) else {
+        return Err(bad(c, "give its corners `min` [x, y] and `max` [x, y]; `rotation` turns it about its middle"));
     };
-    if rotation.is_some() && corners.0.is_none() {
-        return Err(bad(c, "`rotation` turns the rectangle of `min` and `max`; an outline is turned as it is given"));
+    let rotation = num(c, p, "rotation")?.unwrap_or(0.0);
+    if !rotation.is_finite() {
+        return Err(bad(c, format!("`rotation` is {rotation}; give degrees, counter-clockwise")));
     }
-    let mut outline: Vec<P2> = outline.into_iter().map(micron).collect();
-    if geom::area(&outline) < 0.0 {
-        outline.reverse();
-    }
+    let outline = rectangle(lo, hi, rotation);
     let levels = m.levels();
     let lowest = levels.iter().map(|(_, l)| l.elevation).fold(f64::INFINITY, f64::min);
     let highest = levels.iter().map(|(_, l)| l.elevation).fold(f64::NEG_INFINITY, f64::max);
@@ -592,17 +733,29 @@ mod tests {
     }
 
     #[test]
-    fn an_l_shaped_box_takes_a_grid_from_where_it_first_goes_in_to_where_it_last_comes_out() {
-        // An L: the full width along the south, the west half up to the north.
+    fn a_turned_box_takes_a_grid_across_it_and_is_upright_to_a_plan_turned_back() {
+        let b = ScopeBox { outline: rectangle(P2(0.0, 0.0), P2(10_000.0, 8_000.0), 30.0), ..square() };
+        assert!(b.is_rectangle());
+        assert!((b.turn() - 30.0).abs() < 1e-6, "{}", b.turn());
+        // Seen turned back, it is its own size, upright.
+        let [lo, hi] = b.bounds_turned(-30.0);
+        assert!(((hi.0 - lo.0) - 10_000.0).abs() < 0.01 && ((hi.1 - lo.1) - 8000.0).abs() < 0.01, "{lo:?} {hi:?}");
+        // A grid through its middle, square to its long sides: as long as it is deep.
+        let (mid, across) = (b.middle(), P2(-(30f64.to_radians().sin()), 30f64.to_radians().cos()));
+        let (a, z) = b.grid_ends(mid, mid + across, 0.0, 0.0).unwrap();
+        assert!((a.dist(z) - 8000.0).abs() < 0.01, "{a:?} {z:?}");
+        assert!(b.square_to(across) && b.square_to(P2(across.1, -across.0)) && !b.square_to(P2(1.0, 0.0)));
+        // A quarter turn more is the same turn.
+        assert!((ScopeBox { outline: rectangle(P2(0.0, 0.0), P2(1000.0, 1000.0), 120.0), ..square() }.turn() - 30.0).abs() < 1e-3);
+        // Not a rectangle: an L, or a corner off square.
         let l = ScopeBox {
             outline: vec![P2(0.0, 0.0), P2(10_000.0, 0.0), P2(10_000.0, 4000.0), P2(5000.0, 4000.0), P2(5000.0, 8000.0), P2(0.0, 8000.0)],
             ..square()
         };
-        assert_eq!(l.grid_ends(P2(8000.0, 1.0), P2(8000.0, 2.0), 0.0, 0.0), Some((P2(8000.0, 0.0), P2(8000.0, 4000.0))));
-        assert_eq!(l.grid_ends(P2(2000.0, 1.0), P2(2000.0, 2.0), 0.0, 0.0), Some((P2(2000.0, 0.0), P2(2000.0, 8000.0))));
-        // Along its inner edge.
-        assert_eq!(l.grid_ends(P2(5000.0, 1.0), P2(5000.0, 2.0), 0.0, 0.0), Some((P2(5000.0, 0.0), P2(5000.0, 8000.0))));
-        assert_eq!(l.level_extent(100.0, 200.0), Some([P2(-100.0, -100.0), P2(10_200.0, 8200.0)]));
+        assert!(!l.is_rectangle());
+        let skew = ScopeBox { outline: vec![P2(0.0, 0.0), P2(10_000.0, 0.0), P2(10_100.0, 8000.0), P2(0.0, 8000.0)], ..square() };
+        assert!(!skew.is_rectangle());
+        assert_eq!(b.edges().len(), 12);
     }
 
     #[test]

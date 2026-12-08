@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use super::{
-    Boxed, Camera, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, cross, dot, level_marks, levels_in, mul, on_level, sub,
-    surface_of, unit, weighed,
+    BoxStyle, Boxed, Camera, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, box_marks, box_style, cross, dot, level_marks,
+    levels_in, mul, on_level, sub, surface_of, unit, weighed,
 };
 use crate::component_geometry::ComponentInstance;
 use crate::geom::{self, P2};
@@ -387,6 +387,9 @@ pub struct Mesh {
     pub wires: Vec<Wire>,
     levels: Vec<(Id, String, [P3; 4])>,
     level_colors: BTreeMap<Id, Rgb>,
+    /// The scope boxes the view shows, and how it draws each's edges.
+    boxes: Vec<(Id, Vec<[P3; 2]>)>,
+    box_styles: BTreeMap<Id, BoxStyle>,
     tris: Vec<Tri>,
     bvh: OnceLock<Bvh>,
 }
@@ -648,6 +651,7 @@ impl Mesh {
         let clear_from = shown.iter().filter(|&&i| !clear(i as usize) && !is_taken(i as usize)).count() * 3;
         let drawn = shown.iter().filter(|&&i| !is_taken(i as usize)).count();
         let levels: Vec<_> = scene.levels.iter().filter(|(id, ..)| !wireframe && (plain || look.shows(*id))).cloned().collect();
+        let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes) and the levels.
         let corners = levels.iter().flat_map(|(.., c)| c.iter());
         let reached = reach.iter().flat_map(|(lo, hi)| [lo, hi]);
@@ -685,6 +689,8 @@ impl Mesh {
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
             levels,
+            box_styles: boxes.iter().map(|(id, _)| (*id, box_style(look, *id))).collect(),
+            boxes,
             tris: Vec::new(),
             bvh: OnceLock::new(),
         };
@@ -1263,10 +1269,16 @@ impl Mesh {
             let own = tints.iter().find(|(t, _)| *t == id).map(|(_, c)| *c);
             own.map(|c| (c, true)).or_else(|| Some((*self.level_colors.get(&id)?, false)))
         };
-        match cut {
+        let mut marks = match cut {
             Some(b) => level_marks(&levels_in(&self.levels, b), cam, &color),
             None => level_marks(&self.levels, cam, &color),
-        }
+        };
+        let styled = |id: Id| {
+            let s = self.box_styles.get(&id)?.clone();
+            Some(BoxStyle { color: tints.iter().find(|(t, _)| *t == id).map_or(s.color, |(_, c)| *c), ..s })
+        };
+        marks.extend(box_marks(&self.boxes, cam, cut, &styled));
+        marks
     }
 
     /// What the hierarchy is over: each triangle drawn of its own, then each copy, as boxes.

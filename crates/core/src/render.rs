@@ -1823,13 +1823,63 @@ fn turn_corners(runs: &mut [(Id, Vec<Vec<P2>>)], reach: f64) {
 
 /// How far plan `key` is turned on screen, degrees counter-clockwise: oriented to true north, the active site's rotation (the
 /// angle to true north, clockwise from project north), so true north is up; else 0.
+/// A plan on a turned scope box turns by the box's turn the other way, so the box stands upright ([`Crop`]).
 pub fn view_angle(m: &Model, key: impl Key) -> f64 {
+    let key = m.guid(key);
+    if let Some(a) = crate::scope_box::crop_turn(m, key) {
+        return a;
+    }
     match crate::graphics::graphics_of(m, key) {
         Some(g) if g.orientation == crate::graphics::Orientation::TrueNorth => {
             let a = m.site().rotation;
             if a.is_finite() { a } else { 0.0 }
         }
         _ => 0.0,
+    }
+}
+
+/// A plan's crop region as it shows: the box from `lo` to `hi` in the plan's own terms, which are the model's turned `turn`
+/// degrees counter-clockwise about the origin. Only a plan on a turned scope box is turned so ([`crate::scope_box::crop_turn`]),
+/// and it is turned on screen by as much ([`view_angle`]), so its crop stands upright on screen as the box does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crop {
+    pub lo: P2,
+    pub hi: P2,
+    pub turn: f64,
+}
+
+impl Crop {
+    /// Plan `key`'s crop region as it shows; none for a plan not cropped.
+    pub fn of(m: &Model, key: impl Key) -> Option<Crop> {
+        let key = m.guid(key);
+        let turn = crate::scope_box::crop_turn(m, key).unwrap_or(0.0);
+        m.shown_crop(key).map(|[lo, hi]| Crop { lo, hi, turn })
+    }
+
+    fn framed(&self, p: P2) -> P2 {
+        if self.turn == 0.0 { p } else { turn(p, self.turn) }
+    }
+
+    fn out_of_frame(&self, p: P2) -> P2 {
+        if self.turn == 0.0 { p } else { turn(p, -self.turn) }
+    }
+
+    /// Whether model point `p` is inside it.
+    pub fn inside(&self, p: P2) -> bool {
+        let q = self.framed(p);
+        (self.lo.0..=self.hi.0).contains(&q.0) && (self.lo.1..=self.hi.1).contains(&q.1)
+    }
+
+    /// As much of the line from `a` to `b` as lies inside it, in the model's terms.
+    pub fn clip(&self, a: P2, b: P2) -> Option<(P2, P2)> {
+        let (x, y) = clip(self.framed(a), self.framed(b), self.lo, self.hi)?;
+        Some((self.out_of_frame(x), self.out_of_frame(y)))
+    }
+
+    /// Its four corners, in the model's terms.
+    pub fn corners(&self) -> [P2; 4] {
+        let (lo, hi) = (self.lo, self.hi);
+        [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(|p| self.out_of_frame(p))
     }
 }
 
@@ -1898,15 +1948,15 @@ pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
 /// What a plan of `level` takes on paper: all it shows, or cropped, its crop region and the grids'
 /// ends at its edges.
 pub(crate) fn plan_extent(m: &Model, level: impl Key) -> Vec<P2> {
-    match m.shown_crop(level) {
+    match Crop::of(m, level) {
         None => plan_shows(m, level),
-        Some([lo, hi]) => {
+        Some(c) => {
             let lookup = m.lookup();
             let grids = lookup.grids().filter_map(|id| match m.elements.get(id) {
-                Some(Element::Grid(g)) => clip(g.start, g.end, lo, hi),
+                Some(Element::Grid(g)) => c.clip(g.start, g.end),
                 _ => None,
             });
-            [lo, hi].into_iter().chain(grids.flat_map(|(a, b)| [a, b])).collect()
+            c.corners().into_iter().chain(grids.flat_map(|(a, b)| [a, b])).collect()
         }
     }
 }
@@ -2122,19 +2172,19 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
 /// A bounded dash-dot outline.
 /// A scope box in a plan: its outline dash-dot, each edge as far as the crop lets it (as a grid stops at it), and its name
 /// over its northernmost corner.
-fn scope_box(d: &mut Drawing, b: &crate::scope_box::ScopeBox, crop: Option<[P2; 2]>) {
+fn scope_box(d: &mut Drawing, b: &crate::scope_box::ScopeBox, crop: Option<Crop>) {
     let dash = d.note_dash(&SCOPE_BOX_DASH);
     for (a, q) in geom::ring_edges(&b.outline) {
-        if let Some((a, q)) = crop.map_or(Some((a, q)), |[lo, hi]| clip(a, q, lo, hi)) {
+        if let Some((a, q)) = crop.map_or(Some((a, q)), |c| c.clip(a, q)) {
             d.stroke(vec![d.view.px(a), d.view.px(q)], Pen::FINE, SCOPE_BOX, dash.clone(), false);
         }
     }
-    let top = b.outline.iter().copied().fold(None::<P2>, |best, p| match best {
-        Some(q) if q.1 > p.1 || (q.1 == p.1 && q.0 <= p.0) => Some(q),
-        _ => Some(p),
+    // Its name over its corner highest on screen (a turned plan's top isn't the north), the left one of two as high.
+    let top = b.outline.iter().map(|p| (*p, d.view.px(*p))).fold(None::<(P2, (f32, f32))>, |best, (p, at)| match best {
+        Some((q, was)) if was.1 < at.1 - 0.5 || ((was.1 - at.1).abs() <= 0.5 && was.0 <= at.0) => Some((q, was)),
+        _ => Some((p, at)),
     });
-    if let Some(top) = top.filter(|p| crop.is_none_or(|[lo, hi]| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1)) {
-        let (x, y) = d.view.px(top);
+    if let Some((_, (x, y))) = top.filter(|(p, _)| crop.is_none_or(|c| c.inside(*p))) {
         let (h, gap) = (d.px(10.0), d.px(6.0));
         d.text(&b.name, (x, y - gap - h / 2.0), h, SCOPE_BOX);
     }
@@ -4879,9 +4929,9 @@ pub(crate) fn plan_raw(
         cad_imports(&mut d, m, key, level, &look);
     }
     // A ceiling plan isn't cropped: the crop region is the floor plan's.
-    let crop = m.shown_crop(key).filter(|_| !up);
+    let crop = Crop::of(m, key).filter(|_| !up);
     // Cropped, annotation shows whole while its anchor is inside the crop, and not at all outside it.
-    let inside = |p: P2| crop.is_none_or(|[lo, hi]| (lo.0..=hi.0).contains(&p.0) && (lo.1..=hi.1).contains(&p.1));
+    let inside = |p: P2| crop.is_none_or(|c| c.inside(p));
     // Every room of the level is found among the same lines, which take each wall's joins and heights to find: once.
     let rooms = crate::rooms::Rooms::new(m);
     // Each room it shows: its region, or that it is redundant. Its colour is a fill of that region behind the model, as
@@ -5325,7 +5375,7 @@ pub(crate) fn plan_raw(
             && rp.upright()
         {
             let (a, b) = (P2(rp.start[0], rp.start[1]), P2(rp.end[0], rp.end[1]));
-            if let Some((a, b)) = crop.map_or(Some((a, b)), |[lo, hi]| clip(a, b, lo, hi)) {
+            if let Some((a, b)) = crop.map_or(Some((a, b)), |c| c.clip(a, b)) {
                 lettered.traces.push((id, d.view.px(a), d.view.px(b)));
             }
         }
@@ -5340,14 +5390,14 @@ pub(crate) fn plan_raw(
             // has no line in plan.
             Element::RefPlane(rp) if rp.upright() => {
                 let (a, b) = (P2(rp.start[0], rp.start[1]), P2(rp.end[0], rp.end[1]));
-                if let Some((a, b)) = crop.map_or(Some((a, b)), |[lo, hi]| clip(a, b, lo, hi)) {
+                if let Some((a, b)) = crop.map_or(Some((a, b)), |c| c.clip(a, b)) {
                     d.dashed(&[a, b], Pen::FINE, REFERENCE_PLANE, false);
                     plane_name(&mut d, a, b, &rp.name, &mut lettered);
                 }
             }
             // Cropped, a grid stops at the crop's edge, with its bubbles there.
             Element::Grid(g) => {
-                if let Some((a, b)) = crop.map_or(Some((g.start, g.end)), |[lo, hi]| clip(g.start, g.end, lo, hi)) {
+                if let Some((a, b)) = crop.map_or(Some((g.start, g.end)), |c| c.clip(g.start, g.end)) {
                     grid(&mut d, m, g, a, b, Some(key));
                 }
             }
@@ -5686,11 +5736,14 @@ pub(crate) fn plan_finish(
 ) -> Drawing {
     let view = d.view;
     let look = Look::of(m, key);
-    let crop = m.shown_crop(key).filter(|_| !up);
-    // Grids stop at the crop's edge on their own, and annotation is whole or not there: the rest is cut.
-    if let Some([lo, hi]) = crop {
-        let (a, b) = (d.view.px(lo), d.view.px(hi));
-        d.crop((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)), |o| {
+    let crop = Crop::of(m, key).filter(|_| !up);
+    // Grids stop at the crop's edge on their own, and annotation is whole or not there: the rest is cut. Turned with its scope
+    // box, the plan is turned on screen as much, so its corners stand square there too.
+    if let Some(c) = crop {
+        let px = c.corners().map(|p| d.view.px(p));
+        let lo = px.iter().fold((f32::INFINITY, f32::INFINITY), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+        let hi = px.iter().fold((f32::NEG_INFINITY, f32::NEG_INFINITY), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+        d.crop(lo, hi, |o| {
             o.and_then(|id| m.elements.get(id)).is_some_and(|e| {
                 matches!(
                     e,

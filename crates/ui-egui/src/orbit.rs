@@ -712,7 +712,19 @@ fn attach_target(m: &Model, id: Id) -> bool {
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
 /// square for its ends or place. In the accent while held, in the hover colour under the pointer.
-fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<Handle>, hot: Option<Handle>, screen: impl Fn(P3) -> Pos2) {
+/// Handle `h` at `q`, an arrow along `arrow` (up from a top, down from a base, out of a scope box's side) where it has one,
+/// else a square.
+#[allow(clippy::too_many_arguments)]
+fn draw_handle(
+    p: &egui::Painter,
+    cam: &Camera,
+    h: Handle,
+    q: P3,
+    arrow: Option<P3>,
+    held: Option<Handle>,
+    hot: Option<Handle>,
+    screen: impl Fn(P3) -> Pos2,
+) {
     let at = screen(q);
     if !at.is_finite() {
         return;
@@ -720,9 +732,9 @@ fn draw_handle(p: &egui::Painter, cam: &Camera, h: Handle, q: P3, held: Option<H
     let (k, held, hot) = (0, (held == Some(h)).then_some(0), (hot == Some(h)).then_some(0));
     let (fill, outline) = crate::section_box::grip_colours(k, held, hot);
     let stroke = Stroke::new(1.5, outline);
-    if h.vertical() {
-        let mut out = q;
-        out[2] += if h == Handle::Top { 1.0 } else { -1.0 } / cam.scale.max(1e-12);
+    if let Some(dir) = arrow {
+        let step = 1.0 / cam.scale.max(1e-12);
+        let out = [0, 1, 2].map(|k| q[k] + dir[k] * step);
         let d = screen(out) - at;
         if d.length() >= 0.25 {
             crate::section_box::arrow(p, at, d.normalized(), fill, stroke);
@@ -2670,7 +2682,8 @@ impl BimApp {
             p.extend(egui::Shape::dashed_line(&line, Stroke::new(if hot { 3.0 } else { 1.5 }, pal().accent), 8.0, 5.0));
         }
         for (h, q) in &own_handles {
-            draw_handle(&p, &cam, *h, *q, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
+            let arrow = single.and_then(|id| handles::arrow(&model, id, *h));
+            draw_handle(&p, &cam, *h, *q, arrow, o.handle.map(|(_, held, ..)| held), o.hot_handle, screen);
         }
         // The drawing tools take their points on the face under the cursor (`workplane`), snapped as its level's plan snaps:
         // a wall chain under way on the plane its first point found, a run's end on the face it is clicked on (where there is

@@ -313,6 +313,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "bottom", msg!("Bottom"), Length),
             ("Constraints", "top", msg!("Top"), Length),
             ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "turn", msg!("Rotation"), Shown),
             ("Other", "followed_by", msg!("Followed By"), Shown),
         ],
         "dimension" => &[
@@ -548,6 +549,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
+            ("Extents", "crop_visible", msg!("Crop Region Visible"), Flag),
             ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
@@ -619,6 +621,7 @@ const PLAN: &[Row] = &[
     ("Extents", "id", msg!("Associated Level"), LevelName),
     ("Extents", "elevation", msg!("Level Elevation"), Length),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "view_scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", msg!("View Range"), Range),
@@ -629,6 +632,7 @@ const PLAN_VIEW: &[Row] = &[
     ("Identity Data", "name", "View Name", Text),
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
     ("Extents", "section_box", "Section Box", Flag),
     ("Extents", "view_range", "View Range", Range),
@@ -640,6 +644,7 @@ const PLAN_DEPENDENT: &[Row] = &[
     ("Extents", "level", "Associated Level", LevelName),
     ("Extents", "parent", msg!("Parent View"), ViewName),
     ("Extents", "crop", "Crop View", Crop),
+    ("Extents", "crop_visible", "Crop Region Visible", Flag),
     ("Extents", "scope_box", "Scope Box", ScopeBox),
 ];
 
@@ -3517,16 +3522,21 @@ impl BimApp {
                                 change = Some((key, Ok(if l == none { Value::Null } else { json!(l) })));
                             }
                         }
-                        // None, or one of the project's scope boxes by name; picked, by id.
+                        // None, or one of the project's scope boxes by name; picked, by id. A section or an elevation is
+                        // offered only the boxes its line runs square to.
                         ScopeBox => {
                             let none = t("None").to_string();
+                            let fits = |sb: &bimcraft_core::scope_box::ScopeBox| {
+                                ids.iter().all(|v| model.elements.get(*v).is_none_or(|e| bimcraft_core::scope_box::fits(e, sb)))
+                            };
                             let boxes: Vec<(Id, String, String)> = model
                                 .rare(bimcraft_core::scope_box::CATEGORY)
                                 .into_iter()
                                 .filter_map(|b| match model.elements.get(b) {
+                                    // The box it is on is listed whatever it is, so the drop-down says it.
                                     Some(Element::ScopeBox(sb)) => {
                                         let guid = serde_json::to_value(model.guid(b)).ok()?.as_str()?.to_string();
-                                        Some((b, sb.name.clone(), guid))
+                                        (fits(sb) || val.as_str() == Some(guid.as_str())).then(|| (b, sb.name.clone(), guid))
                                     }
                                     _ => None,
                                 })

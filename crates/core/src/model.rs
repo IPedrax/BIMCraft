@@ -289,6 +289,9 @@ pub struct Level {
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<[P2; 2]>,
     /// What its plan hides and how it draws the rest.
@@ -339,6 +342,7 @@ impl Level {
             type_name: None,
             view_range: ViewRange::default(),
             crop: None,
+            crop_visible: true,
             extent: None,
             graphics: Graphics::default(),
             section_box: false,
@@ -2083,6 +2087,9 @@ pub struct PlanView {
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
@@ -3016,6 +3023,9 @@ pub struct Section {
     pub depth: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[f64; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// The line an elevation looks at, square to it from whichever side its mark stands on (`elevation.rs`): the edge it
     /// was placed on, kept as a line of its own, not a tie to what had the edge. One of FORMAT 18's, as `mark` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8295,10 +8305,19 @@ impl Model {
     }
 
     /// The crop plan `key` is drawn with: its own crop region, cut to the section box's sides when it follows the box.
+    /// A plan on a turned scope box has its crop in its own turned terms ([`crate::render::Crop`]): the section box's sides are
+    /// turned into them, and boxed.
     pub fn shown_crop(&self, key: impl Key) -> Option<[P2; 2]> {
+        let key = self.guid(key);
         let own = self.crop_of(key);
         let Some((lo, hi)) = self.plan_box(key) else { return own };
-        let (blo, bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        let (mut blo, mut bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        if let Some(t) = crate::scope_box::crop_turn(self, key).filter(|t| *t != 0.0) {
+            let (sin, cos) = t.to_radians().sin_cos();
+            let turned = [blo, P2(bhi.0, blo.1), bhi, P2(blo.0, bhi.1)].map(|p| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos));
+            blo = turned.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+            bhi = turned.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+        }
         Some(match own {
             Some([a, b]) => [P2(a.0.max(blo.0), a.1.max(blo.1)), P2(b.0.min(bhi.0), b.1.min(bhi.1))],
             None => [blo, bhi],
