@@ -44,6 +44,16 @@ Minimize (the system's), Dock (back onto the tab bar) and Close, and the system'
 keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
 shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
 first centred on the main window, which stays dimmed and takes no clicks behind it; a click there brings the dialog forward.
+Its content is drawn in every pass egui runs of its window (`Modal::show` takes an `FnMut`): egui runs a pass again when it
+meets something new, as a grid it hasn't measured, and shows that pass, so a dialog drawn only in the first came up empty and
+shrank to its title for a frame each time a tab or a list brought a grid in. A dialog just asked for is laid out once unseen in
+the main window before its window opens (`popup::Modal::show_own`), so the
+window comes up whole at its size: opened at a guess and grown to what it measured, it came up small and filled in over the
+next frames. A colour's swatch opens the Color dialog (`colour.rs`), a dialog of its own over the one it stands in, as Revit's:
+egui's picker with the original and the new colour, the colour set at OK, so a picker never stretches the dialog it was opened
+from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave, so the window grows to hold
+each one whole, first by the popup's own size where egui pushed it against an edge, so it can stand
+below what opened it, then to just around it, and back to the dialog when it closes (`popup::holding`).
 Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
 `Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
 to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen

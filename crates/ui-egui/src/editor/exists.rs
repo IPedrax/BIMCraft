@@ -433,7 +433,7 @@ impl BimApp {
         let (mut chosen, mut cancel) = (None, false);
         let r = Modal::new(UiId::new("family-already-exists"), title).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                ui.label(text);
+                ui.label(text.as_str());
                 ui.add_space(10.0);
                 for (i, label) in choices.iter().enumerate() {
                     let size = vec2(ui.available_width(), 32.0);

@@ -5912,6 +5912,21 @@ fn visibility_graphics_hides_and_overrides_by_category_in_the_active_view_alone(
 }
 
 #[test]
+fn visibility_graphics_override_buttons_stand_inside_their_row() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "VV");
+    // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
+    click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
+        let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
+        // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.
+        assert!(b.height() <= 18.5, "{cell}: {b:?} is taller than its row leaves it");
+        assert!(b.top() >= half.top() + 1.5 && b.bottom() <= half.bottom() - 1.5, "{cell}: {b:?} sticks out of {half:?}");
+    }
+}
+
+#[test]
 fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
@@ -8446,6 +8461,26 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     };
     let want = low(d.evaluate(&f.values("A", &Default::default()).unwrap(), &d.preview).pieces());
     assert!((low(m.component_pieces(c)) - want).abs() < 1e-6, "the test frames are the project's, whatever the level's elevation");
+}
+
+/// The Color dialog a swatch opens, over Visibility/Graphics' Line Graphics, in the three looks, to look at: run with
+/// `BIMCRAFT_COLOUR_UI_DUMP` a folder.
+#[test]
+fn the_color_dialog_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_COLOUR_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        shortcut(&mut h, "VV");
+        pick(&mut h, Role::Button, "Walls: Projection Lines");
+        pick(&mut h, Role::CheckBox, "Projection: Line color");
+        pick(&mut h, Role::Button, "Projection: Line color");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("colour-{name}.png"))).unwrap();
+    }
 }
 
 /// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `BIMCRAFT_VIEW_RANGE_UI_DUMP` a folder.

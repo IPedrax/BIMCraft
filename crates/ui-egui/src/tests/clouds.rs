@@ -102,6 +102,8 @@ fn pick_colour(h: &mut Harness<BimApp>, to: [u8; 3]) {
         h.run();
         key(h, Key::Enter);
     }
+    // The colour is the Color dialog's draft until its OK.
+    press(h, "OK");
 }
 
 /// The tint of each picture the window painted this frame: the plan's scans, the one thing in it drawn as a texture besides text.
@@ -179,7 +181,7 @@ fn the_high_contrast_colour_is_the_users_kept_in_settings_and_the_toggle_uses_it
     h.state_mut().settings_page = Some(crate::settings::Page::Graphics);
     h.run();
     assert!(h.query_by_label("High contrast colour").is_some());
-    // The picker sets it: the colour well opened, each of R, G and B typed into its field.
+    // The Color dialog sets it: the colour well opened, each of R, G and B typed into its field, and OK.
     pick_colour(&mut h, [0, 90, 255]);
     assert_eq!(h.state().scan_contrast, [0, 90, 255]);
     press(&mut h, "Close");

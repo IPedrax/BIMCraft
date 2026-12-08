@@ -983,6 +983,9 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
                 p.vline(x, r.y_range(), line);
                 let name = format!("{}: {}", row.name, t(k.name()));
                 let mut c = child(ui, at.shrink(2.0), Layout::centered_and_justified(egui::Direction::LeftToRight));
+                // As tall as the cell less its inset, never a button's own least height, which is the row's whole.
+                c.spacing_mut().interact_size.y = 0.0;
+                c.spacing_mut().button_padding.y = 0.0;
                 let b = c.add_enabled(enabled, Button::new(if picked { t("Override…") } else { "" }).frame(picked));
                 b.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name.clone()));
                 if b.clicked() {
@@ -1455,7 +1458,7 @@ fn colour_row(ui: &mut Ui, section: &str, what: &str, value: &mut Option<[u8; 3]
     }
     if let Some(rgb) = value {
         let name = format!("{}: {}", t(section), t(what));
-        let c = ui.color_edit_button_srgb(rgb);
+        let c = crate::colour::srgb(ui, rgb);
         c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
     } else {
         ui.label("");
@@ -1539,7 +1542,7 @@ fn pattern_rows(ui: &mut Ui, section: &str, s: &mut Style, model: &Model) {
                 });
                 c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, on, name.clone()));
                 let name = format!("{}: {}", t(section), t(color_label));
-                let c = ui.color_edit_button_srgb(&mut layer.color);
+                let c = crate::colour::srgb(ui, &mut layer.color);
                 c.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, on, name.clone()));
             });
         });

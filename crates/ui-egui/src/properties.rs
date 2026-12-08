@@ -1640,7 +1640,7 @@ impl RoomRows {
                         (*fill, *colour) = (true, c);
                     }
                 }
-                if ui.color_edit_button_srgb(colour).on_hover_text(t("Another colour")).labelled_by(l).changed() {
+                if crate::colour::srgb(ui, colour).on_hover_text(t("Another colour")).labelled_by(l).changed() {
                     *fill = true;
                 }
             });
