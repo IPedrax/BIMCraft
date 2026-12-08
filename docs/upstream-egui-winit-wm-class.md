@@ -5,7 +5,7 @@ A draft for a PR in `emilk/egui`. BIMCraft vendors the crate meanwhile: `vendor/
 
 ## What is wrong
 
-`egui-winit` 0.36.2, `crates/egui-winit/src/lib.rs`: `app_id` goes in as `general`, while `instance` is empty.
+`egui-winit` 0.38.0, `crates/egui-winit/src/lib.rs`: `app_id` goes in as `general`, while `instance` is empty.
 
 ```rust
 #[cfg(all(feature = "wayland", target_os = "linux"))]
