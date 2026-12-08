@@ -620,9 +620,8 @@ mod tests {
         }
         // A patch reaching past the edge keeps what fits; one of the wrong pixel count is left out.
         texture(&mut raster, id, ColorImage::new([8, 8], vec![Color32::GREEN; 64]), TextureOptions::NEAREST, Some([3, 3]));
-        let mut bad = ColorImage::new([2, 2], vec![Color32::BLUE; 4]);
-        bad.pixels_mut().truncate(3);
-        texture(&mut raster, id, bad, TextureOptions::NEAREST, Some([0, 0]));
+        // 0.38's ColorImage cannot hold a pixel count that differs from its size; an empty one is left out too.
+        texture(&mut raster, id, ColorImage::default(), TextureOptions::NEAREST, Some([0, 0]));
         let px = draw(&raster, &[image_quad(id, Rect::from_min_max(pos2(4.0, 4.0), pos2(8.0, 8.0)))]);
         assert_eq!(rgb(px[7 * W + 7]), [0, 255, 0]);
         assert_eq!(rgb(px[4 * W + 4]), [255, 0, 0]);
@@ -663,11 +662,9 @@ mod tests {
         raster.draw(&mut short, 5, 2, f32::NAN, Color32::RED, &prims);
         raster.draw(&mut short, usize::MAX, 2, 1.0, Color32::RED, &prims);
         assert!(short.iter().all(|p| *p == 7));
-        // A texture too big, or with too few pixels, is not kept.
+        // A texture with no size is not kept (a pixel count that differs from the size cannot be built in 0.38).
         let mut r = Raster::new(1);
-        let mut few = ColorImage::new([3, 3], vec![Color32::RED; 9]);
-        few.pixels_mut().pop();
-        texture(&mut r, TextureId::User(2), few, TextureOptions::LINEAR, None);
+        texture(&mut r, TextureId::User(2), ColorImage::default(), TextureOptions::LINEAR, None);
         assert_eq!(r.textures(), 0);
     }
 
