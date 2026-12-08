@@ -31,7 +31,7 @@ a host name, no port), added to the allow-list by name.
 
 OpenStreetMap data is (c) OpenStreetMap contributors under the ODbL. `GeoSource::attribution` has the wording and the command's reply
 carries it; the desktop must show it with the data. Overpass's public servers ask for fair use (one request at a time, small boxes, a
-User-Agent that says who is asking: BIMCraft's does). **Read the terms before shipping**: the sandbox that built this could not open them.
+User-Agent that says who is asking: BIMCraft's does). The tile policy was read on 2026-12-08: address, User-Agent, cache time, on-view fetching and the map's credit meet it.
 
 ## The desktop does not phone home unasked, or in a Flatpak
 

@@ -36,7 +36,7 @@ const USAGE: &str = "USAGE: bimcraft [FILE] [--sample | --highrise | --tower] [-
   --version  the release
 
 It looks for a newer version when it starts (File > Check for updates at startup switches that off).
-Set BIMCRAFT_NO_UPDATE_CHECK=1 and it never makes a request.";
+Set BIMCRAFT_NO_UPDATE_CHECK=1 to stop update checks, BIMCRAFT_NO_NETWORK=1 to stop map downloads.";
 
 /// What the desktop knows the app by: Wayland's app id and X11's window class, which a Linux desktop
 /// matches to the `.desktop` file of that name for the window's icon, and the macOS bundle's identifier.
