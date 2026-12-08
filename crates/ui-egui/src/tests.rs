@@ -5912,6 +5912,21 @@ fn visibility_graphics_hides_and_overrides_by_category_in_the_active_view_alone(
 }
 
 #[test]
+fn visibility_graphics_override_buttons_stand_inside_their_row() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "VV");
+    // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
+    click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
+        let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
+        // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.
+        assert!(b.height() <= 18.5, "{cell}: {b:?} is taller than its row leaves it");
+        assert!(b.top() >= half.top() + 1.5 && b.bottom() <= half.bottom() - 1.5, "{cell}: {b:?} sticks out of {half:?}");
+    }
+}
+
+#[test]
 fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
