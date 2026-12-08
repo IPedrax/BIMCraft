@@ -30569,3 +30569,61 @@ msgstr "• 特粗線 (0.70 mm — 筆 12)：被剖切的突出鋼筋混凝土�
 #: crates/ui-egui/src/standards.rs:94
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr "• 粗線 (0.50 mm — 0.70 mm)：被剖切的牆體與結構剖面。"
+
+#: crates/ui-egui/src/clouds.rs:409
+msgid "Changes nothing: both projects go on using the same file."
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:404
+msgid ""
+"Copies the file into the same folder, so each project has its own. It takes "
+"{} more on the disk."
+msgstr ""
+
+#: crates/core/src/cloud/lod.rs:428
+msgid "Copying the index"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:442
+msgid "Copying the index of {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:442
+msgid "Copying the index of {} was cancelled."
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:408 crates/ui-egui/src/clouds.rs:414
+msgid "Keep shared"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:399
+msgid "Moves the file into this project's folder:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:444
+msgid "Moving the index of {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:444
+msgid "Moving the index of {} was cancelled."
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:381
+msgid ""
+"The point cloud index of {} ({}) is still in the folder of the project {}:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:383
+msgid ""
+"The point cloud indexes of {} ({}) are still in the folder of the project {}:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:401
+msgid "The project {} won't find its index any more."
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:389
+msgid ""
+"This project and that one now use the same file: rebuilding or deleting the "
+"index in either project changes it for both."
+msgstr ""

@@ -181,6 +181,15 @@ deletes its file and lets it go, the scan keeping its top (`delete`), and delete
 names, as deleted or undone scans leave them (`purge`). A session that may only read builds and deletes none. A Co-Work guest's
 copy holds the index's reference but opens nothing of the host's disk, so it draws the top.
 
+`save` to another name doesn't take the indexes along (one may be tens of gigabytes): the project holds them where they were, in
+the first project's `<name>_clouds/`, and both projects use the same file (`Session::indexes_elsewhere` lists such scans, by
+`in_another_project`: a `_clouds` folder that isn't this project's). `rebuild` then builds beside this project (`index_home`,
+where `point_cloud` would) and leaves the first project's file to it, saying so as `left`, so a rebuild never changes another
+project's index. `move` and `copy` give this project its own: to `to`, or to `index_home`, never over a file already there
+(`cloud::lod::relocate`: a rename on one disk; otherwise written to `<to>.part` 8 MB at a time with progress and Cancel and
+renamed once whole, so a failed or cancelled copy leaves nothing, and a move deletes the first file after, or says it's `left`
+when it couldn't). A COPC file is the scan's own and is never moved or copied.
+
 **The file** (`cloud/index.rs`, BIMCraft's own, little-endian). A header of 128 bytes: `BIMPC\0\r\n`, the version (1), flags
 (colours, intensities), a random id (`u128`), the count, the scan's middle in its files' coordinates (as a `Cloud`'s origin), the
 root cube's lowest corner from it and its width, mm, and where the table of nodes starts and how many it has. Then each node's
@@ -246,7 +255,9 @@ index folder. The Project Browser lists the point clouds with what an open index
 "(index missing)" ("(index on host)" for a Co-Work guest), and its menu has Find Index…, Reload Index, Rebuild Index and Delete
 Index…, which asks first (`point_cloud_index`). Rebuild Index builds on a thread of its own in the box a scan is read in, with
 its progress and Cancel (`Session::rebuild_index_ahead`, on a session of its own); the project takes what it built
-(`Session::give_index`) as one undo step, and is as it was until then.
+(`Session::give_index`) as one undo step, and is as it was until then. After Save As (`BimApp::saved_as`), when a scan's index is
+still the first project's, a box says so: its size, the project and folder it is in, what Move (and where to), Copy and Keep shared each do; Move and Copy run
+`point_cloud_index` the same way, in the same box, one scan after another (`index_queue`), and a failure or Cancel stops the rest.
 
 The 3D view streams the nodes rather than waiting for the camera to stand still. Each frame the camera, the model or the look
 changed, `view3d::scan_wanted` ranks the nodes the picture wants across every scan (no more than Points drawn in 3D), reading

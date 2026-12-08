@@ -643,6 +643,87 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     }
 }
 
+/// A project in `dir` with an indexed scan, saved as `part2/part2.bimc` beside it as Save As saves: the window, and where the
+/// first project keeps the index and where the second would.
+fn saved_as_with_an_index(dir: &std::path::Path, test: &str) -> (Harness<'static, BimApp>, PathBuf, PathBuf) {
+    let project = dir.join("house.bimc");
+    let mut h = app(BOX);
+    assert!(h.state_mut().save_to(&project));
+    h.state_mut().point_cloud_paths(vec![face(test, "survey.xyz", 0.0)]);
+    h.run();
+    pick(&mut h, Role::CheckBox, KEEP);
+    press(&mut h, "OK");
+    read_in(&mut h);
+    assert!(h.state_mut().save_to(&project));
+    std::fs::create_dir_all(dir.join("part2")).unwrap();
+    let part2 = dir.join("part2/part2.bimc");
+    let before = h.state().session.path.clone();
+    assert!(h.state_mut().save_to(&part2));
+    // Nothing selected, so the ribbon's Move and Copy aren't there beside the box's.
+    h.state_mut().selection.clear();
+    h.state_mut().saved_as(before);
+    h.run();
+    (h, dir.join("house_clouds").join("survey.bimpc"), dir.join("part2").join("part2_clouds").join("survey.bimpc"))
+}
+
+/// Presses the box's button `label`: its words are in the box's text too.
+fn press_button(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run();
+}
+
+#[test]
+fn save_as_offers_to_move_or_copy_the_index_the_first_project_keeps_and_does_it_in_the_reading_box() {
+    // Moved: the file goes beside the new project, which holds it there.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-move");
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_some(), "Save As asks");
+    press_button(&mut h, "Move");
+    read_in(&mut h);
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert!(own.is_file() && !first.exists());
+    assert!(h.state().session.model.clouds.get("survey").unwrap().indexed().is_some_and(|i| i.path() == own));
+    assert!(h.state().session.indexes_elsewhere().is_empty());
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_none(), "asked once");
+
+    // Copied: each project has its own.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-copy");
+    press_button(&mut h, "Copy");
+    read_in(&mut h);
+    assert!(own.is_file() && first.is_file(), "{}", h.state().status.text);
+    assert!(h.state().session.model.clouds.get("survey").unwrap().indexed().is_some_and(|i| i.path() == own));
+
+    // Left: nothing moves, and saved again to its own file, it isn't asked again.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-leave");
+    press_button(&mut h, "Keep shared");
+    assert!(first.is_file() && !own.exists() && h.state().cloud_reading.is_none());
+    let before = h.state().session.path.clone();
+    let again = h.state().session.path.clone().unwrap();
+    assert!(h.state_mut().save_to(&again));
+    h.state_mut().saved_as(before);
+    h.run();
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_none());
+}
+
+/// Save As's box for an index the first project keeps, for a person to look at: `BIMCRAFT_CLOUDS_DUMP=<folder>` writes it light
+/// and dark.
+#[test]
+fn index_offer_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_CLOUDS_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (dark, look) in [(false, "light"), (true, "dark")] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut h, _, _) = saved_as_with_an_index(dir.path(), &format!("shot-{look}"));
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("index-offer-{look}.png"))).unwrap();
+    }
+}
+
 #[test]
 fn keep_full_detail_in_a_project_without_a_file_keeps_the_index_beside_the_scan() {
     let mut h = app(BOX);
