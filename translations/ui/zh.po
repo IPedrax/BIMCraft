@@ -30520,3 +30520,424 @@ msgstr "• 特粗线 (0.70 mm — 12号笔)：被剖切的突出钢筋混凝土
 #: crates/ui-egui/src/standards.rs:94
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr "• 粗线 (0.50 mm — 0.70 mm)：剖切墙体与结构剖面。"
+
+#: crates/ui-egui/src/site/mod.rs:207
+msgid "A box of degrees"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:206
+msgid "A distance round the project's origin"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:305
+msgid "A drag draws the box to fetch"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:307
+msgid "A drag moves the map (so does the wheel pressed, or the right button)"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
+msgid "Add Shortcut"
+msgstr "添加快捷键"
+
+#: crates/ui-egui/src/lib.rs:5727
+msgid ""
+"Annotation Settings: line weights, line styles, line patterns and fill "
+"patterns"
+msgstr "注释设置：线宽、线样式、线型图案和填充图案"
+
+#: crates/ui-egui/src/properties.rs:310
+msgid "Azimuth (°)"
+msgstr "方位角 (°)"
+
+#: crates/ui-egui/src/site/shell.rs:58
+msgid "Blank: from each building's levels, else 3 m."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:123 crates/ui-egui/src/site/shell.rs:48
+#: crates/ui-egui/src/site/shell.rs:134
+msgid "Build Shell"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:121
+msgid ""
+"Build Shell: the outer walls, a floor at each storey, the roof and the doors "
+"of the selected buildings, as their OpenStreetMap tags describe them"
+msgstr ""
+
+#: crates/core/src/commands.rs:667
+msgid "Building Shell"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1440
+msgid ""
+"Click a form, a nested instance, a reference plane, a reference line or a "
+"dimension to select it; drag a selected plane to move it, a grip to turn or "
+"stretch."
+msgstr ""
+"单击形状、嵌套实例、参照平面、参照线或尺寸标注以选择它；拖动所选平面可移动"
+"它，拖动夹点可旋转或拉伸。"
+
+#: crates/ui-egui/src/lib.rs:7065
+msgid ""
+"Click where its run ends: past its top, one run, as high as the Options Bar "
+"says; short of it, a landing. Esc cancels."
+msgstr ""
+"单击坡段的终点：越过顶端则为单跑，高度由选项栏指定；未到则为平台。按 Esc 取"
+"消。"
+
+#: crates/ui-egui/src/lib.rs:7069
+msgid ""
+"Click which way the next run goes from the landing: on, left, right, or back "
+"beside it."
+msgstr "单击平台之后下一梯段的走向：直行、左转、右转，或折返到旁边。"
+
+#: crates/ui-egui/src/shortcuts.rs:442
+msgid "Command / Tool:"
+msgstr "命令 / 工具："
+
+#: crates/ui-egui/src/site/mod.rs:114
+msgid "Context"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:63
+msgid "Doors at the entrances"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:472
+msgid "Drag a box over the area to fetch."
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:462
+msgid "Drag to move, wheel to zoom, double click to zoom in"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:305
+msgid "Draw box"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:208
+msgid "Draw the box on a map"
+msgstr ""
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr "每项都是长度，顶部可留空，此时取上方标高。"
+
+#: crates/ui-egui/src/properties.rs:311
+msgid "Elevation (°)"
+msgstr "仰角 (°)"
+
+#: crates/ui-egui/src/shortcuts.rs:232 crates/ui-egui/src/shortcuts.rs:235
+msgid "Failed to read file: {}"
+msgstr "读取文件失败：{}"
+
+#: crates/ui-egui/src/site/mod.rs:268
+msgid "Fetch"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:443
+msgid "Fetching"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Fetching buildings from OpenStreetMap…"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:61
+msgid "Floors at each storey"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:257
+msgid "Give the area first: the query is made from its box."
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:313
+msgid "Go"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:310
+msgid "Go to"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:294
+msgid "Height of a building with none: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:299
+msgid "Height of a level: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:117 crates/ui-egui/src/site/mod.rs:176
+#: crates/ui-egui/src/site/mod.rs:431
+msgid "Import from OpenStreetMap"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:116
+msgid ""
+"Import from OpenStreetMap: the buildings round the site's place, fetched "
+"from Overpass, as masses on the ground"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:409
+msgid "Load File..."
+msgstr "加载文件..."
+
+#: crates/ui-egui/src/shortcuts.rs:241
+msgid "Loaded {} shortcuts from file."
+msgstr "已从文件加载 {} 个快捷键。"
+
+#: crates/ui-egui/src/site/map.rs:329
+msgid "Map"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:419
+msgid "Map tiles are not here (yet)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:430
+msgid "Max Slope (%)"
+msgstr "最大坡度 (%)"
+
+#: crates/ui-egui/src/site/map.rs:306
+msgid "Move map"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:419
+msgid "No map: this BIMCraft has no network access"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:237
+msgid ""
+"No site location is set. Pick on Map or enter a box of degrees to see "
+"available systems."
+msgstr ""
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "相对平面所在标高的偏移。"
+
+#: crates/ui-egui/src/site/shell.rs:60
+msgid "Outer walls"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:254 crates/ui-egui/src/site/mod.rs:451
+msgid "Overpass query"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:196
+msgid "Pattern Angle (°)"
+msgstr "图案角度 (°)"
+
+#: crates/ui-egui/src/site/map.rs:265
+msgid "Pick an Area on the Map"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:208
+msgid "Pick on Map…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3691
+msgid "Picture…"
+msgstr "图片…"
+
+#: crates/ui-egui/src/site/mod.rs:234
+msgid "Projected coordinate system"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:561
+msgid "Properties over the Project Browser, on the left, as at first"
+msgstr "“属性”在“项目浏览器”之上、位于左侧，与最初一样"
+
+#: crates/ui-egui/src/site/mod.rs:477
+msgid "Query used"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:423 crates/ui-egui/src/shortcuts.rs:426
+msgid "Restore Defaults"
+msgstr "恢复默认设置"
+
+#: crates/ui-egui/src/site/shell.rs:62
+msgid "Roof (the shape the OpenStreetMap tags give, else flat)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:253
+msgid "Rotation (°)"
+msgstr "旋转 (°)"
+
+#: crates/ui-egui/src/shortcuts.rs:459
+msgid "Select an action to assign."
+msgstr "选择要分配的操作。"
+
+#: crates/ui-egui/src/site/shell.rs:37
+msgid "Select the buildings (masses) first."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:242
+msgid "Sets Manage > Location to this area's centre using the chosen system:"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:468
+msgid "Shortcut '{}' added for '{}'."
+msgstr "已为 '{}' 添加快捷键 '{}'。"
+
+#: crates/ui-egui/src/shortcuts.rs:572
+msgid "Shortcut '{}' updated."
+msgstr "快捷键 '{}' 已更新。"
+
+#: crates/ui-egui/src/shortcuts.rs:436
+msgid "Shortcut Keys:"
+msgstr "快捷键："
+
+#: crates/ui-egui/src/shortcuts.rs:456 crates/ui-egui/src/shortcuts.rs:565
+msgid "Shortcut keys are two characters, letters or numbers."
+msgstr "快捷键为两个字符，字母或数字。"
+
+#: crates/ui-egui/src/shortcuts.rs:401
+msgid ""
+"Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for "
+"Wall."
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:54
+msgid "Storey height"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:92
+msgid "Storey height: `{}` is not a length"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:479
+msgid "The box can still be drawn on the lines, or typed."
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:51
+msgid "The outer walls, floors and roof of {} buildings."
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:217
+msgid ""
+"The palettes, the tools shown, the project scale and the layout, kept under "
+"this name"
+msgstr "面板、显示的工具、项目规模和布局，以此名称保存"
+
+#: crates/ui-egui/src/site/mod.rs:102
+msgid ""
+"The project's site has no place on Earth yet: give it a map system and its "
+"latitude and longitude in Manage > Location first."
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:464 crates/ui-egui/src/shortcuts.rs:567
+msgid "The shortcut '{}' already exists for '{}'."
+msgstr "快捷键 '{}' 已存在用于 '{}'。"
+
+#: crates/ui-egui/src/settings.rs:559
+msgid ""
+"The tools on the left, the Inspector over the Navigator on the right, as at "
+"first"
+msgstr "工具位于左侧，“检查器”在“导航器”之上、位于右侧，与最初一样"
+
+#: crates/ui-egui/src/site/mod.rs:200
+msgid ""
+"This BIMCraft has no network access (BIMCRAFT_NO_NETWORK is set, or it runs "
+"in a sandbox that has none)."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:328 crates/ui-egui/src/site/mod.rs:375
+msgid "This BIMCraft has no network access."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:4974
+msgid "Tick the tools this palette shows; Find still has the others"
+msgstr "勾选此面板要显示的工具；其余工具仍可通过“查找”找到"
+
+#: crates/ui-egui/src/site/map.rs:280
+msgid "Use This Box"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:297
+msgid "Zoom in"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:300
+msgid "Zoom out"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:3890
+msgid "ramp: `{}` is not a slope"
+msgstr "坡道：`{}` 不是有效的坡度"
+
+#: crates/ui-egui/src/shortcuts.rs:242
+msgid "{} Skipped {}."
+msgstr "{} 已跳过 {} 个。"
+
+#: crates/ui-egui/src/site/mod.rs:403
+msgid "{} are not over the terrain: they stand at the level"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:124
+msgid ""
+"{} buildings already have walls, floors or a roof made by face: Update to "
+"Face makes them follow the mass"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:399
+msgid "{} buildings made, {} updated, {} left out"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:410
+msgid "{} buildings with courtyards cut into {} pieces that leave them open"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:406
+msgid "{} courtyards filled in"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:119
+msgid "{} doors at the entrances"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:418
+msgid "{} entrances and exits placed on their buildings"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:421
+msgid "{} entrances are not on any building"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:441
+msgid "{} km²"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:468 crates/ui-egui/src/site/mod.rs:227
+msgid "{} km² (at most {})"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:424
+msgid "{} outlines kept: their parts cover too little of them"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:415
+msgid "{} outlines replaced by their building parts"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:5779
+msgid "{} up"
+msgstr "上行 {}"
+
+#: crates/ui-egui/src/site/shell.rs:117
+msgid "{} walls, {} floors and {} roofs"
+msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:132
+msgid "… and {} more"
+msgstr ""
+
+#: crates/core/src/commands.rs
+msgid "Fetch OpenStreetMap"
+msgstr ""
+
+#: crates/core/src/commands.rs
+msgid "Import OpenStreetMap"
+msgstr ""

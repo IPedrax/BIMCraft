@@ -474,6 +474,7 @@ dependencies = [
  "proj4rs",
  "quick-xml",
  "rayon",
+ "roxmltree 0.21.2",
  "rustix 1.1.6",
  "serde",
  "serde_json",

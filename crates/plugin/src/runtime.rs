@@ -444,7 +444,11 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     let Some(session) = state.session.as_mut() else {
         return Err("the call has no session to run the command on".to_string());
     };
-    session.execute(cmd.id, &params)
+    // A plugin's only network is its update channel: a command it runs finds no fetcher.
+    let geo = session.geo.take();
+    let result = session.execute(cmd.id, &params);
+    session.geo = geo;
+    result
 }
 
 fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -> Result<(), Error> {

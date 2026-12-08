@@ -481,6 +481,7 @@ dependencies = [
  "bimcraft-core",
  "bimcraft-cowork",
  "bimcraft-dwg",
+ "bimcraft-geofetch",
  "bimcraft-i18n",
  "bimcraft-plugin",
  "bimcraft-pyaddins",
@@ -540,6 +541,7 @@ dependencies = [
  "proj4rs",
  "quick-xml",
  "rayon",
+ "roxmltree 0.21.2",
  "rustix 1.1.5",
  "serde",
  "serde_json",
@@ -570,6 +572,17 @@ version = "0.12.0"
 dependencies = [
  "acadrust",
  "bimcraft-core",
+]
+
+[[package]]
+name = "bimcraft-geofetch"
+version = "0.12.0"
+dependencies = [
+ "bimcraft-core",
+ "png 0.17.16",
+ "ring",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]
@@ -3808,6 +3821,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4711,7 +4733,7 @@ dependencies = [
  "kurbo 0.11.3",
  "log",
  "pico-args",
- "roxmltree",
+ "roxmltree 0.20.0",
  "simplecss",
  "siphasher",
  "strict-num",

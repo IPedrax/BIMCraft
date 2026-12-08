@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
+use bimcraft_core::geo::{Bbox, GeoSource, Reply};
 use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
@@ -44,6 +45,25 @@ fn a_plugin_function_reaches_a_command_and_gets_its_json() {
     assert_eq!(reply["ok"], json!(true), "{reply}");
     assert_eq!(reply["result"]["name"], json!("Roof"));
     assert_eq!(levels(&s), before + 1, "the command made a level through Session::execute");
+}
+
+#[test]
+fn a_command_a_plugin_runs_finds_no_fetcher() {
+    struct Nowhere;
+    impl GeoSource for Nowhere {
+        fn overpass(&self, _: &Bbox, _: &str) -> Result<Reply, String> {
+            Err("reached".into())
+        }
+        fn attribution(&self, _: &str) -> String {
+            String::new()
+        }
+    }
+    let rt = runtime("forward.wat");
+    let mut s = Session::new();
+    s.geo = Some(Arc::new(Nowhere));
+    let reply = invoke(&rt, &mut s, false, json!({"command": "fetch_osm", "params": {}})).unwrap();
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("no network access")), "{reply}");
+    assert!(s.geo.is_some(), "the window's fetcher is back");
 }
 
 #[test]
