@@ -505,6 +505,11 @@ A family dimension references a model line with `{"model_line": guid}` for its e
 line perpendicular to its host. An Align lock keeps that edge on its reference as a type changes. A labelled endpoint
 dimension can change the length of the line. Model lines and dimension references to them belong to FORMAT 21.
 
+Placed components show their lines in project plans, sections, elevations and 3D. Selecting a line selects its
+component. Project plans draw lines that reach the view range, including a line that lies below the component's
+solid forms. The line's Visibility Settings and subcategory control its appearance. Door and window lines follow
+the opening's hand, facing, origin and wall placement.
+
 A form's `host` is a `PlaneRef`, `{"plane": guid}` or `{"line": guid, "face": …}`, Ref. Level when none: its profile is
 drawn in the host's axes and `from` and `to` run along its normal (Revit's Extrusion Start and End); a revolve turns in it
 (`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). `plane` (`xy`, `xz`, `yz`) is the
