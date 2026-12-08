@@ -466,7 +466,7 @@ impl FamilyEditor {
         let c = self.views.cache.as_ref()?;
         let rgba = bimcraft_core::render::rgba(&c.drawing, c.picture.as_ref()).ok()?;
         let pixels = rgba.as_chunks::<4>().0.iter().map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect();
-        Some(ColorImage { size: [c.view.width as usize, c.view.height as usize], pixels, source_size: Default::default() })
+        Some(ColorImage::new([c.view.width as usize, c.view.height as usize], pixels))
     }
 }
 
@@ -916,8 +916,7 @@ impl FamilyEditor {
                 // section's does, dark on a dark canvas as the drawing over it is.
                 let texture = shown.picture.as_ref().map(|image| {
                     let pixels = image.rgba.as_chunks::<4>().0.iter().map(|p| crate::canvas::color(Rgb(p[0], p[1], p[2]))).collect();
-                    let picture =
-                        ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                    let picture = ColorImage::new([image.width as usize, image.height as usize], pixels);
                     ctx.load_texture("family-view", picture, TextureOptions::NEAREST)
                 });
                 self.views.cache = Some(Cached {

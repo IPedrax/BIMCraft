@@ -427,8 +427,8 @@ impl Bench {
                     let slot_out = Arc::clone(&result);
                     let where_to = path.clone();
                     ctx.request_screenshot(move |image| {
-                        let [w, h] = image.size;
-                        let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+                        let [w, h] = image.resolution();
+                        let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
                         let note = match bimcraft_core::render::rgba_png(w as u32, h as u32, &rgba)
                             .and_then(|png| std::fs::write(&where_to, png).map_err(|e| e.to_string()))
                         {

@@ -700,6 +700,9 @@ fn visuals(ctx: &Context, look: Look) {
             v.window_stroke = Stroke::new(1.0, pal.border);
             v.window_corner_radius = CornerRadius::same(WINDOW_RADIUS);
             v.menu_corner_radius = CornerRadius::same(WINDOW_RADIUS);
+            // egui 0.38 stripes grids and tables by default; the window's properties and schedules keep their plain rows.
+            v.grid.striped = false;
+            v.table.striped = false;
             v.window_shadow = Shadow { offset: [0, 10], blur: 32, spread: 0, color: pal.shadow };
             v.popup_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: pal.shadow };
             v.hyperlink_color = pal.accent;

@@ -69,8 +69,8 @@ pub(super) fn around(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3], r: i
     for dx in -r..=r {
         for dy in -r..=r {
             let (px, py) = (x.round() as i32 + dx, y.round() as i32 + dy);
-            if px >= 0 && py >= 0 && (px as usize) < img.size[0] && (py as usize) < img.size[1] {
-                out.push(img.pixels[py as usize * img.size[0] + px as usize]);
+            if px >= 0 && py >= 0 && (px as usize) < img.resolution()[0] && (py as usize) < img.resolution()[1] {
+                out.push(img.pixels()[py as usize * img.resolution()[0] + px as usize]);
             }
         }
     }
@@ -129,8 +129,8 @@ fn each_browser_entry_opens_its_view_and_the_tab_names_it() {
         assert_eq!(editor(&h).views.shown, which);
         assert!(h.query_all_by_label(&format!("Box - {title}")).count() > 0, "the tab names {title}");
         let p = picture(&h, &pictures);
-        assert!(!seen.contains(&p.pixels), "{title} is a picture of its own");
-        seen.push(p.pixels);
+        assert!(!seen.contains(&p.pixels().to_vec()), "{title} is a picture of its own");
+        seen.push(p.pixels().to_vec());
     }
     view(&mut h, None);
     assert_eq!(editor(&h).views.shown, None);
@@ -379,7 +379,7 @@ fn in_3d(h: &Harness<BimApp>, p: [f64; 3]) -> egui::Pos2 {
 fn preview_at(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
     let img = super::preview_visibility::preview(h, pictures);
     let (x, y, _) = editor(h).drawn_3d().expect("{3D} drawn").cam.project(p);
-    img.pixels[y as usize * img.size[0] + x as usize]
+    img.pixels()[y as usize * img.resolution()[0] + x as usize]
 }
 
 /// A point of Ref. Level in front of the box, seen; and one on the box's front face, in front of Ref. Level.

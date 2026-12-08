@@ -54,7 +54,7 @@ impl egui_kittest::TestRenderer for Uploads {
         for (id, deltas) in &delta.set {
             for d in deltas.iter().filter(|d| d.pos.is_none()) {
                 let ImageData::Color(image) = &d.image;
-                kept.extend(image.pixels.first().map(|c| (*id, *c)));
+                kept.extend(image.pixels().first().map(|c| (*id, *c)));
             }
         }
         // Nothing here draws them, and a delta dropped unhandled panics.

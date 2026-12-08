@@ -180,13 +180,13 @@ fn background_grid_in_sections_exposes_empty_paper_and_keeps_model_faces_opaque(
         .unwrap()
         .1
         .clone();
-    assert!(image.pixels.iter().any(|p| p.a() == 0));
-    assert!(image.pixels.iter().any(|p| p.a() == 255));
+    assert!(image.pixels().iter().any(|p| p.a() == 0));
+    assert!(image.pixels().iter().any(|p| p.a() == 255));
     h.state_mut().run("graphics", json!({"view":"Section 1", "background_grid":{"visible":false}}));
     h.run();
     let pictures = pictures.0.lock().unwrap();
     let image = &pictures.iter().rev().find(|(id, _)| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == "section")).unwrap().1;
-    assert!(image.pixels.iter().all(|p| p.a() == 255));
+    assert!(image.pixels().iter().all(|p| p.a() == 255));
 }
 
 #[test]

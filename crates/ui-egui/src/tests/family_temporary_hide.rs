@@ -37,14 +37,14 @@ fn select_form(h: &mut Harness<BimApp>, n: usize) {
 
 /// Every pixel of `p` is the preview's ground (its first pixel, a corner nothing stands in).
 fn bare(p: &egui::ColorImage, ground: Color32) -> bool {
-    p.pixels.iter().all(|c| *c == ground)
+    p.pixels().iter().all(|c| *c == ground)
 }
 
 #[test]
 fn hide_and_isolate_element_and_category_change_what_the_preview_draws_and_reset_restores_it() {
     let (mut h, pictures) = cabinet();
     let shown = preview(&h, &pictures);
-    let ground = shown.pixels[0];
+    let ground = shown.pixels()[0];
     assert!(!hiding(&h) && !bare(&shown, ground));
     // HH on the first form: it goes, and the second stays.
     select_form(&mut h, 1);
@@ -53,7 +53,7 @@ fn hide_and_isolate_element_and_category_change_what_the_preview_draws_and_reset
     let first_hidden = preview(&h, &pictures);
     let first = differ(&shown, &first_hidden);
     assert!(first.len() > 500, "the first form is gone: {} pixels", first.len());
-    assert!(first.iter().all(|&i| first_hidden.pixels[i] == ground), "where it was is the ground");
+    assert!(first.iter().all(|&i| first_hidden.pixels()[i] == ground), "where it was is the ground");
     assert!(!bare(&first_hidden, ground), "the second form stays");
     // The form selected was let go; it is still in the Forms list.
     assert!(h.state().active_family().unwrap().selected_form().is_none());
@@ -124,7 +124,7 @@ fn door() -> (Harness<'static, BimApp>, Pictures) {
 fn a_door_s_wall_is_a_category_of_its_own_isolate_category_hides_it_and_hide_category_leaves_it() {
     let (mut h, pictures) = door();
     let shown = preview(&h, &pictures);
-    let ground = shown.pixels[0];
+    let ground = shown.pixels()[0];
     // IC on a form: the forms stay, the wall goes.
     select_form(&mut h, 1);
     shortcut(&mut h, "IC");
@@ -138,7 +138,7 @@ fn a_door_s_wall_is_a_category_of_its_own_isolate_category_hides_it_and_hide_cat
     shortcut(&mut h, "HI");
     let one = preview(&h, &pictures);
     assert!(!bare(&one, ground) && differ(&forms, &one).len() > 100, "one form left, not three");
-    assert!(wall.iter().filter(|&&i| one.pixels[i] == ground).count() * 10 > wall.len() * 9, "and no wall");
+    assert!(wall.iter().filter(|&&i| one.pixels()[i] == ground).count() * 10 > wall.len() * 9, "and no wall");
     shortcut(&mut h, "HR");
     // HC on a form: every form goes, the wall stays (its opening with them).
     select_form(&mut h, 1);
@@ -146,7 +146,7 @@ fn a_door_s_wall_is_a_category_of_its_own_isolate_category_hides_it_and_hide_cat
     let walls = preview(&h, &pictures);
     assert!(!bare(&walls, ground));
     // Where the wall was drawn it still is, but for the jambs the frame stood in front of.
-    let kept = wall.iter().filter(|&&i| walls.pixels[i] == shown.pixels[i]).count();
+    let kept = wall.iter().filter(|&&i| walls.pixels()[i] == shown.pixels()[i]).count();
     assert!(kept * 10 > wall.len() * 9, "the wall is drawn as it was: {kept} of {}", wall.len());
     assert!(differ(&shown, &walls).len() > 500, "the forms are gone");
 }

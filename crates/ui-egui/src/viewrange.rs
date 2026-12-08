@@ -131,7 +131,7 @@ impl RangeForm {
     /// measured from and its offset.
     pub(crate) fn show(&mut self, ui: &mut Ui, m: &Model) {
         let picture = self.picture.get_or_insert_with(|| load_picture(ui.ctx()));
-        let size = picture.size_vec2();
+        let size = picture.resolution_vec2();
         let shown = vec2(PICTURE_W, PICTURE_W * size.y / size.x.max(1.0));
         ui.vertical_centered(|ui| {
             ui.add(egui::Image::new((picture.id(), shown)).corner_radius(4.0))

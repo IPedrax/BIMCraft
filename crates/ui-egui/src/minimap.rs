@@ -141,7 +141,7 @@ impl BimApp {
                         let (rgba, _) = image.rgba.as_chunks::<4>();
                         let pixels = rgba.iter().map(|[r, g, b, _]| color(Rgb(*r, *g, *b))).collect();
                         let size = [image.width as usize, image.height as usize];
-                        let colors = ColorImage { size, pixels, source_size: Default::default() };
+                        let colors = ColorImage::new(size, pixels);
                         let texture = ctx.load_texture("minimap", colors, TextureOptions::LINEAR);
                         (render::section_over(model, key, view, &image), Some(texture))
                     }

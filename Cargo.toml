@@ -60,13 +60,13 @@ bimcraft-geofetch = { path = "crates/geofetch" }
 roxmltree = "0.21"
 # The map's tiles are PNGs: decoded and, in tests, encoded; the version the picture crates already pull in.
 png = "0.17"
-egui = "0.37"
-eframe = "0.37"
+egui = "0.38"
+eframe = "0.38"
 # The window without a graphics card (`ui-egui/src/software`): egui-winit as eframe pulls it, and softbuffer to show the pixels.
-egui-winit = "0.37"
+egui-winit = "0.38"
 softbuffer = "0.4"
 log = { version = "0.4", features = ["std"] }
-egui_kittest = "0.37"
+egui_kittest = "0.38"
 rfd = "0.17"
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"

@@ -744,7 +744,7 @@ mod tests {
         let project = dir.join("walls.bimcraft");
         s.execute("save", &serde_json::json!({"path": project})).unwrap();
         let image = picture(&project).unwrap();
-        assert_eq!(image.size, [THUMB[0] as usize * 2, THUMB[1] as usize * 2]);
+        assert_eq!(image.resolution(), [THUMB[0] as usize * 2, THUMB[1] as usize * 2]);
         let empty = dir.join("empty.bimcraft");
         bimcraft_core::engine::Session::new().execute("save", &serde_json::json!({"path": empty})).unwrap();
         assert!(picture(&empty).is_none(), "nothing to see");

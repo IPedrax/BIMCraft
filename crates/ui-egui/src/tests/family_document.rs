@@ -195,9 +195,9 @@ impl egui_kittest::TestRenderer for PreviewUploads {
         for (id, parts) in &delta.set {
             for part in parts.iter().filter(|p| p.pos.is_none()) {
                 let egui::ImageData::Color(image) = &part.image;
-                if let Some(first) = image.pixels.first() {
+                if let Some(first) = image.pixels().first() {
                     let blue =
-                        image.pixels.iter().any(|p| i32::from(p.b()) > i32::from(p.r()) + 40 && i32::from(p.b()) > i32::from(p.g()) + 20);
+                        image.pixels().iter().any(|p| i32::from(p.b()) > i32::from(p.r()) + 40 && i32::from(p.b()) > i32::from(p.g()) + 20);
                     self.0.lock().unwrap().push((*id, *first, blue));
                 }
             }

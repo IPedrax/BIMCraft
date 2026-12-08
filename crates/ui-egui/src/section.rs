@@ -210,7 +210,7 @@ impl Cut {
                     }
                 })
                 .collect();
-            let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
             match &mut self.texture {
                 Some(t) => t.set(colors, TextureOptions::NEAREST),
                 None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),

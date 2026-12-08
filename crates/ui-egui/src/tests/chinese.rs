@@ -12,6 +12,9 @@ fn settings_file(name: &str) -> std::path::PathBuf {
 fn the_window_speaks_chinese_once_it_is_put_in_it_and_keeps_to_it() {
     let file = settings_file("kept");
     let mut h = app(BOX);
+    // The labels are read through accesskit, not drawn: a machine without a CJK font shows tofu, which the harness would
+    // otherwise refuse with its panic policy.
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     h.state_mut().use_settings(file.clone());
     lang::assume_cjk_font(&h.ctx);
     let ctx = h.ctx.clone();
@@ -40,6 +43,9 @@ fn the_window_speaks_chinese_once_it_is_put_in_it_and_keeps_to_it() {
 fn the_window_speaks_traditional_chinese_apart_from_the_simplified_and_keeps_to_it() {
     let file = settings_file("traditional");
     let mut h = app(BOX);
+    // The labels are read through accesskit, not drawn: a machine without a CJK font shows tofu, which the harness would
+    // otherwise refuse with its panic policy.
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     h.state_mut().use_settings(file.clone());
     lang::assume_cjk_font(&h.ctx);
     let ctx = h.ctx.clone();
@@ -93,6 +99,9 @@ fn without_a_font_for_hanzi_the_window_stays_as_it_was_and_says_why() {
 #[test]
 fn the_language_list_offers_chinese_and_picking_it_puts_the_window_in_it() {
     let mut h = app(BOX);
+    // The labels are read through accesskit, not drawn: a machine without a CJK font shows tofu, which the harness would
+    // otherwise refuse with its panic policy.
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     lang::assume_cjk_font(&h.ctx);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Comma);
     h.run();

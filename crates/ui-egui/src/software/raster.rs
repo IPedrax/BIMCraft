@@ -38,15 +38,15 @@ struct Texture {
 
 impl Texture {
     fn from(image: &ColorImage, options: TextureOptions) -> Option<Texture> {
-        let [width, height] = image.size;
+        let [width, height] = image.resolution();
         let ok = width > 0 && height > 0 && width <= MAX_TEXTURE_SIDE && height <= MAX_TEXTURE_SIDE;
-        (ok && image.pixels.len() == width * height).then(|| Texture { width, height, pixels: image.pixels.clone(), options })
+        (ok && image.pixels().len() == width * height).then(|| Texture { width, height, pixels: image.pixels().to_vec(), options })
     }
 
     /// Writes `image` at `[x, y]`, what falls outside left out.
     fn patch(&mut self, image: &ColorImage, [x, y]: [usize; 2], options: TextureOptions) {
-        let [w, h] = image.size;
-        if image.pixels.len() != w * h {
+        let [w, h] = image.resolution();
+        if image.pixels().len() != w * h {
             return;
         }
         self.options = options;
@@ -57,7 +57,7 @@ impl Texture {
             }
             let n = w.min(self.width - x);
             let to = ty * self.width + x;
-            if let (Some(dst), Some(src)) = (self.pixels.get_mut(to..to + n), image.pixels.get(row * w..row * w + n)) {
+            if let (Some(dst), Some(src)) = (self.pixels.get_mut(to..to + n), image.pixels().get(row * w..row * w + n)) {
                 dst.copy_from_slice(src);
             }
         }
@@ -215,6 +215,7 @@ impl Raster {
     }
 
     fn ready<'a>(&'a self, p: &'a ClippedPrimitive, width: usize, height: usize, ppp: f32) -> Option<Ready<'a>> {
+        // A clear (egui 0.38's, for an embedded view showing through) paints nothing here: this window has no embedded view.
         let Primitive::Mesh(mesh) = &p.primitive else { return None };
         let clip = p.clip_rect;
         let side = |v: f32, max: usize| -> i64 {
@@ -496,6 +497,10 @@ pub fn fingerprint(primitives: &[ClippedPrimitive], pixels_per_point: f32, size:
                 }
             }
             Primitive::Callback(_) => 1u8.hash(&mut h),
+            Primitive::Clear(r) => {
+                2u8.hash(&mut h);
+                [r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits).hash(&mut h);
+            }
         }
     }
     h.finish()

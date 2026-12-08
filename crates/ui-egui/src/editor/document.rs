@@ -566,8 +566,7 @@ impl BimApp {
                         .iter()
                         .map(|p| crate::canvas::color(bimcraft_core::render::Rgb(p[0], p[1], p[2])))
                         .collect();
-                    let picture =
-                        egui::ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                    let picture = egui::ColorImage::new([image.width as usize, image.height as usize], pixels);
                     let texture = ui.ctx().load_texture("family-tile-3d", picture, egui::TextureOptions::NEAREST);
                     ed.views.tile_3d = Some(super::views::Tile3d { key, texture });
                 }

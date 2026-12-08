@@ -59,7 +59,7 @@ mod tests {
         for &icon in Icon::ALL {
             for (compact, size) in [(true, 16), (false, 32)] {
                 let image = raster(icon, compact, size).ok_or_else(|| format!("Invalid SVG for {icon:?} at {size}"))?;
-                assert!(image.pixels.iter().any(|p| p.a() > 150), "{icon:?} at {size}");
+                assert!(image.pixels().iter().any(|p| p.a() > 150), "{icon:?} at {size}");
                 let edge = size as usize - 1;
                 for i in 0..=edge {
                     for xy in [(0, i), (edge, i), (i, 0), (i, edge)] {

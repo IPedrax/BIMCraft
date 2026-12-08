@@ -200,7 +200,7 @@ impl Layer {
                     .iter()
                     .map(|px| Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), px[3]))
                     .collect();
-                let image = ColorImage { size: [picture.width as usize, picture.height as usize], pixels, source_size: Default::default() };
+                let image = ColorImage::new([picture.width as usize, picture.height as usize], pixels);
                 self.texture = Some((Arc::downgrade(made), dark, ctx.load_texture("underlay", image, TextureOptions::LINEAR)));
             }
             if let Some((_, _, texture)) = &self.texture {
