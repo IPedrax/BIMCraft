@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>TagAll</title>
-<g transform="translate(-0.11 -0.82) scale(0.7053)">
-<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 13v3l5 5 5-4 M6 11l7-7h7v7l-7 7z M16 8h.2" fill="none"/>
-</g>
+<g transform="translate(8 8) scale(0.88) translate(-8.23 -8.71)" fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.96 9.34 1.96 7.34 6.92 2.5H12.5V4.5" fill="none"/>
+<path d="M3.96 9.34 8.92 4.5H14.5V10.08L9.54 14.92Z" fill="none"/>
+<circle cx="12" cy="7" r="0.9" fill="#353535" stroke="none"/>
 </g>
 </svg>

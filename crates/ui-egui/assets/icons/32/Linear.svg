@@ -2,7 +2,7 @@
 <title>Linear</title>
 <g transform="translate(-0.42 0.19) scale(1.3684)">
 <g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M4 19V7 M20 15V4 M3 9h18 M3 11l2-4 M19 11l2-4" fill="none"/>
+<path d="M4 17.4V7 M20 13.4V7 M3 9h18 M3 11l2-4 M19 11l2-4" fill="none"/>
 <path d="M4 19l16-4" fill="none" stroke-width="1.1"/>
 </g>
 </g>
