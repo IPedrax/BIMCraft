@@ -193,29 +193,21 @@ fn shift_symbol(y: &mut super::SymbolText, node: Option<SymbolNode>, d: P2) {
                 y.to = format!("{to}");
             }
         }
-        Part::Fill => match node {
-            Some(SymbolNode::Ring { ring, point }) => {
-                if let Ok(mut rings) = serde_json::from_str::<Vec<Vec<[f64; 2]>>>(&y.fill)
-                    && let Some(p) = rings.get_mut(ring).and_then(|r| r.get_mut(point))
-                {
-                    p[0] += d.0;
-                    p[1] += d.1;
-                    y.fill = serde_json::to_string(&rings).unwrap_or_default();
-                }
-            }
-            Some(_) => {}
-            None => {
-                if let Ok(mut rings) = serde_json::from_str::<Vec<Vec<[f64; 2]>>>(&y.fill) {
-                    for ring in &mut rings {
-                        for p in ring {
-                            p[0] += d.0;
-                            p[1] += d.1;
+        Part::Fill => {
+            if let Ok(mut rings) = super::text_loops(&y.fill) {
+                let by = |p: &mut [bimcraft_core::family::Expr; 2]| *p = [shifted(&p[0], d.0), shifted(&p[1], d.1)];
+                match node {
+                    Some(SymbolNode::Ring { ring, point }) => {
+                        if let Some(p) = rings.get_mut(ring).and_then(|r| r.get_mut(point)) {
+                            by(p);
                         }
                     }
-                    y.fill = serde_json::to_string(&rings).unwrap_or_default();
+                    Some(_) => {}
+                    None => rings.iter_mut().flatten().for_each(by),
                 }
+                y.fill = super::loops_text(&rings);
             }
-        },
+        }
         _ => {
             y.centre[0] = shifted_text(&y.centre[0], d.0);
             y.centre[1] = shifted_text(&y.centre[1], d.1);
@@ -1220,8 +1212,7 @@ impl FamilyEditor {
     fn place_fill(&mut self, points: &[P2], type_name: &str) {
         use super::Part;
         let mut t = super::SymbolText::blank(Part::Fill);
-        let ring = points.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>();
-        t.fill = serde_json::to_string(&vec![ring]).unwrap_or_default();
+        t.fill = points.iter().map(|p| format!("{}, {}", p.0, p.1)).collect::<Vec<_>>().join("\n");
         t.fill_type = type_name.to_string();
         self.symbols.push(t);
         let i = self.symbols.len() - 1;

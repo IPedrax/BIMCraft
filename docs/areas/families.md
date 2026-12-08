@@ -162,7 +162,7 @@ plane or line, a dimension or a nested instance, its own. The forms and the plan
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
 Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
-Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot),
+Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot; Filled Region, sketched),
 each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
@@ -222,8 +222,13 @@ and Edit Work Plane run `family` (its `form` patch) and `edit_work_plane` on a p
 does, and take the form back with the id and GUID it had: the form moves with the plane. Its shape is its sketch's: Edit
 Extrusion and the like draw it again, and its dimensions flex it; Properties have no field of its corners. A symbol selected (from
 the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
-centre, radius or height and angles, each with `=`; a text's words and alignment), Graphics (Visible with `=`, its Subcategory
-and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete). Symbols draw in plan only, so their numbers are
+centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's rings, one point a line and a blank
+line between rings, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
+unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a component's fill's Edit Boundary).
+Annotate > Filled Region is sketch mode (`FormSketch::region`, `region_sketch`) on Ref. Level in a plan (the plan shown, unless
+one is): the Draw panel's shapes, without Depth, Align, Dimension or Work Plane, since a symbol keeps no locks; Finish checks the
+lines as a filled region's sketch (`sketch::solve`) and writes each loop as its points, an arc as its chords, to a new `fill`
+symbol, selected, or to the one Edit Boundary sketched again, which keeps its pattern, colour and the rest. Symbols draw in plan only, so their numbers are
 typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
@@ -1616,14 +1621,38 @@ new is in a file. A void family placed alone (T23) and Cut Geometry are not here
 ## Plan symbols
 
 A family's `symbols`, of any category, are what its plan draws besides its forms, in its own axes: each is exactly one of a
-`line` (up to `MAX_PROFILE` points), an `arc`, a `text` or a `dot`, with `visible` (a yes/no parameter or a formula) for any.
-`Family::marks` works them out, for a type's values, as `Mark`s: a `Mark::Line` (an arc as chords of `ARC_STEP` degrees; a
-label as a `Mark::Label`, lettered with `font.rs` by `lettering` where it is drawn) or a `Mark::Dot`. A `text` is `{at, height, value, align?}`: capitals `height` mm
+`line` (up to `MAX_PROFILE` points), an `arc`, a `text`, a `dot` or a `fill`, with `visible` (a yes/no parameter or a formula)
+and `color` for any. `Family::marks` works them out, for a type's values, as `Mark`s: a `Mark::Line` (an arc as chords of
+`ARC_STEP` degrees; a label as a `Mark::Label`, lettered with `font.rs` by `lettering` where it is drawn), a `Mark::Dot` or a
+`Mark::Fill`; `Family::marks_tagged` gives each with its subcategory and its colour (`Tagged`). A `text` is `{at, height, value, align?}`: capitals `height` mm
 tall, `at` the middle of the line, started, centred or ended there (`Align`); `{Parameter Name}` in `value` reads that parameter
 (`said_text`: a number as plainly as it reads, a material by its name), an unknown name or an unclosed `{` is refused by
 `Family::check`, and the lettered text is at most `MAX_TEXT` characters. `at` is the middle of the line of text vertically, and `align`
 sets the horizontal anchor. A `dot` is a `Circle`, drawn solid in ink. Everything
 numeric is checked finite and within `MAX_COORD`; a label's height and a dot's radius must be above zero.
+
+A `fill` is one filled area, `{rings, type?, pattern?}`: closed rings of points (numbers or formulas, as a `line`'s; the last
+point joins the first, so it isn't repeated). Which of the other two it takes depends on what the family draws on, and
+`Family::check` refuses the wrong one:
+
+- A **component** family's is a plan mark. It takes `pattern`, the project's fill pattern by name (drafting or model, as a filled
+  region type names its patterns), or none for solid; one the project lacks (a family loaded into a project without it) is filled
+  solid and the view notes it (`Drawing::notes`). 1 to `MAX_LOOPS` rings of 3 to `MAX_LOOP_POINTS` points, nested as a drafting
+  filled region's sketch is (`family::fill_profile`, through `sketch::solve`): a ring inside another is a hole in it, a ring
+  inside a hole an island; rings that cross, touch or enclose nothing are refused for each type, naming the symbol. A model
+  pattern starts at the family's origin and turns with the component. A plan draws a family's fills first, under all its lines
+  (`render::marks`), each outline less its holes (`fill_mark`, the same `fill_pattern` and holes rule as `filled_region`); SVG,
+  PDF and DXF (a solid fill as a HATCH) take them from the drawing as they take a filled region.
+- An **annotation** family's is drawn on its paper (`family::annotation`, `render::annotation_marks`). It takes `type`, the
+  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), and the rings after the first are
+  its holes (`annotation::check` has its limits).
+
+A symbol's `color` (`[r, g, b]`, as a filled region type's colours) draws its lines, lettering, dot or fill in that colour
+instead of ink; in an annotation family, instead of its line style's, filled region type's or text type's. A view's override of
+the element, its category or its subcategory (Visibility/Graphics or a filter) still wins where it sets a colour
+(`Look::dress`): its line colour recolours lines and lettering, its fill colour a dot and a solid fill, and halftone fades them
+all; a patterned fill's lines, as a filled region's patterns, take only halftone. So a luminaire draws its quadrants yellow
+under a black outline, and a filter that colours sockets red still does.
 
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
 `Opening` for a door or a window; `Family::check` refuses a name its category has none of, saying which it has); a view hides and
@@ -1638,9 +1667,11 @@ stands (the simplest rule; no flipping by quadrant). Symbols are annotation of t
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
 on no other level's; the forms are outlined by the old rule (whole while any of them is between the view's depth and cut plane,
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
-all four parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
+all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
-out or refused, so the file format is unchanged.
+out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
+refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
+(an unknown field), so neither is lost without a word.
 
 
 ## Symbol sets

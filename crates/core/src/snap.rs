@@ -475,7 +475,7 @@ impl<'a> Scene<'a> {
                 for ring in components.plan_rings(c) {
                     s.ring(&ring, Some(id));
                 }
-                for mark in m.component_marks(c) {
+                for (mark, _) in m.component_marks(c) {
                     match mark {
                         crate::family::Mark::Line(pts) => {
                             for w in pts.windows(2) {
@@ -484,6 +484,7 @@ impl<'a> Scene<'a> {
                         }
                         crate::family::Mark::Dot { centre, .. } => s.points.push((centre, Kind::Centre, Some(id))),
                         crate::family::Mark::Label { at, .. } => s.points.push((at, Kind::Anchor, Some(id))),
+                        crate::family::Mark::Fill { rings, .. } => rings.iter().for_each(|ring| s.ring(ring, Some(id))),
                     }
                 }
             }

@@ -2047,12 +2047,8 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Mass(ms) if m.mass_cut_by(ms, r.cut) => extent.extend(m.mass_outline(ms, r.cut)),
             Element::Component(c) if c.level == level => {
                 extent.extend(components.outlines(c));
-                for mark in m.component_marks(c) {
-                    match mark {
-                        crate::family::Mark::Line(pts) => extent.extend(pts),
-                        crate::family::Mark::Dot { centre, .. } => extent.push(centre),
-                        crate::family::Mark::Label { at, .. } => extent.push(at),
-                    }
+                for (mark, _) in m.component_marks(c) {
+                    extent.extend(mark.points());
                 }
             }
             Element::Grid(g) => extent.extend([g.start, g.end]),
@@ -2138,7 +2134,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Component(c) => {
             component(&mut d, m, &m.component_pieces(c), false);
             if d.detail != Detail::Coarse {
-                marks(&mut d, &m.component_marks(c));
+                marks(&mut d, m, &m.component_marks(c));
             }
         }
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
@@ -5095,7 +5091,7 @@ pub(crate) fn plan_raw(
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
         if c.level == level {
             let shown = m.component_marks_in(c, d.detail);
-            marks(&mut d, &shown);
+            marks(&mut d, m, &shown);
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
@@ -5891,15 +5887,26 @@ fn toposolid_seen(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
     }
 }
 
-/// A family's plan marks, in the model's axes: its lines and lettering in the category's pen, its dots solid ink.
-fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
+/// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its fills first, under the
+/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines and lettering in the category's pen,
+/// its dots solid. A view's override of the element or its subcategory that sets a colour recolours them all
+/// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
+fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
-    for mark in marks {
+    let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    for (mark, color) in marks {
+        if let Mark::Fill { rings, pattern, origin, x } = mark {
+            fill_mark(d, m, rings, pattern.as_deref(), (*origin, *x), ink(color));
+        }
+    }
+    for (mark, color) in marks {
+        let ink = ink(color);
         match mark {
-            Mark::Line(pts) => d.line(pts, BY_CATEGORY, INK, false),
+            Mark::Fill { .. } => {}
+            Mark::Line(pts) => d.line(pts, BY_CATEGORY, ink, false),
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
-                    d.line(&line, BY_CATEGORY, INK, false);
+                    d.line(&line, BY_CATEGORY, ink, false);
                 }
             }
             Mark::Dot { centre, radius } => {
@@ -5910,10 +5917,42 @@ fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
                         P2(centre.0 + radius * c, centre.1 + radius * s)
                     })
                     .collect::<Vec<_>>();
-                d.fill(&[ring], INK);
+                d.fill(&[ring], ink);
             }
         }
     }
+}
+
+/// A component family's fill symbol: its rings nested as a drafting filled region's sketch is (`family::fill_profile`), each
+/// outline less its holes filled with fill pattern `pattern` of the project (none, or one it doesn't have, solid) in `color`,
+/// the pattern from `placed`'s origin along its x. A fill takes the view's fill colour override, a pattern's lines its line
+/// colour, as a symbol's lines do; rings that don't solve draw nothing.
+fn fill_mark(d: &mut Drawing, m: &Model, rings: &[Vec<P2>], pattern: Option<&str>, placed: (P2, P2), color: Rgb) {
+    let Ok(profile) = crate::family::fill_profile(rings) else { return };
+    let solid = crate::fills::FillPattern::default();
+    let p = match pattern {
+        None => &solid,
+        Some(name) => m.fill_patterns.get(name).unwrap_or_else(|| {
+            let note = format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid");
+            if d.notes.len() < 32 && !d.notes.contains(&note) {
+                d.notes.push(note);
+            }
+            &solid
+        }),
+    };
+    let (origin, x) = placed;
+    let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
+    let part = std::mem::replace(&mut d.part, Part::Projection);
+    for region in &profile.regions {
+        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+        let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
+        if p.is_solid() {
+            d.fill(&pieces, color);
+        } else {
+            fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+        }
+    }
+    d.part = part;
 }
 
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
@@ -7022,12 +7061,12 @@ fn opening(
             d.line(&[a, b], BY_CATEGORY, INK, false);
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
-        for (mark, sub) in m.opening_marks_in(e, detail) {
-            if sub.is_some_and(hides) {
-                continue;
-            }
+        // Their fills first, under every line of them.
+        let shown: Vec<_> = m.opening_marks_in(e, detail).into_iter().filter(|(_, sub, _)| !sub.is_some_and(hides)).collect();
+        let (regions, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(k, ..)| matches!(k, crate::family::Mark::Fill { .. }));
+        for (mark, sub, color) in regions.into_iter().chain(rest) {
             d.sub(sub);
-            marks(d, std::slice::from_ref(&mark));
+            marks(d, m, &[(mark, color)]);
         }
         d.sub(None);
         d.part(Part::Cut);
@@ -8420,17 +8459,19 @@ pub(crate) fn annotation_marks(
     } else {
         angle
     };
-    let marks = match crate::family::annotation::marks(family, values) {
+    let marks = match crate::family::annotation::marks_indexed(family, values) {
         Ok(v) => v,
         Err(e) => {
             note_once(d, format!("annotation {name}: {e}"));
             return;
         }
     };
+    // The colour symbol `i` gives itself, which it draws in instead of its line style's, filled region type's or text type's.
+    let own = |i: usize| family.symbols.get(i).and_then(|y| y.color);
     let place = AnnotationPlace { at, angle, mirrored, k };
     let px_per_unit = k * d.view.scale;
     // Fills first, so a mask hides the model under the rest of the symbol.
-    for mark in &marks {
+    for (i, mark) in &marks {
         let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
         let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
         let Some(first) = rings.first() else { continue };
@@ -8450,19 +8491,22 @@ pub(crate) fn annotation_marks(
         if let Some(t) = t {
             for (name, color) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
                 if let Some(p) = name.as_ref().and_then(|n| m.fill_patterns.get(n)) {
+                    let color = own(*i).unwrap_or(color);
                     layers.push((p, Rgb(color[0], color[1], color[2])));
                 }
             }
         }
         if layers.is_empty() && !masking {
-            d.fill(&pieces, Rgb(0, 0, 0));
+            let [r, g, b] = own(*i).unwrap_or_default();
+            d.fill(&pieces, Rgb(r, g, b));
         }
         for (p, color) in layers {
             fill_pattern(d, p, &rings, &pieces, color, (P2(0.0, 0.0), 0.0));
         }
         d.part = part;
     }
-    for mark in &marks {
+    for (i, mark) in &marks {
+        let ink = own(*i).map_or(INK, |[r, g, b]| Rgb(r, g, b));
         match mark {
             crate::family::annotation::PaperMark::Fill { .. } | crate::family::annotation::PaperMark::Dot { .. } => {
                 if let crate::family::annotation::PaperMark::Dot { centre, radius } = mark {
@@ -8474,14 +8518,18 @@ pub(crate) fn annotation_marks(
                             P2(x.0 + y * c, x.1 + y * s)
                         })
                         .collect();
-                    d.fill(&[ring], INK);
+                    d.fill(&[ring], ink);
                 }
             }
             crate::family::annotation::PaperMark::Line { pts, style } => {
                 let pts: Vec<P2> = pts.iter().map(|p| place.point(*p)).collect();
                 match style.as_deref().and_then(|n| m.line_styles.get(n)) {
-                    Some(st) => d.styled(m, st, pts.iter().map(|p| d.view.px(*p)).collect(), false),
-                    None => d.line(&pts, Pen::FINE, INK, false),
+                    Some(st) => {
+                        let mut st = st.clone();
+                        st.color = own(*i).unwrap_or(st.color);
+                        d.styled(m, &st, pts.iter().map(|p| d.view.px(*p)).collect(), false);
+                    }
+                    None => d.line(&pts, Pen::FINE, ink, false),
                 }
                 if let Some(n) = style
                     && !m.line_styles.contains_key(n)
@@ -8491,7 +8539,8 @@ pub(crate) fn annotation_marks(
             }
             crate::family::annotation::PaperMark::Label { at: label_at, height, text, align, text_type, valign, wrap } => {
                 let anchor = place.text(*label_at);
-                let color = text_type.as_deref().and_then(|n| m.text_types.get(n)).map_or(INK, |t| Rgb(t.color[0], t.color[1], t.color[2]));
+                let of_type = text_type.as_deref().and_then(|n| m.text_types.get(n)).map(|t| t.color);
+                let color = own(*i).or(of_type).map_or(INK, |[r, g, b]| Rgb(r, g, b));
                 match text_type.as_deref().and_then(|n| m.text_types.get(n)) {
                     Some(t) => {
                         let typed = match wrap {

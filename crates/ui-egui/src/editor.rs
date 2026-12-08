@@ -107,6 +107,28 @@ fn profile_text(p: &[[Expr; 2]]) -> String {
     p.iter().map(|[a, b]| format!("{}, {}", expr_text(a), expr_text(b))).collect::<Vec<_>>().join("\n")
 }
 
+/// A fill's rings as typed: each its points, one a line, a blank line between rings.
+fn loops_text(loops: &[Vec<[Expr; 2]>]) -> String {
+    loops.iter().map(|l| profile_text(l)).collect::<Vec<_>>().join("\n\n")
+}
+
+fn text_loops(s: &str) -> Result<Vec<Vec<[Expr; 2]>>, String> {
+    let mut loops: Vec<Vec<[Expr; 2]>> = Vec::new();
+    let mut now = String::new();
+    for l in s.lines().chain([""]) {
+        if l.trim().is_empty() {
+            if !now.trim().is_empty() {
+                loops.push(text_profile(&now)?);
+            }
+            now.clear();
+        } else {
+            now.push_str(l);
+            now.push('\n');
+        }
+    }
+    Ok(loops)
+}
+
 fn text_profile(s: &str) -> Result<Vec<[Expr; 2]>, String> {
     s.lines()
         .filter(|l| !l.trim().is_empty())
@@ -403,8 +425,7 @@ pub(crate) enum Part {
     Fill,
 }
 
-/// A symbol as typed. `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a
-/// label's height.
+/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -419,9 +440,9 @@ struct SymbolText {
     align: LabelAlign,
     /// The project's line style its line or arc is drawn in; blank, Thin Lines.
     style: String,
-    /// A fill's rings, as JSON: `[[x, y], …]` per ring, numbers or formulas.
+    /// A fill's rings: each its points, one a line, numbers or formulas, a blank line between rings.
     fill: String,
-    /// A fill's project type: `Masking`, `Solid Black`, a hatch; blank, solid black.
+    /// An annotation fill's project type: `Masking`, `Solid Black`, a hatch; blank, solid black.
     fill_type: String,
     /// The project's text type its label is drawn in; blank, the family's stroke lettering.
     text_type: String,
@@ -434,6 +455,10 @@ struct SymbolText {
     subcategory: String,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
     visibility: Option<bimcraft_core::family::Visibility>,
+    /// A component fill's pattern, the project's by name; blank, solid.
+    pattern: String,
+    /// The colour it is drawn in; none, the element's.
+    color: Option<[u8; 3]>,
 }
 
 impl SymbolText {
@@ -458,13 +483,15 @@ impl SymbolText {
             visible: String::new(),
             subcategory: String::new(),
             visibility: None,
+            pattern: String::new(),
+            color: None,
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
-            Part::Fill => SymbolText { fill: s("[[0, 0], [100, 0], [100, 50], [0, 50]]"), ..base },
+            Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
         }
     }
 
@@ -477,6 +504,7 @@ impl SymbolText {
         t.visible = y.visible.as_ref().map(expr_text).unwrap_or_default();
         t.subcategory = y.subcategory.clone().unwrap_or_default();
         t.visibility = y.visibility;
+        t.color = y.color;
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
@@ -490,8 +518,9 @@ impl SymbolText {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
         } else if let Some(f) = &y.fill {
             t.part = Part::Fill;
-            t.fill = serde_json::to_string(&f.rings).unwrap_or_default();
+            t.fill = loops_text(&f.rings);
             t.fill_type = f.type_name.clone().unwrap_or_default();
+            t.pattern = f.pattern.clone().unwrap_or_default();
         }
         t
     }
@@ -502,7 +531,7 @@ impl SymbolText {
         let centre = [text_expr(&self.centre[0]), text_expr(&self.centre[1])];
         let subcategory = (!self.subcategory.trim().is_empty()).then(|| self.subcategory.clone());
         let style = (!self.style.trim().is_empty()).then(|| self.style.clone());
-        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, style, ..Symbol::default() };
+        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, style, color: self.color, ..Symbol::default() };
         Ok(match self.part {
             Part::Arc => Symbol {
                 arc: Some(Curve { centre, radius: text_expr(&self.radius), from: text_expr(&self.from), to: text_expr(&self.to) }),
@@ -522,14 +551,9 @@ impl SymbolText {
             },
             Part::Dot => Symbol { dot: Some(Circle { centre, radius: text_expr(&self.radius) }), ..base },
             Part::Fill => {
-                let rings: Vec<Vec<[Expr; 2]>> = serde_json::from_str(&self.fill).map_err(|e| format!("fill rings: {e}"))?;
-                Symbol {
-                    fill: Some(bimcraft_core::family::Fill {
-                        rings,
-                        type_name: (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone()),
-                    }),
-                    ..base
-                }
+                let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
+                let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
+                Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
             }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
@@ -1386,35 +1410,56 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// The selected symbol's Properties (symbol `i`): what it is drawn from, as typed, each number with "=" (Associate Family
 /// Parameter); Visible with "="; its subcategory and its Visibility Settings. Symbols are drawn in plan only, so they have no
 /// shape in the family's views to drag: their numbers are typed here.
-fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
+/// `patterns`: the project's fill patterns but the solid ones, which a component's fill may name.
+fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[String]) {
     use crate::adaptive_editor::{Field, Slot};
     let mut links = association::Controls::new(ed);
     let (values, params) = (ed.values(), ed.parameter_kinds());
     let mut open_visibility = false;
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
+    let annotation = ed.category.is_annotation();
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
     document::group(ui, msg!("Constraints"), |ui| {
-        if y.part == Part::Fill {
-            ui.label(t("Rings (JSON)"));
-            let r = ui.add(TextEdit::multiline(&mut y.fill).desired_rows(3).desired_width(w).id_salt(("fe-symbol-fill", i)));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Filled Region Rings"))));
-            ui.end_row();
-            ui.label(t("Fill Type"));
-            field(ui, format!("{} {n}", t("Symbol Fill Type")), &mut y.fill_type, w);
-            ui.end_row();
-            return;
-        }
-        if y.part == Part::Line {
-            ui.label(t("Points"));
-            let r = ui.add(TextEdit::multiline(&mut y.line).desired_rows(3).desired_width(w).id_salt(("fe-symbol-line", i)));
+        // A line's points, or a fill's rings one after another, a blank line between them.
+        if matches!(y.part, Part::Line | Part::Fill) {
+            // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
+            // it and Colour stay in sight.
+            ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
+            let (typed, rows) = if y.part == Part::Fill { (&mut y.fill, 6) } else { (&mut y.line, 3) };
+            let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+            let r = ScrollArea::vertical()
+                .id_salt(("fe-symbol-line-scroll", i))
+                .max_height(tall)
+                .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
+                .inner;
             r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
-            ui.label(t("Line Style"));
-            field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
-            ui.end_row();
+            if y.part == Part::Line {
+                ui.label(t("Line Style"));
+                field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
+                ui.end_row();
+            } else if annotation {
+                // An annotation's fill is one of the project's filled region types.
+                ui.label(t("Fill Type"));
+                field(ui, format!("{} {n}", t("Symbol Fill Type")), &mut y.fill_type, w);
+                ui.end_row();
+            } else {
+                // A component's is solid, or one of the project's fill patterns by name.
+                ui.label(t("Pattern"));
+                let solid = t(bimcraft_core::fills::SOLID_FILL).to_string();
+                let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
+                let c = ComboBox::from_id_salt(("fe-symbol-pattern", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut y.pattern, String::new(), &solid);
+                    for name in patterns {
+                        ui.selectable_value(&mut y.pattern, name.clone(), name);
+                    }
+                });
+                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Pattern"))));
+                ui.end_row();
+            }
             return;
         }
         if y.part == Part::Arc {
@@ -1532,6 +1577,23 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
             c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
+        // Its own colour, or By Category: the element's (its category's, or what a view gives it).
+        ui.label(t("Colour"));
+        ui.horizontal(|ui| {
+            let mut by_category = y.color.is_none();
+            let r = ui.checkbox(&mut by_category, t(options::BY_CATEGORY));
+            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+            if r.changed() {
+                y.color = if by_category { None } else { Some([0, 0, 0]) };
+            }
+            let mut c = y.color.unwrap_or([0, 0, 0]);
+            let r = ui.add_enabled_ui(y.color.is_some(), |ui| crate::colour::srgb(ui, &mut c)).inner;
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+            if r.changed() && y.color.is_some() {
+                y.color = Some(c);
+            }
+        });
+        ui.end_row();
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
         let r = ui.button(t("Edit…"));
@@ -2247,7 +2309,28 @@ mod tests {
             ..Symbol::default()
         };
         assert_eq!(SymbolText::of(&dot).symbol().unwrap(), dot);
-        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot] {
+        // A fill of two rings with a pattern and a colour, an annotation's masking one, and a line in a colour: as they were.
+        let n = Expr::Number;
+        let region = Symbol {
+            fill: Some(bimcraft_core::family::Fill {
+                rings: vec![
+                    vec![[n(0.0), n(0.0)], [Expr::Formula("Width".into()), n(0.0)], [n(0.0), n(400.0)]],
+                    vec![[n(10.0), n(10.0)], [n(50.0), n(10.0)], [n(10.0), n(50.0)]],
+                ],
+                type_name: None,
+                pattern: Some("Diagonal Up".into()),
+            }),
+            color: Some([255, 210, 0]),
+            ..Symbol::default()
+        };
+        assert_eq!(SymbolText::of(&region).symbol().unwrap(), region);
+        let ring = vec![[n(0.0), n(0.0)], [n(5.0), n(0.0)], [n(0.0), n(5.0)]];
+        let fill = bimcraft_core::family::Fill { rings: vec![ring], type_name: Some("Masking".into()), pattern: None };
+        let masking = Symbol { fill: Some(fill), ..Symbol::default() };
+        assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
+        let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
+        assert_eq!(SymbolText::of(&red).symbol().unwrap(), red);
+        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill] {
             assert_eq!(SymbolText::of(&SymbolText::blank(part).symbol().unwrap()).part, part);
         }
         let p = Parameter { name: "Legs".into(), kind: Holds::YesNo, instance: true, value: json!(true), ..Parameter::default() };

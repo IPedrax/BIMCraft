@@ -31546,3 +31546,15 @@ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections
 msgstr ""
 "• Breit / Schwer (0,50 mm — 0,70 mm): geschnittene Wände und "
 "Tragwerksschnitte."
+
+#: crates/ui-egui/src/editor/sketch.rs:921
+msgid ""
+"A filled region takes up to {} loops of up to {} points each: draw fewer, or "
+"with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:665
+msgid ""
+"Filled Region: an area the family's plans fill, under their lines, sketched "
+"as closed loops"
+msgstr ""

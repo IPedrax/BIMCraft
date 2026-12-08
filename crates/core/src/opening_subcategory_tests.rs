@@ -56,8 +56,8 @@ fn on_swing(s: &Session, id: Id, key: &str) -> P2 {
     let marks = s.model.opening_marks(e);
     let line = marks
         .iter()
-        .filter(|(_, sub)| *sub == Some(key))
-        .filter_map(|(m, _)| match m {
+        .filter(|(_, sub, _)| *sub == Some(key))
+        .filter_map(|(m, ..)| match m {
             crate::family::Mark::Line(pts) => Some(pts.clone()),
             _ => None,
         })

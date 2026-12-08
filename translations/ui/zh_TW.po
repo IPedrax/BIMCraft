@@ -30717,3 +30717,15 @@ msgstr "• 特粗線 (0.70 mm — 筆 12)：被剖切的突出鋼筋混凝土�
 #: crates/ui-egui/src/standards.rs:94
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr "• 粗線 (0.50 mm — 0.70 mm)：被剖切的牆體與結構剖面。"
+
+#: crates/ui-egui/src/editor/sketch.rs:921
+msgid ""
+"A filled region takes up to {} loops of up to {} points each: draw fewer, or "
+"with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:665
+msgid ""
+"Filled Region: an area the family's plans fill, under their lines, sketched "
+"as closed loops"
+msgstr ""

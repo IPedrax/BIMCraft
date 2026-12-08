@@ -31379,3 +31379,15 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:94
 msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 msgstr "• Široká / silná (0,50 mm — 0,70 mm): řezané stěny a konstrukční řezy."
+
+#: crates/ui-egui/src/editor/sketch.rs:921
+msgid ""
+"A filled region takes up to {} loops of up to {} points each: draw fewer, or "
+"with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:665
+msgid ""
+"Filled Region: an area the family's plans fill, under their lines, sketched "
+"as closed loops"
+msgstr ""
