@@ -313,7 +313,7 @@ impl Scene<'_> {
 
 /// Where a plane of frame `f` crosses view `which`: its trace across the view's room, ends in the view's millimetres. None for a plane
 /// the view looks straight at (or askew), which has none.
-fn plane_trace(st: &Staged, which: Which, f: &bimcraft_core::family::Frame) -> Option<(P2, P2)> {
+pub(crate) fn plane_trace(st: &Staged, which: Which, f: &bimcraft_core::family::Frame) -> Option<(P2, P2)> {
     let eye = which.eye();
     let n = f.z;
     if (n[0] * eye[0] + n[1] * eye[1] + n[2] * eye[2]).abs() > 1e-6 {
