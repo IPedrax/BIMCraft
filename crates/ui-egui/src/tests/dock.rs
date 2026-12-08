@@ -51,6 +51,7 @@ fn the_project_browser_scrolls_from_anywhere_across_its_palette() {
         delta: vec2(0.0, -120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(h.get_by_label("Views (all)").rect().top() < before - 20.0, "it scrolled");

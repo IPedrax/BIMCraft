@@ -111,6 +111,7 @@ fn wheel(h: &mut Harness<BimApp>) {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -300,6 +301,7 @@ fn an_adaptive_familys_modelling_view_zooms_too() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(cam(&h).scale > armed.scale, "the wheel zooms in while armed: {} then {}", armed.scale, cam(&h).scale);

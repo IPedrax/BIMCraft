@@ -46,6 +46,7 @@ fn show_underlay_in_properties_starts_with_the_level_below() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -3000.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     pick(&mut h, Role::CheckBox, "Show Underlay");

@@ -84,8 +84,13 @@ fn click_in(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
 
 fn wheel(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
     hover(h, to, at);
-    let notch =
-        Event::MouseWheel { unit: MouseWheelUnit::Point, delta: vec2(0.0, 120.0), modifiers: Modifiers::NONE, phase: TouchPhase::Move };
+    let notch = Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, 120.0),
+        modifiers: Modifiers::NONE,
+        phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+    };
     send(h, to, [notch]);
 }
 
@@ -187,6 +192,7 @@ fn a_floating_view_inside_the_main_window_takes_the_first_wheel_over_it_too() {
         delta: vec2(0.0, 120.0),
         modifiers: Modifiers::NONE,
         phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert_eq!(h.state().sheet, two);

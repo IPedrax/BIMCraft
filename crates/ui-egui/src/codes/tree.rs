@@ -3418,6 +3418,7 @@ mod tests {
                 phase: egui::TouchPhase::Move,
                 delta: egui::vec2(-90.0, 0.0),
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run_steps(8);
             // Verify the wheel gesture actually exercised horizontal scrolling.

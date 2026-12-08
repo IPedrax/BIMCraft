@@ -32,6 +32,7 @@ fn background_grid_menu_and_instance_editor_change_only_the_active_view() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -1500.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     h.get_by_label("Edit Background Grids").scroll_to_me();
@@ -62,6 +63,7 @@ fn background_grid_templates_disable_view_parameters_and_bottom_menu() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -1500.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(h.get_by_label("Edit Background Grids").accesskit_node().is_disabled());

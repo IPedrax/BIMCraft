@@ -189,6 +189,7 @@ fn scroll_ribbon_right(h: &mut Harness<BimApp>) {
         delta: vec2(-3000.0, 0.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -881,6 +882,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!((h.state().screen(p) - at).length() < 1.0, "the point under the cursor stays put");
@@ -900,6 +902,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
             delta: vec2(0.0, dy),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         let s = h.state().screen(p);
@@ -1277,6 +1280,7 @@ fn zf_ze_and_za_zoom_to_fit() {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         assert!((h.state().screen(p) - fitted).length() > 10.0, "zoomed in");
@@ -2479,6 +2483,7 @@ fn in_3d_a_primary_drag_boxes_shift_and_the_middle_button_orbit_the_middle_butto
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let zoomed = cam(&h);

@@ -326,6 +326,7 @@ fn a_still_section_keeps_its_drawing_and_a_zoom_draws_it_again() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(drawn(&h) > resting, "a zoom draws it again");
@@ -359,6 +360,7 @@ fn a_pan_or_a_zoom_of_a_section_with_a_region_over_it_draws_the_picture_once_a_f
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     let mut zoom = Vec::new();
     for _ in 0..10 {

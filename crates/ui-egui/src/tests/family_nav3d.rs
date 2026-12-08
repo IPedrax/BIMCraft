@@ -56,6 +56,7 @@ fn the_wheel_zooms_toward_the_point_under_the_cursor() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let after = camera(&h);
@@ -171,6 +172,7 @@ mod gpu {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         assert!(camera(&h).scale > before.scale * 1.2, "the wheel zooms on the card too");

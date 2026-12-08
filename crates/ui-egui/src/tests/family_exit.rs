@@ -605,6 +605,7 @@ fn wheel(h: &mut Harness<BimApp>, at: Pos2, delta: f32) {
         delta: vec2(0.0, delta),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -626,6 +627,7 @@ fn zoom(h: &mut Harness<BimApp>, p: [f64; 3], delta: f32) {
         delta: vec2(0.0, delta),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }

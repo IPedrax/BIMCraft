@@ -184,6 +184,7 @@ fn the_wheel_sets_how_fast_it_flies_and_zooms_nothing() {
         delta: vec2(0.0, 100.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     frames(&mut h, 10);
     let faster = h.state().orbit.fly.unwrap().speed;
