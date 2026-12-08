@@ -379,7 +379,7 @@ fn a_scan_made_transparent_shows_what_is_behind_it_through_its_points_and_is_sti
     assert!(at.len() > 3000, "{}", at.len());
     // All of it clear: the wall alone, though a click there still picks the scan.
     run(&mut s, "modify", json!({"id": id, "transparency": 100}));
-    assert_eq!(crate::commands::element_json(&s.model, id)["transparency"], json!(100));
+    assert_eq!(crate::element_json(&s.model, id)["transparency"], json!(100));
     let clear = picture(&s);
     assert_eq!(pixels(&clear, red), 0);
     assert!(at.iter().all(|&(x, y)| clear.pick(x, y) == Some(id)));
@@ -419,7 +419,7 @@ fn a_scan_turned_off_shows_in_no_view_and_nothing_snaps_to_it_until_it_is_turned
     let level = s.model.levels()[0].0;
     let planned = |s: &Session| render::plan(&s.model, level, 600, 600).owners.contains(&Some(id));
     assert!(shown(&s) && planned(&s));
-    assert_eq!(crate::commands::element_json(&s.model, id)["visible"], json!(true));
+    assert_eq!(crate::element_json(&s.model, id)["visible"], json!(true));
     run(&mut s, "modify", json!({"id": id, "visible": false}));
     assert!(!shown(&s) && !planned(&s));
     assert!(gpu::Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap().dots.is_empty());
