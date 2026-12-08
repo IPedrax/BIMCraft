@@ -80,7 +80,7 @@ jobs:
           # The desktop app's updater takes this exact name from the release (`Target::asset_name` in crates/update), and installs it
           # only if it matches the SHA-256 digest GitHub gives the uploaded asset: rename it there too, or updates stop installing.
           $msi = "bimcraft-$version-windows-x64.msi"
-          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
+          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$($version.Split('-')[0]) -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "MSI=$msi"
 
@@ -91,7 +91,7 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $rebuilt = "$env:RUNNER_TEMP\rebuilt.msi"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$($version.Split('-')[0]) -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           packaging/windows/check-install.ps1 -Msi $env:MSI -Upgrade $rebuilt
 
@@ -360,7 +360,12 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "BIMCraft ${{ github.ref_name }}" --generate-notes
+        # A tag with a suffix (v1.0.0-pre.1) is marked as a pre-release, so the updater, which asks for the latest release, does
+        # not offer it to people on a stable one.
+        run: |
+          flags=()
+          if [[ "${{ github.ref_name }}" == *-* ]]; then flags=(--prerelease); fi
+          gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "BIMCraft ${{ github.ref_name }}" --generate-notes "${flags[@]}"
 
   # The APT repository. It runs once the release exists and only for a stable tag, inside this workflow and not on `release: published`,
   # because an event that the workflow's GITHUB_TOKEN causes starts no other workflow run. The environment `apt` holds the signing key

@@ -450,7 +450,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bimcraft-assistant"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-core",
  "ring",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-core"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-i18n",
  "crs-definitions",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-cowork"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-core",
  "flate2",
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-dwg"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "acadrust",
  "bimcraft-core",
@@ -508,11 +508,11 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-i18n"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 
 [[package]]
 name = "bimcraft-plugin"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "base64 0.22.1",
  "bimcraft-core",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-pyaddins"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-core",
  "serde_json",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-rvt"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-core",
  "cfb",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-ui-rune"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "bimcraft-assistant",
  "bimcraft-core",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "bimcraft-update"
-version = "0.12.0"
+version = "1.0.0-pre.1"
 dependencies = [
  "ring",
  "semver",
