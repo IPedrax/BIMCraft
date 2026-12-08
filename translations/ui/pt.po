@@ -30797,3 +30797,1003 @@ msgstr "Direita"
 msgctxt "side"
 msgid "Top"
 msgstr "Superior"
+
+#: crates/ui-egui/src/standards.rs:138
+msgid "0.75 in (19.05 mm) binding margin"
+msgstr "0,75 pol (19,05 mm) margem de fixação"
+
+#: crates/ui-egui/src/standards.rs:218
+msgid "45° Oblique Stroke (Tick)"
+msgstr "Traço oblíquo a 45° (Tick)"
+
+#: crates/ui-egui/src/parameters.rs:1620
+msgid ""
+"A dictionary is a file of parameter definitions to share between projects: "
+"keep it on a shared drive or in a Git repository."
+msgstr ""
+"Um dicionário é um arquivo de definições de parâmetros para compartilhar "
+"entre projetos: mantenha-o em uma unidade compartilhada ou em um repositório "
+"Git."
+
+#: crates/ui-egui/src/editor/dimensions.rs:1278
+msgid "A dimension keeps two references at least: delete it to take it away."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1321
+msgid ""
+"A labelled dimension measures one segment: take its label off to add a "
+"witness line."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1629
+msgid ""
+"A name of your own for this state, such as 2026 standard. Nothing compares "
+"it."
+msgstr ""
+"Um nome à sua escolha para este estado, como norma 2026. Nada o compara."
+
+#: crates/ui-egui/src/editor/work_plane.rs:105
+msgid ""
+"A profile is drawn on the plane square to its path: set the sweep's work "
+"plane in Sketch Path."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:162
+msgid "ASME / AIA: 180 mm"
+msgstr "ASME / AIA: 180 mm"
+
+#: crates/ui-egui/src/standards.rs:93
+msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+msgstr "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+
+#: crates/ui-egui/src/standards.rs:225
+msgid "Above dimension line (continuous)"
+msgstr "Acima da linha de cota (contínua)"
+
+#: crates/ui-egui/src/standards.rs:169
+msgid "Active (NBR 17067: A4 module folding with ear)"
+msgstr "Ativas (NBR 17067: dobra em módulo A4 com orelha)"
+
+#: crates/ui-egui/src/parameters.rs:1651
+msgid "Add Checked Project Parameters"
+msgstr "Adicionar parâmetros do projeto marcados"
+
+#: crates/ui-egui/src/parameters.rs:1400
+msgid ""
+"Add Parameter makes one for the families checked. A type parameter's value "
+"goes on all their types; each type can then change it in Type Properties."
+msgstr ""
+"Adicionar Parâmetro cria um para as famílias marcadas. O valor de um "
+"parâmetro de tipo vai para todos os seus tipos; cada tipo pode depois alterá-"
+"lo em Propriedades do Tipo."
+
+#: crates/ui-egui/src/editor/modify.rs:1060
+msgid "Align can't take that: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:81
+msgid ""
+"Aligned per group type: a grouped element's value is its group type's, the "
+"same in every group of it, and changes in Edit Group. Vary by group "
+"instance: each group's element holds its own, set in Properties with the "
+"element Tab-selected, without Edit Group."
+msgstr ""
+"Alinhados por tipo de grupo: o valor de um elemento agrupado é o do seu tipo "
+"de grupo, o mesmo em todos os grupos dele, e muda em Editar grupo. Variam "
+"por instância de grupo: o elemento de cada grupo tem o seu, definido em "
+"Propriedades com o elemento selecionado com Tab, sem Editar grupo."
+
+#: crates/ui-egui/src/standards.rs:106
+msgid "Annotation Pens (mm on paper):"
+msgstr "Penas de anotação (mm no papel):"
+
+#: crates/ui-egui/src/parameters.rs:752
+msgid "Applied."
+msgstr "Aplicado."
+
+#: crates/ui-egui/src/parameters.rs:519
+msgid "Apply copies each type's value of {} to its elements."
+msgstr "Aplicar copia o valor de {} de cada tipo para os seus elementos."
+
+#: crates/ui-egui/src/parameters.rs:516
+msgid "Apply wipes the values {} elements have of {}."
+msgstr "Aplicar apaga os valores que {} elementos têm de {}."
+
+#: crates/ui-egui/src/parameters.rs:872
+msgid "As the project has it"
+msgstr "Como está no projeto"
+
+#: crates/ui-egui/src/editor/sketch.rs:1871
+msgid "Cancel Edit Mode: the path as it was, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1875
+msgid "Cancel Edit Mode: the profile as it was, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1157
+msgid "Cancel Import"
+msgstr "Cancelar importação"
+
+#: crates/ui-egui/src/parameters.rs:1053
+msgid "Categories for rows that name none"
+msgstr "Categorias para linhas que não indicam nenhuma"
+
+#: crates/ui-egui/src/parameters.rs:1017
+msgid "Category Mapping"
+msgstr "Mapeamento de categorias"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:583
+msgid "Ceiling Plan:"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:226
+msgid "Centered in dimension line break"
+msgstr "Centralizado na quebra da linha de cota"
+
+#: crates/ui-egui/src/parameters.rs:1715
+msgid "Check All Definitions"
+msgstr "Marcar Todas as Definições"
+
+#: crates/ui-egui/src/parameters.rs:1858
+msgid "Check parameters to give them categories."
+msgstr "Marque parâmetros para dar-lhes categorias."
+
+#: crates/ui-egui/src/parameters.rs:1652
+msgid "Check them on the Parameters tab first."
+msgstr "Marque-os primeiro na aba Parâmetros."
+
+#: crates/ui-egui/src/editor/document.rs:852
+msgid ""
+"Close Inactive Views: keep this view and one view of every other open family"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:275
+msgid ""
+"Configure national and international technical drawing standards (NBR, ISO, "
+"ANSI, EU). Adapting the program applies standard line weights, sheet "
+"formats, object styles, and dimensioning conventions."
+msgstr ""
+"Configure normas técnicas nacionais e internacionais de desenho (NBR, ISO, "
+"ANSI, EU). Adaptar o programa aplica espessuras de linha, formatos de folha, "
+"estilos de objeto e convenções de cotagem padrão."
+
+#: crates/ui-egui/src/parameters.rs:1101
+msgid "Conflict"
+msgstr "Conflito"
+
+#: crates/ui-egui/src/parameters.rs:1628
+msgid ""
+"Counts up by itself each time the file is saved, so a project can tell it is "
+"behind."
+msgstr ""
+"Aumenta sozinho a cada gravação do arquivo, para que um projeto saiba que "
+"está desatualizado."
+
+#: crates/ui-egui/src/lib.rs:6050
+msgid "Decimal places"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "Decision"
+msgstr "Decisão"
+
+#: crates/ui-egui/src/parameters.rs:967
+msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
+msgstr ""
+"Excluir os parâmetros que nenhum valor, tabela, filtro, identificador ou "
+"fórmula usa."
+
+#: crates/ui-egui/src/orbit.rs:1918
+msgid ""
+"Detail shown from {} to {}; {} elements farther away are left out to fit the "
+"memory there is."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1581
+msgid "Dictionary in use"
+msgstr "Dicionário em uso"
+
+#: crates/ui-egui/src/standards.rs:216
+msgid "Dimension Terminator:"
+msgstr "Terminador de cota:"
+
+#: crates/ui-egui/src/standards.rs:223
+msgid "Dimension Text Placement:"
+msgstr "Posicionamento do texto de cota:"
+
+#: crates/ui-egui/src/standards.rs:210
+msgid ""
+"Dimension lines, witness lines, terminators, text placement, and level "
+"marker symbols."
+msgstr ""
+"Linhas de cota, linhas de extensão, terminadores, posicionamento de texto e "
+"símbolos de nível."
+
+#: crates/ui-egui/src/editor/sketch.rs:1724
+msgid ""
+"Draw the path: lines and arcs end to end, open or closed; then Finish Edit "
+"Mode."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1707
+msgid ""
+"Draw the top, on the plane at the blend's Second End; then Finish Edit Mode."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1316
+msgid "EQ needs two segments: the dimension is no longer EQ."
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:386
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr ""
+"Cada campo é um comprimento, e Superior pode ficar vazio para o nível acima."
+
+#: crates/ui-egui/src/editor/dimensions.rs:1223
+msgid "Edit Witness Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1271
+msgid "Edit Witness Lines works on an aligned dimension."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:716
+msgid ""
+"Edit Witness Lines: select an aligned dimension in a plan or an elevation "
+"first."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:219
+msgid "Filled Arrowhead"
+msgstr "Seta cheia"
+
+#: crates/ui-egui/src/editor/find_replace.rs:94
+msgid "Find All"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:796
+#: crates/ui-egui/src/editor/find_replace.rs:77
+msgid "Find/Replace"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:131
+msgid "Find/Replace: \"{}\" is in none of the family's text"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:794
+msgid "Find/Replace: find words in the family's text, and replace them"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:135
+msgid "Find/Replace: found in {} texts, selected"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:102
+msgid ""
+"Find/Replace: what replaces it can't hold { or }, which name a parameter."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:133
+msgid "Find/Replace: {} replaced"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1870
+msgid ""
+"Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1874
+msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:582
+msgid "Floor Plan:"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:167
+msgid "Folding Marks:"
+msgstr "Marcas de dobramento:"
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "Here"
+msgstr "Aqui"
+
+#: crates/ui-egui/src/standards.rs:86
+msgid "ISO 128 / EN ISO 128 Line Series:"
+msgstr "Série de linhas ISO 128 / EN ISO 128:"
+
+#: crates/ui-egui/src/standards.rs:137
+msgid "ISO 5457: 20 mm filing margin"
+msgstr "ISO 5457: margem de 20 mm para arquivamento"
+
+#: crates/ui-egui/src/standards.rs:161
+msgid "ISO 7200: 180 mm"
+msgstr "ISO 7200: 180 mm"
+
+#: crates/ui-egui/src/parameters.rs:1168
+msgid "Imported: {} made, {} changed."
+msgstr "Importado: {} criados, {} alterados."
+
+#: crates/ui-egui/src/parameters.rs:1518
+msgid "In This Project"
+msgstr "Neste projeto"
+
+#: crates/ui-egui/src/parameters.rs:1090
+msgid "In the File"
+msgstr "No arquivo"
+
+#: crates/ui-egui/src/editor/find_replace.rs:88
+msgid "In the family's text; what is in braces, a parameter, is left as it is."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:170
+msgid "Inactive (flat storage)"
+msgstr "Inativas (armazenamento plano)"
+
+#: crates/ui-egui/src/standards.rs:99
+msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+msgstr "Normas de linhas JIS Z 8310 / JIS A 0150:"
+
+#: crates/ui-egui/src/parameters.rs:1117 crates/ui-egui/src/parameters.rs:1123
+msgid "Keep Separate"
+msgstr "Manter separado"
+
+#: crates/ui-egui/src/standards.rs:131
+msgid "Left Filing / Binding Margin:"
+msgstr "Margem esquerda de fixação / arquivamento:"
+
+#: crates/ui-egui/src/browser.rs:335
+msgid "Legends are coming in a later version."
+msgstr "As legendas virão em uma versão futura."
+
+#: crates/ui-egui/src/standards.rs:256
+msgid "Level Marker Symbol:"
+msgstr "Símbolo de nível:"
+
+#: crates/ui-egui/src/parameters.rs:1539
+msgid "Loaded; nothing taken from it yet"
+msgstr "Carregado; nada foi usado dele ainda"
+
+#: crates/ui-egui/src/parameters.rs:1078
+msgid "Make All:"
+msgstr "Tornar Todos:"
+
+#: crates/ui-egui/src/parameters.rs:958
+msgid "Make Project Parameters"
+msgstr "Tornar parâmetros do projeto"
+
+#: crates/ui-egui/src/editor/find_replace.rs:86
+msgid "Match case"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:87
+msgid "Match whole word only"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:136
+msgid "NBR 16752: 25 mm on all formats"
+msgstr "NBR 16752: 25 mm em todos os formatos"
+
+#: crates/ui-egui/src/standards.rs:160
+msgid "NBR 16752: max 178 mm"
+msgstr "NBR 16752: máx. 178 mm"
+
+#: crates/ui-egui/src/standards.rs:78
+msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+msgstr "Hierarquia de linhas arquitetônicas da NBR 16861 / NBR 6492:"
+
+#: crates/ui-egui/src/standards.rs:177
+msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+msgstr "Regras de dobramento da NBR 17067:"
+
+#: crates/ui-egui/src/standards.rs:246
+msgid "NBR 17068: 1 to 2 mm clearance"
+msgstr "NBR 17068: afastamento de 1 a 2 mm"
+
+#: crates/ui-egui/src/standards.rs:235
+msgid "NBR 17068: 2 to 3 mm extension"
+msgstr "NBR 17068: prolongamento de 2 a 3 mm"
+
+#: crates/ui-egui/src/standards.rs:258
+msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+msgstr "NBR 6492: Alvo em planta (±0,00), triângulo equilátero em corte"
+
+#: crates/ui-egui/src/parameters.rs:1520
+msgid "No dictionary is loaded in this project yet."
+msgstr "Nenhum dicionário está carregado neste projeto."
+
+#: crates/ui-egui/src/parameters.rs:959
+msgid "No longer from a dictionary. They keep their GUIDs."
+msgstr "Deixam de vir de um dicionário. Mantêm seus GUIDs."
+
+#: crates/ui-egui/src/parameters.rs:935
+msgid ""
+"No project parameters yet: Add Parameter makes one, Import/Export brings "
+"them from a file."
+msgstr ""
+"Ainda não há parâmetros do projeto: Adicionar parâmetro cria um, Importar/"
+"Exportar os traz de um arquivo."
+
+#: crates/ui-egui/src/editor/work_plane.rs:296
+msgid "No view shows {} flat: open {3D}, which sketches on any plane."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:252
+msgid "Nominal Text Height:"
+msgstr "Altura nominal do texto:"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:352
+msgid "Offsets from Ref. Level."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1592
+msgid "Open Dictionary..."
+msgstr "Abrir dicionário..."
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:143
+msgid "Other Borders (Top, Right, Bottom):"
+msgstr "Outras margens (superior, direita, inferior):"
+
+#: crates/ui-egui/src/standards.rs:124
+msgid ""
+"Paper sizes, sheet borders, filing margins, title blocks, and folding "
+"specifications."
+msgstr ""
+"Formatos de papel, margens de folha, margens de fixação, carimbos e "
+"especificações de dobramento."
+
+#: crates/ui-egui/src/standards.rs:187
+msgid ""
+"Pen assignments by model category: how walls, columns, doors, windows, and "
+"floors draw."
+msgstr ""
+"Atribuição de penas por categoria de modelo: como paredes, pilares, portas, "
+"janelas e pisos desenham."
+
+#: crates/ui-egui/src/standards.rs:73
+msgid ""
+"Pen widths conforming to the selected standard: fine, medium, and heavy line "
+"hierarchies on paper."
+msgstr ""
+"Espessuras de traço em conformidade com a norma selecionada: hierarquia de "
+"linhas finas, médias e grossas no papel."
+
+#: crates/ui-egui/src/editor/dimensions.rs:1324
+msgid "Pick a reference parallel to the dimension's."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1061
+msgid "Pick a reference plane, a reference line or a form's edge."
+msgstr ""
+
+#: crates/ui-egui/src/section/tools.rs:131
+msgid "Pick levels, perpendicular grids or detail lines in this view."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6037
+msgid "Project Units (UN): how lengths show and read; now {}"
+msgstr ""
+"Unidades do projeto (UN): como os comprimentos aparecem e são lidos; agora {}"
+
+#: crates/ui-egui/src/editor/document.rs:873
+msgid "Project Units: how lengths show and read, the project's; now {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:47
+msgid "Projection Method:"
+msgstr "Método de projeção:"
+
+#: crates/ui-egui/src/standards.rs:39
+msgid "Region / Country:"
+msgstr "Região / País:"
+
+#: crates/ui-egui/src/parameters.rs:1663
+msgid "Remove Checked"
+msgstr "Remover marcados"
+
+#: crates/ui-egui/src/editor/document.rs:190
+msgid "Repeat Last Command: no tool has been picked in this family yet."
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:93
+msgid "Replace All"
+msgstr ""
+
+#: crates/ui-egui/src/editor/find_replace.rs:80
+msgid "Replace with:"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:325
+msgid "Reset to NBR Defaults"
+msgstr "Redefinir para padrão NBR"
+
+#: crates/ui-egui/src/editor/document.rs:1745
+msgid ""
+"Reveal Hidden Elements: what the view hides drawn in magenta, so it can be "
+"picked and unhidden"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1627
+msgid "Revision {}, changed {}"
+msgstr "Revisão {}, alterada em {}"
+
+#: crates/ui-egui/src/properties.rs:2291
+msgid "Roof's slope"
+msgstr "Inclinação do telhado"
+
+#: crates/ui-egui/src/parameters.rs:1583
+msgid "Save Dictionary first: there are changes not saved."
+msgstr "Salve o dicionário primeiro: há alterações não salvas."
+
+#: crates/ui-egui/src/scale.rs:78
+msgid ""
+"Scale takes detail lines, filled regions, dimensions, CAD drawings, images "
+"and PDFs: text, families and model elements keep their size"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1275
+msgid "Segment {} is locked: unlock it to change its witness lines."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2080
+msgid "Selection Box"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:372
+msgid "Selection Box boxes forms and nested instances:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:374
+msgid "Selection Box: select the forms or nested instances to box first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:394
+msgid "Selection Box: what is selected draws nothing in {3D} to box."
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:381
+msgid "Selection Box: {3D} can't be drawn."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:808
+msgid "Show Existing Parameters"
+msgstr "Mostrar parâmetros existentes"
+
+#: crates/ui-egui/src/parameters.rs:1550
+msgid "Show what its file would change."
+msgstr "Mostrar o que o arquivo alteraria."
+
+#: crates/ui-egui/src/parameters.rs:1705
+msgid ""
+"Show what the project's copies of these parameters would change to match "
+"this dictionary, categories too."
+msgstr ""
+"Mostra o que mudaria nas cópias destes parâmetros no projeto para coincidir "
+"com este dicionário, inclusive as categorias."
+
+#: crates/ui-egui/src/editor/sketch.rs:1694
+msgid ""
+"Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish "
+"Edit Mode makes the sweep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1692
+msgid ""
+"Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; "
+"Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1073
+msgid "Skip rows that need a decision"
+msgstr "Ignorar linhas que precisam de decisão"
+
+#: crates/ui-egui/src/properties.rs:2304
+msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+msgstr ""
+"Inclinação: um número de graus de 0 a {}, ou em branco para a do telhado"
+
+#: crates/ui-egui/src/standards.rs:293
+msgid "Standard Preset"
+msgstr "Conjunto de normas"
+
+#: crates/ui-egui/src/standards.rs:259
+msgid "Standard elevation marker triangle"
+msgstr "Triângulo padrão de elevação"
+
+#: crates/ui-egui/src/standards.rs:61
+msgid "Standards Included in this Preset:"
+msgstr "Normas incluídas neste conjunto:"
+
+#: crates/ui-egui/src/standards.rs:51
+msgid "Suggested Units:"
+msgstr "Unidades sugeridas:"
+
+#: crates/ui-egui/src/editor/document.rs:849
+msgid "Tab Windows"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:849
+msgid "Tab Windows: show one family view at a time"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1072
+msgid "Take off categories the file doesn't list"
+msgstr "Retirar categorias que o arquivo não lista"
+
+#: crates/ui-egui/src/editor/modify.rs:1172
+msgid ""
+"That plane is parallel to the work plane and crosses it nowhere: pick "
+"another, or set another work plane."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1333
+msgid "That reference lies on one the dimension has: it would measure nothing."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1168
+msgid ""
+"That runs square to the work plane, so it is no line on it: pick another, or "
+"set another work plane."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1116 crates/ui-egui/src/parameters.rs:1123
+msgid "The Same Parameter"
+msgstr "O mesmo parâmetro"
+
+#: crates/ui-egui/src/editor/sketch.rs:1709
+msgid ""
+"The base is closed: Edit Top to sketch the top, at the blend's Second End."
+msgstr ""
+
+#: crates/ui-egui/src/editor/lit3d.rs:369
+msgid "The box is unchanged."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:733
+msgid "The dimension is gone: Edit Witness Lines ends."
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1342
+msgid "The lock on segment {} went: it is two segments now."
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:287
+msgid "The path's plane"
+msgstr ""
+
+#: crates/ui-egui/src/editor/work_plane.rs:288
+msgid "The profile's plane"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1598
+msgid "The project stops loading this dictionary. Its file stays where it is."
+msgstr ""
+"O projeto deixa de carregar este dicionário. O arquivo permanece onde está."
+
+#: crates/ui-egui/src/editor/sketch.rs:1705
+msgid ""
+"The top is closed: Finish Edit Mode makes the blend, or Edit Base to change "
+"its base."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1048
+msgid "These go on every component, the nearest category there is here: {}"
+msgstr ""
+"Estes vão em todos os componentes, a categoria mais próxima que há aqui: {}"
+
+#: crates/ui-egui/src/editor/document.rs:835
+msgid "Thin Lines: every line one pixel wide"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:629
+msgid ""
+"This changes the project's units now, not on Load into Project; the "
+"project's Undo takes it back."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1541
+msgid "This project has {}, the file {}"
+msgstr "Este projeto tem {}, o arquivo {}"
+
+#: crates/ui-egui/src/editor/document.rs:843
+msgid "Tile Windows"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:844
+msgid "Tile Windows: show this family's open views together"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:155
+msgid "Title Block Width:"
+msgstr "Largura da legenda / carimbo:"
+
+#: crates/ui-egui/src/parameters.rs:871
+msgid "To be changed"
+msgstr "A alterar"
+
+#: crates/ui-egui/src/parameters.rs:869
+msgid "To be deleted"
+msgstr "A excluir"
+
+#: crates/ui-egui/src/parameters.rs:870
+msgid "To be made"
+msgstr "A criar"
+
+#: crates/ui-egui/src/editor/document.rs:1004
+msgid "Trim/Extend"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1703
+msgid "Update Project"
+msgstr "Atualizar Projeto"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:506
+msgid "View-Specific Element Graphics"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:829
+msgid ""
+"Visibility/Graphics: what the view shown draws of each category, for the "
+"session"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1702
+msgid "Visual Style: how {3D} draws surfaces: Shaded, Hidden Line or Wireframe"
+msgstr ""
+
+#: crates/ui-egui/src/editor/dimensions.rs:1312
+msgid ""
+"What would be left are points alone, which face no way to measure along."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:111
+msgid "Width (mm)"
+msgstr "Espessura (mm)"
+
+#: crates/ui-egui/src/standards.rs:241
+msgid "Witness Line Gap:"
+msgstr "Afastamento da linha de chamada:"
+
+#: crates/ui-egui/src/standards.rs:230
+msgid "Witness Line Overshoot:"
+msgstr "Prolongamento da linha de chamada:"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:325
+msgid "a view range is the floor plan's: open Floor Plans > Ref. Level"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:417
+msgid ""
+"an adaptive family's views hide for now only: use Temporary Hide/Isolate"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1007
+msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
+msgstr "criar {} | modificar {} | existentes {} | conflitos {} | ignorar {}"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:303
+msgid "graphic display options are for {3D}: open it from the Project Browser"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:426
+msgid ""
+"reference planes have no category to hide in a family's view: Hide Element "
+"hides each"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:444
+msgid ""
+"select a form the view hides with its category first: Reveal Hidden Elements "
+"shows them"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:469
+msgid "select a form to override its graphics in the view first"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:74
+msgid "select the annotation, CAD drawing, image or PDF to scale first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:450
+msgid "select what the view hides first: Reveal Hidden Elements shows it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/view_graphics.rs:422
+msgid "select what to hide in the view first"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:247
+msgid "standard gap"
+msgstr "afastamento padrão"
+
+#: crates/ui-egui/src/standards.rs:236
+msgid "standard overshoot"
+msgstr "prolongamento padrão"
+
+#: crates/ui-egui/src/editor/view_graphics.rs:291
+msgid "visual styles are for {3D}: open it from the Project Browser"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1192 crates/ui-egui/src/parameters.rs:1499
+msgid "{} added, {} skipped: their names are taken."
+msgstr "{} adicionados, {} ignorados: seus nomes já existem."
+
+#: crates/ui-egui/src/parameters.rs:1619
+msgid "{} can't be read. Open Dictionary finds it again where it is now."
+msgstr ""
+"{} não pode ser lido. Abrir Dicionário o encontra novamente onde está agora."
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:147
+msgid "{} mm for A0/A1"
+msgstr "{} mm para A0/A1"
+
+#: crates/ui-egui/src/standards.rs:148
+msgid "{} mm for A2-A4"
+msgstr "{} mm para A2-A4"
+
+#: crates/ui-egui/src/parameters.rs:594 crates/ui-egui/src/parameters.rs:644
+msgid "{} parameters exported."
+msgstr "{} parâmetros exportados."
+
+#: crates/ui-egui/src/parameters.rs:973
+msgid "{} parameters purged."
+msgstr "{} parâmetros eliminados."
+
+#: crates/ui-egui/src/parameters.rs:726
+msgid "{} parameters will be created in {} families"
+msgstr "{} parâmetros serão criados em {} famílias"
+
+#: crates/ui-egui/src/parameters.rs:742
+msgid "{} parameters | create {} | modify {} | existing {} | delete {}"
+msgstr "{} parâmetros | criar {} | modificar {} | existentes {} | excluir {}"
+
+#: crates/ui-egui/src/properties.rs:1443
+msgid "{} up to {}"
+msgstr "{} até {}"
+
+#: crates/ui-egui/src/parameters.rs:912
+msgid "{} values, {} schedules, {} filters, {} tags, {} formulas"
+msgstr "{} valores, {} tabelas, {} filtros, {} identificadores, {} fórmulas"
+
+#: crates/ui-egui/src/editor/modify.rs:655
+msgid "{} works in a plan or an elevation, not in {3D}."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:198
+msgid "{} works in a plan or an elevation."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1440
+msgid "{}, flat"
+msgstr "{}, deitada"
+
+#: crates/ui-egui/src/parameters.rs:1544
+msgid "{}, up to date"
+msgstr "{}, atualizado"
+
+#: crates/ui-egui/src/parameters.rs:1538
+msgid "{}; the file can't be read"
+msgstr "{}; o arquivo não pode ser lido"
+
+#: crates/ui-egui/src/standards.rs:180
+msgid ""
+"• 25 mm left binding margin is preserved without punching through drawing "
+"contents."
+msgstr ""
+"• A margem esquerda de 25 mm é preservada para fixação sem perfurar o "
+"conteúdo do desenho."
+
+#: crates/ui-egui/src/standards.rs:90
+msgid "• Annotation and hatching: 0.18 mm (Pen 3 / 4)."
+msgstr "• Anotação e hachuras: 0,18 mm (Pena 3 / 4)."
+
+#: crates/ui-egui/src/standards.rs:88
+msgid "• Cut lines: 0.50 mm (Pen 10) for main building elements."
+msgstr ""
+"• Linhas de corte: 0,50 mm (Pena 10) para os principais elementos da "
+"edificação."
+
+#: crates/ui-egui/src/standards.rs:83
+msgid ""
+"• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile "
+"patterns."
+msgstr ""
+"• Linha extrafina (0,13 mm — Pena 1): Hachuras de materiais e paginação de "
+"piso."
+
+#: crates/ui-egui/src/standards.rs:178
+msgid ""
+"• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder "
+"archival."
+msgstr ""
+"• Formato final dobrado é A4 (210 mm x 297 mm) para arquivamento vertical em "
+"pastas."
+
+#: crates/ui-egui/src/standards.rs:82
+msgid ""
+"• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness "
+"lines, grid lines, and axes."
+msgstr ""
+"• Linha fina (0,18 mm — Pena 3 / 4): Projeções, linhas de cota, linhas de "
+"extensão, eixos e malhas."
+
+#: crates/ui-egui/src/standards.rs:181
+msgid ""
+"• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-"
+"left."
+msgstr ""
+"• Formatos grandes (A0, A1, A2) incluem dobra triangular de orelha de 105 mm "
+"no canto superior esquerdo."
+
+#: crates/ui-egui/src/standards.rs:95
+msgid "• Medium (0.35 mm): Secondary elements, fixtures, and door swings."
+msgstr "• Médio (0,35 mm): Elementos secundários, louças e abertura de portas."
+
+#: crates/ui-egui/src/standards.rs:81
+msgid ""
+"• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."
+msgstr ""
+"• Linha média (0,35 mm — Pena 7): Portas, janelas, marcenaria e espelhos de "
+"escada em vista."
+
+#: crates/ui-egui/src/standards.rs:89
+msgid "• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."
+msgstr "• Contornos em vista: 0,25 mm (Pena 5) ou 0,35 mm (Pena 7)."
+
+#: crates/ui-egui/src/standards.rs:100
+msgid "• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."
+msgstr "• Grupos de linha padrão: 0,18, 0,25, 0,35, 0,50, 0,70 mm."
+
+#: crates/ui-egui/src/standards.rs:87
+msgid ""
+"• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."
+msgstr ""
+"• Razão de largura de linha padrão 1 : √2 (0,18, 0,25, 0,35, 0,50, 0,70, "
+"1,00 mm)."
+
+#: crates/ui-egui/src/standards.rs:79
+msgid ""
+"• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan "
+"and section."
+msgstr ""
+"• Linha grossa (0,50 mm — Pena 10): Alvenarias e elementos estruturais "
+"cortados em planta e corte."
+
+#: crates/ui-egui/src/standards.rs:96
+msgid ""
+"• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text "
+"notes, and crosshatching."
+msgstr ""
+"• Fino (0,18 mm — 0,25 mm): Linhas de cota, linhas de extensão, notas de "
+"texto e hachuras cruzadas."
+
+#: crates/ui-egui/src/standards.rs:179
+msgid ""
+"• Title block (legenda) is located at bottom right and remains visible on "
+"the folded cover."
+msgstr ""
+"• A legenda fica no canto inferior direito e permanece visível na face "
+"frontal da folha dobrada."
+
+#: crates/ui-egui/src/standards.rs:80
+msgid ""
+"• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced "
+"concrete columns and beams cut."
+msgstr ""
+"• Linha muito grossa (0,70 mm — Pena 12): Pilares e vigas estruturais "
+"proeminentes de concreto armado cortados."
+
+#: crates/ui-egui/src/standards.rs:94
+msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
+msgstr ""
+"• Largo / Grosso (0,50 mm — 0,70 mm): Paredes cortadas e seções estruturais."

@@ -394,6 +394,11 @@ fn to_draw(
     if only.iter().any(|id| m.elements.get(*id).is_some_and(together)) {
         only.extend(old.elements.iter().copied().filter(|id| m.elements.get(*id).is_some_and(together)));
     }
+    // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
+    let marks = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
+    if changed.iter().any(|&id| marks(m, id) || marks(before, id)) {
+        only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::RefPlane(_)))));
+    }
     only
 }
 
@@ -652,6 +657,29 @@ mod tests {
             ("door", json!({"at": [68000, 5000], "type": "Single 800 x 2100"})),
             ("room", json!({"point": [68000, 2500], "name": "Between"})),
         ]
+    }
+
+    /// A plane's name cuts the traces it lies on and keeps off an elevation mark: drawn again, each piece of a cut trace is in its
+    /// place and the names stand where the whole plan puts them.
+    #[test]
+    fn named_planes_cut_and_beside_a_mark_are_drawn_again_as_the_whole_plan() {
+        let mut s = Session::new();
+        s.script(
+            r#"reference_plane {"start": [0, 0], "end": [4000, 0], "name": "Axis"}
+            reference_plane {"start": [4200, -3000], "end": [4200, 3000], "name": "Cross"}
+            elevation {"start": [-600, -500], "end": [-600, 500]}"#,
+        )
+        .unwrap();
+        let level = s.model.levels().into_iter().next().unwrap().0;
+        let view = View { scale: 0.1, cx: 2000.0, cy: 0.0, ..plan_fit(&s.model, level, 900, 600, false) };
+        let (planes, marks) = (of_kind(&s, "refplane"), of_kind(&s, "elevation"));
+        let list = [
+            ("move", json!({"ids": [planes[0]], "by": [0, 100]})),
+            ("move", json!({"ids": [marks[0]], "by": [100, 0]})),
+            ("delete", json!({"ids": [marks[0]]})),
+            ("undo", json!({})),
+        ];
+        assert!(edits(&mut s, level, view, false, &list) > 0);
     }
 
     #[test]
