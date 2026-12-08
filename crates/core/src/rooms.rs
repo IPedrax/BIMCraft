@@ -12,6 +12,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
+#[cfg(test)]
+use crate::engine::Session;
 use crate::geom::{self, P2, Region};
 use crate::ids::Changed;
 use crate::model::{Ceiling, Element, Finish, Floor, Guid, Id, Model, Part, Room, RoomArea, RoomType, TOL, Unbound, region_holds};

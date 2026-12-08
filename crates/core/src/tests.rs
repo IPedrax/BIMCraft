@@ -4618,7 +4618,7 @@ fn marks_number_on_in_the_series_they_are_in() {
 
 #[test]
 fn numbering_on_gives_what_next_number_gives_of_every_mark_so_far() {
-    use crate::commands::{Numbering, next_number};
+    use crate::numbering::{Numbering, next_number};
     for start in [&[][..], &["1", "2", "7"], &["P1", "P2", "P5", "1"], &["J-01", "J-02", " J-09 ", "J-02"], &["D2", "Entry", "3"]] {
         let mut taken: Vec<String> = start.iter().map(|t| t.to_string()).collect();
         let mut numbering = Numbering::new(start.iter().copied());

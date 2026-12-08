@@ -393,6 +393,8 @@ pub mod workplane;
 mod workplane_tests;
 pub use bimcraft_core_io::xlsx;
 pub use bimcraft_core_model::world;
+#[cfg(test)]
+mod xlsx_test;
 
 pub use commands::{
     command_of, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only, opening_of, roof_footprint,

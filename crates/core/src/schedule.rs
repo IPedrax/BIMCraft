@@ -1885,7 +1885,7 @@ mod tests {
     #[test]
     fn a_schedule_goes_to_a_workbook_with_its_numbers_as_numbers() {
         let t = table(&house().model, &of("rooms")).unwrap();
-        let parts = crate::xlsx::unzip(&to_xlsx(&t, "Room Schedule"));
+        let parts = crate::xlsx_test::unzip(&to_xlsx(&t, "Room Schedule"));
         assert!(parts["xl/workbook.xml"].contains(r#"name="Room Schedule""#));
         let sheet = &parts["xl/worksheets/sheet1.xml"];
         assert!(sheet.contains(r#"<t xml:space="preserve">Area (m²)</t>"#), "{sheet}");
