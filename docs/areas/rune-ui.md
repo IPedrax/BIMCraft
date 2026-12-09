@@ -296,22 +296,24 @@ belongs upstream — a Rune `gl`/`gles` feature or a supported fallback — not 
 is adapter preference: on a machine where Vulkan works, GL must not silently replace it; check the chosen adapter on such a machine
 before treating this as a default.
 
-## Vector zoom and the base margin (2026-12-09)
+## Vector zoom and the base margin (2026-12-09, `a60e2a7`)
 
 Rune was bumped to `f9281c3` (PR [anomalyco/rune#4643](https://github.com/anomalyco/rune/pull/4643), issue #4550), which adds
-opt-in screen-unit scaling under `live_scale`/`scale`. The plan's `world` element now uses
-`live_scale_screen(&live_scale, ScreenScale::ALL)`: positions, filled shapes and corner radii scale, while stroke widths,
-borders, dashed-border patterns and text stay at 1× screen size — at rest as well as while the wheel runs — and text no longer
-steps through quarter-octave buckets. `Exact` is unchanged.
+opt-in screen-unit scaling under `live_scale`/`scale`. The plan's `world` element uses `live_scale` (Layer scaling): positions,
+stroke widths, filled shapes and lettering all shrink or grow by the same factor, exactly as the settled `render::draw` will, so
+the zoom is smooth and the settle has no size step. `ScreenScale::ALL` (`live_scale_screen`) was tried first and removed on
+2026-12-09: it held stroke widths and text elements at 1× screen size, but the plan's lettering is filled vector glyphs
+(`Prim::Text`'s fallback and `Drawing::text`'s strokes), so text scaled with the plan while linework stayed constant; on zoom-out
+lines remained legible and text shrank away. `Exact` is unchanged.
 
 The plan's base is drawn with `paint::base_margin` (`BASE_MARGIN = 0.5` of the canvas each side) and pinned at `(-m, -m)`
 while `Live`; the canvas clips it. A zoom-out or pan within that margin brings in content that is already in the layer, so it
 no longer appears in a jump when the exact drawing replaces it. `Exact` keeps `paint::base` and no margin.
 
-Verified on the Fermi machine (debug build, GL): a wheel notch out keeps room labels and dimension text at the same screen size,
-wall strokes stay one screen width, and the plan stays whole within the margin; the settled frame matches. Not measured yet: the
-cost of the 4× base on dense plans and the release wheel/pan numbers. Content beyond the 50% margin still appears only with the
-settle redraw; tiles are the next step if that matters.
+Verified on the Fermi machine (debug build, GL): six wheel notches out give the same frame while the wheel runs and after
+`SETTLE`, lettering and strokes keep their proportion to the plan, and a text note placed just outside the right edge (inside the
+0.5 margin) comes in and scales with it. Not measured yet: the cost of the 4× base on dense plans and the release wheel/pan
+numbers. Content beyond the 50% margin still appears only with the settle redraw; tiles are the next step if that matters.
 
 ## The unknowns
 

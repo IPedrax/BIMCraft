@@ -30,10 +30,13 @@ So here, inside `crates/ui-rune`:
   `native-file-dialog` and `tooling`, and `x11`/`wayland-csd-frame` (at `f9281c3` the latter two are defaults; the window needs them on
   Linux). `cargo metadata` fetches the revision and rebuilds `Cargo.lock` without compiling anything; CI is the compiler. Rune never
   rewrites `dev`, and a pin is a hash, never a branch.
-- **Vector zoom.** The plan's `world` uses `live_scale_screen(&live_scale, ScreenScale::ALL)` (Rune `f9281c3`, PR anomalyco/rune#4643):
-  positions scale, strokes/text stay in screen units at rest and while moving. The base is `paint::base_margin` with
-  `BASE_MARGIN = 0.5` of the canvas each side, pinned at `(-m, -m)`, so zoom-out/pan within the margin has content; `Exact` uses
-  `paint::base` without a margin. Beyond the margin the content still waits for the settle redraw; tiles are the next step.
+- **Vector zoom.** The plan's `world` uses Rune's `live_scale` (Rune `f9281c3`, PR anomalyco/rune#4643): every primitive scales
+  by the same factor as the camera, so stroke widths and lettering keep their proportion to the plan and the settle has no size
+  step. `ScreenScale::ALL` (`live_scale_screen`) was tried and removed (`a60e2a7`): it held stroke widths in screen units while the plan's
+  lettering (filled glyphs) scaled, so on zoom-out linework stayed visible while text shrank away. The base is `paint::base_margin`
+  with `BASE_MARGIN = 0.5` of the canvas each side, pinned at `(-m, -m)`, so zoom-out/pan within the margin has content (text
+  too); `Exact` uses `paint::base` without a margin. Beyond the margin the content still waits for the settle redraw; tiles are
+  the next step.
 - **GL on Linux.** The manifest adds a Linux-only direct `wgpu` dependency with `gles` (the comment there says why): Rune's wgpu is
   Vulkan-only on Linux, so without it a machine with no Vulkan adapter (the Fermi card of discussion #751) stays on the CPU painter
   although Mesa's GL works. Nothing calls wgpu here; the feature unifies with Rune's pin. Force the adapter with `WGPU_ADAPTER_NAME`
