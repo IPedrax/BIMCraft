@@ -1297,7 +1297,7 @@ msgid "Adds the landings the building code asks where a flight is too long; the 
 msgstr "Aggiunge i pianerottoli che la normativa richiede dove una rampa è troppo lunga; quelli che ci sono restano come sono"
 
 #: crates/ui-egui/src/manage_links.rs:178
-#: crates/ui-egui/src/project_templates.rs:302
+#: crates/ui-egui/src/project_templates.rs:309
 msgid "Add…"
 msgstr "Aggiungi…"
 
@@ -1746,7 +1746,7 @@ msgstr "Un archivio ha la versione del suo standard"
 msgid "An empty binding"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:222
+#: crates/ui-egui/src/project_templates.rs:225
 #: crates/ui-egui/src/start.rs:384
 msgid "An empty project to model in."
 msgstr "Un progetto vuoto in cui modellare."
@@ -1934,7 +1934,7 @@ msgstr ""
 msgid "Another colour"
 msgstr "Un altro colore"
 
-#: crates/ui-egui/src/project_templates.rs:229
+#: crates/ui-egui/src/project_templates.rs:233
 msgid "Another template, which New lists from then on."
 msgstr "Un altro modello, che Nuovo elenca da allora."
 
@@ -2509,8 +2509,8 @@ msgid "BIMCraft standard"
 msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:184
-#: crates/ui-egui/src/project_templates.rs:257
-#: crates/ui-egui/src/project_templates.rs:303
+#: crates/ui-egui/src/project_templates.rs:264
+#: crates/ui-egui/src/project_templates.rs:310
 msgid "BIMCraft template"
 msgstr "Modello BIMCraft"
 
@@ -3046,7 +3046,7 @@ msgid "Browse"
 msgstr ""
 
 #: crates/ui-egui/src/background.rs:286
-#: crates/ui-egui/src/project_templates.rs:229
+#: crates/ui-egui/src/project_templates.rs:233
 #: crates/ui-egui/src/publisher.rs:413
 msgid "Browse…"
 msgstr "Sfoglia…"
@@ -3402,7 +3402,7 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/printsets.rs:244
 #: crates/ui-egui/src/printsets.rs:302
 #: crates/ui-egui/src/profile.rs:150
-#: crates/ui-egui/src/project_templates.rs:236
+#: crates/ui-egui/src/project_templates.rs:240
 #: crates/ui-egui/src/project_units.rs:462
 #: crates/ui-egui/src/projectinfo.rs:157
 #: crates/ui-egui/src/properties.rs:3921
@@ -8553,7 +8553,7 @@ msgstr "Ellisse"
 msgid "Ellipse: click its centre, the end of one axis, then how far the other reaches"
 msgstr "Ellisse: clicca il centro, la fine di un asse, poi fin dove arriva l'altro"
 
-#: crates/ui-egui/src/project_templates.rs:222
+#: crates/ui-egui/src/project_templates.rs:225
 msgid "Empty Project"
 msgstr "Progetto vuoto"
 
@@ -14428,7 +14428,7 @@ msgstr "Sposta punto adattivo"
 
 #: crates/ui-egui/src/editor/document.rs:1554
 #: crates/ui-egui/src/editor/types_dialog.rs:487
-#: crates/ui-egui/src/project_templates.rs:321
+#: crates/ui-egui/src/project_templates.rs:328
 #: crates/ui-egui/src/properties.rs:6142
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
@@ -14445,7 +14445,7 @@ msgstr "Sposta vista sottostante: clicca dove va quel punto"
 
 #: crates/ui-egui/src/editor/document.rs:1551
 #: crates/ui-egui/src/editor/types_dialog.rs:484
-#: crates/ui-egui/src/project_templates.rs:321
+#: crates/ui-egui/src/project_templates.rs:328
 #: crates/ui-egui/src/properties.rs:6135
 #: crates/ui-rune/src/family/dialogs/types.rs:292
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
@@ -14797,7 +14797,7 @@ msgstr "Nuovo motivo"
 msgid "New Print Set…"
 msgstr "Nuovo set di stampa…"
 
-#: crates/ui-egui/src/project_templates.rs:200
+#: crates/ui-egui/src/project_templates.rs:202
 #: crates/ui-egui/src/start.rs:384
 msgid "New Project"
 msgstr "Nuovo progetto"
@@ -14890,7 +14890,7 @@ msgstr ""
 msgid "New line {}"
 msgstr "Nuova linea {}"
 
-#: crates/ui-egui/src/project_templates.rs:270
+#: crates/ui-egui/src/project_templates.rs:277
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "Nuovo elenca i primi {}; spostane uno in alto per elencarlo. Un modello è un file .bimt: Salva con nome > Modello… ne crea uno."
 
@@ -15113,11 +15113,11 @@ msgstr "Nessuna fonte indicata."
 msgid "No template picked."
 msgstr "Nessun modello scelto."
 
-#: crates/ui-egui/src/project_templates.rs:280
+#: crates/ui-egui/src/project_templates.rs:287
 msgid "No templates yet."
 msgstr "Ancora nessun modello."
 
-#: crates/ui-egui/src/project_templates.rs:205
+#: crates/ui-egui/src/project_templates.rs:208
 msgid "No templates yet: Browse… picks one, and New lists it from then on."
 msgstr "Ancora nessun modello: Sfoglia… ne sceglie uno, e Nuovo lo elenca da allora."
 
@@ -15379,7 +15379,7 @@ msgstr ""
 msgid "Not in {}"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:289
+#: crates/ui-egui/src/project_templates.rs:296
 msgid "Not listed by New:"
 msgstr "Non elencati da Nuovo:"
 
@@ -18386,7 +18386,7 @@ msgstr "Fasi del progetto"
 msgid "Project Status"
 msgstr "Stato progetto"
 
-#: crates/ui-egui/src/project_templates.rs:267
+#: crates/ui-egui/src/project_templates.rs:274
 msgid "Project Templates"
 msgstr "Modelli di progetto"
 
@@ -19315,7 +19315,7 @@ msgstr "Ricorda la chiave"
 #: crates/ui-egui/src/graphics.rs:1391
 #: crates/ui-egui/src/groups.rs:334
 #: crates/ui-egui/src/materials.rs:905
-#: crates/ui-egui/src/project_templates.rs:312
+#: crates/ui-egui/src/project_templates.rs:319
 #: crates/ui-egui/src/properties.rs:4190
 #: crates/ui-egui/src/properties.rs:5874
 #: crates/ui-egui/src/properties.rs:6107
@@ -22667,7 +22667,7 @@ msgstr ""
 msgid "Start a project or open one"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:202
+#: crates/ui-egui/src/project_templates.rs:205
 msgid "Start from a template"
 msgstr "Inizia da un modello"
 
@@ -29108,7 +29108,7 @@ msgstr "{} (kg/m³)"
 msgid "{} (linked model)"
 msgstr "{} (modello collegato)"
 
-#: crates/ui-egui/src/project_templates.rs:292
+#: crates/ui-egui/src/project_templates.rs:299
 msgid "{} (not found)"
 msgstr "{} (non trovato)"
 
@@ -29655,7 +29655,7 @@ msgstr ""
 msgid "{} months ago"
 msgstr "{} mesi fa"
 
-#: crates/ui-egui/src/project_templates.rs:216
+#: crates/ui-egui/src/project_templates.rs:219
 msgid "{} more in Settings > Templates; move one up to list it here."
 msgstr "Altri {} in Impostazioni > Modelli; spostane uno in alto per elencarlo qui."
 
