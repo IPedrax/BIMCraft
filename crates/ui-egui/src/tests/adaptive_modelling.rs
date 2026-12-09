@@ -818,3 +818,296 @@ fn family_ortho_shift_drag_on_empty_space_keeps_existing_navigation() {
     assert_ne!(after, before, "Shift-drag away from a point keeps the existing orbit gesture");
     assert!(definition(&h).nodes.is_empty());
 }
+
+/// Inside the solid at the corner where the profile and its second point meet, within eight pixels of both.
+const OVERLAP: [f64; 3] = [1985., 15., 0.];
+
+fn hover_model(h: &mut Harness<BimApp>, point: [f64; 3]) {
+    let pos = h.state().active_family().unwrap().modeller.screen(point);
+    h.hover_at(pos);
+    h.run();
+}
+
+fn tab_at(h: &mut Harness<BimApp>, point: [f64; 3]) {
+    hover_model(h, point);
+    key(h, Key::Tab);
+}
+
+fn profile(h: &Harness<BimApp>) -> String {
+    definition(h).nodes.into_iter().find(|node| matches!(node.operation, Operation::Polyline { closed: true, .. })).unwrap().id
+}
+
+fn selected<'a>(h: &'a Harness<'_, BimApp>) -> &'a [String] {
+    &h.state().active_family().unwrap().modeller.selection
+}
+
+/// An orthographic view with one screen point per millimetre for testing small changes of hit distance.
+fn pick_points<const N: usize>(points: [[f64; 3]; N]) -> (Harness<'static, BimApp>, [String; N]) {
+    let mut h = modelling();
+    let ed = h.state_mut().active_family_mut().unwrap();
+    let cam = ed.modeller.camera.as_mut().unwrap();
+    (cam.azimuth, cam.elevation, cam.scale, cam.target) = (-90.0, 89.0, 1.0, [0.0; 3]);
+    let d = ed.adaptive.as_mut().unwrap();
+    let ids = points.map(|p| d.add_point(p));
+    h.run();
+    (h, ids)
+}
+
+fn point_lit(h: &Harness<BimApp>, world: [f64; 3]) -> bool {
+    let at = h.state().active_family().unwrap().modeller.screen(world);
+    let ink = crate::style::canvas_pal().hover;
+    h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Circle(c) if c.center.distance(at) < 0.1 && c.fill == ink))
+}
+
+#[test]
+fn adaptive_review_preserves_the_explicitly_cycled_point_when_distances_reorder() {
+    let (mut h, [a, b, c]) = pick_points([[0.0; 3], [10.0, 0.0, 0.0], [5.0, 7.0, 0.0]]);
+    let left = [4.0, 0.0, 0.0];
+    let right = [6.0, 0.0, 0.0];
+    hover_model(&mut h, left);
+    assert_eq!(h.state().active_family().unwrap().modeller.under, [a.clone(), b.clone(), c.clone()]);
+    // One complete cycle explicitly picks A again. At the other pixel B is now nearest, but A is still a candidate.
+    for _ in 0..3 {
+        key(&mut h, Key::Tab);
+    }
+    hover_model(&mut h, right);
+    assert!(point_lit(&h, [0.0; 3]), "the cycled point remains in the hover colour before clicking");
+    assert!(!point_lit(&h, [10.0, 0.0, 0.0]), "the newly nearest point stays in its ordinary colour");
+    click_model(&mut h, right, Modifiers::NONE);
+    assert_eq!(selected(&h), [a], "reordering the same three candidates keeps the explicitly cycled point");
+    hover_model(&mut h, [40.0, 0.0, 0.0]);
+    hover_model(&mut h, left);
+    click_model(&mut h, right, Modifiers::NONE);
+    assert_eq!(selected(&h), [b], "without Tab a moving pointer still takes the nearest point");
+}
+
+#[test]
+fn adaptive_review_plane_pick_owns_hover_and_tab_over_an_element() {
+    let (mut h, _) = pick_points([[0.0; 3], [2.0, 0.0, 0.0]]);
+    let at = [1.0, 0.0, 0.0];
+    tab_at(&mut h, at);
+    assert_eq!(h.state().active_family().unwrap().modeller.under.len(), 2);
+    h.state_mut().active_family_mut().unwrap().modeller.picking_plane = true;
+    tab_at(&mut h, at);
+    assert!(h.state().active_family().unwrap().modeller.under.is_empty(), "plane picking owns this pointer and Tab");
+    click_model(&mut h, at, Modifiers::NONE);
+    assert!(!h.state().active_family().unwrap().modeller.picking_plane);
+    assert!(selected(&h).is_empty());
+}
+
+#[test]
+fn adaptive_review_viewcube_owns_hover_and_tab_over_an_element() {
+    let (mut h, _) = pick_points([]);
+    let m = &h.state().active_family().unwrap().modeller;
+    let at = crate::orbit::Orbit::cube_rect(m.rect).center();
+    let pixel = at - m.rect.min;
+    let cam = m.camera.unwrap();
+    let world = cam.unproject((f64::from(pixel.x), f64::from(pixel.y)));
+    let ed = h.state_mut().active_family_mut().unwrap();
+    let d = ed.adaptive.as_mut().unwrap();
+    d.add_point(world);
+    d.add_point([world[0] + 2.0, world[1], world[2]]);
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    assert!(h.state().active_family().unwrap().modeller.under.is_empty(), "the cube covers both model points");
+    assert!(selected(&h).is_empty());
+}
+
+#[test]
+fn adaptive_review_viewcube_covers_the_placement_plane_highlight() {
+    let (mut h, _) = pick_points([]);
+    let ed = h.state_mut().active_family_mut().unwrap();
+    let m = &mut ed.modeller;
+    m.picking_plane = true;
+    let cube = crate::orbit::Orbit::cube_rect(m.rect).center();
+    let canvas = m.rect.center();
+    let cam = m.camera.unwrap();
+    let d = ed.adaptive.as_mut().unwrap();
+    for pos in [canvas, cube] {
+        let pixel = pos - m.rect.min;
+        let id = d.add_point(cam.unproject((f64::from(pixel.x), f64::from(pixel.y))));
+        d.make_adaptive(&id).unwrap();
+    }
+    let plane_is_lit = |h: &Harness<BimApp>| {
+        let tint = crate::style::canvas_pal().hover.gamma_multiply(0.25);
+        h.output()
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Path(p) if p.points.len() == 4 && p.fill == tint && p.stroke.width == 2.5))
+    };
+    h.hover_at(canvas);
+    h.run();
+    assert!(plane_is_lit(&h), "Pick lights the adaptive point's plane on the canvas");
+    h.hover_at(cube);
+    h.run();
+    assert!(!plane_is_lit(&h), "the cube owns the pointer above the other point's plane");
+}
+
+fn shift_snap_at_the_cycled_point(tool: Draw) {
+    let pointer = [100.0, 2.0, 0.0];
+    let target = [98.0, 0.0, 0.0];
+    let (mut h, [anchor, _, snap]) = pick_points([[0.0; 3], pointer, target]);
+    let ed = h.state_mut().active_family_mut().unwrap();
+    ed.modeller.tool = tool;
+    if let Draw::Line(chain) = &mut ed.modeller.tool {
+        chain.push(anchor);
+    } else {
+        ed.modeller.selection = vec![anchor];
+    }
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    hover_model(&mut h, pointer);
+    // Keep Shift down over all frames, including the repaint that follows the Tab key.
+    for pressed in [true, false] {
+        h.event(Event::Key { key: Key::Tab, physical_key: None, pressed, repeat: false, modifiers: Modifiers::SHIFT });
+    }
+    h.run();
+    let lit = point_lit(&h, target);
+    click_model(&mut h, pointer, Modifiers::SHIFT);
+    let ed = h.state().active_family().unwrap();
+    if let Draw::Line(chain) = &ed.modeller.tool {
+        assert_eq!(chain.last(), Some(&snap), "the click reused the on-axis point");
+    } else {
+        let d = definition(&h);
+        let moved = d.evaluate(&Default::default(), &d.preview).origin(&ed.modeller.selection[0]);
+        assert_eq!(moved, Some(target), "the click takes the on-axis position");
+    }
+    assert!(lit, "the on-axis point the click takes must already be drawn in the hover colour");
+}
+
+#[test]
+fn adaptive_review_shift_line_lights_the_cycled_snap_the_click_reuses() {
+    shift_snap_at_the_cycled_point(Draw::Line(Vec::new()));
+}
+
+#[test]
+fn adaptive_review_shift_move_lights_the_cycled_snap_the_click_takes() {
+    shift_snap_at_the_cycled_point(Draw::Move { from: Some([0.0; 3]), copy: false });
+}
+
+#[test]
+fn adaptive_review_shift_copy_lights_the_cycled_snap_the_click_takes() {
+    shift_snap_at_the_cycled_point(Draw::Move { from: Some([0.0; 3]), copy: true });
+}
+
+/// The five-point path of the profile, closed by repeating its first vertex.
+fn profile_lit(h: &Harness<BimApp>) -> bool {
+    let m = &h.state().active_family().unwrap().modeller;
+    let points = CORNERS.iter().chain(&CORNERS[..1]).map(|p| m.screen(*p)).collect::<Vec<_>>();
+    fn lit(shape: &egui::Shape, points: &[Pos2]) -> bool {
+        match shape {
+            egui::Shape::Path(p) if p.points == points => {
+                p.stroke.color == egui::epaint::ColorMode::Solid(crate::style::canvas_pal().hover)
+            }
+            egui::Shape::Vec(v) => v.iter().any(|s| lit(s, points)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|s| lit(&s.shape, &points))
+}
+
+#[test]
+fn tab_steps_through_the_point_the_line_and_the_form_under_the_pointer_and_a_click_takes_the_one_lit() {
+    let (mut h, points, form) = super::family_temporary_hide::adaptive();
+    let profile = profile(&h);
+    click_model(&mut h, OVERLAP, Modifiers::NONE);
+    assert_eq!(selected(&h), &points[1..2]);
+    for id in [&profile, &form, &points[1]] {
+        tab_at(&mut h, OVERLAP);
+        click_model(&mut h, OVERLAP, Modifiers::NONE);
+        assert_eq!(selected(&h), std::slice::from_ref(id));
+    }
+    assert!(!profile_lit(&h));
+    tab_at(&mut h, OVERLAP);
+    assert!(profile_lit(&h), "the profile is drawn in the hover colour before clicking it");
+    hover_model(&mut h, [-1000., -1000., 0.]);
+    click_model(&mut h, OVERLAP, Modifiers::NONE);
+    assert_eq!(selected(&h), &points[1..2], "returning to the corner starts with its point again");
+}
+
+#[test]
+fn tab_over_the_adaptive_view_leaves_no_widget_focused() {
+    let (mut h, ..) = super::family_temporary_hide::adaptive();
+    tab_at(&mut h, OVERLAP);
+    assert!(h.ctx.memory(|m| m.focused()).is_none(), "Tab over the modelling view");
+    shift_key(&mut h, Key::Tab);
+    assert!(h.ctx.memory(|m| m.focused()).is_none(), "Shift+Tab over the modelling view");
+}
+
+#[test]
+fn tab_over_a_point_on_a_line_lets_point_element_host_the_new_point_on_the_line() {
+    let (mut h, ..) = super::family_temporary_hide::adaptive();
+    let curve_id = profile(&h);
+    tool(&mut h, "Point");
+    let at = [1970., 0., 0.];
+    let m = &h.state().active_family().unwrap().modeller;
+    assert!(m.screen(CORNERS[1]).distance(m.screen(at)) < bimcraft_core::adaptive::REACH as f32);
+    tab_at(&mut h, at);
+    click_model(&mut h, at, Modifiers::NONE);
+    assert!(
+        definition(&h)
+            .nodes
+            .iter()
+            .any(|n| matches!(&n.operation, Operation::Point { host: Host::Curve { curve, .. }, .. } if *curve == curve_id)),
+        "the new point is hosted on the line beneath the corner"
+    );
+}
+
+#[test]
+fn what_is_hidden_for_now_is_no_candidate_for_tab() {
+    let (mut h, points, form) = super::family_temporary_hide::adaptive();
+    let curve = profile(&h);
+    h.state_mut().active_family_mut().unwrap().modeller.selection = vec![form];
+    h.run();
+    shortcut(&mut h, "HH");
+    hover_model(&mut h, OVERLAP);
+    assert_eq!(h.state().active_family().unwrap().modeller.under, [points[1].clone(), curve]);
+    // Keep the pointer over the same candidates. Clicking opens Properties for the new selection and can resize the view.
+    tab_at(&mut h, OVERLAP);
+    assert!(profile_lit(&h), "the first Tab highlights the visible line");
+    tab_at(&mut h, OVERLAP);
+    click_model(&mut h, OVERLAP, Modifiers::NONE);
+    assert_eq!(selected(&h), &points[1..2], "the hidden solid is skipped when cycling");
+}
+
+#[test]
+fn tab_in_a_dialog_over_the_modelling_view_moves_focus_to_the_next_field() {
+    let (mut h, ..) = super::family_temporary_hide::adaptive();
+    press(&mut h, "Family Category and Parameters");
+    let field = h.get_all_by_label("OmniClass Number").max_by(|a, b| a.rect().center().x.total_cmp(&b.rect().center().x)).unwrap();
+    let at = field.rect().center();
+    assert!(h.state().active_family().unwrap().modeller.rect.contains(at), "the dialog lies over the view");
+    field.focus();
+    h.hover_at(at);
+    h.run();
+    let before = h.ctx.memory(|m| m.focused()).expect("the dialog field has focus");
+    key(&mut h, Key::Tab);
+    let after = h.ctx.memory(|m| m.focused()).expect("the dialog keeps the keyboard");
+    assert_ne!(before, after);
+}
+
+#[test]
+fn adaptive_tab_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_S3_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
+        for (look, theme, light_canvas) in [
+            ("light", egui::ThemePreference::Light, false),
+            ("dark", egui::ThemePreference::Dark, false),
+            ("mixed", egui::ThemePreference::Dark, true),
+        ] {
+            let (mut h, ..) = super::family_temporary_hide::adaptive();
+            if profile == crate::style::Profile::BimCraft {
+                h.state_mut().profile = profile;
+                h.state_mut().docking = Default::default();
+            }
+            h.ctx.options_mut(|options| options.theme_preference = theme);
+            h.state_mut().light_canvas = light_canvas;
+            h.run();
+            for what in ["profile", "form"] {
+                tab_at(&mut h, OVERLAP);
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{profile:?}-{look}-{what}.png"))).unwrap();
+            }
+        }
+    }
+}

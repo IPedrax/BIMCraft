@@ -947,7 +947,7 @@ pub fn reference_at_3d(
 }
 
 /// How near the eye triangle `q` (its corners projected: pixel and nearness) is at pixel `p`, where it covers it.
-fn depth_at(q: [(f64, f64, f64); 3], p: (f64, f64)) -> Option<f64> {
+pub(crate) fn depth_at(q: [(f64, f64, f64); 3], p: (f64, f64)) -> Option<f64> {
     if q.iter().any(|(x, y, z)| !(x.is_finite() && y.is_finite() && z.is_finite())) {
         return None;
     }
