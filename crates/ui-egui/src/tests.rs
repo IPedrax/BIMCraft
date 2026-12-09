@@ -156,7 +156,7 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// The text field named `label`, not the label's own node, which can carry the same words.
-fn text_field<'a>(h: &'a Harness<BimApp>, label: &str) -> egui_kittest::Node<'a> {
+fn text_field<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     h.get_all_by_label(label)
         .find(|n| matches!(n.accesskit_node().role(), Role::TextInput | Role::MultilineTextInput | Role::PasswordInput))
         .unwrap_or_else(|| panic!("no text field `{label}`"))
