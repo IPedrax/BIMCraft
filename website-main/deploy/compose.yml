@@ -1,11 +1,12 @@
-# The website on a server of our own. nginx (or any proxy) on the same machine sends bimcraft.app to 127.0.0.1:8081; see README.md here.
+# The website on the server that also runs the portfolio. It joins the portfolio's Docker network, so its nginx reaches the container as
+# bimcraft-website:8080; no port is published. On another machine, publish a port instead (ports: ["127.0.0.1:8081:8080"]) and drop the network.
+name: bimcraft-website
 services:
   website:
     image: ghcr.io/ipedrax/bimcraft-website:latest
+    container_name: bimcraft-website
     pull_policy: always
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8081:8080"
     read_only: true
     tmpfs:
       - /tmp
@@ -17,3 +18,8 @@ services:
     # Optional, for GitHub's API limit: GITHUB_TOKEN=<a token with no permissions> in a file named .env next to this one.
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    networks: [ipedrax-net]
+
+networks:
+  ipedrax-net:
+    external: true
