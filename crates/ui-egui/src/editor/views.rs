@@ -2886,7 +2886,7 @@ impl FamilyEditor {
                 p.end[i] += k * along;
             }
             // The reference lines drawn on it go with it.
-            super::drag_move::carry_lines(&mut self.lines, g, std::array::from_fn(|i| n[i] * along));
+            super::drag_move::carry_lines(&mut self.lines, &mut self.model_lines, g, std::array::from_fn(|i| n[i] * along));
         }
         if let Some((draft, true)) = kept
             && let Err(e) = self.family().and_then(|f| f.check(&|_| true))

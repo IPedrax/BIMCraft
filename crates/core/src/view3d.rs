@@ -3281,6 +3281,8 @@ pub struct Scene {
     boxes: Vec<(Id, Vec<[P3; 2]>)>,
     /// The scans point clouds place, drawn as dots over the surfaces.
     scans: Vec<Scan>,
+    /// The components' model lines (FE-15), drawn over the surfaces where nothing nearer hides them.
+    strokes: Vec<Stroke>,
     /// The components whose triangles are a shape of [`Scene::shapes`] placed, exactly: where in `tris` the copy starts, and
     /// how it is placed. A card draws each shape once and places it for each copy.
     placements: Vec<(usize, crate::component_geometry::ComponentInstance)>,
@@ -3292,6 +3294,74 @@ pub struct Scene {
     spans: Vec<Span>,
     /// What numbered the planes, so an edit numbers its triangles' among them.
     table: PlaneTable,
+}
+
+/// A family's model line (FE-15) where a component places it: its component, its ends, its Visibility Settings packed with the
+/// component's x axis as a form's are ([`crate::family::visibility::packed`]) and the subcategory key it is drawn in.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stroke {
+    pub owner: Id,
+    pub ends: [P3; 2],
+    pub vis: u32,
+    pub sub: Option<&'static str>,
+}
+
+/// Every component's model lines, in the elements' order.
+pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
+    let mut out = Vec::new();
+    if m.families.values().all(|f| f.model_lines.is_empty()) {
+        return out;
+    }
+    for (&owner, e) in m.elements.iter() {
+        strokes_of_element(m, owner, e, &mut out);
+    }
+    out
+}
+
+/// Element `owner`'s model lines (`e`, a component, a door or a window), onto `out`.
+pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
+    let (lines, placement) = match e {
+        Element::Component(c) => {
+            let lines = m.component_model_line_parts(c);
+            if lines.is_empty() {
+                return;
+            }
+            (lines, m.component_placement(c))
+        }
+        Element::Door(o) | Element::Window(o) => {
+            let lines = m.opening_model_line_parts(e);
+            if lines.is_empty() {
+                return;
+            }
+            let Some(placed) = m.opening_placement(o) else { return };
+            (lines, placed)
+        }
+        _ => return,
+    };
+    let x = placement.axes[0];
+    for (ends, vis, sub) in lines {
+        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
+    }
+}
+
+/// A point as a camera projects it: across, down and its depth.
+type Px = (f64, f64, f64);
+
+/// Keep a model line inside the section box, in front of the eye and on screen before rasterising or picking it.
+fn projected_stroke(cam: &Camera, cut: Option<(P3, P3)>, section: Option<&Clip>, [a, b]: [P3; 2]) -> Option<(Px, Px)> {
+    let [a, b] = cut.map_or(Some([a, b]), |bx| within(a, b, bx))?;
+    let [a, b] = cam.in_front(a, b)?;
+    let (a, b) = (cam.project(a), cam.project(b));
+    let (a, b) = ([a.0, a.1, a.2], [b.0, b.1, b.2]);
+    if !a.iter().chain(&b).all(|v| v.is_finite()) {
+        return None;
+    }
+    let (w, h) = (f64::from(cam.width), f64::from(cam.height));
+    let (lo, hi) = section.map_or(([0., 0., f64::NEG_INFINITY], [w, h, f64::INFINITY]), |c| {
+        ([0.0f64.max(c.x.0), 0.0f64.max(c.y.0), c.far.map_or(f64::NEG_INFINITY, |far| c.near - far)], [w.min(c.x.1), h.min(c.y.1), c.near])
+    });
+    let [a, b] = within(a, b, (lo, hi))?;
+    Some(((a[0], a[1], a[2]), (b[0], b[1], b[2])))
 }
 
 /// An element's triangles in a scene: where they are in its `tris`, and the box round them.
@@ -3749,6 +3819,7 @@ impl Scene {
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
+            strokes: Vec::new(),
             edges: OnceLock::new(),
             near: OnceLock::new(),
             placements: Vec::new(),
@@ -3856,6 +3927,7 @@ impl Scene {
             levels,
             boxes: scope_boxes(m),
             scans,
+            strokes: strokes_of(m),
             edges: OnceLock::new(),
             near: OnceLock::new(),
             placements: made.placements,
@@ -4057,6 +4129,7 @@ impl Scene {
             faces: Arc::new(faces.into_iter().collect()),
             // Hidden line: no textures, so no frames for them.
             scans: scans_of(m),
+            strokes: strokes_of(m),
             ..Scene::bare(tris)
         })
     }
@@ -4102,6 +4175,9 @@ impl Scene {
         for (_, _, corners) in &mut self.levels {
             *corners = corners.map(turn);
         }
+        for st in &mut self.strokes {
+            st.ends = st.ends.map(turn);
+        }
         self.placements.clear();
         self.shapes.clear();
         self.shape_keys.clear();
@@ -4125,6 +4201,7 @@ impl Scene {
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
+            strokes: Vec::new(),
             edges: OnceLock::new(),
             near: OnceLock::new(),
             placements: Vec::new(),
@@ -4782,7 +4859,12 @@ impl Scene {
         let solids = self.tris.iter().filter(|t| t.seen_in(look)).flat_map(|t| t.p);
         let levels = self.levels.iter().filter(|(id, ..)| look.shows(*id)).flat_map(|(.., c)| *c);
         let scans = self.scans.iter().filter(move |s| !built && look.shows(s.owner)).flat_map(|s| s.corners);
-        solids.chain(levels).chain(scans)
+        let strokes = self
+            .strokes
+            .iter()
+            .filter(|s| look.shows(s.owner) && look.forms_show(s.vis, false) && look.line_edge(s.owner, s.sub, EDGE).is_some())
+            .flat_map(|s| s.ends);
+        solids.chain(levels).chain(strokes).chain(scans)
     }
 
     /// What `look` shows of the model, fitted into `cam`'s picture from where it looks and through its lens: in perspective,
@@ -5463,6 +5545,37 @@ impl Scene {
         if cancelled() {
             return Image::empty();
         }
+        // The components' model lines (FE-15) as the edges are, each picking its component within two pixels, after the
+        // edges (the selected last), as the card's mesh picks them (`Mesh::pick_wire`).
+        let mut owners: Vec<Id> = self.tris.iter().map(|t| t.owner).collect();
+        for tinted in [false, true] {
+            for st in self.strokes.iter().filter(|st| tints.contains_key(&st.owner) == tinted) {
+                if !(look.shows(st.owner) && look.forms_show(st.vis, false)) {
+                    continue;
+                }
+                let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+                let Rgb(r, g, bl) = tints.get(&st.owner).copied().unwrap_or(base);
+                let Some((p, q)) = wire_line(cam, look.section_box(), st.ends, (w, h)) else { continue };
+                let slot = owners.len() as u32;
+                owners.push(st.owner);
+                for (x, y) in wire_pixels(p, q) {
+                    for (dx, dy) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))) {
+                        let (px, py) = (x + dx, y + dy);
+                        if (0..w as i64).contains(&px) && (0..h as i64).contains(&py) {
+                            let at = py as usize * w + px as usize;
+                            if let Some(t) = hit.get_mut(at) {
+                                *t = slot;
+                            }
+                            if (dx, dy) == (0, 0)
+                                && let Some(px) = rgba.get_mut(4 * at..4 * at + 3)
+                            {
+                                px.copy_from_slice(&[r, g, bl]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Image {
             width: w as u32,
             height: h as u32,
@@ -5471,7 +5584,7 @@ impl Scene {
             rgba,
             hit: Arc::new(hit),
             depth: Arc::new(Vec::new()),
-            owners: Arc::new(self.tris.iter().map(|t| t.owner).collect()),
+            owners: Arc::new(owners),
             faces: Arc::clone(&self.faces),
             section_paint: None,
         }
@@ -5805,6 +5918,39 @@ impl Scene {
         }
         let mut owners: Vec<Id> = self.tris.par_map_unplaced(|_, t| t.owner);
         owners.extend(self.scans.iter().map(|s| s.owner));
+        // Over it, the components' model lines (FE-15) where nothing nearer hides them: those their Visibility Settings show in
+        // a view that looks this way, kept to a section's clip or a 3D view's section box, each picking its component and in
+        // the selection's colour while it is selected (a section's kept paint too, so that a hover repaints them so).
+        let mut section_paint = section_paint;
+        for st in &self.strokes {
+            if !((plain || look.shows(st.owner)) && look.forms_show(st.vis, false)) {
+                continue;
+            }
+            let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+            let Some((a, b)) = projected_stroke(cam, cut.map(|c| (c.lo, c.hi)), clip, st.ends) else { continue };
+            let color = tints.get(&st.owner).copied().unwrap_or(base);
+            let slot = owners.len() as u32;
+            owners.push(st.owner);
+            let paint = |k: usize| {
+                let (x, y) = ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
+                if clip.is_some_and(|c| x < c.x.0 || x > c.x.1 || y < c.y.0 || y > c.y.1) {
+                    return;
+                }
+                if let (Some(px), Some(t)) = (rgba.get_mut(4 * k..4 * k + 3), hit.get_mut(k)) {
+                    px.copy_from_slice(&[color.0, color.1, color.2]);
+                    *t = slot;
+                }
+                if let Some(p) = section_paint.as_mut() {
+                    if let Some(px) = p.base.get_mut(4 * k..4 * k + 3) {
+                        px.copy_from_slice(&[base.0, base.1, base.2]);
+                    }
+                    if let Some(e) = p.edges.get_mut(k) {
+                        *e = true;
+                    }
+                }
+            };
+            outline((a, b), (w, h), 1, &|z| cam.slack(1.5, z), &depth, paint);
+        }
         // Over it, each level's plane outlined where nothing nearer hides it (not in a section's picture,
         // which draws its own), picked as the level.
         // Unselected, the two edges nearer the camera are left out, as in Revit; selected, all four.

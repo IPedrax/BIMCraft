@@ -1989,6 +1989,15 @@ impl Gpu {
         // Each mark's lines, from the mesh's origin so that f32 holds them.
         let mut lines = Words::new();
         let mut count = 0u32;
+        // The components' model lines (FE-15), as thin as a mark's thin lines.
+        for ([a, b], c) in mesh.strokes_cut(tints, cut) {
+            let Some([a, b]) = cam.in_front(a, b) else { continue };
+            let rel = |p: &[f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
+            let (a, b, c) = (rel(&a), rel(&b), rgb(c));
+            put(&mut lines, &[a[0], a[1], a[2], 1.0, b[0], b[1], b[2], 0.0, c[0], c[1], c[2], 0.0]);
+            count += 1;
+        }
+        let model_lines = count;
         for marks in mesh.marks_cut(cam, tints, cut) {
             let c = rgb(marks.color);
             for ([a, b], wide) in &marks.lines {
@@ -2457,6 +2466,9 @@ impl Gpu {
                     if whole {
                         let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
                         encoder.copy_texture_to_texture(targets.color_texture.as_image_copy(), targets.picture.as_image_copy(), size);
+                        if model_lines > 0 {
+                            draw_model_wires(&self.lines, targets, &mut encoder, &bind, model_lines);
+                        }
                         if marked {
                             mark(&self.marking, targets, &mut encoder, &bind);
                         }
@@ -2517,7 +2529,8 @@ impl Gpu {
                 pass.set_bind_group(2, &targets.clear_bind, &[]);
             }
             // The edges are one triangle over the whole picture; the levels' lines two to a segment.
-            pass.draw(0..if name == "edges" { 3 } else { 6 }, 0..instances);
+            let first = if mesh.wireframe && name == "levels" { model_lines } else { 0 };
+            pass.draw(0..if name == "edges" { 3 } else { 6 }, first..instances);
         }
         // A wireframe's edges over the paper, in their order, and then those tinted over them.
         if mesh.wireframe && !mesh.wires.is_empty() {
@@ -2546,12 +2559,43 @@ impl Gpu {
                 }
             }
         }
+        if mesh.wireframe && model_lines > 0 {
+            draw_model_wires(&self.lines, targets, &mut encoder, &bind, model_lines);
+        }
         if marked {
             mark(&self.marking, targets, &mut encoder, &bind);
         }
         self.queue.submit([encoder.finish()]);
         Ok(complete && !stands_in)
     }
+}
+
+/// The components' model lines (FE-15) over the picture in `targets`, `count` of them, through `pipeline` (the lines'): after a
+/// wireframe's surface edges, those drawn in batches too, so that no edge covers them.
+fn draw_model_wires(
+    pipeline: &wgpu::RenderPipeline,
+    targets: &Targets,
+    encoder: &mut wgpu::CommandEncoder,
+    bind: &wgpu::BindGroup,
+    count: u32,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("model lines"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &targets.picture_view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bind, &[]);
+    pass.set_bind_group(1, &targets.bind, &[]);
+    pass.draw(0..6, 0..count);
 }
 
 /// Pass 5: the marks over the picture in `targets`, where nothing opaque is nearer, through pipeline `marking`.
@@ -3694,6 +3738,46 @@ floor {}"#,
         let w = 640;
         let solid = (w..w * 479).filter(|&k| [k, k - 1, k + 1, k - w, k + w].iter().all(|&n| differs(n))).count();
         assert!(solid < 40, "{solid} pixels differ across an area of the picture");
+    }
+
+    #[test]
+    fn model_lines_remain_visible_as_gpu_wireframe_batches_finish() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here");
+            return;
+        };
+        gpu.vertex_bytes = WIRE * 4;
+        gpu.card_bytes = WIRE * 8;
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &serde_json::json!({"name":"Profile","types":{"A":{}},
+            "forms":[{"profile":[[0,0],[200,0],[200,100],[0,100]],"to":100}],
+            "model_lines":[{"start":[-1000,0,0],"end":[-200,0,0]}]}),
+        )
+        .unwrap();
+        let id = s.execute("component", &serde_json::json!({"family":"Profile","at":[0,0]})).unwrap()["id"].as_u64().unwrap();
+        s.execute("visual_style", &serde_json::json!({"style":"wireframe"})).unwrap();
+        let look = Look::of_3d(&s.model);
+        let scene = Scene::new(&s.model);
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = Camera { azimuth: -90., elevation: 35., scale: 0.25, target: [-600., 0., 0.], width: 400, height: 300, lens: None };
+        let tints = [(id, Rgb(255, 0, 0))];
+        let mut frames = 1;
+        while !gpu.draw(&mesh, &cam, &tints, PAPER).unwrap() {
+            frames += 1;
+            assert!(frames < 40);
+        }
+        assert!(frames > 1, "test must exercise the batched drawing path");
+        let pixels = read(&gpu);
+        let (x, y, _) = cam.project([-600., 0., 0.]);
+        let red = (-2..=2).any(|dx| {
+            (-2..=2).any(|dy| {
+                let at = 4 * ((y as i32 + dy) as usize * cam.width as usize + (x as i32 + dx) as usize);
+                pixels[at..at + 3] == [255, 0, 0]
+            })
+        });
+        assert!(red, "completed wireframe lost its selected model line");
     }
 
     #[test]

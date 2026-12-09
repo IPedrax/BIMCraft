@@ -1262,7 +1262,14 @@ fn plan_candidates<'a>(
     for (group, one) in lookup.groups() {
         let found = match (group, m.elements.get(one)) {
             (crate::derived::Group::Component { .. }, Some(Element::Component(c))) => {
-                let (under, over) = components.local_heights(c);
+                let (mut under, mut over) = components.local_heights(c);
+                let lines = m.component_local_model_lines(c);
+                for (ends, ..) in lines.iter().filter(|(_, vis, _)| crate::family::model_line_shown(*vis, None, true)) {
+                    for p in ends {
+                        under = under.min(p[2]);
+                        over = over.max(p[2]);
+                    }
+                }
                 if under > over {
                     // No geometry: none of them shows.
                     continue;
@@ -1321,6 +1328,11 @@ fn find_tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: Guid) -
         .collect()
 }
 
+/// Whether a placed model line reaches the depth and cut planes of this plan.
+fn model_line_in_plan([a, b]: [[f64; 3]; 2], r: &PlanRange) -> bool {
+    a[2].min(b[2]) <= r.cut + TOL && a[2].max(b[2]) >= r.depth - TOL
+}
+
 /// Of `candidates`, those that may show in plan `key` of `level`, range `r`.
 fn plan_filter<'a>(
     m: &'a Model,
@@ -1342,6 +1354,7 @@ fn plan_filter<'a>(
                 bottom < r.cut && top > r.depth
                     || over_cut(m, e, r, bottom)
                     || c.level == level && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty())
+                    || m.component_model_lines(c, None, true).iter().any(|(ends, _)| model_line_in_plan(*ends, r))
             }
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
@@ -2017,6 +2030,16 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             extent.extend(m.opening_pieces(e).into_iter().flat_map(|p| p.outline));
         }
     }
+    let detail = detail_of(m, key);
+    for (id, e) in elements.iter().filter(|(id, _)| look.shows(*id)) {
+        if let Element::Component(c) = e {
+            for (ends, sub) in m.component_model_lines(c, Some(detail), true) {
+                if model_line_in_plan(ends, &r) && look.line_edge(*id, sub, INK).is_some() {
+                    extent.extend(ends.map(|p| P2(p[0], p[1])));
+                }
+            }
+        }
+    }
     // A curtain wall is drawn part by part, so neither pass above has it.
     for &(id, e) in elements.iter().filter(|(id, _)| look.shows(*id)) {
         if let Element::Wall(w) = e
@@ -2144,6 +2167,11 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         }
         Element::Component(c) => {
             component(&mut d, m, &m.component_pieces(c), false);
+            for ([a, b], sub) in m.component_model_lines(c, Some(d.detail), true) {
+                d.sub(sub);
+                d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
+            }
+            d.sub(None);
             if d.detail != Detail::Coarse {
                 marks(&mut d, m, &m.component_marks(c));
             }
@@ -2151,7 +2179,9 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
         Element::Door(o) | Element::Window(o) => {
             if let Some(w) = m.wall(o.host) {
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, &|_| false, true);
+                // A selected one's model lines, all of them, as a component's are.
+                let all = (f64::NEG_INFINITY, f64::INFINITY);
+                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true);
             }
         }
         Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default(), false),
@@ -4004,6 +4034,18 @@ pub(crate) fn reference_lines(d: &mut Drawing, lines: &[(P2, P2)]) {
     }
 }
 
+/// A family's model lines over its own views, `lines` in the view's mm: thin and dark, as the family's lines are.
+pub(crate) fn family_model_lines(d: &mut Drawing, lines: &[(P2, P2)]) {
+    d.own(None);
+    d.part(Part::Projection);
+    for &(a, b) in lines {
+        let (pa, pb) = (d.view.px(a), d.view.px(b));
+        if (pb.0 - pa.0).hypot(pb.1 - pa.1) >= 1.0 {
+            d.stroke(vec![pa, pb], Pen::PROJECTION, INK, None, false);
+        }
+    }
+}
+
 /// What a drawing's reference-plane names are placed among: the boxes the names lettered so far take up, in pixels
 /// (`[left, top, right, bottom]`), and every plane's trace it draws, each with its plane, in pixels.
 #[derive(Default)]
@@ -5210,6 +5252,15 @@ pub(crate) fn plan_raw(
                 component(&mut d, m, &pieces, look.no_fill(id, false));
             }
         }
+        // Project the model lines (FE-15) that the plan sees between its cut plane and its view depth; a reflected ceiling
+        // plan, which draws none of a component's forms, draws none of its model lines either.
+        for ([a, b], sub) in if up { Vec::new() } else { m.component_model_lines(c, Some(d.detail), true) } {
+            if model_line_in_plan([a, b], &range) {
+                d.sub(sub);
+                d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
+            }
+        }
+        d.sub(None);
         // Its symbols are annotation of its level: in that level's plan and ceiling plan, whatever height its forms reach, at
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
         if c.level == level {
@@ -5504,7 +5555,7 @@ pub(crate) fn plan_raw(
         {
             d.owner = Some(id);
             let paint_gap = m.elements.id(o.host).is_none_or(|id| !look.no_fill(id, true));
-            opening(&mut d, m, e, o, w, range.cut, shown(id), &|sub| graphics.hides(sub), paint_gap);
+            opening(&mut d, m, e, o, w, range.cut, (range.depth, range.cut), shown(id), &|sub| graphics.hides(sub), paint_gap);
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range);
             }
@@ -7098,6 +7149,7 @@ fn opening(
     o: &Opening,
     w: &Wall,
     cut: f64,
+    reach: (f64, f64),
     shown: bool,
     hides: &dyn Fn(&str) -> bool,
     paint_gap: bool,
@@ -7190,6 +7242,15 @@ fn opening(
         for (mark, sub, color) in regions.into_iter().chain(rest) {
             d.sub(sub);
             marks(d, m, &[(mark, color)]);
+        }
+        // Its family's model lines (FE-15) that reach from the plan's view depth to its cut (`reach`), as a component's do,
+        // each in its subcategory as a mark is.
+        for ([a, b], sub) in m.opening_model_lines(e, detail) {
+            if sub.is_some_and(hides) || a[2].min(b[2]) > reach.1 + TOL || a[2].max(b[2]) < reach.0 - TOL {
+                continue;
+            }
+            d.sub(sub);
+            d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
         }
         d.sub(None);
         d.part(Part::Cut);

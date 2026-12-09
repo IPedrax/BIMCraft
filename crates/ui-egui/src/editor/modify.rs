@@ -1286,6 +1286,13 @@ impl FamilyEditor {
                 *l = m.clone();
             }
         }
+        for g in &done.model_lines {
+            if let (Some(l), Some(m)) =
+                (self.model_lines.iter_mut().find(|l| l.guid == *g), done.family.model_lines.iter().find(|l| l.guid == *g))
+            {
+                *l = m.clone();
+            }
+        }
         for &i in &done.forms {
             if let (Some(ft), Some(form)) = (self.forms.get(i), done.family.forms.get(i)) {
                 let tag = ft.tag;
