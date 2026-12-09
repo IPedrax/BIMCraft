@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use rune::tok::type_;
-use rune::{El, Phase, PointerButton, ScreenScale, Shape, Tx, canvas, el, memo, text};
+use rune::{El, Phase, PointerButton, Shape, Tx, canvas, el, memo, text};
 
 use super::{draw_bar, options_bar, tempdim};
 use crate::app::{App, CameraMode, PlanMode};
@@ -135,7 +135,7 @@ pub fn plan(s: &App) -> El {
                 .inert()
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .live_offset(&s.live_offset)
-                .live_scale_screen(&s.live_scale, ScreenScale::ALL)
+                .live_scale(&s.live_scale)
                 .children(layers),
         ],
         CameraMode::Exact => layers,
