@@ -155,12 +155,19 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     press(h, label);
 }
 
+/// The text field named `label`, not the label's own node, which can carry the same words.
+fn text_field<'a>(h: &'a Harness<BimApp>, label: &str) -> egui_kittest::Node<'a> {
+    h.get_all_by_label(label)
+        .find(|n| matches!(n.role(), Role::TextInput | Role::MultilineTextInput | Role::PasswordInput))
+        .unwrap_or_else(|| panic!("no text field `{label}`"))
+}
+
 /// Replace a text field's contents, as a user selecting all and typing does.
 fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
-    h.get_by_label(label).focus();
+    text_field(h, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    text_field(h, label).type_text(text);
     h.run();
 }
 
