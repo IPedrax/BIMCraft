@@ -46,6 +46,21 @@ the release workflow renames its files, update `TARGETS` in `api/_release.js`.
 - **Discord:** the invite is in `vercel.json` (`/discord`); every Discord link on the site goes through it.
 - **Domain:** canonical URLs, social cards, `sitemap.xml` and `robots.txt` use `https://bimcraft.app`.
 
+## Running it on a server of our own
+
+Instead of Vercel, `server.js` serves the same site from one Node process with no dependencies. It reads `vercel.json`, so the
+redirects, the `/download/<target>` rewrite and the headers stay in one place, and it calls the two functions of `api/` as they are.
+Only the files found at start are served, from memory, by the exact path asked. `node server.test.js` checks the routing and that no
+path reaches anything else.
+
+`Dockerfile` makes an image of it, and `.github/workflows/website-image.yml` publishes that image to
+`ghcr.io/ipedrax/bimcraft-website` on every change to this folder on main. The package has to be made public once (GitHub > Packages >
+bimcraft-website > Package settings), or the server has to log in to the registry.
+
+The server runs `deploy/compose.yml` behind its web server (`deploy/nginx.conf`: HTTPS for bimcraft.app, then port 8081) and
+`deploy/update.sh` from cron every five minutes, which pulls the newest image and restarts the container only when there is one. A new
+release needs nothing from it: the download links ask GitHub, and keep the answer five minutes.
+
 ## Trying it locally
 
 `npx vercel dev` in this folder serves the pages and the functions together.

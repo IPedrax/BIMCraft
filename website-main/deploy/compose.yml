@@ -1,0 +1,19 @@
+# The website on a server of our own. nginx (or any proxy) on the same machine sends bimcraft.app to 127.0.0.1:8081; see README.md here.
+services:
+  website:
+    image: ghcr.io/ipedrax/bimcraft-website:latest
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    pids_limit: 128
+    # Optional, for GitHub's API limit: GITHUB_TOKEN=<a token with no permissions> in a file named .env next to this one.
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
