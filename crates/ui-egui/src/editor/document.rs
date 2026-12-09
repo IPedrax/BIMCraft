@@ -83,6 +83,8 @@ pub(super) struct Draft {
     types: Vec<(String, BTreeMap<String, String>)>,
     forms: Vec<FormText>,
     symbols: Vec<SymbolText>,
+    /// Its own subcategories (#472), as its Object Styles edits them.
+    subcategories: Vec<bimcraft_core::subcategory::FamilySubcategory>,
     connectors: Vec<super::connectors::ConnectorText>,
     adaptive: Option<Definition>,
     picked: usize,
@@ -109,6 +111,7 @@ impl Draft {
             types: ed.types.clone(),
             forms: ed.forms.clone(),
             symbols: ed.symbols.clone(),
+            subcategories: ed.subcategories.clone(),
             connectors: ed.connectors.clone(),
             adaptive: ed.adaptive.clone(),
             picked: ed.picked,
@@ -135,6 +138,7 @@ impl Draft {
         ed.types = self.types;
         ed.forms = self.forms;
         ed.symbols = self.symbols;
+        ed.subcategories = self.subcategories;
         ed.connectors = self.connectors;
         ed.adaptive = self.adaptive;
         ed.picked = self.picked;

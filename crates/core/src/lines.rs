@@ -189,6 +189,13 @@ pub fn patterns(language: Language) -> BTreeMap<String, LinePattern> {
     patterns
 }
 
+/// The line patterns a family's template starts it with, named in `language`: a project's starter patterns less those its
+/// grid types are drawn in. Its subcategories' Object Styles pick among them.
+pub fn family_patterns(language: Language) -> BTreeMap<String, LinePattern> {
+    let grid = grid_patterns(language);
+    patterns(language).into_iter().filter(|(n, _)| !grid.contains_key(n)).collect()
+}
+
 /// The line patterns the starter grid types are drawn in, named in `language`: the standards they follow describe one
 /// reading each, mm on paper.
 pub fn grid_patterns(language: Language) -> BTreeMap<String, LinePattern> {

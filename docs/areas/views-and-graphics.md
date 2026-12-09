@@ -131,6 +131,28 @@ the element's own override). Object Styles has a row for each (`styles::model_su
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
 Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
+A family's own subcategories ([families](families.md#plan-symbols), `crate::subcategory`) are a project's from when the family
+is loaded (`Model::subcategories`), each by its key, `category:name` in lower case (`lighting:lens`): a row under its category in
+Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in its category's style until given its own
+(`styles::inherited` reads the category off the key, `subcategory::parent`). `Graphics::hides` and `hidden_by` read its category
+the same way (`graphics::parent_of`), `Graphics::check` and the `graphics` command take a key the project has (any case), and
+`Look` lays its row over its category's as a built-in one's, under the filters and the element's own override; a view template
+that controls categories carries it. A component's marks carry their subcategory as an opening's do (`Model::component_marks`,
+`render::tagged_marks`), so a plan leaves out one the view hides. Its key is kept for the drawing as a built-in one is, once per
+key for the program's life (`subcategory::intern`): only when a drawing tags a line with it or a view has a row of it, never by a
+dialog, which holds keys as strings. An object style holds a `color` and a `pattern` as well as its pens, for any row: the
+pattern is one of the project's line patterns by name (`Model::line_patterns`, as a line style's is; none, Solid). The model
+check refuses one the project hasn't got, a file naming one opens with it drawn solid and a warning
+(`Model::repair_line_patterns`), deleting a pattern a style uses is refused, a rename follows into the styles
+(`Model::lib_refs_mut`), and the Asset Manager lists a style among a pattern's users. `Drawing::by_category` draws a line marked
+`BY_CATEGORY` in the style's colour and one marked `BY_CATEGORY_OWN_COLOUR` (a symbol given a colour, a faint line under the cut,
+a mass's outline) in its own: the mark is carried on the line's pen, so a colour is never told apart from the ink by its value.
+Either takes the pattern where the line is solid and isn't lettering, as a line style's is drawn: dashes where the pattern is
+only dashes, spaces and dots (`LinePattern::dash`), else its waves, offsets or text piece by piece (`LinePattern::geometry`), the
+pieces' lines keeping the line's part and their dots and lettering `Part::LinePattern`; plans, SVG, PDF and DXF take them from the
+drawing. The `object_styles` command lists a family's rows after the rest, with their `name`, and gives `color` and `pattern`
+(null for ink and solid; `pattern` a name, Solid in any case for none); the desktop's dialog has Colour and Line Pattern columns,
+the pattern picked among Solid and the project's patterns. `reset` gives a family's subcategory its category's style too. All of it is in format 21, unreleased: a build that reads up to 20 refuses the project.
 Walls > Framing (`framing`) is a framed wall's members ([wood framing](structure-and-mep.md#wood-framing)): shown, the 3D view
 and sections draw the members and not the structure layer they stand in, and a plan at medium or fine detail clears that layer's
 band and fills and outlines the members its cut plane crosses (coarse draws the wall as before); hidden, the layer comes back.
