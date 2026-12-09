@@ -972,8 +972,20 @@ impl BimApp {
             _ => Vec::new(),
         };
         header_response.context_menu(|ui| {
+            // A group that names something (a family, say) is renamed from here, F2 beside it; a folder's Rename is its own.
+            if node.folder.is_none()
+                && let Some(ren) = &node.rename
+            {
+                if ui.add(Button::new(t("Rename")).shortcut_text("F2")).clicked() {
+                    *act = Some(Act::Rename(ren.clone()));
+                    ui.close();
+                }
+                ui.separator();
+            }
             browser_menu(ui, &folder_menu, act);
-            if !folder_menu.is_empty() {
+            // The group's own items: Linked Models' Reload All, say.
+            browser_menu(ui, &node.menu, act);
+            if !folder_menu.is_empty() || !node.menu.is_empty() {
                 ui.separator();
             }
             common_menu(ui, act, picks);
