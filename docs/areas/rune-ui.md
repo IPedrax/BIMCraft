@@ -310,10 +310,17 @@ The plan's base is drawn with `paint::base_margin` (`BASE_MARGIN = 0.5` of the c
 while `Live`; the canvas clips it. A zoom-out or pan within that margin brings in content that is already in the layer, so it
 no longer appears in a jump when the exact drawing replaces it. `Exact` keeps `paint::base` and no margin.
 
-Verified on the Fermi machine (debug build, GL): six wheel notches out give the same frame while the wheel runs and after
-`SETTLE`, lettering and strokes keep their proportion to the plan, and a text note placed just outside the right edge (inside the
-0.5 margin) comes in and scales with it. Not measured yet: the cost of the 4× base on dense plans and the release wheel/pan
-numbers. Content beyond the 50% margin still appears only with the settle redraw; tiles are the next step if that matters.
+A drawing kept from a zoomed-in camera covers only the canvas plus that margin, so a reverse zoom past it used to show empty
+edges until `SETTLE`. `zoom_smooth` now draws the goal view at once when the goal reaches farther than the layer (`942bc0f`):
+the move animates toward that drawing, its content is there from the crossing on, and `settle_if_still` only clears the live
+transform when the camera is already the drawing. The core is drawn once at the crossing, not per frame. A long pan still waits
+for the settle redraw beyond the margin; tiles are the next step.
+
+Verified on the Fermi machine (debug build, GL): eight wheel notches in, a settle, then twelve out — the frame before the
+reverse move settles and the settled one agree (whole plan, lettering and strokes in proportion); six notches out alone also
+agree, and a text note placed just outside the right edge (inside the 0.5 margin) comes in and scales with it. Not measured yet:
+the cost of the 4× base on dense plans and the release wheel/pan numbers. Content brought in by a long pan still appears only
+with the settle redraw; tiles are the next step if that matters.
 
 ## The unknowns
 

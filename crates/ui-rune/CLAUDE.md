@@ -35,8 +35,10 @@ So here, inside `crates/ui-rune`:
   step. `ScreenScale::ALL` (`live_scale_screen`) was tried and removed (`a60e2a7`): it held stroke widths in screen units while the plan's
   lettering (filled glyphs) scaled, so on zoom-out linework stayed visible while text shrank away. The base is `paint::base_margin`
   with `BASE_MARGIN = 0.5` of the canvas each side, pinned at `(-m, -m)`, so zoom-out/pan within the margin has content (text
-  too); `Exact` uses `paint::base` without a margin. Beyond the margin the content still waits for the settle redraw; tiles are
-  the next step.
+  too); `Exact` uses `paint::base` without a margin. A zoom-out whose goal reaches past that margin draws the goal view at once
+  (`942bc0f`), so the elements it brings in are there through the move; the settle then only clears the live transform when the
+  camera is already the drawing. Beyond the margin after a pan the content still waits for the settle redraw; tiles are the next
+  step.
 - **GL on Linux.** The manifest adds a Linux-only direct `wgpu` dependency with `gles` (the comment there says why): Rune's wgpu is
   Vulkan-only on Linux, so without it a machine with no Vulkan adapter (the Fermi card of discussion #751) stays on the CPU painter
   although Mesa's GL works. Nothing calls wgpu here; the feature unifies with Rune's pin. Force the adapter with `WGPU_ADAPTER_NAME`
