@@ -97,7 +97,27 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
-    let nodes: Vec<_> = h.query_all_by_label(label).collect();
+    // A label may carry the same words as the widget it names, and a popup's copy comes after the ribbon's: take the
+    // last visible thing a click can act on.
+    let nodes: Vec<_> = h
+        .get_all_by_label(label)
+        .filter(|n| !n.accesskit_node().is_hidden())
+        .filter(|n| {
+            matches!(
+                n.accesskit_node().role(),
+                Role::Button
+                    | Role::CheckBox
+                    | Role::RadioButton
+                    | Role::ComboBox
+                    | Role::Link
+                    | Role::MenuItem
+                    | Role::MenuItemCheckBox
+                    | Role::MenuItemRadio
+                    | Role::Tab
+                    | Role::DisclosureTriangle
+            )
+        })
+        .collect();
     nodes.last().unwrap_or_else(|| panic!("no `{label}`")).click();
     h.run();
 }
@@ -158,7 +178,7 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
 /// The text field named `label`, not the label's own node, which can carry the same words.
 fn text_field<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     h.get_all_by_label(label)
-        .find(|n| matches!(n.accesskit_node().role(), Role::TextInput | Role::MultilineTextInput | Role::PasswordInput))
+        .find(|n| matches!(n.accesskit_node().role(), Role::TextInput | Role::MultilineTextInput | Role::PasswordInput | Role::SpinButton))
         .unwrap_or_else(|| panic!("no text field `{label}`"))
 }
 
