@@ -1,0 +1,95 @@
+{
+ "code": "qcvn-12-2014",
+ "discipline": "electrical",
+ "name": "QCVN 12:2014/BXD (electrical installations)",
+ "edition": "2014",
+ "region": "Vietnam",
+ "references": [
+  "QCVN 12:2014/BXD (National Technical Regulation on Electrical Installations of Dwelling and Public Buildings)"
+ ],
+ "note": "Vietnam 220/380 V 50 Hz low-voltage grid settings, TN-S/TT earthing baseline and 30 mA RCD socket/wet-room protection from QCVN 12:2014/BXD public summaries (unchecked).",
+ "sections": {
+  "voltages": {
+   "220 V": {
+    "nominal": 220,
+    "min": 198,
+    "max": 242
+   },
+   "380 V": {
+    "nominal": 380,
+    "min": 342,
+    "max": 418
+   }
+  },
+  "distribution_systems": {
+   "220/380 V": {
+    "phases": 3,
+    "wires": 4,
+    "l_l": "380 V",
+    "l_n": "220 V",
+    "l_g": "220 V",
+    "ground": "TN-S"
+   }
+  },
+  "rcd": {
+   "standard": "QCVN 12:2014/BXD",
+   "source": "QCVN 12:2014/BXD Section 2.13 residual-current protective device <= 30 mA for sockets and wet areas (unchecked)",
+   "max_residual_ma": 30,
+   "max_outlet_a": 32,
+   "max_outlet_source": "QCVN 12:2014/BXD socket circuits up to 32 A (unchecked)",
+   "it_exempt": true,
+   "it_source": "Special isolated medical/safety IT schemes handled separately",
+   "rules": [
+    {
+     "reason": "bath",
+     "says": "a circuit serving a bathroom or shower area",
+     "places": [
+      "bath"
+     ],
+     "source": "QCVN 12:2014/BXD wet area protection (unchecked)"
+    },
+    {
+     "reason": "outlet",
+     "says": "general-purpose socket outlet up to 32 A",
+     "places": [
+      "wet",
+      "external"
+     ],
+     "kinds": [
+      "outlet"
+     ],
+     "source": "QCVN 12:2014/BXD 2.13 socket RCD requirement (unchecked)"
+    }
+   ],
+   "not_covered": "Detailed earthing resistance, overcurrent selectivity and lightning surge protection rules outside RCD scope."
+  },
+  "lighting": {
+   "reference_lux": [
+    {
+     "space": "living room",
+     "min_lx": 150
+    },
+    {
+     "space": "office",
+     "min_lx": 300
+    },
+    {
+     "space": "corridor and stair",
+     "min_lx": 50
+    }
+   ]
+  }
+ },
+ "sources": {
+  "voltages": "Vietnam 220/380 V +/- 10% tolerance band (unchecked)",
+  "distribution_systems": "Vietnam 3-phase 4-wire 220/380 V TN-S baseline (unchecked)",
+  "rcd": "QCVN 12:2014/BXD 30 mA RCD protection baseline (unchecked)",
+  "lighting": "QCVN 12:2014/BXD and QCVN 09:2017/BXD public maintained illuminance baselines (unchecked)"
+ },
+ "kinds": {
+  "voltages": "requirement",
+  "distribution_systems": "practice",
+  "rcd": "requirement",
+  "lighting": "recommendation"
+ }
+}

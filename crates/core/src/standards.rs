@@ -24,6 +24,7 @@ use crate::styles::ObjectStyle;
 use crate::units::Units;
 
 mod ua;
+mod vn;
 
 /// A technical standard preset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -47,6 +48,9 @@ pub enum TechnicalStandard {
     /// Ukraine: ДСТУ Б А.2.4-4:2009 (СПДБ), its sheets, line weights, text and annotation types.
     #[serde(rename = "ua")]
     Ua,
+    /// Vietnam: TCVN construction drawing conventions (TCVN 5570, TCVN 5671, TCVN 7285, TCVN 7583-1, TCVN 8).
+    #[serde(rename = "vn")]
+    Vn,
 }
 
 /// Orthographic projection angle / method.
@@ -150,16 +154,17 @@ impl DimensionStyle {
 }
 
 impl TechnicalStandard {
-    pub const ALL: [TechnicalStandard; 6] = [
+    pub const ALL: [TechnicalStandard; 7] = [
         TechnicalStandard::Nbr,
         TechnicalStandard::Iso,
         TechnicalStandard::Ansi,
         TechnicalStandard::Eu,
         TechnicalStandard::Jis,
         TechnicalStandard::Ua,
+        TechnicalStandard::Vn,
     ];
 
-    /// Short code: nbr, iso, ansi, eu, jis, ua.
+    /// Short code: nbr, iso, ansi, eu, jis, ua, vn.
     pub fn code(self) -> &'static str {
         match self {
             TechnicalStandard::Nbr => "nbr",
@@ -168,6 +173,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "eu",
             TechnicalStandard::Jis => "jis",
             TechnicalStandard::Ua => "ua",
+            TechnicalStandard::Vn => "vn",
         }
     }
 
@@ -180,6 +186,7 @@ impl TechnicalStandard {
             "eu" | "en" | "euro" | "europe" => Some(TechnicalStandard::Eu),
             "jis" | "japan" => Some(TechnicalStandard::Jis),
             "ua" | "dstu" | "ukraine" | "ukr" | "дсту" => Some(TechnicalStandard::Ua),
+            "vn" | "vi" | "tcvn" | "vietnam" => Some(TechnicalStandard::Vn),
             _ => None,
         }
     }
@@ -193,6 +200,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "EN / Eurocodes (European Union)",
             TechnicalStandard::Jis => "JIS (Japan)",
             TechnicalStandard::Ua => "UA — DSTU B A.2.4-4:2009 (Ukraine)",
+            TechnicalStandard::Vn => "VN — TCVN 5671 / 5570 (Vietnam)",
         }
     }
 
@@ -205,6 +213,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "EN/EU",
             TechnicalStandard::Jis => "JIS",
             TechnicalStandard::Ua => "UA",
+            TechnicalStandard::Vn => "VN",
         }
     }
 
@@ -217,6 +226,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "European Standards (CEN / EN / Eurocodes)",
             TechnicalStandard::Jis => "Japanese Industrial Standards (JIS)",
             TechnicalStandard::Ua => "DSTU B A.2.4-4:2009 — SPDB. Basic requirements for design and working documentation",
+            TechnicalStandard::Vn => "TCVN — Vietnamese Construction Drawing Standards (TCVN 5570 / TCVN 5671)",
         }
     }
 
@@ -229,6 +239,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "European Union",
             TechnicalStandard::Jis => "Japan",
             TechnicalStandard::Ua => "Ukraine",
+            TechnicalStandard::Vn => "Vietnam",
         }
     }
 
@@ -241,6 +252,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "CEN — European Committee for Standardization",
             TechnicalStandard::Jis => "JISC — Japanese Industrial Standards Committee",
             TechnicalStandard::Ua => "Мінрегіон України / ДП «УкрНДІпроект»",
+            TechnicalStandard::Vn => "MOST / Bộ Xây dựng (TCVN)",
         }
     }
 
@@ -289,6 +301,13 @@ impl TechnicalStandard {
                 "ДСТУ Б А.2.4-10:2009: СПДБ. Правила виконання специфікацій",
                 "ДБН А.2.2-3:2014: Склад та зміст проектної документації на будівництво",
             ],
+            TechnicalStandard::Vn => &[
+                "TCVN 5570:2012: Hệ thống tài liệu thiết kế xây dựng — Ký hiệu quy ước trên bản vẽ",
+                "TCVN 5671:2012: Hệ thống tài liệu thiết kế xây dựng — Hồ sơ thiết kế kiến trúc",
+                "TCVN 7285:2003 (ISO 5457): Tài liệu kỹ thuật sản phẩm — Khổ giấy và trình bày tờ bản vẽ",
+                "TCVN 7583-1 (ISO 129-1): Bản vẽ kỹ thuật — Thể hiện kích thước và dung sai",
+                "TCVN 8:2002: Bản vẽ kỹ thuật — Nguyên tắc chung biểu diễn (nét vẽ)",
+            ],
         }
     }
 
@@ -324,13 +343,21 @@ impl TechnicalStandard {
                  веса ліній, стилі об'єктів, типи тексту, розмірний тип, головки розрізів (1—1) і фасадів (А—А), рівні \
                  (±0.000) та позначки в рамці. Стартові значення пресета, а не сертифікація ДСТУ."
             }
+            TechnicalStandard::Vn => {
+                "Vietnamese TCVN construction drafting preset (TCVN 5570 / TCVN 5671 / TCVN 7285): metric A0-A4 sheets \
+                 (20 mm filing margin, 10 mm borders on A0-A1, 5 mm on A2-A4, 185 x 45 mm title block), 1st-angle \
+                 projection, oblique 45-degree dim ticks above line, section cuts (1—1) and metre-precision level heads. \
+                 Starting defaults from public standard summaries; not a TCVN certification."
+            }
         }
     }
 
     /// Projection method (1st angle vs 3rd angle).
     pub fn projection_method(self) -> ProjectionMethod {
         match self {
-            TechnicalStandard::Nbr | TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Ua => ProjectionMethod::FirstAngle,
+            TechnicalStandard::Nbr | TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Ua | TechnicalStandard::Vn => {
+                ProjectionMethod::FirstAngle
+            }
             TechnicalStandard::Ansi | TechnicalStandard::Jis => ProjectionMethod::ThirdAngle,
         }
     }
@@ -340,7 +367,11 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => Units::Metres,
             TechnicalStandard::Ansi => Units::FeetInches,
-            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua => Units::Millimetres,
+            TechnicalStandard::Iso
+            | TechnicalStandard::Eu
+            | TechnicalStandard::Jis
+            | TechnicalStandard::Ua
+            | TechnicalStandard::Vn => Units::Millimetres,
         }
     }
 
@@ -349,7 +380,11 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => "A1",
             TechnicalStandard::Ansi => "ARCH D",
-            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua => "A3",
+            TechnicalStandard::Iso
+            | TechnicalStandard::Eu
+            | TechnicalStandard::Jis
+            | TechnicalStandard::Ua
+            | TechnicalStandard::Vn => "A3",
         }
     }
 
@@ -410,6 +445,7 @@ impl TechnicalStandard {
                 }
             }
             TechnicalStandard::Ua => ua::sheet_margins(&size_upper),
+            TechnicalStandard::Vn => vn::sheet_margins(&size_upper),
         }
     }
 
@@ -417,6 +453,7 @@ impl TechnicalStandard {
     pub fn line_weights(self, units: Units) -> LineWeights {
         match self {
             TechnicalStandard::Ua => ua::line_weights(units),
+            TechnicalStandard::Vn => vn::line_weights(units),
             TechnicalStandard::Nbr => {
                 // NBR 16861 line series:
                 // 0.13, 0.15, 0.18, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70, 0.80, 1.00, 1.20, 1.40, 2.00
@@ -448,6 +485,7 @@ impl TechnicalStandard {
         let mut map = BTreeMap::new();
         match self {
             TechnicalStandard::Ua => return ua::object_styles(),
+            TechnicalStandard::Vn => return vn::object_styles(),
             TechnicalStandard::Nbr => {
                 // NBR 6492: Documentação técnica para projetos arquitetônicos
                 // Hierarquia clássica brasileira:
@@ -507,6 +545,7 @@ impl TechnicalStandard {
     pub fn dimension_style(self) -> DimensionStyle {
         match self {
             TechnicalStandard::Ua => ua::dimension_style(),
+            TechnicalStandard::Vn => vn::dimension_style(),
             TechnicalStandard::Nbr => DimensionStyle {
                 terminator: Terminator::Tick45,           // NBR 17068: traço oblíquo a 45°
                 text_placement: TextPlacement::AboveLine, // NBR 17068: texto acima da linha de cota
@@ -1071,6 +1110,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => 3,
             TechnicalStandard::Jis => 4,
             TechnicalStandard::Ua => 5,
+            TechnicalStandard::Vn => 6,
         }
     }
 
@@ -1094,6 +1134,9 @@ impl TechnicalStandard {
         use crate::elevation_types::{LevelType, SpotElevationType};
         if self == TechnicalStandard::Ua {
             return ua::definition();
+        }
+        if self == TechnicalStandard::Vn {
+            return vn::definition();
         }
         let units = self.default_units();
         StandardDefinition {
@@ -1129,7 +1172,7 @@ impl TechnicalStandard {
 }
 
 /// The built-in definitions, made once: a preset's data never changes.
-static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 6]> =
+static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 7]> =
     LazyLock::new(|| std::array::from_fn(|i| TechnicalStandard::ALL[i].build_definition()));
 
 #[cfg(test)]
