@@ -167,8 +167,7 @@ fn a_click_on_empty_browser_space_lets_the_picking_go() {
     type_into(&mut h, FIND, "A101");
     click_in(&mut h, "A101 - Plans", Modifiers::NONE);
     assert_eq!(h.state().browser_sel.len(), 1);
-    let below = in_browser(&h, "A101 - Plans").rect().bottom() + 30.0;
-    let at = pos2(h.state().browser_rect.left() + 20.0, below);
+    let at = pos2(h.state().browser_rect.left() + 20.0, h.state().browser_rect.bottom() - 10.0);
     click_at(&mut h, at);
     assert!(h.state().browser_sel.is_empty());
     key(&mut h, Key::Delete);

@@ -159,11 +159,13 @@ fn topmost(h: &mut Harness<BimApp>, name: &str) {
     let top = tab.map(|r| r.center());
     let top = top.or_else(|| h.get_all_by_label(name).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.rect().center()));
     let pos = top.unwrap();
-    h.hover_at(pos);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    if h.state().browser_rect.contains(pos) {
+        // A browser row picks a view on a click and opens it on a double click.
+        h.run_steps(15);
+        double_click_at(h, pos);
+    } else {
+        click_at(h, pos);
     }
-    h.run();
 }
 
 /// A tool from its panel's list (the panel's name, `Build ▾`), which has it whether the panel is folded to fit the window or not:
@@ -764,9 +766,8 @@ fn a_tool_acts_on_what_lay_under_the_press_not_under_where_the_hand_let_go() {
 fn upper_plan_opening_preview_and_placement_use_the_upper_level() {
     let mut h = app(r#"level {"name":"Upper","elevation":3400}
 wall {"points":[[0,0],[8000,0],[8000,6000],[0,6000]],"closed":true,"height":7200}"#);
-    // The first browser entry is the floor plan; use its accessible action even below the palette's fold.
-    h.get_all_by_label("Upper").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click_accesskit();
-    h.run();
+    // The first browser entry is the floor plan; open it by a double click even below the palette's fold.
+    browse(&mut h, "Upper");
     let upper = find(&h, |e| matches!(e, Element::Level(l) if l.name == "Upper"));
     assert_eq!(h.state().sheet, Sheet::Plan(upper));
     for (name, point, expected) in [("Window", P2(4000.0, 0.0), 4300.0), ("Door", P2(8000.0, 3000.0), 3400.0)] {
