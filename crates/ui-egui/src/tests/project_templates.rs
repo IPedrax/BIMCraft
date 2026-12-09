@@ -209,6 +209,39 @@ fn enter_starts_an_empty_project_from_the_new_project_popup() {
 }
 
 #[test]
+fn enter_starts_the_empty_project_in_a_dialog_window_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = with_templates(dir.path(), &[]);
+    // The release's path: dialogs are windows of their own. The harness has no viewport renderer,
+    // so show_viewport_immediate falls back to an embedded window, but the dialog still takes
+    // show_own's measuring pass first -- the pass that used to eat the focus and the Enter.
+    h.ctx.set_embed_viewports(false);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert!(h.query_by_label("Start from a template").is_none(), "the popup is gone");
+    assert!(walls(&h).is_empty());
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
+fn a_focused_template_wins_in_a_dialog_window_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let office = template(dir.path(), "Office.bimt", 2);
+    let mut h = with_templates(dir.path(), &[&office]);
+    h.ctx.set_embed_viewports(false);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    h.get_by_label("Office.bimt").focus();
+    h.run();
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert_eq!(walls(&h).len(), 2, "the focused template, not the empty project");
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
 fn enter_takes_the_empty_project_and_not_the_first_template() {
     let dir = tempfile::tempdir().unwrap();
     let office = template(dir.path(), "Office.bimt", 2);
