@@ -1342,6 +1342,39 @@ placed by `place` as any view, is titled with its name and scale and prints to P
 itself (`detail plan` or `detail section`). The Project Browser lists Callouts in the **Callouts** group; a detail of a
 plan opens as a plan, and a detail of a section as a section.
 
+## Drafting views and Replace View
+
+A **Drafting View** (`drafting_view`, `model::DraftingView`, category `drafting`) is a drawing of the project's own: a sheet
+in its own 2D coordinates, in millimetres at 1 : 1, showing no model. In the interface it is **View > Create > Drafting
+View**, and the browser lists it in the **Drafting Views** group. The model keeps its name, scale (1…50, 1 by default),
+optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
+round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
+
+Its coordinates are its own: `Model::plan_level` is none, `render::view_angle` is 0, and `drawing_plane::DrawingPlane::of`
+gives the identity plane (x right, y up, the origin at 0, 0), so the existing annotation works unchanged. `detail_line`,
+`filled_region`, `text`, `dimension`, `repeating_detail` and `detail_group` name it in `view` and are in its millimetres; a
+dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
+`render::drafting_at` for a sheet) draws its annotation alone; `render::drafting_extent` gives its crop, else the bounds of
+what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
+a picture, as `render {view}` and the canvas do.
+
+`place` puts it on a sheet as any view; `sheet::framing_in` frames it by its extent, the viewport is titled with its name and
+scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave it out: it has no geometry. `duplicate_view`
+copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
+shows everything again; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
+
+**Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
+`Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
+when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
+replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
+other sheet, no reference callout opening it). One command is one undo step.
+
+A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
+existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
+has no drawing of its own), `place` refuses it, and its mark takes the target's name and number. Deleting the mark leaves the
+drafting view; deleting the drafting view takes its marks. This is Revit's **Reference Other View**, limited in this version
+to drafting views.
+
 ## Elevations that look at a reference
 
 The Elevation tool asks for something to look at (`elevation.rs`): a straight wall, a line (a detail line, a grid, a line of a
