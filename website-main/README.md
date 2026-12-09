@@ -41,12 +41,10 @@ the release workflow renames its files, update `TARGETS` in `api/_release.js`.
 3. Optional: an environment variable `GITHUB_TOKEN` (a fine-grained token with no permissions is enough) raises GitHub's API
    limit from 60 to 5,000 requests an hour. Without it, the CDN cache and the fallback keep links working.
 
-### Before going live
+### Links to keep up to date
 
-- **Discord:** replace `https://discord.gg/REPLACE-WITH-INVITE` in `vercel.json` with the server's invite. Every Discord link
-  on the site goes through `/discord`, so that's the only place.
-- **Domain:** the pages, `sitemap.xml` and `robots.txt` use `https://bimcraft.vercel.app` for canonical URLs and social cards.
-  If the site gets another domain, replace it everywhere: `grep -rl bimcraft.vercel.app .`
+- **Discord:** the invite is in `vercel.json` (`/discord`); every Discord link on the site goes through it.
+- **Domain:** canonical URLs, social cards, `sitemap.xml` and `robots.txt` use `https://bimcraft.app`.
 
 ## Trying it locally
 

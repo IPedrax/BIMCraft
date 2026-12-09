@@ -3,7 +3,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/discord", "destination": "https://discord.gg/REPLACE-WITH-INVITE", "permanent": false },
+    { "source": "/discord", "destination": "https://discord.gg/aAkWMcevR3", "permanent": false },
     { "source": "/wiki", "destination": "https://github.com/IPedrax/BIMCraft/wiki", "permanent": false },
     { "source": "/wiki/:page", "destination": "https://github.com/IPedrax/BIMCraft/wiki/:page", "permanent": false },
     { "source": "/github", "destination": "https://github.com/IPedrax/BIMCraft", "permanent": false },

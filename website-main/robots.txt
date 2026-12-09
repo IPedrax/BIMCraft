@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://bimcraft.vercel.app/sitemap.xml
+Sitemap: https://bimcraft.app/sitemap.xml
