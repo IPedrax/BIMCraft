@@ -22,6 +22,9 @@ pub mod bima;
 pub mod bimc;
 pub mod bounds;
 pub mod bridge;
+pub mod browser;
+#[cfg(test)]
+mod browser_tests;
 pub mod building_demand;
 pub mod cad;
 #[cfg(test)]

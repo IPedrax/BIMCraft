@@ -5855,6 +5855,12 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// How the Project Browser is organized: by parameters or in folders ([`crate::browser`]).
+    #[serde(default, skip_serializing_if = "crate::browser::Organization::is_default")]
+    pub browser: crate::browser::Organization,
+    /// The browser organization schemes, by name: library entries.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub browser_schemes: BTreeMap<String, crate::browser::Scheme>,
     /// Its electrical voltages, by name, each with the band a device may read within.
     #[serde(default = "crate::electrical::voltages")]
     pub voltages: BTreeMap<String, crate::electrical::Voltage>,
@@ -6485,6 +6491,8 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            browser: Default::default(),
+            browser_schemes: BTreeMap::new(),
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
             wire_types: crate::electrical::wire_types(),
@@ -11990,6 +11998,17 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        if self.browser_schemes.len() > crate::browser::MAX_SCHEMES {
+            return Err(format!(
+                "the project has {} browser organization schemes; it holds up to {}",
+                self.browser_schemes.len(),
+                crate::browser::MAX_SCHEMES
+            ));
+        }
+        for (n, s) in &self.browser_schemes {
+            s.check(n)?;
+        }
+        self.browser.check(self)?;
         for (n, t) in &self.dimension_types {
             t.check(n)?;
         }
@@ -14658,6 +14677,8 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            browser,
+            browser_schemes,
             voltages,
             distribution_systems,
             wire_types,
@@ -14725,6 +14746,8 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *browser == o.browser
+            && *browser_schemes == o.browser_schemes
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems
             && *wire_types == o.wire_types
