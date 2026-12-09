@@ -177,7 +177,14 @@ impl BimApp {
     /// Where the triad stands in the project's 3D view `view`.
     #[cfg(test)]
     pub(crate) fn triad_rect(&self, view: Rect) -> Option<Rect> {
-        Orbit::triad_rect(view, self.nav_corner(view))
+        Orbit::triad_rect(view, self.triad_nav(view))
+    }
+
+    /// The corner the project's triad stands left of: the view house's, left of the navigation bar.
+    #[cfg(test)]
+    pub(crate) fn triad_nav(&self, view: Rect) -> Pos2 {
+        let nav = self.nav_corner(view);
+        Orbit::triad_corner(Orbit::house_rect(view, nav), nav)
     }
 
     /// What hovering the project's triad says.
@@ -213,12 +220,12 @@ impl BimApp {
     /// Where `end` shows on screen in the project's 3D view as last drawn.
     #[cfg(test)]
     pub(crate) fn triad_at(&self, end: End) -> Option<Pos2> {
-        self.orbit.triad_at(end, self.nav_corner(self.orbit.rect))
+        self.orbit.triad_at(end, self.triad_nav(self.orbit.rect))
     }
 
     /// A point on the project's triad's square that no end is near, for a click on its empty space.
     #[cfg(test)]
     pub(crate) fn triad_empty(&self) -> Option<Pos2> {
-        self.orbit.triad_empty(self.nav_corner(self.orbit.rect))
+        self.orbit.triad_empty(self.triad_nav(self.orbit.rect))
     }
 }

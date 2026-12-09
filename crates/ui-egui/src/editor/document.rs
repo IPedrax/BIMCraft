@@ -1708,6 +1708,7 @@ impl BimApp {
                 } else if let Some(d) = ed.adaptive.as_mut() {
                     draw_ui.scope_builder(UiBuilder::new().max_rect(tile), |ui| {
                         let planes = bimcraft_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
+                        ed.modeller.house = self.house_colours;
                         adaptive_view::show(ui, d, planes, &mut ed.modeller, &values, tile.size(), &hidden);
                     });
                     if let Some(e) = draw_ui.ctx().data_mut(|w| w.remove_temp::<String>(UiId::new("adaptive-view-problem"))) {
@@ -2889,12 +2890,12 @@ impl BimApp {
         }
         let response = ui.interact(pane, UiId::new("family-preview"), Sense::click_and_drag());
         self.canvas.track(ui, &response);
-        // The triad stands left of the ViewCube, which is in the top right corner; both are laid over the view, so a click on
-        // either is theirs.
-        let cube_at = crate::orbit::Orbit::cube_rect(pane);
+        // The triad stands left of the view house, which is in the top right corner; both are laid over the view, so a click on
+        // either is theirs. The house's menu orients the view to the family's own views.
+        let corner = crate::view_house::corner(pane);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion);
-        let input = ed.orbit.input(ui, pane, &response, cube_at.left_top(), device);
-        let cube = ui.interact(cube_at.union(crate::orbit::Orbit::home_rect(pane)), UiId::new("family-viewcube"), Sense::click());
+        let menu = || crate::view_house::Menu { perspective: None, views: crate::view_house::family_views() };
+        let input = ed.orbit.input(ui, pane, &response, corner, device, &menu);
         let base = Arc::clone(&self.session.model);
         ed.stage_3d(&base);
         let p = ui.painter_at(pane);
@@ -2921,20 +2922,18 @@ impl BimApp {
         let (Some((_, scene)), Some(camera)) = (ed.orbit.scene.clone(), ed.orbit.camera) else { return };
         let fresh = ed.orbit.shows(&model);
         let cam = ed.orbit.zoom(ui.ctx(), &input, camera.sized(w, h, None), fresh.then_some(&*scene));
-        // A face of the ViewCube looks at the family from its side; the house, Revit's default 3D view.
-        let cam = match cube
-            .clicked()
-            .then(|| cube.interact_pointer_pos())
-            .flatten()
-            .and_then(|at| crate::orbit::Orbit::cube_click(&cam, pane, at))
+        // The view house: a zone clicked looks at the family from there and a drag orbits it (`navigate`, below); Home is
+        // Revit's default 3D view; its menu fits, orients to the family's views and colours it.
         {
-            Some(crate::orbit::Cube::Look(azimuth, elevation)) => bimcraft_core::view3d::Camera { azimuth, elevation, ..cam },
-            Some(crate::orbit::Cube::Home) => {
-                ed.orbit.home(None);
-                cam
+            use crate::view_house::{Ask as House, Target};
+            match input.house {
+                Some(House::Home) => ed.orbit.home(None),
+                Some(House::Fit) => ed.orbit.fit(),
+                Some(House::Orient(Target::Look(azimuth, elevation))) => ed.orbit.turn_to(cam, azimuth, elevation),
+                Some(House::Colours) => self.house_colours_open = true,
+                _ => {}
             }
-            None => cam,
-        };
+        }
         // Tab's chain of reference lines in {3D}: their real 3D ends, projected as the picture shows them.
         if ed.views.chain_view.is_some() {
             ed.views.chain_clear();
@@ -3013,7 +3012,7 @@ impl BimApp {
         };
         if response.drag_started_by(egui::PointerButton::Primary)
             && !ed.sketching()
-            && let Some(press) = ui.input(|i| i.pointer.press_origin()).filter(|p| !crate::orbit::Orbit::on_cube(pane, *p))
+            && let Some(press) = ui.input(|i| i.pointer.press_origin()).filter(|p| !crate::view_house::on(pane, corner, *p))
             && let Some((from, per_mm, h)) = on_handle(press)
             && let Err(e) = ed.grab_3d(h, (press, *from), *per_mm, ui.ctx().cumulative_pass_nr())
             && !e.is_empty()
@@ -3045,15 +3044,15 @@ impl BimApp {
             ed.views.hover3d = None;
             ed.connector_hover = None;
             let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
-            tool_click = click.filter(|p| !crate::orbit::Orbit::on_cube(pane, *p) && !cube.hovered());
+            tool_click = click.filter(|p| !crate::view_house::on(pane, corner, *p));
         } else {
             let still = !response.dragged() && ui.input(|i| !i.pointer.any_down());
-            let at = input.hover.filter(|_| still && !cube.hovered());
+            let at = input.hover.filter(|h| still && !crate::view_house::on(pane, corner, *h));
             ed.connector_hover = at.and_then(|p| super::connector_marks::pick(&marks, &project, p));
             ed.views.hover3d = at.filter(|_| ed.connector_hover.is_none()).map(|p| (p, cam, part_at(ed, p)));
             let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
             // A click on a handle, with no drag: the selection stays.
-            if let Some(p) = click.filter(|p| !crate::orbit::Orbit::on_cube(pane, *p) && on_handle(*p).is_none()) {
+            if let Some(p) = click.filter(|p| !crate::view_house::on(pane, corner, *p) && on_handle(*p).is_none()) {
                 match super::connector_marks::pick(&marks, &project, p) {
                     Some(i) => ed.select_connector(i),
                     None => {
@@ -3186,7 +3185,7 @@ impl BimApp {
         {
             self.status = Status { text: e, error: true };
         }
-        crate::orbit::Orbit::draw_cube(&p, &cam, pane, input.hover.or_else(|| cube.hover_pos()));
-        ed.orbit.triad_draw(&p, pane, cube_at.left_top(), &cam);
+        ed.orbit.house_draw(&p, pane, corner, &cam, &self.house_colours);
+        ed.orbit.triad_draw(&p, pane, crate::orbit::Orbit::triad_corner(crate::orbit::Orbit::house_rect(pane, corner), corner), &cam);
     }
 }

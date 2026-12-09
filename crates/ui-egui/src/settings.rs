@@ -127,6 +127,8 @@ pub struct Settings {
     pub drawing: crate::software::Drawing,
     /// Fill what the 3D view's section box cuts.
     pub cut_fills_3d: bool,
+    /// The view house's roof, walls, door and window (House Colors).
+    pub house_colours: crate::view_house::Colours,
     pub window: Window,
     /// What High Contrast Point Clouds fills a view's scans with.
     pub high_contrast: [u8; 3],
@@ -210,6 +212,7 @@ impl Settings {
             "frame_limit": self.frame_limit.to_json(),
             "drawing": self.drawing.code(),
             "cut_fills_3d": self.cut_fills_3d,
+            "view_house": self.house_colours.to_json(),
             "window": self.window.to_json(),
             "high_contrast": self.high_contrast,
             "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
@@ -272,6 +275,7 @@ impl Settings {
             frame_limit: crate::pacing::Limit::from_json(&v["frame_limit"]).unwrap_or(base.frame_limit),
             drawing: v["drawing"].as_str().and_then(crate::software::Drawing::from_code).unwrap_or(base.drawing),
             cut_fills_3d: v["cut_fills_3d"].as_bool().unwrap_or(base.cut_fills_3d),
+            house_colours: crate::view_house::Colours::from_json(&v["view_house"], base.house_colours),
             window: Window::from_json(&v["window"], base.window),
             high_contrast: colour(&v["high_contrast"]).unwrap_or(base.high_contrast),
             cloud_memory_mb: auto_or(&v["point_clouds"], "memory_mb", MEMORY_MB, base.cloud_memory_mb),
@@ -525,6 +529,7 @@ impl BimApp {
         self.frame_limit = kept.frame_limit;
         self.draw_on = kept.drawing;
         self.cut_fills_3d = kept.cut_fills_3d;
+        self.house_colours = kept.house_colours;
         self.window.kept = kept.window;
         self.scan_contrast = kept.high_contrast;
         (self.scan_memory_mb, self.scan_points) = (kept.cloud_memory_mb, kept.cloud_points_3d);
@@ -599,6 +604,7 @@ impl BimApp {
             frame_limit: self.frame_limit,
             drawing: self.draw_on,
             cut_fills_3d: self.cut_fills_3d,
+            house_colours: self.house_colours,
             window: self.window.kept,
             high_contrast: self.scan_contrast,
             cloud_memory_mb: self.scan_memory_mb,

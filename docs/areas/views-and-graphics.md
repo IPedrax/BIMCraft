@@ -463,6 +463,15 @@ left out, and the rest are cut to its sides. A section's picture has its own cli
 (`Mesh::section_box`), a pixel outside it is discarded by the point it shows (`fs_scene_cut`, `fs_clear`), `Mesh::visible_cut` leaves out what lies wholly past a side,
 and a pick asks `Boxed` as the picture does. So a face being dragged is a uniform (`Gpu::draw_cut`), and builds nothing.
 
+Orient to View (`orient.rs`, the `orient_to_view` command; the view house's menu offers it: [the desktop](desktop.md#the-view-house)), as
+Revit's ViewCube menu has it: a 3D view turned to look as another view does, and cut to what that view shows. A floor plan is looked
+at from above and boxed by its crop (the model's extent without one) from the bottom of its view range to its cut plane; a ceiling plan
+(a level's with `ceiling: true`) from below, from its cut plane to its top; a section or an elevation square to its line, boxed along
+its line from its near clip to its far clip (as far as the model reaches without one) and as high as its crop; another 3D view from
+where it looks (its camera's eye, else its azimuth and elevation), its box left as it is. A section box is square to the axes, so a
+section or an elevation at an angle is looked along without one. The command sets the box (unless `box: false`) and returns the
+`azimuth` and `elevation`, which the desktop's 3D view glides to and `render` takes.
+
 What the box cuts is capped, as Revit fills it (`view3d/caps.rs`): `CapSource` holds the solids a section cuts (no mass, no
 component's form), in their layers (`layered_with`, which says which layer each piece is), found once for a model, and each face's
 cut is made once for where it stands (`CapSource::face`, kept for the last `KEPT` faces): a level face by `level`, an upright one

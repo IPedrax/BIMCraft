@@ -1,10 +1,9 @@
 //! The family's {3D} drawn and moved as the project's 3D view is (`orbit.rs`): the wheel zooms toward the point under the
 //! cursor, the middle button pans, Shift and the middle button orbit, a primary drag orbits about the point under the pointer,
-//! the triad and the ViewCube turn it, and the 3D mouse moves it; on the card as on the processor.
+//! the triad and the view house (the ViewCube) turn it, and the 3D mouse moves it; on the card as on the processor.
 
 use super::preview_visibility::{Pictures, cabinet};
 use super::*;
-use crate::orbit::Orbit;
 use crate::spacemouse::SpaceMouse;
 use bimcraft_core::triad::{self, End};
 use bimcraft_core::view3d::Camera;
@@ -88,32 +87,44 @@ fn a_primary_drag_orbits_about_the_point_under_the_pointer_where_it_began() {
     assert_eq!(h.state().active_family().unwrap().selected_form(), None, "a drag selects nothing");
 }
 
+/// The family's view house, where it stands in `pane`.
+fn house(pane: egui::Rect) -> egui::Rect {
+    crate::view_house::rect(pane, crate::view_house::corner(pane)).expect("the view house shows")
+}
+
 #[test]
-fn the_triad_and_the_viewcube_turn_the_family_s_3d() {
+fn the_triad_and_the_view_house_turn_the_family_s_3d() {
     let (mut h, _) = opened();
     let pane = h.state().view_rect;
-    let corner = Orbit::cube_rect(pane).left_top();
+    let corner = house(pane).left_top();
     let top = h.state().active_family().unwrap().orbit.triad_at(End::PlusZ, corner).expect("the triad shows");
-    assert!(pane.contains(top) && !Orbit::cube_rect(pane).contains(top), "beside the ViewCube: {top:?}");
+    assert!(pane.contains(top) && !house(pane).contains(top), "beside the view house: {top:?}");
     click_at(&mut h, top);
     assert!(triad::looks_from(&camera(&h), End::PlusZ), "seen from the top: {:?}", camera(&h));
-    let faces = Orbit::cube_faces(&camera(&h), pane);
-    let front = faces.iter().find(|(_, label, ..)| *label == "FRONT").map(|(poly, ..)| poly.clone());
-    // From the top the front face is seen edge on: turn back to the default view first, with the house.
-    let home = Orbit::home_rect(pane).center();
-    if front.is_none() {
-        click_at(&mut h, home);
-    }
-    let faces = Orbit::cube_faces(&camera(&h), pane);
-    let front = faces.iter().find(|(_, label, ..)| *label == "FRONT").expect("the front face shows");
-    let centre = front.0.iter().fold(Pos2::ZERO, |a, q| a + q.to_vec2() / 4.0);
-    click_at(&mut h, centre);
+    // From the top the front is seen edge on: turn back to the default view first, with Home.
+    let home = crate::view_house::home_rect(house(pane)).center();
+    click_at(&mut h, home);
+    let front = crate::view_house::zone_points(&camera(&h), house(pane), [0, -1, 0]);
+    assert_eq!(front.len(), 1, "the front's middle shows");
+    click_at(&mut h, front[0]);
     let now = camera(&h);
     assert_eq!((now.azimuth, now.elevation), (-90.0, 0.0), "seen from the front");
-    assert_eq!(h.state().active_family().unwrap().selected_form(), None, "the cube's clicks select nothing");
+    assert_eq!(h.state().active_family().unwrap().selected_form(), None, "the house's clicks select nothing");
     click_at(&mut h, home);
     let now = camera(&h);
     assert_eq!((now.azimuth, now.elevation), (bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION), "home again");
+}
+
+#[test]
+fn a_drag_on_the_view_house_orbits_the_family_and_selects_nothing() {
+    let (mut h, _) = opened();
+    let pane = h.state().view_rect;
+    let before = camera(&h);
+    let from = crate::view_house::zone_points(&before, house(pane), [1, 0, 0])[0];
+    drag_with(&mut h, from, from + vec2(40.0, 0.0), PointerButton::Primary, Modifiers::NONE);
+    let after = camera(&h);
+    assert!((after.azimuth - before.azimuth).abs() > 5.0, "turned round: {after:?} from {before:?}");
+    assert_eq!(h.state().active_family().unwrap().selected_form(), None, "a drag on the house selects nothing");
 }
 
 #[test]
@@ -177,76 +188,96 @@ mod gpu {
     }
 }
 
-/// The ViewCube drawn alone as `cam` turns it, with the pointer at `hover`: the colours at `at`. (The family's {3D} keeps its
-/// pictures in a renderer that draws none, so the cube is drawn on a harness of its own.)
-fn cube_ink(cam: Camera, hover: Option<Pos2>, at: &[Pos2]) -> Vec<[u8; 4]> {
-    let rect = egui::Rect::from_min_size(Pos2::ZERO, vec2(240.0, 140.0));
-    let mut h = Harness::builder().with_size([240.0, 140.0]).build_ui(move |ui| Orbit::draw_cube(ui.painter(), &cam, rect, hover));
+/// The view house drawn alone in `rect` as `cam` turns it, with the pointer at `hover`: the colours at `at`. (The family's
+/// {3D} keeps its pictures in a renderer that draws none, so the house is drawn on a harness of its own.)
+fn house_ink(cam: Camera, rect: egui::Rect, hover: Option<Pos2>, at: &[Pos2]) -> Vec<[u8; 4]> {
+    named_ink(cam, rect, hover, 0.0, at)
+}
+
+/// As [`house_ink`], with the sides' names `names` of the way faded in.
+fn named_ink(cam: Camera, rect: egui::Rect, hover: Option<Pos2>, names: f32, at: &[Pos2]) -> Vec<[u8; 4]> {
+    let colours = crate::view_house::Colours::default();
+    let mut h = Harness::builder()
+        .with_size([240.0, 140.0])
+        .build_ui(move |ui| crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours));
     h.run();
     let image = h.render().unwrap();
     at.iter().map(|p| image.get_pixel(p.x.round() as u32, p.y.round() as u32).0).collect()
 }
 
-/// The cube with the pointer on a face, on an edge and on a corner, from the default view and from the front, four times
-/// its size: saved where `BIMCRAFT_VIEWCUBE_DUMP` says (only then).
+/// The house with the pointer on a side, an edge and a corner, names shown, from the default view, from the front and from
+/// below, four times its size: saved where `BIMCRAFT_VIEWCUBE_DUMP` says (only then).
 #[test]
-fn viewcube_zones_screenshots() {
+fn view_house_zones_screenshots() {
     let Ok(dir) = std::env::var("BIMCRAFT_VIEWCUBE_DUMP") else { return };
     std::fs::create_dir_all(&dir).unwrap();
     let (h, _) = opened();
     let home = Camera { azimuth: bimcraft_core::view3d::AZIMUTH, elevation: bimcraft_core::view3d::ELEVATION, ..camera(&h) };
     let front = Camera { azimuth: -90.0, elevation: 0.0, ..home };
-    let rect = egui::Rect::from_min_size(Pos2::ZERO, vec2(120.0, 110.0));
-    for (view, cam) in [("home", home), ("front", front)] {
-        for (name, zone) in [("none", None), ("face", Some([0, -1, 0])), ("edge", Some([1, -1, 0])), ("corner", Some([1, -1, 1]))] {
-            let hover = zone.and_then(|z| Orbit::cube_zone_at(&cam, rect, z).first().copied());
-            let mut h = Harness::builder().with_size([120.0, 110.0]).with_pixels_per_point(4.0).build_ui(move |ui| {
-                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-                Orbit::draw_cube(ui.painter(), &cam, rect, hover);
-            });
-            h.run();
-            h.render().unwrap().save(std::path::Path::new(&dir).join(format!("viewcube-{view}-{name}.png"))).unwrap();
+    let below = Camera { azimuth: 30.0, elevation: -35.0, ..home };
+    let back = Camera { azimuth: 135.0, elevation: 50.0, ..home };
+    let rect = egui::Rect::from_min_size(egui::pos2(14.0, 14.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
+    for dark in [false, true] {
+        for (view, cam) in [("home", home), ("front", front), ("below", below), ("back", back)] {
+            for (name, zone) in [("none", None), ("face", Some([0, -1, 0])), ("edge", Some([1, -1, 0])), ("corner", Some([1, -1, 1]))] {
+                let hover = zone.and_then(|z| crate::view_house::zone_points(&cam, rect, z).first().copied());
+                let colours = crate::view_house::Colours::default();
+                let names = if zone.is_some() { 1.0 } else { 0.0 };
+                let mut h = Harness::builder().with_size([120.0, 120.0]).with_pixels_per_point(4.0).build_ui(move |ui| {
+                    let ground = if dark { egui::Color32::from_rgb(40, 42, 46) } else { egui::Color32::WHITE };
+                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, ground);
+                    crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours);
+                });
+                h.run();
+                let look = if dark { "dark" } else { "light" };
+                h.render().unwrap().save(std::path::Path::new(&dir).join(format!("house-{look}-{view}-{name}.png"))).unwrap();
+            }
         }
     }
 }
 
 #[test]
-fn the_viewcube_s_edges_and_corners_look_from_between_its_faces() {
+fn the_view_house_s_names_are_lettered_on_its_sides_seen() {
+    let (h, _) = opened();
+    let rect = egui::Rect::from_min_size(egui::pos2(60.0, 20.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
+    let front = Camera { azimuth: -90.0, elevation: 0.0, ..camera(&h) };
+    // Seen from the front, its name is across the middle of the gable's wall: pixels round there change.
+    let middle = crate::view_house::zone_points(&front, rect, [0, -1, 0])[0];
+    let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
+    let (plain, named) = (named_ink(front, rect, None, 0.0, &band), named_ink(front, rect, None, 1.0, &band));
+    assert!(plain.iter().zip(&named).filter(|(a, b)| a != b).count() > 4, "FRONT is lettered there");
+}
+
+#[test]
+fn the_view_house_s_edges_and_corners_look_from_between_its_sides() {
     let (mut h, _) = opened();
     let pane = h.state().view_rect;
-    let home = Orbit::home_rect(pane).center();
-    // From the default view the top, the front and the right show: the edges between them, and the corner of the three.
+    let home = crate::view_house::home_rect(house(pane)).center();
+    // From the default view the roof, the front and the right show: the edges between them, and the corner of the three.
     for (zone, azimuth, elevation) in
         [([1, -1, 0], -45.0, 0.0), ([0, -1, 1], -90.0, 45.0), ([1, 0, 1], 0.0, 45.0), ([1, -1, 1], -45.0, 35.264_389_682_754_654)]
     {
         click_at(&mut h, home);
-        let cam = camera(&h);
-        let shown = Orbit::cube_zone_at(&cam, pane, zone);
-        // An edge shows on the two faces it joins, a corner on three: a click on any of its parts is the same zone's.
+        let shown = crate::view_house::zone_points(&camera(&h), house(pane), zone);
+        // An edge shows on the two sides it joins, a corner on three: a click on any of its parts is the same zone's.
         assert_eq!(shown.len(), zone.iter().filter(|c| **c != 0).count(), "{zone:?}");
         for at in shown {
             click_at(&mut h, home);
-            assert_eq!(Orbit::cube_zone(&camera(&h), pane, at), Some(zone));
+            assert_eq!(crate::view_house::zone_at(&camera(&h), house(pane), at), Some(zone));
             click_at(&mut h, at);
             let now = camera(&h);
             assert!((now.azimuth - azimuth).abs() < 1e-9 && (now.elevation - elevation).abs() < 1e-9, "{zone:?}: {now:?}");
-            assert_eq!(h.state().active_family().unwrap().selected_form(), None, "the cube's clicks select nothing");
+            assert_eq!(h.state().active_family().unwrap().selected_form(), None, "the house's clicks select nothing");
         }
     }
-    // A face's middle is still the face's.
-    click_at(&mut h, home);
-    let front = Orbit::cube_zone_at(&camera(&h), pane, [0, -1, 0]);
-    assert_eq!(front.len(), 1);
-    click_at(&mut h, front[0]);
-    let now = camera(&h);
-    assert_eq!((now.azimuth, now.elevation), (-90.0, 0.0), "seen from the front");
-    // Seen from the front only that face shows, and its rim is the edges and the corners round it: its right strip is the
-    // edge it shares with the right, its top right square the corner over it.
-    for (zone, azimuth, elevation) in [([1, -1, 0], -45.0, 0.0), ([1, -1, 1], -45.0, 35.264_389_682_754_654), ([0, -1, -1], -90.0, -45.0)] {
+    // Seen from the front, its rim is the edges and the corners round it: its right strip the edge it shares with the right,
+    // its gable the top edge, its foot the bottom edge.
+    for (zone, azimuth, elevation) in [([1, -1, 0], -45.0, 0.0), ([0, -1, 1], -90.0, 45.0), ([0, -1, -1], -90.0, -45.0)] {
         click_at(&mut h, home);
+        let front = crate::view_house::zone_points(&camera(&h), house(pane), [0, -1, 0]);
         click_at(&mut h, front[0]);
-        let shown = Orbit::cube_zone_at(&camera(&h), pane, zone);
-        assert_eq!(shown.len(), 1, "{zone:?}: on the front alone");
+        let shown = crate::view_house::zone_points(&camera(&h), house(pane), zone);
+        assert!(!shown.is_empty(), "{zone:?} shows from the front");
         click_at(&mut h, shown[0]);
         let now = camera(&h);
         assert!((now.azimuth - azimuth).abs() < 1e-9 && (now.elevation - elevation).abs() < 1e-9, "{zone:?}: {now:?}");
@@ -254,29 +285,27 @@ fn the_viewcube_s_edges_and_corners_look_from_between_its_faces() {
 }
 
 #[test]
-fn the_viewcube_lights_the_zone_under_the_pointer_on_every_face_that_shows_it() {
+fn the_view_house_lights_the_zone_under_the_pointer_on_every_side_that_shows_it() {
     let (h, _) = opened();
     let cam = Camera { azimuth: bimcraft_core::view3d::AZIMUTH, elevation: bimcraft_core::view3d::ELEVATION, ..camera(&h) };
-    let rect = egui::Rect::from_min_size(Pos2::ZERO, vec2(240.0, 140.0));
-    let edge = Orbit::cube_zone_at(&cam, rect, [1, -1, 0]);
-    let corner = Orbit::cube_zone_at(&cam, rect, [1, -1, 1]);
-    // The front's middle, under its name.
-    let face = Orbit::cube_zone_at(&cam, rect, [0, -1, 0])[0] + vec2(0.0, 9.0);
-    assert_eq!((edge.len(), corner.len(), Orbit::cube_zone(&cam, rect, face)), (2, 3, Some([0, -1, 0])));
-    let probes: Vec<Pos2> = edge.iter().chain(&corner).copied().chain([face]).collect();
-    // The pointer off the cube: nothing lit.
-    let plain = cube_ink(cam, None, &probes);
-    // Over the edge's strip on one face, its strip on the face beside lights too; the corner and the face's middle don't.
-    let lit = cube_ink(cam, Some(edge[0]), &probes);
+    let rect = egui::Rect::from_min_size(egui::pos2(60.0, 20.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
+    let edge = crate::view_house::zone_points(&cam, rect, [1, -1, 0]);
+    let corner = crate::view_house::zone_points(&cam, rect, [1, -1, 1]);
+    let face = crate::view_house::zone_points(&cam, rect, [0, 0, 1]);
+    assert_eq!((edge.len(), corner.len(), face.len()), (2, 3, 1));
+    let probes: Vec<Pos2> = edge.iter().chain(&corner).chain(&face).copied().collect();
+    // The pointer off the house: nothing lit.
+    let plain = house_ink(cam, rect, None, &probes);
+    // Over the edge's strip on one side, its strip on the side beside lights too; the corner and the roof's middle don't.
+    let lit = house_ink(cam, rect, Some(edge[0]), &probes);
     assert_ne!(lit[0], plain[0], "the strip under the pointer");
-    assert_ne!(lit[1], plain[1], "and the same edge's strip on the face beside");
-    assert_eq!(lit[0], lit[1], "lit alike");
-    assert_eq!(lit[2..], plain[2..], "the corner and the face stay as they were");
-    // Over the corner, its three squares; over the face's middle, that alone.
-    let lit = cube_ink(cam, Some(corner[1]), &probes);
+    assert_ne!(lit[1], plain[1], "and the same edge's strip on the side beside");
+    assert_eq!(lit[2..], plain[2..], "the corner and the roof stay as they were");
+    // Over the corner, its three squares; over the roof's middle, that alone.
+    let lit = house_ink(cam, rect, Some(corner[1]), &probes);
     assert!(lit[2..5].iter().zip(&plain[2..5]).all(|(a, b)| a != b), "the corner's three squares");
     assert_eq!((&lit[..2], lit[5]), (&plain[..2], plain[5]));
-    let lit = cube_ink(cam, Some(face), &probes);
-    assert_ne!(lit[5], plain[5], "the face's middle");
+    let lit = house_ink(cam, rect, Some(face[0]), &probes);
+    assert_ne!(lit[5], plain[5], "the roof's middle");
     assert_eq!(lit[..5], plain[..5]);
 }

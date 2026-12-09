@@ -146,6 +146,7 @@ mod triad;
 mod typeprops;
 mod underlay;
 mod updates;
+mod view_house;
 mod view_worker;
 pub mod window;
 mod workplane;
@@ -819,6 +820,9 @@ pub struct BimApp {
     /// Whether the 3D view's section box shows what it cuts filled (Settings > Performance): off, its faces are left hollow,
     /// which spares cutting the model each time the box moves.
     pub(crate) cut_fills_3d: bool,
+    /// The view house's colours (House Colors, kept in Settings), and whether House Colors is open.
+    pub(crate) house_colours: crate::view_house::Colours,
+    pub(crate) house_colours_open: bool,
     /// Select Elements by Face, in a family document's plans and elevations (`editor/selection.rs`): on, a
     /// face selects what it is of; off, only an edge does. The user's, kept in the settings file.
     pub(crate) select_by_face: bool,
@@ -2086,6 +2090,8 @@ impl BimApp {
             guide_style: style::GuideStyle::default(),
             compressed_save: false,
             cut_fills_3d: true,
+            house_colours: Default::default(),
+            house_colours_open: false,
             select_by_face: true,
             drag_on_selection: false,
             orbit_modifier: crate::orbit::OrbitModifier::default(),
@@ -8589,6 +8595,9 @@ impl BimApp {
         self.keep_to_group();
         self.family_type_properties(ctx);
         self.materials_window(ctx);
+        if self.house_colours_open {
+            self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
+        }
         self.favorites_window(ctx);
         self.family_editor_window(ctx);
         self.sync_family_tab();
