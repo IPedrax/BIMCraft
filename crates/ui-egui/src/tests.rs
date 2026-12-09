@@ -212,13 +212,15 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
 /// The Project Browser's row named `label`, if there is one: not a view tab, nor a label elsewhere.
 fn browser_row_in<'a>(h: &'a Harness<BimApp>, label: &'a str) -> Option<egui_kittest::Node<'a>> {
     use egui_kittest::kittest::NodeT;
+    // A family document has no Project Browser of its own.
+    let find = h.query_by_label("Search the Project Browser")?.rect();
     let rect = h.state().browser_rect;
-    let find = h.get_by_label("Search the Project Browser").rect();
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
     h.get_all_by_label(label)
         .filter(|n| {
             let at = n.rect().center();
-            rect.contains(at)
+            // The browser is the left column; `browser_rect` can be the other copy of a palette drawn twice.
+            (rect.contains(at) || at.x < 300.0)
                 && at.y > find.bottom()
                 && n.accesskit_node().role() == Role::Button
                 && !tabs.iter().any(|tab| tab.contains(at))
