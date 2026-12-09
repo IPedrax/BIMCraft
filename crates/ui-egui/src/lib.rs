@@ -17,6 +17,7 @@ mod background;
 mod background_grid;
 pub mod bench;
 mod browser;
+mod browser_org;
 mod cad;
 mod camera;
 mod canvas;
@@ -1481,6 +1482,8 @@ pub struct BimApp {
     browser_edit: Option<browser::BrowserEdit>,
     /// Expand All or Collapse All, for the next frame's groups.
     browser_fold: Option<bool>,
+    /// The Browser Organization dialog, while it is open.
+    browser_org: Option<browser_org::OrgDialog>,
     /// The export being written, on a thread of its own.
     export_job: Option<export::worker::Running>,
     /// The format the last export was to, and each format's settings, for the next export while the window is open.
@@ -2444,6 +2447,7 @@ impl BimApp {
             browser_ren: None,
             browser_edit: None,
             browser_fold: None,
+            browser_org: None,
             browser_reveal: None,
             browser_scroll: false,
             export_job: None,
@@ -3082,12 +3086,13 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
-        // A schedule let go anywhere while no sheet is open has nowhere to go.
+        // A view or a schedule let go over the views while no sheet is open has nowhere to go.
         if ui.input(|i| i.pointer.any_released())
-            && egui::DragAndDrop::payload::<crate::browser::DragSchedule>(ui.ctx()).is_some()
+            && ui.ui_contains_pointer()
+            && egui::DragAndDrop::payload::<crate::browser::BrowserDrag>(ui.ctx()).is_some_and(|d| d.place.is_some())
             && !self.views.iter().any(|s| matches!(s, Sheet::Paper(_)))
         {
-            self.status = Status { text: t("open a sheet to drop a schedule on it").into(), error: true };
+            self.status = Status { text: t("open a sheet to drop a view or a schedule on it").into(), error: true };
         }
         if floating {
             self.view_control_bar(ui);
@@ -8699,6 +8704,7 @@ impl BimApp {
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
         self.name_set_window(ctx);
+        self.browser_org_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);
         }

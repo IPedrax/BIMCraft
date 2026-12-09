@@ -829,6 +829,10 @@ impl Session {
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
                 }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
+                }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
@@ -1000,6 +1004,10 @@ impl Session {
                 self.model_mut().resolve();
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
+                }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
                 }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {

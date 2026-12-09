@@ -180,7 +180,7 @@ fn a_schedule_let_go_off_the_paper_or_with_no_sheet_open_places_nothing() {
     let plan = P2(4000.0, 3000.0);
     drag_schedule(&mut h, "Room Schedule", plan);
     assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
-    assert_eq!(h.state().status.text, "open a sheet to drop a schedule on it");
+    assert_eq!(h.state().status.text, "open a sheet to drop a view or a schedule on it");
     // With the sheet open, a release beside its paper makes nothing either.
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
