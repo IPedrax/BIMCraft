@@ -686,6 +686,9 @@ impl Canvas {
 /// A drawing's colour on screen: as drawn, or in the dark theme with its lightness turned over,
 /// so ink reads light on a dark ground and the grid stays blue. Its paper is the user's canvas colour when there is one.
 pub(crate) fn color(c: Rgb) -> Color32 {
+    // The window draws grids and the base and survey points in the DTG's neutral grey (on-surface-variant) rather than the
+    // drawing's blue.
+    let c = if c == render::GRID || c == render::ORIGIN { Rgb(0x4C, 0x45, 0x46) } else { c };
     if let Some(ground) = crate::style::canvas_ground().filter(|_| c == render::PAPER) {
         return ground;
     }

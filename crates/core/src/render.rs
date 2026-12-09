@@ -55,12 +55,20 @@ pub(crate) const INK: Rgb = Rgb(25, 25, 25);
 pub(crate) const FAINT: Rgb = Rgb(120, 120, 120);
 /// How far apart a pattern's lines are in a [`Swatch`], px.
 const SWATCH_GAP: f64 = 6.0;
+/// A grid's colour in a drawing. The window shows it in a neutral grey instead (`canvas::color`); a sheet and an export keep it.
+pub const GRID: Rgb = Rgb(60, 100, 150);
+/// The Project Base Point's and the Survey Point's colour in a drawing; the window shows it in grey too (`canvas::color`).
+pub const ORIGIN: Rgb = Rgb(40, 80, 170);
 /// A reference plane's line in plan.
 pub(crate) const REFERENCE_PLANE: Rgb = Rgb(70, 140, 90);
 /// A mass's outline, dashed.
 const MASS: Rgb = Rgb(88, 112, 168);
 /// Room for grid bubbles and the view title around the drawing, px.
 const MARGIN: f64 = 70.0;
+/// The size of the lettering of marks, bubbles and tags, px: the DTG's smallest label.
+const LABEL: f32 = 11.0;
+/// The radius of a door tag's corners, px.
+const TAG_RADIUS: f32 = 4.0;
 
 /// What a primitive draws of its element, for the view's overrides: lines and fills in projection
 /// (what lies below the cut plane, beyond a section's line, annotation) or where the view cuts
@@ -6832,19 +6840,36 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
-    let ring = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
-        vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
-    } else {
-        vec![(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)]
+    let (w, h) = ((font::width(&text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
+    let ring = match m.elements.get(t.host) {
+        Some(Element::Window(_)) => {
+            vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
+        }
+        // A door's box has the DTG's small radius on its corners.
+        Some(Element::Door(_)) => rounded_box(x - w, y - h, x + w, y + h, TAG_RADIUS),
+        _ => vec![(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)],
     };
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     // Openings' marks sit in a box or a hexagon; anything else's label is plain text.
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text(&text, (x, y), 10.0, INK);
+    d.text(&text, (x, y), LABEL, INK);
     d.grow(from, (x, y));
+}
+
+/// A rectangle with each corner rounded to radius `r` (px), as a closed ring of points.
+fn rounded_box(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let mut ring = Vec::with_capacity(4 * 5);
+    // Each corner's centre and the angle its arc starts at, going round clockwise on screen (y down).
+    for (cx, cy, start) in [(x1 - r, y0 + r, -PI / 2.0), (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, PI / 2.0), (x0 + r, y0 + r, PI)] {
+        for i in 0..=4 {
+            let t = start + f64::from(i) * PI / 8.0;
+            ring.push((cx + r * t.cos() as f32, cy + r * t.sin() as f32));
+        }
+    }
+    ring
 }
 
 /// A circuit in the plan of its board's level: its home run, a dashed line from its first device toward the board (up to 800 mm,
@@ -6878,19 +6903,33 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
     ((x / n) as f32, (y / n) as f32)
 }
 
-/// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
-/// looks, its name behind it) and a tick at its end.
+/// A section's line in plan, dashed, with its head at its start (a round head with an arrow out of it pointing the way it
+/// looks, its name under it) and a tick at its end.
 fn section_mark(d: &mut Drawing, v: &Section) {
+    const R: f32 = 9.0;
     let (a, b) = (d.view.px(v.start), d.view.px(v.end));
     let dash = d.note_dash(&[18.0, 5.0]);
     d.stroke(vec![a, b], Pen::MEDIUM, INK, dash, false);
     let (lx, ly) = looking_px(&d.view, v);
-    let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
-    let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
     let from = d.prims.len();
-    d.push(Prim::Fill { rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]], color: INK });
-    let back = font::width(&v.name, 10.0) / 2.0 + 8.0;
-    d.text(&v.name, (a.0 - ux * back, a.1 - uy * back), 10.0, INK);
+    let ring: Vec<(f32, f32)> = (0..32)
+        .map(|i| {
+            let t = f64::from(i) * PI / 16.0;
+            (a.0 + R * t.cos() as f32, a.1 + R * t.sin() as f32)
+        })
+        .collect();
+    d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
+    d.stroke(ring, Pen::BUBBLE, INK, None, true);
+    // The arrow: a stem out of the head and a filled point, both on the looking side.
+    let base = (a.0 + lx * (R + 7.0), a.1 + ly * (R + 7.0));
+    let tip = (a.0 + lx * (R + 13.0), a.1 + ly * (R + 13.0));
+    d.stroke(vec![(a.0 + lx * R, a.1 + ly * R), base], Pen::MEDIUM, INK, None, false);
+    let side = (-ly * 4.5, lx * 4.5);
+    d.push(Prim::Fill { rings: vec![vec![tip, (base.0 + side.0, base.1 + side.1), (base.0 - side.0, base.1 - side.1)]], color: INK });
+    // The name under the head, on the side the section does not look: along the line it would take the head's width and the
+    // name's, more than the margin a view leaves.
+    let under = R + 10.0;
+    d.text(&v.name, (a.0 - lx * under, a.1 - ly * under), LABEL, INK);
     d.grow(from, a);
     let from = d.prims.len();
     d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
@@ -6971,7 +7010,7 @@ pub fn detail_boundary_point([lo, hi]: [P2; 2], from: P2) -> P2 {
 /// An elevation's marker in plan, where its mark stands (its line's middle unless it was moved apart): a circle with a flag pointing the way it
 /// looks, and its name behind it.
 fn elevation_mark(d: &mut Drawing, v: &Section) {
-    const R: f32 = 9.0;
+    const R: f32 = 10.0;
     let c = d.view.px(crate::elevation::mark(v));
     let from = d.prims.len();
     let ring: Vec<(f32, f32)> = (0..32)
@@ -6981,13 +7020,19 @@ fn elevation_mark(d: &mut Drawing, v: &Section) {
         })
         .collect();
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
-    d.stroke(ring, Pen::BUBBLE, INK, None, true);
     let (lx, ly) = looking_px(&d.view, v);
-    let side = (-ly * R * 0.8, lx * R * 0.8);
-    let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
-    d.push(Prim::Fill { rings: vec![flag], color: INK });
-    let back = R + 6.0 + font::width(&v.name, 10.0) / 2.0 * lx.abs() + 6.0 * ly.abs();
-    d.text(&v.name, (c.0 - lx * back, c.1 - ly * back), 10.0, INK);
+    // The half-disc on the looking side: its arc from one end of the diameter across to the other.
+    let half: Vec<(f32, f32)> = (0..=12)
+        .map(|i| {
+            let t = -PI / 2.0 + f64::from(i) * PI / 12.0;
+            let (along, across) = (R * t.cos() as f32, R * t.sin() as f32);
+            (c.0 + lx * along - ly * across, c.1 + ly * along + lx * across)
+        })
+        .collect();
+    d.push(Prim::Fill { rings: vec![half], color: INK });
+    d.stroke(ring, Pen::BUBBLE, INK, None, true);
+    let back = R + 6.0 + font::width(&v.name, LABEL) / 2.0 * lx.abs() + 6.0 * ly.abs();
+    d.text(&v.name, (c.0 - lx * back, c.1 - ly * back), LABEL, INK);
     d.grow(from, c);
 }
 
@@ -7034,7 +7079,7 @@ fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2) {
 /// triangle in it, as Revit draws them. Annotation-sized, and no element's, so never picked.
 pub(crate) fn origin_marks(d: &mut Drawing, m: &Model, shows: impl Fn(&str) -> bool, to: impl Fn([f64; 3]) -> Option<P2>) {
     const R: f32 = 9.0;
-    const BLUE: Rgb = Rgb(40, 80, 170);
+    const BLUE: Rgb = ORIGIN;
     let ring = |c: (f32, f32)| -> Vec<(f32, f32)> {
         (0..40)
             .map(|i| {
@@ -7954,7 +7999,8 @@ mod tests {
         // The door's tag, a box outside the wall (the door swings in). The window faces its wall's
         // exterior side, its left: this house is drawn counter-clockwise, so that's in, and so is its tag.
         let (x, y) = d.view.px(P2(2000.0, -500.0));
-        assert!(dark((x, y - 8.0)), "the top of the door tag's box");
+        // The box is 8 px up from its head, times the annotation's size at this scale (`d.k`, under 1 where the plan is small).
+        assert!(dark((x, y - 8.0 * d.k)), "the top of the door tag's box");
         assert_eq!(d.pick((x, y), 2.0), Some(100011));
         assert_eq!(d.pick(d.view.px(P2(7500.0, 3000.0)), 2.0), Some(100012));
     }

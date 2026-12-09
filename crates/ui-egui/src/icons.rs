@@ -1,5 +1,5 @@
 //! The icons: monochrome, original BIMCraft artwork on a 24 × 24 grid. A single 1.5 pt pen is
-//! used at every display size; compact glyphs leave out secondary details at 19 pt and below. Shapes
+//! used at every display size; compact glyphs leave out secondary details at 20 pt and below. Shapes
 //! are centred in the smaller dimension of their allocation, including tall or wide rectangles. No
 //! fill, embedded colour or third-party assets are used. The `icon_catalog` example exports these
 //! outlines for review.
@@ -8,6 +8,8 @@ use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use std::f32::consts::TAU;
 
 pub const STROKE_WIDTH: f32 = 1.5;
+/// An icon this wide or narrower is drawn compact (the DTG's 20 px control size is compact too).
+pub const COMPACT_SIDE: f32 = 20.0;
 
 macro_rules! icon_names {
     ($($name:ident),* $(,)?) => {
@@ -2102,7 +2104,7 @@ pub fn shapes(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
     let scale = side / 24.0;
     let origin = rect.center() - vec2(side, side) * 0.5;
     let stroke = Stroke::new(STROKE_WIDTH, ink);
-    outlines(icon, side <= 19.0)
+    outlines(icon, side <= COMPACT_SIDE)
         .into_iter()
         .map(|outline| {
             let points = outline.points.into_iter().map(|p| origin + p.to_vec2() * scale).collect();
@@ -2111,8 +2113,32 @@ pub fn shapes(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
         .collect()
 }
 
+/// The round pen's ends: egui's lines are butt-capped, so each free end and each corner of an
+/// outline gets a dot as wide as the pen. Curves (many points) get their ends only.
+fn round_pen(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
+    let side = rect.width().min(rect.height());
+    if !side.is_finite() || side <= 0.0 || !rect.min.is_finite() || !rect.max.is_finite() {
+        return Vec::new();
+    }
+    let scale = side / 24.0;
+    let origin = rect.center() - vec2(side, side) * 0.5;
+    let mut dots = Vec::new();
+    for outline in outlines(icon, side <= COMPACT_SIDE) {
+        let at = |p: Pos2| origin + p.to_vec2() * scale;
+        let corners = outline.points.len() <= 8;
+        let last = outline.points.len().saturating_sub(1);
+        for (i, p) in outline.points.iter().enumerate() {
+            if corners || (!outline.closed && (i == 0 || i == last)) {
+                dots.push(Shape::circle_filled(at(*p), STROKE_WIDTH * 0.5, ink));
+            }
+        }
+    }
+    dots
+}
+
 pub fn paint(painter: &Painter, icon: Icon, rect: Rect, ink: Color32) {
     painter.extend(shapes(icon, rect, ink));
+    painter.extend(round_pen(icon, rect, ink));
 }
 
 #[cfg(test)]

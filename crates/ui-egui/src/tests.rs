@@ -2424,20 +2424,26 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
         let v = h.state().session.model.section(section).unwrap().clone();
         (v.start, v.end, v.depth)
     };
+    // A drag goes through the screen's pixels, so a point comes back within a thousandth of a millimetre of where it was meant.
+    let is = |h: &Harness<'static, BimApp>, start: P2, end: P2, depth: f64| {
+        let (s, e, d) = line(h);
+        let near = |a: P2, b: P2| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+        assert!(near(s, start) && near(e, end) && d == Some(depth), "{s:?} {e:?} {d:?}, not {start:?} {end:?} {depth}");
+    };
     assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2000.0)));
     h.state_mut().selection = vec![section];
     h.run();
     // The arrows in the middle of the far clip line, 2 m the way it looks (north): dragged, the view sees that much further.
     drag(&mut h, P2(4000.0, 5000.0), P2(4000.0, 5500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3000.0), P2(9000.0, 3000.0), 2500.0);
     // The grip at its end, along the line only.
     drag(&mut h, P2(9000.0, 3000.0), P2(8500.0, 3400.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(8500.0, 3000.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3000.0), P2(8500.0, 3000.0), 2500.0);
     // Uncropped it has no grips at its ends: a drag there moves it whole.
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
     drag(&mut h, P2(8500.0, 3000.0), P2(8500.0, 3500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3500.0), P2(8500.0, 3500.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3500.0), P2(8500.0, 3500.0), 2500.0);
 }
 
 #[test]
@@ -3018,9 +3024,11 @@ fn dark_mode_turns_the_window_and_the_drawing_dark() {
     assert!(!crate::style::dark(), "opening the menu leaves the current theme in place");
     pick(&mut h, Role::RadioButton, "Dark");
     assert!(crate::style::dark() && h.ctx.theme() == egui::Theme::Dark);
-    // Ink light on a dark ground, the grid still blue.
-    let (ground, ink, grid) = (crate::canvas::color(PAPER), crate::canvas::color(Rgb(25, 25, 25)), crate::canvas::color(Rgb(60, 100, 150)));
-    assert!(ground.r() < 40 && ink.r() > 200 && grid.b() > grid.r() + 40, "{ground:?} {ink:?} {grid:?}");
+    // Ink light on a dark ground, the grid in the DTG's neutral grey (light on dark, no longer the drawing's blue).
+    let (ground, ink, grid) =
+        (crate::canvas::color(PAPER), crate::canvas::color(Rgb(25, 25, 25)), crate::canvas::color(bimcraft_core::render::GRID));
+    let neutral = grid.b().abs_diff(grid.r()) < 16 && grid.g().abs_diff(grid.r()) < 16;
+    assert!(ground.r() < 40 && ink.r() > 200 && grid.r() > 120 && neutral, "{ground:?} {ink:?} {grid:?}");
     assert_eq!(crate::style::pal().surface, crate::style::DARK.surface);
     press(&mut h, "Dark Mode");
     pick(&mut h, Role::RadioButton, "Light");
