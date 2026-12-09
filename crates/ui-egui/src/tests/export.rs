@@ -202,6 +202,8 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
 #[test]
 fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
     let mut h = app(SAMPLE);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.run();
     until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));

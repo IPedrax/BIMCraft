@@ -118,7 +118,10 @@ fn publisher_opens_from_view_tab_and_project_browser() {
     from_list(&mut h, "Windows", "Publisher");
     assert!(h.state().publisher.is_some());
     press(&mut h, "Close");
-    let node = h.get_all_by_label("Level 1").find(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button).unwrap();
+    let node = h
+        .get_all_by_label("Level 1")
+        .find(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle))
+        .unwrap();
     node.click_secondary();
     h.run();
     press(&mut h, "Publisher…");

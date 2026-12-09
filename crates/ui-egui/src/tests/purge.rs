@@ -7,7 +7,9 @@ const FIND: &str = "Search the Project Browser";
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs (Properties names types in labels).
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
+    let entries = h
+        .get_all_by_label(label)
+        .filter(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle));
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
@@ -16,7 +18,11 @@ fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
 fn wall_type<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let walls = in_browser(h, "Walls").rect().center().y;
     let entries = h.get_all_by_label(label);
-    let under = entries.filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button && n.rect().center().y > walls);
+    let under = entries.filter(|n| {
+        n.rect().center().x < 290.0
+            && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle)
+            && n.rect().center().y > walls
+    });
     under.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 

@@ -33,6 +33,8 @@ fn leaf(h: &Harness<BimApp>) -> Option<Visibility> {
 #[test]
 fn visibility_settings_from_the_contextual_tab_and_from_properties_set_the_forms_settings() {
     let (mut h, _) = open(&door(""), "Test Door");
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     select_form(&mut h, 4);
     assert!(h.query_all_by_label("Modify | Extrusion").count() > 0);
     press(&mut h, "Visibility Settings");

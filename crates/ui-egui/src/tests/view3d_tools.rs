@@ -118,6 +118,8 @@ fn a_wall_clicked_then_hidden_for_now_is_gone_from_the_card_with_the_pointer_sti
 #[test]
 fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a_click_places_it() {
     let mut h = app(TWO);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     press(&mut h, "Default 3D View");
     let front = ids(&h, "wall")[0];
     shortcut(&mut h, "DR");

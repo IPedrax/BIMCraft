@@ -197,6 +197,7 @@ fn the_families_categories_are_listed_alphabetically_by_their_names() {
     // The categories' headers (buttons) under the search field, top to bottom; some nodes have no bounds at all.
     let mut headers: Vec<(f32, String)> = h
         .get_all_by_role(Role::Button)
+        .chain(h.get_all_by_role(Role::DisclosureTriangle))
         .filter(|n| n.accesskit_node().bounding_box().is_some())
         .filter(|n| n.rect().top() > find.bottom() && n.rect().left() < find.right())
         .filter_map(|n| Some((n.rect().top(), n.accesskit_node().label()?)))
