@@ -1,12 +1,19 @@
 //! Render each visible SVG once per physical size. The texture describes ink coverage, so it
 //! can be shared by disabled, selected and themed buttons, including in the software renderer.
 
-use egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, cache::FramePublisher, pos2, vec2};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 
 use super::Icon;
 
-type Textures = FramePublisher<(Icon, bool, u32), TextureHandle>;
+// Each icon's texture, kept for the window's life: the font atlas is a managed texture too, and a texture freed every frame
+// can have its id taken by the atlas (or the atlas's by it), which draws one's pixels with the other's coordinates.
+thread_local! {
+    static TEXTURES: RefCell<HashMap<(usize, Icon, bool, u32), TextureHandle>> = RefCell::new(HashMap::new());
+}
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
     let tree = usvg::Tree::from_str(icon.svg(compact), &usvg::Options::default()).ok()?;
@@ -30,20 +37,22 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     }
     let compact = side <= 19.0;
     let pixels = (side * painter.pixels_per_point()).round().clamp(1.0, 512.0) as u32;
-    let key = (icon, compact, pixels);
     let ctx = painter.ctx();
-    let cached = ctx.memory_mut(|m| m.caches.cache::<Textures>().get(&key).cloned());
+    let key = (ctx as *const egui::Context as usize, icon, compact, pixels);
+    let cached = TEXTURES.with(|t| t.borrow().get(&key).cloned());
     let texture = match cached {
         Some(texture) => texture,
         None => {
             let Some(image) = raster(icon, compact, pixels) else { return };
-            ctx.load_texture(icon.name(), image, TextureOptions::LINEAR)
+            let texture = ctx.load_texture(icon.name(), image, TextureOptions::LINEAR);
+            TEXTURES.with(|t| {
+                t.borrow_mut().insert(key, texture.clone());
+            });
+            texture
         }
     };
-    let id = texture.id();
-    ctx.memory_mut(|m| m.caches.cache::<Textures>().set(key, texture));
     painter.image(
-        id,
+        texture.id(),
         Rect::from_center_size(allocation.center(), vec2(side, side)),
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         ink,
