@@ -135,6 +135,15 @@ fn the_first_send_is_agreed_to_and_a_message_makes_a_wall_in_one_undo_step() {
         set_key(&mut h, KEY);
         write(&mut h, "draw a wall four metres long");
         click_in_palette(&mut h, "Agree and send");
+        eprintln!(
+            "ASSIST input={:?} busy={} seen={} model={:?} key={:?} log={:?}",
+            h.state().assistant.input,
+            h.state().assistant.busy(),
+            net.seen().len(),
+            h.state().assistant.model,
+            h.state().assistant.key(),
+            h.state().assistant.log()
+        );
         finish(&mut h);
         assert_eq!(ids(&h, "wall").len(), 1, "{profile}");
         assert!(h.query_by_label_contains("sent to Anthropic Claude").is_none(), "{profile}: said once, not at every send");

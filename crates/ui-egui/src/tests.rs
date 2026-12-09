@@ -97,28 +97,30 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
-    // A label may carry the same words as the widget it names, and a popup's copy comes after the ribbon's: take the
-    // last visible thing a click can act on.
-    let nodes: Vec<_> = h
-        .get_all_by_label(label)
-        .filter(|n| !n.accesskit_node().is_hidden())
-        .filter(|n| {
-            matches!(
-                n.accesskit_node().role(),
-                Role::Button
-                    | Role::CheckBox
-                    | Role::RadioButton
-                    | Role::ComboBox
-                    | Role::Link
+    // A label may carry the same words as the widget it names, and a popup's copy comes after the ribbon's: prefer the
+    // last thing a click can act on, else the last node of that name (a list row may carry a role of its own).
+    let clickable = |role: Role| {
+        egui::accessibility::is_input(role)
+            || matches!(
+                role,
+                Role::Tab
                     | Role::MenuItem
                     | Role::MenuItemCheckBox
                     | Role::MenuItemRadio
-                    | Role::Tab
-                    | Role::DisclosureTriangle
+                    | Role::Option
+                    | Role::ListBoxOption
+                    | Role::MenuListOption
+                    | Role::TreeItem
             )
-        })
-        .collect();
-    nodes.last().unwrap_or_else(|| panic!("no `{label}`")).click();
+    };
+    let nodes: Vec<_> = h.get_all_by_label(label).collect();
+    nodes
+        .iter()
+        .rev()
+        .find(|n| clickable(n.accesskit_node().role()))
+        .or_else(|| nodes.last())
+        .unwrap_or_else(|| panic!("no `{label}`"))
+        .click();
     h.run();
 }
 
