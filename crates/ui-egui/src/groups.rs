@@ -447,7 +447,7 @@ impl BimApp {
     pub(crate) fn group_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
         let now = self.placing_group().unwrap_or_default();
-        let l = ui.label(t("Group:"));
+        ui.label(t("Group:"));
         let mut chosen = now.clone();
         let c = ComboBox::from_id_salt("detail-group-type").selected_text(&now).width(160.0).show_ui(ui, |ui| {
             for n in m.detail_groups.keys() {
@@ -462,7 +462,7 @@ impl BimApp {
     pub(crate) fn model_group_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
         let now = self.placing_model_group().unwrap_or_default();
-        let l = ui.label(t("Group:"));
+        ui.label(t("Group:"));
         let mut chosen = now.clone();
         let c = ComboBox::from_id_salt("model-group-type").selected_text(&now).width(160.0).show_ui(ui, |ui| {
             for n in m.model_groups.keys() {

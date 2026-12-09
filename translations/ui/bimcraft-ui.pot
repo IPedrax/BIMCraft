@@ -1376,7 +1376,7 @@ msgstr ""
 msgid "Agree and Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:696
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Agree and send"
 msgstr ""
@@ -2232,7 +2232,7 @@ msgstr ""
 msgid "Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:678
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Ask the assistant to look at or change the project"
 msgstr ""
@@ -2291,7 +2291,7 @@ msgstr ""
 msgid "Assistant settings"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:884
+#: crates/ui-egui/src/assistant.rs:885
 msgid "Assistant: {}"
 msgstr ""
 
@@ -2334,7 +2334,7 @@ msgstr ""
 msgid "At wall finish"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:688
+#: crates/ui-egui/src/assistant.rs:689
 #: crates/ui-rune/src/ui/assistant/composer.rs:68
 msgid "Attach"
 msgstr ""
@@ -2351,7 +2351,7 @@ msgstr ""
 msgid "Attach Wall:"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:713
+#: crates/ui-egui/src/assistant.rs:714
 #: crates/ui-rune/src/ui/assistant/composer.rs:70
 msgid "Attach files"
 msgstr ""
@@ -8691,7 +8691,7 @@ msgstr ""
 msgid "Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:678
 #: crates/ui-rune/src/ui/assistant/composer.rs:91
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Enter sends · Shift+Enter new line"
@@ -10435,11 +10435,11 @@ msgid "Give a model id: letters, digits, dots and dashes only."
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:147
-#: crates/ui-egui/src/assistant.rs:744
+#: crates/ui-egui/src/assistant.rs:745
 msgid "Give a model id: letters, digits, dots, dashes and a slash only."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:752
+#: crates/ui-egui/src/assistant.rs:753
 #: crates/ui-rune/src/app/assistant.rs:207
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr ""
@@ -17275,7 +17275,7 @@ msgstr ""
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:689
+#: crates/ui-egui/src/assistant.rs:690
 msgid "Pick text files or pictures, or drop them here"
 msgstr ""
 
@@ -21307,7 +21307,7 @@ msgstr ""
 msgid "Selection: {}"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:696
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Send"
 msgstr ""
@@ -22826,7 +22826,7 @@ msgid "Stock length"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:91
-#: crates/ui-egui/src/assistant.rs:693
+#: crates/ui-egui/src/assistant.rs:694
 #: crates/ui-egui/src/pyaddins.rs:630
 #: crates/ui-egui/src/pyaddins.rs:812
 #: crates/ui-rune/src/discipline/pyaddins.rs:647
@@ -25034,7 +25034,7 @@ msgstr ""
 msgid "Thin Lines: every line one pixel wide"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:855
+#: crates/ui-egui/src/assistant.rs:856
 #: crates/ui-rune/src/ui/assistant/thread.rs:57
 #: crates/ui-rune/src/ui/assistant/thread.rs:61
 msgid "Thinking"

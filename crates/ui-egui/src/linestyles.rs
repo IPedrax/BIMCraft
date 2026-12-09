@@ -412,7 +412,7 @@ impl BimApp {
             let wide = m.language.word("Wide Lines").to_string();
             self.linework_style = if m.line_styles.contains_key(&wide) { wide } else { INVISIBLE.to_string() };
         }
-        let l = ui.label(t("Line Style:"));
+        ui.label(t("Line Style:"));
         let c = ComboBox::from_id_salt("linework-style").selected_text(t(&self.linework_style)).width(160.0).show_ui(ui, |ui| {
             for n in &options {
                 if style_row(ui, m, m.line_styles.get(n), self.linework_style == *n, t(n)) {
@@ -429,7 +429,7 @@ impl BimApp {
         if !m.line_styles.contains_key(&self.line_style) {
             self.line_style = bimcraft_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();
         }
-        let l = ui.label(t("Line Style:"));
+        ui.label(t("Line Style:"));
         let c = ComboBox::from_id_salt("detail-line-style").selected_text(&self.line_style).width(160.0).show_ui(ui, |ui| {
             for (n, style) in &m.line_styles {
                 if style_row(ui, m, Some(style), self.line_style == *n, n) {

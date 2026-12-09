@@ -665,7 +665,8 @@ impl BimApp {
             if let (Some(i), Some(chat)) = (gone, self.assistant.chat.as_mut()) {
                 chat.detach(i);
             }
-            let id = ui.make_persistent_id("assistant-input");
+            // Globally unique: the frame's own id shifts as the agreement line comes and goes, and focus must not.
+            let id = egui::Id::unique("assistant-input");
             // Taken before the box sees the key, which would make a line of it.
             if ui.memory(|m| m.has_focus(id)) && !busy {
                 send = ui.input_mut(|i| {

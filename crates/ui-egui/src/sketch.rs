@@ -1772,7 +1772,7 @@ impl BimApp {
             let m = &self.session.model;
             let Some(sk) = self.sketch.as_mut() else { return };
             // The region's type is the Type Selector's, in the Properties palette: one place to set it.
-            let l = ui.label(t("Line Style:"));
+            ui.label(t("Line Style:"));
             let invisible = t("<Invisible lines>").to_string();
             let shown = sk.region.1.clone().unwrap_or_else(|| invisible.clone());
             let was = sk.region.1.clone();
