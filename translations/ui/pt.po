@@ -154,7 +154,7 @@ msgid "3D Models"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:19
-#: crates/ui-egui/src/browser.rs:1611
+#: crates/ui-egui/src/browser.rs:1622
 #: crates/ui-egui/src/lib.rs:6304
 #: crates/ui-egui/src/properties.rs:3258
 #: crates/ui-rune/src/views.rs:360
@@ -549,11 +549,11 @@ msgstr ""
 msgid "A name"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1428
+#: crates/ui-egui/src/browser.rs:1439
 msgid "A name can't be empty."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1423
+#: crates/ui-egui/src/browser.rs:1434
 msgid "A name is at most {} characters."
 msgstr ""
 
@@ -577,8 +577,8 @@ msgstr "Um novo projeto a partir do modelo {}: Salvar pergunta onde colocá-lo."
 msgid "A new script starts as a copy of the template, to change in your editor."
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:160
-#: crates/ui-egui/src/rebar_detail.rs:167
+#: crates/ui-egui/src/rebar_detail.rs:144
+#: crates/ui-egui/src/rebar_detail.rs:151
 #: crates/ui-rune/src/discipline/rebardetail.rs:180
 msgid "A new sheet"
 msgstr "Uma nova folha"
@@ -720,7 +720,7 @@ msgstr ""
 msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
 msgstr "Uma folha que não indica carimbo usa o primeiro, por nome, que lista o seu papel."
 
-#: crates/ui-egui/src/browser.rs:1128
+#: crates/ui-egui/src/browser.rs:1139
 msgid "A sheet's number changes in Properties."
 msgstr ""
 
@@ -3071,7 +3071,7 @@ msgstr ""
 msgid "Browser Organization Scheme"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2078
+#: crates/ui-egui/src/browser.rs:2089
 msgid "Browser Organization…"
 msgstr ""
 
@@ -5171,7 +5171,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:6288
 #: crates/ui-egui/src/publisher.rs:476
 #: crates/ui-egui/src/pyaddins.rs:616
-#: crates/ui-egui/src/rebar_detail.rs:187
+#: crates/ui-egui/src/rebar_detail.rs:171
 #: crates/ui-egui/src/revit.rs:261
 #: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:679
@@ -5347,7 +5347,7 @@ msgstr "Água Fria"
 msgid "Collaborate"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2087
+#: crates/ui-egui/src/browser.rs:2098
 #: crates/ui-rune/src/messages.rs:86
 msgid "Collapse All"
 msgstr ""
@@ -5997,7 +5997,7 @@ msgstr "Face do núcleo: interna"
 msgid "Corner"
 msgstr "Canto"
 
-#: crates/ui-egui/src/browser.rs:1991
+#: crates/ui-egui/src/browser.rs:2002
 #: crates/ui-egui/src/curtain.rs:448
 #: crates/ui-egui/src/curtain.rs:636
 #: crates/ui-rune/src/discipline/curtain.rs:470
@@ -6257,11 +6257,11 @@ msgstr "Criar parâmetro…"
 msgid "Create Print Set"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2064
+#: crates/ui-egui/src/browser.rs:2075
 msgid "Create Print Set of {}…"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2066
+#: crates/ui-egui/src/browser.rs:2077
 #: crates/ui-rune/src/messages.rs:95
 msgid "Create Print Set…"
 msgstr ""
@@ -6828,7 +6828,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:806
 #: crates/ui-egui/src/browser.rs:222
-#: crates/ui-egui/src/browser.rs:1121
+#: crates/ui-egui/src/browser.rs:1132
 #: crates/ui-egui/src/browser_org.rs:203
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes.rs:1034
@@ -6904,7 +6904,7 @@ msgstr ""
 msgid "Delete Dimension(s)"
 msgstr "Excluir cota(s)"
 
-#: crates/ui-egui/src/browser.rs:1963
+#: crates/ui-egui/src/browser.rs:1974
 msgid "Delete Family"
 msgstr ""
 
@@ -6917,7 +6917,7 @@ msgstr ""
 msgid "Delete Index"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1936
+#: crates/ui-egui/src/browser.rs:1947
 msgid "Delete Index…"
 msgstr ""
 
@@ -7039,7 +7039,7 @@ msgstr "Excluir tensão {}"
 msgid "Delete {}"
 msgstr "Excluir {}"
 
-#: crates/ui-egui/src/browser.rs:1224
+#: crates/ui-egui/src/browser.rs:1235
 msgid "Deleted {} items"
 msgstr ""
 
@@ -7910,8 +7910,8 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1717
-#: crates/ui-egui/src/browser.rs:1747
+#: crates/ui-egui/src/browser.rs:1728
+#: crates/ui-egui/src/browser.rs:1758
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/railingtype.rs:271
@@ -7947,7 +7947,7 @@ msgstr "Duplicar vista (DP): uma nova planta deste nível com anotações própr
 msgid "Duplicate View: open a plan first"
 msgstr "Duplicar vista: abra uma planta primeiro"
 
-#: crates/ui-egui/src/browser.rs:1719
+#: crates/ui-egui/src/browser.rs:1730
 #: crates/ui-rune/src/messages.rs:116
 msgid "Duplicate as Dependent"
 msgstr "Duplicar como dependente"
@@ -7956,7 +7956,7 @@ msgstr "Duplicar como dependente"
 msgid "Duplicate standard"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1718
+#: crates/ui-egui/src/browser.rs:1729
 #: crates/ui-rune/src/messages.rs:117
 msgid "Duplicate with Detailing"
 msgstr "Duplicar com detalhamento"
@@ -8119,8 +8119,8 @@ msgstr ""
 msgid "Edge {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1828
-#: crates/ui-egui/src/browser.rs:1830
+#: crates/ui-egui/src/browser.rs:1839
+#: crates/ui-egui/src/browser.rs:1841
 #: crates/ui-egui/src/linestyles.rs:245
 #: crates/ui-egui/src/parameters.rs:1976
 #: crates/ui-egui/src/presets.rs:327
@@ -8349,8 +8349,8 @@ msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Editar topo: desenhar o topo da mesclagem, na sua segunda extremidade"
 
 #: crates/core/src/commands.rs:2197
-#: crates/ui-egui/src/browser.rs:1834
-#: crates/ui-egui/src/browser.rs:2000
+#: crates/ui-egui/src/browser.rs:1845
+#: crates/ui-egui/src/browser.rs:2011
 #: crates/ui-egui/src/properties.rs:2681
 #: crates/ui-rune/src/ui/properties/selector.rs:90
 msgid "Edit Type"
@@ -8894,7 +8894,7 @@ msgstr "Sair"
 msgid "Exit Full Screen {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2083
+#: crates/ui-egui/src/browser.rs:2094
 #: crates/ui-rune/src/messages.rs:136
 msgid "Expand All"
 msgstr ""
@@ -9125,7 +9125,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2030
+#: crates/ui-egui/src/browser.rs:2041
 #: crates/ui-egui/src/editor/nested.rs:388
 #: crates/ui-egui/src/parameters.rs:851
 #: crates/ui-egui/src/start.rs:408
@@ -9540,7 +9540,7 @@ msgstr ""
 msgid "Find All"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1933
+#: crates/ui-egui/src/browser.rs:1944
 msgid "Find Index…"
 msgstr ""
 
@@ -10280,7 +10280,7 @@ msgid "Framing Rule"
 msgstr ""
 
 #: crates/core/src/commands.rs:3752
-#: crates/ui-egui/src/browser.rs:1852
+#: crates/ui-egui/src/browser.rs:1863
 #: crates/ui-egui/src/framing_ui.rs:554
 #: crates/ui-egui/src/structure.rs:164
 msgid "Framing System"
@@ -10294,7 +10294,7 @@ msgstr ""
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1878
+#: crates/ui-egui/src/browser.rs:1889
 msgid "Framing Systems"
 msgstr ""
 
@@ -10331,7 +10331,7 @@ msgstr ""
 msgid "Framing: mark a Structure layer Framed for the members to stand in"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1876
+#: crates/ui-egui/src/browser.rs:1887
 msgid "Free Framing Members"
 msgstr ""
 
@@ -10472,7 +10472,7 @@ msgstr ""
 msgid "Generic"
 msgstr "Genérico"
 
-#: crates/ui-egui/src/browser.rs:2029
+#: crates/ui-egui/src/browser.rs:2040
 #: crates/ui-egui/src/editor/document.rs:589
 #: crates/ui-egui/src/editor/document.rs:1512
 #: crates/ui-egui/src/editor/tabs.rs:366
@@ -10480,7 +10480,7 @@ msgstr "Genérico"
 msgid "Generic Annotation"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1991
+#: crates/ui-egui/src/browser.rs:2002
 msgid "Generic Panel"
 msgstr ""
 
@@ -11713,7 +11713,7 @@ msgstr "Incluir Elevação"
 msgid "Include linked models"
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:155
+#: crates/ui-egui/src/rebar_detail.rs:139
 #: crates/ui-rune/src/discipline/rebardetail.rs:162
 msgid "Include the steel list"
 msgstr "Incluir a lista de aço"
@@ -12582,7 +12582,7 @@ msgid "Leg Width"
 msgstr "Largura da perna"
 
 #: crates/core/src/commands.rs:1740
-#: crates/ui-egui/src/browser.rs:1657
+#: crates/ui-egui/src/browser.rs:1668
 #: crates/ui-egui/src/table_edit.rs:303
 msgid "Legend"
 msgstr ""
@@ -12592,7 +12592,7 @@ msgid "Legend: click a sheet to list a category's types with a sample beside eac
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:50
-#: crates/ui-egui/src/browser.rs:1666
+#: crates/ui-egui/src/browser.rs:1677
 msgid "Legends"
 msgstr "Legendas"
 
@@ -12992,7 +12992,7 @@ msgstr "Vista 3D vinculada: a vista 3D ao lado desta planta, cortada no seu nív
 msgid "Linked File"
 msgstr "Arquivo vinculado"
 
-#: crates/ui-egui/src/browser.rs:1897
+#: crates/ui-egui/src/browser.rs:1908
 #: crates/ui-rune/src/views.rs:501
 msgid "Linked Models"
 msgstr "Modelos vinculados"
@@ -13352,7 +13352,7 @@ msgstr "Feito de linhas de detalhe escolhidas na planta, repetindo o retângulo 
 msgid "Made the Materials Summary."
 msgstr "Resumo de materiais criado."
 
-#: crates/ui-egui/src/rebar_detail.rs:235
+#: crates/ui-egui/src/rebar_detail.rs:219
 #: crates/ui-rune/src/discipline/rebardetail.rs:118
 msgid "Made the Reinforcement Detail."
 msgstr "Detalhe da armadura criado."
@@ -13399,7 +13399,7 @@ msgstr "Disjuntor geral"
 msgid "Maintained illuminance by room or task, and emergency lighting."
 msgstr "Iluminância mantida por ambiente ou tarefa, e iluminação de emergência."
 
-#: crates/ui-egui/src/rebar_detail.rs:185
+#: crates/ui-egui/src/rebar_detail.rs:169
 #: crates/ui-rune/src/discipline/rebardetail.rs:204
 msgid "Make"
 msgstr "Criar"
@@ -13882,7 +13882,7 @@ msgstr ""
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:142
+#: crates/ui-egui/src/rebar_detail.rs:126
 #: crates/ui-rune/src/discipline/rebardetail.rs:148
 msgid "Members: {}"
 msgstr "Elementos: {}"
@@ -14913,7 +14913,7 @@ msgstr "Novo conjunto"
 msgid "New Style"
 msgstr "Novo estilo"
 
-#: crates/ui-egui/src/browser.rs:1986
+#: crates/ui-egui/src/browser.rs:1997
 #: crates/ui-egui/src/editor/types_dialog.rs:244
 #: crates/ui-rune/src/family/dialogs/types.rs:243
 msgid "New Type"
@@ -14981,7 +14981,7 @@ msgstr "Linha nova {}"
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "Novo lista os primeiros {} destes; mova um para cima para listá-lo. Um modelo é um arquivo .bimt: Salvar como > Modelo… cria um."
 
-#: crates/ui-egui/src/browser.rs:1290
+#: crates/ui-egui/src/browser.rs:1301
 #: crates/ui-egui/src/printsets.rs:141
 #: crates/ui-egui/src/publisher.rs:606
 #: crates/ui-egui/src/shortcuts.rs:3175
@@ -15182,8 +15182,8 @@ msgstr ""
 msgid "No scripts yet: New Script starts one, and an agent can write them (pyaddin_save)."
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:159
-#: crates/ui-egui/src/rebar_detail.rs:164
+#: crates/ui-egui/src/rebar_detail.rs:143
+#: crates/ui-egui/src/rebar_detail.rs:148
 #: crates/ui-rune/src/discipline/rebardetail.rs:180
 msgid "No sheet"
 msgstr "Nenhuma folha"
@@ -15497,7 +15497,7 @@ msgid "Note"
 msgstr "Nota"
 
 #: crates/core/src/commands.rs:1749
-#: crates/ui-egui/src/browser.rs:1658
+#: crates/ui-egui/src/browser.rs:1669
 #: crates/ui-egui/src/table_edit.rs:304
 msgid "Note Block"
 msgstr ""
@@ -15637,7 +15637,7 @@ msgstr ""
 msgid "Nothing to classify: everything asked for has a code."
 msgstr "Nada a classificar: tudo o que foi pedido já tem código."
 
-#: crates/ui-egui/src/rebar_detail.rs:260
+#: crates/ui-egui/src/rebar_detail.rs:244
 msgid "Nothing to draw: the member has no bars."
 msgstr "Nada a desenhar: o elemento não tem barras."
 
@@ -17695,7 +17695,7 @@ msgstr "Inserir nível"
 msgid "Place Lighting Fixture"
 msgstr "Inserir luminária"
 
-#: crates/ui-egui/src/browser.rs:1836
+#: crates/ui-egui/src/browser.rs:1847
 #: crates/ui-egui/src/structure.rs:178
 msgid "Place Members"
 msgstr ""
@@ -17817,7 +17817,7 @@ msgstr "Posicionar na face"
 msgid "Place on Work Plane"
 msgstr "Posicionar no plano de trabalho"
 
-#: crates/ui-egui/src/rebar_detail.rs:157
+#: crates/ui-egui/src/rebar_detail.rs:141
 #: crates/ui-rune/src/discipline/rebardetail.rs:163
 #: crates/ui-rune/src/discipline/rebardetail.rs:184
 msgid "Place on:"
@@ -18013,7 +18013,7 @@ msgstr ""
 msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1943
+#: crates/ui-egui/src/browser.rs:1954
 #: crates/ui-egui/src/display.rs:88
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:289
@@ -18300,7 +18300,7 @@ msgstr "Principal ({})"
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1558
+#: crates/ui-egui/src/browser.rs:1569
 #: crates/ui-rune/src/app/browser.rs:149
 msgid "Print Set {}"
 msgstr ""
@@ -18618,7 +18618,7 @@ msgstr ""
 msgid "Publisher key: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2074
+#: crates/ui-egui/src/browser.rs:2085
 #: crates/ui-egui/src/lib.rs:5798
 msgid "Publisher…"
 msgstr ""
@@ -19028,7 +19028,7 @@ msgstr "Taxa de armadura"
 msgid "Rebar Weight"
 msgstr "Peso da armadura"
 
-#: crates/ui-egui/src/browser.rs:1935
+#: crates/ui-egui/src/browser.rs:1946
 msgid "Rebuild Index"
 msgstr ""
 
@@ -19103,7 +19103,7 @@ msgstr "Retângulo"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Retângulo: quatro linhas entre dois cantos opostos"
 
-#: crates/ui-egui/src/browser.rs:1991
+#: crates/ui-egui/src/browser.rs:2002
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -19315,7 +19315,7 @@ msgid "Reinforcement"
 msgstr "Armadura"
 
 #: crates/core/src/commands.rs:1152
-#: crates/ui-egui/src/rebar_detail.rs:139
+#: crates/ui-egui/src/rebar_detail.rs:123
 #: crates/ui-rune/src/discipline/rebardetail.rs:138
 #: crates/ui-rune/src/views.rs:364
 msgid "Reinforcement Detail"
@@ -19348,7 +19348,7 @@ msgid "Relative"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:89
-#: crates/ui-egui/src/browser.rs:1890
+#: crates/ui-egui/src/browser.rs:1901
 #: crates/ui-egui/src/manage_links.rs:174
 #: crates/ui-rune/src/discipline/linkset.rs:145
 #: crates/ui-rune/src/discipline/pyaddins.rs:645
@@ -19359,7 +19359,7 @@ msgstr "Recarregar"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1897
+#: crates/ui-egui/src/browser.rs:1908
 msgid "Reload All"
 msgstr "Recarregar todos"
 
@@ -19381,7 +19381,7 @@ msgstr ""
 msgid "Reload Image"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1934
+#: crates/ui-egui/src/browser.rs:1945
 msgid "Reload Index"
 msgstr ""
 
@@ -19586,7 +19586,8 @@ msgstr "Removendo: clique nos membros para tirá-los"
 
 #: crates/core/src/commands.rs:3374
 #: crates/ui-egui/src/browser.rs:967
-#: crates/ui-egui/src/browser.rs:1126
+#: crates/ui-egui/src/browser.rs:979
+#: crates/ui-egui/src/browser.rs:1137
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
 #: crates/ui-egui/src/printsets.rs:147
@@ -20759,7 +20760,7 @@ msgstr ""
 msgid "Scale (RE): annotation, CAD drawings, images and PDFs, by a percentage or by a length between two points"
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:146
+#: crates/ui-egui/src/rebar_detail.rs:130
 #: crates/ui-rune/src/discipline/rebardetail.rs:153
 #: crates/ui-rune/src/discipline/rebardetail.rs:154
 msgid "Scale 1 :"
@@ -20883,7 +20884,7 @@ msgstr "Campos da tabela (em ordem):"
 msgid "Schedules"
 msgstr "Tabelas"
 
-#: crates/ui-egui/src/browser.rs:1676
+#: crates/ui-egui/src/browser.rs:1687
 #: crates/ui-rune/src/views.rs:496
 msgid "Schedules/Quantities (all)"
 msgstr "Tabelas/quantitativos (todas)"
@@ -21168,7 +21169,7 @@ msgstr "Selecionar tudo"
 
 #: crates/core/src/commands.rs:4501
 #: crates/core/src/shortcuts.rs:36
-#: crates/ui-egui/src/browser.rs:1964
+#: crates/ui-egui/src/browser.rs:1975
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:112
 msgid "Select All Instances"
@@ -21232,7 +21233,7 @@ msgstr ""
 msgid "Select an element first to match its properties"
 msgstr "Selecione um elemento primeiro para igualar suas propriedades"
 
-#: crates/ui-egui/src/browser.rs:1389
+#: crates/ui-egui/src/browser.rs:1400
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
@@ -21333,7 +21334,7 @@ msgstr ""
 msgid "Select the form whose end to drag."
 msgstr ""
 
-#: crates/ui-egui/src/rebar_detail.rs:115
+#: crates/ui-egui/src/rebar_detail.rs:99
 #: crates/ui-rune/src/discipline/rebardetail.rs:50
 msgid "Select the reinforced beams, columns, footings or floors to detail first."
 msgstr "Selecione antes as vigas, pilares, sapatas ou pisos armados a detalhar."
@@ -21682,7 +21683,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "Folhas"
 
-#: crates/ui-egui/src/browser.rs:1574
+#: crates/ui-egui/src/browser.rs:1585
 #: crates/ui-rune/src/views.rs:499
 msgid "Sheets (all)"
 msgstr "Folhas (todas)"
@@ -21821,8 +21822,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1722
-#: crates/ui-egui/src/browser.rs:1749
+#: crates/ui-egui/src/browser.rs:1733
+#: crates/ui-egui/src/browser.rs:1760
 #: crates/ui-rune/src/messages.rs:332
 msgid "Show as Underlay"
 msgstr ""
@@ -22819,13 +22820,13 @@ msgstr ""
 msgid "Starts below the top"
 msgstr "Começa abaixo do topo"
 
-#: crates/ui-egui/src/rebar_detail.rs:145
+#: crates/ui-egui/src/rebar_detail.rs:129
 #: crates/ui-rune/src/discipline/rebardetail.rs:151
 #: crates/ui-rune/src/discipline/rebardetail.rs:152
 msgid "Stations"
 msgstr "Posições"
 
-#: crates/ui-egui/src/rebar_detail.rs:150
+#: crates/ui-egui/src/rebar_detail.rs:134
 #: crates/ui-rune/src/discipline/rebardetail.rs:158
 msgid "Stations are where the sections are cut, along a beam or a column; blank is the middle of each zone of stirrups of a beam, and the foot, middle and head of a column. A footing and a floor take none."
 msgstr "Estações são onde os cortes são feitos, ao longo de uma viga ou de um pilar; em branco é o meio de cada zona de estribos de uma viga, e o pé, o meio e a cabeça de um pilar. Uma sapata e um piso não têm."
@@ -23764,7 +23765,7 @@ msgid "Text: click where plain text goes, then type it in Properties"
 msgstr ""
 
 #: crates/core/src/commands.rs:1729
-#: crates/ui-egui/src/browser.rs:1656
+#: crates/ui-egui/src/browser.rs:1667
 #: crates/ui-egui/src/table_edit.rs:302
 msgid "TextTable"
 msgstr ""
@@ -25254,7 +25255,7 @@ msgstr ""
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1395
+#: crates/ui-egui/src/browser.rs:1406
 msgid "This item can't be renamed."
 msgstr ""
 
@@ -26818,7 +26819,7 @@ msgstr ""
 msgid "Views"
 msgstr "Vistas"
 
-#: crates/ui-egui/src/browser.rs:1671
+#: crates/ui-egui/src/browser.rs:1682
 #: crates/ui-egui/src/editor/document.rs:1505
 msgid "Views (all)"
 msgstr "Vistas (todas)"
@@ -29224,11 +29225,11 @@ msgstr "{} (pelo papel)"
 msgid "{} (experimental)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1925
+#: crates/ui-egui/src/browser.rs:1936
 msgid "{} (index missing)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1924
+#: crates/ui-egui/src/browser.rs:1935
 msgid "{} (index on host)"
 msgstr ""
 
@@ -29250,7 +29251,7 @@ msgstr "{} (modelo vinculado)"
 msgid "{} (not found)"
 msgstr "{} (não encontrado)"
 
-#: crates/ui-egui/src/browser.rs:1889
+#: crates/ui-egui/src/browser.rs:1900
 #: crates/ui-rune/src/views.rs:475
 msgid "{} (not loaded)"
 msgstr "{} (não carregado)"
@@ -30127,8 +30128,8 @@ msgstr "A chave de {} já fez {} requisições neste minuto: pergunte de novo da
 msgid "{}'s window has no network for the assistant"
 msgstr "A janela de {} não tem rede para o assistente"
 
-#: crates/ui-egui/src/rebar_detail.rs:145
-#: crates/ui-egui/src/rebar_detail.rs:146
+#: crates/ui-egui/src/rebar_detail.rs:129
+#: crates/ui-egui/src/rebar_detail.rs:130
 #: crates/ui-egui/src/reinforce.rs:491
 #: crates/ui-egui/src/steel.rs:436
 #: crates/ui-rune/src/discipline/quantities.rs:468
