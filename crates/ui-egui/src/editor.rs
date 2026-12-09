@@ -1060,15 +1060,25 @@ impl FamilyEditor {
         editor
     }
 
-    /// Its own subcategories as Object Styles left them (`rows`, each with the name it had): a symbol drawn in one renamed
-    /// is drawn in it by its new name, one drawn in one deleted goes back to its category.
+    /// Its own subcategories as Object Styles left them (`rows`, each with the name it had): a symbol or a form drawn in one
+    /// renamed is drawn in it by its new name, one drawn in one deleted goes back to its category.
     pub(crate) fn set_subcategories(&mut self, rows: &[crate::objectstyles::OwnRow]) {
+        // What one drawn in `name` is drawn in now: none, its category, where its subcategory went.
+        let follow = |name: &str| -> Option<String> {
+            let row = rows.iter().find(|r| r.was.as_deref().is_some_and(|w| w.trim().eq_ignore_ascii_case(name.trim())));
+            row.map(|r| r.sub.name.trim().to_string())
+        };
+        let own = |name: &str| self.subcategories.iter().any(|s| s.name.trim().eq_ignore_ascii_case(name.trim()));
         for y in &mut self.symbols {
-            if y.subcategory.is_empty() || !self.subcategories.iter().any(|s| s.name.trim().eq_ignore_ascii_case(y.subcategory.trim())) {
+            if y.subcategory.is_empty() || !own(&y.subcategory) {
                 continue;
             }
-            let row = rows.iter().find(|r| r.was.as_deref().is_some_and(|w| w.trim().eq_ignore_ascii_case(y.subcategory.trim())));
-            y.subcategory = row.map(|r| r.sub.name.trim().to_string()).unwrap_or_default();
+            y.subcategory = follow(&y.subcategory).unwrap_or_default();
+        }
+        for f in &mut self.forms {
+            if let Some(name) = f.original.subcategory.as_deref().filter(|n| own(n)) {
+                f.original.subcategory = follow(name);
+            }
         }
         self.subcategories = rows
             .iter()

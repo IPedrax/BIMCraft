@@ -3464,6 +3464,8 @@ fn section_base_cancellable(
         .map(|(s, _)| s)
         .collect();
     let near: Vec<&view3d::Solid> = near.into_iter().filter(|s| !hides_layers_of(m, &look, s.owner())).chain(split.iter()).collect();
+    // The cut pieces of forms drawn in a subcategory, each its owner's, its place among the owner's cuts and that subcategory.
+    let mut subbed: Vec<(Id, usize, &'static str)> = Vec::new();
     // A family's form whose Visibility Settings keep it out of this view's cut isn't cut (F8).
     for s in near
         .iter()
@@ -3484,7 +3486,16 @@ fn section_base_cancellable(
             if member {
                 members.push((s.owner(), ring.clone()));
             }
-            if bar { dots.push((s.owner(), ring)) } else { cuts.entry(s.owner()).or_default().push(ring) }
+            if bar {
+                dots.push((s.owner(), ring));
+            } else {
+                // A family door's or window's form drawn in a subcategory, outlined in it.
+                let all = cuts.entry(s.owner()).or_default();
+                if let Some(sub) = crate::subcategory::of_tag(s.part()).filter(|_| !member) {
+                    subbed.push((s.owner(), all.len(), sub));
+                }
+                all.push(ring);
+            }
         }
     }
     // The round runs not made yet, and the components a section cuts (the work holds none of theirs): only those whose
@@ -3510,13 +3521,19 @@ fn section_base_cancellable(
         if cancelled() {
             return None;
         }
-        for s in view3d::lazy_solids(m, *id, e, &mut lazy).into_iter().filter(|s| look.forms_show(s.vis(), true)) {
+        // A form drawn in a subcategory the view hides isn't cut; one it draws is outlined in that subcategory.
+        for s in view3d::lazy_solids(m, *id, e, &mut lazy).into_iter().filter(|s| look.forms_show(s.vis(), true) && s.seen_in(&look)) {
             let rings = s.cuts(v.start + u * first, u, last - first);
             // Its twin, which tests hold it to: what is left out cuts nothing.
             #[cfg(test)]
             assert!(!one_side(*id) || rings.is_empty(), "{id} is cut by a line it lies all on one side of");
+            let sub = crate::subcategory::of_tag(s.part());
             for ring in rings {
-                cuts.entry(*id).or_default().push(ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect());
+                let all = cuts.entry(*id).or_default();
+                if let Some(sub) = sub {
+                    subbed.push((*id, all.len(), sub));
+                }
+                all.push(ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect());
             }
         }
     }
@@ -3552,7 +3569,11 @@ fn section_base_cancellable(
             d.fill(rings, POCHE);
         }
     }
-    let pieces: Vec<(Id, Vec<P2>)> = cuts.iter().flat_map(|(owner, rings)| rings.iter().map(|r| (*owner, r.clone()))).collect();
+    let in_sub = |owner: Id, at: usize| subbed.iter().any(|(o, k, _)| *o == owner && *k == at);
+    let pieces: Vec<(Id, Vec<P2>)> = cuts
+        .iter()
+        .flat_map(|(owner, rings)| rings.iter().enumerate().filter(|(at, _)| !in_sub(*owner, *at)).map(|(_, r)| (*owner, r.clone())))
+        .collect();
     for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale, &|_| true) {
         if cancelled() {
             return None;
@@ -3561,6 +3582,14 @@ fn section_base_cancellable(
         for run in runs {
             ink_cut(&mut d, &run);
         }
+    }
+    // A form's cut drawn in a subcategory: outlined on its own, in that subcategory's style.
+    for (owner, at, sub) in &subbed {
+        let Some(ring) = cuts.get(owner).and_then(|rings| rings.get(*at)) else { continue };
+        d.owner = Some(*owner);
+        d.sub(Some(sub));
+        d.line(ring, BY_CATEGORY, INK, true);
+        d.sub(None);
     }
     for (owner, ring) in dots {
         if cancelled() {
@@ -5254,8 +5283,9 @@ pub(crate) fn plan_raw(
                 if range.under(top) {
                     underlay.insert(id);
                 }
-                // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
-                pieces.retain(|p| plan_draws(p, d.detail, range.cut));
+                // Its forms the plan's Visibility Settings leave out (F8), or drawn in a subcategory the view hides, aren't
+                // drawn, nor hide what is under them.
+                pieces.retain(|p| plan_draws(p, d.detail, range.cut) && !p.sub.is_some_and(|k| resolved.hides(k)));
                 component(&mut d, m, &pieces, look.no_fill(id, false));
             }
         }
@@ -6149,7 +6179,7 @@ fn plan_draws(p: &crate::family::Piece, detail: Detail, cut: f64) -> bool {
 }
 
 /// A component seen from above: each of its forms' outlines, but where a higher form covers it (a
-/// table's top over its legs).
+/// table's top over its legs), each in the subcategory its form is drawn in.
 fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool) {
     if !no_fill && pattern_style(d, false).is_some() {
         for p in pieces {
@@ -6159,6 +6189,7 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
         }
     }
     for (i, p) in pieces.iter().enumerate() {
+        d.sub(p.sub);
         // Its outline and the holes in it (a sweep round a closed path).
         for (a, b) in std::iter::once(&p.outline).chain(&p.holes).flat_map(|r| geom::ring_edges(r)) {
             let len = a.dist(b);
@@ -6187,6 +6218,7 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
             }
         }
     }
+    d.sub(None);
 }
 
 /// The outlines of the holes shafts cut in a floor's or a ceiling's slabs.
@@ -9719,16 +9751,24 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
             continue;
         }
         let mut pieces = m.component_pieces(c);
-        pieces.retain(|p| plan_draws(p, d.detail, cut) && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi));
+        pieces.retain(|p| {
+            plan_draws(p, d.detail, cut)
+                && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi)
+                && p.sub.is_none_or(|k| look.shows_sub(k))
+        });
         extra.owner = Some(id);
         extra.part(Part::Projection);
         component(&mut extra, m, &pieces, false);
         extra.part(Part::Cut);
+        // A form drawn in a subcategory is cut in that subcategory's cut pen; the rest in the cut pen.
         for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
+            extra.sub(p.sub);
+            let pen = if p.sub.is_some() { BY_CATEGORY } else { Pen::CUT };
             for ring in crate::family::views::plan_cut(&p.tris, cut) {
-                extra.line(&ring, Pen::CUT, INK, true);
+                extra.line(&ring, pen, INK, true);
             }
         }
+        extra.sub(None);
     }
     extra.owner = None;
     extra.part(Part::Projection);

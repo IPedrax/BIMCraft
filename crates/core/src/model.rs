@@ -275,6 +275,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// carry line patterns of its own (`line_patterns`), which its subcategories name; an object style may hold a `color` and a
 /// `pattern`, one of the project's line patterns by name. A build that reads up to 20 would refuse them (unknown fields, read
 /// strictly), not drop them without a word. A file of 20 needs no step: it holds none.
+/// 21 also: a family's solid form may name the subcategory it is drawn in (`subcategory`), as a symbol may; a build that reads
+/// up to 20 would refuse it (an unknown field of a form, read strictly). A file of 20 needs no step: its forms name none.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

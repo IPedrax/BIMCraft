@@ -1039,6 +1039,12 @@ pub struct Form {
     /// What a void cuts (F10d): none, [`Cuts::Both`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuts: Option<Cuts>,
+    /// The subcategory of its family's category it is drawn in, as a symbol's ([`Symbol::subcategory`]): one of its
+    /// category's built-in ones or of the family's own, by name in any case. Its lines take that subcategory's object style
+    /// and a view's row of it, and a view that hides it leaves this form out. None, the category itself; a void has none,
+    /// as it is never drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcategory: Option<String>,
 }
 
 /// What a void cuts (F10d): the solid forms listed before it that it reaches, and in a door's or a window's family the wall
@@ -1123,6 +1129,8 @@ struct FormIn {
     visibility: Option<Visibility>,
     #[serde(default)]
     cuts: Option<Cuts>,
+    #[serde(default)]
+    subcategory: Option<String>,
 }
 
 impl TryFrom<FormIn> for Form {
@@ -1172,6 +1180,7 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            subcategory: f.subcategory,
         })
     }
 }
@@ -1392,6 +1401,8 @@ pub struct Piece {
     pub round: bool,
     /// Its form's Visibility Settings (and a nested instance's over them): where views draw it. None, as a file of 17 drew it.
     pub vis: Option<Visibility>,
+    /// The subcategory key its form is drawn in ([`Family::subcategory_key`]); none, its family's category.
+    pub sub: Option<&'static str>,
 }
 
 /// Where one form lies before any void cuts it: its box in the family's own axes (x along a
@@ -2509,20 +2520,30 @@ impl Family {
         }
         crate::subcategory::check_family_patterns(&self.line_patterns)?;
         crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories, &self.line_patterns)?;
+        // A symbol's or a form's subcategory: one of its category's built-in ones, or of its own.
+        let not_a_subcategory = |who: String, name: &str| {
+            let parent = self.category.graphics_category();
+            let has: Vec<&str> =
+                crate::graphics::subcategories(parent).map(|s| s.name).chain(self.subcategories.iter().map(|s| s.name.as_str())).collect();
+            let shown: String = name.chars().take(40).collect();
+            format!(
+                "{who}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
+                if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
+            )
+        };
         for (i, y) in self.symbols.iter().enumerate() {
             let Some(name) = &y.subcategory else { continue };
             if self.subcategory_key(name).is_none() {
-                let parent = self.category.graphics_category();
-                let has: Vec<&str> = crate::graphics::subcategories(parent)
-                    .map(|s| s.name)
-                    .chain(self.subcategories.iter().map(|s| s.name.as_str()))
-                    .collect();
-                let shown: String = name.chars().take(40).collect();
-                return Err(format!(
-                    "symbol {}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
-                    i + 1,
-                    if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
-                ));
+                return Err(not_a_subcategory(format!("symbol {}", i + 1), name));
+            }
+        }
+        for (i, form) in self.forms.iter().enumerate() {
+            let Some(name) = &form.subcategory else { continue };
+            if form.void {
+                return Err(format!("form {}: a void is never drawn, so it has no subcategory; leave it out", i + 1));
+            }
+            if self.subcategory_key(name).is_none() {
+                return Err(not_a_subcategory(format!("form {}", i + 1), name));
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
@@ -3022,7 +3043,7 @@ impl Family {
             // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
             let (outline, holes) =
                 plan.unwrap_or_else(|| (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()));
-            Piece { caps: tris.len(), tris, outline, holes, bottom, top, material, round: false, vis: None }
+            Piece { caps: tris.len(), tris, outline, holes, bottom, top, material, round: false, vis: None, sub: None }
         } else {
             let regions = form.loops(&mut num)?;
             let (from, to) = (num(&form.from)?, num(&form.to)?);
@@ -3039,7 +3060,7 @@ impl Family {
                     let axis = [P2(num(&p[0])?, num(&p[1])?), P2(num(&q[0])?, num(&q[1])?)];
                     let (tris, outline) = revolve(&regions, axis, (from, to), &frame)?;
                     let (bottom, top) = heights(&tris);
-                    Piece { caps: tris.len(), tris, outline, holes: Vec::new(), bottom, top, material, round: false, vis: None }
+                    Piece { caps: tris.len(), tris, outline, holes: Vec::new(), bottom, top, material, round: false, vis: None, sub: None }
                 }
                 None => {
                     let (tris, caps) = sweep(&regions, from, to, &frame)?;
@@ -3055,11 +3076,23 @@ impl Family {
                         }
                         _ => crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()),
                     };
-                    Piece { tris, caps, outline, holes: Vec::new(), bottom, top, material, round: form.circle().is_some(), vis: None }
+                    Piece {
+                        tris,
+                        caps,
+                        outline,
+                        holes: Vec::new(),
+                        bottom,
+                        top,
+                        material,
+                        round: form.circle().is_some(),
+                        vis: None,
+                        sub: None,
+                    }
                 }
             }
         };
-        Ok(Some(Piece { vis: form.visibility, ..piece }))
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        Ok(Some(Piece { vis: form.visibility, sub, ..piece }))
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in
@@ -3534,7 +3567,18 @@ fn mesh(tris: &[[P3; 3]], material: String) -> Result<Piece, String> {
     let (bottom, top) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
     // ponytail: the convex hull stands for its outline; trace its silhouette if hulls mislead.
     let outline = crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect());
-    Ok(Piece { tris: tris.to_vec(), caps: tris.len(), outline, holes: Vec::new(), bottom, top, material, round: false, vis: None })
+    Ok(Piece {
+        tris: tris.to_vec(),
+        caps: tris.len(),
+        outline,
+        holes: Vec::new(),
+        bottom,
+        top,
+        material,
+        round: false,
+        vis: None,
+        sub: None,
+    })
 }
 
 /// The families a new project starts with, BIMCraft's own: tables, chairs, beds, sofas, desks,

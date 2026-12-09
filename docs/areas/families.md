@@ -384,7 +384,7 @@ and Forms as a category, in the view shown for good (*View graphics*, below); wh
 or the wall as a category) stays hidden for now. In an adaptive family, whose views hide for now only, it is greyed. It acts on
 what is selected: the form selected in a family that isn't adaptive, the points, lines and forms selected in
 the modelling view; the selection goes. A family has no categories of elements, so the view's own stand for them, as Revit's
-family editor names them: Forms (solid and void alike: forms have no subcategory), Reference Points, Lines, Reference Planes (the
+family editor names them: Forms (solid and void alike, whatever subcategory a solid one is drawn in), Reference Points, Lines, Reference Planes (the
 datums and the family's planes the modelling view draws) and, in a door's or a window's preview, the wall it stands in. Only forms,
 points and lines are selected, so they are what HC hides; IC hides every other category the view draws, and HI the reference
 planes or the wall with the other elements. The preview leaves a hidden solid form out of what it draws (`temp_hide::without`; a
@@ -1665,6 +1665,20 @@ a view hides and restyles it apart from the rest (Doors > Opening, [views and gr
 doors' swings and the windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's
 subcategories and the family's own.
 
+A solid form may name one the same way (`Form::subcategory`, a built-in one of its category or one of the family's own, any
+case); `Family::check` refuses a name neither has, and refuses one on a void, which is never drawn (made a void in the Family
+Editor, a form leaves the one it had). Its pieces carry the key (`Piece::sub`, a nested family's under its own category), and its
+lines take that subcategory's object style and a view's row of it, under the filters and the element's own override, as a
+symbol's do: its outline in a plan, its cut in a section (outlined on its own, not run together with the component's other
+cuts) and in the family's own plan (`render::family_plan`, in the subcategory's cut pen where the rest keep the cut pen). A view
+that hides the subcategory leaves that form out of the plan, a section's cut, and the 3D view's and sections' and elevations'
+pictures, and draws the rest of the component; its category hidden hides all of it. In those pictures (hidden line, shaded) a
+form's solid takes the view's row of its subcategory for its edges' colour, as its element's row colours them; they draw no pens
+or line patterns, a category's or a subcategory's, so the Object Styles' pens, colour and pattern don't reach them, nor shaded
+faces. IFC export doesn't write a form's subcategory. A selected solid form's Properties (Identity Data) pick it from the
+category's subcategories and the family's own, and a rename or a Delete in the family's Object Styles follows into the forms
+drawn in it as into the symbols (`family_form_subcategory_tests.rs`, `tests/family_subcategories.rs`). It rides format 21.
+
 A family defines subcategories of its own (`subcategories`, `crate::subcategory`), as drafting tools do: each `{name,
 projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (one of the
 family's own line patterns by name; none: solid) the style it starts with in a project that hasn't got it. `Family::check`
@@ -1692,8 +1706,8 @@ one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves t
 takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
 The family document's Object Styles (Manage) edits them: its own rows are under its category's, a name to type and Delete on each, the name typed, the
 pens, colour and pattern picked (Solid or one of the family's patterns; the category rows, which change the project, pick among
-the project's); New adds one by the name typed, Delete takes one away and a symbol drawn in it goes back to
-its category, and a rename follows into the symbols drawn in it. They are a step of the family's history, not the project's,
+the project's); New adds one by the name typed, Delete takes one away and a symbol or a form drawn in it goes back to
+its category, and a rename follows into the symbols and forms drawn in it. They are a step of the family's history, not the project's,
 and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,

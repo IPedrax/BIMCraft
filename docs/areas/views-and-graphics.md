@@ -138,7 +138,12 @@ Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in 
 the same way (`graphics::parent_of`), `Graphics::check` and the `graphics` command take a key the project has (any case), and
 `Look` lays its row over its category's as a built-in one's, under the filters and the element's own override; a view template
 that controls categories carries it. A component's marks carry their subcategory as an opening's do (`Model::component_marks`,
-`render::tagged_marks`), so a plan leaves out one the view hides. Its key is kept for the drawing as a built-in one is, once per
+`render::tagged_marks`), so a plan leaves out one the view hides. A family's form drawn in a subcategory, a built-in one or the
+family's own, carries it too (`family::Piece::sub`): a plan draws its outline in it and leaves it out where the view hides it, a
+section outlines its cut in it, and its 3D solid is tagged for it (`Solid::part`: a tag from `subcategory::FIRST_TAG`, 16,
+up, one per key for the program's life by `subcategory::tag`, at most 240; past them a form draws with its component, whatever
+the view says of its subcategory), so `Look::shows_part` leaves it out of the 3D view and of sections' and elevations' pictures where the
+view hides it (`Look::subs_hidden`), and its edges take the view's row of it for their colour (`Look::sub_edge`). Its key is kept for the drawing as a built-in one is, once per
 key for the program's life (`subcategory::intern`): only when a drawing tags a line with it or a view has a row of it, never by a
 dialog, which holds keys as strings. An object style holds a `color` and a `pattern` as well as its pens, for any row: the
 pattern is one of the project's line patterns by name (`Model::line_patterns`, as a line style's is; none, Solid). The model

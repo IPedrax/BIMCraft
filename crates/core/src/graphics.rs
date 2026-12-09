@@ -1285,6 +1285,9 @@ pub struct Look {
     forms: crate::family::visibility::FormView,
     /// The parts of stairs it hides, a bit for each tag ([`StairPart::tag`]); none, those hidden unless a view shows them.
     parts_hidden: Option<u16>,
+    /// The subcategories of a family's category it hides (a door's Opening, a family's own): the forms drawn in them are left
+    /// out of the solids it draws ([`crate::subcategory::tag`]).
+    subs_hidden: Arc<BTreeSet<String>>,
     /// What the view's rows for a curtain wall's panels and its mullions say.
     parts: [Override; 2],
     /// How far its halftone lies toward the paper: the project's.
@@ -1559,6 +1562,11 @@ impl Look {
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
+        let of_a_family = |k: &str| parent_of(k).is_some_and(|p| COMPONENTS.contains(&p) || p == "door" || p == "window");
+        let hidden: BTreeSet<String> = g.categories.keys().filter(|k| of_a_family(k) && g.hides(k)).cloned().collect();
+        if !hidden.is_empty() {
+            look.subs_hidden = Arc::new(hidden);
+        }
         look
     }
 
@@ -1646,9 +1654,29 @@ impl Look {
         !self.hidden.contains(&id)
     }
 
-    /// Whether the view draws part `part` of element `id` (a stair's, by its tag; 0, the whole of it).
+    /// Whether the view draws part `part` of element `id` (a stair's, by its tag; a family's form drawn in a subcategory, by
+    /// that subcategory's tag, [`crate::subcategory::tag`]; 0, the whole of it).
     pub fn shows_part(&self, id: Id, part: u8) -> bool {
+        if part >= crate::subcategory::FIRST_TAG {
+            return self.shows(id) && (self.subs_hidden.is_empty() || crate::subcategory::of_tag(part).is_none_or(|k| self.shows_sub(k)));
+        }
         self.shows(id) && (part == 0 || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
+    }
+
+    /// Whether the view draws what a family draws in subcategory `key` of its category: a form's solid, a symbol.
+    pub fn shows_sub(&self, key: &str) -> bool {
+        !self.subs_hidden.contains(key)
+    }
+
+    /// The colour of the edges of element `id`'s solids tagged `part` where the view's row of the subcategory that tag is
+    /// ([`crate::subcategory::tag`]) gives its projection lines one; none where it gives none.
+    pub(crate) fn sub_edge(&self, id: Id, part: u8) -> Option<Rgb> {
+        if part < crate::subcategory::FIRST_TAG || self.sub_paint.is_empty() {
+            return None;
+        }
+        let o = self.sub_paint.get(&(id, crate::subcategory::of_tag(part)?))?;
+        let [r, g, b] = o.projection.color?;
+        Some(if o.halftone { self.fade.apply(Rgb(r, g, b)) } else { Rgb(r, g, b) })
     }
 
     /// The colour of element `id`'s fill where the view cuts it, which is `default` unless it says
@@ -1706,6 +1734,7 @@ impl Look {
             && self.paint.is_empty()
             && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
+            && self.subs_hidden.is_empty()
             && self.parts.iter().all(Override::is_empty)
     }
 

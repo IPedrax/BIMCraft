@@ -101,6 +101,37 @@ pub fn intern(key: &str) -> &'static str {
     k
 }
 
+/// The first tag a 3D solid of a family's form drawn in a subcategory carries ([`tag`]): those below are a stair's and a
+/// railing's parts ([`crate::graphics::StairPart::tag`]).
+pub const FIRST_TAG: u8 = 16;
+
+/// The tag a 3D solid of a form drawn in subcategory `key` carries, so a view that hides that subcategory leaves it out: one
+/// for each key, kept for the program's life as [`intern`] keeps the keys. Past the [`FIRST_TAG`]..=255 a solid can carry,
+/// 0: drawn with its element, whatever the view says of its subcategory.
+pub fn tag(key: &'static str) -> u8 {
+    let mut tagged = tags().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = match tagged.iter().position(|k| *k == key) {
+        Some(at) => at,
+        None if tagged.len() < usize::from(u8::MAX - FIRST_TAG) + 1 => {
+            tagged.push(key);
+            tagged.len() - 1
+        }
+        None => return 0,
+    };
+    u8::try_from(at).ok().and_then(|at| at.checked_add(FIRST_TAG)).unwrap_or(0)
+}
+
+/// The subcategory key a solid tagged `tag` is drawn in ([`tag`]); none for any other tag.
+pub fn of_tag(tag: u8) -> Option<&'static str> {
+    let at = usize::from(tag.checked_sub(FIRST_TAG)?);
+    tags().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(at).copied()
+}
+
+fn tags() -> &'static Mutex<Vec<&'static str>> {
+    static TAGGED: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
+    TAGGED.get_or_init(Default::default)
+}
+
 /// An error saying what to fix, unless `name` is a subcategory's: one line, 1 to [`MAX_NAME`] characters.
 pub fn name_ok(who: &str, name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {

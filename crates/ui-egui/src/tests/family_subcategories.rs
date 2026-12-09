@@ -2,7 +2,8 @@
 //! under its category, with Delete, New adds one by the name typed, its pens, colour and pattern are picked, a rename follows into
 //! the symbols drawn in it and Delete sends them back to the category; a selected symbol's Subcategory row offers them. Load
 //! into Project merges them into the project's, whose Object Styles then has a row for each. A family's own row picks among
-//! the family's line patterns, which its template starts it with; loaded, they merge into the project's by name.
+//! the family's line patterns, which its template starts it with; loaded, they merge into the project's by name. A selected solid
+//! form's Subcategory row offers them too, and a rename and a delete follow into the forms drawn in them.
 use super::family_drag_move::pick;
 use super::family_views::{editor, open};
 use super::*;
@@ -130,5 +131,38 @@ fn a_new_family_carries_its_templates_line_patterns_and_its_own_rows_pick_among_
     let f = draft(&h);
     assert_eq!(f.subcategories[0].pattern.as_deref(), Some("Dash Dot"));
     assert!(f.line_patterns.contains_key("Dash Dot"));
+    f.check(&|_| true).unwrap();
+}
+
+const CABINET: &str = r#"family {"name": "Cabinet", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [1000, 0], [1000, 400], [0, 400]], "to": 2000}]}"#;
+
+#[test]
+fn a_forms_subcategory_row_offers_the_familys_own_and_a_rename_and_a_delete_follow_into_it() {
+    let (mut h, _) = open(CABINET, "Cabinet");
+    manage(&mut h);
+    press(&mut h, "Object Styles");
+    type_into(&mut h, "Name", "Glass");
+    press(&mut h, "New");
+    press(&mut h, "OK");
+    pick(&mut h, &[Picked::Form(0)]);
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Subcategory").value().as_deref(), Some("None"));
+    choose(&mut h, "Subcategory", "Glass");
+    assert_eq!(draft(&h).forms[0].subcategory.as_deref(), Some("Glass"));
+    draft(&h).check(&|_| true).unwrap();
+    // Renamed in Object Styles, the form follows.
+    manage(&mut h);
+    press(&mut h, "Object Styles");
+    let row = format!("{} > Glass", crate::lang::category("generic", true));
+    type_into(&mut h, &format!("{row}: Name"), "Pane");
+    press(&mut h, "OK");
+    assert_eq!(draft(&h).forms[0].subcategory.as_deref(), Some("Pane"));
+    // Deleted, the form goes back to its category.
+    manage(&mut h);
+    press(&mut h, "Object Styles");
+    press(&mut h, "Delete");
+    press(&mut h, "OK");
+    let f = draft(&h);
+    assert!(f.subcategories.is_empty());
+    assert_eq!(f.forms[0].subcategory, None);
     f.check(&|_| true).unwrap();
 }

@@ -2534,9 +2534,9 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], subcategory?, visible?, visibility?: {coarse?, medium?, fine?}}], \
+         on: Edit Vertices' Twist), subcategory? (a solid form's, as a symbol's; a void has none)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], subcategory?, visible?, visibility?: {coarse?, medium?, fine?}}], \
          subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: name}] (its own \
-         subcategories, which its symbols' `subcategory` may name and which merge into the project's by name when it is loaded: \
+         subcategories, which its symbols' and its forms' `subcategory` may name and which merge into the project's by name when it is loaded: \
          one the project has keeps the project's style; `pattern` one of its `line_patterns`, none solid), line_patterns?: \
          {name: [{dash: mm} | {space: mm} | \"dot\", …], …} (its own line patterns, as its template starts it with; set in the \
          project, each its subcategories use that the project hasn't got by name is added to the project's, one it has keeps \
