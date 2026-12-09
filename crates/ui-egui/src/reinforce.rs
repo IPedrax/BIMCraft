@@ -460,7 +460,7 @@ impl BimApp {
             [one] => tf("Reinforce {} {}", &[&category(d.category, false), &one.to_string()]),
             many => tf("Reinforce {} {}", &[&many.len().to_string(), &category(d.category, true)]),
         };
-        let r = Modal::new(UiId::new("reinforce"), title).width(700.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("reinforce"), title).icon(crate::icons::Icon::Rebar).width(700.0).show(ctx, |ui| {
           popup::body(ui, |ui| {
             ui.add_space(4.0);
             ui.label(t("How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."));

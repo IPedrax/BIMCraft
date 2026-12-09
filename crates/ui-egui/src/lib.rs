@@ -7930,20 +7930,23 @@ impl BimApp {
         }
         let mut choice = None;
         let name = self.session.model.name.clone();
-        let r = Modal::new(UiId::new("unsaved"), tf("Save changes to {}?", &[&name])).width(580.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("If you don't, the changes since it was last saved are lost."));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (label, c) in [("Save", Choice::Save), (msg!("Don't Save"), Choice::Discard), ("Cancel", Choice::Cancel)] {
-                        if ui.button(t(label)).clicked() {
-                            choice = Some(c);
-                        }
-                    }
+        let r = Modal::new(UiId::new("unsaved"), tf("Save changes to {}?", &[&name])).icon(crate::icons::Icon::Save).width(580.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("If you don't, the changes since it was last saved are lost."));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (label, c) in [("Save", Choice::Save), (msg!("Don't Save"), Choice::Discard), ("Cancel", Choice::Cancel)] {
+                            if ui.button(t(label)).clicked() {
+                                choice = Some(c);
+                            }
+                        }
+                    });
+                });
+            },
+        );
         if choice.is_some() || r.should_close() {
             self.pending = None;
         }

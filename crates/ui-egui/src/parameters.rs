@@ -685,79 +685,83 @@ impl BimApp {
         let Some(mut d) = self.parameter_manager.take() else { return };
         let model = Arc::clone(&self.session.model);
         let mut close = false;
-        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters")).width(1040.0).min_height(560.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                if d.review.is_some() {
-                    self.review_view(ui, ctx, &mut d, &model);
-                } else {
-                    ui.horizontal(|ui| {
-                        for (tab, label) in [
-                            (Tab::Parameters, msg!("Parameters")),
-                            (Tab::Categories, msg!("Categories")),
-                            (Tab::Families, msg!("Families")),
-                            (Tab::Transfer, msg!("Transfer")),
-                            (Tab::Dictionaries, msg!("Dictionaries")),
-                        ] {
-                            if ui.selectable_label(d.tab == tab, t(label)).clicked() {
-                                d.tab = tab;
-                                d.message = None;
-                                d.loaded = None;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    match d.tab {
-                        Tab::Parameters => self.parameters_tab(ui, ctx, &mut d, &model),
-                        Tab::Categories => categories_tab(ui, &mut d, &model),
-                        Tab::Families => self.families_tab(ui, ctx, &mut d, &model),
-                        Tab::Transfer => self.transfer_tab(ui, &mut d, &model),
-                        Tab::Dictionaries => self.dictionaries_tab(ui, ctx, &mut d, &model),
-                    }
-                }
-                if let Some((text, error)) = &d.message {
+        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters"))
+            .icon(crate::icons::Icon::Parameters)
+            .width(1040.0)
+            .min_height(560.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
                     ui.add_space(4.0);
-                    ui.label(if *error { RichText::new(text).color(pal().error) } else { RichText::new(text) });
-                }
-            });
-            popup::footer(ui, |ui| {
-                if d.tab == Tab::Families && d.review.is_none() {
-                    let (made, families) = d.family_counts(&model);
-                    ui.label(tf("{} parameters will be created in {} families", &[&made.to_string(), &families.to_string()]));
+                    if d.review.is_some() {
+                        self.review_view(ui, ctx, &mut d, &model);
+                    } else {
+                        ui.horizontal(|ui| {
+                            for (tab, label) in [
+                                (Tab::Parameters, msg!("Parameters")),
+                                (Tab::Categories, msg!("Categories")),
+                                (Tab::Families, msg!("Families")),
+                                (Tab::Transfer, msg!("Transfer")),
+                                (Tab::Dictionaries, msg!("Dictionaries")),
+                            ] {
+                                if ui.selectable_label(d.tab == tab, t(label)).clicked() {
+                                    d.tab = tab;
+                                    d.message = None;
+                                    d.loaded = None;
+                                }
+                            }
+                        });
+                        ui.separator();
+                        match d.tab {
+                            Tab::Parameters => self.parameters_tab(ui, ctx, &mut d, &model),
+                            Tab::Categories => categories_tab(ui, &mut d, &model),
+                            Tab::Families => self.families_tab(ui, ctx, &mut d, &model),
+                            Tab::Transfer => self.transfer_tab(ui, &mut d, &model),
+                            Tab::Dictionaries => self.dictionaries_tab(ui, ctx, &mut d, &model),
+                        }
+                    }
+                    if let Some((text, error)) = &d.message {
+                        ui.add_space(4.0);
+                        ui.label(if *error { RichText::new(text).color(pal().error) } else { RichText::new(text) });
+                    }
+                });
+                popup::footer(ui, |ui| {
+                    if d.tab == Tab::Families && d.review.is_none() {
+                        let (made, families) = d.family_counts(&model);
+                        ui.label(tf("{} parameters will be created in {} families", &[&made.to_string(), &families.to_string()]));
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close = ui.button(t("Close")).clicked();
+                            if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
+                                self.apply_family_rows(&mut d);
+                            }
+                            if ui.button(t("Clear")).clicked() {
+                                d.family_rows.clear();
+                                d.families_checked.clear();
+                                d.message = None;
+                            }
+                        });
+                        return;
+                    }
+                    let (create, modify, existing, delete) = d.counts(&model);
+                    ui.label(tf(
+                        "{} parameters | create {} | modify {} | existing {} | delete {}",
+                        &[&d.rows.len().to_string(), &create.to_string(), &modify.to_string(), &existing.to_string(), &delete.to_string()],
+                    ));
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         close = ui.button(t("Close")).clicked();
-                        if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
-                            self.apply_family_rows(&mut d);
+                        let ops = d.ops(&model);
+                        if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
+                            && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
+                        {
+                            d.reload(&self.session.model);
+                            d.message = Some((t("Applied.").to_string(), false));
                         }
-                        if ui.button(t("Clear")).clicked() {
-                            d.family_rows.clear();
-                            d.families_checked.clear();
+                        if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
+                            d.reload(&model);
                             d.message = None;
                         }
                     });
-                    return;
-                }
-                let (create, modify, existing, delete) = d.counts(&model);
-                ui.label(tf(
-                    "{} parameters | create {} | modify {} | existing {} | delete {}",
-                    &[&d.rows.len().to_string(), &create.to_string(), &modify.to_string(), &existing.to_string(), &delete.to_string()],
-                ));
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    let ops = d.ops(&model);
-                    if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
-                        && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
-                    {
-                        d.reload(&self.session.model);
-                        d.message = Some((t("Applied.").to_string(), false));
-                    }
-                    if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
-                        d.reload(&model);
-                        d.message = None;
-                    }
                 });
             });
-        });
         if !(close || r.should_close()) {
             self.parameter_manager = Some(d);
         }

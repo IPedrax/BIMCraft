@@ -129,42 +129,43 @@ impl BimApp {
         let all = self.selection.len();
         let mut chosen = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-split"), t("Create Group")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
-                    "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing \
+        let r =
+            Modal::new(UiId::new("group-split"), t("Create Group")).icon(crate::icons::Icon::CreateGroup).width(460.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
+                        "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing \
                      that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
-                )));
-                ui.add_space(8.0);
-                for (kind, label, tip) in [
-                    (
-                        Kind::Model,
-                        msg!("Model elements only ({})"),
-                        msg!("A model group of the walls, floors, doors, components and the like selected; the rest is left out"),
-                    ),
-                    (
-                        Kind::Detail,
-                        msg!("Detail elements only ({})"),
-                        msg!("A detail group of the lines, regions, notes and dimensions selected in one view; the rest is left out"),
-                    ),
-                ] {
-                    let n = split.of(kind).len();
-                    let text = tf(label, &[&n.to_string()]);
-                    let b = ui.add_enabled(n > 0, egui::Button::new(text).min_size(egui::vec2(260.0, 26.0)));
-                    if b.on_hover_text(t(tip)).clicked() {
-                        chosen = Some(kind);
+                    )));
+                    ui.add_space(8.0);
+                    for (kind, label, tip) in [
+                        (
+                            Kind::Model,
+                            msg!("Model elements only ({})"),
+                            msg!("A model group of the walls, floors, doors, components and the like selected; the rest is left out"),
+                        ),
+                        (
+                            Kind::Detail,
+                            msg!("Detail elements only ({})"),
+                            msg!("A detail group of the lines, regions, notes and dimensions selected in one view; the rest is left out"),
+                        ),
+                    ] {
+                        let n = split.of(kind).len();
+                        let text = tf(label, &[&n.to_string()]);
+                        let b = ui.add_enabled(n > 0, egui::Button::new(text).min_size(egui::vec2(260.0, 26.0)));
+                        if b.on_hover_text(t(tip)).clicked() {
+                            chosen = Some(kind);
+                        }
+                        if n > 0 {
+                            let out = all.saturating_sub(n);
+                            ui.label(egui::RichText::new(tf(msg!("{} of the selection left out"), &[&out.to_string()])).small().weak());
+                        }
+                        ui.add_space(4.0);
                     }
-                    if n > 0 {
-                        let out = all.saturating_sub(n);
-                        ui.label(egui::RichText::new(tf(msg!("{} of the selection left out"), &[&out.to_string()])).small().weak());
-                    }
-                    ui.add_space(4.0);
-                }
+                });
+                crate::popup::footer(ui, |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                cancel = ui.button(t("Cancel")).clicked();
-            });
-        });
         if chosen.is_some() || cancel || r.should_close() {
             self.group_split = None;
         }
@@ -536,27 +537,31 @@ impl BimApp {
         let Some(c) = self.group_conflict.clone() else { return };
         let mut fix = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-conflict"), t(msg!("Group Changed"))).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
-                    "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
-                )));
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(&c.message).small().weak());
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(t(msg!("Ungroup"))).on_hover_text(t(msg!("Ungroup the changed groups and keep the change"))).clicked() {
-                        fix = Some("ungroup");
-                    }
-                    let tip = msg!("Make each changed group a group type of its own, as it now stands");
-                    if ui.button(t(msg!("Create New Type"))).on_hover_text(t(tip)).clicked() {
-                        fix = Some("new_type");
-                    }
-                    cancel = ui.button(t("Cancel")).clicked();
+        let r = Modal::new(UiId::new("group-conflict"), t(msg!("Group Changed"))).icon(crate::icons::Icon::CreateGroup).width(520.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
+                        "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
+                    )));
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(&c.message).small().weak());
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(t(msg!("Ungroup"))).on_hover_text(t(msg!("Ungroup the changed groups and keep the change"))).clicked()
+                        {
+                            fix = Some("ungroup");
+                        }
+                        let tip = msg!("Make each changed group a group type of its own, as it now stands");
+                        if ui.button(t(msg!("Create New Type"))).on_hover_text(t(tip)).clicked() {
+                            fix = Some("new_type");
+                        }
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         if fix.is_some() || cancel || r.should_close() {
             self.group_conflict = None;
         }

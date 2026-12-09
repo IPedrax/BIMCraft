@@ -171,33 +171,37 @@ impl BimApp {
         }
         let (mut ok, mut close) = (false, false);
         let name = b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let r = crate::popup::Modal::new(egui::Id::new("pdf-page"), t("Import PDF")).width(560.0).min_height(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
-                ui.label(tf("It has {} pages. Pick the one to place:", &[&b.pages.len().to_string()]));
-                ui.add_space(4.0);
-                egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (n, size) in &b.pages {
-                            let r = page_card(ui, *n, *size, b.thumbs.get(n), b.page == *n);
-                            if r.clicked() {
-                                b.page = *n;
+        let r = crate::popup::Modal::new(egui::Id::new("pdf-page"), t("Import PDF"))
+            .icon(crate::icons::Icon::Sheet)
+            .width(560.0)
+            .min_height(480.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
+                    ui.label(tf("It has {} pages. Pick the one to place:", &[&b.pages.len().to_string()]));
+                    ui.add_space(4.0);
+                    egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for (n, size) in &b.pages {
+                                let r = page_card(ui, *n, *size, b.thumbs.get(n), b.page == *n);
+                                if r.clicked() {
+                                    b.page = *n;
+                                }
+                                if r.double_clicked() {
+                                    b.page = *n;
+                                    ok = true;
+                                }
                             }
-                            if r.double_clicked() {
-                                b.page = *n;
-                                ok = true;
-                            }
-                        }
+                        });
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok |= ui.button(t("OK")).clicked();
                     });
                 });
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
-                });
-            });
-        });
         if ok {
             let (path, link, page) = (b.path.clone(), b.link, b.page);
             self.place_image(&path, link, Some(page));

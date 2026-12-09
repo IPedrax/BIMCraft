@@ -425,7 +425,7 @@ impl BimApp {
             }
         };
         let (mut chosen, mut cancel) = (None, false);
-        let r = Modal::new(UiId::new("family-already-exists"), title).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("family-already-exists"), title).icon(crate::icons::Icon::FamilyEditor).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(text);
                 ui.add_space(10.0);

@@ -2079,19 +2079,22 @@ impl BimApp {
         let units = base.units;
         let (mut apply, mut ok, mut cancel) = (false, false, false);
         let width = if dialog == DocDialog::Category { 560.0 } else { 900.0 };
-        let r = Modal::new(UiId::new(("family-dialog", dialog as u8)), title).width(width).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| match dialog {
-                DocDialog::Types => super::types_dialog::body(ed, ui, &base, materials),
-                DocDialog::Category => category_body(ed, ui, units),
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ok = ui.button(t("OK")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
-                    apply = ui.button(t("Apply")).clicked();
+        let r = Modal::new(UiId::new(("family-dialog", dialog as u8)), title).icon(crate::icons::Icon::FamilyTypes).width(width).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| match dialog {
+                    DocDialog::Types => super::types_dialog::body(ed, ui, &base, materials),
+                    DocDialog::Category => category_body(ed, ui, units),
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ok = ui.button(t("OK")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.button(t("Apply")).clicked();
+                    });
+                });
+            },
+        );
         if dialog == DocDialog::Types {
             // Name and Parameter Properties, over Family Types.
             super::types_dialog::over(ctx, ed);
@@ -2150,7 +2153,7 @@ fn category_body(ed: &mut FamilyEditor, ui: &mut Ui, units: Units) {
         ui.end_row();
     });
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Family Category")).strong());
+    crate::style::section(ui, t("Family Category"));
     ui.horizontal(|ui| {
         let l = ui.label(t("Filter"));
         let field = TextEdit::singleline(&mut ed.document.category_filter).hint_text(t("Search…"));
@@ -2165,7 +2168,7 @@ fn category_body(ed: &mut FamilyEditor, ui: &mut Ui, units: Units) {
         });
     });
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Family Parameters")).strong());
+    crate::style::section(ui, t("Family Parameters"));
     // The table as wide as the dialog: the names' column, the values' the rest.
     const NAME_W: f32 = 230.0;
     let value_w = (ui.available_width() - NAME_W - 12.0).max(160.0);

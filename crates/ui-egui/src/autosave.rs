@@ -284,35 +284,36 @@ impl BimApp {
         }
         let Some(backup) = self.autosave.candidates.first().cloned() else { return };
         let mut choice = None;
-        let response = Modal::new(Id::new("recover-autosave"), t("Recovery copy found")).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(
-                    backup
-                        .project
-                        .as_deref()
-                        .and_then(Path::file_name)
-                        .map_or_else(|| t("Untitled project").to_owned(), |n| n.to_string_lossy().into_owned()),
-                );
-                ui.label(t(
-                    "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it.",
-                ));
-                ui.label(backup.path.to_string_lossy()).on_hover_text(backup.path.to_string_lossy());
-                if let Some(error) = &self.autosave.recovery_error {
-                    ui.colored_label(crate::style::pal().error, error);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.add_enabled_ui(self.autosave.deleting.is_none(), |ui| {
-                    ui.horizontal(|ui| {
-                        for label in [msg!("Recover"), msg!("Discard"), msg!("Postpone")] {
-                            if ui.button(t(label)).clicked() {
-                                choice = Some(label);
+        let response =
+            Modal::new(Id::new("recover-autosave"), t("Recovery copy found")).icon(crate::icons::Icon::Save).width(520.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(
+                        backup
+                            .project
+                            .as_deref()
+                            .and_then(Path::file_name)
+                            .map_or_else(|| t("Untitled project").to_owned(), |n| n.to_string_lossy().into_owned()),
+                    );
+                    ui.label(t(
+                        "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it.",
+                    ));
+                    ui.label(backup.path.to_string_lossy()).on_hover_text(backup.path.to_string_lossy());
+                    if let Some(error) = &self.autosave.recovery_error {
+                        ui.colored_label(crate::style::pal().error, error);
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.add_enabled_ui(self.autosave.deleting.is_none(), |ui| {
+                        ui.horizontal(|ui| {
+                            for label in [msg!("Recover"), msg!("Discard"), msg!("Postpone")] {
+                                if ui.button(t(label)).clicked() {
+                                    choice = Some(label);
+                                }
                             }
-                        }
-                    })
+                        })
+                    });
                 });
             });
-        });
         match choice {
             Some("Recover") => {
                 self.autosave.show_recovery = false;

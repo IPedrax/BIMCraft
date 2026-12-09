@@ -892,7 +892,7 @@ impl BimApp {
         let Some(mut d) = self.curtain_editor.take() else { return };
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
-        let r = Modal::new(UiId::new("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("curtain-pattern"), t("Edit Pattern")).icon(crate::icons::Icon::Grid).width(860.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -995,7 +995,7 @@ impl BimApp {
             return;
         }
         let (mut remove, mut myself) = (false, false);
-        let r = Modal::new(UiId::new("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("curtain-malformed"), t("Curtain Wall")).icon(crate::icons::Icon::Grid).width(460.0).show(ctx, |ui| {
             ui.add(egui::Label::new(t(curtain::MALFORMED)).wrap());
             if self.curtain_asking.len() > 1 {
                 ui.label(tf("{} walls", &[&self.curtain_asking.len().to_string()]));

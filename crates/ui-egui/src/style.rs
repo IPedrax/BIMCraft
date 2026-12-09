@@ -612,6 +612,14 @@ pub fn dialog_row(ui: &Ui) -> f32 {
     ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
+/// A section's title in a dialog: semibold, with a hairline under it across the form, as the Studio dialogs set their groups.
+pub fn section(ui: &mut Ui, title: &str) {
+    ui.label(egui::RichText::new(title).font(semibold(13.0)));
+    let y = ui.cursor().top();
+    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal().border));
+    ui.add_space(ui.spacing().item_spacing.y + 2.0);
+}
+
 /// `text` in `colour` in a box at most `height` tall that scrolls, for what a dialog says in itself and whose length it cannot
 /// know (a core message, a long list of what an import left out).
 pub fn boxed_text(ui: &mut Ui, id: &str, colour: Color32, text: &str, height: f32) {

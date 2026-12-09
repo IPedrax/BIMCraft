@@ -704,6 +704,7 @@ impl BimApp {
         let width = if editing && d.tab == 0 && d.made.is_none() { typeprops::WIDTH } else { WIDTH };
         let units = self.session.model.units;
         let r = Modal::new(UiId::new("fill-patterns"), t(if editing { "Type Properties" } else { msg!("Fill Patterns") }))
+            .icon(if editing { crate::icons::Icon::TypeProperties } else { crate::icons::Icon::FillPatterns })
             .width(width)
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {

@@ -268,7 +268,7 @@ impl BimApp {
         let Some(mut d) = self.standards_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
 
-        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(740.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).icon(crate::icons::Icon::Measure).width(740.0).show(ctx, |ui| {
           popup::body(ui, |ui| {
             ui.add_space(4.0);
             ui.label(t(

@@ -388,22 +388,25 @@ impl BimApp {
             _ => return self.cowork_quit = None,
         };
         let (mut quit, mut stay, mut hand) = (false, false, false);
-        let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(tf(
-                    "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
-                    &[&names],
-                ));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let tip = t("The first guest hosts the session; the others move there");
-                    hand = ui.button(t("Hand Over and Close")).on_hover_text(tip).clicked();
-                    quit = ui.button(t("End and Close")).clicked();
-                    stay = ui.button(t("Cancel")).clicked();
+        let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).icon(crate::icons::Icon::Cowork).width(420.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(tf(
+                        "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
+                        &[&names],
+                    ));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let tip = t("The first guest hosts the session; the others move there");
+                        hand = ui.button(t("Hand Over and Close")).on_hover_text(tip).clicked();
+                        quit = ui.button(t("End and Close")).clicked();
+                        stay = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         let first = match &self.cowork {
             Some(Live::Host(h)) => h.people().first().map(|(id, _)| *id),
             _ => None,
@@ -586,7 +589,7 @@ impl BimApp {
         if let Some(digits) = d.digits.as_ref().and_then(|r| r.try_recv().ok()) {
             d.shown = Some(digits);
         }
-        let r = Modal::new(UiId::new("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("cowork"), t("Co-Work")).icon(crate::icons::Icon::Cowork).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 match &mut self.cowork {

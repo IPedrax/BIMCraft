@@ -125,35 +125,37 @@ impl BimApp {
         let Some(mut d) = self.line_weights_dialog.take() else { return };
         let units = self.session.model.units;
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(UiId::new("line-weights"), t("Line Weights")).width(760.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    for (i, label) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                            d.tab = i;
+        let r =
+            Modal::new(UiId::new("line-weights"), t("Line Weights")).icon(crate::icons::Icon::LineWeights).width(760.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        for (i, label) in TABS.iter().enumerate() {
+                            if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                                d.tab = i;
+                            }
                         }
+                    });
+                    ui.separator();
+                    match d.tab {
+                        0 => model_tab(ui, &mut d, units),
+                        _ => annotation_tab(ui, &mut d),
                     }
                 });
-                ui.separator();
-                match d.tab {
-                    0 => model_tab(ui, &mut d, units),
-                    _ => annotation_tab(ui, &mut d),
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(t("Reset")).on_hover_text(t("Back to the line weights a project in these units starts with")).clicked() {
-                        d.draft = LineWeights::default_for(units);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        apply = ui.button(t("Apply")).clicked();
-                        cancel = ui.button(t("Cancel")).clicked();
-                        ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Reset")).on_hover_text(t("Back to the line weights a project in these units starts with")).clicked()
+                        {
+                            d.draft = LineWeights::default_for(units);
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            apply = ui.button(t("Apply")).clicked();
+                            cancel = ui.button(t("Cancel")).clicked();
+                            ok = ui.button(t("OK")).clicked();
+                        });
                     });
                 });
             });
-        });
         // What changed, as one command: the project's start again is a reset, else the whole table. A refusal keeps the
         // dialog open to fix it.
         let mut failed = false;

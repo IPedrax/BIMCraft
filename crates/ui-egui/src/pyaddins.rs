@@ -819,7 +819,7 @@ impl BimApp {
             let found = self.pyaddins.python();
             let home = bimcraft_pyaddins::skill::home();
             let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
-            let r = Modal::new(UiId::new("pyaddins-python"), t("Python")).width(560.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::new("pyaddins-python"), t("Python")).icon(crate::icons::Icon::Code).width(560.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(
                         RichText::new(t("Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."))
@@ -897,7 +897,7 @@ impl BimApp {
         }
         if let Some(mut name) = self.pyaddins.new_script.take() {
             let (mut close, mut make) = (false, false);
-            let r = Modal::new(UiId::new("pyaddins-new"), t("New Script")).width(420.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::new("pyaddins-new"), t("New Script")).icon(crate::icons::Icon::Code).width(420.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t("Name"));
                     let r = ui.add(TextEdit::singleline(&mut name).desired_width(f32::INFINITY));

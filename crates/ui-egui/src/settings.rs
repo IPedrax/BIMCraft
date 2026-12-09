@@ -514,7 +514,7 @@ impl BimApp {
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
         let mut close = false;
-        let r = Modal::new(UiId::new("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("settings"), t("Settings")).icon(crate::icons::Icon::Settings).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next.
@@ -912,7 +912,7 @@ impl BimApp {
 /// A group's heading on a page.
 pub(crate) fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t(text)).strong());
+    crate::style::section(ui, t(text));
 }
 
 /// Settings still to come: shown as they will be, greyed out.

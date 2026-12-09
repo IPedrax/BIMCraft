@@ -119,25 +119,28 @@ impl BimApp {
         let names: Vec<String> = model.spot_coordinate_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("spot-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked = typeprops::head(
-                    ui,
-                    "spot-type",
-                    &tf("System Family: {}", &[t("Spot Coordinates")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    true,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));
-                typeprops::error(ui, d.error.as_deref());
+        let r = Modal::new(UiId::new("spot-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(
+                        ui,
+                        "spot-type",
+                        &tf("System Family: {}", &[t("Spot Coordinates")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        true,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));
+                    typeprops::error(ui, d.error.as_deref());
+                });
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         if cancel || r.should_close() {
             return;
         }

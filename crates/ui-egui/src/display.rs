@@ -50,39 +50,42 @@ impl BimApp {
         let shaded = self.graphics_shown().style == VisualStyle::Shaded;
         let Some(d) = self.display_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close) = (false, false, false);
-        let r = Modal::new(UiId::new("graphic-display-options"), t("Graphic Display Options")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t("Model Display")).strong());
-                ui.add_enabled(shaded, Checkbox::new(&mut d.options.edges, t("Show Edges")))
-                    .on_hover_text(t("The lines where the surfaces meet"))
-                    .on_disabled_hover_text(t("Hidden Line and Wireframe always draw their edges"));
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Silhouettes"));
-                    let c = ComboBox::from_id_salt("silhouettes").selected_text(width(d.options.silhouette)).show_ui(ui, |ui| {
-                        for px in 0..=MAX_SILHOUETTE {
-                            ui.selectable_value(&mut d.options.silhouette, px, width(px));
-                        }
+        let r = Modal::new(UiId::new("graphic-display-options"), t("Graphic Display Options"))
+            .icon(crate::icons::Icon::Visibility)
+            .width(420.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    crate::style::section(ui, t("Model Display"));
+                    ui.add_enabled(shaded, Checkbox::new(&mut d.options.edges, t("Show Edges")))
+                        .on_hover_text(t("The lines where the surfaces meet"))
+                        .on_disabled_hover_text(t("Hidden Line and Wireframe always draw their edges"));
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Silhouettes"));
+                        let c = ComboBox::from_id_salt("silhouettes").selected_text(width(d.options.silhouette)).show_ui(ui, |ui| {
+                            for px in 0..=MAX_SILHOUETTE {
+                                ui.selectable_value(&mut d.options.silhouette, px, width(px));
+                            }
+                        });
+                        c.response.labelled_by(l.id).on_hover_text(t("An outline round what stands in front of what is behind it"));
                     });
-                    c.response.labelled_by(l.id).on_hover_text(t("An outline round what stands in front of what is behind it"));
+                    ui.add_space(8.0);
+                    crate::style::section(ui, t("Shadows"));
+                    ui.checkbox(&mut d.options.ambient_shadows, t("Show Ambient Shadows"))
+                        .on_hover_text(t("Soft shadows where faces meet inside a corner"));
+                    if let Some(e) = &d.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
                 });
-                ui.add_space(8.0);
-                ui.label(RichText::new(t("Shadows")).strong());
-                ui.checkbox(&mut d.options.ambient_shadows, t("Show Ambient Shadows"))
-                    .on_hover_text(t("Soft shadows where faces meet inside a corner"));
-                if let Some(e) = &d.error {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    apply = ui.button(t("Apply")).clicked();
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        apply = ui.button(t("Apply")).clicked();
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-        });
         if ok || apply {
             if self.apply_display() && ok {
                 self.display_dialog = None;

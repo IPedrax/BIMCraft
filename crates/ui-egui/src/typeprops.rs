@@ -69,7 +69,7 @@ pub(crate) fn head(
         ui.label(t("Family:"));
         // A field that can't be changed: the family's name, read as the type's is.
         Frame::new()
-            .fill(pal().surface)
+            .fill(pal().panel)
             .stroke(Stroke::new(1.0, pal().border))
             .corner_radius(ui.visuals().widgets.inactive.corner_radius)
             .inner_margin(Margin::symmetric(6, 2))
@@ -150,8 +150,7 @@ pub(crate) fn head(
 /// The type's parameters: a table of two columns under its header, its rows drawn by `add`. It scrolls in what the window has
 /// left over the dialog's foot, `below` tall (its buttons, and what it says under the table).
 pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut Table)) {
-    ui.label(RichText::new(t("Type Parameters")).font(semibold(13.0)));
-    ui.add_space(4.0);
+    crate::style::section(ui, t("Type Parameters"));
     let body = dialog_room(ui, below + dialog_row(ui) + 26.0).min(BODY);
     Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;

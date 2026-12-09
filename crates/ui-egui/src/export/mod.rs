@@ -329,7 +329,7 @@ impl BimApp {
         let waiting = d.custom && d.options.page.region.is_none() && has_region(kind) && !all_sheets;
         let empty = many.as_ref().is_some_and(Vec::is_empty);
         let (mut close, mut go) = (false, false);
-        let r = Modal::new(egui::Id::new("export-dialog"), t("Export")).width(780.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::new("export-dialog"), t("Export")).icon(crate::icons::Icon::Sheet).width(780.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -378,12 +378,15 @@ impl BimApp {
         });
         if d.pdf_open {
             let mut done = false;
-            let r = Modal::new(egui::Id::new("export-pdf-settings"), t("PDF Settings")).width(380.0).show(ctx, |ui| {
-                crate::popup::body(ui, |ui| pdf_settings(ui, &mut d.options.pdf));
-                crate::popup::footer(ui, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| done = ui.button(t("OK")).clicked());
-                });
-            });
+            let r = Modal::new(egui::Id::new("export-pdf-settings"), t("PDF Settings")).icon(crate::icons::Icon::Sheet).width(380.0).show(
+                ctx,
+                |ui| {
+                    crate::popup::body(ui, |ui| pdf_settings(ui, &mut d.options.pdf));
+                    crate::popup::footer(ui, |ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| done = ui.button(t("OK")).clicked());
+                    });
+                },
+            );
             if done || r.should_close() {
                 d.pdf_open = false;
             }
@@ -771,7 +774,7 @@ fn page_setup(
     list: &mut String,
 ) {
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Page")).strong());
+    crate::style::section(ui, t("Page"));
     let (line_left, line_width) = (ui.cursor().left(), ui.available_width());
     let mut lines = Vec::new();
     egui::Grid::new("export-page").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {

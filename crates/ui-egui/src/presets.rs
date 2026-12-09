@@ -383,59 +383,62 @@ impl BimApp {
         let mut ok = false;
         let mut reset = false;
         let mut update = false;
-        let r = crate::popup::Modal::new(egui::Id::new("preset-editor"), title).width(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(t("This preset keeps its own palettes, panels and profile")).color(pal().muted));
-                ui.add_space(4.0);
-                crate::settings::heading(ui, msg!("Profile"));
-                ui.horizontal(|ui| {
-                    for profile in Profile::ALL {
-                        // A preset from before profiles were kept in them has none: neither is picked until the user picks one.
-                        if ui.radio(draft.profile == Some(profile), profile.name()).clicked() {
-                            draft.profile = Some(profile);
+        let r = crate::popup::Modal::new(egui::Id::new("preset-editor"), title).icon(crate::icons::Icon::Interface).width(560.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(t("This preset keeps its own palettes, panels and profile")).color(pal().muted));
+                    ui.add_space(4.0);
+                    crate::settings::heading(ui, msg!("Profile"));
+                    ui.horizontal(|ui| {
+                        for profile in Profile::ALL {
+                            // A preset from before profiles were kept in them has none: neither is picked until the user picks one.
+                            if ui.radio(draft.profile == Some(profile), profile.name()).clicked() {
+                                draft.profile = Some(profile);
+                            }
+                        }
+                    });
+                    crate::settings::heading(ui, msg!("Project scale"));
+                    ui.horizontal(|ui| {
+                        for scale in Scale::ALL {
+                            ui.radio_value(&mut draft.scale, scale, t(scale.name()));
+                        }
+                    });
+                    crate::settings::heading(ui, msg!("Palettes"));
+                    for p in Palette::known() {
+                        let mut on = draft.docking.shown(p);
+                        if ui.checkbox(&mut on, p.title()).changed() {
+                            draft.docking.show(p, on);
                         }
                     }
+                    crate::settings::heading(ui, msg!("Panels"));
+                    ui.label(RichText::new(t("Tick the panels this preset shows; Find still has their tools")).small().color(pal().muted));
+                    self.panel_tree(ui, &mut draft.panels_hidden);
+                    crate::settings::heading(ui, msg!("Tools"));
+                    ui.label(crate::lang::tf("{} hidden; edit them in Edit Tools after Use", &[&draft.hidden.len().to_string()]));
                 });
-                crate::settings::heading(ui, msg!("Project scale"));
-                ui.horizontal(|ui| {
-                    for scale in Scale::ALL {
-                        ui.radio_value(&mut draft.scale, scale, t(scale.name()));
-                    }
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        if ui.button(t("Cancel")).clicked() {
+                            close = true;
+                        }
+                        if ui.button(t("OK")).clicked() {
+                            ok = true;
+                        }
+                        if ui
+                            .button(t("Reset to Standard View"))
+                            .on_hover_text(t("Reset the preset to the standard view, keeping its profile"))
+                            .clicked()
+                        {
+                            reset = true;
+                        }
+                        if ui.button(t("Update from Current Layout")).clicked() {
+                            update = true;
+                        }
+                    });
                 });
-                crate::settings::heading(ui, msg!("Palettes"));
-                for p in Palette::known() {
-                    let mut on = draft.docking.shown(p);
-                    if ui.checkbox(&mut on, p.title()).changed() {
-                        draft.docking.show(p, on);
-                    }
-                }
-                crate::settings::heading(ui, msg!("Panels"));
-                ui.label(RichText::new(t("Tick the panels this preset shows; Find still has their tools")).small().color(pal().muted));
-                self.panel_tree(ui, &mut draft.panels_hidden);
-                crate::settings::heading(ui, msg!("Tools"));
-                ui.label(crate::lang::tf("{} hidden; edit them in Edit Tools after Use", &[&draft.hidden.len().to_string()]));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.button(t("Cancel")).clicked() {
-                        close = true;
-                    }
-                    if ui.button(t("OK")).clicked() {
-                        ok = true;
-                    }
-                    if ui
-                        .button(t("Reset to Standard View"))
-                        .on_hover_text(t("Reset the preset to the standard view, keeping its profile"))
-                        .clicked()
-                    {
-                        reset = true;
-                    }
-                    if ui.button(t("Update from Current Layout")).clicked() {
-                        update = true;
-                    }
-                });
-            });
-        });
+            },
+        );
         if update {
             draft = self.preset_now(&editor.name);
         }

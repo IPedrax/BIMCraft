@@ -356,7 +356,7 @@ impl BimApp {
         let title = tf("Underlay Settings: {}", &[model.view_name(view).unwrap_or_default()]);
         let mut set: Option<serde_json::Value> = None;
         let (mut close, mut pick) = (false, None);
-        let r = Modal::new(egui::Id::new("underlay-settings"), title).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::new("underlay-settings"), title).icon(crate::icons::Icon::Visibility).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 egui::Grid::new("underlay-settings-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
                     let label = ui.label(t("Show Underlay"));

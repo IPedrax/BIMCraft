@@ -429,22 +429,25 @@ impl FamilyEditor {
     pub(crate) fn paste_views_dialog(&mut self, ctx: &Context) -> Option<Result<String, String>> {
         let mut d = self.views.paste_views.clone()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("Paste the dimensions into these views:"));
-                ui.add_space(6.0);
-                for (which, on) in &mut d.views {
-                    ui.checkbox(on, super::views::view_title(Some(*which)));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    let any = d.views.iter().any(|(_, on)| *on);
-                    ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+        let r = Modal::new(UiId::new("family-paste-views"), t("Paste Aligned to Selected Views"))
+            .icon(crate::icons::Icon::Copy)
+            .width(360.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("Paste the dimensions into these views:"));
+                    ui.add_space(6.0);
+                    for (which, on) in &mut d.views {
+                        ui.checkbox(on, super::views::view_title(Some(*which)));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        let any = d.views.iter().any(|(_, on)| *on);
+                        ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.views.paste_views = None;
             let views: Vec<Which> = d.views.iter().filter(|(_, on)| *on).map(|(w, _)| *w).collect();

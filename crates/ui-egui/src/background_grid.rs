@@ -95,25 +95,28 @@ impl BimApp {
             Target::Template(name) => (tf("View template {}", &[name]), None),
         };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::new("background-grid-settings"), t("Background Grids")).width(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&title);
-                if let Some(note) = &controlled {
-                    ui.label(note);
-                }
-                ui.add_enabled_ui(controlled.is_none(), |ui| grid_fields(ui, self.session.model.units, &mut dialog.draft));
-                if let Some(error) = &dialog.error {
-                    ui.colored_label(crate::style::pal().error, error);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
-                    ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
+        let r = Modal::new(egui::Id::new("background-grid-settings"), t("Background Grids"))
+            .icon(crate::icons::Icon::BackgroundGrid)
+            .width(480.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&title);
+                    if let Some(note) = &controlled {
+                        ui.label(note);
+                    }
+                    ui.add_enabled_ui(controlled.is_none(), |ui| grid_fields(ui, self.session.model.units, &mut dialog.draft));
+                    if let Some(error) = &dialog.error {
+                        ui.colored_label(crate::style::pal().error, error);
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
+                        ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if (ok || apply) && dialog.draft != dialog.own {
             let result = match &dialog.target {
                 Target::View(view) => self.run("graphics", json!({"view": view, "background_grid": dialog.draft})).map(|_| ()),

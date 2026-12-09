@@ -294,20 +294,25 @@ impl BimApp {
         }
         let mut choice = None;
         let load = if nested { msg!("Load into Family and Close") } else { msg!("Load into Project and Close") };
-        let r = Modal::new(UiId::new("family-unsaved"), tf("Save changes to {}?", &[&name])).width(620.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("The family has changes that are not loaded. If you close it without loading, they are lost."));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (label, c) in [(load, Choice::Load), (msg!("Close Without Loading"), Choice::Discard), ("Cancel", Choice::Cancel)] {
-                        if ui.button(t(label)).clicked() {
-                            choice = Some(c);
+        let r = Modal::new(UiId::new("family-unsaved"), tf("Save changes to {}?", &[&name]))
+            .icon(crate::icons::Icon::Save)
+            .width(620.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("The family has changes that are not loaded. If you close it without loading, they are lost."));
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (label, c) in
+                            [(load, Choice::Load), (msg!("Close Without Loading"), Choice::Discard), ("Cancel", Choice::Cancel)]
+                        {
+                            if ui.button(t(label)).clicked() {
+                                choice = Some(c);
+                            }
                         }
-                    }
+                    });
                 });
             });
-        });
         match choice {
             Some(Choice::Load) => {
                 self.activate_doc(id);

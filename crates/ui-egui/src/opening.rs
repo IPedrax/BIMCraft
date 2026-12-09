@@ -106,7 +106,7 @@ impl BimApp {
         let cancelled = job.progress.cancelled();
         let seconds = job.since.elapsed().as_secs();
         let mut cancel = false;
-        Modal::new(Id::new("opening"), t("Opening")).width(520.0).closable(false).show(ctx, |ui| {
+        Modal::new(Id::new("opening"), t("Opening")).icon(crate::icons::Icon::Open).width(520.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(tf("Opening {}", &[&job.file])).strong());
                 ui.add_space(6.0);

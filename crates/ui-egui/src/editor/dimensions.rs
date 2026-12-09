@@ -990,17 +990,18 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&u.message);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+        let r =
+            Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).icon(crate::icons::Icon::Dimension).width(480.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&u.message);
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+                    });
                 });
             });
-        });
         if remove {
             self.views.unsatisfied = None;
             // What it was before the constraints come off: a retry refused puts it back, leaving neither.
@@ -1038,33 +1039,36 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                    let l = ui.label(t("Name"));
-                    ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut c.instance, false, t("Type"));
-                        ui.radio_value(&mut c.instance, true, t("Instance"));
+        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties"))
+            .icon(crate::icons::Icon::Parameters)
+            .width(420.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                        let l = ui.label(t("Name"));
+                        ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut c.instance, false, t("Type"));
+                            ui.radio_value(&mut c.instance, true, t("Instance"));
+                        });
+                        ui.end_row();
+                        ui.label("");
+                        ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label("");
-                    ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
-                    ui.end_row();
+                    if let Some(e) = &c.error {
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
                 });
-                if let Some(e) = &c.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-        });
         if cancel || r.should_close() {
             return;
         }

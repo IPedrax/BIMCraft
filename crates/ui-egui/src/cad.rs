@@ -80,68 +80,71 @@ impl BimApp {
         let plan = matches!(self.sheet, crate::Sheet::Plan(_));
         let Some(b) = self.cad_box.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("import-cad"), t(if b.link { "Link CAD" } else { "Import CAD" })).width(440.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-                ui.add_space(6.0);
-                Grid::new("import-cad-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Name"));
-                    ui.add_sized([220.0, 20.0], TextEdit::singleline(&mut b.name)).labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(t("Colors"));
-                    let now = COLORS.iter().find(|(k, _)| *k == b.colors).map_or("Preserve", |(_, n)| n);
-                    let c = ComboBox::from_id_salt("import-cad-colors").selected_text(t(now)).show_ui(ui, |ui| {
-                        for (k, n) in COLORS {
-                            ui.selectable_value(&mut b.colors, k, t(n));
-                        }
-                    });
-                    c.response.labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(tc("cad", "Layers"));
-                    let now = if b.all_layers { "All" } else { "Visible" };
-                    let c = ComboBox::from_id_salt("import-cad-layers").selected_text(t(now)).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut b.all_layers, false, t("Visible"));
-                        ui.selectable_value(&mut b.all_layers, true, t("All"));
-                    });
-                    c.response.labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(t("Import units"));
-                    let shown = |u: &str| if u == "auto" { t("Auto-Detect").to_string() } else { u.to_string() };
-                    let c = ComboBox::from_id_salt("import-cad-units").selected_text(shown(b.units)).show_ui(ui, |ui| {
-                        for u in UNITS {
-                            ui.selectable_value(&mut b.units, u, shown(u));
-                        }
-                    });
-                    c.response.labelled_by(l.id);
-                    ui.end_row();
-                });
-                ui.add_space(6.0);
-                ui.label(t("Positioning"));
-                ui.radio_value(&mut b.position, "center", t("Auto - Center to Center"))
-                    .on_hover_text(t("Its middle on the project's origin"));
-                ui.radio_value(&mut b.position, "origin", t("Auto - Origin to Origin"))
-                    .on_hover_text(t("Its origin on the project's origin, where its file's coordinates put it"));
-                ui.radio_value(&mut b.position, "shared", t("Auto - By Shared Coordinates")).on_hover_text(t(
-                    "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match",
-                ));
-                ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
-                    .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
-                ui.add_space(6.0);
-                ui.add_enabled(plan, Checkbox::new(&mut b.this_view, t("Current view only")))
-                    .on_hover_text(t("In this plan only, not in every plan of its level"));
-                if let Some(e) = &b.error {
+        let r = Modal::new(UiId::new("import-cad"), t(if b.link { "Link CAD" } else { "Import CAD" }))
+            .icon(crate::icons::Icon::ImportCad)
+            .width(440.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!b.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    ui.label(b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                    ui.add_space(6.0);
+                    Grid::new("import-cad-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let l = ui.label(t("Name"));
+                        ui.add_sized([220.0, 20.0], TextEdit::singleline(&mut b.name)).labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(t("Colors"));
+                        let now = COLORS.iter().find(|(k, _)| *k == b.colors).map_or("Preserve", |(_, n)| n);
+                        let c = ComboBox::from_id_salt("import-cad-colors").selected_text(t(now)).show_ui(ui, |ui| {
+                            for (k, n) in COLORS {
+                                ui.selectable_value(&mut b.colors, k, t(n));
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(tc("cad", "Layers"));
+                        let now = if b.all_layers { "All" } else { "Visible" };
+                        let c = ComboBox::from_id_salt("import-cad-layers").selected_text(t(now)).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut b.all_layers, false, t("Visible"));
+                            ui.selectable_value(&mut b.all_layers, true, t("All"));
+                        });
+                        c.response.labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(t("Import units"));
+                        let shown = |u: &str| if u == "auto" { t("Auto-Detect").to_string() } else { u.to_string() };
+                        let c = ComboBox::from_id_salt("import-cad-units").selected_text(shown(b.units)).show_ui(ui, |ui| {
+                            for u in UNITS {
+                                ui.selectable_value(&mut b.units, u, shown(u));
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                        ui.end_row();
+                    });
+                    ui.add_space(6.0);
+                    ui.label(t("Positioning"));
+                    ui.radio_value(&mut b.position, "center", t("Auto - Center to Center"))
+                        .on_hover_text(t("Its middle on the project's origin"));
+                    ui.radio_value(&mut b.position, "origin", t("Auto - Origin to Origin"))
+                        .on_hover_text(t("Its origin on the project's origin, where its file's coordinates put it"));
+                    ui.radio_value(&mut b.position, "shared", t("Auto - By Shared Coordinates")).on_hover_text(t(
+                        "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match",
+                    ));
+                    ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
+                        .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
+                    ui.add_space(6.0);
+                    ui.add_enabled(plan, Checkbox::new(&mut b.this_view, t("Current view only")))
+                        .on_hover_text(t("In this plan only, not in every plan of its level"));
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(!b.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.bring_in_cad();
         } else if close || r.should_close() {

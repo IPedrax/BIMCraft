@@ -465,7 +465,7 @@ fn note(ui: &mut Ui, text: &str) {
 /// A part of a tab: a heading in the theme's band colour, and what's under it.
 fn section<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.add_space(8.0);
-    ui.label(RichText::new(t(title)).strong().size(14.0));
+    crate::style::section(ui, t(title));
     ui.add_space(2.0);
     add(ui)
 }
@@ -1243,39 +1243,43 @@ impl BimApp {
         }
         let units = self.session.model.units;
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(UiId::new("coordinates"), t("Location")).width(980.0).min_height(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                summary(ui, &mut d);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    for (i, label) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                            d.tab = i;
+        let r = Modal::new(UiId::new("coordinates"), t("Location"))
+            .icon(crate::icons::Icon::Coordinates)
+            .width(980.0)
+            .min_height(560.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    summary(ui, &mut d);
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        for (i, label) in TABS.iter().enumerate() {
+                            if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                                d.tab = i;
+                            }
                         }
+                    });
+                    ui.separator();
+                    match d.tab {
+                        0 => locations_tab(ui, &mut d),
+                        1 => points_tab(ui, &mut d, units),
+                        2 => map_tab(ui, &mut d),
+                        MANAGE => manage_tab(ui, &mut d, units),
+                        _ => convert_tab(ui, &mut d),
+                    }
+                    if let Some(error) = &d.error {
+                        ui.add_space(6.0);
+                        boxed_text(ui, "coordinates-error", pal().error, error, ERROR_HEIGHT);
                     }
                 });
-                ui.separator();
-                match d.tab {
-                    0 => locations_tab(ui, &mut d),
-                    1 => points_tab(ui, &mut d, units),
-                    2 => map_tab(ui, &mut d),
-                    MANAGE => manage_tab(ui, &mut d, units),
-                    _ => convert_tab(ui, &mut d),
-                }
-                if let Some(error) = &d.error {
-                    ui.add_space(6.0);
-                    boxed_text(ui, "coordinates-error", pal().error, error, ERROR_HEIGHT);
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    apply = ui.button(t("Apply")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        apply = ui.button(t("Apply")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-        });
         if d.picking {
             self.coordinates_dialog = Some(d);
             self.set_tool(crate::Tool::SpecifyPoint);
@@ -1329,37 +1333,40 @@ impl BimApp {
             .filter(|e| matches!(e, Element::Link(l) if l.by != bimcraft_core::link::By::Manual))
             .count();
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new("coordinates-reset"), t("Reset Coordinates")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("Reset the project's coordinates?"));
-                ui.add_space(4.0);
-                for line in [
-                    msg!("The active location goes back on the internal origin: no offset, no turn, a scale of 1."),
-                    msg!("The Project Base Point and the Survey Point go back on the internal origin."),
-                    msg!("Nothing in the model moves, and the other locations and the map system stay."),
-                ] {
-                    ui.label(RichText::new(format!("• {}", t(line))).color(pal().muted));
-                }
-                if links > 0 {
-                    let n = links.to_string();
-                    ui.label(
-                        RichText::new(format!(
-                            "• {}",
-                            tf("{} links placed by base points or shared coordinates are pinned by origin where they stand.", &[&n])
-                        ))
-                        .color(pal().muted),
-                    );
-                }
-                ui.add_space(4.0);
-                ui.label(RichText::new(t("Undo brings it back.")).color(pal().muted));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    no = ui.button(t("Cancel")).clicked();
-                    yes = ui.button(t("Reset")).clicked();
+        let r = Modal::new(UiId::new("coordinates-reset"), t("Reset Coordinates")).icon(crate::icons::Icon::Coordinates).width(460.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("Reset the project's coordinates?"));
+                    ui.add_space(4.0);
+                    for line in [
+                        msg!("The active location goes back on the internal origin: no offset, no turn, a scale of 1."),
+                        msg!("The Project Base Point and the Survey Point go back on the internal origin."),
+                        msg!("Nothing in the model moves, and the other locations and the map system stay."),
+                    ] {
+                        ui.label(RichText::new(format!("• {}", t(line))).color(pal().muted));
+                    }
+                    if links > 0 {
+                        let n = links.to_string();
+                        ui.label(
+                            RichText::new(format!(
+                                "• {}",
+                                tf("{} links placed by base points or shared coordinates are pinned by origin where they stand.", &[&n])
+                            ))
+                            .color(pal().muted),
+                        );
+                    }
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(t("Undo brings it back.")).color(pal().muted));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        no = ui.button(t("Cancel")).clicked();
+                        yes = ui.button(t("Reset")).clicked();
+                    });
+                });
+            },
+        );
         if yes {
             d.reset = true;
         }

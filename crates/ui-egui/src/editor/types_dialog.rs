@@ -490,7 +490,7 @@ pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor) {
 fn naming(ctx: &Context, ed: &mut FamilyEditor) {
     let Some(mut n) = ed.types_dialog.naming.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let r = Modal::new(UiId::new("family-type-name"), t("Name")).width(360.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::new("family-type-name"), t("Name")).icon(crate::icons::Icon::FamilyTypes).width(360.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Name:"));
@@ -547,7 +547,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
         e.read = Some((e.file.clone(), read));
     }
     let title = t("Parameter Properties");
-    let r = Modal::new(UiId::new("family-parameter-properties"), title).width(520.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::new("family-parameter-properties"), title).icon(crate::icons::Icon::Parameters).width(520.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.radio_value(&mut e.is_shared, false, t("Family parameter"));

@@ -395,7 +395,7 @@ impl BimApp {
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
         let (mut close, mut copy) = (false, false);
-        let r = Modal::new(UiId::new("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("plugin-report"), report.title.clone()).icon(crate::icons::Icon::Code).width(680.0).show(ctx, |ui| {
             crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
                 ui.add_space(6.0);
                 for warning in &report.warnings {
@@ -451,7 +451,7 @@ impl BimApp {
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::new("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("plugins"), t("Plugins")).icon(crate::icons::Icon::Code).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());

@@ -886,93 +886,102 @@ impl BimApp {
     fn colors_window(&mut self, ctx: &Context, d: &mut MaterialsDialog) {
         let Some(mut c) = d.colors.take() else { return };
         let (mut close, mut make, mut ask_file, mut import, mut remove) = (false, None, false, None, None);
-        let r = Modal::new(UiId::new("standard-colors"), t("Standard Colors")).width(520.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                let l = ui.label(t("Collection"));
-                let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
-                let combo = ComboBox::from_id_salt("standard-collection").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                    for (k, x) in c.collections.iter().enumerate() {
-                        if ui.selectable_label(k == c.shown, format!("{} ({})", x.id, x.colors.len())).clicked() {
-                            (c.shown, c.code) = (k, None);
+        let r = Modal::new(UiId::new("standard-colors"), t("Standard Colors")).icon(crate::icons::Icon::Materials).width(520.0).show(
+            ctx,
+            |ui| {
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Collection"));
+                    let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
+                    let combo = ComboBox::from_id_salt("standard-collection").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                        for (k, x) in c.collections.iter().enumerate() {
+                            if ui.selectable_label(k == c.shown, format!("{} ({})", x.id, x.colors.len())).clicked() {
+                                (c.shown, c.code) = (k, None);
+                            }
                         }
+                    });
+                    combo.response.labelled_by(l.id);
+                    if ui.button(t("Import CSV…")).on_hover_text(t("A table of your own: code, name, #rrggbb")).clicked() {
+                        ask_file = true;
+                    }
+                    let imported = c.collections.get(c.shown).filter(|x| x.imported).map(|x| x.id.clone());
+                    if ui.add_enabled(imported.is_some(), Button::new(t("Remove"))).clicked() {
+                        remove = imported;
                     }
                 });
-                combo.response.labelled_by(l.id);
-                if ui.button(t("Import CSV…")).on_hover_text(t("A table of your own: code, name, #rrggbb")).clicked() {
-                    ask_file = true;
+                if let Some((file, name, source)) = &mut c.importing {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(file.display().to_string()).small().color(pal().muted));
+                    Grid::new("standard-import").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                        let l = ui.label(t("Collection Name"));
+                        ui.add(TextEdit::singleline(name).desired_width(320.0)).labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(t("Source"));
+                        ui.add(TextEdit::singleline(source).desired_width(320.0)).labelled_by(l.id);
+                        ui.end_row();
+                    });
+                    if ui.add_enabled(!name.trim().is_empty(), Button::new(t("Import"))).clicked() {
+                        import = Some((file.clone(), name.trim().to_string(), source.trim().to_string()));
+                    }
                 }
-                let imported = c.collections.get(c.shown).filter(|x| x.imported).map(|x| x.id.clone());
-                if ui.add_enabled(imported.is_some(), Button::new(t("Remove"))).clicked() {
-                    remove = imported;
-                }
-            });
-            if let Some((file, name, source)) = &mut c.importing {
                 ui.add_space(6.0);
-                ui.label(RichText::new(file.display().to_string()).small().color(pal().muted));
-                Grid::new("standard-import").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                    let l = ui.label(t("Collection Name"));
-                    ui.add(TextEdit::singleline(name).desired_width(320.0)).labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(t("Source"));
-                    ui.add(TextEdit::singleline(source).desired_width(320.0)).labelled_by(l.id);
-                    ui.end_row();
-                });
-                if ui.add_enabled(!name.trim().is_empty(), Button::new(t("Import"))).clicked() {
-                    import = Some((file.clone(), name.trim().to_string(), source.trim().to_string()));
+                let hint = t("Search by code or name");
+                let search = ui.add(TextEdit::singleline(&mut c.search).hint_text(hint).desired_width(f32::INFINITY));
+                search.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, hint));
+                ui.add_space(4.0);
+                let Some(x) = c.collections.get(c.shown) else { return };
+                let found = x.search(c.search.trim());
+                let height = (ctx.content_rect().height() - 340.0).clamp(160.0, 380.0);
+                ScrollArea::vertical().id_salt("standard-list").max_height(height).auto_shrink([false, false]).show_rows(
+                    ui,
+                    ROW,
+                    found.len(),
+                    |ui, range| {
+                        for color in found.get(range).unwrap_or_default() {
+                            let label = color.material_name(&x.id);
+                            let on = c.code.as_ref() == Some(&color.code);
+                            let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                            row.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, &label));
+                            if on || row.hovered() {
+                                ui.painter().rect_filled(rect, 2.0, if on { pal().select_fill } else { pal().hover_fill });
+                            }
+                            let tile = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(36.0, ROW - 8.0));
+                            ui.painter().rect_filled(tile, 2.0, rgb(color.rgb));
+                            ui.painter().rect_stroke(tile, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
+                            let font = egui::TextStyle::Body.resolve(ui.style());
+                            ui.painter().text(
+                                pos2(tile.right() + 8.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &label,
+                                font,
+                                pal().text,
+                            );
+                            if row.clicked() {
+                                c.code = Some(color.code.clone());
+                            }
+                            if row.double_clicked() {
+                                make = Some((x.id.clone(), color.code.clone()));
+                            }
+                        }
+                    },
+                );
+                ui.add_space(6.0);
+                ui.label(RichText::new(t("Colors are RGB approximations of standard colors.")).small().color(pal().muted));
+                if !x.source.is_empty() {
+                    ui.label(RichText::new(tf("Source: {}", &[lang::t(&x.source)])).small().color(pal().muted));
                 }
-            }
-            ui.add_space(6.0);
-            let hint = t("Search by code or name");
-            let search = ui.add(TextEdit::singleline(&mut c.search).hint_text(hint).desired_width(f32::INFINITY));
-            search.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, hint));
-            ui.add_space(4.0);
-            let Some(x) = c.collections.get(c.shown) else { return };
-            let found = x.search(c.search.trim());
-            let height = (ctx.content_rect().height() - 340.0).clamp(160.0, 380.0);
-            ScrollArea::vertical().id_salt("standard-list").max_height(height).auto_shrink([false, false]).show_rows(
-                ui,
-                ROW,
-                found.len(),
-                |ui, range| {
-                    for color in found.get(range).unwrap_or_default() {
-                        let label = color.material_name(&x.id);
-                        let on = c.code.as_ref() == Some(&color.code);
-                        let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        row.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, &label));
-                        if on || row.hovered() {
-                            ui.painter().rect_filled(rect, 2.0, if on { pal().select_fill } else { pal().hover_fill });
+                if let Some(e) = &c.error {
+                    ui.colored_label(pal().error, e);
+                }
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        if ui.add_enabled(c.code.is_some(), Button::new(t("Create Material"))).clicked() {
+                            make = c.code.clone().map(|code| (x.id.clone(), code));
                         }
-                        let tile = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(36.0, ROW - 8.0));
-                        ui.painter().rect_filled(tile, 2.0, rgb(color.rgb));
-                        ui.painter().rect_stroke(tile, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
-                        let font = egui::TextStyle::Body.resolve(ui.style());
-                        ui.painter().text(pos2(tile.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, &label, font, pal().text);
-                        if row.clicked() {
-                            c.code = Some(color.code.clone());
-                        }
-                        if row.double_clicked() {
-                            make = Some((x.id.clone(), color.code.clone()));
-                        }
-                    }
-                },
-            );
-            ui.add_space(6.0);
-            ui.label(RichText::new(t("Colors are RGB approximations of standard colors.")).small().color(pal().muted));
-            if !x.source.is_empty() {
-                ui.label(RichText::new(tf("Source: {}", &[lang::t(&x.source)])).small().color(pal().muted));
-            }
-            if let Some(e) = &c.error {
-                ui.colored_label(pal().error, e);
-            }
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    if ui.add_enabled(c.code.is_some(), Button::new(t("Create Material"))).clicked() {
-                        make = c.code.clone().map(|code| (x.id.clone(), code));
-                    }
+                    });
                 });
-            });
-        });
+            },
+        );
         if ask_file {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("CSV Files"), &["csv", "txt"]);
             self.ask_file(ctx, dialog, false, |app, path| app.import_colors(path));
@@ -1030,7 +1039,7 @@ impl BimApp {
         let mut asked = Asked::default();
         let mut close = false;
         let released = ctx.input(|i| !i.pointer.any_down());
-        let r = Modal::new(UiId::new("materials"), t("Materials")).width(WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("materials"), t("Materials")).icon(crate::icons::Icon::Materials).width(WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if d.from_family {
                     ui.label(RichText::new(t(crate::editor::PROJECT_NOTE_MATERIALS)).strong());

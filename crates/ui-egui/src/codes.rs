@@ -1505,64 +1505,69 @@ impl BimApp {
         let mut apply = None;
         let mut open_floor = false;
         let low = list.as_array().is_some_and(|l| l.iter().any(|f| f["rule"] == "headroom"));
-        let r = Modal::new(UiId::new("stair-code-findings"), t("Building Code Check")).width(460.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                    findings(ui, &m, category, &list);
-                    if proposals.is_empty() {
-                        return;
-                    }
-                    ui.add_space(6.0);
-                    let fits = proposals.iter().any(|p| p.findings.is_empty());
-                    let head = if fits {
-                        "Stairs that fit the rules, the nearest first:"
-                    } else {
-                        "No similar stair follows every rule. The closest ones:"
-                    };
-                    ui.label(RichText::new(t(head)).strong());
-                    for (i, p) in proposals.iter().enumerate() {
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            let label = tf("Apply {}", &[&(i + 1).to_string()]);
-                            if ui.button(label).on_hover_text(t("Change the stair to this one. You can undo it.")).clicked() {
-                                apply = Some(i + 1);
-                            }
-                            ui.vertical(|ui| {
-                                for c in &p.changes {
-                                    ui.add(egui::Label::new(c.replace('`', "")).wrap());
+        let r = Modal::new(UiId::new("stair-code-findings"), t("Building Code Check")).icon(crate::icons::Icon::Code).width(460.0).show(
+            ctx,
+            |ui| {
+                popup::body(ui, |ui| {
+                    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                        findings(ui, &m, category, &list);
+                        if proposals.is_empty() {
+                            return;
+                        }
+                        ui.add_space(6.0);
+                        let fits = proposals.iter().any(|p| p.findings.is_empty());
+                        let head = if fits {
+                            "Stairs that fit the rules, the nearest first:"
+                        } else {
+                            "No similar stair follows every rule. The closest ones:"
+                        };
+                        ui.label(RichText::new(t(head)).strong());
+                        for (i, p) in proposals.iter().enumerate() {
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                let label = tf("Apply {}", &[&(i + 1).to_string()]);
+                                if ui.button(label).on_hover_text(t("Change the stair to this one. You can undo it.")).clicked() {
+                                    apply = Some(i + 1);
                                 }
-                                if !p.findings.is_empty() {
-                                    let left: Vec<&str> = p.findings.iter().map(|f| rule_label(f.rule)).collect();
-                                    ui.add(
-                                        egui::Label::new(RichText::new(tf("Still breaks: {}", &[&left.join(", ")])).color(OUTSIDE).small())
+                                ui.vertical(|ui| {
+                                    for c in &p.changes {
+                                        ui.add(egui::Label::new(c.replace('`', "")).wrap());
+                                    }
+                                    if !p.findings.is_empty() {
+                                        let left: Vec<&str> = p.findings.iter().map(|f| rule_label(f.rule)).collect();
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(tf("Still breaks: {}", &[&left.join(", ")])).color(OUTSIDE).small(),
+                                            )
                                             .wrap(),
-                                    );
-                                }
+                                        );
+                                    }
+                                });
                             });
-                        });
-                    }
-                });
-            });
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if low
-                        && ui
-                            .button(t("Cut Opening"))
-                            .on_hover_text(t("Cut an opening in the floor above the stair where the headroom is too low"))
-                            .clicked()
-                    {
-                        open_floor = true;
-                    }
-                    if ui.button(t("Building Codes…")).on_hover_text(t("Open the project's building codes")).clicked() {
-                        self.codes_dialog = Some(CodesDialog::new(&m));
-                        close = true;
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close |= ui.button(t("Close")).clicked();
+                        }
                     });
                 });
-            });
-        });
+                popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if low
+                            && ui
+                                .button(t("Cut Opening"))
+                                .on_hover_text(t("Cut an opening in the floor above the stair where the headroom is too low"))
+                                .clicked()
+                        {
+                            open_floor = true;
+                        }
+                        if ui.button(t("Building Codes…")).on_hover_text(t("Open the project's building codes")).clicked() {
+                            self.codes_dialog = Some(CodesDialog::new(&m));
+                            close = true;
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close |= ui.button(t("Close")).clicked();
+                        });
+                    });
+                });
+            },
+        );
         if let Some(n) = apply {
             self.run("stair_solve", json!({"id": id, "apply": n}));
         }
@@ -1650,7 +1655,7 @@ impl BimApp {
         let m = self.session.model.clone();
         let m = &m;
 
-        let r = Modal::new(UiId::new("building-codes-dialog"), t("Building Codes")).width(1000.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("building-codes-dialog"), t("Building Codes")).icon(crate::icons::Icon::Code).width(1000.0).min_height(560.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.label(RichText::new(t(
                     "The building codes this project follows, one tab for each discipline. You can change any rule, for example to match a state or city rule. Elements that break a rule are still built, and they are marked.",

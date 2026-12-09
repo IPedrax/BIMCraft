@@ -92,7 +92,7 @@ impl BimApp {
     fn scale_choose(&mut self, ctx: &Context) {
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.scaling;
-        let r = Modal::new(egui::Id::new("scale-how"), t("Scale")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::new("scale-how"), t("Scale")).icon(crate::icons::Icon::Measure).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.radio_value(&mut o.by_length, false, t(msg!("By percentage")));
                 ui.horizontal(|ui| {

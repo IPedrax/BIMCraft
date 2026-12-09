@@ -387,99 +387,101 @@ impl BimApp {
         let parameters: Vec<String> = self.session.model.parameters.keys().cloned().collect();
         let has_selection = !self.selection.is_empty();
         let (mut calculate, mut export, mut make, mut close) = (false, false, false, false);
-        let r = Modal::new(UiId::new("steel"), t("Quantities")).width(780.0).min_height(420.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    for (page, label) in [(Page::Materials, t("Materials")), (Page::List, t("Steel List")), (Page::Plan, t("Cut Plan"))] {
-                        if ui.selectable_label(d.page == page, label).clicked() {
-                            d.page = page;
-                            d.error.clear();
-                        }
-                    }
-                });
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    let l = ui.label(t("Level:"));
-                    let shown = if d.level.is_empty() { t("Whole project").to_string() } else { d.level.clone() };
-                    let c = ComboBox::from_id_salt("steel-level").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(d.level.is_empty(), t("Whole project")).clicked() {
-                            d.level.clear();
-                        }
-                        for n in &levels {
-                            if ui.selectable_label(*n == d.level, n).clicked() {
-                                d.level.clone_from(n);
+        let r =
+            Modal::new(UiId::new("steel"), t("Quantities")).icon(crate::icons::Icon::Beam).width(780.0).min_height(420.0).show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for (page, label) in [(Page::Materials, t("Materials")), (Page::List, t("Steel List")), (Page::Plan, t("Cut Plan"))]
+                        {
+                            if ui.selectable_label(d.page == page, label).clicked() {
+                                d.page = page;
+                                d.error.clear();
                             }
                         }
                     });
-                    c.response.labelled_by(l.id);
-                    ui.add_enabled(has_selection, Checkbox::new(&mut d.selected, t("Only the selected elements")));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    if d.page == Page::Materials {
-                        let l = ui.label(t("Split by:"));
-                        let shown = if d.by.is_empty() { t("None").to_string() } else { d.by.clone() };
-                        let c = ComboBox::from_id_salt("steel-by").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(d.by.is_empty(), t("None")).clicked() {
-                                d.by.clear();
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        let l = ui.label(t("Level:"));
+                        let shown = if d.level.is_empty() { t("Whole project").to_string() } else { d.level.clone() };
+                        let c = ComboBox::from_id_salt("steel-level").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+                            if ui.selectable_label(d.level.is_empty(), t("Whole project")).clicked() {
+                                d.level.clear();
                             }
-                            for n in &parameters {
-                                if ui.selectable_label(*n == d.by, n).clicked() {
-                                    d.by.clone_from(n);
+                            for n in &levels {
+                                if ui.selectable_label(*n == d.level, n).clicked() {
+                                    d.level.clone_from(n);
                                 }
                             }
                         });
                         c.response.labelled_by(l.id);
-                        return;
+                        ui.add_enabled(has_selection, Checkbox::new(&mut d.selected, t("Only the selected elements")));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if d.page == Page::Materials {
+                            let l = ui.label(t("Split by:"));
+                            let shown = if d.by.is_empty() { t("None").to_string() } else { d.by.clone() };
+                            let c = ComboBox::from_id_salt("steel-by").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+                                if ui.selectable_label(d.by.is_empty(), t("None")).clicked() {
+                                    d.by.clear();
+                                }
+                                for n in &parameters {
+                                    if ui.selectable_label(*n == d.by, n).clicked() {
+                                        d.by.clone_from(n);
+                                    }
+                                }
+                            });
+                            c.response.labelled_by(l.id);
+                            return;
+                        }
+                        let on = |label: &str| tf("{}:", &[t(label)]);
+                        labelled(ui, &on("Coil up to"), &mut d.coil_to, t("Coil up to").to_string(), 56.0, "mm");
+                        labelled(ui, &on("Stock length"), &mut d.stock_length, t("Stock length").to_string(), 72.0, hint);
+                        if d.page == Page::Plan {
+                            labelled(ui, &on("Kerf"), &mut d.kerf, t("Kerf").to_string(), 48.0, hint);
+                            labelled(ui, &on("Minimum offcut"), &mut d.min_offcut, t("Minimum offcut").to_string(), 56.0, hint);
+                        }
+                    });
+                    ui.separator();
+                    match (d.reply(d.page), d.page) {
+                        (Some(reply), Page::Plan) => plan_view(ui, reply, units),
+                        (Some(reply), Page::List) => list_view(ui, reply, units),
+                        (Some(reply), Page::Materials) => materials_view(ui, reply, units, &d.by),
+                        (None, Page::Plan) => {
+                            ui.label(RichText::new(t("Type the length of a stock bar, then Calculate.")).color(pal().muted));
+                        }
+                        (None, _) => {}
                     }
-                    let on = |label: &str| tf("{}:", &[t(label)]);
-                    labelled(ui, &on("Coil up to"), &mut d.coil_to, t("Coil up to").to_string(), 56.0, "mm");
-                    labelled(ui, &on("Stock length"), &mut d.stock_length, t("Stock length").to_string(), 72.0, hint);
-                    if d.page == Page::Plan {
-                        labelled(ui, &on("Kerf"), &mut d.kerf, t("Kerf").to_string(), 48.0, hint);
-                        labelled(ui, &on("Minimum offcut"), &mut d.min_offcut, t("Minimum offcut").to_string(), 56.0, hint);
+                    if !d.error.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(&d.error).color(pal().error));
                     }
                 });
-                ui.separator();
-                match (d.reply(d.page), d.page) {
-                    (Some(reply), Page::Plan) => plan_view(ui, reply, units),
-                    (Some(reply), Page::List) => list_view(ui, reply, units),
-                    (Some(reply), Page::Materials) => materials_view(ui, reply, units, &d.by),
-                    (None, Page::Plan) => {
-                        ui.label(RichText::new(t("Type the length of a stock bar, then Calculate.")).color(pal().muted));
-                    }
-                    (None, _) => {}
-                }
-                if !d.error.is_empty() {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(&d.error).color(pal().error));
-                }
-            });
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    calculate = ui.button(t("Calculate")).clicked();
-                    export = ui.add_enabled(d.reply(d.page).is_some(), egui::Button::new(t("Export…"))).clicked();
-                    match d.page {
-                        Page::Materials => {
-                            make = ui
-                                .button(t("Create Schedules"))
-                                .on_hover_text(t("Make the Materials Summary as a schedule in the project"))
-                                .clicked();
+                popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        calculate = ui.button(t("Calculate")).clicked();
+                        export = ui.add_enabled(d.reply(d.page).is_some(), egui::Button::new(t("Export…"))).clicked();
+                        match d.page {
+                            Page::Materials => {
+                                make = ui
+                                    .button(t("Create Schedules"))
+                                    .on_hover_text(t("Make the Materials Summary as a schedule in the project"))
+                                    .clicked();
+                            }
+                            Page::List => {
+                                make = ui
+                                    .button(t("Create Schedules"))
+                                    .on_hover_text(t("Make the Steel List and the Steel Summary as schedules in the project"))
+                                    .clicked();
+                            }
+                            Page::Plan => {}
                         }
-                        Page::List => {
-                            make = ui
-                                .button(t("Create Schedules"))
-                                .on_hover_text(t("Make the Steel List and the Steel Summary as schedules in the project"))
-                                .clicked();
-                        }
-                        Page::Plan => {}
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close = ui.button(t("Close")).clicked();
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close = ui.button(t("Close")).clicked();
+                        });
                     });
                 });
             });
-        });
         let mut keep = !(close || r.should_close());
         if calculate || (d.page != Page::Plan && d.reply(d.page).is_none() && d.error.is_empty()) {
             self.steel_calculate(&mut d, calculate);

@@ -188,9 +188,9 @@ impl FamilyEditor {
         let pickable = self.views.shown.is_some();
         let (mut ok, mut cancel, mut show) = (false, false, false);
         let title = if matches!(d.target, Target::Form(_)) { t("Edit Work Plane") } else { t("Work Plane") };
-        let r = Modal::new(UiId::new("family-work-plane"), title).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("family-work-plane"), title).icon(crate::icons::Icon::WorkPlane).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(t("Current Work Plane")).strong());
+                crate::style::section(ui, t("Current Work Plane"));
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     let l = ui.label(t("Name:"));
@@ -205,7 +205,7 @@ impl FamilyEditor {
                     ui.add_enabled(false, egui::Button::new(t("Dissociate"))).on_disabled_hover_text(t(tip));
                 });
                 ui.add_space(8.0);
-                ui.label(RichText::new(t("Specify a new Work Plane")).strong());
+                crate::style::section(ui, t("Specify a new Work Plane"));
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     ui.radio_value(&mut d.by, By::Name, t("Name"));
@@ -268,7 +268,7 @@ impl FamilyEditor {
         let Some(mut g) = self.views.go_to.clone() else { return };
         let name = self.plane_label(g.plane);
         let (mut open, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-go-to-view"), t("Go To View")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("family-go-to-view"), t("Go To View")).icon(crate::icons::Icon::Plan).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf("{} isn't parallel to this view. Open a view that shows it flat:", &[&name]));
                 ui.add_space(6.0);

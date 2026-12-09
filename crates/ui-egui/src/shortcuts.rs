@@ -3043,7 +3043,7 @@ impl BimApp {
         // Esc while the preset name field is open closes the field, not the dialog.
         let mut preset_escape = false;
 
-        let r = Modal::new(UiId::new("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("shortcuts"), t("Keyboard Shortcuts")).icon(crate::icons::Icon::Keyboard).width(1280.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(

@@ -108,57 +108,60 @@ impl BimApp {
     pub(crate) fn project_info_window(&mut self, ctx: &Context) {
         let Some(d) = self.project_info_dialog.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("project-information"), t("Project Information")).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t("Identity Data")).strong());
-                Grid::new("project-info-fields").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Project Name"));
-                    ui.add(TextEdit::singleline(&mut d.name).desired_width(320.0)).labelled_by(l.id);
-                    ui.end_row();
-                    for (key, label, v) in &mut d.fields {
-                        let l = ui.label(t(label));
-                        let edit = if *key == "address" { TextEdit::multiline(v).desired_rows(3) } else { TextEdit::singleline(v) };
-                        ui.add(edit.desired_width(320.0)).labelled_by(l.id);
+        let r = Modal::new(UiId::new("project-information"), t("Project Information"))
+            .icon(crate::icons::Icon::ProjectInfo)
+            .width(520.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(t("Identity Data")).strong());
+                    Grid::new("project-info-fields").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                        let l = ui.label(t("Project Name"));
+                        ui.add(TextEdit::singleline(&mut d.name).desired_width(320.0)).labelled_by(l.id);
                         ui.end_row();
-                    }
-                });
-                if !d.params.is_empty() {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new(t("Project Parameters")).strong());
-                    Grid::new("project-info-params").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                        for q in &mut d.params {
-                            let mut l = ui.label(q.name.as_str());
-                            if !q.description.is_empty() {
-                                l = l.on_hover_text(&q.description);
-                            }
-                            ui.add_enabled_ui(!q.read_only, |ui| match q.kind {
-                                ParameterKind::YesNo => {
-                                    let r = ui.checkbox(&mut q.on, "");
-                                    let (on, name) = (q.on, q.name.clone());
-                                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
-                                    r.labelled_by(l.id);
-                                }
-                                _ => {
-                                    ui.add(TextEdit::singleline(&mut q.typed).desired_width(320.0)).labelled_by(l.id);
-                                }
-                            });
+                        for (key, label, v) in &mut d.fields {
+                            let l = ui.label(t(label));
+                            let edit = if *key == "address" { TextEdit::multiline(v).desired_rows(3) } else { TextEdit::singleline(v) };
+                            ui.add(edit.desired_width(320.0)).labelled_by(l.id);
                             ui.end_row();
                         }
                     });
-                }
-                if let Some(e) = &d.error {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    if !d.params.is_empty() {
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t("Project Parameters")).strong());
+                        Grid::new("project-info-params").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                            for q in &mut d.params {
+                                let mut l = ui.label(q.name.as_str());
+                                if !q.description.is_empty() {
+                                    l = l.on_hover_text(&q.description);
+                                }
+                                ui.add_enabled_ui(!q.read_only, |ui| match q.kind {
+                                    ParameterKind::YesNo => {
+                                        let r = ui.checkbox(&mut q.on, "");
+                                        let (on, name) = (q.on, q.name.clone());
+                                        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
+                                        r.labelled_by(l.id);
+                                    }
+                                    _ => {
+                                        ui.add(TextEdit::singleline(&mut q.typed).desired_width(320.0)).labelled_by(l.id);
+                                    }
+                                });
+                                ui.end_row();
+                            }
+                        });
+                    }
+                    if let Some(e) = &d.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.apply_project_info();
         } else if close || r.should_close() {

@@ -4,7 +4,7 @@ use crate::lang::{t, tf};
 use bimcraft_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
 use bimcraft_core::family::{Expr, Kind as Holds, Val};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, DragValue, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -226,7 +226,7 @@ pub(crate) fn show(
     });
     let report = d.evaluate(values, &d.preview);
     ui.separator();
-    ui.label(RichText::new(t("Evaluation and host references")).strong());
+    crate::style::section(ui, t("Evaluation and host references"));
     for id in &report.order {
         ui.collapsing(tf("{}: valid", &[id]), |ui| {
             if let Some(Evaluated::Point { frame }) = report.values.get(id) {
@@ -712,55 +712,58 @@ pub(crate) fn associate(
 ) -> (bool, Option<NewParameter>) {
     let (mut done, mut add, mut ok, mut cancel) = (false, None, false, false);
     let title = if a.new.is_some() { t("Parameter Properties") } else { t("Associate Family Parameter") };
-    let r = crate::popup::Modal::new(egui::Id::new("associate-family-parameter"), title).width(380.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            if let Some((name, instance)) = &mut a.new {
-                egui::Grid::new("parameter-properties").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {
-                    let l = ui.label(t("Name:"));
-                    ui.add_sized([220.0, ui.spacing().interact_size.y], TextEdit::singleline(name)).labelled_by(l.id);
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(instance, false, t("Type"));
-                        ui.radio_value(instance, true, t("Instance"));
+    let r = crate::popup::Modal::new(egui::Id::new("associate-family-parameter"), title)
+        .icon(crate::icons::Icon::Parameters)
+        .width(380.0)
+        .show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                if let Some((name, instance)) = &mut a.new {
+                    egui::Grid::new("parameter-properties").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {
+                        let l = ui.label(t("Name:"));
+                        ui.add_sized([220.0, ui.spacing().interact_size.y], TextEdit::singleline(name)).labelled_by(l.id);
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(instance, false, t("Type"));
+                            ui.radio_value(instance, true, t("Instance"));
+                        });
+                        ui.end_row();
+                        ui.label(t("Type of Parameter:"));
+                        ui.label(t(holds(a.kind)));
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label(t("Type of Parameter:"));
-                    ui.label(t(holds(a.kind)));
-                    ui.end_row();
-                });
-                let name = name.trim();
-                if params.iter().any(|(p, _)| p == name) {
-                    ui.colored_label(ui.visuals().error_fg_color, tf("The family has a parameter named {} already.", &[name]));
-                }
-            } else {
-                ui.label(tf("Family parameter: {}", &[t(&a.label)]));
-                ui.label(tf("Parameter type: {}", &[t(holds(a.kind))]));
-                ui.add_space(6.0);
-                ui.label(t("Existing family parameters of compatible type:"));
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    if ui.selectable_label(a.chosen.is_none(), t("<None>")).clicked() {
-                        a.chosen = None;
+                    let name = name.trim();
+                    if params.iter().any(|(p, _)| p == name) {
+                        ui.colored_label(ui.visuals().error_fg_color, tf("The family has a parameter named {} already.", &[name]));
                     }
-                    for (name, _) in params.iter().filter(|(_, k)| *k == a.kind) {
-                        if ui.selectable_label(a.chosen.as_ref() == Some(name), name.as_str()).clicked() {
-                            a.chosen = Some(name.clone());
+                } else {
+                    ui.label(tf("Family parameter: {}", &[t(&a.label)]));
+                    ui.label(tf("Parameter type: {}", &[t(holds(a.kind))]));
+                    ui.add_space(6.0);
+                    ui.label(t("Existing family parameters of compatible type:"));
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        if ui.selectable_label(a.chosen.is_none(), t("<None>")).clicked() {
+                            a.chosen = None;
                         }
+                        for (name, _) in params.iter().filter(|(_, k)| *k == a.kind) {
+                            if ui.selectable_label(a.chosen.as_ref() == Some(name), name.as_str()).clicked() {
+                                a.chosen = Some(name.clone());
+                            }
+                        }
+                    });
+                    if ui.button(t("New Parameter")).clicked() {
+                        a.new = Some((String::new(), false));
                     }
-                });
-                if ui.button(t("New Parameter")).clicked() {
-                    a.new = Some((String::new(), false));
                 }
-            }
-        });
-        crate::popup::footer(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                cancel = ui.button(t("Cancel")).clicked();
-                ok = ui.button(t("OK")).clicked();
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                    ok = ui.button(t("OK")).clicked();
+                });
             });
         });
-    });
     match a.new.take() {
         // Parameter Properties: OK adds the parameter, chosen; Cancel goes back to the list.
         Some((typed, instance)) => {
