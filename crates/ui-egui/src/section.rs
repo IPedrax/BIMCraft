@@ -64,6 +64,14 @@ pub struct Cut {
     requested: Option<Request>,
     fitted: Option<(Arc<Model>, Id, View)>,
     levels: std::collections::BTreeMap<Id, (f64, f64)>,
+    /// Where this frame put the picture and the drawing over it, while one is shown: what Move's preview moves.
+    placed: Option<(Place, Rect)>,
+    /// The silhouette of what Move or Copy shows moving, as a texture: of picture `generation`, for these elements, in this ink
+    /// (none where the picture shows none of them).
+    ghost: Option<(u64, Vec<Id>, Color32, Option<TextureHandle>)>,
+    /// The elements this frame showed moving, from the picture; none while Move shows nothing.
+    #[cfg(test)]
+    ghost_now: Option<Vec<Id>>,
 }
 
 // UI harnesses use deterministic inline execution; worker tests exercise real threads.
@@ -75,6 +83,50 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// The elements this frame showed moving (Move or Copy, once its base point is picked), from the picture or the drawing
+    /// over it.
+    #[cfg(test)]
+    pub(crate) fn ghost_shown(&self) -> Option<Vec<Id>> {
+        self.ghost_now.clone()
+    }
+
+    /// Where a click would leave `ids`, `by` on screen from where they are: the picture's pixels of them (their silhouette,
+    /// `Image::silhouette`), and what the drawing over it draws of them (their cut), moved.
+    pub(crate) fn paint_ghost(&mut self, ctx: &Context, p: &egui::Painter, ids: &[Id], by: egui::Vec2) {
+        let Some((place, rect)) = self.placed else { return };
+        let (generation, ink) = (self.generation, canvas_pal().accent);
+        if !self.ghost.as_ref().is_some_and(|(g, of, was, _)| *g == generation && of == ids && *was == ink) {
+            let texture = self.image.as_ref().and_then(|image| {
+                let marks = image.silhouette(ids)?;
+                let (inside, edge) = (ink.gamma_multiply(0.22), ink.gamma_multiply(0.9));
+                let pixels = marks
+                    .iter()
+                    .map(|m| match m {
+                        0 => Color32::TRANSPARENT,
+                        1 => inside,
+                        _ => edge,
+                    })
+                    .collect();
+                let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
+            });
+            self.ghost = Some((generation, ids.to_vec(), ink, texture));
+        }
+        if let Some((.., Some(t))) = &self.ghost {
+            p.image(t.id(), rect.translate(by), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        let drawn = self.drawn.as_ref().filter(|(g, ..)| *g == generation).map(|(.., d)| Arc::clone(d));
+        if let Some(d) = &drawn {
+            crate::canvas::ghost(p, place, d, ids, &|q| q + by);
+        }
+        #[cfg(test)]
+        {
+            let pictured = self.ghost.as_ref().is_some_and(|(.., t)| t.is_some());
+            let cut = drawn.is_some_and(|d| d.owners.iter().flatten().any(|o| ids.contains(o)));
+            self.ghost_now = (pictured || cut).then(|| ids.to_vec());
+        }
+    }
+
     /// Whether its worker is making a picture or a drawing over it, or has one not yet shown.
     pub(crate) fn busy(&self) -> bool {
         self.worker.as_ref().is_some_and(Latest::busy)
@@ -498,9 +550,14 @@ impl BimApp {
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
-            let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        self.cut.placed = displaying.then_some((place, image_rect));
+        #[cfg(test)]
+        {
+            self.cut.ghost_now = None;
         }
         // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
         let pipeline = self.card.canvas();

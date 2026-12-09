@@ -1301,7 +1301,7 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
 
 /// The selected elements' outlines taken by `f` (on screen): where a move, a turn or a mirror
 /// puts them.
-fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
+pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
     let stroke = Stroke::new(1.0, pal().accent);
     let at = |q: &(f32, f32)| f(place.pos(*q));
     let selected: HashSet<Id> = selected.iter().copied().collect();
@@ -6695,7 +6695,9 @@ impl BimApp {
         let in_view = || m.plan_view(key).map(|_| m.guid(key));
         let sketched = |e: &Element| ghost(p, Place::at(origin), &render::sketch(m, *v, m.next_id, e), &[m.next_id], &|pt| pt);
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
-        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&self.selection, f);
+        // A group selected is shown by its members, which own its lines.
+        let moving = self.moving();
+        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&moving, f);
         let chain = match &self.tool {
             Tool::PickNewHost => {
                 match self.rehost_params(hovered, v.mm(q), SNAP / v.scale).and_then(|params| self.rehost_preview(&params)) {

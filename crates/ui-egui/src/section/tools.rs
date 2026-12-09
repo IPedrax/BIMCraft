@@ -72,6 +72,12 @@ impl BimApp {
             let d = q - base;
             cursor = Some(base + if d.0.abs() > d.1.abs() { P2(d.0, 0.0) } else { P2(0.0, d.1) });
         }
+        // A model group moves and copies along the view only, as the command does: it stands on its level.
+        if let (Tool::Move(Some(base)) | Tool::Copy(Some(base)), Some(q)) = (&self.tool, cursor)
+            && self.groups_selected().iter().any(|g| matches!(m.elements.get(*g), Some(Element::ModelGroup(_))))
+        {
+            cursor = Some(P2(q.0, base.1));
+        }
         self.canvas.cursor = cursor;
         // The plan's cached snap/guide belongs to a different coordinate system.
         self.canvas.found.set(None);
@@ -164,6 +170,9 @@ impl BimApp {
             }
             Tool::Move(base) | Tool::Copy(base) => {
                 if let (Some(a), Some(b)) = (base, cursor) {
+                    // What moves, where the click would leave it: a group's members, as it has nothing of its own to show.
+                    let moving = self.moving();
+                    self.cut.paint_ghost(ui.ctx(), p, &moving, screen(b) - screen(a));
                     p.line_segment([screen(a), screen(b)], stroke);
                     p.text(
                         screen(b) + egui::vec2(12.0, -12.0),

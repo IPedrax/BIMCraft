@@ -163,7 +163,7 @@ fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a
 }
 
 /// Hover at model point `q` in the 3D view for a few frames, then click there.
-fn click3(h: &mut Harness<BimApp>, q: [f64; 3]) {
+pub(super) fn click3(h: &mut Harness<BimApp>, q: [f64; 3]) {
     let at = h.state().screen3(q);
     for _ in 0..3 {
         h.hover_at(at);
@@ -374,4 +374,20 @@ fn on_the_plane_facing_a_side_moves_snap_to_levels_and_constrain_keeps_them_squa
     let w = h.state().session.model.wall(front).unwrap().clone();
     assert!((base_z(&h) - 4500.0).abs() <= 20.0, "up: {}", base_z(&h));
     assert!(w.start.dist(P2(0.0, 0.0)) < 1.0, "and not along: {:?}", w.start);
+}
+
+/// The Background row's button fills its column as every other row's does, whatever it says: as wide as Visibility/Graphics
+/// Overrides' Edit…, its left edge where that one's is.
+#[test]
+fn the_3d_views_background_button_is_as_wide_as_the_other_rows_buttons() {
+    let mut h = app(TWO);
+    press(&mut h, "Default 3D View");
+    h.get_by_label("None…").scroll_to_me();
+    h.run();
+    let background = h.get_by_label("None…").rect();
+    h.get_by_label("Edit Visibility/Graphics Overrides").scroll_to_me();
+    h.run();
+    let edit = h.get_by_label("Edit Visibility/Graphics Overrides").rect();
+    assert!((background.width() - edit.width()).abs() < 1.0, "{background:?} against {edit:?}");
+    assert!((background.left() - edit.left()).abs() < 1.0, "{background:?} against {edit:?}");
 }

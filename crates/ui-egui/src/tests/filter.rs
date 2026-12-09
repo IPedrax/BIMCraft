@@ -65,3 +65,53 @@ fn the_status_bar_funnel_opens_the_filter() {
     press(&mut h, "Filter Selection");
     assert!(h.state().selection_filter.is_some());
 }
+
+/// Filter by's list drops down inside the dialog, however few rows the dialog lists: a dialog in a window of its own grows to
+/// hold a list that leaves it (`popup::holding`), and grew and shrank back each time the list opened and closed, a flash.
+#[test]
+fn filter_by_drops_its_list_inside_the_dialog() {
+    let (mut h, walls, _) = house();
+    // One wall: one row, the shortest the dialog is.
+    h.state_mut().selection = vec![walls[0]];
+    h.state_mut().open_filter();
+    h.run();
+    let dialog = h.ctx.memory(|m| m.area_rect(egui::Id::new("selection-filter"))).expect("the dialog is open");
+    let before = h.ctx.memory(|m| m.areas().visible_layer_ids());
+    h.get_by_role_and_label(Role::ComboBox, "Filter by:").click();
+    h.run();
+    let fields = h.state().selection_filter.as_ref().map_or(0, |d| d.fields.len());
+    assert!(fields > 10, "a long list to drop down: {fields}");
+    let popups: Vec<egui::Rect> = h.ctx.memory(|m| {
+        m.areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter(|l| !before.contains(l) && matches!(l.order, egui::Order::Middle | egui::Order::Foreground))
+            .filter_map(|l| m.area_rect(l.id))
+            .collect()
+    });
+    assert!(!popups.is_empty(), "the list is open");
+    for p in popups {
+        assert!(dialog.contains_rect(p), "the list {p:?} stays inside the dialog {dialog:?}");
+    }
+}
+
+/// The Filter dialog of one wall with Filter by's list open, in the three looks, to look at: run with `BIMCRAFT_FILTER_DUMP` a
+/// folder.
+#[test]
+fn the_filter_dialog_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FILTER_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let (mut h, walls, _) = house();
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().selection = vec![walls[0]];
+        h.state_mut().open_filter();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("filter-{name}.png"))).unwrap();
+        h.get_by_role_and_label(Role::ComboBox, "Filter by:").click();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("filter-open-{name}.png"))).unwrap();
+    }
+}
