@@ -460,3 +460,27 @@ fn browser_organization_screenshots() {
         save(&mut h, "dialog");
     }
 }
+
+/// Over a row the pointer stays an arrow; the grabbing hand shows only while a row is carried, here into a folder.
+#[test]
+fn the_hand_shows_only_while_a_row_is_dragged() {
+    let mut h = app(BOX);
+    h.state_mut().run("browser_organization", json!({"mode": "folders"}));
+    h.state_mut().run("browser_folder", json!({"tree": "views", "name": "Working"}));
+    h.run();
+    scrolled_press(&mut h, "Open or close 3D Views");
+    let from = browser_row(&h, "{3D}");
+    let to = h.get_by_label("Working").rect().center();
+    h.hover_at(from);
+    h.run();
+    assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Default, "a row to drag is no reason for a hand");
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.hover_at(from + (to - from) * 0.5);
+    h.run();
+    assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Grabbing, "carried");
+    h.hover_at(to);
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+    assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Default, "let go");
+}
