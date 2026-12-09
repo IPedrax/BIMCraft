@@ -719,7 +719,8 @@ impl BimApp {
                 ui.end_row();
             }
             // How stairs show in a plan: by each one's type, or as this view (or its template) says, in a dialog of its own.
-            if let (Sheet::Plan(id), false) = (self.sheet, model.rare("stair").is_empty()) {
+            // Every plan has it, stairs or none yet, as its template's row does.
+            if let Sheet::Plan(id) = self.sheet {
                 let note = controlled(Group::Stairs);
                 ui.label(t("Stair Display")).on_hover_text(t(
                     "How stairs show in this view on the level below them, their own and the level above: by each stair type's Floor \

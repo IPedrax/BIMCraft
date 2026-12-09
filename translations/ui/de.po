@@ -212,9 +212,9 @@ msgstr ""
 #: crates/ui-egui/src/editor/dimensions.rs:26
 #: crates/ui-egui/src/fillpatterns.rs:357
 #: crates/ui-egui/src/fillpatterns.rs:359
-#: crates/ui-egui/src/graphics.rs:740
-#: crates/ui-egui/src/graphics.rs:1599
-#: crates/ui-egui/src/graphics.rs:1601
+#: crates/ui-egui/src/graphics.rs:741
+#: crates/ui-egui/src/graphics.rs:1600
+#: crates/ui-egui/src/graphics.rs:1602
 #: crates/ui-egui/src/phasing.rs:580
 #: crates/ui-egui/src/phasing.rs:622
 #: crates/ui-egui/src/templates.rs:220
@@ -236,7 +236,7 @@ msgstr "<Keine>"
 msgid "<None>: the view follows no template, and its settings are its own."
 msgstr "<Keine>: Die Ansicht folgt keiner Vorlage, ihre Einstellungen sind ihre eigenen."
 
-#: crates/ui-egui/src/graphics.rs:1262
+#: crates/ui-egui/src/graphics.rs:1263
 msgid "<Pick>"
 msgstr "<Auswählen>"
 
@@ -428,7 +428,7 @@ msgstr ""
 msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1269
+#: crates/ui-egui/src/graphics.rs:1270
 msgid "A filter is made in View > Filters"
 msgstr "Ein Filter wird unter Ansicht > Filter erstellt"
 
@@ -1085,7 +1085,7 @@ msgstr "Maßstab hinzufügen:"
 msgid "Add Segment"
 msgstr "Segment hinzufügen"
 
-#: crates/ui-egui/src/graphics.rs:1365
+#: crates/ui-egui/src/graphics.rs:1366
 msgid "Add Selected"
 msgstr "Auswahl hinzufügen"
 
@@ -1180,7 +1180,7 @@ msgstr "Am Ende hinzufügen"
 msgid "Add balusters"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1260
+#: crates/ui-egui/src/graphics.rs:1261
 msgid "Add filter:"
 msgstr "Filter hinzufügen:"
 
@@ -3199,7 +3199,7 @@ msgstr ""
 msgid "By Type"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1046
+#: crates/ui-egui/src/graphics.rs:1047
 msgid "By View"
 msgstr "Nach Ansicht"
 
@@ -3379,7 +3379,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/filter.rs:125
 #: crates/ui-egui/src/finishes.rs:155
 #: crates/ui-egui/src/graphics.rs:450
-#: crates/ui-egui/src/graphics.rs:1149
+#: crates/ui-egui/src/graphics.rs:1150
 #: crates/ui-egui/src/groups.rs:165
 #: crates/ui-egui/src/groups.rs:564
 #: crates/ui-egui/src/halftone.rs:66
@@ -3581,7 +3581,7 @@ msgstr ""
 msgid "Categories for Parameters That Have None"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1233
+#: crates/ui-egui/src/graphics.rs:1234
 msgid "Categories not overridden are drawn as Object Styles sets them."
 msgstr "Nicht überschriebene Kategorien werden so gezeichnet, wie Objektstile sie festlegen."
 
@@ -3618,7 +3618,7 @@ msgstr "Kategorie"
 msgid "Category Name"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1183
+#: crates/ui-egui/src/graphics.rs:1184
 msgid "Category name search:"
 msgstr "Kategoriename suchen:"
 
@@ -4148,7 +4148,7 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1135
+#: crates/ui-egui/src/graphics.rs:1136
 msgid "Clear Overrides"
 msgstr "Überschreibungen löschen"
 
@@ -6498,7 +6498,7 @@ msgstr ""
 msgid "Cut Image Width"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:855
+#: crates/ui-egui/src/graphics.rs:856
 msgid "Cut Lines"
 msgstr "Schnittlinien"
 
@@ -6528,7 +6528,7 @@ msgstr "Schnittmuster"
 msgid "Cut Pattern Fill"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:856
+#: crates/ui-egui/src/graphics.rs:857
 msgid "Cut Patterns"
 msgstr "Schnittmuster"
 
@@ -6631,7 +6631,7 @@ msgstr "Strich"
 msgid "Dash Dot"
 msgstr "Strich-Punkt"
 
-#: crates/ui-egui/src/graphics.rs:1635
+#: crates/ui-egui/src/graphics.rs:1636
 msgid "Dashed"
 msgstr "Gestrichelt"
 
@@ -7160,7 +7160,7 @@ msgstr "Detailgruppe: klicken, um die Gruppe in der Optionsleiste zu platzieren"
 #: crates/core/src/commands.rs:2109
 #: crates/ui-egui/src/graphics.rs:654
 #: crates/ui-egui/src/graphics.rs:699
-#: crates/ui-egui/src/graphics.rs:960
+#: crates/ui-egui/src/graphics.rs:961
 #: crates/ui-egui/src/templates.rs:693
 msgid "Detail Level"
 msgstr "Detailgrad"
@@ -7638,7 +7638,7 @@ msgstr "Punkt: ein gefüllter Kreis, den die Grundrisse der Familie zeichnen"
 msgid "Dot: click where a filled circle goes"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1636
+#: crates/ui-egui/src/graphics.rs:1637
 msgid "Dotted"
 msgstr "Gepunktet"
 
@@ -7658,7 +7658,7 @@ msgstr "Doppelt aufschlagend"
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Ein Doppelklick auf den Namen einer Registerkarte bewirkt dasselbe; ein Klick auf eine Registerkarte zeigt dann ihre Werkzeuge, bis eines gewählt wird"
 
-#: crates/ui-egui/src/graphics.rs:1292
+#: crates/ui-egui/src/graphics.rs:1293
 #: crates/ui-egui/src/linestyles/creator.rs:179
 msgid "Down"
 msgstr "Unten"
@@ -8361,8 +8361,8 @@ msgstr ""
 msgid "Edit the type"
 msgstr "Den Typ bearbeiten"
 
-#: crates/ui-egui/src/graphics.rs:729
-#: crates/ui-egui/src/graphics.rs:751
+#: crates/ui-egui/src/graphics.rs:730
+#: crates/ui-egui/src/graphics.rs:752
 #: crates/ui-egui/src/properties.rs:3494
 #: crates/ui-egui/src/properties.rs:4935
 #: crates/ui-egui/src/pyaddins.rs:624
@@ -8400,8 +8400,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor.rs:1599
 #: crates/ui-egui/src/graphics.rs:711
-#: crates/ui-egui/src/graphics.rs:728
-#: crates/ui-egui/src/graphics.rs:750
+#: crates/ui-egui/src/graphics.rs:729
+#: crates/ui-egui/src/graphics.rs:751
 #: crates/ui-egui/src/properties.rs:3493
 #: crates/ui-egui/src/properties.rs:4933
 #: crates/ui-egui/src/properties.rs:5075
@@ -9352,7 +9352,7 @@ msgstr ""
 msgid "Fill Types"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1580
+#: crates/ui-egui/src/graphics.rs:1581
 msgid "Fill color"
 msgstr "Füllfarbe"
 
@@ -9991,7 +9991,7 @@ msgstr ""
 msgid "Focal Length"
 msgstr "Brennweite"
 
-#: crates/ui-egui/src/graphics.rs:994
+#: crates/ui-egui/src/graphics.rs:995
 msgid "Fold"
 msgstr "Einklappen"
 
@@ -10766,7 +10766,7 @@ msgid "Gypsum board"
 msgstr "Gipskartonplatte"
 
 #: crates/core/src/lines.rs:224
-#: crates/ui-egui/src/graphics.rs:1492
+#: crates/ui-egui/src/graphics.rs:1493
 msgid "Hairline"
 msgstr "Haarlinie"
 
@@ -10778,9 +10778,9 @@ msgstr ""
 msgid "Half"
 msgstr "Halb"
 
-#: crates/ui-egui/src/graphics.rs:956
-#: crates/ui-egui/src/graphics.rs:1036
-#: crates/ui-egui/src/graphics.rs:1473
+#: crates/ui-egui/src/graphics.rs:957
+#: crates/ui-egui/src/graphics.rs:1037
+#: crates/ui-egui/src/graphics.rs:1474
 #: crates/ui-egui/src/halftone.rs:30
 msgid "Halftone"
 msgstr "Halbton"
@@ -11216,7 +11216,7 @@ msgstr ""
 msgid "How plans draw stairs of this type. A view can override this in Visibility/Graphics."
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:725
+#: crates/ui-egui/src/graphics.rs:726
 msgid "How stairs show in this view on the level below them, their own and the level above: by each stair type's Floor Plan Display, or as this view says"
 msgstr ""
 
@@ -11878,7 +11878,7 @@ msgstr ""
 msgid "Invalid Dimensions"
 msgstr "Ungültige Bemaßungen"
 
-#: crates/ui-egui/src/graphics.rs:1165
+#: crates/ui-egui/src/graphics.rs:1166
 #: crates/ui-rune/src/messages.rs:182
 msgid "Invert"
 msgstr "Invertieren"
@@ -12401,7 +12401,7 @@ msgstr ""
 msgid "Layers"
 msgstr "Schichten"
 
-#: crates/ui-egui/src/graphics.rs:1389
+#: crates/ui-egui/src/graphics.rs:1390
 msgid "Layers this view shows of each drawing"
 msgstr "Layer, die diese Ansicht von jeder Zeichnung zeigt"
 
@@ -12723,7 +12723,7 @@ msgstr "Linie"
 msgid "Line (LI): click points, or the work plane, in turn; the first again closes a profile"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:863
+#: crates/ui-egui/src/graphics.rs:864
 msgid "Line Graphics"
 msgstr "Liniengrafik"
 
@@ -12789,11 +12789,11 @@ msgstr "Linienstärken"
 msgid "Line Weights: what each pen draws on paper, the model's at each scale and the annotation's at any"
 msgstr "Linienstärken: was jeder Stift auf Papier zeichnet, die des Modells je Maßstab und die der Beschriftung bei jedem"
 
-#: crates/ui-egui/src/graphics.rs:1534
+#: crates/ui-egui/src/graphics.rs:1535
 msgid "Line color"
 msgstr "Linienfarbe"
 
-#: crates/ui-egui/src/graphics.rs:1556
+#: crates/ui-egui/src/graphics.rs:1557
 msgid "Line dash"
 msgstr "Linienstrich"
 
@@ -12816,7 +12816,7 @@ msgstr "Leiter-Neutralleiter"
 msgid "Line up with steps"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1540
+#: crates/ui-egui/src/graphics.rs:1541
 msgid "Line weight"
 msgstr "Linienstärke"
 
@@ -12841,7 +12841,7 @@ msgstr "Linear"
 msgid "Linear Dimension: pick endpoints (wall ends and corners, line ends, grid ends), then click where it goes: horizontal or vertical as the cursor lies"
 msgstr "Lineare Bemaßung: Endpunkte wählen (Wandenden und Ecken, Linienenden, Rasterenden), dann die Zielstelle klicken: horizontal oder vertikal je nach Cursorlage"
 
-#: crates/ui-egui/src/graphics.rs:843
+#: crates/ui-egui/src/graphics.rs:844
 #: crates/ui-egui/src/titleblocks.rs:23
 #: crates/ui-rune/src/messages.rs:204
 msgid "Lines"
@@ -14969,7 +14969,7 @@ msgstr "Kein Zuschnitt"
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1225
+#: crates/ui-egui/src/graphics.rs:1226
 msgid "No category has that name."
 msgstr "Keine Kategorie hat diesen Namen."
 
@@ -14985,7 +14985,7 @@ msgstr "Noch keine Entwurfsoptionssätze: Neues Set legt einen an."
 msgid "No dictionary is loaded yet."
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1337
+#: crates/ui-egui/src/graphics.rs:1338
 msgid "No element is hidden or overridden here: select some and Add Selected."
 msgstr "Hier ist kein Element ausgeblendet oder überschrieben: Elemente auswählen und Auswahl hinzufügen."
 
@@ -15001,7 +15001,7 @@ msgstr "Noch keine Favoritenmaterialien: eines unter Verwalten > Materialien spe
 msgid "No favorite title blocks yet: save one from View > Title Blocks."
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1254
+#: crates/ui-egui/src/graphics.rs:1255
 msgid "No filters applied."
 msgstr "Keine Filter angewendet."
 
@@ -15644,7 +15644,7 @@ msgstr ""
 #: crates/ui-egui/src/filter.rs:126
 #: crates/ui-egui/src/framing_ui.rs:575
 #: crates/ui-egui/src/graphics.rs:451
-#: crates/ui-egui/src/graphics.rs:1150
+#: crates/ui-egui/src/graphics.rs:1151
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:144
 #: crates/ui-egui/src/linestyles.rs:361
@@ -15722,7 +15722,7 @@ msgstr "Objektstile: der Stift, mit dem jede Kategorie gezeichnet wird, in Ansic
 msgid "Object Styles: the project's pens for each category, the family's first; it changes the project now"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1234
+#: crates/ui-egui/src/graphics.rs:1235
 msgid "Object Styles…"
 msgstr "Objektstile…"
 
@@ -16349,7 +16349,7 @@ msgstr "Grafik nach Element überschreiben"
 msgid "Override Graphics by Element (EO): draw the selected elements their own way in this view"
 msgstr "Grafik nach Element überschreiben (EO): ausgewählte Elemente in dieser Ansicht eigenständig darstellen"
 
-#: crates/ui-egui/src/graphics.rs:1015
+#: crates/ui-egui/src/graphics.rs:1016
 msgid "Override…"
 msgstr "Überschreiben…"
 
@@ -16770,7 +16770,7 @@ msgstr "Muster"
 msgid "Pattern Angle"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:864
+#: crates/ui-egui/src/graphics.rs:865
 msgid "Pattern Graphics"
 msgstr "Mustergrafik"
 
@@ -16786,11 +16786,11 @@ msgstr ""
 msgid "Pattern preview"
 msgstr "Mustervorschau"
 
-#: crates/ui-egui/src/graphics.rs:844
+#: crates/ui-egui/src/graphics.rs:845
 msgid "Patterns"
 msgstr "Muster"
 
-#: crates/ui-egui/src/graphics.rs:1127
+#: crates/ui-egui/src/graphics.rs:1128
 msgid "Patterns appear in plans, ceiling plans, section cuts and filled regions."
 msgstr "Muster erscheinen in Grundrissen, Deckenplänen, Schnitten und gefüllten Bereichen."
 
@@ -17909,8 +17909,8 @@ msgid "Point Cloud"
 msgstr "Punktwolke"
 
 #: crates/ui-egui/src/footer.rs:273
-#: crates/ui-egui/src/graphics.rs:1307
-#: crates/ui-egui/src/graphics.rs:1344
+#: crates/ui-egui/src/graphics.rs:1308
+#: crates/ui-egui/src/graphics.rs:1345
 msgid "Point Cloud Colours"
 msgstr ""
 
@@ -18172,7 +18172,7 @@ msgstr ""
 msgid "Press where the location line should run"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1614
+#: crates/ui-egui/src/graphics.rs:1615
 #: crates/ui-egui/src/leveltypes.rs:90
 #: crates/ui-egui/src/linestyles/creator.rs:117
 #: crates/ui-egui/src/materials.rs:708
@@ -18206,7 +18206,7 @@ msgstr ""
 msgid "Previous Pan/Zoom"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1422
+#: crates/ui-egui/src/graphics.rs:1423
 msgid "Primary ({})"
 msgstr "Primär ({})"
 
@@ -18446,7 +18446,7 @@ msgstr ""
 msgid "Projection"
 msgstr "Projektion"
 
-#: crates/ui-egui/src/graphics.rs:852
+#: crates/ui-egui/src/graphics.rs:853
 msgid "Projection Lines"
 msgstr "Projektionslinien"
 
@@ -18454,7 +18454,7 @@ msgstr "Projektionslinien"
 msgid "Projection Method"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:853
+#: crates/ui-egui/src/graphics.rs:854
 msgid "Projection Patterns"
 msgstr "Projektionsmuster"
 
@@ -18462,7 +18462,7 @@ msgstr "Projektionsmuster"
 msgid "Projection Pen"
 msgstr "Projektionsstift"
 
-#: crates/ui-egui/src/graphics.rs:937
+#: crates/ui-egui/src/graphics.rs:938
 msgid "Projection/Surface"
 msgstr "Projektion/Oberfläche"
 
@@ -19322,8 +19322,8 @@ msgstr ""
 #: crates/ui-egui/src/favorites.rs:143
 #: crates/ui-egui/src/favorites.rs:172
 #: crates/ui-egui/src/favorites.rs:195
-#: crates/ui-egui/src/graphics.rs:1280
-#: crates/ui-egui/src/graphics.rs:1372
+#: crates/ui-egui/src/graphics.rs:1281
+#: crates/ui-egui/src/graphics.rs:1373
 #: crates/ui-egui/src/groups.rs:340
 #: crates/ui-egui/src/materials.rs:905
 #: crates/ui-egui/src/project_templates.rs:312
@@ -19683,7 +19683,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1240
 #: crates/ui-egui/src/coordinates.rs:1359
 #: crates/ui-egui/src/framing_members.rs:143
-#: crates/ui-egui/src/graphics.rs:1481
+#: crates/ui-egui/src/graphics.rs:1482
 #: crates/ui-egui/src/lineweights.rs:154
 #: crates/ui-egui/src/objectstyles.rs:109
 #: crates/ui-egui/src/shortcuts.rs:3298
@@ -22220,7 +22220,7 @@ msgid "Soft shadows where faces meet inside a corner"
 msgstr "Weiche Schatten dort, wo Flächen in einer Ecke aufeinandertreffen"
 
 #: crates/ui-egui/src/editor/extrusion.rs:261
-#: crates/ui-egui/src/graphics.rs:1634
+#: crates/ui-egui/src/graphics.rs:1635
 #: crates/ui-rune/src/family/props/form.rs:132
 msgid "Solid"
 msgstr "Vollton"
@@ -22544,8 +22544,8 @@ msgstr "Treppe"
 
 #: crates/core/src/commands.rs:2130
 #: crates/ui-egui/src/graphics.rs:129
-#: crates/ui-egui/src/graphics.rs:724
-#: crates/ui-egui/src/graphics.rs:729
+#: crates/ui-egui/src/graphics.rs:725
+#: crates/ui-egui/src/graphics.rs:730
 #: crates/ui-egui/src/stairdisplay.rs:91
 #: crates/ui-egui/src/templates.rs:713
 msgid "Stair Display"
@@ -23082,7 +23082,7 @@ msgstr "Oberflächenmuster"
 msgid "Surface Pattern Fill"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:865
+#: crates/ui-egui/src/graphics.rs:866
 msgid "Surface Transparency"
 msgstr "Oberflächentransparenz"
 
@@ -24443,11 +24443,11 @@ msgstr ""
 msgid "The project follows a built-in standard: make your own copy to change its object styles."
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1386
+#: crates/ui-egui/src/graphics.rs:1387
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "Das Projekt enthält keine CAD-Zeichnungen: Einfügen > CAD importieren fügt eine hinzu."
 
-#: crates/ui-egui/src/graphics.rs:1416
+#: crates/ui-egui/src/graphics.rs:1417
 msgid "The project has no design options: Manage > Design Options makes them."
 msgstr "Das Projekt enthält keine Entwurfsoptionen: Verwalten > Entwurfsoptionen legt sie an."
 
@@ -25648,8 +25648,8 @@ msgstr ""
 msgid "Transfer to {}"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1117
-#: crates/ui-egui/src/graphics.rs:1475
+#: crates/ui-egui/src/graphics.rs:1118
+#: crates/ui-egui/src/graphics.rs:1476
 #: crates/ui-egui/src/materials.rs:479
 #: crates/ui-egui/src/properties.rs:574
 msgid "Transparency"
@@ -26072,7 +26072,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unchanged"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1125
+#: crates/ui-egui/src/graphics.rs:1126
 msgid "Unchecked layers inherit; <None> hides a layer."
 msgstr "Nicht markierte Ebenen übernehmen; <Keine> blendet eine Ebene aus."
 
@@ -26165,7 +26165,7 @@ msgstr "Rückgängig {}"
 msgid "Undo {} steps"
 msgstr "{} Schritte rückgängig"
 
-#: crates/ui-egui/src/graphics.rs:994
+#: crates/ui-egui/src/graphics.rs:995
 msgid "Unfold"
 msgstr "Ausklappen"
 
@@ -26336,7 +26336,7 @@ msgstr "Unbenanntes Projekt"
 msgid "Unused"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:1286
+#: crates/ui-egui/src/graphics.rs:1287
 #: crates/ui-egui/src/linestyles/creator.rs:174
 msgid "Up"
 msgstr "Oben"
@@ -26659,8 +26659,8 @@ msgid "View Specific Display"
 msgstr "Ansichtsspezifische Anzeige"
 
 #: crates/core/src/commands.rs:4021
-#: crates/ui-egui/src/graphics.rs:739
-#: crates/ui-egui/src/graphics.rs:743
+#: crates/ui-egui/src/graphics.rs:740
+#: crates/ui-egui/src/graphics.rs:744
 msgid "View Template"
 msgstr "Ansichtsvorlage"
 
@@ -26716,7 +26716,7 @@ msgstr "Ansichten, die ihr folgen: {}"
 
 #: crates/core/src/family.rs:394
 #: crates/ui-egui/src/editor/document.rs:2869
-#: crates/ui-egui/src/graphics.rs:935
+#: crates/ui-egui/src/graphics.rs:936
 msgid "Visibility"
 msgstr "Sichtbarkeit"
 
@@ -26751,8 +26751,8 @@ msgid "Visibility/Graphics (VV): what this view hides, and how it draws the rest
 msgstr "Sichtbarkeit/Grafik (VV): was diese Ansicht ausblendet und wie sie den Rest darstellt, nach Kategorie, Filter und Element"
 
 #: crates/ui-egui/src/editor/extrusion.rs:228
-#: crates/ui-egui/src/graphics.rs:749
-#: crates/ui-egui/src/graphics.rs:751
+#: crates/ui-egui/src/graphics.rs:750
+#: crates/ui-egui/src/graphics.rs:752
 #: crates/ui-rune/src/messages.rs:384
 msgid "Visibility/Graphics Overrides"
 msgstr "Sichtbarkeit/Grafik-Überschreibungen"

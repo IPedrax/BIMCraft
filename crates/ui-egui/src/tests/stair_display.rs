@@ -105,3 +105,13 @@ fn stair_display_in_three_looks() {
         save(&mut h, "background-row");
     }
 }
+
+/// A plan says how its stairs show before it has any, as its template's row does: the row is the view's, not its stairs'.
+#[test]
+fn every_plan_has_its_stair_display_row_stairs_or_none() {
+    for mut h in [app(""), bimcraft("")] {
+        h.state_mut().selection.clear();
+        h.run();
+        assert!(h.query_by_label("Edit Stair Display").is_some(), "a plan of a project with no stair");
+    }
+}

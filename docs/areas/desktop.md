@@ -63,9 +63,11 @@ the main window before its window opens (`popup::Modal::show_own`), so the
 window comes up whole at its size: opened at a guess and grown to what it measured, it came up small and filled in over the
 next frames. A colour's swatch opens the Color dialog (`colour.rs`), a dialog of its own over the one it stands in, as Revit's:
 egui's picker with the original and the new colour, the colour set at OK, so a picker never stretches the dialog it was opened
-from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave, so the window grows to hold
-each one whole, first by the popup's own size where egui pushed it against an edge, so it can stand
-below what opened it, then to just around it, and back to the dialog when it closes (`popup::holding`).
+from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave. Its first frame is measured
+unseen, placed as if it had no height, so the window leaves it be; the next, egui knows its size and opens it where the window
+has room, below what opened it, above or beside, and the window doesn't change. Only a list that fits nowhere grows the window,
+by its own size along the edge egui pushed it against, and the window stays that size until the list closes, then is the
+dialog's again (`popup::window_size`, `popup::holding`): grown and shrunk round a list each frame, the window jumped.
 Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
 `Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
 to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen
