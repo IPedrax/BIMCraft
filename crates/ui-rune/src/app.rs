@@ -612,6 +612,18 @@ impl App {
         self.zoom_anchor = (x, y);
         self.zoom_from = from;
         self.zoom_started = self.now;
+        // A zoom-out farther than the live layer reaches (the canvas plus `BASE_MARGIN` each side) draws the goal view now, so the
+        // elements the wider view brings in are there through the move, not only when it settles.
+        let reach = 1.0 + 2.0 * f64::from(crate::paint::BASE_MARGIN);
+        if self.cam == CameraMode::Live && goal < from && goal * reach < self.drawn.scale {
+            let mut wider = self.camera;
+            wider.zoom_about((x, y), self.size, goal / from);
+            let current = self.camera;
+            self.camera = wider;
+            self.redraw();
+            self.camera = current;
+            self.glide();
+        }
     }
 
     /// One frame of [`zoom_smooth`]: the scale eases to its goal, the point under the pointer staying under it, and the live
@@ -665,20 +677,32 @@ impl App {
 
     /// Draws the plan exactly now, if the camera has moved since it was drawn.
     pub fn settle_view(&mut self) {
-        if self.live_since.is_some() {
-            self.redraw();
-            self.rehover();
-        }
+        self.settle_camera();
     }
 
     /// Draws the plan exactly if the camera has been still for [`SETTLE`]; true when it did.
     pub fn settle_if_still(&mut self) -> bool {
         let due = self.live_since.is_some_and(|since| self.now - since >= SETTLE);
         if due {
-            self.redraw();
-            self.rehover();
+            self.settle_camera();
         }
         due
+    }
+
+    /// Ends a camera move: draws exactly if the drawing is of another camera, else only clears the live transform (a zoom-out
+    /// past the layer redraws its goal at once, so the camera is already the drawing when the move ends).
+    fn settle_camera(&mut self) {
+        if self.live_since.is_none() {
+            return;
+        }
+        if self.camera == self.drawn {
+            self.live_scale.set(1.0);
+            self.live_offset.set([0.0, 0.0]);
+            self.live_since = None;
+        } else {
+            self.redraw();
+        }
+        self.rehover();
     }
 
     /// Seconds until the plan on screen must be drawn exactly, when it waits for the camera to be still.
