@@ -120,6 +120,8 @@ fn manage_snaps_switches_each_snap_and_the_angle_steps() {
 #[test]
 fn walls_drawn_near_alignment_guide_snap_to_other_walls_reference_points() {
     let mut h = app("");
+    // The first wall's endpoint is a guide only when guides come from the whole model, as Revit's do.
+    h.state_mut().snaps.guides_from_whole_model = true;
     // First wall from (0, 0) to (5000, 0)
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 0.0));

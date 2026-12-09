@@ -651,11 +651,19 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
     assert!(close(&mut h), "held");
     h.run();
     h.get_by_label_contains("Bo are in your Co-Work session");
-    press(&mut h, "Cancel");
+    h.get_by_label("Cancel").click_accesskit();
+    h.run();
+    let cancels: Vec<_> = h.get_all_by_label("Cancel").map(|n| (n.rect(), n.accesskit_node().is_hidden())).collect();
+    eprintln!(
+        "COWORK after Cancel: quit={:?} asked={} nodes={cancels:?}",
+        h.state().cowork_quit,
+        h.query_by_label_contains("End the Co-Work session?").is_some()
+    );
     assert_eq!(h.state().cowork_quit, None);
     assert!(close(&mut h), "asked again");
     h.run();
-    press(&mut h, "End and Close");
+    h.get_by_label("End and Close").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, Some(true));
     // Then it closes as any window does (asking to save a changed project first), and is not held again.
     let held = close(&mut h);

@@ -76,7 +76,10 @@ fn click_in_palette(h: &mut Harness<BimApp>, label: &str) {
 
 fn write(h: &mut Harness<BimApp>, text: &str) {
     // A pointer click, as a user puts the caret in the box: an accesskit focus request after the Settings page
-    // closed did not reach the field in 0.38.
+    // closed did not reach the field in 0.38. A short stack of palettes, or a locked key's notice, may show only
+    // part of the box: scroll it in first, as a user does.
+    h.get_by_role(Role::MultilineTextInput).scroll_to_me();
+    h.run();
     h.get_by_role(Role::MultilineTextInput).click();
     h.run();
     h.get_by_role(Role::MultilineTextInput).type_text(text);

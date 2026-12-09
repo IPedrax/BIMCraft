@@ -51,8 +51,9 @@ fn visibility_settings_from_the_contextual_tab_and_from_properties_set_the_forms
     press(&mut h, "OK");
     assert!(h.query_by_label("Family Element Visibility Settings").is_none(), "OK closes it");
     assert_eq!(leaf(&h), Some(Visibility { plan: false, coarse: false, ..Default::default() }));
-    // From Properties: Visibility/Graphics Overrides' Edit…, ticked as set; Cancel changes nothing.
-    press(&mut h, "Edit…");
+    // From Properties: Visibility/Graphics Overrides' Edit…, ticked as set; Cancel changes nothing. egui 0.38 names
+    // the button by its row's label, as it names the fields beside it.
+    press(&mut h, "Visibility/Graphics Overrides");
     assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Plan/RCP").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
     pick(&mut h, Role::CheckBox, "Only shown when cut");
     press(&mut h, "Cancel");

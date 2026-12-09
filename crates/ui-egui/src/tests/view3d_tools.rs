@@ -299,7 +299,8 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     press(&mut h, "Default 3D View");
     let now = |h: &Harness<BimApp>| crate::background::of(&h.state().session.model, h.state().active_3d());
     assert_eq!(now(&h), Background::default());
-    press(&mut h, "None…");
+    // egui 0.38 names the row's button by its label: press the Background row, whatever it shows.
+    press(&mut h, "Background");
     assert!(h.state().background_dialog.is_some());
     pick(&mut h, Role::RadioButton, "Gradient");
     // A fourth colour, and the horizon with its ground.
@@ -314,7 +315,7 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     assert!(stops.iter().any(|s| s.at == 75.0), "halfway between the last two: {stops:?}");
     assert!(b.ground.is_some(), "the horizon is on");
     // The row says what it is now; Cancel changes nothing.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "Solid Color");
     press(&mut h, "Cancel");
     assert_eq!(now(&h).fill.kind(), "gradient");

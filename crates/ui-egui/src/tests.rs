@@ -107,8 +107,30 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
-    // A label may carry the same words as the widget it names, and a popup's copy comes after the ribbon's: prefer the
-    // last thing a click can act on, else the last node of that name (a list row may carry a role of its own).
+    let pos = {
+        let node = named_node(h, label);
+        if accesskit {
+            node.click_accesskit();
+        }
+        node.rect().center()
+    };
+    if accesskit {
+        h.run();
+        return;
+    }
+    // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
+    // frame's release.
+    h.hover_at(pos);
+    h.run();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+}
+
+/// The node a label names: a view tab before a browser entry of the same name, then the last thing a click can act on,
+/// else the last node of that name (a list row may carry a role of its own).
+fn named_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let clickable = |role: Role| {
         egui::accessibility::is_input(role)
             || matches!(
@@ -125,36 +147,31 @@ fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
     let nodes: Vec<_> = h.get_all_by_label(label).collect();
     let hidden = |n: &egui_kittest::Node<'_>| n.accesskit_node().is_hidden();
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
-    let node = nodes
+    nodes
         .iter()
         .find(|n| tabs.iter().any(|t| t.contains(n.rect().center())))
         .or_else(|| nodes.iter().rev().find(|n| !hidden(n) && clickable(n.accesskit_node().role())))
         .or_else(|| nodes.iter().rev().find(|n| clickable(n.accesskit_node().role())))
         .or_else(|| nodes.iter().rev().find(|n| !hidden(n)))
         .or_else(|| nodes.last())
-        .unwrap_or_else(|| panic!("no `{label}`"));
-    // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
-    // frame's release.
-    if accesskit {
-        node.click_accesskit();
-        h.run();
-    } else {
-        let pos = node.rect().center();
-        h.hover_at(pos);
-        h.run();
-        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-        h.run();
-        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
-        h.run();
-    }
+        .copied()
+        .unwrap_or_else(|| panic!("no `{label}`"))
+}
+
+/// Rests the pointer on `label`, as a hand does: egui 0.38 opens a submenu on hover, where a click on its button may
+/// toggle it shut in the frame after it opened.
+fn hover_named(h: &mut Harness<BimApp>, label: &str) {
+    let pos = named_node(h, label).rect().center();
+    h.hover_at(pos);
+    h.run();
 }
 
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     // egui 0.38 paints the submenu's arrow; its accessible label is the name alone. An accessibility click opens
-    // the menu, where a pointer click in a harness does not.
+    // the bar's menu, where a pointer click in a harness does not; its submenu opens under the pointer.
     press_accesskit(h, "File");
-    press_accesskit(h, menu);
+    hover_named(h, menu);
     press(h, item);
 }
 
