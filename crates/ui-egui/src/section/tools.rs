@@ -219,6 +219,8 @@ impl BimApp {
             }
             // Array: its points on the drawing plane, the items' outlines where they'd go, a click its next step.
             Tool::Array(step) if step != crate::array::Step::Choose => {
+                // A length typed puts the point that far toward the cursor, as a wall's does.
+                let cursor = cursor.map(|at| self.array_aimed(at));
                 if let Some(at) = cursor {
                     let from = crate::BimApp::array_from(step).into_iter().chain(match step {
                         crate::array::Step::Third(_, b) => Some(b),
@@ -250,7 +252,7 @@ impl BimApp {
                                 p.line_segment([screen(board.project(a)), screen(board.project(b))], thin);
                             }
                         }
-                        crate::canvas::tag(p, screen(at) + egui::vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, pv.words());
+                        crate::canvas::tag(p, screen(at) + egui::vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, self.array_words(&pv));
                     }
                 }
                 if clicked.is_some()

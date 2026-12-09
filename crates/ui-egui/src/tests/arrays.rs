@@ -178,15 +178,17 @@ fn in_the_3d_view_an_array_lies_on_the_work_plane_level_or_tilted() {
         }
         click_at(h, at);
     };
-    click3(&mut h, [0.0, 0.0, 0.0]);
+    // Away from the column, whose corners a point snaps to.
+    click3(&mut h, [0.0, -600.0, 0.0]);
     assert!(matches!(h.state().tool, Tool::Array(Step::Second(_))), "{:?} {:?}", h.state().tool, h.state().status);
-    let to = h.state().screen3([1500.0, 0.0, 0.0]);
+    let to = h.state().screen3([1500.0, -600.0, 0.0]);
     h.hover_at(to);
     h.run();
     let board = h.state().array_board().unwrap();
-    let pv = h.state().array_preview(board.project([1500.0, 0.0, 0.0]), None).expect("a preview");
+    let pv = h.state().array_preview(board.project([1500.0, -600.0, 0.0]), None).expect("a preview");
     assert!(h.state().array_edges(&pv).iter().flatten().any(|q| q[0] > 2900.0), "the last item's outline");
-    click3(&mut h, [1500.0, 0.0, 0.0]);
+    click3(&mut h, [1500.0, -600.0, 0.0]);
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
     let g = h.state().selection[0];
     let along: Vec<f64> = items(&h, g).iter().map(|q| (q.0 / 10.0).round() * 10.0).collect();
     assert_eq!(along, [0.0, 1500.0, 3000.0], "{:?}", items(&h, g));
@@ -196,7 +198,7 @@ fn in_the_3d_view_an_array_lies_on_the_work_plane_level_or_tilted() {
     array_of(&mut h, "3");
     let board = h.state().array_board().unwrap();
     assert!((board.up[1] - board.up[2]).abs() < 1e-6 && board.up[2] > 0.5, "the plane's up runs north and up: {:?}", board.up);
-    let base = board.project([0.0, 0.0, 0.0]);
+    let base = board.project([1500.0, 0.0, 0.0]);
     click3(&mut h, board.point(base));
     click3(&mut h, board.point(base + P2(0.0, 1414.21)));
     assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
@@ -310,4 +312,155 @@ fn array_screenshots() {
         click(&mut h, P2(4000.0, 0.0));
         save(&mut h, &format!("array-made-{tag}"));
     }
+}
+
+/// `text` typed on the keyboard with the view in hand (no field focused), then Enter: as a wall's length is typed.
+fn typed_enter(h: &mut Harness<BimApp>, text: &str) {
+    h.event(Event::Text(text.into()));
+    h.run();
+    key(h, Key::Enter);
+}
+
+#[test]
+fn the_spacing_in_properties_keeps_what_is_typed_until_enter() {
+    let mut h = wide(COLUMN);
+    arraying(&mut h);
+    type_into(&mut h, "Number:", "3");
+    press(&mut h, "OK");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(1000.0, 0.0));
+    let g = h.state().selection[0];
+    // Typed a digit at a time, each frame drawn between: what is typed stays in the field.
+    h.get_by_label("Spacing").focus();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    for c in ["7", "5", "0"] {
+        h.event(Event::Text(c.into()));
+        h.run();
+        h.run();
+    }
+    assert!(near(&items(&h, g), &[P2(0.0, 0.0), P2(1000.0, 0.0), P2(2000.0, 0.0)]), "nothing changes before Enter");
+    key(&mut h, Key::Enter);
+    assert!(near(&items(&h, g), &[P2(0.0, 0.0), P2(750.0, 0.0), P2(1500.0, 0.0)]), "{:?}", items(&h, g));
+    assert_eq!(h.state().session.history().last(), Some(&"Edit Array"));
+}
+
+#[test]
+fn a_spacing_typed_while_pulling_puts_the_items_that_far_apart_toward_the_cursor() {
+    // In a plan: 600 typed with the cursor out east and a little north, Enter.
+    let mut h = wide(COLUMN);
+    arraying(&mut h);
+    type_into(&mut h, "Number:", "3");
+    press(&mut h, "OK");
+    click(&mut h, P2(0.0, 0.0));
+    h.hover_at(h.state().screen(P2(2000.0, 0.0)));
+    h.run();
+    h.event(Event::Text("600".into()));
+    h.run();
+    let pv = h.state().array_preview(h.state().array_aimed(P2(2000.0, 0.0)), None).expect("a preview");
+    assert!(pv.words().contains("3 items"), "{}", pv.words());
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
+    let g = h.state().selection[0];
+    assert!(near(&items(&h, g), &[P2(0.0, 0.0), P2(600.0, 0.0), P2(1200.0, 0.0)]), "{:?}", items(&h, g));
+    // In a section: up the drawing plane.
+    let mut h = app_at(&format!("{COLUMN}\nsection {{\"start\": [-1000, -2000], \"end\": [9000, -2000]}}"), 0.05);
+    browse(&mut h, "Section 1");
+    array_of(&mut h, "3");
+    let board = h.state().array_board().unwrap();
+    let start = board.project([0.0, 0.0, 0.0]);
+    click(&mut h, start);
+    h.hover_at(h.state().screen(start + P2(0.0, 2500.0)));
+    h.run();
+    typed_enter(&mut h, "800");
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
+    assert_eq!(rises(&h, h.state().selection[0]), [0.0, 800.0, 1600.0]);
+    // In the 3D view: along the work plane.
+    let mut h = app(COLUMN);
+    press(&mut h, "Default 3D View");
+    array_of(&mut h, "3");
+    let board = h.state().array_board().unwrap();
+    let at = h.state().screen3([0.0, 0.0, 0.0]);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    click_at(&mut h, at);
+    let Tool::Array(Step::Second(first)) = h.state().tool else { panic!("{:?} {:?}", h.state().tool, h.state().status) };
+    for _ in 0..3 {
+        h.hover_at(h.state().screen3(board.point(first + P2(1500.0, 0.0))));
+        h.run();
+    }
+    h.event(Event::Text("700".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
+    let g = h.state().selection[0];
+    let along: Vec<f64> = items(&h, g).iter().map(|q| (q.0 - items(&h, g)[0].0).round()).collect();
+    assert_eq!(along, [0.0, 700.0, 1400.0], "{:?}", items(&h, g));
+}
+
+#[test]
+fn in_the_3d_view_array_points_snap_to_the_corners_seen_taken_onto_the_work_plane() {
+    let mut h = app(&format!("{COLUMN}\nwall {{\"points\": [[0, 3000], [4000, 3000]], \"width\": 200, \"height\": 3000}}"));
+    press(&mut h, "Default 3D View");
+    array_of(&mut h, "2");
+    // A few pixels off the wall's top corner: the point is the corner's, on the level's plane under it.
+    let corner = [4000.0, 2900.0, 3000.0];
+    let at = h.state().screen3(corner) + egui::vec2(3.0, 2.0);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    click_at(&mut h, at);
+    let board = h.state().array_board().unwrap();
+    let Tool::Array(Step::Second(first)) = h.state().tool else { panic!("{:?} {:?}", h.state().tool, h.state().status) };
+    assert!((board.point(first)[0] - 4000.0).abs() < 1e-6 && (board.point(first)[1] - 2900.0).abs() < 1e-6, "{:?}", board.point(first));
+}
+
+#[test]
+fn a_matrix_takes_its_rows_from_a_third_click_across_the_first_row() {
+    let mut h = wide(COLUMN);
+    arraying(&mut h);
+    pick(&mut h, Role::RadioButton, "Matrix");
+    type_into(&mut h, "Number:", "3");
+    type_into(&mut h, "Rows:", "2");
+    press(&mut h, "OK");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(1000.0, 0.0));
+    // The first row is shown, not made: the rows are still to be pulled across it.
+    assert!(matches!(h.state().tool, Tool::Array(Step::Third(..))), "{:?} {:?}", h.state().tool, h.state().status);
+    assert!(h.state().session.history().last() != Some(&"Array"), "nothing made at the second click");
+    h.hover_at(h.state().screen(P2(0.0, 800.0)));
+    h.run();
+    let pv = h.state().array_preview(P2(0.0, 800.0), None).expect("both rows previewed");
+    assert_eq!(pv.layout.items(), 6);
+    click(&mut h, P2(0.0, 800.0));
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
+    let g = h.state().selection[0];
+    let mut got = items(&h, g);
+    got.sort_by(|a, b| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap());
+    let want: Vec<P2> = [0.0, 800.0].iter().flat_map(|y| [0.0, 1000.0, 2000.0].map(|x| P2(x, *y))).collect();
+    assert!(near(&got, &want), "{got:?}");
+    // Typed too: 1200 across, Enter, then 600 up, Enter.
+    let mut h = wide(COLUMN);
+    arraying(&mut h);
+    pick(&mut h, Role::RadioButton, "Matrix");
+    type_into(&mut h, "Number:", "3");
+    type_into(&mut h, "Rows:", "2");
+    press(&mut h, "OK");
+    click(&mut h, P2(0.0, 0.0));
+    h.hover_at(h.state().screen(P2(3000.0, 0.0)));
+    h.run();
+    typed_enter(&mut h, "1200");
+    assert!(matches!(h.state().tool, Tool::Array(Step::Third(..))), "{:?} {:?}", h.state().tool, h.state().status);
+    h.hover_at(h.state().screen(P2(0.0, 1500.0)));
+    h.run();
+    typed_enter(&mut h, "600");
+    assert_eq!(h.state().tool, Tool::Modify, "{:?}", h.state().status);
+    let g = h.state().selection[0];
+    let mut got = items(&h, g);
+    got.sort_by(|a, b| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap());
+    let want: Vec<P2> = [0.0, 600.0].iter().flat_map(|y| [0.0, 1200.0, 2400.0].map(|x| P2(x, *y))).collect();
+    assert!(near(&got, &want), "{got:?}");
 }

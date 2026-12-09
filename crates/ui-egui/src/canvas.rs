@@ -7021,6 +7021,8 @@ impl BimApp {
                     Step::Path => v.mm(q),
                     _ => self.found(sc, q, &from, shift && !from.is_empty()),
                 };
+                // A length typed puts the point that far toward the cursor, as a wall's does.
+                let at = self.array_aimed(at);
                 for a in &from {
                     cross(sc.screen(*a));
                 }
@@ -7058,7 +7060,7 @@ impl BimApp {
                         })
                         .collect();
                     ghosts(p, sc.place, sc.d, &ids, &fs);
-                    label(cursor, pv.words());
+                    label(cursor, self.array_words(&pv));
                 }
                 return;
             }

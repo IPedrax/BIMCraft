@@ -108,7 +108,11 @@ the accent. Under them are Number, Rows, Spacing or Rise, Angle, Group and Assoc
   for Increment a second click says where the second item goes along it.
 - Elevate: OK makes the copies.
 
-Each point snaps as any point does (Shift squares it to the first), and before the last click every item is drawn where it would
+Each point snaps as any point does (Shift squares it to the first); in the 3D view it snaps as Measure's does, to a corner or an
+edge seen near the cursor (`measure_point`), taken straight onto the work plane, else it is where the cursor's ray meets the plane.
+From the second point on, a length typed (and after Tab an angle) puts the next point that far toward the cursor, as a wall's
+length does, in every view (`BimApp::array_aimed`, Enter `array_enter`); the count beside the cursor says what is typed. Before the
+last click every item is drawn where it would
 stand (at most `ARRAY_GHOSTS` of them), with the count beside the cursor (and "N of M fit" when the items run out): in a plan the
 selection's own lines (`canvas::ghosts`); in a section or the 3D view the boxes round the selection (`array::boxes`, at most
 `ARRAY_BOXES`) moved to each item's place, or, for detail groups in a section, their lines. Along Path in a section or an
@@ -120,5 +124,6 @@ window): a dashed line through the first row (an arc for Radial, the path as it 
 has gone), the centre's cross, the count past the last item (a click types a new one, a matrix's rows too) and a square grip at the
 item `fit` measures to. Dragging the grip shows the items as they would stand, and on release runs `edit_array` with what
 `array::dragged` works out: `to`, `angle`, or a path's `spacing` (with fit second). Properties adds an Array group: the layout,
-Number, Rows, Move To (2nd, Last, Last −1, keeping the items where they stand), Spacing or Angle Between, Rotate with Path,
+Number, Rows, Move To (2nd, Last, Last −1, keeping the items where they stand), Spacing (kept as typed until Enter or a click
+away, `BimApp::field`) or Angle Between, Rotate with Path,
 Select All Items and Dissolve Array.

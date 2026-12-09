@@ -3171,6 +3171,8 @@ impl BimApp {
         let arraying = matches!(self.tool, Tool::Array(_));
         let array_under = hover.filter(|_| arraying).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
         let array_at = hover.filter(|at| arraying && rect.contains(*at)).map(px);
+        // What Array's point snaps to: a corner or an edge seen near the cursor, as Measure's does.
+        let array_snap = array_at.and_then(|at| measure_point(scene, &cam, at, None, ppp, &look3)).map(|r| (r.at, r.edge));
         let array_click = arraying && clicked.is_some();
         match clicked {
             Some(_) if self.roof_edge_edit.is_some() => self.roof_edge_pick(roof_edge_hit, click_modifiers(ui)),
@@ -3281,7 +3283,7 @@ impl BimApp {
             self.paint_facing(&p, rect);
         }
         if arraying {
-            self.array_3d(&p, &cam, array_at, array_under, array_click, &screen);
+            self.array_3d(&p, &cam, (array_at, array_snap), array_under, array_click, &screen);
         }
         // What a Pick of the work plane would take.
         let m = &self.session.model;

@@ -3496,6 +3496,11 @@ impl BimApp {
                 enter = false;
             }
         }
+        // Array takes a length typed in any view: the next point that far toward the cursor.
+        let typing = !self.typed_length.trim().is_empty() || !self.drawing.other.trim().is_empty();
+        if enter && typing && self.array_enter() {
+            enter = false;
+        }
         if enter && let Sheet::Section(view) = self.sheet {
             self.vertical_enter(view);
             enter = false;

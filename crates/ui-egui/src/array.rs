@@ -152,6 +152,8 @@ pub(crate) struct Options {
     pub group: bool,
     pub rotate: bool,
     pub error: Option<String>,
+    /// Where the cursor was on the board when the view last drew, snapped: what a length typed and Enter go toward.
+    pub aim: std::cell::Cell<Option<P2>>,
 }
 
 impl Default for Options {
@@ -166,6 +168,7 @@ impl Default for Options {
             group: true,
             rotate: true,
             error: None,
+            aim: std::cell::Cell::new(None),
         }
     }
 }
@@ -283,6 +286,9 @@ impl Preview {
         }
     }
 }
+
+/// What a point snaps to in the 3D view: the point, and the edge it is on (none for a corner).
+pub(crate) type Snap3 = ([f64; 3], Option<[[f64; 3]; 2]>);
 
 /// How many boxes of the selection a section's or the 3D view's preview draws for each item.
 const ARRAY_BOXES: usize = 64;
@@ -656,26 +662,43 @@ impl BimApp {
             .collect()
     }
 
-    /// Array in the 3D view: the cursor taken onto the active work plane, at whatever angle it lies; the outlines of the items
-    /// where they would go; a click the next step.
+    /// Array in the 3D view: the cursor (`aim`: its pixel, and the corner or edge it snaps to) taken onto the active work plane,
+    /// at whatever angle it lies; the outlines of the items where they would go; a click the next step.
     pub(crate) fn array_3d(
         &mut self,
         p: &Painter,
         cam: &bimcraft_core::view3d::Camera,
-        at: Option<(f64, f64)>,
+        aim: (Option<(f64, f64)>, Option<Snap3>),
         under: Option<Id>,
         click: bool,
         screen: &dyn Fn([f64; 3]) -> Pos2,
     ) {
+        let (at, snapped) = aim;
         let (Tool::Array(step), Some(board)) = (self.tool.clone(), self.array_board()) else { return };
         if step == Step::Choose {
             return;
         }
-        let q = at
-            .and_then(|at| cam.on(at, board.origin, board.normal()))
-            .map(|q| board.project(q))
-            .map(|q| P2(q.0.round() + 0.0, q.1.round() + 0.0));
+        // A corner or an edge seen near the cursor, taken straight onto the plane; else where the cursor's ray meets it.
+        let picking = matches!(step, Step::Path | Step::Along(_));
+        let snapped = snapped.filter(|_| !picking && at.is_some());
+        let q = match snapped {
+            Some((s, _)) => Some(board.project(s)).map(|q| P2((q.0 * 1e3).round() / 1e3 + 0.0, (q.1 * 1e3).round() / 1e3 + 0.0)),
+            None => at
+                .and_then(|at| cam.on(at, board.origin, board.normal()))
+                .map(|q| board.project(q))
+                .map(|q| P2(q.0.round() + 0.0, q.1.round() + 0.0)),
+        };
         let stroke = Stroke::new(1.5, pal().accent);
+        if let Some((s, edge)) = snapped {
+            if let Some([a, b]) = edge {
+                p.line_segment([screen(a), screen(b)], Stroke::new(3.0, pal().accent));
+            }
+            let c = screen(s);
+            if c.is_finite() {
+                p.circle_stroke(c, 5.0, stroke);
+            }
+        }
+        let q = q.map(|q| self.array_aimed(q));
         if let Some(q) = q {
             let c = screen(board.point(q));
             if c.is_finite() {
@@ -697,7 +720,7 @@ impl BimApp {
                             p.line_segment([a, b], Stroke::new(1.0, pal().accent));
                         }
                     }
-                    crate::canvas::tag(p, c + vec2(12.0, -12.0), Align2::LEFT_BOTTOM, pv.words());
+                    crate::canvas::tag(p, c + vec2(12.0, -12.0), Align2::LEFT_BOTTOM, self.array_words(&pv));
                 }
             }
         }
@@ -712,7 +735,9 @@ impl BimApp {
     /// A point picked while Array is on, on the view's board, snapped (and the element under it, for a path).
     pub(crate) fn array_point(&mut self, at: P2, hovered: Option<Id>) {
         let Tool::Array(step) = self.tool else { return };
-        if let Some(pv) = self.array_preview(at, hovered) {
+        // A matrix's second click shows its first row; the third, across it, makes the rows.
+        let more = self.arraying.mode == Mode::Matrix && matches!(step, Step::Second(_));
+        if !more && let Some(pv) = self.array_preview(at, hovered) {
             if let Some(r) = self.run("array", pv.params.clone()) {
                 self.array_made(&r);
                 if let Some(asked) = pv.asked {
@@ -784,6 +809,52 @@ impl BimApp {
             }
             (_, Step::Along(_)) => msg!("Click where the second item goes along the path. Esc cancels."),
         }
+    }
+
+    /// Where the next point goes with the cursor at `q` on the board: `q`, else, while a length is typed (and after Tab an
+    /// angle), that far from the point before toward the cursor, as a wall's length is typed. Kept as the view's aim.
+    pub(crate) fn array_aimed(&self, q: P2) -> P2 {
+        self.arraying.aim.set(Some(q));
+        match self.tool {
+            Tool::Array(step) if Self::array_from(step).is_some() => self.typed_end(&[], q),
+            _ => q,
+        }
+    }
+
+    /// What the preview says by the cursor: how many items, and the length typed, which Enter takes.
+    pub(crate) fn array_words(&self, pv: &Preview) -> String {
+        let typed = self.typed_texts();
+        match (typed.0.is_empty(), typed.1.is_empty()) {
+            (true, true) => pv.words(),
+            (false, true) => format!("{} · {} (Enter)", pv.words(), typed.0),
+            (true, false) => format!("{} · {}° (Enter)", pv.words(), typed.1),
+            (false, false) => format!("{} · {} {}° (Enter)", pv.words(), typed.0, typed.1),
+        }
+    }
+
+    /// Enter with a length typed while Array is on: the next point that far toward where the cursor was, in any view.
+    /// False when Array has no point to measure from.
+    pub(crate) fn array_enter(&mut self) -> bool {
+        let Tool::Array(step) = self.tool else { return false };
+        let (Some(base), Some(aim)) = (Self::array_from(step), self.arraying.aim.get()) else { return false };
+        let (len, ang) = (self.typed_texts().0.to_string(), self.typed_texts().1.to_string());
+        let at = self.typed_end(&[], aim);
+        self.clear_typed();
+        let length = self.session.model.units.parse(&len);
+        if !len.is_empty() && length.is_none_or(|l| !(l.is_finite() && l > 0.0 && l <= bimcraft_core::model::MAX_COORD)) {
+            self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true };
+            return true;
+        }
+        if !ang.is_empty() && at == aim {
+            self.status = Status { text: tf("`{}` is not an angle", &[&ang]), error: true };
+            return true;
+        }
+        if at.dist(base) <= TOL {
+            self.status = Status { text: t(msg!("Point the cursor the way the items go, then press Enter")).into(), error: true };
+            return true;
+        }
+        self.array_point(P2((at.0 * 1e3).round() / 1e3 + 0.0, (at.1 * 1e3).round() / 1e3 + 0.0), None);
+        true
     }
 
     /// The point a step's line is drawn from, for snapping and guides.
@@ -865,15 +936,15 @@ impl BimApp {
                     ui.end_row();
                 }
                 _ => {
-                    ui.label(t(msg!("Spacing")));
+                    let l = ui.label(t(msg!("Spacing")));
                     let step = match a.kind {
                         Kind::Path => a.path_step(),
                         _ => a.step().length(),
                     };
-                    let mut text = model.field(step);
-                    let r = ui.add(TextEdit::singleline(&mut text).desired_width(90.0));
-                    if r.lost_focus()
-                        && let Some(s) = model.units.parse(&text).filter(|s| s.is_finite() && *s > TOL && (*s - step).abs() > 1e-6)
+                    // Kept as typed until Enter or a click away: the model's spacing, shown anew each frame, would undo it.
+                    let typed = self.field(ui, aid, "array-spacing", model.field(step), l.id, "");
+                    if let Some(s) =
+                        typed.and_then(|text| model.units.parse(&text)).filter(|s| s.is_finite() && *s > TOL && (*s - step).abs() > 1e-6)
                     {
                         edit = Some(match a.kind {
                             Kind::Path => json!({"id": aid, "fit": "second", "spacing": s}),
