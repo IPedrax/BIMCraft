@@ -3381,7 +3381,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:448
 #: crates/ui-egui/src/graphics.rs:1167
 #: crates/ui-egui/src/groups.rs:165
-#: crates/ui-egui/src/groups.rs:557
+#: crates/ui-egui/src/groups.rs:556
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:143
 #: crates/ui-egui/src/linestyles.rs:358
@@ -3811,7 +3811,7 @@ msgstr ""
 msgid "Changes to a type affect every filled region of that type."
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:543
+#: crates/ui-egui/src/groups.rs:542
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr ""
 
@@ -6208,7 +6208,7 @@ msgstr ""
 msgid "Create Material"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:554
+#: crates/ui-egui/src/groups.rs:553
 msgid "Create New Type"
 msgstr ""
 
@@ -9760,7 +9760,7 @@ msgstr ""
 msgid "Flat: it has no slope arrow. Draw one from where its top stays toward where it rises."
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:475
+#: crates/ui-egui/src/groups.rs:474
 #: crates/ui-egui/src/properties.rs:376
 #: crates/ui-rune/src/props/table.rs:186
 msgid "Flexible"
@@ -10675,7 +10675,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:540
+#: crates/ui-egui/src/groups.rs:539
 msgid "Group Changed"
 msgstr ""
 
@@ -13426,7 +13426,7 @@ msgstr ""
 msgid "Make and change the sets of views and sheets"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:553
+#: crates/ui-egui/src/groups.rs:552
 msgid "Make each changed group a group type of its own, as it now stands"
 msgstr ""
 
@@ -26157,7 +26157,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:119
 #: crates/ui-egui/src/groups.rs:400
-#: crates/ui-egui/src/groups.rs:550
+#: crates/ui-egui/src/groups.rs:549
 msgid "Ungroup"
 msgstr ""
 
@@ -26165,7 +26165,7 @@ msgstr ""
 msgid "Ungroup (UG): its members as plain elements, where they are"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:550
+#: crates/ui-egui/src/groups.rs:549
 msgid "Ungroup the changed groups and keep the change"
 msgstr ""
 
@@ -27940,7 +27940,7 @@ msgstr ""
 msgid "`{}` is not a slope in degrees"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:481
+#: crates/ui-egui/src/groups.rs:480
 msgid "`{}` is not a spacing"
 msgstr ""
 
@@ -28925,8 +28925,8 @@ msgstr ""
 msgid "there's a parameter `{}` already"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:495
-#: crates/ui-egui/src/groups.rs:512
+#: crates/ui-egui/src/groups.rs:494
+#: crates/ui-egui/src/groups.rs:511
 msgid "there's no detail group yet: select detail lines and Create Group"
 msgstr ""
 
@@ -28938,7 +28938,7 @@ msgstr ""
 msgid "there's no folder to keep favorites in here"
 msgstr ""
 
-#: crates/ui-egui/src/groups.rs:521
+#: crates/ui-egui/src/groups.rs:520
 msgid "there's no model group yet: select model elements and Create Group"
 msgstr ""
 

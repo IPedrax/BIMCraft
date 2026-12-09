@@ -470,7 +470,6 @@ impl BimApp {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Model Group")));
-        c.response.labelled_by(l.id);
         self.model_group_type = chosen;
         ui.checkbox(&mut self.group_flexible, t("Flexible")).on_hover_text(t(FLEXIBLE_TIP));
     }
