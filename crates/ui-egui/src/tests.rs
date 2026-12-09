@@ -113,13 +113,20 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
             )
     };
     let nodes: Vec<_> = h.get_all_by_label(label).collect();
-    nodes
+    let node = nodes
         .iter()
         .rev()
         .find(|n| clickable(n.accesskit_node().role()))
         .or_else(|| nodes.last())
-        .unwrap_or_else(|| panic!("no `{label}`"))
-        .click();
+        .unwrap_or_else(|| panic!("no `{label}`"));
+    // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
+    // frame's release.
+    let pos = node.rect().center();
+    h.hover_at(pos);
+    h.run();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run();
 }
 

@@ -134,6 +134,7 @@ fn the_first_send_is_agreed_to_and_a_message_makes_a_wall_in_one_undo_step() {
         h.get_by_label_contains("sent to Anthropic Claude");
         set_key(&mut h, KEY);
         write(&mut h, "draw a wall four metres long");
+        eprintln!("ASSIST before input={:?} chat={}", h.state().assistant.input, h.state().assistant.chat.is_some());
         click_in_palette(&mut h, "Agree and send");
         eprintln!(
             "ASSIST input={:?} busy={} seen={} model={:?} key={:?} log={:?}",
