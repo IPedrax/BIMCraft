@@ -1,8 +1,10 @@
 # IFC import: bodies, colours, classes
 
 An IFC file becomes a project by File > Open, is shown in one by Insert > Link Model, or has its elements brought into the
-project open by Insert > Import IFC (`insert`, as Insert from File: on the project's levels where they have the same name, the
-file's project information left behind where the project has its own). What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
+project open by Insert > Import IFC (`insert`, as Insert from File). A whole-file insert brings the library even when no
+new elements come in. It reuses levels of exactly the same name and elevation only when the source level has default settings,
+no viewport on a sheet or primary plan of its own, and a GUID not already here. The file's project information stays behind
+where the project has its own. What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
 it makes and [looking at the result](looking-at-results.md) of checking an import. Each element is measured from its body, so
 how a file builds a body is what decides whether it comes in.
 
