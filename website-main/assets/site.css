@@ -1235,3 +1235,188 @@ pre.code .c {
     display: none;
   }
 }
+
+/* The showcase video under the hero */
+
+.video {
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-2);
+  padding: 8px;
+}
+
+.video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--ink);
+}
+
+.video figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 4px 2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.video figcaption b {
+  color: var(--forest);
+  font-weight: 500;
+}
+
+.video figcaption span + span {
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .video figcaption span + span {
+    display: none;
+  }
+}
+
+/* Screenshot captions with a title */
+
+.shots figcaption {
+  display: block;
+  font-family: var(--body);
+  font-size: 13.5px;
+  letter-spacing: 0;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.shots figcaption b {
+  font-family: var(--display);
+  font-weight: 600;
+  color: var(--forest);
+}
+
+/* The list of good stuff */
+
+.cool {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 32px;
+  border-top: 1px solid var(--line-strong);
+}
+
+@media (max-width: 900px) {
+  .cool {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .cool {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cool li {
+  position: relative;
+  padding: 13px 0 13px 22px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.cool li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 19px;
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+}
+
+.cool li:nth-child(3n + 2)::before {
+  background: var(--orange);
+}
+
+.cool li:nth-child(3n)::before {
+  background: var(--gold);
+}
+
+.cool li b {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* How to contribute */
+
+.contribute {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 56px);
+  padding: clamp(28px, 5vw, 48px);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+
+@media (max-width: 860px) {
+  .contribute {
+    grid-template-columns: 1fr;
+  }
+}
+
+.contribute h2 {
+  margin: 8px 0 14px;
+}
+
+.contribute p {
+  margin: 0 0 24px;
+  color: var(--ink-2);
+  max-width: 34em;
+}
+
+.ways {
+  list-style: none;
+  counter-reset: way;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line-strong);
+  align-self: start;
+}
+
+.ways li {
+  counter-increment: way;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.ways li::before {
+  content: counter(way, decimal-leading-zero);
+  grid-row: span 2;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--green);
+  padding-top: 3px;
+}
+
+.ways li b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* A screenshot that is about colour shows its colour. */
+.shot.color img {
+  mix-blend-mode: normal;
+  opacity: 1;
+}

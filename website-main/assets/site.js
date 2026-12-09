@@ -219,7 +219,53 @@
     });
   }
 
+  // The showcase video: loads when it comes near, plays (muted) while it's on screen, pauses when it leaves.
+  function scrollVideos() {
+    const videos = $$("video[data-autoplay]");
+    if (!videos.length) return;
+    const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const load = (v) => {
+      if (!v.src && v.dataset.src) {
+        v.src = v.dataset.src;
+        v.preload = "auto";
+      }
+    };
+    if (!("IntersectionObserver" in window)) {
+      videos.forEach(load);
+      return;
+    }
+    const near = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && (load(e.target), near.unobserve(e.target))),
+      { rootMargin: "400px 0px" },
+    );
+    const seen = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          const v = e.target;
+          if (e.isIntersecting && e.intersectionRatio >= 0.45) {
+            load(v);
+            if (!calm && !v.dataset.userPaused) v.play().catch(() => {});
+          } else if (!v.paused) {
+            v.dataset.autoPaused = "1";
+            v.pause();
+          }
+        }),
+      { threshold: [0, 0.45] },
+    );
+    videos.forEach((v) => {
+      // A pause the visitor makes sticks; a pause from scrolling away doesn't.
+      v.addEventListener("pause", () => {
+        if (v.dataset.autoPaused) delete v.dataset.autoPaused;
+        else v.dataset.userPaused = "1";
+      });
+      v.addEventListener("play", () => delete v.dataset.userPaused);
+      near.observe(v);
+      seen.observe(v);
+    });
+  }
+
   async function main() {
+    scrollVideos();
     const [d, r] = await Promise.all([detect(), release()]);
     const rec = recommend(d);
     document.documentElement.dataset.os = d.os;
