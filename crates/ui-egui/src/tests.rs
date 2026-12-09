@@ -156,14 +156,13 @@ fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
 fn topmost(h: &mut Harness<BimApp>, name: &str) {
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
     let tab = h.get_all_by_label(name).map(|n| n.rect()).find(|r| tabs.iter().any(|t| t.contains(r.center())));
-    let top = tab.map(|r| r.center());
-    let top = top.or_else(|| h.get_all_by_label(name).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.rect().center()));
-    let pos = top.unwrap();
-    if h.state().browser_rect.contains(pos) {
+    if browser_row_in(h, name).is_some() {
         // A browser row picks a view on a click and opens it on a double click.
-        h.run_steps(15);
-        double_click_at(h, pos);
+        browse(h, name);
+    } else if let Some(tab) = tab {
+        click_at(h, tab.center());
     } else {
+        let pos = h.get_all_by_label(name).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.rect().center()).unwrap();
         click_at(h, pos);
     }
 }
@@ -210,8 +209,8 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
     double_click_at(h, browser_row(h, label));
 }
 
-/// The Project Browser's entry named `label`, the topmost of them, not its view tab.
-fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+/// The Project Browser's row named `label`, if there is one: not a view tab, nor a label elsewhere.
+fn browser_row_in<'a>(h: &'a Harness<BimApp>, label: &'a str) -> Option<egui_kittest::Node<'a>> {
     use egui_kittest::kittest::NodeT;
     let rect = h.state().browser_rect;
     let find = h.get_by_label("Search the Project Browser").rect();
@@ -225,7 +224,12 @@ fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest:
                 && !tabs.iter().any(|tab| tab.contains(at))
         })
         .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
-        .unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
+}
+
+/// The Project Browser's entry named `label`, the topmost of them, not its view tab; the topmost label when the browser
+/// has no such row (a tab or a ribbon button).
+fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    browser_row_in(h, label).unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
 }
 
 /// The point of the Project Browser's row named `label`; not its view tab.
