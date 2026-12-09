@@ -107,7 +107,6 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
                     | Role::MenuItem
                     | Role::MenuItemCheckBox
                     | Role::MenuItemRadio
-                    | Role::Option
                     | Role::ListBoxOption
                     | Role::MenuListOption
                     | Role::TreeItem
