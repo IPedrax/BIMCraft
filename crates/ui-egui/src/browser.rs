@@ -198,6 +198,7 @@ impl BrowserSel {
             BrowserSel::View(Pick::View(Sheet::Plan(id)))
             | BrowserSel::View(Pick::View(Sheet::Ceiling(id)))
             | BrowserSel::View(Pick::View(Sheet::Section(id)))
+            | BrowserSel::View(Pick::View(Sheet::Drafting(id)))
             | BrowserSel::View(Pick::View(Sheet::Paper(id)))
             | BrowserSel::View(Pick::View(Sheet::Table(id))) => Some(BrowserDelete::Element(*id)),
             BrowserSel::View(Pick::View3D(Some(id))) => Some(BrowserDelete::Element(*id)),
@@ -1035,7 +1036,7 @@ impl BimApp {
         let m = &self.session.model;
         let gone = match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) => m.level(id).is_none() && m.elements.get(id).is_none(),
-            Sheet::Section(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
+            Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
             Sheet::Paper(id) => m.sheet(id).is_none(),
             Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..) => false,
         };
@@ -1529,7 +1530,9 @@ impl BimApp {
         for id in m.rare("detail") {
             let Some(Element::DetailView(v)) = m.elements.get(id) else { continue };
             if let Some(parent) = m.elements.id(v.parent) {
-                by_parent.entry(parent).or_default().push((id, v.name.clone()));
+                // A reference callout is named by the drafting view it opens.
+                let name = v.target.and_then(|t| m.view_name(t)).unwrap_or(v.name.as_str()).to_string();
+                by_parent.entry(parent).or_default().push((id, name));
             }
         }
         if !by_parent.is_empty() {
@@ -1540,7 +1543,13 @@ impl BimApp {
                     let leaves = details
                         .into_iter()
                         .map(|(id, name)| {
-                            let sheet = if m.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) };
+                            let sheet = match m.elements.get(id) {
+                                Some(Element::DetailView(v)) if v.target.is_some() => {
+                                    v.target.and_then(|t| m.elements.id(t)).map_or_else(|| Sheet::Section(id), Sheet::Drafting)
+                                }
+                                _ if m.plan_level(id).is_some() => Sheet::Plan(id),
+                                _ => Sheet::Section(id),
+                            };
                             self.view_leaf(&name, sheet).renamed(Ren::View(id))
                         })
                         .collect();
@@ -1553,6 +1562,27 @@ impl BimApp {
                 true,
                 parents.into_iter().map(|(parent, leaves)| Node::group(&parent, true, leaves)).collect(),
             ));
+        }
+        // Drafting views: drawings of the project's own, each with Duplicate.
+        let mut drawings: Vec<(Id, String)> = m
+            .rare("drafting")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::DraftingView(v)) => Some((id, v.name.clone())),
+                _ => None,
+            })
+            .collect();
+        if !drawings.is_empty() {
+            drawings.sort_by(|a, b| a.1.cmp(&b.1));
+            let leaves = drawings
+                .into_iter()
+                .map(|(id, name)| {
+                    self.view_leaf(&name, Sheet::Drafting(id))
+                        .renamed(Ren::View(id))
+                        .with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))])
+                })
+                .collect();
+            kids.push(Node::group(t("Drafting Views"), true, leaves));
         }
         Node::group(t("Views (all)"), true, kids)
     }

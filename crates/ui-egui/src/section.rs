@@ -641,11 +641,18 @@ impl BimApp {
             }
             P2((p.0 / 10.0).round() * 10.0, (p.1 / 10.0).round() * 10.0)
         };
-        // A double click on a detail's callout opens the detail.
+        // A double click on a detail's callout opens the detail; a reference callout opens the drafting view it refers to.
         if response.double_clicked()
             && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_))))
         {
-            self.open_sheet(if model.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) });
+            let sheet = match model.elements.get(id) {
+                Some(Element::DetailView(v)) if v.target.is_some() => {
+                    v.target.and_then(|t| model.elements.id(t)).map_or_else(|| Sheet::Section(id), Sheet::Drafting)
+                }
+                _ if model.plan_level(id).is_some() => Sheet::Plan(id),
+                _ => Sheet::Section(id),
+            };
+            self.open_sheet(sheet);
             return;
         }
         // A double click on a note writes in it.

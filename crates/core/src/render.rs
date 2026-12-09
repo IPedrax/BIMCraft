@@ -4248,7 +4248,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
-                detail_mark(&mut d, dv);
+                detail_mark(&mut d, m, dv);
             }
             // A spot slope reads a plan's floor or roof; a section has none to show.
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
@@ -4478,10 +4478,11 @@ pub fn draw_at(m: &Model, level: impl Key, view: View, k: f32) -> Drawing {
     draw_plan(m, level, view, false, k, f64::from(k) * sheet::DENSITY / view.scale, false)
 }
 
-/// What detail view `id` shows of its parent: its region.
+/// What detail view `id` shows of its parent: its region. A reference callout has no drawing of its own: its mark opens the
+/// view it refers to.
 pub(crate) fn detail_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
     match m.elements.get(id)? {
-        Element::DetailView(v) => Some(v.region),
+        Element::DetailView(v) => v.target.is_none().then_some(v.region),
         _ => None,
     }
 }
@@ -4514,6 +4515,91 @@ pub fn detail_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     } else {
         section_at(m, id, view, k)
     }
+}
+
+/// What drafting view `id` shows, mm in its own coordinates: its crop, or everything drawn with a metre round it; none for
+/// another view.
+pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
+    let Element::DraftingView(v) = m.elements.get(id)? else { return None };
+    if let Some(crop) = v.crop {
+        return Some(crop);
+    }
+    let guid = m.guid(id);
+    let mut lo = P2(f64::INFINITY, f64::INFINITY);
+    let mut hi = P2(f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let mut any = false;
+    for e in m.lookup().referrers(&guid).filter_map(|e| m.elements.get(e)) {
+        let pts: Vec<P2> = match e {
+            Element::DetailLine(l) if m.same(l.view, id) => l.curve.points(),
+            Element::FilledRegion(r) if m.same(r.view, id) => r.sketch.iter().flat_map(|c| c.points()).collect(),
+            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader).collect(),
+            Element::Annotation(a) if m.same(a.view, id) => vec![a.at],
+            Element::Table(t) if m.same(t.view, id) => vec![t.at],
+            Element::Dimension(d) if d.view.is_some_and(|v| m.same(v, id)) => vec![d.at],
+            Element::RepeatingDetail(r) if m.same(r.view, id) => vec![r.start, r.end],
+            Element::DetailGroup(g) if m.same(g.view, id) => vec![g.at],
+            _ => continue,
+        };
+        for p in pts {
+            lo = P2(lo.0.min(p.0), lo.1.min(p.1));
+            hi = P2(hi.0.max(p.0), hi.1.max(p.1));
+            any = true;
+        }
+    }
+    // An empty view keeps a ten-metre sheet round its origin, so there is somewhere to draw.
+    Some(if any { [lo - P2(1000.0, 1000.0), hi + P2(1000.0, 1000.0)] } else { [P2(-5000.0, -5000.0), P2(5000.0, 5000.0)] })
+}
+
+/// Drafting view `id` fitted into `width` x `height` px, at its scale.
+pub fn drafting_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
+    match drafting_extent(m, id) {
+        Some([lo, hi]) => fit(&[lo, hi], width, height, scale_of(m, id)),
+        None => fit(&[], width, height, scale_of(m, id)),
+    }
+}
+
+/// Drafting view `id` through `view`: its annotation alone, in its own coordinates. `k` is its annotation's size as it is laid
+/// out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
+pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
+    let n = f64::from(k) * sheet::DENSITY / view.scale;
+    let mut d = Drawing::new(view);
+    (d.k, d.paper, d.detail, d.weights) = (k, paper_of(n, view.scale), Detail::Fine, m.line_weights().at(n));
+    let Some(own_view) = m.elements.id(id) else { return d };
+    let look = Look::of(m, own_view);
+    d.pattern_styles = look.pattern_styles();
+    let own: Vec<(Id, &Element)> =
+        m.lookup().referrers(&m.guid(own_view)).filter(|e| look.shows(*e)).filter_map(|e| Some((e, m.elements.get(e)?))).collect();
+    // Filled regions over the paper, under the lines.
+    for &(nid, e) in &own {
+        if let Element::FilledRegion(r) = e
+            && m.same(r.view, own_view)
+        {
+            d.owner = Some(nid);
+            filled_region(&mut d, m, r);
+        }
+    }
+    for &(nid, e) in &own {
+        d.owner = Some(nid);
+        match e {
+            Element::Text(n) if m.same(n.view, own_view) => note(&mut d, m, n),
+            Element::Annotation(a) if m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
+            Element::Table(t) if m.same(t.view, own_view) => table::draw(&mut d, m, t),
+            Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, own_view)) => dimension(&mut d, m, dm),
+            Element::DetailLine(l) if m.same(l.view, own_view) => detail_line(&mut d, m, l),
+            Element::RepeatingDetail(r) if m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
+            _ => {}
+        }
+    }
+    d.owner = None;
+    d.by_category(|o, sub| style_of(m, o, sub));
+    look.dress(&mut d);
+    d.weigh(|o| annotates(m, o));
+    d
+}
+
+/// [`drafting_at`] in an open view, its annotation at its own scale.
+pub fn drafting(m: &Model, id: impl Key, view: View) -> Drawing {
+    drafting_at(m, id, view, annotation(m, id, view))
 }
 
 /// How much finer a plan reads a scan's index where its cut plane cuts it, within [`crate::snap::CUT_BAND`], than elsewhere.
@@ -5877,7 +5963,7 @@ pub(crate) fn plan_raw(
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
                 if inside(v.middle()) {
-                    detail_mark(&mut d, v);
+                    detail_mark(&mut d, m, v);
                 }
             }
             // A camera stands on its level's plan: a symbol at its eye, and a line to what it looks at.
@@ -9183,7 +9269,7 @@ fn detail_boundary(d: &mut Drawing, v: &crate::model::DetailView) {
 
 /// A detail view's callout in its parent: a circle 8 mm across on the paper, holding its number, and a line to the middle
 /// of the fragment it shows. It grows with the view's annotation, as a section's mark does.
-fn detail_mark(d: &mut Drawing, v: &crate::model::DetailView) {
+fn detail_mark(d: &mut Drawing, m: &Model, v: &crate::model::DetailView) {
     // Its circle stands where its mark is, or just outside the fragment's north-east corner before it is moved: 4 mm on
     // the paper, as big as the view's annotation.
     let k = d.k;
@@ -9210,8 +9296,9 @@ fn detail_mark(d: &mut Drawing, v: &crate::model::DetailView) {
         .collect();
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     d.stroke(ring, Pen::BUBBLE, INK, None, true);
-    // Its name, shrunk to fit the circle when it is long.
-    let text = v.label();
+    // Its number in the circle, as Revit marks a callout; a callout with none yet shows the view's name.
+    let text =
+        if v.number.trim().is_empty() { v.target.and_then(|t| m.view_name(t)).unwrap_or_else(|| v.label()) } else { v.number.trim() };
     let per_pixel = font::width(text, 1.0).max(1e-6);
     let height = (10.0 * k).min(1.6 * r / per_pixel).max(4.0 * k);
     d.text(text, at, height, INK);

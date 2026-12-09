@@ -99,7 +99,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
             let source = base.elements.id(base.plan_source(l)).unwrap_or(l);
             (json!(source), Some(source))
         }
-        Sheet::Section(s) => (json!(s), Some(s)),
+        Sheet::Section(s) | Sheet::Drafting(s) => (json!(s), Some(s)),
         Sheet::View3D => (three_d.map_or_else(|| json!("{3D}"), |id| json!(id)), three_d.or_else(|| base.default_3d())),
         Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => return Ok(Arc::clone(base)),
     };

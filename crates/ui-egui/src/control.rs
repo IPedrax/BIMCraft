@@ -432,6 +432,9 @@ impl BimApp {
                 Some(id),
                 m.section(id).is_some(),
             ),
+            crate::Sheet::Drafting(id) => {
+                ("drafting", Some(id), matches!(m.elements.get(id), Some(bimcraft_core::model::Element::DraftingView(_))))
+            }
             crate::Sheet::Paper(id) => ("sheet", Some(id), m.sheet(id).is_some()),
             crate::Sheet::Schedule(category) => ("schedule", bimcraft_core::schedule::standard(m, category).0, true),
             crate::Sheet::Table(id) => {

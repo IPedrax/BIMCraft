@@ -418,6 +418,8 @@ mod dimension_edit_tests;
 #[cfg(test)]
 mod dimension_tests;
 #[cfg(test)]
+mod drafting_tests;
+#[cfg(test)]
 mod line_tests;
 #[cfg(test)]
 mod mep_tests;

@@ -83,6 +83,8 @@ pub enum Kind {
     Schedule,
     /// A reinforced member's detail drawing.
     RebarDetail,
+    /// A drafting view: drawing of the project's own, showing no model.
+    Drafting,
     /// The whole project.
     Project,
 }
@@ -98,6 +100,7 @@ impl Kind {
             Kind::Sheet => "Sheet",
             Kind::Schedule => "Schedule",
             Kind::RebarDetail => "Reinforcement Detail",
+            Kind::Drafting => "Drafting View",
             Kind::Project => "Project",
         }
     }
@@ -105,7 +108,7 @@ impl Kind {
     /// What content it can be made into.
     pub fn gives(self) -> &'static [Takes] {
         match self {
-            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail => &[Takes::Drawing],
+            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail | Kind::Drafting => &[Takes::Drawing],
             Kind::View3D => &[Takes::Drawing, Takes::Model],
             Kind::Schedule => &[Takes::Table, Takes::Drawing],
             Kind::Project => &[Takes::Model],
@@ -124,6 +127,7 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
         Element::Sheet(_) => Kind::Sheet,
         Element::Schedule(_) => Kind::Schedule,
         Element::RebarDetail(_) => Kind::RebarDetail,
+        Element::DraftingView(_) => Kind::Drafting,
         _ => return None,
     })
 }
@@ -606,7 +610,7 @@ impl naming::Tokens for ModelTokens<'_> {
                 })
                 .unwrap_or_default(),
             "Scale" => match kind {
-                Some(Kind::Plan | Kind::Section | Kind::Elevation | Kind::View3D) => {
+                Some(Kind::Plan | Kind::Section | Kind::Elevation | Kind::View3D | Kind::Drafting) => {
                     self.id.map(|id| format!("1-{}", crate::graphics::scale_of(m, id).round())).unwrap_or_default()
                 }
                 _ => String::new(),

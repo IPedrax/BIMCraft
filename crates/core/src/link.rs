@@ -54,6 +54,7 @@ fn built(e: &Element) -> bool {
             | Element::View3D(_)
             | Element::PlanView(_)
             | Element::DetailView(_)
+            | Element::DraftingView(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ProjectInfo(_)
