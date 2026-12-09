@@ -113,10 +113,13 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
             )
     };
     let nodes: Vec<_> = h.get_all_by_label(label).collect();
+    let hidden = |n: &egui_kittest::Node<'_>| n.accesskit_node().is_hidden();
     let node = nodes
         .iter()
         .rev()
-        .find(|n| clickable(n.accesskit_node().role()))
+        .find(|n| !hidden(n) && clickable(n.accesskit_node().role()))
+        .or_else(|| nodes.iter().rev().find(|n| clickable(n.accesskit_node().role())))
+        .or_else(|| nodes.iter().rev().find(|n| !hidden(n)))
         .or_else(|| nodes.last())
         .unwrap_or_else(|| panic!("no `{label}`"));
     // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same

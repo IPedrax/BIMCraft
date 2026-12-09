@@ -75,7 +75,9 @@ fn click_in_palette(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn write(h: &mut Harness<BimApp>, text: &str) {
-    h.get_by_role(Role::MultilineTextInput).focus();
+    // A pointer click, as a user puts the caret in the box: an accesskit focus request after the Settings page
+    // closed did not reach the field in 0.38.
+    h.get_by_role(Role::MultilineTextInput).click();
     h.run();
     h.get_by_role(Role::MultilineTextInput).type_text(text);
     h.run();
