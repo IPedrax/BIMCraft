@@ -1207,6 +1207,52 @@ pub static ALL: &[Command] = &[
         print_set,
     ),
     edit(
+        "browser_organization",
+        ui_msg!("Browser Organization"),
+        &[],
+        "{mode?: \"parameters\" | \"folders\", views?: scheme name or null, sheets?: ..., schedules?: ...} how the Project \
+         Browser organizes its three trees, as Revit's Browser Organization and Archicad's View Map. `parameters` groups each \
+         tree by the scheme in force for it (`browser_scheme`; null, the default: views and schedules by type, sheets one \
+         list); `folders` is by hand (`browser_folder`, `browser_move`), the same for all three. Turned to folders, the grouping \
+         in force becomes the folders; turned back to parameters, the folders go and every tree is grouped by its default again \
+         (the reply says `reset`). A row no folder holds is at the top of its tree, where a new view lands. Without parameters, \
+         the organization: the mode, each tree's scheme and folders (each {id, guid, name, folders, items}), and the schemes",
+        crate::browser::run::browser_organization,
+    ),
+    edit(
+        "browser_scheme",
+        ui_msg!("Browser Organization Scheme"),
+        &[],
+        "{name?, tree?: \"views\" | \"sheets\" | \"schedules\", by?: [field or {by: field, chars?: n}, …], rename?, delete?: true} \
+         a named way to group one tree of the Project Browser, outermost first, up to six levels; `chars` groups by a value's \
+         first n characters (a sheet number's discipline letter). Views group by type, level, scale, detail, template, phase, \
+         sheet or name; sheets by number, name, size, title_block or {field: \"a title block field\"}; schedules by type, \
+         category, sheet or name. A new scheme needs `tree`; `browser_organization {views: name}` puts it in force. Deleted, a \
+         tree it organized is grouped by its default. Without `name`, lists the schemes",
+        crate::browser::run::browser_scheme,
+    ),
+    edit(
+        "browser_folder",
+        ui_msg!("Browser Folder"),
+        &[],
+        "{tree?, name?, in?: folder, folder?: id, GUID or path (\"Plans/Level 1\", with `tree`), rename?, delete?: true} a folder \
+         of the Project Browser organized by hand (`browser_organization {mode: \"folders\"}` first): `name` makes one at the top \
+         of `tree` or `in` another; `folder` with `rename` renames it, with `delete` takes it away, what it held going up to the \
+         folder it was in (a folder of the same name there joins it). Folder names have no `/` and are unique side by side. \
+         Without parameters, the organization",
+        crate::browser::run::browser_folder,
+    ),
+    edit(
+        "browser_move",
+        ui_msg!("Move to Folder"),
+        &[],
+        "{views?: [id, GUID, {ceiling: level or plan view}, \"{3D}\", a schedule every project has by name or category, a view's \
+         name or a sheet's number, …], folders?: [folder, …], to: folder or null, tree?} puts rows and folders of the Project \
+         Browser into folder `to`, or with null at the top of their tree, out of whichever folder held them; a folder takes what \
+         is in it along, and never goes into itself. Each stays in its own tree: views, sheets or schedules",
+        crate::browser::run::browser_move,
+    ),
+    edit(
         "publish_set",
         ui_msg!("Publisher"),
         &[],

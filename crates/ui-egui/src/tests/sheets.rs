@@ -158,12 +158,18 @@ fn a_project_schedule_dragged_to_a_sheet_is_placed_as_it_is_without_making_anoth
 }
 
 #[test]
-fn clicking_a_schedule_row_still_opens_it_now_that_the_row_can_be_dragged() {
+fn a_schedule_row_is_picked_by_a_click_and_opened_by_a_double_click_now_that_it_can_be_dragged() {
     let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
     h.get_by_label("Room Schedule").scroll_to_me();
     h.run();
     let row = h.get_by_label("Room Schedule").rect().center();
     click_at(&mut h, row);
+    assert!(matches!(h.state().sheet, Sheet::Plan(_)), "a click picks the schedule, it does not open it");
+    assert!(matches!(
+        h.state().browser_sel.first(),
+        Some(crate::browser::BrowserSel::View(crate::browser::Pick::View(Sheet::Schedule("room"))))
+    ));
+    double_click_at(&mut h, row);
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
 }
 
@@ -174,7 +180,7 @@ fn a_schedule_let_go_off_the_paper_or_with_no_sheet_open_places_nothing() {
     let plan = P2(4000.0, 3000.0);
     drag_schedule(&mut h, "Room Schedule", plan);
     assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
-    assert_eq!(h.state().status.text, "open a sheet to drop a schedule on it");
+    assert_eq!(h.state().status.text, "open a sheet to drop a view or a schedule on it");
     // With the sheet open, a release beside its paper makes nothing either.
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
