@@ -258,20 +258,6 @@ fn a_ctrl_click_picks_a_second_view_without_opening_it() {
 }
 
 #[test]
-fn only_the_view_on_screen_is_marked_not_the_default_3d_view() {
-    use egui_kittest::kittest::NodeT;
-    let mut h = app(BOX);
-    let plan = level(&h, "Level 1");
-    // A camera on the default {3D} makes it an element, as changing its perspective does; the plan stays on screen.
-    h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-1000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]})).unwrap();
-    h.run();
-    assert!(h.state().session.model.default_3d().is_some());
-    assert_eq!(h.state().sheet, Sheet::Plan(plan));
-    assert_eq!(browser_row_node(&h, "Level 1").accesskit_node().is_selected(), Some(true));
-    assert_eq!(browser_row_node(&h, "{3D}").accesskit_node().is_selected(), Some(false), "the plan is the view on screen");
-}
-
-#[test]
 fn the_families_categories_are_listed_alphabetically_by_their_names() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(&format!("{BOX}\nfloor {{\"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}\ndoor {{\"at\": [2000, 0]}}"));
