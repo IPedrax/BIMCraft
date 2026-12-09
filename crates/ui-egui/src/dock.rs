@@ -788,13 +788,23 @@ impl BimApp {
                 Side::Right => Panel::right("dock-right").default_size(width + RIGHT_EXTRA),
                 Side::Bottom => Panel::bottom("dock-bottom").default_size(240.0),
             };
-            panel
+            let _shown = panel
                 .frame(frame)
                 .show_separator_line(false)
                 .resizable(true)
                 .min_size(140.0)
                 .max_size(most)
                 .show(ui, |ui| self.dock_side(ui, side, &stacks));
+            // egui 0.38 keys PanelState by a nested parent's id; the tests read the panel's rect from here instead.
+            #[cfg(test)]
+            {
+                let name = match side {
+                    Side::Left => "left",
+                    Side::Right => "right",
+                    Side::Bottom => "bottom",
+                };
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("dock-side-rect", name)), _shown.response.rect));
+            }
         }
     }
 

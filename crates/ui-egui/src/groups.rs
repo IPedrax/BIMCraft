@@ -455,7 +455,6 @@ impl BimApp {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Group")));
-        c.response.labelled_by(l.id);
         self.group_type = chosen;
     }
 

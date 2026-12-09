@@ -59,6 +59,9 @@ fn ctrl_picks_views_in_the_browser_and_its_right_click_makes_them_a_print_set() 
 #[test]
 fn shift_picks_a_run_and_mixed_kinds_are_multiple_categories() {
     let mut h = app(PROJECT);
+    // The whole browser tree, not only the rows a 800-point window shows.
+    h.set_size(vec2(1280.0, 2400.0));
+    h.run();
     let l = levels(&h);
     let sheet = h.state().session.model.sheets()[0];
     click_in(&mut h, "Level 1", Modifiers::NONE);

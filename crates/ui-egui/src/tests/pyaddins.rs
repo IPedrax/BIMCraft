@@ -342,7 +342,7 @@ fn the_player_keeps_its_width_frame_after_frame() {
     h.state_mut().pyaddins.reload();
     press(&mut h, "PyAddins");
     press(&mut h, "Player");
-    let width = |h: &Harness<BimApp>| panel_rect(h, "dock-right").width();
+    let width = |h: &Harness<BimApp>| panel_rect(h, "right").width();
     let before = width(&h);
     h.run_steps(20);
     assert_eq!(width(&h), before, "the palette with its rows closed");

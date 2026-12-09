@@ -421,7 +421,6 @@ impl BimApp {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Line Style")));
-        c.response.labelled_by(l.id);
     }
 
     /// The Detail Line tool's Options Bar: the line style it draws in.
@@ -439,7 +438,6 @@ impl BimApp {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Line Style")));
-        c.response.labelled_by(l.id);
         self.insulation_options(ui);
         if self.shape().chains() {
             ui.checkbox(&mut self.line_chain, t("Chain"));

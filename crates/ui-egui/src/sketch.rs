@@ -1785,7 +1785,6 @@ impl BimApp {
                 }
             });
             c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("Line Style")));
-            c.response.labelled_by(l.id);
             // A style picked restyles the lines picked.
             if sk.region.1 != was {
                 let (style, picked) = (sk.region.1.clone(), sk.picked.clone());

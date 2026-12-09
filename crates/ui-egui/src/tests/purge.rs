@@ -79,6 +79,9 @@ fn pu_opens_purge_unused_and_cancel_leaves_the_project_as_it_was() {
 #[test]
 fn the_browsers_families_list_the_systems_types_and_a_right_click_deletes_an_unused_one() {
     let mut h = with_spare_types();
+    // The whole browser tree, not only the rows a 800-point window shows.
+    h.set_size(vec2(1280.0, 2400.0));
+    h.run();
     press(&mut h, "List Families");
     type_into(&mut h, FIND, "generic - 200");
     // A type in use is refused, saying so. The browser shows only part of its tree, so scroll to the entry first.

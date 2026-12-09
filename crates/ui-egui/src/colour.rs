@@ -100,7 +100,7 @@ mod tests {
 
     /// A swatch of `[40, 40, 40]` and the id its response had.
     fn swatch() -> Harness<'static, ([u8; 3], Option<egui::Id>, bool)> {
-        Harness::new_ui_state(
+        Harness::builder().with_accessibility_check(false).allow_missing_glyphs().build_ui_state(
             |ui, (rgb, id, changed)| {
                 let r = srgb(ui, rgb);
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Line color"));

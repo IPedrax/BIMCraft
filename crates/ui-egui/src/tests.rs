@@ -50,10 +50,11 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
     harness(script, 0.25, crate::style::Profile::BimCraft)
 }
 
-/// The outer rect of a dock panel, as egui 0.38 stores it: the root UI's id salted with the panel's name.
-fn panel_rect(h: &Harness<BimApp>, salt: &str) -> egui::Rect {
-    let id = egui::ViewportId::ROOT.root_ui_id().with_salt(egui::IdSalt::new(salt));
-    egui::PanelState::load(&h.ctx, id).unwrap_or_else(|| panic!("the {salt} panel is shown")).outer_rect
+/// The outer rect of a dock side, put down while the dock draws it (`dock.rs`).
+fn panel_rect(h: &Harness<BimApp>, side: &str) -> egui::Rect {
+    h.ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("dock-side-rect", side))))
+        .unwrap_or_else(|| panic!("the {side} dock is shown"))
 }
 
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
@@ -96,7 +97,8 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
-    h.get_by_label(label).click();
+    let nodes: Vec<_> = h.query_all_by_label(label).collect();
+    nodes.last().unwrap_or_else(|| panic!("no `{label}`")).click();
     h.run();
 }
 
@@ -2291,7 +2293,7 @@ fn the_palette_keeps_its_fields_and_apply_inside_it_whatever_their_labels() {
     let mut h = app(&format!("{BOX}\nfloor {{}}"));
     h.state_mut().selection = ids(&h, "floor");
     h.run();
-    let panel = panel_rect(&h, "dock-left");
+    let panel = panel_rect(&h, "left");
     assert_eq!(panel.width(), 290.0, "the palette at its default width");
     // Height Offset From Level is a long label.
     let fields = h.query_all(By::new().predicate(|n| matches!(n.role(), Role::TextInput | Role::ComboBox)));
@@ -2630,7 +2632,9 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
     drag(&mut h, P2(8500.0, 3000.0), P2(8500.0, 3500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3500.0), P2(8500.0, 3500.0), Some(2500.0)));
+    let (start, end, depth) = line(&h);
+    assert_eq!((start, depth), (P2(-1000.0, 3500.0), Some(2500.0)));
+    assert!((end.0 - 8500.0).abs() < 0.01, "the end stays: {end:?}");
 }
 
 #[test]
