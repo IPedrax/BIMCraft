@@ -1014,7 +1014,6 @@ impl BimApp {
         let icon = node.icon.map(|(icon, placed)| (icon, if placed { pal().accent_ink } else { pal().muted }));
         let width = ui.available_width();
         let r = tree_row(ui, on, icon, text, sense, width);
-        let r = if draggable { r.on_hover_cursor(egui::CursorIcon::Grab) } else { r };
         if draggable && r.drag_started() {
             // A picked row takes the other picked rows of its tree along into a folder; a sheet takes it alone.
             let picked = sel.as_ref().is_some_and(|s| self.browser_sel.contains(s)) && self.browser_sel.len() > 1;
@@ -2144,6 +2143,8 @@ fn drag_ghost(ui: &Ui, r: &egui::Response, label: &str) {
     if !ui.ctx().is_being_dragged(r.id) {
         return;
     }
+    // The hand shows only while something is carried, not over a row that could be.
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     let Some(pointer) = ui.ctx().pointer_interact_pos() else { return };
     let galley = ui.painter().layout_no_wrap(label.to_string(), TextStyle::Body.resolve(ui.style()), pal().text);
     let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
