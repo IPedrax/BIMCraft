@@ -2078,7 +2078,7 @@ impl BimApp {
         let base = Arc::clone(&self.session.model);
         let units = base.units;
         let (mut apply, mut ok, mut cancel) = (false, false, false);
-        let width = if dialog == DocDialog::Category { 560.0 } else { 900.0 };
+        let width = if dialog == DocDialog::Category { 560.0 } else { 1000.0 };
         let r = Modal::new(UiId::new(("family-dialog", dialog as u8)), title).icon(crate::icons::Icon::FamilyTypes).width(width).show(
             ctx,
             |ui| {
@@ -2088,7 +2088,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ok = ui.button(t("OK")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         cancel = ui.button(t("Cancel")).clicked();
                         apply = ui.button(t("Apply")).clicked();
                     });

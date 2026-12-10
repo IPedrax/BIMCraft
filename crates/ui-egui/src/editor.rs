@@ -1053,15 +1053,20 @@ pub(crate) fn category_label(c: Category) -> String {
 /// A text field `width` points wide, named `label` for screen readers and tests. Sized, not asked for a width: a Grid's
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
 fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
-    let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
+    let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label).vertical_align(Align::Center));
     r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
 }
 
 /// A drop-down of `options` for `current`, named `label`: what was picked, if it was.
 fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option<String> {
+    pick_in(ui, label, current, options, 150.0)
+}
+
+/// `pick` in a box `width` wide.
+fn pick_in(ui: &mut Ui, label: String, current: &str, options: &[String], width: f32) -> Option<String> {
     let mut picked = None;
     let shown = if current.is_empty() { t("(none)") } else { current };
-    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(width).show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(o == current, if o.is_empty() { t("(none)") } else { o }).clicked() {
                 picked = Some(o.clone());
@@ -1438,7 +1443,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
+                    ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

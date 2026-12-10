@@ -34,6 +34,11 @@ pub(crate) struct FamilyScene {
 }
 
 impl FamilyScene {
+    /// What the scene was made from: it changes when the family, the type shown or its values do.
+    pub(crate) fn key(&self) -> u64 {
+        self.key
+    }
+
     /// The tints of what is `lit`: each part's elements in its colour.
     pub(crate) fn tints(&self, lit: &[(Lit, Rgb)]) -> Vec<(Id, Rgb)> {
         let mut out = Vec::new();
