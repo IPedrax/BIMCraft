@@ -918,7 +918,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });
@@ -965,7 +965,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

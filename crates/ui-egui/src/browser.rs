@@ -261,14 +261,14 @@ impl BimApp {
                 // Named apart from the ribbon's Schedules and the tree's Families, for screen readers and tests.
                 let what = tf("List {}", &[name]);
                 let font = TextStyle::Small.resolve(ui.style()).clone();
-                let text = on.then(|| ui.painter().layout_no_wrap(name.to_string(), font, pal().text));
+                let text = on.then(|| ui.painter().layout_no_wrap(name.to_string(), font, crate::style::on_accent()));
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
                 r.widget_info(|| WidgetInfo::selected(WidgetType::Button, tab.ready(), on, &what));
                 let p = ui.painter();
                 let fill = if on {
-                    pal().select_fill
+                    pal().accent
                 } else if r.hovered() && tab.ready() {
                     pal().hover_fill
                 } else {
@@ -279,14 +279,14 @@ impl BimApp {
                     p.rect_stroke(rect, 4.0, crate::style::focus_ring(), StrokeKind::Inside);
                 }
                 let ink = match (on, tab.ready()) {
-                    (true, _) => pal().accent_ink,
+                    (true, _) => crate::style::on_accent(),
                     (false, true) => pal().icon,
                     (false, false) => pal().muted.gamma_multiply(0.6),
                 };
                 let icon = Rect::from_center_size(rect.left_center() + vec2(13.0, 0.0), vec2(16.0, 16.0));
                 icons::paint(p, tab.icon(), icon, ink);
                 if let Some(g) = text {
-                    p.galley(rect.left_center() + vec2(24.0, -g.size().y / 2.0), g, pal().accent_ink);
+                    p.galley(rect.left_center() + vec2(24.0, -g.size().y / 2.0), g, crate::style::on_accent());
                 }
                 let r = if tab.ready() { r.on_hover_text(&what) } else { r.on_hover_text(t("Coming in a later version")) };
                 if r.clicked() {
@@ -472,7 +472,15 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
-            let r = ui.selectable_label(on, text);
+            // The picked row: the card's own colour inside, its border and its text the accent.
+            let r = ui
+                .scope(|ui| {
+                    let v = ui.visuals_mut();
+                    v.selection.bg_fill = pal().surface;
+                    v.selection.stroke = Stroke::new(1.0, pal().accent_ink);
+                    ui.selectable_label(on, text)
+                })
+                .inner;
             if r.clicked() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {

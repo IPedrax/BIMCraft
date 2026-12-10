@@ -383,7 +383,7 @@ impl BimApp {
                 |ui| {
                     crate::popup::body(ui, |ui| pdf_settings(ui, &mut d.options.pdf));
                     crate::popup::footer(ui, |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| done = ui.button(t("OK")).clicked());
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| done = ui.add(crate::popup::primary(t("OK"))).clicked());
                     });
                 },
             );

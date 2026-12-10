@@ -260,7 +260,7 @@ impl BimApp {
                     let size = vec2(76.0, 0.0);
                     apply = ui.add_enabled(!locked, Button::new(t("Apply")).min_size(size)).clicked();
                     close = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                    ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK")).min_size(size)).clicked();
                 });
             });
         });

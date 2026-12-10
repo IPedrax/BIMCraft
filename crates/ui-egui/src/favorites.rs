@@ -143,7 +143,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "material", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "material", name.clone()));
                                     }
                                 });
@@ -172,7 +172,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "title_block", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "title_block", name.clone()));
                                     }
                                 });
@@ -195,7 +195,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "family", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "family", name.clone()));
                                     }
                                 });

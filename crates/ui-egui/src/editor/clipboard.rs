@@ -444,7 +444,7 @@ impl FamilyEditor {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
                         let any = d.views.iter().any(|(_, on)| *on);
-                        ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+                        ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });

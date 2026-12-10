@@ -244,7 +244,7 @@ impl BimApp {
                     if ui.button(t("Cancel")).clicked() {
                         close = true;
                     }
-                    if ui.button(t("OK")).clicked() {
+                    if ui.add(crate::popup::primary(t("OK"))).clicked() {
                         if changed && let Some(name) = &d.current {
                             run.push(json!({"name": name, "views": ordered(&d)}));
                         }
@@ -303,7 +303,7 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        ok |= ui.add_enabled(!n.name.trim().is_empty(), egui::Button::new(t("OK"))).clicked();
+                        ok |= ui.add_enabled(!n.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             },

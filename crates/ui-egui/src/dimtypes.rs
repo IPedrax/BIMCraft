@@ -322,7 +322,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ok = ui.button(t("OK")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         cancel = ui.button(t("Cancel")).clicked();
                     });
                 });

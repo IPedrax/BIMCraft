@@ -205,7 +205,7 @@ fn background_grid_spacing_accepts_metric_and_imperial_lengths() {
 #[test]
 fn grid_snapping_is_shared_between_manage_snaps_and_the_bottom_menu() {
     use egui_kittest::kittest::NodeT;
-    let mut h = app("");
+    let mut h = app_tall("");
     let model = h.state().session.model.to_json().unwrap();
     press(&mut h, "Manage");
     press(&mut h, "Snaps");

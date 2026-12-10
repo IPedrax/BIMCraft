@@ -422,7 +422,7 @@ impl BimApp {
                         if ui.button(t("Cancel")).clicked() {
                             close = true;
                         }
-                        if ui.button(t("OK")).clicked() {
+                        if ui.add(crate::popup::primary(t("OK"))).clicked() {
                             ok = true;
                         }
                         if ui

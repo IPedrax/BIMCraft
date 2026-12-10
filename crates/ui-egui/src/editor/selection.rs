@@ -203,7 +203,7 @@ impl FamilyEditor {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         close = ui.button(t("Cancel")).clicked();
-                        ok = ui.button(t("OK")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });
@@ -247,7 +247,7 @@ impl FamilyEditor {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         close = ui.button(t("Cancel")).clicked();
-                        ok = ui.add_enabled(any, Button::new(t("OK"))).clicked();
+                        ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
                     });
                     ok |= any && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
                 });

@@ -750,7 +750,7 @@ fn range_window(ctx: &Context, d: &mut TemplatesDialog, m: &Model) {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let size = vec2(76.0, 0.0);
                 cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                ok = ui.add(crate::popup::primary(t("OK")).min_size(size)).clicked();
             });
         });
     });

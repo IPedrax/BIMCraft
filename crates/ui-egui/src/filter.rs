@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use bimcraft_core::model::Id;
 use bimcraft_core::selection::{self, CATEGORY, Group};
-use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui};
+use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui};
 
 use crate::BimApp;
 use crate::lang::{category, t, tf};
@@ -110,7 +110,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add(Button::new(t("OK"))).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

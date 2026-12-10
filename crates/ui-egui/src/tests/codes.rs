@@ -464,7 +464,7 @@ fn the_overview_picks_a_region_and_keeps_the_site_s_numbers() {
 /// The kinds of room are rows: a name, the room names that make one, the least area, width and height, and natural light.
 #[test]
 fn the_kinds_of_room_are_rows_with_their_area_height_and_natural_light() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"set": "ibc"}));
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");
@@ -696,7 +696,7 @@ fn building_codes_screenshots() {
 
 #[test]
 fn a_section_shows_its_words_as_text_and_its_tables_as_tables() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"discipline": "electrical", "set": "nbr-5410", "amendments": ["copel"]})).unwrap();
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");

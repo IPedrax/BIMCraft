@@ -1548,7 +1548,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
     let (fill, stroke, mut ink) = match (active, r.hovered() && enabled) {
-        (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
+        (true, _) => (pal().accent, Stroke::new(1.0, pal().accent), style::on_accent()),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
@@ -1561,7 +1561,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     p.rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
     icons::paint(p, icon, Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(26.0, 26.0)), ink);
     let text = match (active, enabled) {
-        (true, _) => pal().accent_ink,
+        (true, _) => style::on_accent(),
         (false, true) => pal().text,
         (false, false) => pal().muted.gamma_multiply(0.6),
     };
@@ -1593,7 +1593,7 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, label));
     let (fill, stroke, ink) = match (active, r.hovered() && enabled) {
-        (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
+        (true, _) => (pal().accent, Stroke::new(1.0, pal().accent), style::on_accent()),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
@@ -1770,33 +1770,49 @@ fn named<C: AsRef<str>>(label: &str, made: &[(C, usize)], removed: &[(C, usize)]
 
 /// A tab, of the ribbon or of a view. Contextual tabs are green, as Revit's are.
 fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Response {
-    tab_button_with(ui, label, active, contextual, Sense::click(), (0.0, 0.0))
+    tab_button_with(ui, label, active, contextual, Sense::click(), (0.0, 0.0), false)
 }
 
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
-/// `room`: points kept clear left of the label (an icon's) and right of it (a close button's).
-fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32)) -> Response {
+/// `room`: points kept clear left of the label (an icon's) and right of it (a close button's). `pill` draws it as one option of
+/// the library's segmented control, in its accent variant: a round pill, the open one solid accent, on a track the caller paints.
+fn tab_button_with(
+    ui: &mut Ui,
+    label: &str,
+    active: bool,
+    contextual: bool,
+    sense: Sense,
+    (lead, room): (f32, f32),
+    pill: bool,
+) -> Response {
     let label = t(label);
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
-    let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
+    let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, if pill { 22.0 } else { 24.0 }), sense);
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
     let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
         (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
         (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
-        (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
+        (false, true, _) => (pal().accent, Stroke::NONE, style::on_accent()),
+        (false, false, true) if pill => (track_tint().gamma_multiply(0.6), Stroke::NONE, pal().text),
         (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
         (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
     };
     let p = ui.painter();
-    let radius = CornerRadius::same(6);
+    let radius = CornerRadius::same(if pill { 11 } else { 6 });
     p.rect(rect, radius, fill, stroke, StrokeKind::Inside);
     if r.has_focus() {
         p.rect_stroke(rect, radius, style::focus_ring(), StrokeKind::Inside);
     }
     p.text(rect.center() + vec2((lead - room) / 2.0, 0.0), Align2::CENTER_CENTER, label, font, ink);
     r
+}
+
+/// The segmented control's track: a tint of the ink over whatever is behind it, so it reads on any surface.
+fn track_tint() -> Color32 {
+    let ink = pal().text;
+    Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), 36)
 }
 
 /// How tall a card floating over a view is (its tabs, its view control bar), points.
@@ -1846,7 +1862,7 @@ fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(32.0, 30.0), Sense::click());
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, open, label));
     let (fill, ink) = match (open, r.hovered()) {
-        (true, _) => (pal().select_fill, pal().accent_ink),
+        (true, _) => (pal().accent, style::on_accent()),
         (false, true) => (pal().hover_fill, pal().icon),
         (false, false) => (Color32::TRANSPARENT, pal().icon),
     };
@@ -4956,7 +4972,10 @@ impl BimApp {
                     }
                     // Edit Tools on: the ribbon's buttons are boxes to tick until this, which keeps the layout in the selected preset.
                     if self.editing_tools
-                        && ui.button(t("Done")).on_hover_text(t("Done keeps the tools, panels and layout in the selected preset")).clicked()
+                        && ui
+                            .add(crate::popup::primary(t("Done")))
+                            .on_hover_text(t("Done keeps the tools, panels and layout in the selected preset"))
+                            .clicked()
                     {
                         self.edit_tools(false);
                     }
@@ -7204,7 +7223,7 @@ impl BimApp {
         ui.add(TextEdit::singleline(&mut self.new_level.0).desired_width(80.0)).labelled_by(l.id);
         let l = ui.label(t("Name"));
         ui.add(TextEdit::singleline(&mut self.new_level.1).hint_text(t("the next free name")).desired_width(140.0)).labelled_by(l.id);
-        if ui.button(t("Create")).clicked() {
+        if ui.add(crate::popup::primary(t("Create"))).clicked() {
             match self.session.model.units.parse(&self.new_level.0) {
                 Some(elevation) => {
                     let mut p = json!({"elevation": elevation});
@@ -7645,8 +7664,11 @@ impl BimApp {
         // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
         // is loaded into it.
         let alone = self.family_from_home && !self.families.is_empty() && !self.dirty();
+        // The tabs are a segmented control: a round track behind the row, painted once its width is known.
+        let track = ui.painter().add(egui::Shape::Noop);
         let bar = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(3.0);
             for sheet in self.views.clone().into_iter().filter(|s| !alone || matches!(s, Sheet::Family(..))) {
                 // A ceiling plan's tab says so: its level's plan has the level's name too.
                 let name = if matches!(sheet, Sheet::Ceiling(_)) { self.view_title(sheet) } else { self.view_name(sheet) };
@@ -7659,7 +7681,7 @@ impl BimApp {
                 let many = self.views.len() > 1;
                 let sense = if family.is_some() { Sense::click() } else { Sense::click_and_drag() };
                 let lead = if family.is_some() { 18.0 } else { 0.0 };
-                let r = tab_button_with(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }));
+                let r = tab_button_with(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }), true);
                 let r = match &family {
                     Some(doc) => {
                         let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
@@ -7667,7 +7689,7 @@ impl BimApp {
                             ui.painter(),
                             Icon::FamilyEditor,
                             icon,
-                            if sheet == self.front { pal().accent_ink } else { pal().icon },
+                            if sheet == self.front { style::on_accent() } else { pal().icon },
                         );
                         r.on_hover_text(tf("Family document: {}", &[doc]))
                     }
@@ -7685,7 +7707,13 @@ impl BimApp {
                     if c.hovered() {
                         ui.painter().rect_filled(x, 3.0, pal().hover_fill);
                     }
-                    let ink = if c.hovered() || sheet == self.front { pal().text } else { pal().muted };
+                    let ink = if sheet == self.front {
+                        style::on_accent()
+                    } else if c.hovered() {
+                        pal().text
+                    } else {
+                        pal().muted
+                    };
                     let d = 3.5;
                     for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
                         ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
@@ -7709,9 +7737,11 @@ impl BimApp {
                         self.close_view(sheet);
                     }
                 });
-                ui.add_space(2.0);
             }
+            ui.add_space(3.0);
         });
+        let round = CornerRadius::same(14);
+        ui.painter().set(track, egui::epaint::RectShape::filled(bar.response.rect.expand2(vec2(0.0, 3.0)), round, track_tint()));
         if let Some(sheet) = closed {
             self.close_view(sheet);
         }

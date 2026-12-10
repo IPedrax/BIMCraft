@@ -156,7 +156,7 @@ fn a_print_set_exports_as_one_pdf_from_the_export_dialog() {
 
 #[test]
 fn pages_take_a_typed_list() {
-    let mut h = app(PROJECT);
+    let mut h = app_tall(PROJECT);
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.run();
     pick(&mut h, Role::RadioButton, "Custom");

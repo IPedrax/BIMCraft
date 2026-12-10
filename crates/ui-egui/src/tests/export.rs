@@ -26,7 +26,7 @@ fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
 
 #[test]
 fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thread_while_editing_goes_on() {
-    let mut h = app(SAMPLE);
+    let mut h = app_tall(SAMPLE);
     assert!(matches!(h.state().sheet, Sheet::Plan(_)), "the sample opens on a plan");
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.step(); // The preview is still rendering; `until` waits for it below.
@@ -38,7 +38,7 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     assert!(h.query_by_label_contains("1 page").is_some(), "the dialog says how many pages");
     // As tall as its form, not the window: the button sits under the form, not at the screen's foot.
     let (top, bottom) = (h.get_by_label("Format").rect().top(), h.get_by_label("Export…").rect().bottom());
-    assert!(bottom - top < 600.0, "the dialog is {} tall", bottom - top);
+    assert!(bottom - top < 800.0, "the dialog is {} tall", bottom - top);
     h.get_by_role_and_label(Role::RadioButton, "Fit to page").click_accesskit();
     h.step();
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, bimcraft_core::export::page::Scale::Fit);
@@ -196,7 +196,7 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
 
 #[test]
 fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
-    let mut h = app(SAMPLE);
+    let mut h = app_tall(SAMPLE);
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.run();
     until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));

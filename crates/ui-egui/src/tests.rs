@@ -56,6 +56,17 @@ fn app_wide(script: &str) -> Harness<'static, BimApp> {
     harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 960.0])
 }
 
+/// `app` in a taller window, for the dialogs whose forms the Studio frame (a taller title bar and footer, 32 high fields) makes
+/// longer than 800: a row added at the bottom would be under the fold, and so out of reach.
+fn app_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1280.0, 1100.0])
+}
+
+/// `app_wide`, taller for the same reason.
+fn app_wide_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 1300.0])
+}
+
 fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
@@ -4885,13 +4896,13 @@ fn the_reading_a_line_paints_the_field_tab_is_on_in_the_accent() {
     let boxes = painted_boxes(&h, crate::style::canvas_pal().accent);
     let idle = painted_text(&h).into_iter().find(|t| t.contains("mm")).expect("the reading");
     assert!(!idle.contains('['), "Idle reads plainly, no box: {idle}");
-    assert_eq!(boxes, 0, "no field is in hand");
+    // The active tool's button is filled in the accent too, so the field is counted over what stands before it.
     key(&mut h, Key::Tab);
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "one field in the accent's selection fill");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), boxes + 1, "one field in the accent's selection fill");
     h.event(Event::Text("500".into()));
     h.run();
     assert!(painted_text(&h).iter().any(|t| t.trim() == "500"), "the typed number is the field's: {:?}", painted_text(&h));
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "the pill did not fall back to bare text");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), boxes + 1, "the pill did not fall back to bare text");
 }
 
 /// The numbers lock the geometry as they are typed: the line is drawn at them, the pointer only sets the angle (a length
@@ -5085,8 +5096,9 @@ fn a_move_reads_and_types_its_distance_in_the_same_pill() {
     let texts = painted_text(&h);
     assert!(texts.iter().any(|t| t.contains("mm")), "the length: {texts:?}");
     assert!(texts.iter().any(|t| t.contains('°')), "the angle: {texts:?}");
+    let before = painted_boxes(&h, crate::style::canvas_pal().accent);
     key(&mut h, Key::Tab);
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "the field in hand");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), before + 1, "the field in hand");
     h.event(Event::Text("1000".into()));
     h.run();
     let texts = painted_text(&h);
@@ -6816,6 +6828,49 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Remove");
     assert!(bimcraft_core::favorites::Favorites::read(&file).unwrap().materials.is_empty());
     let _ = std::fs::remove_file(file);
+}
+
+/// Family Types and a few other dialogs, to look at: run with `BIMCRAFT_DIALOG_DUMP` a folder.
+#[test]
+fn family_types_dialog_picture() {
+    let Ok(folder) = std::env::var("BIMCRAFT_DIALOG_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut h = app(&format!(
+        "{BOX}
+component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000]}}"
+    ));
+    click(&mut h, P2(3800.0, 3000.0));
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    press(&mut h, "Edit Family");
+    press(&mut h, "Family Types");
+    h.run();
+    // A parameter picked, as a click on its name does.
+    h.get_by_label("Depth").click();
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("family-types.png")).unwrap();
+    // Materials, the same way.
+    key(&mut h, Key::Escape);
+    press(&mut h, "Cancel");
+    press(&mut h, "Close Family");
+    press(&mut h, "Manage");
+    press(&mut h, "Materials");
+    h.run();
+    press(&mut h, "Brick");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials.png")).unwrap();
+    // Settings.
+    press(&mut h, "Close");
+    press(&mut h, "File");
+    press(&mut h, "Settings");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("settings.png")).unwrap();
+    // Type Properties, of the table.
+    press(&mut h, "Close");
+    click(&mut h, P2(3800.0, 3000.0));
+    press(&mut h, "Edit Type");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("type-properties.png")).unwrap();
 }
 
 #[test]

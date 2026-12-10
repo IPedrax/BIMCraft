@@ -113,7 +113,7 @@ impl BimApp {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
                         apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
-                        ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
+                        ok = ui.add_enabled(controlled.is_none(), crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });

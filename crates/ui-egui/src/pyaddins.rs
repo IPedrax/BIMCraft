@@ -871,7 +871,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        save = ui.button(t("OK")).clicked();
+                        save = ui.add(crate::popup::primary(t("OK"))).clicked();
                         find = ui.button(t("Find Again")).clicked();
                         close = ui.button(t("Cancel")).clicked();
                     });
@@ -906,7 +906,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        make |= ui.button(t("Create")).clicked();
+                        make |= ui.add(crate::popup::primary(t("Create"))).clicked();
                         close = ui.button(t("Cancel")).clicked();
                     });
                 });

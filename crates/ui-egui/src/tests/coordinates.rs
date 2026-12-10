@@ -378,7 +378,7 @@ fn the_status_bar_reads_the_cursor_out_in_shared_coordinates_once_they_are_not_t
 
 #[test]
 fn the_manage_tab_sits_before_convert_with_specify_shift_acquire_and_reset() {
-    let mut h = app_wide(BOX);
+    let mut h = app_wide_tall(BOX);
     // On the ribbon's Manage tab, Project Location has the Location window alone: its tools are inside.
     press(&mut h, "Manage");
     assert!(h.query_by_label("Rotate Project North").is_none() && h.query_by_label("Acquire Coordinates").is_none());

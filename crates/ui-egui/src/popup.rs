@@ -9,16 +9,53 @@ use egui::{
 
 use crate::icons::Icon;
 use crate::lang::t;
-use crate::style::{dialog_row, pal};
+use crate::style::pal;
 
-const TITLE_HEIGHT: f32 = 30.0;
+/// The Studio dialogs' header and footer: heights, the side padding the window keeps, and the title's size.
+const TITLE_HEIGHT: f32 = 59.0;
+const FOOTER_HEIGHT: f32 = 61.0;
+
+/// A window this short (the least a window can be is 560) keeps its dialogs' bars lower, so the form still has room.
+fn short(ctx: &Context) -> bool {
+    ctx.content_rect().height() < 700.0
+}
+
+/// How much taller the dialog's bars are than the 30 and 42 they were before the Studio frame: what a form that sizes itself to
+/// the window (`style::dialog_room`) takes off, on top of its own margin.
+pub(crate) fn extra_chrome(ctx: &Context) -> f32 {
+    (title_height(ctx) - 30.0) + (footer_height(ctx) + gap(ctx) - 42.0) + 30.0
+}
+
+/// The air between the title's hairline and the form, and between the form and the footer: 16, 8 in a short window.
+pub(crate) fn gap(ctx: &Context) -> f32 {
+    if short(ctx) { 8.0 } else { 16.0 }
+}
+
+/// The dialog's title bar: 59 high, 44 in a short window.
+fn title_height(ctx: &Context) -> f32 {
+    if short(ctx) { 40.0 } else { TITLE_HEIGHT }
+}
+
+/// The dialog's footer row: 61 high, 48 in a short window.
+fn footer_height(ctx: &Context) -> f32 {
+    if short(ctx) { 44.0 } else { FOOTER_HEIGHT }
+}
+pub(crate) const PAD: f32 = 24.0;
+const TITLE_SIZE: f32 = 22.0;
 /// What a dialog leaves of its window: a margin round it and the room its frame takes (the theme's window margin and stroke).
 const FRAME_MARGIN: f32 = 26.0;
 /// Where a dialog leaves its own minimum height for its `body`, under its content's id.
 const MIN_HEIGHT: &str = "popup-min-height";
+/// Where the dialog on top leaves the y of its title's hairline, for a form that runs from it.
+const TITLE_LINE: &str = "popup-title-line";
+
+/// The y of the title's hairline of the dialog on top, when it is known.
+pub(crate) fn title_line(ctx: &Context) -> Option<f32> {
+    ctx.data(|d| d.get_temp(egui::Id::new(TITLE_LINE)))
+}
 
 /// The side of the square an icon sits in, beside a dialog's title.
-const TILE: f32 = 24.0;
+const TILE: f32 = 30.0;
 
 pub(crate) struct Modal {
     id: Id,
@@ -72,9 +109,19 @@ impl Modal {
         }
         let (mut close, mut delta) = (false, egui::Vec2::ZERO);
         // The dialog's own frame (the popup's margin, as before) in the surface's colour, as the Studio dialogs are: the footer's band is the panel's.
-        let frame = egui::Frame::popup(&ctx.global_style()).fill(pal().surface);
+        let frame = egui::Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(egui::Margin {
+            left: PAD as i8,
+            right: PAD as i8,
+            top: 0,
+            bottom: 0,
+        });
         let response = egui::Modal::new(self.id).area(area).frame(frame).show(ctx, |ui| {
             ui.set_width(self.width.min((ctx.content_rect().width() - FRAME_MARGIN).max(120.0)));
+            // The Studio dialogs' buttons are white with a hairline on the white window, not the grey of the ribbon's.
+            ui.visuals_mut().widgets.inactive.weak_bg_fill = pal().surface;
+            // Their buttons are 32 high with 11 of padding, and their fields as tall.
+            ui.spacing_mut().interact_size.y = 32.0;
+            ui.spacing_mut().button_padding = vec2(11.0, 6.0);
             // At most the window less a margin; above that the body scrolls (`body`). At least the dialog's own minimum,
             // which `body` fills, so its buttons stay at the bottom: never what the area measured last frame, or a dialog
             // that was once tall would stay tall.
@@ -83,8 +130,8 @@ impl Modal {
             let least = self.min_height.min((ctx.content_rect().height() - FRAME_MARGIN).max(0.0));
             ui.set_min_height(least);
             ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
-            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), TITLE_HEIGHT), Sense::hover());
-            let close_rect = egui::Rect::from_min_max(egui::pos2(bar.right() - TITLE_HEIGHT, bar.top()), bar.right_bottom());
+            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(ctx)), Sense::hover());
+            let close_rect = egui::Rect::from_min_max(egui::pos2(bar.right() - title_height(ctx), bar.top()), bar.right_bottom());
             let title_rect = egui::Rect::from_min_max(bar.left_top(), close_rect.left_bottom());
             let drag = ui.interact(title_rect, self.id.with("title"), Sense::drag()).on_hover_cursor(CursorIcon::Grab);
             if drag.dragged() {
@@ -93,13 +140,13 @@ impl Modal {
             let mut text = title_rect.shrink2(vec2(6.0, 0.0));
             if let Some(icon) = self.icon {
                 let tile = egui::Rect::from_min_size(egui::pos2(bar.left(), bar.center().y - TILE / 2.0), vec2(TILE, TILE));
-                ui.painter().rect_filled(tile, 6.0, pal().select_fill);
-                crate::icons::paint(ui.painter(), icon, tile.shrink(4.0), pal().accent);
-                text.min.x = tile.right() + 8.0;
+                ui.painter().rect_filled(tile, 5.0, pal().select_fill);
+                crate::icons::paint(ui.painter(), icon, tile.shrink(6.0), pal().accent);
+                text.min.x = tile.right() + 11.0;
             }
             // From the left, beside the icon, as the Studio dialogs set it.
             ui.scope_builder(egui::UiBuilder::new().max_rect(text).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                ui.add(Label::new(RichText::new(&self.title).heading()).truncate().selectable(false))
+                ui.add(Label::new(RichText::new(&self.title).font(crate::style::semibold(TITLE_SIZE))).truncate().selectable(false))
             });
             // The × drawn as two strokes across most of its square, as big as a window's own close button.
             let sense = if self.closable { Sense::click() } else { Sense::hover() };
@@ -119,7 +166,11 @@ impl Modal {
             let label = t("Close dialog");
             r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
             close = r.on_hover_text(t("Close")).clicked();
-            ui.add_space(4.0);
+            // A hairline under the title, out to the window's edges, as the Studio dialogs set their header apart.
+            let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
+            ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
+            ui.add_space(gap(ctx));
             content(ui)
         });
         if previous.is_some_and(|rect| (rect.size() - response.response.rect.size()).length() > 0.5) {
@@ -161,7 +212,7 @@ pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// A body whose scroll position is its own, for a dialog that shows a new report each time it opens: the salt makes
 /// the next report start at the top instead of where the last one was left.
 pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let footer = dialog_row(ui) + 12.0;
+    let footer = footer_height(ui.ctx()) + gap(ui.ctx());
     let max_height = body_room(ui);
     let least = ui.data(|d| d.get_temp::<f32>(ui.id().with(MIN_HEIGHT))).unwrap_or(0.0);
     let min_height = (ui.max_rect().top() + least - ui.cursor().top() - footer).clamp(0.0, max_height);
@@ -180,29 +231,43 @@ pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add
 /// The tallest a dialog's body stands before it scrolls: the window less the dialog's frame, its title and its footer. A
 /// dialog that fills the window, as Materials does, lays its columns out this tall.
 pub(crate) fn body_room(ui: &Ui) -> f32 {
-    let footer = dialog_row(ui) + 12.0;
-    (ui.ctx().content_rect().height() - FRAME_MARGIN - TITLE_HEIGHT - footer - 12.0).max(40.0)
+    let footer = footer_height(ui.ctx()) + gap(ui.ctx());
+    (ui.ctx().content_rect().height() - FRAME_MARGIN - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
+}
+
+/// The hairlines that set a dialog's header and footer apart: lighter than a field's border.
+pub(crate) fn soft_line() -> egui::Color32 {
+    pal().border.lerp_to_gamma(pal().surface, 0.5)
+}
+
+/// A dialog's main button (OK, Create, Done): the accent solid with its lettering on it, as the library's filled button is; the
+/// others beside it stay white with a hairline.
+pub(crate) fn primary<'a>(text: impl Into<String>) -> egui::Button<'a> {
+    egui::Button::new(RichText::new(text.into()).color(crate::style::on_accent()).strong()).fill(pal().accent)
 }
 
 /// A footer remains outside the body's scroll area, at the bottom of the dialog.
 pub(crate) fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.add_space(4.0);
+    ui.add_space(gap(ui.ctx()));
     let y = ui.cursor().top();
-    // The band, painted under the buttons once their row is known: the panel's colour and a hairline over it, out to the
+    // The band, painted under the buttons once their row is known: the window's colour and a hairline over it, out to the
     // window's edges and its rounded corners.
     let band = ui.painter().add(egui::Shape::Noop);
-    ui.add_space(8.0);
     // One row's height to lay out in, not what is left of the window: a right-to-left row centred on the cross axis would
     // otherwise sit halfway down the window's height, and the dialog grow to hold it.
-    let row = vec2(ui.available_width(), dialog_row(ui));
+    let row = vec2(ui.available_width(), footer_height(ui.ctx()));
     let layout = *ui.layout();
-    let out = ui.allocate_ui_with_layout(row, layout, add);
-    let margin = ui.style().spacing.menu_margin;
-    let (left, right) = (ui.max_rect().left() - f32::from(margin.left), ui.max_rect().right() + f32::from(margin.right));
+    let out = ui.allocate_ui_with_layout(row, layout, |ui| {
+        // The footer's buttons are 34 high and at least 82 wide, 8 apart.
+        ui.spacing_mut().interact_size = vec2(82.0, 34.0);
+        ui.spacing_mut().item_spacing.x = 8.0;
+        add(ui)
+    });
+    let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
     let edge = egui::CornerRadius { nw: 0, ne: 0, sw: crate::style::WINDOW_RADIUS - 1, se: crate::style::WINDOW_RADIUS - 1 };
-    let rect = egui::Rect::from_min_max(egui::pos2(left, y), egui::pos2(right, out.response.rect.bottom() + f32::from(margin.bottom)));
-    ui.painter().set(band, egui::epaint::RectShape::filled(rect, edge, pal().panel));
-    ui.painter().hline(rect.x_range(), y, Stroke::new(1.0, pal().border));
+    let rect = egui::Rect::from_min_max(egui::pos2(left, y), egui::pos2(right, out.response.rect.bottom()));
+    ui.painter().set(band, egui::epaint::RectShape::filled(rect, edge, pal().surface));
+    ui.painter().hline(rect.x_range(), y, Stroke::new(1.0, soft_line()));
     let result = out.inner;
     // Dialogs apply their commands after drawing. Paint the resulting validation message on the next frame,
     // even when the pointer stays on a button that was already hovered.

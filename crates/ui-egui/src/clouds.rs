@@ -5,7 +5,7 @@ use crate::popup::Modal;
 
 use std::path::PathBuf;
 
-use egui::{Align, Button, Context, Grid, Id as UiId, Layout, RichText, TextEdit};
+use egui::{Align, Context, Grid, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::json;
 
 use crate::BimApp;
@@ -93,7 +93,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!b.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    ok = ui.add_enabled(!b.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

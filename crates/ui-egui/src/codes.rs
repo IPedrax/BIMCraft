@@ -1690,7 +1690,7 @@ impl BimApp {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         a.apply = ui.button(t("Apply")).clicked();
                         a.cancel = ui.button(t("Cancel")).clicked();
-                        a.ok = ui.button(t("OK")).clicked();
+                        a.ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });

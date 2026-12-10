@@ -66,7 +66,7 @@ pub const LIGHT: Palette = Palette {
     accent: rgb(0x842513),
     accent_ink: rgb(0x842513),
     hover: rgb(0xA43C28),
-    select_fill: rgb(0xFFDAD3),
+    select_fill: rgb(0xDCDCDC),
     hover_fill: rgb(0xE8E8E8),
     text: rgb(0x1B1B1B),
     muted: rgb(0x4C4546),
@@ -76,8 +76,8 @@ pub const LIGHT: Palette = Palette {
     control: rgb(0xE8E8E8),
     border: rgb(0xCFC4C5),
     error: rgb(0x930009),
-    context: rgb(0x1B6F2D),
-    context_fill: rgb(0xDBE8DD),
+    context: rgb(0x66721A),
+    context_fill: rgb(0xEEF0DC),
     on_context: rgb(0xFFFFFF),
     surface: rgb(0xFFFFFF),
     desk: rgb(0xDADADA),
@@ -90,7 +90,7 @@ pub const LIGHT: Palette = Palette {
 
 /// The light palette where the drawing paints on its white paper: a deeper hover stroke (3.3:1 on the paper; the interface's is 2.9:1)
 /// and a deeper selection tint, so a glance tells hover from selection. The interface keeps [`LIGHT`]'s tints, the drawing alone has these.
-pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0xA43C28), select_fill: rgb(0xFFC7BC), ..LIGHT };
+pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0xA43C28), select_fill: rgb(0xCFCFCF), ..LIGHT };
 
 pub const DARK: Palette = Palette {
     accent: rgb(0xFFB4A5),
@@ -307,6 +307,22 @@ fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 
 }
 
 /// Black or white, whichever reads more on `ground`: one of the two always holds 4.5:1 on it (4.58:1 at worst).
+/// The library's `--md-sys-color-surface-variant`: what a picked row or item is tinted with, as the Studio dialogs tint theirs.
+pub fn surface_variant() -> Color32 {
+    if dark() { rgb(0x4C4546) } else { rgb(0xEBE0E1) }
+}
+
+/// The library's `--md-sys-color-on-surface-variant`: the lettering on [`surface_variant`].
+pub fn on_surface_variant() -> Color32 {
+    if dark() { rgb(0xCFC4C5) } else { rgb(0x4C4546) }
+}
+
+/// What is drawn on a solid `accent` fill (the tool in use, the open tab): white on the light themes' tertiary, dark on the dark
+/// ones' pale coral, whichever holds more contrast.
+pub fn on_accent() -> Color32 {
+    ink_on(pal().accent)
+}
+
 fn ink_on(ground: Color32) -> Color32 {
     if contrast(Color32::BLACK, ground) >= contrast(Color32::WHITE, ground) { Color32::BLACK } else { Color32::WHITE }
 }
@@ -604,7 +620,9 @@ pub const ERROR_HEIGHT: f32 = 40.0;
 /// a window too small for a dialog scrolls it, and its buttons stay in reach.
 pub fn dialog_room(ui: &Ui, below: f32) -> f32 {
     let used = ui.cursor().top() - ui.min_rect().top();
-    (ui.ctx().content_rect().height() - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
+    (ui.ctx().content_rect().height() - DIALOG_MARGIN - crate::popup::extra_chrome(ui.ctx()) - used - below)
+        .min(ui.available_height() - below)
+        .max(80.0)
 }
 
 /// The height of a row of buttons or fields in a dialog, with the gap above it.
@@ -612,11 +630,11 @@ pub fn dialog_row(ui: &Ui) -> f32 {
     ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
-/// A section's title in a dialog: semibold, with a hairline under it across the form, as the Studio dialogs set their groups.
+/// A section's title in a dialog: semibold, with a hairline running on from it to the form's right edge, as the Studio dialogs
+/// set their groups.
 pub fn section(ui: &mut Ui, title: &str) {
-    ui.label(egui::RichText::new(title).font(semibold(13.0)));
-    let y = ui.cursor().top();
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal().border));
+    let r = ui.label(egui::RichText::new(title).font(semibold(13.0)));
+    ui.painter().hline((r.rect.right() + 10.0)..=ui.max_rect().right(), r.rect.center().y, Stroke::new(1.0, crate::popup::soft_line()));
     ui.add_space(ui.spacing().item_spacing.y + 2.0);
 }
 
@@ -831,11 +849,11 @@ mod tests {
     }
 
     /// The plain Light interface keeps its tints: the ribbon's pressed buttons, the open view tab and the selected rows draw
-    /// `select_fill`, `hover` and `accent_ink`, here the ACPV DTG tertiary roles (tertiary, tertiary-container, tertiary-fixed).
+    /// `select_fill`, `hover` and `accent_ink`, here the ACPV DTG tertiary for the accent and a neutral grey, no longer the coral tint, for what is picked.
     /// Only the drawing asked for deeper ones, and those are `CANVAS_LIGHT`'s.
     #[test]
     fn the_light_interface_keeps_its_tints() {
-        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x842513), rgb(0xA43C28), rgb(0xFFDAD3)));
+        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x842513), rgb(0xA43C28), rgb(0xDCDCDC)));
     }
 
     /// What the drawing paints on its paper, from the canvas's palette: what a click would pick (hover) and what is picked are

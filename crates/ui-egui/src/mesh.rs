@@ -198,7 +198,7 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         close = ui.button(t("Cancel")).clicked();
-                        ok |= ui.button(t("OK")).clicked();
+                        ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });

@@ -410,7 +410,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
         if ui.button(t("Add Line")).clicked() && r.pattern.lines.len() < fills::MAX_FAMILIES {
             r.pattern.lines.push(HatchLine::simple(0.0, if r.pattern.target == Target::Model { 100.0 } else { 2.0 }));
         }
-        done = ui.button(t("Done")).clicked();
+        done = ui.add(crate::popup::primary(t("Done"))).clicked();
     });
     // Apart from New Pattern and the files' buttons under it.
     ui.add_space(EDITOR_GAP);

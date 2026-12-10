@@ -262,7 +262,7 @@ fn new_region_types_reject_duplicate_names_without_overwriting_existing_types() 
 
 #[test]
 fn edit_type_keeps_annotation_boundary_styles_and_pattern_placement_and_imports_pat_patterns() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     shortcut(&mut h, "FR");
     choose(&mut h, "Line Style", "Wide Lines");
     rectangle(&mut h, P2(1000.0, 1000.0), P2(4000.0, 3000.0));
