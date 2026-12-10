@@ -485,6 +485,58 @@ fn the_profile_is_the_users_and_survives_a_restart_and_a_switch_off() {
 }
 
 #[test]
+fn a_settings_only_plugin_gets_a_tab_for_its_settings_button() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |id: &str, name: &str, functions: Value| {
+        let folder = root.path().join(id);
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = json!({
+            "id": id,
+            "version": "1.0.0",
+            "name": name,
+            "abi": 3,
+            "icon": "script",
+            "settings": {"title": "Settings", "fields": []},
+            "functions": functions
+        });
+        std::fs::write(folder.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+        std::fs::write(folder.join("plugin.wasm"), wat("forward.wat")).unwrap();
+    };
+    write("settings", "Settings Only", json!([{"id": "run", "label": "Run", "ui": "panel"}]));
+    let plugins = Plugins::load_from(Some(root.path()));
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    let tabs = plugins.tabs();
+    let with: Vec<&bimcraft_plugin::RibbonTab> = tabs.iter().filter(|tab| tab.plugins.iter().any(|p| p == "settings")).collect();
+    assert_eq!(with.len(), 1, "one tab, and no second one");
+    let tab = with[0];
+    assert_eq!(tab.name.as_deref(), Some("Settings Only"));
+    assert_eq!(tab.icon.as_deref(), Some("script"));
+    assert!(tab.panels.is_empty(), "the Settings panel is added by the window");
+}
+
+#[test]
+fn a_settings_plugin_with_a_ribbon_function_keeps_its_one_tab() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("settings");
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = json!({
+        "id": "settings",
+        "version": "1.0.0",
+        "name": "Settings Only",
+        "abi": 3,
+        "settings": {"title": "Settings", "fields": []},
+        "functions": [{"id": "run", "label": "Run"}]
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), wat("forward.wat")).unwrap();
+    let plugins = Plugins::load_from(Some(root.path()));
+    let tabs = plugins.tabs();
+    assert_eq!(tabs.iter().filter(|tab| tab.plugins.iter().any(|p| p == "settings")).count(), 1, "{tabs:?}");
+    assert_eq!(tabs[0].name, None, "the common Plugins section already holds it");
+    assert_eq!(tabs[0].panels[0].commands[0].id, "plugin:settings:run");
+}
+
+#[test]
 fn a_plugin_log_is_kept_for_the_window() {
     let root = folder();
     let plugins = Plugins::load_from(Some(root.path()));

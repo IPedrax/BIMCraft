@@ -986,7 +986,8 @@ impl Plugins {
     }
 
     /// The ribbon tabs the loaded plugins declare, in the order the plugins were read. The common `Plugins`
-    /// section comes last.
+    /// section comes last. A plugin whose functions are all panel-only but that declares settings gets a tab of its
+    /// own, so the window can put the automatic Settings button there.
     pub fn tabs(&self) -> Vec<RibbonTab> {
         let mut tabs: Vec<RibbonTab> = Vec::new();
         let mut common = Vec::new();
@@ -1031,6 +1032,23 @@ impl Plugins {
                 push_command(&mut panels, panel, command);
             }
             tabs.push(RibbonTab { name: None, icon: None, plugins, panels });
+        }
+        // A plugin that brings only panels and a Settings window still gets its tab: the host adds
+        // the automatic Settings button there, with the plugin's name and icon. A plugin with a
+        // ribbon function is already in a tab, common or named, and is left there.
+        for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
+            if plugin.manifest.settings.is_none() {
+                continue;
+            }
+            if tabs.iter().any(|tab| tab.plugins.contains(&plugin.manifest.id)) {
+                continue;
+            }
+            tabs.push(RibbonTab {
+                name: Some(plugin.manifest.name.clone()),
+                icon: plugin.manifest.icon.clone(),
+                plugins: vec![plugin.manifest.id.clone()],
+                panels: Vec::new(),
+            });
         }
         for tab in &mut tabs {
             for panel in &mut tab.panels {
