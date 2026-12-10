@@ -210,3 +210,60 @@ fn a_rotation_formula_follows_its_parameter_when_it_is_renamed() {
     let angle = s.model.families["Tag"].symbols[0].text.as_ref().unwrap().angle.clone();
     assert_eq!(angle, Some(Expr::Formula("Spin * 2".into())));
 }
+
+/// Where the family `Tag`'s one text stands at its origin, as the Family Editor picks it: its corners, and the box round them.
+fn corners(s: &Session) -> ([P2; 4], [P2; 2]) {
+    let f = &s.model.families["Tag"];
+    let marks = crate::family::annotation::marks_indexed(f, &f.values("Standard", &Default::default()).unwrap()).unwrap();
+    let c = render::annotation_label_corners(&s.model, f, &marks[0].1).unwrap();
+    let lo = c.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+    let hi = c.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+    (c, [lo, hi])
+}
+
+#[test]
+fn a_texts_corners_are_where_its_lettering_is_drawn() {
+    // Centred on its point, standing on it: half each side, all of it over it, as the sheet draws it.
+    let (s, sheet) = tagged(
+        json!({"Big": {"size": 10, "font": "Arial"}}),
+        json!({"value": "HHHH", "text_type": "Big", "align": "center", "valign": "bottom"}),
+    );
+    let (_, [lo, hi]) = corners(&s);
+    let [a, b] = ink(&s, sheet).unwrap();
+    assert!((lo.0 + hi.0).abs() < 1.0, "centred on its point: {lo:?} {hi:?}");
+    assert!(lo.0 <= a.0 - AT.0 + 0.5 && hi.0 >= b.0 - AT.0 - 0.5, "the ink {a:?} {b:?} inside the corners {lo:?} {hi:?}");
+    assert!(lo.1 > -4.0 && lo.1 < 0.5 && hi.1 >= b.1 - AT.1 - 0.5, "over its point: {lo:?} {hi:?}, ink {a:?} {b:?}");
+    // Turned a quarter, it stands up the page, left of its point when it read rightwards from it.
+    let (s, _) = tagged(
+        json!({"Big": {"size": 10, "font": "Arial"}}),
+        json!({"value": "HHHH", "text_type": "Big", "valign": "bottom", "angle": 90}),
+    );
+    let (_, [lo, hi]) = corners(&s);
+    assert!(hi.1 - lo.1 > 2.0 * (hi.0 - lo.0), "taller than wide, turned: {lo:?} {hi:?}");
+    assert!(lo.1 > -0.5 && hi.0 < 4.5, "up from its point, to its left: {lo:?} {hi:?}");
+    // In the family's own lettering, its strokes' box.
+    let (s, _) = tagged(json!({}), json!({"value": "HH", "height": 5}));
+    let (_, [lo, hi]) = corners(&s);
+    assert!(hi.1 - lo.1 > 3.0 && hi.1 - lo.1 < 7.0 && hi.0 > lo.0, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn a_selected_symbol_is_drawn_alone_owned_by_whom_the_editor_says() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}}, "text_types": {"Big": {"size": 10}},
+               "symbols": [{"line": [[-40, -15], [40, -15]]}, {"text": {"at": [0, 0], "height": 10, "value": "A", "text_type": "Big"}}]}),
+    );
+    let f = &s.model.families["Tag"];
+    let values = f.values("Standard", &Default::default()).unwrap();
+    let view = render::View { angle: 0.0, scale: 5.0, cx: 0.0, cy: 0.0, width: 600, height: 400 };
+    let template = render::Drawing::new(view);
+    let owner: Id = 123_456;
+    let both = render::annotation_symbols(&template, &s.model, f, &values, &[0, 1], owner);
+    let text = render::annotation_symbols(&template, &s.model, f, &values, &[1], owner);
+    assert!(!text.prims.is_empty() && text.prims.len() < both.prims.len(), "{} of {}", text.prims.len(), both.prims.len());
+    assert!(text.owners.iter().all(|o| *o == Some(owner)));
+    assert!(render::annotation_symbols(&template, &s.model, f, &values, &[], owner).prims.is_empty());
+}

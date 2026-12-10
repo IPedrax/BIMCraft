@@ -46,7 +46,7 @@ pub(crate) struct NoteEdit {
     pub caret: usize,
     pub anchor: usize,
     /// A drag selecting is on.
-    drag: bool,
+    pub(crate) drag: bool,
 }
 
 impl NoteEdit {
@@ -67,6 +67,29 @@ impl NoteEdit {
             runs: Vec::new(),
         };
         NoteEdit { id: None, view, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false }
+    }
+
+    /// Text `text` to write over, its whole selected, as Revit opens a note: no note of a project's, but what a family's text
+    /// is written with on the Family Editor's canvas (`editor/writing.rs`).
+    pub(crate) fn plain(text: &str) -> NoteEdit {
+        let note = Note {
+            view: bimcraft_core::ids::Guid::default(),
+            ceiling: false,
+            at: P2(0.0, 0.0),
+            text: String::new(),
+            type_name: String::new(),
+            size: None,
+            angle: 0.0,
+            leader: None,
+            leader_kind: LeaderKind::Straight,
+            override_format: false,
+            runs: Vec::new(),
+        };
+        let mut e = NoteEdit { id: None, view: 0, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false };
+        e.chars = text.chars().collect();
+        e.formats = vec![Format::default(); e.chars.len()];
+        e.select_all();
+        e
     }
 
     /// Note `id` of `m`, its whole text selected, as Revit opens one.
@@ -128,7 +151,7 @@ impl NoteEdit {
     }
 
     /// The caret put at `to`; with `extend`, the selection's other end stays.
-    fn put(&mut self, to: usize, extend: bool) {
+    pub(crate) fn put(&mut self, to: usize, extend: bool) {
         self.caret = to.min(self.chars.len());
         if !extend {
             self.anchor = self.caret;
@@ -171,7 +194,7 @@ impl NoteEdit {
     }
 
     /// The word at place `i` selected.
-    fn select_word(&mut self, i: usize) {
+    pub(crate) fn select_word(&mut self, i: usize) {
         let word = |c: &char| c.is_alphanumeric() || *c == '_';
         let start = self.chars[..i.min(self.chars.len())].iter().rposition(|c| !word(c)).map_or(0, |p| p + 1);
         let end = self.chars[i.min(self.chars.len())..].iter().position(|c| !word(c)).map_or(self.chars.len(), |p| i + p);

@@ -35,6 +35,7 @@ pub(crate) mod view_graphics;
 pub(crate) mod views;
 pub(crate) mod visibility;
 pub(crate) mod work_plane;
+pub(crate) mod writing;
 pub(crate) mod zoom;
 
 use crate::popup::Modal;
@@ -698,6 +699,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) text_type: String,
     /// Text Type Properties is open on its text types: its whole visit is one step of the document's history.
     pub(crate) text_type_open: bool,
+    /// A text being written on the canvas (`writing.rs`): its whole writing is one step of the history.
+    pub(crate) writing: Option<writing::Writing>,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -855,6 +858,7 @@ impl FamilyEditor {
             text_types: f.text_types.clone(),
             text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
             text_type_open: false,
+            writing: None,
         };
         if f.category.is_annotation() {
             // Its one view is the plan, drawn in its own millimetres.
@@ -1327,6 +1331,17 @@ fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
     r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
 }
 
+/// A drop-down `w` wide, named `label`, setting `value` to one of `options` (each shown by its English word, translated).
+fn choice<T: PartialEq + Copy>(ui: &mut Ui, label: String, value: &mut T, options: &[(T, &str)], w: f32) {
+    let shown = options.iter().find(|(o, _)| o == value).map_or("", |(_, l)| t(l));
+    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(w).show_ui(ui, |ui| {
+        for (o, l) in options {
+            ui.selectable_value(value, *o, t(l));
+        }
+    });
+    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+}
+
 /// A drop-down of `options` for `current`, named `label`: what was picked, if it was.
 fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option<String> {
     let mut picked = None;
@@ -1378,18 +1393,23 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
     let l = ui.label(t(label));
     let typed = visible.trim().to_string();
     let tied = !typed.is_empty() && typed.parse::<f64>().is_err();
+    let w = crate::adaptive_editor::field_width(ui);
     let pressed = ui
         .horizontal(|ui| {
-            let mut on = shows(visible, values);
-            let r = ui.add_enabled(!tied, egui::Checkbox::without_text(&mut on)).labelled_by(l.id);
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, !tied, on, name.as_str()));
-            if r.changed() {
-                // Shown is what a form or a symbol is unless it says otherwise.
-                *visible = if on { String::new() } else { "0".into() };
-            }
-            if tied {
-                ui.label(RichText::new(&typed).color(pal().muted));
-            }
+            // The check box where the fields begin, in a cell as wide as they are, so the "=" stands under theirs.
+            ui.allocate_ui_with_layout(vec2(w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                let mut on = shows(visible, values);
+                let r = ui.add_enabled(!tied, egui::Checkbox::without_text(&mut on)).labelled_by(l.id);
+                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, !tied, on, name.as_str()));
+                if r.changed() {
+                    // Shown is what a form or a symbol is unless it says otherwise.
+                    *visible = if on { String::new() } else { "0".into() };
+                }
+                if tied {
+                    ui.add(egui::Label::new(RichText::new(&typed).color(pal().muted)).truncate());
+                }
+                ui.add_space(ui.available_width());
+            });
             crate::adaptive_editor::equals(ui, label, tied)
         })
         .inner;
@@ -1440,8 +1460,9 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
-    let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
     document::group(ui, msg!("Constraints"), |ui| {
+        // Every row's field as wide as the others, the "=" in a column of its own at the right.
+        let w = crate::adaptive_editor::field_width(ui);
         // A line's points, or a fill's rings one after another, a blank line between them.
         if matches!(y.part, Part::Line | Part::Fill) {
             // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
@@ -1489,7 +1510,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
         for (k, what) in [msg!("Symbol Centre X"), msg!("Symbol Centre Y")].into_iter().enumerate() {
             ui.label(format!("{} {}", t(centre), ["X", "Y"][k]));
-            links.field(ui, format!("{} {n}", t(what)), &mut y.centre[k], w - 30.0, Holds::Length, (Field::Symbol(Slot::Centre(k)), i));
+            links.field(ui, format!("{} {n}", t(what)), &mut y.centre[k], w, Holds::Length, (Field::Symbol(Slot::Centre(k)), i));
             ui.end_row();
         }
         // A text in one of the family's text types is as tall as its type says (Edit Type); one in the family's own lettering
@@ -1497,14 +1518,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         if !typed {
             let size = if y.part == Part::Text { msg!("Height") } else { msg!("Radius") };
             ui.label(t(size));
-            links.field(
-                ui,
-                format!("{} {n}", t(msg!("Symbol Radius"))),
-                &mut y.radius,
-                w - 30.0,
-                Holds::Length,
-                (Field::Symbol(Slot::Radius), i),
-            );
+            links.field(ui, format!("{} {n}", t(msg!("Symbol Radius"))), &mut y.radius, w, Holds::Length, (Field::Symbol(Slot::Radius), i));
             ui.end_row();
         }
         // An annotation's text turns about its point, as a note does; a component's labels are always upright.
@@ -1514,7 +1528,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                 ui,
                 format!("{} {n}", t(msg!("Symbol Rotation"))),
                 &mut y.angle,
-                w - 30.0,
+                w,
                 Holds::Angle,
                 (Field::Symbol(Slot::Rotation), i),
             );
@@ -1526,7 +1540,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
             {
                 ui.label(t(label));
                 let slot = if what == "Symbol From" { Slot::From } else { Slot::To };
-                links.field(ui, format!("{} {n}", t(what)), text, w - 30.0, Holds::Angle, (Field::Symbol(slot), i));
+                links.field(ui, format!("{} {n}", t(what)), text, w, Holds::Angle, (Field::Symbol(slot), i));
                 ui.end_row();
             }
         }
@@ -1561,24 +1575,26 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                 ui.end_row();
             }
             ui.label(t("Align"));
-            ui.horizontal_wrapped(|ui| {
-                for (a, label) in
-                    [(LabelAlign::Left, msg!("Left")), (LabelAlign::Center, msg!("Centre")), (LabelAlign::Right, msg!("Right"))]
-                {
-                    ui.selectable_value(&mut y.align, a, t(label));
-                }
-            });
+            choice(
+                ui,
+                format!("{} {n}", t("Symbol Align")),
+                &mut y.align,
+                &[(LabelAlign::Left, msg!("Left")), (LabelAlign::Center, msg!("Centre")), (LabelAlign::Right, msg!("Right"))],
+                w,
+            );
             ui.end_row();
             ui.label(t("Vertical Align"));
-            ui.horizontal_wrapped(|ui| {
-                for (a, label) in [
+            choice(
+                ui,
+                format!("{} {n}", t("Symbol Vertical Align")),
+                &mut y.valign,
+                &[
                     (bimcraft_core::family::VAlign::Top, msg!("Top")),
                     (bimcraft_core::family::VAlign::Middle, msg!("Middle")),
                     (bimcraft_core::family::VAlign::Bottom, msg!("Bottom")),
-                ] {
-                    ui.selectable_value(&mut y.valign, a, t(label));
-                }
-            });
+                ],
+                w,
+            );
             ui.end_row();
             ui.label(t("Wrap Width"));
             field(ui, format!("{} {n}", t("Symbol Wrap Width")), &mut y.wrap, w);
@@ -1586,6 +1602,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         }
     });
     document::group(ui, msg!("Graphics"), |ui| {
+        let w = crate::adaptive_editor::field_width(ui);
         if visible_row(ui, &mut y.visible, format!("{} {n}", t("Symbol Visible")), &values) {
             let typed = y.visible.trim().to_string();
             links.request = Some(crate::adaptive_editor::associating(
@@ -1610,26 +1627,37 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
             c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
-        // Its own colour, or By Category: the element's (its category's, or what a view gives it).
-        ui.label(t("Colour"));
-        ui.horizontal(|ui| {
-            let mut by_category = y.color.is_none();
-            let r = ui.checkbox(&mut by_category, t(options::BY_CATEGORY));
-            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
-            if r.changed() {
-                y.color = if by_category { None } else { Some([0, 0, 0]) };
-            }
-            let mut c = y.color.unwrap_or([0, 0, 0]);
-            let r = ui.add_enabled_ui(y.color.is_some(), |ui| crate::colour::srgb(ui, &mut c)).inner;
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
-            if r.changed() && y.color.is_some() {
-                y.color = Some(c);
-            }
-        });
-        ui.end_row();
+        // Its own colour, or By Category: the element's (its category's, or what a view gives it). A text in one of the
+        // family's text types is the type's colour, as a note is (Edit Type), unless it was given one of its own before.
+        if !typed || y.color.is_some() {
+            ui.label(t("Colour"));
+            // The check box where the fields begin; By Category beside it, or, unticked, the colour's swatch at the field's right.
+            ui.allocate_ui_with_layout(vec2(w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                let mut by_category = y.color.is_none();
+                let r = ui.add(egui::Checkbox::without_text(&mut by_category)).on_hover_text(t(options::BY_CATEGORY));
+                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+                if r.changed() {
+                    y.color = if by_category { None } else { Some([0, 0, 0]) };
+                }
+                match y.color {
+                    None => {
+                        ui.label(t(options::BY_CATEGORY));
+                    }
+                    Some(mut c) => {
+                        let r = ui.with_layout(Layout::right_to_left(Align::Center), |ui| crate::colour::srgb(ui, &mut c)).inner;
+                        r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+                        if r.changed() {
+                            y.color = Some(c);
+                        }
+                    }
+                }
+                ui.add_space(ui.available_width());
+            });
+            ui.end_row();
+        }
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
-        let r = ui.button(t("Edit…"));
+        let r = ui.add_sized([w, ui.spacing().interact_size.y], egui::Button::new(t("Edit…")));
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{} {n}", t("Symbol Visibility Settings"))));
         open_visibility = r.clicked();
         ui.end_row();

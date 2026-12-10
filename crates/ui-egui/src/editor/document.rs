@@ -346,7 +346,8 @@ impl FamilyEditor {
             self.document.mark = Some(current);
             return;
         }
-        let busy = self.modal() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
+        // A text being written is one step too, kept until it is finished (`writing.rs`).
+        let busy = self.modal() || self.writing.is_some() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         if busy {
             self.document.mark = Some(mark);
             return;
@@ -1973,6 +1974,9 @@ impl BimApp {
         // Zoom In Region armed (FE-3), over whatever else is in hand.
         if ed.zoom_region_armed() {
             return Some(msg!("Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."));
+        }
+        if ed.writing.is_some() {
+            return Some(FamilyEditor::writing_prompt());
         }
         // A paste following the pointer.
         if ed.pasting() {

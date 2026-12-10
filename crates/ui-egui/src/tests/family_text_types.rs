@@ -11,10 +11,11 @@ use egui_kittest::kittest::NodeT;
 
 /// A project with a Generic Annotation family `Tag` whose one text is lettered in the project's text type `Note` and has
 /// none of its own, as a family made before families had text types; open in its document.
-fn tag() -> Harness<'static, BimApp> {
-    let script = r#"text_type {"name": "Note", "size": 4, "font": "Arial"}
+const TAG: &str = r#"text_type {"name": "Note", "size": 4, "font": "Arial"}
 family {"name": "Tag", "category": "annotation", "types": {"Standard": {}}, "symbols": [{"text": {"at": [0, 0], "height": 2.5, "value": "A", "text_type": "Note"}}]}"#;
-    let (mut h, _) = open(script, "Tag");
+
+fn tag() -> Harness<'static, BimApp> {
+    let (mut h, _) = open(TAG, "Tag");
     h.state_mut().active_family_mut().unwrap().select_symbol(0);
     h.run();
     h
@@ -159,8 +160,10 @@ fn family_text_types_in_three_looks() {
         let mut h = app(&script);
         h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
         h.state_mut().light_canvas = light_canvas;
-        h.set_size(vec2(1600., 1000.));
+        h.set_size(vec2(1600., 1400.));
         h.state_mut().edit_family("Tag");
+        // The Project Browser put away, so the text's Properties show whole.
+        h.state_mut().docking.show(crate::dock::Palette::Browser, false);
         h.run();
         h.state_mut().active_family_mut().unwrap().select_symbol(1);
         h.run();
@@ -181,5 +184,96 @@ fn family_text_types_in_three_looks() {
         save(&mut h, "family-text-properties");
         press(&mut h, "Edit Type");
         save(&mut h, "family-text-type-properties");
+        press(&mut h, "Cancel");
+        // The framed note written where it stands, its caret after what is typed.
+        h.state_mut().active_family_mut().unwrap().start_writing(2, false);
+        h.run();
+        typed(&mut h, "Framed text");
+        save(&mut h, "family-text-writing");
     }
+}
+
+/// Letters typed as a hand types them over the canvas: each key down and up, with the text it makes.
+fn typed(h: &mut Harness<BimApp>, s: &str) {
+    for c in s.chars() {
+        let k = Key::from_name(&c.to_ascii_uppercase().to_string());
+        if let Some(k) = k {
+            h.event(Event::Key { key: k, physical_key: Some(k), pressed: true, repeat: false, modifiers: Modifiers::NONE });
+        }
+        h.event(Event::Text(c.to_string()));
+        if let Some(k) = k {
+            h.event(Event::Key { key: k, physical_key: Some(k), pressed: false, repeat: false, modifiers: Modifiers::NONE });
+        }
+        h.run();
+    }
+}
+
+/// What the family's text `i` says in the draft.
+fn says(h: &Harness<BimApp>, i: usize) -> String {
+    editor(h).draft_family().unwrap().symbols[i].text.as_ref().unwrap().value.clone()
+}
+
+#[test]
+fn the_text_tools_click_writes_the_text_where_it_stands_and_enter_finishes_it() {
+    let mut h = placed([20.0, 10.0, 0.0]);
+    assert!(editor(&h).writing.is_some(), "written where it stands, as a note is");
+    assert_eq!(says(&h, 0), "", "empty until typed");
+    // What is typed is the text's, and starts no tool: DL is Detail Line's shortcut in a project.
+    typed(&mut h, "Sec DL");
+    assert_eq!(says(&h, 0), "Sec DL");
+    assert!(editor(&h).writing.is_some() && editor(&h).views.drawing.is_none());
+    key(&mut h, Key::Backspace);
+    key(&mut h, Key::Enter);
+    let ed = editor(&h);
+    assert!(ed.writing.is_none());
+    assert_eq!(says(&h, 0), "Sec D");
+    assert_eq!(ed.steps(), 1, "placed and written, one step");
+    assert_eq!(h.state().active_family().and_then(|ed| ed.selected_symbol()), Some(0), "it stays selected");
+}
+
+#[test]
+fn a_new_text_left_empty_goes() {
+    let mut h = placed([20.0, 10.0, 0.0]);
+    key(&mut h, Key::Escape);
+    let ed = editor(&h);
+    assert!(ed.writing.is_none() && named(ed).is_empty(), "nothing written, nothing placed");
+}
+
+#[test]
+fn a_double_click_on_a_text_writes_over_it_and_a_click_outside_finishes() {
+    // Frames short enough for two clicks to be a double click.
+    let mut h = app_at(TAG, 0.02);
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().edit_family("Tag");
+    h.run();
+    let at = editor(&h).views.screen_of([0.5, 1.0, 0.0]).unwrap();
+    h.run_steps(15);
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false, true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    assert!(editor(&h).writing.is_some(), "the text opened where it is");
+    // Its whole text selected, as Revit opens a note: what is typed takes its place.
+    typed(&mut h, "B2");
+    assert_eq!(says(&h, 0), "B2");
+    let away = editor(&h).views.screen_of([40.0, 40.0, 0.0]).unwrap();
+    click_at(&mut h, away);
+    assert!(editor(&h).writing.is_none(), "a click outside it finishes it");
+    assert_eq!(says(&h, 0), "B2");
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(says(&h, 0), "A", "one Undo takes the writing back");
+}
+
+#[test]
+fn a_text_written_over_and_left_empty_says_what_it_said() {
+    let mut h = tag();
+    h.state_mut().active_family_mut().unwrap().start_writing(0, false);
+    h.run();
+    key(&mut h, Key::Delete);
+    assert_eq!(says(&h, 0), "");
+    key(&mut h, Key::Enter);
+    assert_eq!(says(&h, 0), "A");
 }

@@ -422,15 +422,20 @@ fn expr_mut(node: &mut adaptive::Node, field: Field) -> Option<&mut Expr> {
 /// Revit's "=" at the end of a row: Associate Family Parameter for `label`, lit while the row is tied. Whether it was pressed.
 pub(crate) fn equals(ui: &mut Ui, label: &str, tied: bool) -> bool {
     let name = tf("Associate Family Parameter: {}", &[t(label)]);
-    let r = ui.add(egui::Button::new("=").small().selected(tied)).on_hover_text(t("Associate Family Parameter"));
+    let size = [EQUALS_WIDTH, ui.spacing().interact_size.y];
+    let r = ui.add_sized(size, egui::Button::new("=").small().selected(tied)).on_hover_text(t("Associate Family Parameter"));
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
     r.clicked()
 }
 
-/// The width of a row's field beside its "=".
-fn field_width(ui: &Ui) -> f32 {
+/// How wide Revit's "=" is, the same in every row, so each row's ends at the column's right edge.
+pub(crate) const EQUALS_WIDTH: f32 = 22.0;
+
+/// The width of a row's field, the same in every row of a group: its value column less the "=" after it, whether the row
+/// has one or not, so the fields line up and the "="s stand in a column of their own at the right.
+pub(crate) fn field_width(ui: &Ui) -> f32 {
     let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::new("family-group-column"))).unwrap_or(160.0);
-    (column - 34.0).max(40.0)
+    (column - EQUALS_WIDTH - ui.spacing().item_spacing.x).max(40.0)
 }
 
 /// A row of Properties holding a number, with Revit's "=" at its end when it is `editable`; tied to a parameter, it shows what

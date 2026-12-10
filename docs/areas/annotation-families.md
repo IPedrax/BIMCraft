@@ -87,8 +87,15 @@ In Annotate:
 - **Arc** — the first click sets the start, the second the end, the third a point the arc passes
   through; the centre and radius are computed. The start, middle and end are grips: drag one and the
   arc is rebuilt through the other two.
-- **Text** — a click places plain text in the text type new texts take; its content, alignment, wrap and Rotation are
-  edited in Properties.
+- **Text** — a click places a text in the text type new texts take and opens it for writing where it stands, as a
+  project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
+  left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
+  what it said. The view letters it in its type as it is typed, and the whole writing is one step of the family's Undo. A
+  label (`{Parameter}`) and a text in the family's own lettering are edited in Properties. Its alignment, wrap and
+  Rotation are in Properties.
+- A selected text is lit as a project's selected element is: its own lettering drawn again in the selection's colour
+  (`render::annotation_symbols`). It is picked and boxed by what its lettering takes in its type, turned with it
+  (`render::annotation_label_corners`), wherever its alignment puts it.
 - **Label** — a click places a label reading the family's first parameter (`{Width}`) until
   Properties name another, in the same text type.
 - A selected text's or label's Properties start, as a note's in a project, with its **Type Selector** (the family's text

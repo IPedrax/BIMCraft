@@ -8676,19 +8676,7 @@ pub(crate) fn annotation_marks(
                 let color = own(*i).or(typed.map(|t| t.color)).map_or(INK, |[r, g, b]| Rgb(r, g, b));
                 match typed {
                     Some(t) => {
-                        let shown = match wrap {
-                            Some(w) => wrap_text(t, text, *w),
-                            None => text.clone(),
-                        };
-                        let mut layout = crate::text::layout(t, &shown, &crate::text::styles(t, &shown, false, &[]));
-                        let along = align_lines(&mut layout, *align);
-                        // Its point, in the layout's millimetres (x right, y down from its top left): where along its widest line
-                        // the alignment says, at its top, middle or bottom.
-                        let down = match valign {
-                            crate::family::VAlign::Top => 0.0,
-                            crate::family::VAlign::Middle => layout.height / 2.0,
-                            crate::family::VAlign::Bottom => layout.height,
-                        };
+                        let (layout, along, down) = typed_label(t, text, *wrap, *align, *valign);
                         let at = NoteFrame { at: d.view.px(anchor), k: px_per_unit as f32, angle: -(turned.to_radians() as f32) };
                         let frame = NoteFrame { at: at.px((-along, -down)), ..at };
                         lettering(d, &layout, frame, color);
@@ -8718,6 +8706,103 @@ pub(crate) fn annotation_marks(
             }
         }
     }
+}
+
+/// A label lettered in text type `t`: its layout, its lines aligned by `align` and wrapped at `wrap`, and its point in the
+/// layout's millimetres (x right, y down from its top left): how far along its widest line, and how far down (its top, middle
+/// or bottom by `valign`).
+fn typed_label(
+    t: &crate::text::TextType,
+    text: &str,
+    wrap: Option<f64>,
+    align: crate::family::Align,
+    valign: crate::family::VAlign,
+) -> (crate::text::Layout, f64, f64) {
+    let shown = match wrap {
+        Some(w) => wrap_text(t, text, w),
+        None => text.to_string(),
+    };
+    let mut layout = crate::text::layout(t, &shown, &crate::text::styles(t, &shown, false, &[]));
+    let along = align_lines(&mut layout, align);
+    let down = match valign {
+        crate::family::VAlign::Top => 0.0,
+        crate::family::VAlign::Middle => layout.height / 2.0,
+        crate::family::VAlign::Bottom => layout.height,
+    };
+    (layout, along, down)
+}
+
+/// The four corners of what label `mark` of annotation family `family` takes, standing at the family's origin unturned, in
+/// its millimetres (y up): the frame of its lettering in its text type, turned with it, or the box of its strokes in the
+/// family's own lettering. What the Family Editor picks a text by and boxes it in. None for a mark that isn't a label.
+pub fn annotation_label_corners(m: &Model, family: &crate::family::Family, mark: &crate::family::annotation::PaperMark) -> Option<[P2; 4]> {
+    let crate::family::annotation::PaperMark::Label { at, height, text, align, text_type, angle, .. } = mark else {
+        return None;
+    };
+    let turn = *angle;
+    match annotation_label_layout(m, family, mark) {
+        Some((layout, frame)) => {
+            let [l, top, r, b] = layout.frame(0.0);
+            Some([(l, top), (r, top), (r, b), (l, b)].map(|q| {
+                let (x, y) = frame.px(q);
+                P2(f64::from(x), -f64::from(y))
+            }))
+        }
+        None if text_type.as_deref().and_then(|n| family.text_type(m, n)).is_some() => None,
+        None => {
+            let pts: Vec<P2> = crate::family::lettering(text, *at, *height, *align).into_iter().flatten().collect();
+            let lo = pts.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+            let hi = pts.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+            if !(lo.0.is_finite() && hi.0.is_finite()) {
+                return None;
+            }
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let turned = |p: P2| {
+                let d = p - *at;
+                P2(at.0 + d.0 * cos - d.1 * sin, at.1 + d.0 * sin + d.1 * cos)
+            };
+            Some([lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(turned))
+        }
+    }
+}
+
+/// Label `mark` of annotation family `family` as its text type lays it out, standing at the family's origin unturned: its
+/// layout, and the frame that puts the layout's millimetres (x right, y down from its top left) in the family's with their y
+/// turned over (the frame's `(x, y)` is the family's `P2(x, -y)`). None for a mark that isn't a label in a text type. What the
+/// Family Editor writes a text by on the canvas: its caret and its selection on its letters.
+pub fn annotation_label_layout(
+    m: &Model,
+    family: &crate::family::Family,
+    mark: &crate::family::annotation::PaperMark,
+) -> Option<(crate::text::Layout, NoteFrame)> {
+    let crate::family::annotation::PaperMark::Label { at, text, align, text_type, valign, wrap, angle, .. } = mark else {
+        return None;
+    };
+    let t = text_type.as_deref().and_then(|n| family.text_type(m, n))?;
+    let (layout, along, down) = typed_label(t, text, *wrap, *align, *valign);
+    let point = NoteFrame { at: (at.0 as f32, -at.1 as f32), k: 1.0, angle: -(angle.to_radians() as f32) };
+    Some((layout, NoteFrame { at: point.px((-along, -down)), ..point }))
+}
+
+/// Symbols `only` of annotation family `family` (by their places in it) drawn with `values` as `template` draws the family
+/// standing at its origin at 1 : 1, each piece owned by `owner`: what the Family Editor draws over its view for what is
+/// selected, so the canvas lights it as a project's canvas lights a selected element.
+pub fn annotation_symbols(
+    template: &Drawing,
+    m: &Model,
+    family: &crate::family::Family,
+    values: &BTreeMap<String, crate::family::Val>,
+    only: &[usize],
+    owner: Id,
+) -> Drawing {
+    let mut d = Drawing::new(template.view);
+    (d.k, d.paper, d.detail, d.weights) = (template.k, template.paper, template.detail, template.weights);
+    let mut f = family.clone();
+    f.symbols = only.iter().filter_map(|i| family.symbols.get(*i).cloned()).collect();
+    d.owner = Some(owner);
+    annotation_marks(&mut d, m, "", &f, values, P2(0.0, 0.0), 0.0, false, 1.0);
+    d.owner = None;
+    d
 }
 
 /// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
