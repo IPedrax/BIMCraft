@@ -46,7 +46,11 @@ fn its_annotation_is_in_its_coordinates_and_draws() {
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
     run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [1000, 0]}));
     run(&mut s, "detail_line", json!({"view": view, "start": [0, 500], "end": [1000, 500]}));
-    run(&mut s, "filled_region", json!({"view": view, "sketch": [[[0, 0], [1000, 0], [1000, 1000], [0, 1000]]]}));
+    run(
+        &mut s,
+        "filled_region",
+        json!({"view": view, "sketch": [{"points": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "closed": true}]}),
+    );
     run(&mut s, "text", json!({"view": view, "at": [0, 900], "text": "Membrane"}));
     let lines: Vec<Id> = s
         .model
