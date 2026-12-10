@@ -25,7 +25,7 @@ use bimcraft_core::orient::Kind;
 use bimcraft_core::view3d::{Camera, P3};
 use bimcraft_i18n::msg;
 use egui::epaint::{Mesh, Vertex};
-use egui::{Color32, CursorIcon, FontId, Painter, Pos2, Rect, Sense, Stroke, TextureId, Ui, pos2, vec2};
+use egui::{Color32, CursorIcon, Painter, Pos2, Rect, Sense, Stroke, TextureId, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::lang::t;
@@ -194,6 +194,10 @@ const ZR: f64 = 0.43;
 const THICK: f64 = 0.045;
 const OVER_EAVE: f64 = 0.09;
 const OVER_GABLE: f64 = 0.07;
+/// The door's head, which the window's is level with.
+const DOOR_TOP: f64 = Z0 + 0.479;
+/// The window's sill.
+const SILL: f64 = Z0 + 0.13;
 
 /// The sides' frames, by index.
 const FRONT: usize = 0;
@@ -251,16 +255,17 @@ impl House {
         face(vec![[W, D, Z0], [-W, D, Z0], [-W, D, ZE], [0., D, ZR], [W, D, ZE]], [0., 1., 0.], Paint::Wall, BACK, None);
         let right = face(vec![[W, -D, Z0], [W, D, Z0], [W, D, ZE], [W, -D, ZE]], [1., 0., 0.], Paint::Wall, RIGHT, None);
         face(vec![[-W, D, Z0], [-W, -D, Z0], [-W, -D, ZE], [-W, D, ZE]], [-1., 0., 0.], Paint::Wall, LEFT, None);
-        // The door, right of the gable's middle: its frame, and its leaf in it.
+        // The door, in the gable's middle: its frame, and its leaf in it.
         let rect_y = |x0: f64, x1: f64, z0: f64, z1: f64| vec![[x0, -D, z0], [x1, -D, z0], [x1, -D, z1], [x0, -D, z1]];
-        face(rect_y(0.05, 0.27, Z0, Z0 + 0.38), [0., -1., 0.], Paint::DoorFrame, FRONT, Some(front));
-        face(rect_y(0.08, 0.24, Z0, Z0 + 0.355), [0., -1., 0.], Paint::Door, FRONT, Some(front));
-        // The window, toward the front of the right wall: its frame, and two panes of glass with a mullion between.
+        face(rect_y(-0.139, 0.139, Z0, DOOR_TOP), [0., -1., 0.], Paint::DoorFrame, FRONT, Some(front));
+        face(rect_y(-0.101, 0.101, Z0, DOOR_TOP - 0.032), [0., -1., 0.], Paint::Door, FRONT, Some(front));
+        // The window, in the right wall's middle, its head level with the door's: its frame, and two panes of glass with a
+        // mullion between.
         let rect_x = |y0: f64, y1: f64, z0: f64, z1: f64| vec![[W, y0, z0], [W, y1, z0], [W, y1, z1], [W, y0, z1]];
-        let (wz0, wz1) = (Z0 + 0.13, Z0 + 0.355);
-        face(rect_x(-0.36, 0.08, wz0, wz1), [1., 0., 0.], Paint::WindowFrame, RIGHT, Some(right));
-        face(rect_x(-0.33, -0.15, wz0 + 0.03, wz1 - 0.03), [1., 0., 0.], Paint::Glass, RIGHT, Some(right));
-        face(rect_x(-0.13, 0.05, wz0 + 0.03, wz1 - 0.03), [1., 0., 0.], Paint::Glass, RIGHT, Some(right));
+        let (wz0, wz1) = (SILL, DOOR_TOP);
+        face(rect_x(-0.22, 0.22, wz0, wz1), [1., 0., 0.], Paint::WindowFrame, RIGHT, Some(right));
+        face(rect_x(-0.19, -0.01, wz0 + 0.03, wz1 - 0.03), [1., 0., 0.], Paint::Glass, RIGHT, Some(right));
+        face(rect_x(0.01, 0.19, wz0 + 0.03, wz1 - 0.03), [1., 0., 0.], Paint::Glass, RIGHT, Some(right));
         // The roof: each slope its top, its underside, its fascia along the eave and its verges over the gables.
         let rise = ZR - ZE;
         let len = W.hypot(rise);
@@ -360,17 +365,31 @@ impl Seen {
 }
 
 /// The faces seen, back to front, each with what lies on it straight after it: indices into the house's faces.
+///
+/// Not by depth alone, which fails as the house turns (a long wall's middle is nearer the eye than the eave over it, and
+/// showed through the roof), but by how the house is made: its body (the floor, the walls and the gables) is convex, and so is
+/// each slab of its roof, so the faces of one that face the eye never overlap. The roof's undersides go first (the body hides
+/// them where they stand over it) and the fascia of the eave on the far side (which shows from below, behind the body), then
+/// the body, then the rest of the roof (its tops, eaves and verges, which stand outside the body), the slab farther from the
+/// eye first.
 fn order(seen: &Seen) -> Vec<usize> {
     let house = &*HOUSE;
     let centroid = |f: &Face| scale(f.pts.iter().fold([0.0; 3], |a, p| add(a, *p)), 1.0 / f.pts.len().max(1) as f64);
-    let mut hosts: Vec<(f64, usize)> = house
-        .faces
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| f.on.is_none() && seen.faces(f.normal))
-        .map(|(i, f)| (dot(centroid(f), seen.back), i))
-        .collect();
-    hosts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let key = |f: &Face| {
+        let c = centroid(f);
+        let side = c[0].signum() * seen.back[0];
+        let (layer, slab) = match f.paint {
+            Paint::Soffit => (0, 0.0),
+            // An eave's fascia faces down: seen from below on the far side, the body stands in front of it.
+            Paint::RoofEdge if f.normal[2] < 0.0 && side < 0.0 => (0, 0.0),
+            Paint::Roof | Paint::RoofEdge => (2, side),
+            _ => (1, 0.0),
+        };
+        (layer, slab, dot(c, seen.back))
+    };
+    let mut hosts: Vec<((i32, f64, f64), usize)> =
+        house.faces.iter().enumerate().filter(|(_, f)| f.on.is_none() && seen.faces(f.normal)).map(|(i, f)| (key(f), i)).collect();
+    hosts.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)).then(a.0.2.total_cmp(&b.0.2)));
     let mut out = Vec::new();
     for (_, i) in hosts {
         out.push(i);
@@ -512,6 +531,33 @@ fn shade(c: Color32, n: P3, seen: &Seen) -> Color32 {
     Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
 }
 
+/// `pts`, a convex outline, filled in `colour` as a plain mesh. Not as egui's polygon, whose anti-aliased rim runs out along
+/// each corner's bisector by one over its sine: a side seen nearly edge on has corners so sharp that its rim shot out in long
+/// spikes as the house turned. The edges are drawn as lines over it.
+fn fill(p: &Painter, pts: &[Pos2], colour: Color32) {
+    if pts.len() < 3 || pts.iter().any(|q| !q.is_finite()) {
+        return;
+    }
+    let mut mesh = Mesh::default();
+    for q in pts {
+        mesh.colored_vertex(*q, colour);
+    }
+    for k in 1..pts.len() as u32 - 1 {
+        mesh.add_triangle(0, k, k + 1);
+    }
+    p.add(egui::Shape::mesh(mesh));
+}
+
+/// The outline `pts`, each edge a line of its own (no joins to spike).
+fn edges(p: &Painter, pts: &[Pos2], ink: Stroke) {
+    for (k, a) in pts.iter().enumerate() {
+        let b = pts[(k + 1) % pts.len()];
+        if a.is_finite() && b.is_finite() {
+            p.line_segment([*a, b], ink);
+        }
+    }
+}
+
 fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
@@ -555,10 +601,11 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
     let mut roofs = 0;
     for (n, i) in faces.iter().enumerate() {
         let f = &house.faces[*i];
-        let fill = shade(base(f.paint, colours), f.normal, &seen);
+        let colour = shade(base(f.paint, colours), f.normal, &seen);
         let outline: Vec<Pos2> = f.pts.iter().map(|q| seen.at(*q)).collect();
-        let ink = Stroke::new(1.0, tone(fill, 0.42).gamma_multiply(0.9));
-        p.add(egui::Shape::convex_polygon(outline, fill, ink));
+        let ink = Stroke::new(1.0, tone(colour, 0.42).gamma_multiply(0.9));
+        fill(p, &outline, colour);
+        edges(p, &outline, ink);
         if f.paint == Paint::Glass
             && let (Some(a), Some(c)) = (f.pts.first(), f.pts.get(2))
         {
@@ -587,7 +634,7 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
             }
             if let Some(pts) = lit.and_then(|zone| part(host, zone)) {
                 let shape: Vec<Pos2> = pts.iter().map(|q| seen.at(*q)).collect();
-                p.add(egui::Shape::convex_polygon(shape, cp.hover.gamma_multiply(0.55), Stroke::NONE));
+                fill(p, &shape, cp.hover.gamma_multiply(0.55));
             }
         }
     }
@@ -622,7 +669,7 @@ fn label(p: &Painter, seen: &Seen, colours: &Colours, alpha: f32, side: usize) {
             _ => rgb(colours.walls),
         };
         let ink = if light(ground) { Color32::from_rgb(34, 37, 43) } else { Color32::WHITE };
-        let galley = p.layout_no_wrap(t(name).to_string(), FontId::proportional(LABEL), ink);
+        let galley = p.layout_no_wrap(t(name).to_string(), crate::style::semibold_for(p, LABEL), ink);
         let size = galley.rect.size();
         if size.x <= 0.0 {
             continue;
@@ -675,7 +722,7 @@ fn label(p: &Painter, seen: &Seen, colours: &Colours, alpha: f32, side: usize) {
                 place(-pad, h + pad - 2.0 - cut),
                 place(-pad, -pad + 2.0 + cut),
             ];
-            p.add(egui::Shape::convex_polygon(plate, shade(tone(ground, 1.08), normal, seen).gamma_multiply(0.78 * alpha), Stroke::NONE));
+            fill(p, &plate, shade(tone(ground, 1.08), normal, seen).gamma_multiply(0.78 * alpha));
         }
         let mut mesh = Mesh::with_texture(TextureId::default());
         for row in &galley.rows {
@@ -728,6 +775,14 @@ pub(crate) fn corner(view: Rect) -> Pos2 {
     view.right_top() + vec2(-6.0, 12.0)
 }
 
+/// Whether `at` is on `gizmo` standing at `nav`: the house or its Home, or the triad.
+pub(crate) fn on_gizmo(gizmo: Gizmo, nav: Nav, at: Pos2) -> bool {
+    match gizmo {
+        Gizmo::House => on(nav.canvas, nav.corner, at),
+        Gizmo::Triad => Orbit::triad_rect(nav.canvas, nav.corner).is_some_and(|r| r.contains(at)),
+    }
+}
+
 /// Whether `at` is on the house or its Home, standing left of `corner` in `view`.
 pub(crate) fn on(view: Rect, corner: Pos2, at: Pos2) -> bool {
     rect(view, corner).is_some_and(|r| r.contains(at) || home_rect(r).contains(at))
@@ -759,6 +814,65 @@ pub(crate) fn home_rect(house: Rect) -> Rect {
     Rect::from_min_size(house.left_top() + vec2(-2.0, -4.0), vec2(18.0, 18.0))
 }
 
+/// Which way a 3D view is turned from its corner: the view house or the navigation triad, never both. The project's 3D view
+/// shows the house unless the user picks the triad; the family's {3D} the triad unless the user picks the house (both menus
+/// offer the choice, and Settings keeps it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Gizmo {
+    #[default]
+    House,
+    Triad,
+}
+
+impl Gizmo {
+    fn word(self) -> &'static str {
+        match self {
+            Gizmo::House => "house",
+            Gizmo::Triad => "triad",
+        }
+    }
+
+    fn read(v: &Value, base: Gizmo) -> Gizmo {
+        match v.as_str() {
+            Some("house") => Gizmo::House,
+            Some("triad") => Gizmo::Triad,
+            _ => base,
+        }
+    }
+}
+
+/// The gizmo each kind of 3D view shows: the project's, and the families'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gizmos {
+    pub project: Gizmo,
+    pub family: Gizmo,
+}
+
+impl Default for Gizmos {
+    fn default() -> Self {
+        Gizmos { project: Gizmo::House, family: Gizmo::Triad }
+    }
+}
+
+impl Gizmos {
+    pub(crate) fn to_json(self) -> Value {
+        json!({"project": self.project.word(), "family": self.family.word()})
+    }
+
+    /// What `v` says, each of its two read alone; what it doesn't say (or says wrong) as `base` has it.
+    pub(crate) fn from_json(v: &Value, base: Gizmos) -> Gizmos {
+        Gizmos { project: Gizmo::read(&v["project"], base.project), family: Gizmo::read(&v["family"], base.family) }
+    }
+}
+
+/// Where a 3D view's gizmo stands: `canvas`, the part of the window the view's picture takes (in the family editor, above
+/// the view's own pane too, under the ribbon as the project's), and `corner`, which it stands left of, level with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Nav {
+    pub canvas: Rect,
+    pub corner: Pos2,
+}
+
 /// What a view of the project or of a family can be oriented to, as the house's menu lists it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {
@@ -768,12 +882,13 @@ pub(crate) enum Target {
     Look(f64, f64),
 }
 
-/// What the house's menu offers: whether the view is in perspective (none where it can't be), and the views to orient to,
-/// by kind, each with its name.
+/// What the gizmo's menu (the house's or the triad's) offers: whether the view is in perspective (none where it can't be),
+/// the views to orient to, by kind, each with its name, and which gizmo shows.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Menu {
     pub perspective: Option<bool>,
     pub views: Vec<(Kind, String, Target)>,
+    pub gizmo: Gizmo,
 }
 
 /// What the house was asked for in a frame.
@@ -791,6 +906,8 @@ pub(crate) enum Ask {
     Orient(Target),
     /// House Colors…
     Colours,
+    /// The house or the triad instead.
+    Gizmo(Gizmo),
 }
 
 /// Where the pointer was over the house in the last frame it was shown.
@@ -854,10 +971,18 @@ impl Orbit {
         let names = self.house_names(p.ctx());
         draw(p, cam, rect, self.house.at, names, colours);
     }
+
+    /// The gizmo that shows, drawn at `nav` as `cam` turns it (the house in `colours`).
+    pub(crate) fn nav_draw(&self, p: &Painter, nav: Nav, cam: &Camera, colours: &Colours) {
+        match self.gizmo {
+            Gizmo::House => self.house_draw(p, nav.canvas, nav.corner, cam, colours),
+            Gizmo::Triad => self.triad_draw(p, nav.canvas, nav.corner, cam),
+        }
+    }
 }
 
-/// The house's menu, as the ViewCube's: what was chosen.
-fn menu_items(ui: &mut Ui, menu: &Menu) -> Option<Ask> {
+/// The house's menu, as the ViewCube's, and the triad's: what was chosen.
+pub(crate) fn menu_items(ui: &mut Ui, menu: &Menu) -> Option<Ask> {
     let mut chosen = None;
     if ui.button(t(msg!("Go Home"))).clicked() {
         chosen = Some(Ask::Home);
@@ -896,6 +1021,11 @@ fn menu_items(ui: &mut Ui, menu: &Menu) -> Option<Ask> {
         });
     });
     ui.separator();
+    for (gizmo, label) in [(Gizmo::House, msg!("View House")), (Gizmo::Triad, msg!("Navigation Triad"))] {
+        if ui.radio(menu.gizmo == gizmo, t(label)).clicked() && menu.gizmo != gizmo {
+            chosen = Some(Ask::Gizmo(gizmo));
+        }
+    }
     if ui.button(t(msg!("House Colors…"))).clicked() {
         chosen = Some(Ask::Colours);
     }

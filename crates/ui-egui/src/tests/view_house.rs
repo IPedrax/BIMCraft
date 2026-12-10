@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::orbit::Orbit;
-use crate::view_house::{self, Zone};
+use crate::view_house::{self, Gizmo, Zone};
 use bimcraft_core::model::Element;
 use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION};
 
@@ -34,6 +34,13 @@ fn house(h: &Harness<BimApp>) -> egui::Rect {
     Orbit::house_rect(view, h.state().nav_corner(view)).expect("the view house shows")
 }
 
+/// The house's colours and the gizmos kept by Settings, read back from `file` as the next start does.
+fn kept(file: &std::path::Path) -> Harness<'static, BimApp> {
+    let mut again = app("");
+    again.state_mut().use_settings(file.to_path_buf());
+    again
+}
+
 /// Where `zone` shows on the house now: on each side that shows it.
 fn zone(h: &Harness<BimApp>, zone: Zone) -> Vec<Pos2> {
     view_house::zone_points(&camera(h), house(h), zone)
@@ -44,18 +51,28 @@ fn near(a: (f64, f64), b: (f64, f64)) -> bool {
 }
 
 #[test]
-fn the_house_stands_left_of_the_navigation_bar_with_the_triad_left_of_it_in_both_profiles() {
+fn the_house_stands_left_of_the_navigation_bar_in_both_profiles_and_the_triad_only_in_its_place() {
     for rev in [true, false] {
-        let h = three_d(rev, BOX);
+        let mut h = three_d(rev, BOX);
         let view = h.state().orbit.rect;
         let (house, nav) = (house(&h), h.state().nav_corner(view));
         assert!(view.contains_rect(house), "rev {rev}: {house:?} in {view:?}");
         assert!(house.right() < nav.x && (house.top() - nav.y).abs() < 1.0, "rev {rev}: beside the navigation bar");
-        let triad = h.state().triad_rect(view).expect("the triad shows");
-        assert!(triad.right() <= house.left() && (triad.top() - house.top()).abs() < 1.0, "rev {rev}: the triad left of it");
+        assert_eq!(h.state().triad_at(bimcraft_core::triad::End::PlusZ), None, "rev {rev}: the house alone, no triad");
         // From Revit's default view the roof, the front with its door and the right side with its window are seen.
         let sides: Vec<&str> = view_house::sides_seen(&camera(&h), house).into_iter().map(|s| s.1).collect();
         assert_eq!(sides, ["TOP", "FRONT", "RIGHT"], "rev {rev}");
+        // The menu's Navigation Triad: the triad where the house stood, and the house gone; its own menu brings the house back.
+        house_menu(&mut h, &["Navigation Triad"]);
+        assert_eq!(h.state().gizmos.project, Gizmo::Triad, "rev {rev}");
+        let top = h.state().triad_at(bimcraft_core::triad::End::PlusZ).expect("the triad shows");
+        assert!(house.contains(top), "rev {rev}: where the house was");
+        let empty = h.state().triad_empty().expect("a place with no end");
+        right_click_at(&mut h, empty);
+        h.get_all_by_label("View House").last().expect("the triad's menu offers the house").click();
+        h.run();
+        assert_eq!(h.state().gizmos.project, Gizmo::House, "rev {rev}");
+        assert_eq!(h.state().triad_at(bimcraft_core::triad::End::PlusZ), None, "rev {rev}: never both");
     }
 }
 
@@ -193,10 +210,24 @@ fn house_colors_are_the_users_and_settings_keep_them() {
     h.state_mut().house_colours.roof = [180, 40, 30];
     press(&mut h, "Close");
     assert!(!h.state().house_colours_open);
-    let mut again = app("");
-    again.state_mut().use_settings(file);
+    let again = kept(&file);
     assert_eq!(again.state().house_colours.roof, [180, 40, 30], "kept for the next start");
     assert_eq!(again.state().house_colours.walls, view_house::Colours::default().walls);
+}
+
+#[test]
+fn the_gizmo_picked_is_kept_for_the_next_start_and_each_default_is_its_environment_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let fresh = kept(&file);
+    assert_eq!(fresh.state().gizmos, view_house::Gizmos { project: Gizmo::House, family: Gizmo::Triad }, "the defaults");
+    let mut h = three_d(true, BOX);
+    h.state_mut().use_settings(file.clone());
+    house_menu(&mut h, &["Navigation Triad"]);
+    assert_eq!(kept(&file).state().gizmos.project, Gizmo::Triad, "kept");
+    // A stray value reads as the default, the other kept.
+    std::fs::write(&file, r#"{"view_gizmo": {"project": "cube", "family": "house"}}"#).unwrap();
+    assert_eq!(kept(&file).state().gizmos, view_house::Gizmos { project: Gizmo::House, family: Gizmo::House });
 }
 
 /// The window with the sample house's 3D view, the pointer over the view house (its names, an edge lit) and its menu open,

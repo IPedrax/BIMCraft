@@ -87,24 +87,52 @@ fn a_primary_drag_orbits_about_the_point_under_the_pointer_where_it_began() {
     assert_eq!(h.state().active_family().unwrap().selected_form(), None, "a drag selects nothing");
 }
 
-/// The family's view house, where it stands in `pane`.
-fn house(pane: egui::Rect) -> egui::Rect {
-    crate::view_house::rect(pane, crate::view_house::corner(pane)).expect("the view house shows")
+/// Where the family's gizmo stood in the last frame.
+fn gizmo_at(h: &Harness<BimApp>) -> crate::view_house::Nav {
+    h.state().active_family().and_then(|f| f.orbit.nav).expect("the family's {3D} has shown")
+}
+
+/// The family's view house, where it stands.
+fn house(h: &Harness<BimApp>) -> egui::Rect {
+    let nav = gizmo_at(h);
+    crate::view_house::rect(nav.canvas, nav.corner).expect("the view house shows")
+}
+
+/// The family open with the view house picked as its gizmo (the triad is the family's default).
+fn with_house() -> (Harness<'static, BimApp>, Pictures) {
+    let (mut h, pictures) = opened();
+    h.state_mut().gizmos.family = crate::view_house::Gizmo::House;
+    h.run();
+    (h, pictures)
 }
 
 #[test]
-fn the_triad_and_the_view_house_turn_the_family_s_3d() {
+fn the_family_s_3d_shows_the_triad_or_the_house_never_both_in_the_canvas_s_corner_as_the_project_s() {
     let (mut h, _) = opened();
+    let nav = gizmo_at(&h);
+    // Up to the ribbon, as the project's 3D view, not below the Options Bar's row the view's pane keeps.
     let pane = h.state().view_rect;
-    let corner = house(pane).left_top();
-    let top = h.state().active_family().unwrap().orbit.triad_at(End::PlusZ, corner).expect("the triad shows");
-    assert!(pane.contains(top) && !house(pane).contains(top), "beside the view house: {top:?}");
+    assert!(nav.canvas.top() < pane.top() && (nav.corner.y - nav.canvas.top() - 14.0).abs() < 0.5, "{nav:?} over {pane:?}");
+    let top = h.state().active_family().unwrap().orbit.triad_at(End::PlusZ).expect("the triad shows by default");
+    click_at(&mut h, top);
+    assert!(triad::looks_from(&camera(&h), End::PlusZ), "seen from the top: {:?}", camera(&h));
+    // The house picked: the triad goes.
+    h.state_mut().gizmos.family = crate::view_house::Gizmo::House;
+    h.run();
+    assert_eq!(h.state().active_family().unwrap().orbit.triad_at(End::PlusZ), None, "never both");
+    assert!(house(&h).top() <= nav.corner.y + 0.5 && house(&h).right() <= nav.corner.x, "in the corner: {:?}", house(&h));
+}
+
+#[test]
+fn the_view_house_turns_the_family_s_3d() {
+    let (mut h, _) = with_house();
+    let top = crate::view_house::zone_points(&camera(&h), house(&h), [0, 0, 1])[0];
     click_at(&mut h, top);
     assert!(triad::looks_from(&camera(&h), End::PlusZ), "seen from the top: {:?}", camera(&h));
     // From the top the front is seen edge on: turn back to the default view first, with Home.
-    let home = crate::view_house::home_rect(house(pane)).center();
+    let home = crate::view_house::home_rect(house(&h)).center();
     click_at(&mut h, home);
-    let front = crate::view_house::zone_points(&camera(&h), house(pane), [0, -1, 0]);
+    let front = crate::view_house::zone_points(&camera(&h), house(&h), [0, -1, 0]);
     assert_eq!(front.len(), 1, "the front's middle shows");
     click_at(&mut h, front[0]);
     let now = camera(&h);
@@ -117,10 +145,9 @@ fn the_triad_and_the_view_house_turn_the_family_s_3d() {
 
 #[test]
 fn a_drag_on_the_view_house_orbits_the_family_and_selects_nothing() {
-    let (mut h, _) = opened();
-    let pane = h.state().view_rect;
+    let (mut h, _) = with_house();
     let before = camera(&h);
-    let from = crate::view_house::zone_points(&before, house(pane), [1, 0, 0])[0];
+    let from = crate::view_house::zone_points(&before, house(&h), [1, 0, 0])[0];
     drag_with(&mut h, from, from + vec2(40.0, 0.0), PointerButton::Primary, Modifiers::NONE);
     let after = camera(&h);
     assert!((after.azimuth - before.azimuth).abs() > 5.0, "turned round: {after:?} from {before:?}");
@@ -250,20 +277,19 @@ fn the_view_house_s_names_are_lettered_on_its_sides_seen() {
 
 #[test]
 fn the_view_house_s_edges_and_corners_look_from_between_its_sides() {
-    let (mut h, _) = opened();
-    let pane = h.state().view_rect;
-    let home = crate::view_house::home_rect(house(pane)).center();
+    let (mut h, _) = with_house();
+    let home = crate::view_house::home_rect(house(&h)).center();
     // From the default view the roof, the front and the right show: the edges between them, and the corner of the three.
     for (zone, azimuth, elevation) in
         [([1, -1, 0], -45.0, 0.0), ([0, -1, 1], -90.0, 45.0), ([1, 0, 1], 0.0, 45.0), ([1, -1, 1], -45.0, 35.264_389_682_754_654)]
     {
         click_at(&mut h, home);
-        let shown = crate::view_house::zone_points(&camera(&h), house(pane), zone);
+        let shown = crate::view_house::zone_points(&camera(&h), house(&h), zone);
         // An edge shows on the two sides it joins, a corner on three: a click on any of its parts is the same zone's.
         assert_eq!(shown.len(), zone.iter().filter(|c| **c != 0).count(), "{zone:?}");
         for at in shown {
             click_at(&mut h, home);
-            assert_eq!(crate::view_house::zone_at(&camera(&h), house(pane), at), Some(zone));
+            assert_eq!(crate::view_house::zone_at(&camera(&h), house(&h), at), Some(zone));
             click_at(&mut h, at);
             let now = camera(&h);
             assert!((now.azimuth - azimuth).abs() < 1e-9 && (now.elevation - elevation).abs() < 1e-9, "{zone:?}: {now:?}");
@@ -274,9 +300,9 @@ fn the_view_house_s_edges_and_corners_look_from_between_its_sides() {
     // its gable the top edge, its foot the bottom edge.
     for (zone, azimuth, elevation) in [([1, -1, 0], -45.0, 0.0), ([0, -1, 1], -90.0, 45.0), ([0, -1, -1], -90.0, -45.0)] {
         click_at(&mut h, home);
-        let front = crate::view_house::zone_points(&camera(&h), house(pane), [0, -1, 0]);
+        let front = crate::view_house::zone_points(&camera(&h), house(&h), [0, -1, 0]);
         click_at(&mut h, front[0]);
-        let shown = crate::view_house::zone_points(&camera(&h), house(pane), zone);
+        let shown = crate::view_house::zone_points(&camera(&h), house(&h), zone);
         assert!(!shown.is_empty(), "{zone:?} shows from the front");
         click_at(&mut h, shown[0]);
         let now = camera(&h);
@@ -308,4 +334,63 @@ fn the_view_house_lights_the_zone_under_the_pointer_on_every_side_that_shows_it(
     let lit = house_ink(cam, rect, Some(face[0]), &probes);
     assert_ne!(lit[5], plain[5], "the roof's middle");
     assert_eq!(lit[..5], plain[..5]);
+}
+
+/// The family editor's window with its {3D}, the pointer over the view house: saved where `BIMCRAFT_VIEW_HOUSE_DUMP` says (only
+/// then), in the light look and the dark.
+#[test]
+fn family_view_house_window_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_VIEW_HOUSE_DUMP") else { return };
+    let folder = std::path::Path::new(&folder);
+    std::fs::create_dir_all(folder).unwrap();
+    for dark in [false, true] {
+        let mut s = Session::new();
+        s.script(&format!("{BOX}\n{}", super::preview_visibility::CABINET)).unwrap();
+        let mut h = Harness::builder()
+            .with_size([1600.0, 900.0])
+            .with_max_steps(32)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        h.run();
+        h.state_mut().edit_family("Cabinet");
+        h.state_mut().gizmos.family = crate::view_house::Gizmo::House;
+        h.run();
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.run();
+        h.run();
+        let middle = crate::view_house::zone_points(&camera(&h), house(&h), [0, -1, 0])[0];
+        h.hover_at(middle);
+        h.run();
+        h.run();
+        let look = if dark { "dark" } else { "light" };
+        h.render().unwrap().save(folder.join(format!("family-{look}.png"))).unwrap();
+    }
+}
+
+/// The view house turned all the way round at seven heights, every 15 degrees, on one sheet with the names shown: saved
+/// where `BIMCRAFT_VIEW_HOUSE_DUMP` says (only then), to see it whole as it spins.
+#[test]
+fn view_house_turntable_screenshot() {
+    let Ok(dir) = std::env::var("BIMCRAFT_VIEW_HOUSE_DUMP") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let (h, _) = opened();
+    let base = camera(&h);
+    let elevations = [-60.0, -30.0, -8.0, 0.0, 8.0, 30.0, 60.0];
+    let (cell, ppp) = (120u32, 2.0f32);
+    let px = (cell as f32 * ppp) as u32;
+    let mut sheet = image::RgbaImage::from_pixel(px * 24, px * elevations.len() as u32, image::Rgba([255, 255, 255, 255]));
+    for (row, elevation) in elevations.iter().enumerate() {
+        for col in 0..24 {
+            let cam = Camera { azimuth: -180.0 + 15.0 * col as f64, elevation: *elevation, ..base };
+            let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
+            let colours = crate::view_house::Colours::default();
+            let mut one = Harness::builder().with_size([cell as f32, cell as f32]).with_pixels_per_point(ppp).build_ui(move |ui| {
+                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                crate::view_house::draw(ui.painter(), &cam, rect, None, 1.0, &colours);
+            });
+            one.run();
+            let img = one.render().unwrap();
+            image::imageops::overlay(&mut sheet, &img, i64::from(px * col), i64::from(px * row as u32));
+        }
+    }
+    sheet.save(std::path::Path::new(&dir).join("turntable.png")).unwrap();
 }

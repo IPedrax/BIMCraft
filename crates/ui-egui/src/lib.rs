@@ -823,6 +823,8 @@ pub struct BimApp {
     /// The view house's colours (House Colors, kept in Settings), and whether House Colors is open.
     pub(crate) house_colours: crate::view_house::Colours,
     pub(crate) house_colours_open: bool,
+    /// Which gizmo the project's 3D views and the families' show in their corner, the view house or the triad.
+    pub(crate) gizmos: crate::view_house::Gizmos,
     /// Select Elements by Face, in a family document's plans and elevations (`editor/selection.rs`): on, a
     /// face selects what it is of; off, only an edge does. The user's, kept in the settings file.
     pub(crate) select_by_face: bool,
@@ -2092,6 +2094,7 @@ impl BimApp {
             cut_fills_3d: true,
             house_colours: Default::default(),
             house_colours_open: false,
+            gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
             orbit_modifier: crate::orbit::OrbitModifier::default(),
@@ -7352,7 +7355,11 @@ impl BimApp {
 
     /// Where a view's navigation bar starts: at its top right, or under the Options Bar when that reaches over it.
     pub(crate) fn nav_corner(&self, view: Rect) -> Pos2 {
-        let at = view.right_top() + vec2(-46.0, 14.0);
+        self.under_options(view, view.right_top() + vec2(-46.0, 14.0))
+    }
+
+    /// `at`, near the top of `view`, or under the Options Bar where the bar would cover it there.
+    pub(crate) fn under_options(&self, view: Rect, at: Pos2) -> Pos2 {
         let o = self.options_rect;
         if view.contains(o.left_top()) && o.right() > at.x - 6.0 && o.bottom() + 6.0 > at.y {
             return pos2(at.x, o.bottom() + 6.0);

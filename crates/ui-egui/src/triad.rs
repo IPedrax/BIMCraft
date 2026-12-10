@@ -66,13 +66,26 @@ impl Orbit {
     }
 
     /// The triad's widget for the frame, over the view's own in `view` (its navigation bar's corner at `nav`): what the pointer is
-    /// over, and what a click there asks for. The camera it works from is the one on screen, which the user sees.
-    pub(crate) fn triad_input(&mut self, ui: &Ui, view: Rect, nav: Pos2) -> Option<Ask> {
+    /// over, what a click there asks for, and what its right-click menu (the view house's, `menu` asked for only while it is open)
+    /// was asked for. The camera it works from is the one on screen, which the user sees.
+    pub(crate) fn triad_input(
+        &mut self,
+        ui: &Ui,
+        view: Rect,
+        nav: Pos2,
+        menu: &dyn Fn() -> crate::view_house::Menu,
+    ) -> (Option<Ask>, Option<crate::view_house::Ask>) {
         self.triad = Over::default();
-        let cam = self.camera?;
-        let rect = Self::triad_rect(view, nav)?;
+        let (Some(cam), Some(rect)) = (self.camera, Self::triad_rect(view, nav)) else { return (None, None) };
         // Over the view's widget, which senses clicks and drags: both are the triad's here and not the view's.
         let response = ui.interact(rect, ui.id().with("triad"), Sense::click_and_drag());
+        let mut asked = None;
+        response.context_menu(|ui| {
+            if let Some(chosen) = crate::view_house::menu_items(ui, &menu()) {
+                asked = Some(chosen);
+                ui.close();
+            }
+        });
         let placed = triad::layout(&cam);
         let end_at = |at: Pos2| {
             let d = (at - rect.center()) / RADIUS;
@@ -88,14 +101,15 @@ impl Orbit {
         if response.clicked()
             && let Some(at) = response.interact_pointer_pos()
         {
-            return match (end_at(at), click_modifiers(ui).alt) {
+            let click = match (end_at(at), click_modifiers(ui).alt) {
                 (Some(end), false) => Some(Ask::Turn(end)),
                 (Some(end), true) => Some(Ask::Plane(end)),
                 (None, true) => Some(Ask::Level),
                 (None, false) => None,
             };
+            return (click, asked);
         }
-        None
+        (None, asked)
     }
 
     /// What hovering the triad says: the view a click on the end turns to, with Alt the work plane it sets, and on empty space with
@@ -149,18 +163,25 @@ impl Orbit {
         }
     }
 
-    /// Where `end` shows on screen in the 3D view as last drawn (its navigation bar's corner at `nav`).
+    /// Where the triad stood in the last frame's input, as the view's gizmo.
     #[cfg(test)]
-    pub(crate) fn triad_at(&self, end: End, nav: Pos2) -> Option<Pos2> {
-        let (cam, rect) = (self.camera?, Self::triad_rect(self.rect, nav)?);
+    fn triad_shown(&self) -> Option<Rect> {
+        let nav = self.nav.filter(|_| self.gizmo == crate::view_house::Gizmo::Triad)?;
+        Self::triad_rect(nav.canvas, nav.corner)
+    }
+
+    /// Where `end` shows on screen in the 3D view as last drawn.
+    #[cfg(test)]
+    pub(crate) fn triad_at(&self, end: End) -> Option<Pos2> {
+        let (cam, rect) = (self.camera?, self.triad_shown()?);
         let p = triad::layout(&cam).into_iter().find(|p| p.end == end)?;
         Some(rect.center() + vec2(p.x as f32, p.y as f32) * RADIUS)
     }
 
     /// A point on the triad's square that no end is near, for a click on its empty space.
     #[cfg(test)]
-    pub(crate) fn triad_empty(&self, nav: Pos2) -> Option<Pos2> {
-        let (cam, rect) = (self.camera?, Self::triad_rect(self.rect, nav)?);
+    pub(crate) fn triad_empty(&self) -> Option<Pos2> {
+        let (cam, rect) = (self.camera?, self.triad_shown()?);
         let placed = triad::layout(&cam);
         // The square's corners, which the circle of the axes leaves clear.
         let (far, d) = (f64::from(REACH * 2.0 / RADIUS), SIZE / 2.0 - 4.0);
@@ -180,11 +201,10 @@ impl BimApp {
         Orbit::triad_rect(view, self.triad_nav(view))
     }
 
-    /// The corner the project's triad stands left of: the view house's, left of the navigation bar.
+    /// The corner the project's triad stands left of (where the house would, when it is the gizmo): the navigation bar's.
     #[cfg(test)]
     pub(crate) fn triad_nav(&self, view: Rect) -> Pos2 {
-        let nav = self.nav_corner(view);
-        Orbit::triad_corner(Orbit::house_rect(view, nav), nav)
+        self.nav_corner(view)
     }
 
     /// What hovering the project's triad says.
@@ -220,12 +240,12 @@ impl BimApp {
     /// Where `end` shows on screen in the project's 3D view as last drawn.
     #[cfg(test)]
     pub(crate) fn triad_at(&self, end: End) -> Option<Pos2> {
-        self.orbit.triad_at(end, self.triad_nav(self.orbit.rect))
+        self.orbit.triad_at(end)
     }
 
     /// A point on the project's triad's square that no end is near, for a click on its empty space.
     #[cfg(test)]
     pub(crate) fn triad_empty(&self) -> Option<Pos2> {
-        self.orbit.triad_empty(self.triad_nav(self.orbit.rect))
+        self.orbit.triad_empty()
     }
 }

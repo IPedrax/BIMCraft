@@ -554,6 +554,10 @@ pub struct Orbit {
     pub(crate) wall_base: Option<f64>,
     /// Where the pointer was over the navigation triad in the last frame (`triad.rs`).
     pub(crate) triad: crate::triad::Over,
+    /// Which gizmo the view shows in its corner, the house or the triad (its owner sets it from Settings each frame), and
+    /// where it stood in the last frame's input.
+    pub(crate) gizmo: crate::view_house::Gizmo,
+    pub(crate) nav: Option<crate::view_house::Nav>,
     /// Where the pointer was over the view house in the last frame (`view_house.rs`), and the camera's glide a click on it
     /// began: its turn, then (`glide_fit`, once the fit is worked out) its zoom to fit.
     pub(crate) house: crate::view_house::Over,
@@ -655,6 +659,8 @@ impl Default for Orbit {
             wall_base: None,
             triad: Default::default(),
             house: Default::default(),
+            gizmo: Default::default(),
+            nav: None,
             glide: None,
             glide_fit: false,
             dim3: Vec::new(),
@@ -910,7 +916,7 @@ fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
         .into_iter()
         .map(|(kind, id, name)| (kind, name, crate::view_house::Target::View(id, kind == Kind::CeilingPlan)))
         .collect();
-    crate::view_house::Menu { perspective: Some(perspective.unwrap_or(false)), views }
+    crate::view_house::Menu { perspective: Some(perspective.unwrap_or(false)), views, gizmo: Default::default() }
 }
 
 pub(crate) fn rgb(c: Color32) -> Rgb {
@@ -1368,24 +1374,30 @@ impl Orbit {
         ui: &Ui,
         rect: Rect,
         response: &egui::Response,
-        nav: Pos2,
+        nav: crate::view_house::Nav,
         device: Option<crate::spacemouse::Motion>,
         menu: &dyn Fn() -> crate::view_house::Menu,
     ) -> Input {
-        let (house, at) = self.house_input(ui, rect, nav, menu);
-        let asked = self.triad_input(ui, rect, Self::triad_corner(at, nav));
+        // The one gizmo that shows: the house, or the triad where it would stand; each has the same right-click menu.
+        self.nav = Some(nav);
+        let (asked, house) = match self.gizmo {
+            crate::view_house::Gizmo::House => {
+                self.triad = Default::default();
+                (None, self.house_input(ui, nav.canvas, nav.corner, menu).0)
+            }
+            crate::view_house::Gizmo::Triad => {
+                self.house = Default::default();
+                self.triad_input(ui, nav.canvas, nav.corner, menu)
+            }
+        };
         let mut input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
         input.house = house;
         (self.rect, self.ppp) = (rect, input.ppp);
         input
     }
 
-    /// Where the triad stands right of: the view house's top left corner, where the view holds it, else `nav`.
-    pub(crate) fn triad_corner(house: Option<Rect>, nav: Pos2) -> Pos2 {
-        house.map_or(nav, |r| r.left_top())
-    }
-
     /// Where the view house stands in view `rect`, left of `nav` (the navigation bar's corner).
+    #[cfg(test)]
     pub(crate) fn house_rect(rect: Rect, nav: Pos2) -> Option<Rect> {
         crate::view_house::rect(rect, nav)
     }
@@ -1916,8 +1928,11 @@ impl BimApp {
         // The view house's menu: the project's views to orient to, and whether the view is in perspective.
         let active = self.active_3d();
         let views_model = Arc::clone(&self.session.model);
-        let menu = move || house_menu(&views_model, active);
-        let mut input = self.orbit.input(ui, rect, &response, nav_corner, device, &menu);
+        let gizmo = self.gizmos.project;
+        self.orbit.gizmo = gizmo;
+        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, active) };
+        let nav = crate::view_house::Nav { canvas: rect, corner: nav_corner };
+        let mut input = self.orbit.input(ui, rect, &response, nav, device, &menu);
         // The press or the wheel that made a floating 3D view the active one is its own, its widget a frame too new to be hit.
         if input.hover.is_none() && self.canvas.woken(ui) {
             input.hover = ui.input(|i| i.pointer.hover_pos()).filter(|at| rect.contains(*at));
@@ -3212,11 +3227,10 @@ impl BimApp {
             drag.outline(&p, |q| on_screen(&cam, rect, self.orbit.ppp, q));
         }
         self.nav_bar3d(ui, &p, rect);
-        // The view house and the navigation triad left of it, over the picture whichever painter made it; Alt and a click on
-        // the triad sets the work plane.
-        let nav = self.nav_corner(rect);
-        self.orbit.house_draw(&p, rect, nav, &cam, &self.house_colours);
-        self.orbit.triad_draw(&p, rect, Orbit::triad_corner(Orbit::house_rect(rect, nav), nav), &cam);
+        // The view house or the navigation triad, over the picture whichever painter made it; Alt and a click on the triad sets
+        // the work plane.
+        let nav = crate::view_house::Nav { canvas: rect, corner: self.nav_corner(rect) };
+        self.orbit.nav_draw(&p, nav, &cam, &self.house_colours);
         match asked {
             Some(Ask::Plane(end)) => self.triad_plane(end, cam.target),
             Some(Ask::Level) => self.triad_level(),
@@ -3273,6 +3287,7 @@ impl BimApp {
             }
             House::Orient(Target::Look(azimuth, elevation)) => self.orbit.turn_to(cam, azimuth, elevation),
             House::Colours => self.house_colours_open = true,
+            House::Gizmo(gizmo) => self.gizmos.project = gizmo,
             House::Look(..) | House::Turn(_) => {}
         }
     }

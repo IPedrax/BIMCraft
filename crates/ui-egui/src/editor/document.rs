@@ -2890,12 +2890,17 @@ impl BimApp {
         }
         let response = ui.interact(pane, UiId::new("family-preview"), Sense::click_and_drag());
         self.canvas.track(ui, &response);
-        // The triad stands left of the view house, which is in the top right corner; both are laid over the view, so a click on
-        // either is theirs. The house's menu orients the view to the family's own views.
-        let corner = crate::view_house::corner(pane);
+        // The triad or the view house (Settings says which: the triad unless the user picks the house) in the canvas's top right
+        // corner, where the project's stands, laid over the view so a click on it is its own. Its menu orients the view to the
+        // family's own views. Untiled, the canvas runs up over the Options Bar's row to the ribbon, as the project's 3D view's.
+        let canvas = if ed.views.tiled { pane } else { pane.with_min_y(self.pane.top().min(pane.top())) };
+        let gizmo_at = crate::view_house::Nav { canvas, corner: self.under_options(canvas, canvas.right_top() + egui::vec2(-6.0, 14.0)) };
+        let gizmo = self.gizmos.family;
+        ed.orbit.gizmo = gizmo;
+        let off_gizmo = move |p: &egui::Pos2| !crate::view_house::on_gizmo(gizmo, gizmo_at, *p);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion);
-        let menu = || crate::view_house::Menu { perspective: None, views: crate::view_house::family_views() };
-        let input = ed.orbit.input(ui, pane, &response, corner, device, &menu);
+        let menu = || crate::view_house::Menu { perspective: None, views: crate::view_house::family_views(), gizmo };
+        let input = ed.orbit.input(ui, pane, &response, gizmo_at, device, &menu);
         let base = Arc::clone(&self.session.model);
         ed.stage_3d(&base);
         let p = ui.painter_at(pane);
@@ -2931,6 +2936,7 @@ impl BimApp {
                 Some(House::Fit) => ed.orbit.fit(),
                 Some(House::Orient(Target::Look(azimuth, elevation))) => ed.orbit.turn_to(cam, azimuth, elevation),
                 Some(House::Colours) => self.house_colours_open = true,
+                Some(House::Gizmo(gizmo)) => self.gizmos.family = gizmo,
                 _ => {}
             }
         }
@@ -3012,7 +3018,7 @@ impl BimApp {
         };
         if response.drag_started_by(egui::PointerButton::Primary)
             && !ed.sketching()
-            && let Some(press) = ui.input(|i| i.pointer.press_origin()).filter(|p| !crate::view_house::on(pane, corner, *p))
+            && let Some(press) = ui.input(|i| i.pointer.press_origin()).filter(off_gizmo)
             && let Some((from, per_mm, h)) = on_handle(press)
             && let Err(e) = ed.grab_3d(h, (press, *from), *per_mm, ui.ctx().cumulative_pass_nr())
             && !e.is_empty()
@@ -3044,15 +3050,15 @@ impl BimApp {
             ed.views.hover3d = None;
             ed.connector_hover = None;
             let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
-            tool_click = click.filter(|p| !crate::view_house::on(pane, corner, *p));
+            tool_click = click.filter(off_gizmo);
         } else {
             let still = !response.dragged() && ui.input(|i| !i.pointer.any_down());
-            let at = input.hover.filter(|h| still && !crate::view_house::on(pane, corner, *h));
+            let at = input.hover.filter(|h| still && off_gizmo(h));
             ed.connector_hover = at.and_then(|p| super::connector_marks::pick(&marks, &project, p));
             ed.views.hover3d = at.filter(|_| ed.connector_hover.is_none()).map(|p| (p, cam, part_at(ed, p)));
             let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
             // A click on a handle, with no drag: the selection stays.
-            if let Some(p) = click.filter(|p| !crate::view_house::on(pane, corner, *p) && on_handle(*p).is_none()) {
+            if let Some(p) = click.filter(|p| off_gizmo(p) && on_handle(*p).is_none()) {
                 match super::connector_marks::pick(&marks, &project, p) {
                     Some(i) => ed.select_connector(i),
                     None => {
@@ -3185,7 +3191,6 @@ impl BimApp {
         {
             self.status = Status { text: e, error: true };
         }
-        ed.orbit.house_draw(&p, pane, corner, &cam, &self.house_colours);
-        ed.orbit.triad_draw(&p, pane, crate::orbit::Orbit::triad_corner(crate::orbit::Orbit::house_rect(pane, corner), corner), &cam);
+        ed.orbit.nav_draw(&ui.painter_at(canvas), gizmo_at, &cam, &self.house_colours);
     }
 }
