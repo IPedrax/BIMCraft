@@ -5146,7 +5146,7 @@ msgstr ""
 #: crates/ui-egui/src/steel.rs:483
 #: crates/ui-egui/src/table_edit.rs:358
 #: crates/ui-egui/src/underlay.rs:467
-#: crates/ui-egui/src/view_house.rs:1083
+#: crates/ui-egui/src/view_house.rs:1095
 #: crates/ui-rune/src/discipline/codecheck.rs:905
 #: crates/ui-rune/src/discipline/linkset.rs:200
 #: crates/ui-rune/src/discipline/mapsystem.rs:310
@@ -7573,7 +7573,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:585
-#: crates/ui-egui/src/view_house.rs:1073
+#: crates/ui-egui/src/view_house.rs:1085
 msgid "Door"
 msgstr ""
 
@@ -10478,7 +10478,7 @@ msgstr ""
 msgid "Go"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:987
+#: crates/ui-egui/src/view_house.rs:999
 msgid "Go Home"
 msgstr ""
 
@@ -11125,11 +11125,11 @@ msgstr "Udostępnij ten projekt"
 msgid "Hours"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:1065
+#: crates/ui-egui/src/view_house.rs:1077
 msgid "House Colors"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:1029
+#: crates/ui-egui/src/view_house.rs:1041
 msgid "House Colors…"
 msgstr ""
 
@@ -14710,7 +14710,7 @@ msgstr ""
 msgid "Natural Light"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:1024
+#: crates/ui-egui/src/view_house.rs:1036
 msgid "Navigation Triad"
 msgstr ""
 
@@ -16208,7 +16208,7 @@ msgid "Organization Name"
 msgstr ""
 
 #: crates/core/src/commands.rs:3930
-#: crates/ui-egui/src/view_house.rs:1004
+#: crates/ui-egui/src/view_house.rs:1016
 msgid "Orient to View"
 msgstr ""
 
@@ -16546,7 +16546,7 @@ msgid "Papers"
 msgstr ""
 
 #: crates/core/src/alignment.rs:71
-#: crates/ui-egui/src/view_house.rs:998
+#: crates/ui-egui/src/view_house.rs:1010
 msgid "Parallel"
 msgstr ""
 
@@ -16871,7 +16871,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3945
 #: crates/ui-egui/src/camera.rs:21
-#: crates/ui-egui/src/view_house.rs:995
+#: crates/ui-egui/src/view_house.rs:1007
 #: crates/ui-rune/src/ui/topbar.rs:107
 msgid "Perspective"
 msgstr "Perspektywa"
@@ -19081,8 +19081,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/view_graphics.rs:583
 #: crates/ui-egui/src/editor/views.rs:477
 #: crates/ui-egui/src/editor/views.rs:478
-#: crates/ui-egui/src/view_house.rs:797
-#: crates/ui-egui/src/view_house.rs:798
+#: crates/ui-egui/src/view_house.rs:809
+#: crates/ui-egui/src/view_house.rs:810
 #: crates/ui-rune/src/messages.rs:300
 msgid "Ref. Level"
 msgstr ""
@@ -19709,7 +19709,7 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:3298
 #: crates/ui-egui/src/shortcuts.rs:3343
 #: crates/ui-egui/src/shortcuts.rs:3533
-#: crates/ui-egui/src/view_house.rs:1086
+#: crates/ui-egui/src/view_house.rs:1098
 msgid "Reset"
 msgstr "Resetuj"
 
@@ -20080,7 +20080,7 @@ msgid "Roller"
 msgstr ""
 
 #: crates/core/src/commands.rs:1561
-#: crates/ui-egui/src/view_house.rs:1071
+#: crates/ui-egui/src/view_house.rs:1083
 msgid "Roof"
 msgstr "Dach"
 
@@ -23994,7 +23994,7 @@ msgstr ""
 msgid "The code could not be read"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:1067
+#: crates/ui-egui/src/view_house.rs:1079
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
@@ -26634,7 +26634,7 @@ msgstr ""
 msgid "View Filters"
 msgstr ""
 
-#: crates/ui-egui/src/view_house.rs:1024
+#: crates/ui-egui/src/view_house.rs:1036
 msgid "View House"
 msgstr ""
 
@@ -27073,7 +27073,7 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:677
 #: crates/ui-egui/src/sketch.rs:1556
-#: crates/ui-egui/src/view_house.rs:1072
+#: crates/ui-egui/src/view_house.rs:1084
 #: crates/ui-rune/src/messages.rs:397
 msgid "Walls"
 msgstr "Ściany"
@@ -27459,7 +27459,7 @@ msgstr ""
 #: crates/core/src/commands.rs:598
 #: crates/ui-egui/src/lib.rs:7604
 #: crates/ui-egui/src/orbit/placement.rs:34
-#: crates/ui-egui/src/view_house.rs:1074
+#: crates/ui-egui/src/view_house.rs:1086
 msgid "Window"
 msgstr "Okno"
 
@@ -27856,7 +27856,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:3538
 #: crates/ui-egui/src/editor/document.rs:1798
 #: crates/ui-egui/src/orbit.rs:3329
-#: crates/ui-egui/src/view_house.rs:990
+#: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
 msgid "Zoom to Fit"
