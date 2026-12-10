@@ -272,6 +272,13 @@ every later stage needs first.
    families, the View > Title Blocks dialog retired, docs moved into
    [views and graphics](areas/views-and-graphics.md) and [annotation families](areas/annotation-families.md).
 
+**To do, found along the way:** the Family Editor's canvas for an annotation family is framed and lettered as a building
+plan. It shows the four elevation marks, and `family::views::Staged::fitted` zooms out until they fit, down to 5% of the
+paper frame. The reference planes' names are lettered at a scale set once from that frame (`DENSITY / fitted.scale`), so
+they grow with every zoom. Paper-sized text looks tiny next to them. Stage 1 fixes it for every annotation family, not only
+title blocks: no elevation marks, the view fitted to the paper (and the sheet's edge for a title block), and the planes'
+names a fixed size on screen, as in Revit.
+
 Stage 3 doesn't need 1 and 2 for the annotation family part, so it can start in parallel; its title block sources land
 after stage 2.
 
