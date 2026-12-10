@@ -336,8 +336,13 @@ fn category_parameters(ui: &mut Ui, d: &mut EditLabel, rows: &Result<Vec<Row>, S
             }
         });
     });
-    ui.add_space(4.0);
-    new_parameter(ui, d);
+    // New Parameter makes one of the family's own, so it is offered only while the family's are listed.
+    if d.source == Source::Family {
+        ui.add_space(4.0);
+        new_parameter(ui, d);
+    } else {
+        d.making = None;
+    }
 }
 
 /// The drop-down that says where Category Parameters lists from: the family, the project, a dictionary the project has

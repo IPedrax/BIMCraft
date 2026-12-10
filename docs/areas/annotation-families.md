@@ -113,7 +113,7 @@ In Annotate:
   loaded, or a Dictionary File (a `.bimparams`, table or shared parameters file, its path typed or browsed for). One
   taken from the project or a dictionary comes into the family as a shared parameter of the same GUID, so a project fills
   it in; added again, it is the one the family has, and one named as a parameter of the family's own is refused.
-  **New Parameter…** makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
+  **New Parameter…**, offered while the family's parameters are listed, makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
   refused, saying so; Cancel takes a new label away. A double click on a label, and **Edit…** in its Properties (where a
   text has its Text field), open it again; the whole visit is one step of the family's Undo. An older family's
   `{Parameter}` text opens as the parts that say the same (`Label::parts_of`), and one parts can't say stays a text.

@@ -249,7 +249,7 @@ msgstr ""
 msgid "<none>"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:380
+#: crates/ui-egui/src/editor/edit_label.rs:385
 msgid "A .bimparams, table or shared parameters file"
 msgstr ""
 
@@ -3037,8 +3037,8 @@ msgstr ""
 msgid "Branch Panel"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:440
-#: crates/ui-egui/src/editor/edit_label.rs:477
+#: crates/ui-egui/src/editor/edit_label.rs:445
+#: crates/ui-egui/src/editor/edit_label.rs:482
 msgid "Break"
 msgstr ""
 
@@ -3073,7 +3073,7 @@ msgid "Browse"
 msgstr ""
 
 #: crates/ui-egui/src/background.rs:286
-#: crates/ui-egui/src/editor/edit_label.rs:383
+#: crates/ui-egui/src/editor/edit_label.rs:388
 #: crates/ui-egui/src/project_templates.rs:229
 #: crates/ui-egui/src/publisher.rs:413
 msgid "Browse…"
@@ -3392,7 +3392,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/dimensions.rs:1126
 #: crates/ui-egui/src/editor/document.rs:2573
 #: crates/ui-egui/src/editor/edit_label.rs:230
-#: crates/ui-egui/src/editor/edit_label.rs:418
+#: crates/ui-egui/src/editor/edit_label.rs:423
 #: crates/ui-egui/src/editor/exists.rs:448
 #: crates/ui-egui/src/editor/purge.rs:75
 #: crates/ui-egui/src/editor/selection.rs:204
@@ -3527,7 +3527,7 @@ msgstr ""
 msgid "Cancel Group"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:419
+#: crates/ui-egui/src/editor/edit_label.rs:424
 msgid "Cancel New Parameter"
 msgstr ""
 
@@ -6155,7 +6155,7 @@ msgid "Cover Side Overhang"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:620
-#: crates/ui-egui/src/editor/edit_label.rs:415
+#: crates/ui-egui/src/editor/edit_label.rs:420
 #: crates/ui-egui/src/groups.rs:366
 #: crates/ui-egui/src/lib.rs:7874
 #: crates/ui-egui/src/printsets.rs:147
@@ -6251,7 +6251,7 @@ msgstr ""
 msgid "Create New Type"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:416
+#: crates/ui-egui/src/editor/edit_label.rs:421
 msgid "Create Parameter"
 msgstr ""
 
@@ -7332,12 +7332,12 @@ msgstr ""
 msgid "Dictionary"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:355
-#: crates/ui-egui/src/editor/edit_label.rs:365
+#: crates/ui-egui/src/editor/edit_label.rs:360
+#: crates/ui-egui/src/editor/edit_label.rs:370
 msgid "Dictionary File"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:382
+#: crates/ui-egui/src/editor/edit_label.rs:387
 msgid "Dictionary Path"
 msgstr ""
 
@@ -8024,7 +8024,7 @@ msgstr ""
 msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:433
+#: crates/ui-egui/src/editor/edit_label.rs:438
 msgid "Each part's words go round its value; Break starts the next part on a new line."
 msgstr ""
 
@@ -9215,8 +9215,8 @@ msgid "Family Parameter"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2651
-#: crates/ui-egui/src/editor/edit_label.rs:353
-#: crates/ui-egui/src/editor/edit_label.rs:359
+#: crates/ui-egui/src/editor/edit_label.rs:358
+#: crates/ui-egui/src/editor/edit_label.rs:364
 #: crates/ui-rune/src/family/dialogs/category.rs:303
 msgid "Family Parameters"
 msgstr ""
@@ -11824,7 +11824,7 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:732
 #: crates/ui-egui/src/editor/dimensions.rs:1113
-#: crates/ui-egui/src/editor/edit_label.rs:412
+#: crates/ui-egui/src/editor/edit_label.rs:417
 #: crates/ui-egui/src/editor/types_dialog.rs:637
 #: crates/ui-egui/src/parameters.rs:58
 #: crates/ui-egui/src/parameters.rs:1767
@@ -12366,7 +12366,7 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:432
+#: crates/ui-egui/src/editor/edit_label.rs:437
 msgid "Label Parameters"
 msgstr ""
 
@@ -14503,7 +14503,7 @@ msgid "Move Adaptive Point"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1566
-#: crates/ui-egui/src/editor/edit_label.rs:497
+#: crates/ui-egui/src/editor/edit_label.rs:502
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:321
 #: crates/ui-egui/src/properties.rs:6142
@@ -14521,7 +14521,7 @@ msgid "Move Underlay: click where that point goes"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1563
-#: crates/ui-egui/src/editor/edit_label.rs:490
+#: crates/ui-egui/src/editor/edit_label.rs:495
 #: crates/ui-egui/src/editor/types_dialog.rs:484
 #: crates/ui-egui/src/project_templates.rs:321
 #: crates/ui-egui/src/properties.rs:6135
@@ -14679,7 +14679,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/connectors.rs:227
 #: crates/ui-egui/src/editor/dimensions.rs:1107
 #: crates/ui-egui/src/editor/document.rs:1317
-#: crates/ui-egui/src/editor/edit_label.rs:400
+#: crates/ui-egui/src/editor/edit_label.rs:405
 #: crates/ui-egui/src/editor/selection.rs:275
 #: crates/ui-egui/src/editor/types_dialog.rs:509
 #: crates/ui-egui/src/editor/work_plane.rs:227
@@ -14867,11 +14867,11 @@ msgstr ""
 msgid "New Parameter"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:402
+#: crates/ui-egui/src/editor/edit_label.rs:407
 msgid "New Parameter Name"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:392
+#: crates/ui-egui/src/editor/edit_label.rs:397
 msgid "New Parameter…"
 msgstr ""
 
@@ -15135,7 +15135,7 @@ msgstr ""
 msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:449
+#: crates/ui-egui/src/editor/edit_label.rs:454
 msgid "No parameters yet: pick one on the left and add it with →."
 msgstr ""
 
@@ -16663,7 +16663,7 @@ msgstr ""
 msgid "Parameter List"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:440
+#: crates/ui-egui/src/editor/edit_label.rs:445
 #: crates/ui-egui/src/materials.rs:828
 #: crates/ui-egui/src/parameters.rs:1660
 msgid "Parameter Name"
@@ -16705,7 +16705,7 @@ msgstr ""
 msgid "Parameters"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:369
+#: crates/ui-egui/src/editor/edit_label.rs:374
 msgid "Parameters From"
 msgstr ""
 
@@ -16737,7 +16737,7 @@ msgstr ""
 msgid "Parent View"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:459
+#: crates/ui-egui/src/editor/edit_label.rs:464
 msgid "Part"
 msgstr ""
 
@@ -18193,8 +18193,8 @@ msgid "Power Factor"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:102
-#: crates/ui-egui/src/editor/edit_label.rs:440
-#: crates/ui-egui/src/editor/edit_label.rs:465
+#: crates/ui-egui/src/editor/edit_label.rs:445
+#: crates/ui-egui/src/editor/edit_label.rs:470
 #: crates/ui-egui/src/parameters.rs:1009
 #: crates/ui-egui/src/parameters.rs:1797
 #: crates/ui-egui/src/properties.rs:323
@@ -18476,8 +18476,8 @@ msgid "Project Number"
 msgstr ""
 
 #: crates/core/src/commands.rs:2312
-#: crates/ui-egui/src/editor/edit_label.rs:354
-#: crates/ui-egui/src/editor/edit_label.rs:360
+#: crates/ui-egui/src/editor/edit_label.rs:359
+#: crates/ui-egui/src/editor/edit_label.rs:365
 #: crates/ui-egui/src/materials.rs:814
 #: crates/ui-egui/src/parameters.rs:836
 #: crates/ui-egui/src/projectinfo.rs:128
@@ -20584,8 +20584,8 @@ msgid "Sample Project"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:102
-#: crates/ui-egui/src/editor/edit_label.rs:440
-#: crates/ui-egui/src/editor/edit_label.rs:467
+#: crates/ui-egui/src/editor/edit_label.rs:445
+#: crates/ui-egui/src/editor/edit_label.rs:472
 msgid "Sample Value"
 msgstr ""
 
@@ -23100,8 +23100,8 @@ msgid "Substrate"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:102
-#: crates/ui-egui/src/editor/edit_label.rs:440
-#: crates/ui-egui/src/editor/edit_label.rs:468
+#: crates/ui-egui/src/editor/edit_label.rs:445
+#: crates/ui-egui/src/editor/edit_label.rs:473
 #: crates/ui-egui/src/parameters.rs:1010
 #: crates/ui-egui/src/parameters.rs:1799
 #: crates/ui-egui/src/properties.rs:324
@@ -26022,7 +26022,7 @@ msgstr ""
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
 #: crates/ui-egui/src/editor/dimensions.rs:1112
-#: crates/ui-egui/src/editor/edit_label.rs:411
+#: crates/ui-egui/src/editor/edit_label.rs:416
 #: crates/ui-egui/src/editor/nested.rs:280
 #: crates/ui-egui/src/editor/nested.rs:461
 #: crates/ui-egui/src/editor/types_dialog.rs:636
@@ -26102,8 +26102,8 @@ msgstr ""
 msgid "Type name:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/edit_label.rs:403
-#: crates/ui-egui/src/editor/edit_label.rs:409
+#: crates/ui-egui/src/editor/edit_label.rs:408
+#: crates/ui-egui/src/editor/edit_label.rs:414
 #: crates/ui-egui/src/parameters.rs:1052
 #: crates/ui-egui/src/parameters.rs:1662
 #: crates/ui-egui/src/parameters.rs:1752

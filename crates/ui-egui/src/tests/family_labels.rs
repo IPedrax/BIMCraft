@@ -104,7 +104,9 @@ fn a_project_parameter_comes_into_the_family_shared_and_the_label_shows_it() {
     h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["wall"]}));
     h.run();
     let guid = bimcraft_core::parameters::definition(&h.state().session.model, "Drawn By").and_then(|d| d.guid).unwrap();
+    assert!(h.query_by_label("New Parameter…").is_some(), "offered while the family's parameters are listed");
     list_from(&mut h, "Project Parameters");
+    assert!(h.query_by_label("New Parameter…").is_none(), "it makes a family parameter, so it goes with the project's");
     h.get_by_label("Drawn By").click();
     h.run();
     press(&mut h, "Add Parameter to Label");
