@@ -67,7 +67,7 @@ egui-winit = "0.36"
 softbuffer = "0.4"
 log = { version = "0.4", features = ["std"] }
 egui_kittest = "0.36"
-rfd = "0.17"
+rfd = "0.18"
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"
 # The updater's: versions, HTTPS (rustls, with ring and the Mozilla roots built in) and SHA-256 (ring's, the one rustls brings).
