@@ -3,7 +3,8 @@
 **Goal, in plain words.** A title block becomes a family, as in Revit. You open it in the Family Editor on a sheet of paper
 of a chosen size and orientation, draw lines, regions and text on it, put in pictures and a CAD drawing, nest generic
 annotation symbols, and place **labels** that show the sheet's and the project's information. Load it into a project, pick
-it for a sheet, and the sheet takes its paper size from it and fills its labels in. It replaces today's title block
+it for a sheet, and the sheet takes its paper size from it, named or custom, and fills its labels in. A sheet has no size
+of its own any more. It replaces today's title block
 (`titleblock.rs`, the View > Title Blocks dialog), including reading a title block from a DXF or DWG.
 
 This file is the plan for the work and the record of what Revit does and what BIMCraft does now. Each stage below is a
@@ -112,10 +113,13 @@ Editor's Properties says in red when a label names a parameter the family doesn'
 (`family/annotation.rs`'s marks), always at paper scale (`scale_with_view` doesn't apply). It is placed only as a sheet's
 title block, never with `annotation`, and never nests into a model family.
 
-- **Paper.** Each type has `Sheet Size` and `Orientation`, built-in type parameters with the same values as a sheet's
-  Properties (`model::PAPERS`, a custom `W x H`, landscape or portrait, `model::paper`). *Sheet Width* and *Sheet Height*
-  are reported from them, read-only, and a label can show them. A family's first type sets the default. One family can
-  hold an A1 type and an A3 type, as in Revit.
+- **Paper.** Each type has `Sheet Size` and `Orientation`, built-in type parameters. They take the named sizes the sheet's
+  Properties offer today (`model::PAPERS`), or a **custom** `W x H` in mm, landscape or portrait (`model::paper`). This is
+  the only place a paper size is set: a sheet has none of its own (section 6). *Sheet Width* and *Sheet Height* are
+  reported from them, read-only, and a label can show them. One family can hold an A1 type, an A3 type and a 900 × 400
+  type, as in Revit. Type Properties' **Duplicate** with a new size is Revit's *New Size*. Custom sizes keep today's
+  limits (`MIN_PAPER` to `MAX_PAPER`, 100 to 1219.2 mm a side), which the sheet's raster at 5 px/mm needs. A longer roll
+  is a later step that renders the sheet in tiles.
 - **Origin.** The paper's bottom-left corner is the family's 0,0, so the family covers the whole sheet, border included,
   as Revit's do. Today's stamp in the corner becomes a family whose border and box are its own lines.
 - **Drawing area.** The type's optional `Drawing Area`, two corners in paper mm, as `TitleBlock::drawing_area` is now.
@@ -192,11 +196,26 @@ CAD files, and exploding is what users do with a title block anyway.
 
 ### 6. The sheet
 
-- `Sheet::title_block` names a family and a type (`{family, type}`, library entries by GUID in a file), `none`, or
-  nothing for the built-in box, as now.
-- A sheet with a title block family **takes its paper from the type**: `Sheet::paper` reads it, and the sheet's Size
-  and Orientation drop-downs show it read-only, with a note to change the type. Picking another type changes the paper.
-  A sheet with none or the built-in box keeps its own `size` and `orientation`.
+Decided: Revit's way, entirely. **A sheet's paper is its title block type's**, and the sheet's own `size` and
+`orientation` go away.
+
+- `Sheet::title_block` names a family and a type (`{family, type}`, library entries by GUID in a file), or `none`.
+- `Sheet::paper` reads the type's Sheet Size and Orientation. Picking another type in Properties' Type Selector changes the
+  paper. Properties' Size and Orientation drop-downs (#743) are removed; Sheet Width and Height show read-only under the
+  title block.
+- **The built-in box becomes a family.** Every new project, and every project migrated, holds a **Default Title Block**
+  family. It is made in code from the active technical standard: the border, the folding marks' room and the built-in box
+  drawn as lines, labels for the project, sheet name, number and scale. It has a type for each named paper, A3 landscape
+  first. The standard's margins and box size come from `standards.rs`, as the built-in box's do now. `Model::check`'s
+  rule that a paper must hold the standard's title box (`SheetMargins::least_paper`) becomes a rule of that family's
+  types, not of every sheet.
+- **A sheet with no title block** (`none`) has no paper, as in Revit. Its page is the box round what is on it, plus the
+  standard's margin, for the canvas, PNG and PDF. Automatic view placement puts the first view at the origin and the rest
+  beside it.
+- **New Sheet** asks for a title block type, or None, as Revit's dialog does. The `sheet` command takes `title_block`
+  (`"Family : Type"` or `{family, type}`). Its `size` and `orientation` stay as a shortcut for scripts and agents: they pick
+  the type of the sheet's title block family with that paper, and make it (a duplicate of the first type, Revit's New
+  Size) when the family has none. Its reply says the type it used.
 - The sheet's own fields (`Sheet::fields`) hold the title block's instance parameters and the new built-in sheet fields
   (Drawn By…). Properties lists them under **Title Block** when the sheet is picked, and under the title block when it is
   picked on the paper (it becomes pickable, as Revit's is, but can't be moved).
@@ -212,7 +231,9 @@ CAD files, and exploding is what users do with a title block anyway.
   the standard's margins; the standard's border becomes lines; `{KEY}` texts become labels; `fields` of scope `sheet`
   become instance parameters (their values stay in `Sheet::fields`), and of scope `project` become parameters bound to
   Project Information (their values stay in `Model::title_values`). `template_border` decides whether the border is drawn
-  as lines. Sheets keep looking the same: a test compares each sheet's PNG before and after the migration.
+  as lines. Each sheet's own `size` and `orientation` become the type of its title block family with that paper, made when
+  there is none. A sheet on the built-in box moves to the Default Title Block's type. Then the fields are dropped from
+  `Sheet`. Sheets keep looking the same: a test compares each sheet's PNG before and after the migration.
 - **Starters** (`title_starters.rs`) make families, named as now, one type for each paper of the starter's range. The
   Ukrainian standard owns a title block family in place of its `TitleBlock`.
 - **Favorites** keep title blocks as families (`favorite {kind: "family"}`); a favorites file with `title_blocks` is
@@ -233,9 +254,11 @@ every later stage needs first.
    Width and Height, `Drawing Area` and folding marks; File > New > Family > Title Block with the size dialog; the editor's
    canvas the paper at 1:1 with its edge as a non-printing outline; a new family starts with the active standard's border
    and a box drawn as lines. Nothing in the project uses it yet.
-2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper follows the type;
-   `sheet::draw` draws the family; Properties picks the type; selecting the title block on the paper. The old `TitleBlock`
-   still works beside it.
+2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper is the type's;
+   `sheet::draw` draws the family; the Default Title Block made from the standard; New Sheet asks for a type; Properties'
+   Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
+   selecting the title block on the paper. The old `TitleBlock` and a sheet's own size still work beside it until stage
+   7, so `main` keeps opening every project.
 3. **Labels.** The `label` symbol, its parts, sheet, project information and project parameter sources, formatting by
    units, the new built-in sheet fields, Edit Label, and the migration of `{…}` texts to labels in annotation families.
    This also fixes the five problems listed under *Labels today*.
@@ -244,8 +267,9 @@ every later stage needs first.
    editor, parameter bindings.
 6. **CAD into a title block family.** `from_dxf` makes symbols and labels; Insert > Import CAD in the Family Editor; Make
    Label; `title_block {path}` makes a family.
-7. **Replace the old title block.** The FORMAT bump and migration, starters, the Ukrainian standard, favorites, the
-   `title_block` command on families, the View > Title Blocks dialog retired, docs moved into
+7. **Replace the old title block.** The FORMAT bump and migration (title blocks to families, a sheet's size and
+   orientation to a type, both fields gone), starters, the Ukrainian standard, favorites, the `title_block` command on
+   families, the View > Title Blocks dialog retired, docs moved into
    [views and graphics](areas/views-and-graphics.md) and [annotation families](areas/annotation-families.md).
 
 Stage 3 doesn't need 1 and 2 for the annotation family part, so it can start in parallel; its title block sources land
@@ -261,7 +285,8 @@ by weight, and switch to subcategories once it does.
 ## Tests
 
 - **Core, through `Session::execute`:** a title block family made, saved, loaded and placed; a sheet's paper following
-  its type, and refused sizes; each label source filled (sheet, project information, project parameter, family
+  its type, a custom size and a portrait type, and refused sizes; `sheet {size}` picking or making the type of that paper;
+  a sheet with none as big as what is on it; the Default Title Block for each standard; each label source filled (sheet, project information, project parameter, family
   parameter) with prefix, suffix and break; a label naming a parameter nothing has, refused with the names there are;
   images carried and merged by hash; a nested annotation drawn and hidden by a Yes/No; a DXF read into symbols and labels.
 - **Pixels:** each sheet's PNG the same before and after migration, for the built-in starters, a DXF-read title block,
@@ -274,9 +299,6 @@ by weight, and switch to subcategories once it does.
 
 ## Open questions
 
-- **Sheet size ownership.** This plan follows Revit: a sheet with a title block family takes its size from the type. The
-  other way, the sheet keeps its size and the family lists the papers it fits (as `sizes` does now), keeps old projects
-  simpler but makes a type's border and paper disagree. Decide before stage 2.
 - **Label values in other languages.** Built-in labels (`Sheet`, `Scale`) in a starter go through the project's language
   now; a label's prefix and suffix are the user's text and stay as typed.
 - **Revision schedule on a title block.** It needs a schedule that a family can hold; left for after stage 7.
