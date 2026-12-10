@@ -822,7 +822,8 @@ same over the processor's picture and the card's, shaded by a light over the fro
   side's plane: the galley's glyphs mapped onto the side, so a name leans and foreshortens with it, drawn just after its side so the
   eaves cover it as they cover the wall. A wall's reads along it, on a soft plate over the door or the window; the roof's lies on the
   slope facing the eye (over both, folded at the ridge, from above), and the roof's and the floor's turn to read as upright as they can.
-  A side seen nearly edge on shows none.
+  A side seen nearly edge on shows none. The side the camera looks straight at, as a click on it leaves it (`facing`; the top and
+  the bottom from any azimuth), keeps its name with the pointer elsewhere, as the ViewCube's does.
 - **Its menu** (right click), as the ViewCube's: Go Home; Zoom to Fit; Perspective and Parallel (the `perspective` command; the project's
   only); Orient to View, by kind (Floor Plans, Ceiling Plans, Elevations, Sections, 3D Views: the core's `orient::targets`), which runs
   `orient_to_view` (the view turned to look as the other does and, for a plan, a section or an elevation square to the axes, its section

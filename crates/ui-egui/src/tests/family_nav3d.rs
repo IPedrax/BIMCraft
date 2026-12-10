@@ -267,12 +267,22 @@ fn view_house_zones_screenshots() {
 fn the_view_house_s_names_are_lettered_on_its_sides_seen() {
     let (h, _) = opened();
     let rect = egui::Rect::from_min_size(egui::pos2(60.0, 20.0), vec2(crate::view_house::SIZE, crate::view_house::SIZE));
+    let near_front = Camera { azimuth: -80.0, elevation: 5.0, ..camera(&h) };
+    // Seen from near the front, its name is across the middle of the gable's wall while the pointer is over the house: pixels
+    // round there change.
+    let middle = crate::view_house::zone_points(&near_front, rect, [0, -1, 0])[0];
+    let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
+    let (plain, named) = (named_ink(near_front, rect, None, 0.0, &band), named_ink(near_front, rect, None, 1.0, &band));
+    assert!(plain.iter().zip(&named).filter(|(a, b)| a != b).count() > 4, "FRONT is lettered there");
+    // Looking straight at the front, as a click on it leaves the camera, the name stays without the pointer.
     let front = Camera { azimuth: -90.0, elevation: 0.0, ..camera(&h) };
-    // Seen from the front, its name is across the middle of the gable's wall: pixels round there change.
     let middle = crate::view_house::zone_points(&front, rect, [0, -1, 0])[0];
     let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
-    let (plain, named) = (named_ink(front, rect, None, 0.0, &band), named_ink(front, rect, None, 1.0, &band));
-    assert!(plain.iter().zip(&named).filter(|(a, b)| a != b).count() > 4, "FRONT is lettered there");
+    assert_eq!(named_ink(front, rect, None, 0.0, &band), named_ink(front, rect, None, 1.0, &band), "FRONT stays");
+    let top = Camera { azimuth: 30.0, elevation: 89.0, ..camera(&h) };
+    let middle = crate::view_house::zone_points(&top, rect, [0, 0, 1])[0];
+    let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
+    assert_eq!(named_ink(top, rect, None, 0.0, &band), named_ink(top, rect, None, 1.0, &band), "TOP stays, from any azimuth");
 }
 
 #[test]

@@ -33,7 +33,7 @@ use crate::orbit::Orbit;
 use crate::style::canvas_pal;
 
 /// The side of the house's square, in points, and how far it stands clear of what is right of it.
-pub(crate) const SIZE: f32 = 100.0;
+pub(crate) const SIZE: f32 = 90.0;
 const GAP: f32 = 8.0;
 /// How far a side's edge and corner zones reach in from its rim, as a part of half its width (the ViewCube's).
 const BAND: f64 = 0.3;
@@ -67,6 +67,16 @@ pub(crate) fn look(zone: Zone) -> (f64, f64) {
     let d = zone.map(f64::from);
     let flat = d[0].hypot(d[1]);
     (if flat > 0.0 { d[1].atan2(d[0]).to_degrees() } else { -90.0 }, d[2].atan2(flat).to_degrees())
+}
+
+/// The side the camera looks straight at, as a click on it left it (the top's and the bottom's from any azimuth): its name
+/// stays lettered on it while the camera stays, pointer or not, as the ViewCube's does.
+fn facing(cam: &Camera) -> Option<Zone> {
+    let turn = |a: f64| (a + 540.0).rem_euclid(360.0) - 180.0;
+    SIDES
+        .iter()
+        .find(|(_, _, az, el)| (cam.elevation - el).abs() < 1e-6 && (el.abs() > 45.0 || turn(cam.azimuth - az).abs() < 1e-6))
+        .map(|s| s.0)
 }
 
 /// The colours the user gave the house (House Colors), kept in Settings.
@@ -597,6 +607,7 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
     let cp = canvas_pal();
     let lit = hover.and_then(|h| zone_at(cam, rect, h));
     let faces = order(&seen);
+    let on = facing(cam);
     let mut top_seen = false;
     let mut roofs = 0;
     for (n, i) in faces.iter().enumerate() {
@@ -629,8 +640,9 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
                 }
                 _ => false,
             };
-            if named && names > 0.01 {
-                label(p, &seen, colours, names, host.frame);
+            if named && (names > 0.01 || on == Some(house.frames[host.frame].normal)) {
+                let alpha = if on == Some(house.frames[host.frame].normal) { 1.0 } else { names };
+                label(p, &seen, colours, alpha, host.frame);
             }
             if let Some(pts) = lit.and_then(|zone| part(host, zone)) {
                 let shape: Vec<Pos2> = pts.iter().map(|q| seen.at(*q)).collect();
