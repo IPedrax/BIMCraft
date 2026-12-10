@@ -1,18 +1,17 @@
 //! Render each visible SVG once per physical size. The texture describes ink coverage, so it
 //! can be shared by disabled, selected and themed buttons, including in the software renderer.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
-use egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
+use egui::{Color32, ColorImage, Id, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 
 use super::Icon;
 
-// Each icon's texture, kept for the window's life: the font atlas is a managed texture too, and a texture freed every frame
-// can have its id taken by the atlas (or the atlas's by it), which draws one's pixels with the other's coordinates.
-thread_local! {
-    static TEXTURES: RefCell<HashMap<(usize, Icon, bool, u32), TextureHandle>> = RefCell::new(HashMap::new());
+// Each icon's texture lives in the context that made it, for as long as that context does: the font atlas is a managed texture
+// too, and a texture freed every frame can have its id taken by the atlas (or the atlas's by it), which draws one's pixels with
+// the other's coordinates. The context's own data keeps the handle, so dropping a context drops its textures with it, and no
+// handle is ever shared with another context.
+fn texture_key(icon: Icon, compact: bool, pixels: u32) -> Id {
+    Id::new(("bimcraft-icon", icon, compact, pixels))
 }
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
@@ -38,16 +37,14 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     let compact = side <= 19.0;
     let pixels = (side * painter.pixels_per_point()).round().clamp(1.0, 512.0) as u32;
     let ctx = painter.ctx();
-    let key = (ctx as *const egui::Context as usize, icon, compact, pixels);
-    let cached = TEXTURES.with(|t| t.borrow().get(&key).cloned());
+    let key = texture_key(icon, compact, pixels);
+    let cached = ctx.data(|d| d.get_temp::<TextureHandle>(key));
     let texture = match cached {
         Some(texture) => texture,
         None => {
             let Some(image) = raster(icon, compact, pixels) else { return };
             let texture = ctx.load_texture(icon.name(), image, TextureOptions::LINEAR);
-            TEXTURES.with(|t| {
-                t.borrow_mut().insert(key, texture.clone());
-            });
+            ctx.data_mut(|d| d.insert_temp(key, texture.clone()));
             texture
         }
     };
