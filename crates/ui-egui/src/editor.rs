@@ -9,6 +9,7 @@ pub(crate) mod connectors;
 pub(crate) mod dimensions;
 pub(crate) mod document;
 mod drag_move;
+pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
 mod find_replace;
@@ -454,6 +455,8 @@ struct SymbolText {
     wrap: String,
     /// Its Rotation, degrees, a number or a formula; blank, level.
     angle: String,
+    /// A label's parts (Edit Label); none, a text, which `value` says.
+    parts: Vec<bimcraft_core::family::LabelPart>,
     visible: String,
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
@@ -485,6 +488,7 @@ impl SymbolText {
             valign: bimcraft_core::family::VAlign::Middle,
             wrap: String::new(),
             angle: String::new(),
+            parts: Vec::new(),
             visible: String::new(),
             subcategory: String::new(),
             visibility: None,
@@ -520,6 +524,9 @@ impl SymbolText {
             t.valign = l.valign;
             t.wrap = l.wrap.as_ref().map(expr_text).unwrap_or_default();
             t.angle = l.angle.as_ref().map(expr_text).unwrap_or_default();
+            // A label's parts; an older family's `{Parameter}` text opens as the parts that say it the same, which Edit Label
+            // edits, and a text with a brace parts can't say stays as it is.
+            t.parts = if l.parts.is_empty() { Label::parts_of(&l.value).unwrap_or_default() } else { l.parts.clone() };
         } else if let Some(c) = &y.dot {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
         } else if let Some(f) = &y.fill {
@@ -547,7 +554,9 @@ impl SymbolText {
                 text: Some(Label {
                     at: centre,
                     height: text_expr(&self.radius),
-                    value: self.value.clone(),
+                    // A label says its parts, as `{Parameter}` text for a build from before them.
+                    value: if self.parts.is_empty() { self.value.clone() } else { Label::parts_value(&self.parts) },
+                    parts: self.parts.clone(),
                     align: self.align,
                     text_type: (!self.text_type.trim().is_empty()).then(|| self.text_type.clone()),
                     valign: self.valign,
@@ -701,6 +710,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) text_type_open: bool,
     /// A text being written on the canvas (`writing.rs`): its whole writing is one step of the history.
     pub(crate) writing: Option<writing::Writing>,
+    /// Edit Label, open on one of its labels (`edit_label.rs`).
+    pub(crate) label_dialog: Option<edit_label::EditLabel>,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -859,6 +870,7 @@ impl FamilyEditor {
             text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
             text_type_open: false,
             writing: None,
+            label_dialog: None,
         };
         if f.category.is_annotation() {
             // Its one view is the plan, drawn in its own millimetres.
@@ -1178,6 +1190,8 @@ impl FamilyEditor {
             if scratch.is_annotation() {
                 scratch.scale_with_view = false;
             }
+            // A label's part that says nothing shows its Sample Value here, as Revit's Family Editor does.
+            scratch.samples = true;
             m.families.insert(name.to_string(), scratch);
             // A material the project hasn't, a plain stand-in, so the family is still drawn and can be mended (#608).
             m.adopt_materials();
@@ -1454,6 +1468,8 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     let mut links = association::Controls::new(ed);
     let (values, params) = (ed.values(), ed.parameter_kinds());
     let mut open_visibility = false;
+    let mut open_label = false;
+    let label = ed.is_label(i);
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let annotation = ed.category.is_annotation();
@@ -1544,7 +1560,15 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                 ui.end_row();
             }
         }
-        if y.part == Part::Text {
+        if y.part == Part::Text && label {
+            // A label's parameters, prefixes and samples are Edit Label's, as Revit's Properties offers it.
+            ui.label(t("Label"));
+            let r = ui.add_sized([w, ui.spacing().interact_size.y], egui::Button::new(t("Edit…")));
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Edit Label")));
+            open_label = r.clicked();
+            ui.end_row();
+        }
+        if y.part == Part::Text && !label {
             ui.label(t("Text"));
             field(ui, format!("{} {n}", t("Symbol Text")), &mut y.value, w);
             ui.end_row();
@@ -1664,6 +1688,9 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     });
     if links.request.is_some() {
         ed.associating = links.request;
+    }
+    if open_label {
+        ed.open_edit_label(i, false);
     }
     if open_visibility {
         ed.open_visibility(visibility::Target::Symbol(i));
@@ -2361,11 +2388,18 @@ mod tests {
                 valign: bimcraft_core::family::VAlign::Middle,
                 wrap: None,
                 angle: None,
+                parts: vec![bimcraft_core::family::LabelPart { parameter: "Circuit".into(), prefix: "C".into(), ..Default::default() }],
             }),
             visible: Some(Expr::Formula("Show".into())),
             ..Symbol::default()
         };
         assert_eq!(SymbolText::of(&label).symbol().unwrap(), label);
+        // An older family's `{Parameter}` text opens as its parts, saying the same.
+        let mut older = label.clone();
+        if let Some(l) = older.text.as_mut() {
+            l.parts.clear();
+        }
+        assert_eq!(SymbolText::of(&older).symbol().unwrap(), label);
         let dot = Symbol {
             dot: Some(Circle { centre: [Expr::Number(2.0), Expr::Number(3.0)], radius: Expr::Number(20.0) }),
             ..Symbol::default()

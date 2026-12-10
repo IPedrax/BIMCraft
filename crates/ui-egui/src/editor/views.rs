@@ -1283,17 +1283,18 @@ impl FamilyEditor {
         self.select_symbol(i);
     }
 
-    /// A label at `at`, reading the family's first parameter until its Properties say another.
+    /// A label at `at`, in the text type new texts take, Edit Label open on it to pick what it shows.
     fn place_label(&mut self, at: P2) {
         use super::Part;
         let mut t = super::SymbolText::blank(Part::Text);
         t.centre = [format!("{}", at.0), format!("{}", at.1)];
         t.radius = "2.5".into();
-        t.value = self.parameter_kinds().first().map_or_else(String::new, |(name, _)| format!("{{{name}}}"));
+        t.value.clear();
         self.symbols.push(t);
         let i = self.symbols.len() - 1;
         self.in_current_text_type(i);
-        self.select_symbol(i);
+        // What it shows is picked in Edit Label, as Revit's Label tool asks; Cancel takes it away.
+        self.open_edit_label(i, true);
     }
 
     /// Plain text at `at`, selected: its Properties say what it reads.
@@ -2366,7 +2367,7 @@ impl FamilyEditor {
         .flatten()
         .and_then(|p| self.symbol_at(&c.staged.model, at_view(p), 6.0 / view.scale.max(1e-9)))
         .map(|(i, _)| i)
-        .filter(|i| self.writable(*i));
+        .filter(|i| self.writable(*i) || self.is_label(*i));
         // A box let go where it began (a slow or a shaky click, which egui calls a drag) is the click there (FE-20).
         let box_click = self.selection.box_click(ui, &response);
         // An adaptive family's views only show it: its tools are in {3D}.
@@ -2811,8 +2812,13 @@ impl FamilyEditor {
         {
             problem = Some(e);
         }
+        // A label's double click opens Edit Label, as Revit's does; a text's writes it.
         if let Some(i) = write {
-            self.start_writing(i, false);
+            if self.is_label(i) {
+                self.open_edit_label(i, false);
+            } else {
+                self.start_writing(i, false);
+            }
         }
         if let Some((plane, line)) = picked_work_plane {
             let base = Arc::new(base.clone());

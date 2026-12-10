@@ -3,6 +3,7 @@
 //! text of the family, the dialog's whole visit one step of the history (`FamilyEditor::history`). What a text names in
 //! braces (`{Width}`, a parameter) is never found nor changed. It has no key in a family yet: the project's FR is Filled Region.
 
+use bimcraft_core::family::Label;
 use egui::{Align, Context, Id as UiId, Layout, TextEdit};
 
 use super::select_box::Picked;
@@ -109,14 +110,23 @@ impl FamilyEditor {
                 .symbols
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| s.part == Part::Text && replaced(&s.value, &d.find, "", d.case, d.whole).1 > 0)
+                .filter(|(_, s)| {
+                    let said = if s.parts.is_empty() { s.value.clone() } else { Label::parts_value(&s.parts) };
+                    s.part == Part::Text && replaced(&said, &d.find, "", d.case, d.whole).1 > 0
+                })
                 .map(|(i, _)| i)
                 .collect();
             let n = if replace_all {
                 let mut n = 0;
                 for i in &found {
                     if let Some(s) = self.symbols.get_mut(*i) {
-                        let (text, k) = replaced(&s.value, &d.find, &d.with, d.case, d.whole);
+                        // A label's words are its parts' prefixes and suffixes, which its `value` says: replaced there and
+                        // read back as parts (braces are never touched, so its parameters stay).
+                        let said = if s.parts.is_empty() { s.value.clone() } else { Label::parts_value(&s.parts) };
+                        let (text, k) = replaced(&said, &d.find, &d.with, d.case, d.whole);
+                        if !s.parts.is_empty() {
+                            s.parts = Label::parts_of(&text).unwrap_or_default();
+                        }
                         s.value = text;
                         n += k;
                     }

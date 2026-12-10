@@ -51,6 +51,13 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
   `right`) and `valign` (`top`, `middle`, `bottom`) where its point is in its lettering, `wrap` the wrap width and `angle`
   its Rotation, degrees counter-clockwise, each a number or a formula in family units. Without `text_type` the family's
   stroke lettering is used at `height`, as before.
+  A label lists its `parts`, as Revit's Edit Label does: each `{parameter, prefix?, suffix?, sample?, break?}`, the
+  parameter one of the family's (up to 32 parts; words on one line, without braces). Parts on a line are joined by a
+  space, and `break` starts the next one on a line of its own; a part whose parameter says nothing is left out, its
+  prefix and suffix too, and the Family Editor shows its `sample` instead (`Family::samples`, never kept in a file). The
+  `family` command gives a label with parts its `value` as their `{Parameter}` text (`Family::settle_labels`), which a
+  build from before parts letters the same, so a file with parts needed no new `format`. A parameter's rename follows into
+  its parts.
 - `dot` — a filled dot.
 
 ## Text types
@@ -91,13 +98,19 @@ In Annotate:
   project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
   left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
   what it said. The view letters it in its type as it is typed, and the whole writing is one step of the family's Undo. A
-  label (`{Parameter}`) and a text in the family's own lettering are edited in Properties. Its alignment, wrap and
+  label and a text in the family's own lettering are edited in Properties. Its alignment, wrap and
   Rotation are in Properties.
 - A selected text is lit as a project's selected element is: its own lettering drawn again in the selection's colour
   (`render::annotation_symbols`). It is picked and boxed by what its lettering takes in its type, turned with it
   (`render::annotation_label_corners`), wherever its alignment puts it.
-- **Label** — a click places a label reading the family's first parameter (`{Width}`) until
-  Properties name another, in the same text type.
+- **Label** — a click places a label in the text type new texts take and opens **Edit Label** on it
+  (`editor/edit_label.rs`), as Revit's does: the family's parameters on the left (Category Parameters, each with its
+  kind), the label's parts on the right (Label Parameters: Parameter Name, Prefix, Sample Value, Suffix, Break), Add (→)
+  and Remove (←) between them, a double click on a parameter adding it, and Move Up and Move Down under the parts.
+  **New Parameter…** makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
+  refused, saying so; Cancel takes a new label away. A double click on a label, and **Edit…** in its Properties (where a
+  text has its Text field), open it again; the whole visit is one step of the family's Undo. An older family's
+  `{Parameter}` text opens as the parts that say the same (`Label::parts_of`), and one parts can't say stays a text.
 - A selected text's or label's Properties start, as a note's in a project, with its **Type Selector** (the family's text
   types; the one picked is what the next text takes) and **Edit Type**, which opens Text Type Properties on the family's
   own type: the project's dialog, its Duplicate, Rename, OK and Apply changing the family's draft, not the project, and the

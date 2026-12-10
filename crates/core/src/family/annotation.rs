@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{Align, Expr, Family, MAX_FORMULA, MAX_PROFILE, P2, VAlign, Val, lettering, not_a_parameter, number, said_text_or_placeholder};
+use super::{Align, Expr, Family, MAX_FORMULA, MAX_PROFILE, P2, VAlign, Val, lettering, not_a_parameter, number};
 use crate::model::MAX_TEXT;
 
 /// The most rings one fill may have, and the most points one of them.
@@ -108,7 +108,7 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             if height <= 0.0 {
                 return Err(said(format!("its text has height {height}; it needs a height above zero")));
             }
-            let text = said_text_or_placeholder(&l.value, values, &family.parameters).map_err(said)?;
+            let text = super::label_text(l, values, &family.parameters, family.samples, true).map_err(said)?;
             let wrap = l.wrap.as_ref().map(&mut n).transpose()?;
             if wrap.is_some_and(|w| w <= 0.0) {
                 return Err(said("its text wrap needs a width above zero".into()));

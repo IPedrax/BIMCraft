@@ -146,7 +146,7 @@ impl BimApp {
     /// Type, which opens Text Type Properties on the family's own type it is in.
     pub(super) fn text_type_head(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize) {
         let Some(y) = ed.symbols.get(i) else { return };
-        let what = if y.value.contains('{') { t("Label") } else { t("Text") };
+        let what = if ed.is_label(i) || y.value.contains('{') { t("Label") } else { t("Text") };
         let names: Vec<String> = ed.text_types.keys().cloned().collect();
         if let Some(name) = type_selector(ui, what, &y.text_type.clone(), &names) {
             ed.put_on_text_type(&[i], &name);

@@ -288,6 +288,7 @@ impl FamilyEditor {
     pub(crate) fn modal(&self) -> bool {
         self.dialog.is_some()
             || self.text_type_open
+            || self.label_dialog.is_some()
             || self.purging()
             || self.finding()
             || self.associating.is_some()
@@ -2525,6 +2526,8 @@ impl BimApp {
         }
         // F8: Family Element Visibility Settings.
         ed.visibility_dialog(ctx);
+        // Edit Label, on a label of the family's.
+        ed.edit_label_dialog(ctx);
         // FE-19: Manage > Purge Unused, on the draft.
         ed.purge_dialog(ctx);
         // Annotate > Find/Replace, on the family's text.

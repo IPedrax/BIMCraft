@@ -31,7 +31,7 @@ pub(crate) struct Writing {
 impl FamilyEditor {
     /// Whether its symbol `i` is written on the canvas: a text in one of its text types, which is no label.
     pub(crate) fn writable(&self, i: usize) -> bool {
-        self.typed_text(i) && self.symbols.get(i).is_some_and(|y| y.part == Part::Text && !y.value.contains('{'))
+        self.typed_text(i) && self.symbols.get(i).is_some_and(|y| y.part == Part::Text && y.parts.is_empty() && !y.value.contains('{'))
     }
 
     /// Its text `i` opened for writing where it is, its whole text selected; `new` when the Text tool has just placed it.
