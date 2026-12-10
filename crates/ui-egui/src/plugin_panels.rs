@@ -707,7 +707,9 @@ fn list_ui(
                     let icon = crate::plugins::icon_of_named(row.icon.as_deref());
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                     crate::icons::paint(ui.painter(), icon, rect, pal().muted);
-                    let arrow = if open { "▾" } else { "▸" };
+                    // ASCII arrows: ▸ would be the only new code point the panel adds to the font atlas, and
+                    // growing the atlas for it is what tipped the window's text into a scrambled atlas here.
+                    let arrow = if open { "v" } else { ">" };
                     let title = ui.selectable_label(open, RichText::new(format!("{arrow} {}", row.title)).strong());
                     if !row.subtitle.is_empty() {
                         ui.label(RichText::new(&row.subtitle).small().color(pal().muted));
