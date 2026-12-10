@@ -127,7 +127,7 @@ fn write_state(root: &Path, id: &str, granted: bool, pinned: Option<(&str, bool)
 
 fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for (name, bytes) in files {
         writer.start_file(*name, options).unwrap();
         writer.write_all(bytes).unwrap();
@@ -331,7 +331,7 @@ fn a_path_out_of_the_folder_and_a_symbolic_link_are_refused() {
 
     // A symlink could point a later write anywhere.
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let plain = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     writer.start_file("plugin.json", plain).unwrap();
     writer.write_all(&manifest).unwrap();
     // `unix_permissions` keeps only 0o777, so the writer's own symlink entry is what marks the type.

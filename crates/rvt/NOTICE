@@ -49,4 +49,6 @@ Third-party dependencies
   flate2   MIT OR Apache-2.0  inflates Revit's gzip streams
   memchr   Unlicense OR MIT   byte search
 
+cfb 0.17 brings fnv, uuid and web-time (Apache-2.0 OR MIT).
+
 See each dependency's own licence for its terms.
