@@ -2534,8 +2534,10 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
@@ -7128,8 +7130,8 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "3d" | "plan" | "elevation") {
         return Err(bad(c, format!("`mode` is 3d, plan or elevation, not `{mode}`")));
     }
-    // An annotation family is a drawing: its preview is the plan, at its own millimetres.
-    if family.is_annotation() {
+    // An annotation family (and a title block) is a drawing: its preview is the plan, at its own millimetres.
+    if family.is_paper() {
         mode = "plan".into();
     }
     let wall = num(c, p, "wall_thickness")?.unwrap_or(crate::family::DEFAULT_WALL);
@@ -7151,8 +7153,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
-        if shown.is_annotation() {
+        if shown.is_paper() {
             shown.scale_with_view = false;
+        }
+        // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
+        // families plan).
+        if shown.paper(&ty).is_some() {
+            shown.category = crate::family::Category::Annotation;
+            (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.clone(), shown);
         m.adopt_materials();
@@ -7177,7 +7185,17 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if family.is_annotation() {
+    } else if let Some(P2(w, h)) = family.paper(&ty) {
+        // A title block on a sheet of its own paper, its 0,0 the paper's corner.
+        made(
+            scratch.execute(
+                "sheet",
+                &json!({"number": "PREVIEW", "name": "Title Block Preview", "size": format!("{w} x {h}"), "title_block": "none"}),
+            ),
+            "a sheet of its paper",
+        )?;
+        made(scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [0.0, 0.0]})), "the title block")?;
+    } else if family.is_paper() {
         // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
         made(
             scratch
@@ -7221,7 +7239,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
                 for key in ["view", "azimuth", "elevation"] {
                     o.remove(key);
                 }
-                if family.is_annotation() {
+                if family.is_paper() {
                     o.insert("view".into(), json!("PREVIEW"));
                 }
             }
@@ -23086,6 +23104,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "dimensions",
             "nested",
             "nested_instances",
+            "text_types",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -23231,6 +23250,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "text_types",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -23383,11 +23403,17 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
+    // Its own text types, the whole map replaced: what its texts and labels are lettered in.
+    if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
+        f.text_types = serde_json::from_value(v.clone()).map_err(|e| field("text_types", e))?;
+    }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
         patches.symbols_replaced = symbols.len();
         f.symbols = symbols;
+        // A label with parts says them as its `value`, for a build from before parts.
+        f.settle_labels();
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,

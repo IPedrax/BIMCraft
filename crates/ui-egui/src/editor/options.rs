@@ -24,6 +24,8 @@ pub(crate) const BY_CATEGORY: &str = msg!("By Category");
 pub(crate) const OMNICLASS_NUMBER: &str = msg!("OmniClass Number");
 pub(crate) const OMNICLASS_TITLE: &str = msg!("OmniClass Title");
 pub(crate) const DEFAULT_ELEVATION: &str = msg!("Default Elevation");
+pub(crate) const FOLDING_MARKS: &str = msg!("Folding Marks");
+pub(crate) const DRAWING_AREA: &str = msg!("Drawing Area");
 
 /// The options as the document holds them: a flag each, the room calculation point (its coordinates numbers, mm, or formulas a
 /// file brought), the override of the category's rule for sections, the OmniClass number and title as typed, and the
@@ -46,6 +48,10 @@ pub(crate) struct OptionsText {
     pub(crate) omniclass_number: String,
     pub(crate) omniclass_title: String,
     pub(crate) default_elevation: f64,
+    /// A title block's drawing area as typed: its left, bottom, right and top, each a number of mm or a formula.
+    pub(crate) drawing_area: Option<[String; 4]>,
+    /// A title block's sheet prints the standard's folding marks.
+    pub(crate) folding_marks: bool,
 }
 
 impl OptionsText {
@@ -65,6 +71,8 @@ impl OptionsText {
             omniclass_number,
             omniclass_title,
             default_elevation: f.default_elevation,
+            drawing_area: f.drawing_area.as_ref().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1].map(super::expr_text)),
+            folding_marks: f.folding_marks,
         }
     }
 
@@ -83,6 +91,11 @@ impl OptionsText {
         let classified = !self.omniclass_number.is_empty() || !self.omniclass_title.is_empty();
         f.omniclass = classified.then(|| OmniClass { number: self.omniclass_number.clone(), title: self.omniclass_title.clone() });
         f.default_elevation = self.default_elevation;
+        f.drawing_area = self
+            .drawing_area
+            .as_ref()
+            .map(|[x0, y0, x1, y1]| [[super::text_expr(x0), super::text_expr(y0)], [super::text_expr(x1), super::text_expr(y1)]]);
+        f.folding_marks = self.folding_marks;
     }
 }
 
@@ -96,6 +109,28 @@ impl FamilyEditor {
 /// The options' rows, in a two-column grid already begun: a label, then its value `w` wide, each row ended. `salt` keeps the
 /// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means.
 pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: Units, salt: &str, w: f32) {
+    // A title block's own, and none of a component's: it is a sheet's paper.
+    if category == Category::TitleBlock {
+        tick(ui, FOLDING_MARKS, &mut o.folding_marks, true)
+            .on_hover_text(t("On: its sheets print the standard's folding marks. Off: none."));
+        let mut on = o.drawing_area.is_some();
+        if tick(ui, DRAWING_AREA, &mut on, true).on_hover_text(t("Where its sheet's views are placed.")).changed() {
+            o.drawing_area = on.then(|| ["20".into(), "60".into(), "Sheet Width - 10".into(), "Sheet Height - 10".into()]);
+        }
+        if let Some(area) = o.drawing_area.as_mut() {
+            for (side, text) in [msg!("Left"), msg!("Bottom"), msg!("Right"), msg!("Top")].into_iter().zip(area.iter_mut()) {
+                ui.horizontal(|ui| {
+                    ui.add_space(16.0);
+                    ui.label(t(side));
+                });
+                let name = format!("{} {}", t(DRAWING_AREA), t(side));
+                let r = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt((salt, "drawing-area", side)));
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.as_str()));
+                ui.end_row();
+            }
+        }
+        return;
+    }
     // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
     if category.is_annotation() {
         tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
@@ -127,7 +162,7 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         .on_disabled_hover_text(t("A door or a window stands in its wall: it can't be work plane-based."));
     // Allowed off without Work Plane-Based too, as agreed: a wall-hosted family has it. An annotation family has no
     // sloped host to stay upright on, so it is shown greyed.
-    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_annotation())
+    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_paper())
         .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);

@@ -150,7 +150,10 @@ impl BimApp {
 
     /// `ed` open as a document of its own, opened from file `path` (none: from the project, or new), its view's tab brought
     /// forward after the project's tabs and the other documents'.
-    pub(crate) fn open_family_document(&mut self, ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+    pub(crate) fn open_family_document(&mut self, mut ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+        // An annotation family letters in text types of its own: the project's its texts name come in with it.
+        let default = self.note_type();
+        ed.adopt_text_types(&self.session.model, &default);
         let id = DocId(self.next_doc);
         self.next_doc = self.next_doc.saturating_add(1);
         let back_to = match self.sheet {
@@ -362,8 +365,8 @@ impl BimApp {
         let Sheet::Family(id, view) = sheet else { return String::new() };
         let ed = self.family_of(id);
         let family = ed.map(|ed| ed.title().to_string()).unwrap_or_default();
-        let view = if ed.is_some_and(|ed| ed.category.is_annotation()) {
-            t("Generic Annotation").to_string()
+        let view = if let Some(c) = ed.map(|ed| ed.category).filter(|c| c.is_paper()) {
+            super::paper_view_name(c).to_string()
         } else {
             super::views::view_tab(view)
         };
