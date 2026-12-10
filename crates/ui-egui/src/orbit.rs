@@ -1880,7 +1880,7 @@ impl Orbit {
                     base.clone()
                 };
                 let pixels = rgba.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| Color32::from_rgb(r, g, b)).collect();
-                let pixels = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                let pixels = ColorImage::new([image.width as usize, image.height as usize], pixels);
                 // A half picture is stretched over the view, so its texels blend rather than step.
                 let options = if full { TextureOptions::NEAREST } else { TextureOptions::LINEAR };
                 match &mut self.texture {
@@ -2216,7 +2216,7 @@ impl BimApp {
         if let Some(heavy) = o.heavy {
             let pal = crate::style::pal();
             // Over the picture, below the view's tabs, as wide as reads easily.
-            egui::Area::new(egui::Id::new("heavy-3d-note"))
+            egui::Area::new(egui::Id::unique("heavy-3d-note"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.left_top() + vec2(12.0, 44.0))
                 .constrain_to(rect)

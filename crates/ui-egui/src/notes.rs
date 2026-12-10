@@ -529,7 +529,7 @@ impl BimApp {
         let locked = model.standard_locked();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if locked {
                     ui.label(egui::RichText::new(t("Built-in — read-only")).strong());

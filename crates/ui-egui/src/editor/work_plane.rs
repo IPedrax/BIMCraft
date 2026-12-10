@@ -204,7 +204,7 @@ impl FamilyEditor {
         let pickable = self.views.shown.is_some();
         let (mut ok, mut cancel, mut show) = (false, false, false);
         let title = if matches!(d.target, Target::Form(_)) { t("Edit Work Plane") } else { t("Work Plane") };
-        let r = Modal::new(UiId::new("family-work-plane"), title).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-work-plane"), title).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Current Work Plane")).strong());
                 ui.horizontal(|ui| {
@@ -289,7 +289,7 @@ impl FamilyEditor {
             _ => self.plane_label(g.plane),
         };
         let (mut open, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-go-to-view"), t("Go To View")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-go-to-view"), t("Go To View")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 // No view sees it flat (a sweep's profile on a path askew to them all): {3D} alone, which sketches on any.
                 if g.views == [None] {

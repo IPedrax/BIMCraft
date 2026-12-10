@@ -16,7 +16,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use egui::{
     Align, Align2, Context, CornerRadius, FontId, Frame, Id as UiId, Layout, Order, Panel, Popup, PopupCloseBehavior, Pos2, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    RichText, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -788,13 +788,23 @@ impl BimApp {
                 Side::Right => Panel::right("dock-right").default_size(width + RIGHT_EXTRA),
                 Side::Bottom => Panel::bottom("dock-bottom").default_size(240.0),
             };
-            panel
+            let _shown = panel
                 .frame(frame)
                 .show_separator_line(false)
                 .resizable(true)
                 .min_size(140.0)
                 .max_size(most)
                 .show(ui, |ui| self.dock_side(ui, side, &stacks));
+            // egui 0.38 keys PanelState by a nested parent's id; the tests read the panel's rect from here instead.
+            #[cfg(test)]
+            {
+                let name = match side {
+                    Side::Left => "left",
+                    Side::Right => "right",
+                    Side::Bottom => "bottom",
+                };
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("dock-side-rect", name)), _shown.response.rect));
+            }
         }
     }
 
@@ -822,7 +832,7 @@ impl BimApp {
                 continue;
             }
             // Named for the palette it holds, so a stack keeps its size while the others come and go.
-            let id = UiId::new(("dock", side, stack.tabs[0]));
+            let id = UiId::unique(("dock", side, stack.tabs[0]));
             // An even share of what's left, but of the last two the first takes a little more (Properties over the
             // Project Browser, as they start).
             let share = if n - i == 2 { 0.55 } else { 1.0 / (n - i) as f32 };
@@ -850,7 +860,7 @@ impl BimApp {
             let Some(first) = stack.tabs.first().copied() else { continue };
             // Where the system lets the app open windows, one of its own, which goes to any screen.
             if crate::own_window::native(ctx) {
-                let key = UiId::new(("palette-window", first));
+                let key = UiId::unique(("palette-window", first));
                 let placed = crate::own_window::OwnWindow::new(key, first.title(), f.at, f.size).show(ctx, |ui| {
                     let all = ui.max_rect();
                     ui.painter().rect_filled(all, 0.0, pal().panel);
@@ -870,7 +880,7 @@ impl BimApp {
             }
             let frame = Frame::window(&ctx.global_style()).fill(pal().panel).inner_margin(0.0);
             let shown = egui::Window::new(first.title())
-                .id(UiId::new(("palette-window", first)))
+                .id(UiId::unique(("palette-window", first)))
                 .title_bar(false)
                 .resizable(true)
                 .current_pos(f.at)
@@ -901,7 +911,7 @@ impl BimApp {
         let lone = stack.tabs.len() == 1;
         if lone {
             let title = self.palette_title(shown);
-            back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
+            back.widget_info(|| WidgetInfo::labeled(Role::Label, true, &title));
             let at = rect.left_center() + vec2(12.0, 0.0);
             ui.painter().text(at, Align2::LEFT_CENTER, title, crate::style::semibold(13.0), pal().text);
         }
@@ -1307,7 +1317,7 @@ impl BimApp {
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(front);
         let _ = egui::Window::new(&name)
-            .id(UiId::new("view-tabs-window"))
+            .id(UiId::unique("view-tabs-window"))
             .title_bar(false)
             .resizable(false)
             .constrain(false)
@@ -1337,7 +1347,7 @@ impl BimApp {
         let full = f.fullscreen && !f.minimized;
         let screen = ctx.content_rect();
         let mut window = egui::Window::new(&name)
-            .id(UiId::new(("view-window", f.sheet, f.minimized, full)))
+            .id(UiId::unique(("view-window", f.sheet, f.minimized, full)))
             .title_bar(false)
             .resizable(!f.minimized && !full)
             .current_pos(if full { screen.min } else { f.at })
@@ -1375,7 +1385,7 @@ impl BimApp {
     /// it go to the app, as typed in the main window.
     fn own_view_window(&mut self, ctx: &Context, f: FloatView) {
         let title = self.view_title(f.sheet);
-        let key = UiId::new(("view-window", f.sheet));
+        let key = UiId::unique(("view-window", f.sheet));
         let window = crate::own_window::OwnWindow::new(key, title, f.at, f.size).min_size(vec2(240.0, 160.0));
         let placed = window.fullscreen(f.fullscreen).show(ctx, |ui| {
             let all = ui.max_rect();
@@ -1454,7 +1464,7 @@ impl BimApp {
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(sheet);
         let _ = egui::Window::new(&name)
-            .id(UiId::new(("view-window", sheet)))
+            .id(UiId::unique(("view-window", sheet)))
             .title_bar(false)
             .resizable(false)
             .constrain(false)
@@ -1473,7 +1483,7 @@ impl BimApp {
         let sense = if drag || crate::own_window::inside(ui) { Sense::click_and_drag() } else { Sense::click() };
         let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), sense);
         let title = self.view_title(sheet);
-        back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
+        back.widget_info(|| WidgetInfo::labeled(Role::Label, true, &title));
         let active = sheet == self.sheet;
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, if active { pal().select_fill } else { pal().bar });
@@ -1556,7 +1566,7 @@ impl BimApp {
             });
             self.passive = false;
             (self.sheet, self.canvas, self.view_rect) = (active, canvas, view_rect);
-            let activate = ui.interact(rect, ui.id().with("activate"), Sense::click());
+            let activate = ui.interact(rect, ui.scope_id().with("activate"), Sense::click());
             if activate.clicked() {
                 // A schedule row under the first click both makes the view active and picks what the row lists; a click
                 // anywhere else only activates it, as before. The rows are this frame's, in screen coordinates.
@@ -1661,7 +1671,7 @@ impl BimApp {
         let at = self.pointer;
         let landings = self.landings(drag);
         let hit = landings.iter().find(|(land, r, _)| reach(*land, *r).contains(at)).map(|(l, _, _)| *l);
-        let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, UiId::new("dock-drop")));
+        let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, UiId::unique("dock-drop")));
         let accent = pal().accent;
         for (land, r, label) in &landings {
             let on = hit == Some(*land);
@@ -1755,14 +1765,14 @@ fn zone_label(p: &egui::Painter, r: Rect, label: &str, angle: f32, on: bool) {
 /// A palette's tab, in a stack of several: click shows it, a drag takes it elsewhere.
 /// The palettes menu's id of the palette whose header it hangs from: one per palette, apart from every other popup in the window.
 fn palette_menu_id(own: Palette) -> UiId {
-    UiId::new(("dock-palette-menu", own.name()))
+    UiId::unique(("dock-palette-menu", own.name()))
 }
 
 fn palette_tab(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
     let font = FontId::proportional(12.5);
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(size.x + 18.0, 22.0), Sense::click_and_drag());
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, label));
     let fill = match (active, r.hovered()) {
         (true, _) => pal().panel,
         (false, true) => pal().hover_fill,

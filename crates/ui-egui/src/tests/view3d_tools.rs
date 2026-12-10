@@ -118,6 +118,8 @@ fn a_wall_clicked_then_hidden_for_now_is_gone_from_the_card_with_the_pointer_sti
 #[test]
 fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a_click_places_it() {
     let mut h = app(TWO);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     press(&mut h, "Default 3D View");
     let front = ids(&h, "wall")[0];
     shortcut(&mut h, "DR");
@@ -297,7 +299,8 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     press(&mut h, "Default 3D View");
     let now = |h: &Harness<BimApp>| crate::background::of(&h.state().session.model, h.state().active_3d());
     assert_eq!(now(&h), Background::default());
-    press(&mut h, "None…");
+    // egui 0.38 names the row's button by its label: press the Background row, whatever it shows.
+    press(&mut h, "Background");
     assert!(h.state().background_dialog.is_some());
     pick(&mut h, Role::RadioButton, "Gradient");
     // A fourth colour, and the horizon with its ground.
@@ -312,12 +315,12 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     assert!(stops.iter().any(|s| s.at == 75.0), "halfway between the last two: {stops:?}");
     assert!(b.ground.is_some(), "the horizon is on");
     // The row says what it is now; Cancel changes nothing.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "Solid Color");
     press(&mut h, "Cancel");
     assert_eq!(now(&h).fill.kind(), "gradient");
     // Back to none.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "None");
     pick(&mut h, Role::CheckBox, "Horizon");
     press(&mut h, "OK");

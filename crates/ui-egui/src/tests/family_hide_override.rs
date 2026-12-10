@@ -218,13 +218,13 @@ fn hide_and_override_work_in_3d_too() {
     command(&mut h, "Hide Element");
     let gone = preview(&h, &pictures);
     // Box A stands partly before box B: where it was, the ground or box B.
-    let ground = gone.pixels[0];
-    let drawn = |p: &egui::ColorImage| p.pixels.iter().filter(|c| **c != ground).count();
+    let ground = gone.pixels()[0];
+    let drawn = |p: &egui::ColorImage| p.pixels().iter().filter(|c| **c != ground).count();
     assert!(drawn(&gone) + 300 < drawn(&half), "box A gone: {} drawn against {}", drawn(&gone), drawn(&half));
     command(&mut h, "Reveal Hidden Elements");
     let revealed = preview(&h, &pictures);
-    assert!(!half.pixels.iter().any(magenta), "nothing magenta before");
-    let m = revealed.pixels.iter().filter(|c| magenta(c)).count();
+    assert!(!half.pixels().iter().any(magenta), "nothing magenta before");
+    let m = revealed.pixels().iter().filter(|c| magenta(c)).count();
     assert!(m > 300, "box A in magenta: {m} pixels");
     assert!(untouched(&h, &before));
 }

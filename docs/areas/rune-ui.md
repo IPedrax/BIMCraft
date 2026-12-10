@@ -49,7 +49,7 @@ Strokes are round-capped and round-joined where egui and the core's own painter 
 ## One workspace or two
 
 Rune's README asks for `[patch.crates-io]` forks of winit, sctk-adwaita, parley_engine, wgpu-hal, naga and three accesskit crates in
-the workspace root, and cargo applies a patch to every crate of the workspace. eframe 0.36 builds on stock winit and wgpu, so one
+the workspace root, and cargo applies a patch to every crate of the workspace. eframe 0.38 builds on stock winit and wgpu, so one
 workspace would build one of the two UIs wrong.
 
 **Chosen: `crates/ui-rune` is a workspace of its own**, excluded from the root (`exclude` in the root `Cargo.toml`), with its own

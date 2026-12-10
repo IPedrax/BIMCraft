@@ -157,7 +157,7 @@ impl Tied for NestedRows<'_> {
 
 /// How wide a row's field is beside its "=".
 fn width(ui: &Ui) -> f32 {
-    let column = ui.ctx().data(|w| w.get_temp::<f32>(UiId::new("family-group-column"))).unwrap_or(160.0);
+    let column = ui.ctx().data(|w| w.get_temp::<f32>(UiId::unique("family-group-column"))).unwrap_or(160.0);
     (column - 34.0).max(40.0)
 }
 

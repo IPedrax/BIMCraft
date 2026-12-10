@@ -329,7 +329,7 @@ impl BimApp {
         let waiting = d.custom && d.options.page.region.is_none() && has_region(kind) && !all_sheets;
         let empty = many.as_ref().is_some_and(Vec::is_empty);
         let (mut close, mut go) = (false, false);
-        let r = Modal::new(egui::Id::new("export-dialog"), t("Export")).width(780.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("export-dialog"), t("Export")).width(780.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -378,7 +378,7 @@ impl BimApp {
         });
         if d.pdf_open {
             let mut done = false;
-            let r = Modal::new(egui::Id::new("export-pdf-settings"), t("PDF Settings")).width(380.0).show(ctx, |ui| {
+            let r = Modal::new(egui::Id::unique("export-pdf-settings"), t("PDF Settings")).width(380.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| pdf_settings(ui, &mut d.options.pdf));
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| done = ui.button(t("OK")).clicked());
@@ -883,7 +883,7 @@ fn page_setup(
                     let edit = egui::TextEdit::singleline(text).hint_text("1, 3, 5-7").char_limit(page::MAX_PAGE_LIST).desired_width(150.0);
                     ui.add(edit)
                         .on_hover_text(t("Page numbers and runs of them, by commas: 1, 3, 5-7"))
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, t("Pages to print")));
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("Pages to print")));
                     list.clone_from(text);
                 }
             });
@@ -964,10 +964,10 @@ fn anchor_picker(ui: &mut Ui, anchor: &mut Anchor) {
         let (c, r) = a.cell();
         let min = rect.min + vec2(f32::from(c) * (size + 2.0), f32::from(r) * (size + 2.0));
         let cell = Rect::from_min_size(min, vec2(size, size));
-        let id = ui.id().with(("anchor", c, r));
+        let id = ui.scope_id().with(("anchor", c, r));
         let response = ui.interact(cell, id, Sense::click());
         let response = response.on_hover_text(t(anchor_name(a)));
-        response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, *anchor == a, t(anchor_name(a))));
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, *anchor == a, t(anchor_name(a))));
         if response.clicked() {
             *anchor = a;
         }

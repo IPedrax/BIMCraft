@@ -24,7 +24,7 @@ impl BimApp {
     pub(crate) fn halftone_window(&mut self, ctx: &Context) {
         let Some(d) = self.halftone_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close) = (false, false, false);
-        let r = Modal::new(UiId::new("halftone-underlay"), t("Halftone/Underlay")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("halftone-underlay"), t("Halftone/Underlay")).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(RichText::new(t("Halftone")).strong());

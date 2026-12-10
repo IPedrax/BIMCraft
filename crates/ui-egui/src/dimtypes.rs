@@ -91,7 +91,7 @@ impl BimApp {
         let fonts = bimcraft_core::text::families();
         let locked = model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("dimension-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("dimension-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if locked {
                     ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
@@ -309,7 +309,7 @@ impl BimApp {
     pub(crate) fn dimension_text_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.dimension_text_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("dimension-text"), t("Dimension Text")).width(580.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("dimension-text"), t("Dimension Text")).width(580.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if let Some(i) = d.segment {
                     ui.label(tf("Segment {}", &[&(i + 1).to_string()]));

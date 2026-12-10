@@ -136,7 +136,7 @@ impl BimApp {
         };
         let names: Vec<String> = d.hosts.iter().map(Id::to_string).collect();
         let (mut make, mut close) = (false, false);
-        let r = Modal::new(UiId::new("rebar-detail"), t("Reinforcement Detail")).width(520.0).min_height(260.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("rebar-detail"), t("Reinforcement Detail")).width(520.0).min_height(260.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(tf("Members: {}", &[&names.join(", ")]));

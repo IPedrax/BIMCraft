@@ -25,7 +25,7 @@ fn boxed(h: &Harness<BimApp>) -> Option<([f64; 3], [f64; 3])> {
 fn selection_box_cuts_3d_to_a_box_round_the_form_selected_and_on_nothing_takes_it_away() {
     let (mut h, pictures) = cabinet();
     let shown = preview(&h, &pictures);
-    let ground = shown.pixels[0];
+    let ground = shown.pixels()[0];
     // With nothing selected, Selection Box has nothing to box: it says so and changes nothing.
     command(&mut h, "Selection Box");
     assert!(boxed(&h).is_none());
@@ -38,7 +38,7 @@ fn selection_box_cuts_3d_to_a_box_round_the_form_selected_and_on_nothing_takes_i
     assert!(lo[2] < 0.0 && hi[2] > 500.0);
     let cut = preview(&h, &pictures);
     let gone = differ(&shown, &cut);
-    assert!(gone.iter().filter(|&&i| cut.pixels[i] == ground).count() > 500, "the second form is gone");
+    assert!(gone.iter().filter(|&&i| cut.pixels()[i] == ground).count() > 500, "the second form is gone");
     // Not the family's: no unsaved change, and no step of the history.
     let ed = h.state().active_family().unwrap();
     assert!(!ed.unsaved());
@@ -75,9 +75,9 @@ fn the_inactive_3d_tile_draws_the_box_too() {
     super::family_views::view(&mut h, Some(Which::Plan));
     h.run();
     let cut = tile(&h, &pictures);
-    let ground = whole.pixels[0];
+    let ground = whole.pixels()[0];
     let gone = differ(&whole, &cut);
-    assert!(gone.iter().filter(|&&i| cut.pixels[i] == ground).count() > 200, "Selection Box took the second form out of the tile");
+    assert!(gone.iter().filter(|&&i| cut.pixels()[i] == ground).count() > 200, "Selection Box took the second form out of the tile");
 }
 
 #[test]

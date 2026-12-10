@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{
-    Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
+    Align, Button, CollapsingHeader, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
 use bimcraft_core::model::{Element, Id, MAX_TEXT};
@@ -503,7 +503,7 @@ impl BimApp {
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Button, tab.ready(), on, &what));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, tab.ready(), on, &what));
                 let p = ui.painter();
                 let fill = if on {
                     pal().select_fill
@@ -561,7 +561,7 @@ impl BimApp {
                         .frame(egui::Frame::NONE)
                         .char_limit(MAX_FIND)
                         .desired_width(ui.available_width());
-                    ui.add(edit).widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Search the Project Browser")));
+                    ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search the Project Browser")));
                 });
             });
         });
@@ -578,7 +578,7 @@ impl BimApp {
         if let Some(edit) = &self.browser_edit
             && !self.ren_exists(&edit.target)
         {
-            let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+            let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
             self.browser_edit = None;
             ui.memory_mut(|m| m.surrender_focus(id));
         }
@@ -617,7 +617,7 @@ impl BimApp {
             if let Some(edit) = &self.browser_edit
                 && ren.as_ref() != Some(&edit.target)
             {
-                let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+                let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
                 self.finish_browser_rename(false);
                 if self.browser_edit.is_none() {
                     ui.memory_mut(|m| m.surrender_focus(id));
@@ -831,8 +831,8 @@ impl BimApp {
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let row_clicked = if node.drag.is_some() {
-                let dragging_key = egui::Id::new("schedule-dragging");
-                let release_key = egui::Id::new("schedule-drag-release");
+                let dragging_key = egui::Id::unique("schedule-dragging");
+                let release_key = egui::Id::unique("schedule-drag-release");
                 let pressed = ui.input(|i| i.pointer.any_pressed());
                 let released = ui.input(|i| i.pointer.any_released());
                 if pressed {
@@ -1067,7 +1067,7 @@ impl BimApp {
         let mut text = edit.text.clone();
         let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(ui.available_width()).char_limit(MAX_TEXT));
         let accessible = t("New name").to_string();
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, accessible.clone()));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, accessible.clone()));
         if focus {
             r.request_focus();
             if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {

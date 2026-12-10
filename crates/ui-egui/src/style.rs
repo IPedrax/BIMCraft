@@ -562,7 +562,7 @@ pub fn follow(ctx: &Context, look: Look) {
     REV.with(|r| r.set(look.profile == Profile::Rev));
     CURRENT.with(|c| c.set(palette(dark(), look)));
     // The widgets' look is the context's, set for both themes: again only when the look changes (the profile, the colours).
-    let styled = egui::Id::new("styled-look");
+    let styled = egui::Id::unique("styled-look");
     if ctx.data(|d| d.get_temp::<Look>(styled)) != Some(look) {
         visuals(ctx, look);
         ctx.data_mut(|d| d.insert_temp(styled, look));
@@ -700,6 +700,9 @@ fn visuals(ctx: &Context, look: Look) {
             v.window_stroke = Stroke::new(1.0, pal.border);
             v.window_corner_radius = CornerRadius::same(WINDOW_RADIUS);
             v.menu_corner_radius = CornerRadius::same(WINDOW_RADIUS);
+            // egui 0.38 stripes grids and tables by default; the window's properties and schedules keep their plain rows.
+            v.grid.striped = false;
+            v.table.striped = false;
             v.window_shadow = Shadow { offset: [0, 10], blur: 32, spread: 0, color: pal.shadow };
             v.popup_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: pal.shadow };
             v.hyperlink_color = pal.accent;

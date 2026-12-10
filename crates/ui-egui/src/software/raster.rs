@@ -38,15 +38,15 @@ struct Texture {
 
 impl Texture {
     fn from(image: &ColorImage, options: TextureOptions) -> Option<Texture> {
-        let [width, height] = image.size;
+        let [width, height] = image.resolution();
         let ok = width > 0 && height > 0 && width <= MAX_TEXTURE_SIDE && height <= MAX_TEXTURE_SIDE;
-        (ok && image.pixels.len() == width * height).then(|| Texture { width, height, pixels: image.pixels.clone(), options })
+        (ok && image.pixels().len() == width * height).then(|| Texture { width, height, pixels: image.pixels().to_vec(), options })
     }
 
     /// Writes `image` at `[x, y]`, what falls outside left out.
     fn patch(&mut self, image: &ColorImage, [x, y]: [usize; 2], options: TextureOptions) {
-        let [w, h] = image.size;
-        if image.pixels.len() != w * h {
+        let [w, h] = image.resolution();
+        if image.pixels().len() != w * h {
             return;
         }
         self.options = options;
@@ -57,7 +57,7 @@ impl Texture {
             }
             let n = w.min(self.width - x);
             let to = ty * self.width + x;
-            if let (Some(dst), Some(src)) = (self.pixels.get_mut(to..to + n), image.pixels.get(row * w..row * w + n)) {
+            if let (Some(dst), Some(src)) = (self.pixels.get_mut(to..to + n), image.pixels().get(row * w..row * w + n)) {
                 dst.copy_from_slice(src);
             }
         }
@@ -215,6 +215,7 @@ impl Raster {
     }
 
     fn ready<'a>(&'a self, p: &'a ClippedPrimitive, width: usize, height: usize, ppp: f32) -> Option<Ready<'a>> {
+        // A clear (egui 0.38's, for an embedded view showing through) paints nothing here: this window has no embedded view.
         let Primitive::Mesh(mesh) = &p.primitive else { return None };
         let clip = p.clip_rect;
         let side = |v: f32, max: usize| -> i64 {
@@ -496,6 +497,10 @@ pub fn fingerprint(primitives: &[ClippedPrimitive], pixels_per_point: f32, size:
                 }
             }
             Primitive::Callback(_) => 1u8.hash(&mut h),
+            Primitive::Clear(r) => {
+                2u8.hash(&mut h);
+                [r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits).hash(&mut h);
+            }
         }
     }
     h.finish()
@@ -615,9 +620,8 @@ mod tests {
         }
         // A patch reaching past the edge keeps what fits; one of the wrong pixel count is left out.
         texture(&mut raster, id, ColorImage::new([8, 8], vec![Color32::GREEN; 64]), TextureOptions::NEAREST, Some([3, 3]));
-        let mut bad = ColorImage::new([2, 2], vec![Color32::BLUE; 4]);
-        bad.pixels.truncate(3);
-        texture(&mut raster, id, bad, TextureOptions::NEAREST, Some([0, 0]));
+        // 0.38's ColorImage cannot hold a pixel count that differs from its size; an empty one is left out too.
+        texture(&mut raster, id, ColorImage::default(), TextureOptions::NEAREST, Some([0, 0]));
         let px = draw(&raster, &[image_quad(id, Rect::from_min_max(pos2(4.0, 4.0), pos2(8.0, 8.0)))]);
         assert_eq!(rgb(px[7 * W + 7]), [0, 255, 0]);
         assert_eq!(rgb(px[4 * W + 4]), [255, 0, 0]);
@@ -658,11 +662,9 @@ mod tests {
         raster.draw(&mut short, 5, 2, f32::NAN, Color32::RED, &prims);
         raster.draw(&mut short, usize::MAX, 2, 1.0, Color32::RED, &prims);
         assert!(short.iter().all(|p| *p == 7));
-        // A texture too big, or with too few pixels, is not kept.
+        // A texture with no size is not kept (a pixel count that differs from the size cannot be built in 0.38).
         let mut r = Raster::new(1);
-        let mut few = ColorImage::new([3, 3], vec![Color32::RED; 9]);
-        few.pixels.pop();
-        texture(&mut r, TextureId::User(2), few, TextureOptions::LINEAR, None);
+        texture(&mut r, TextureId::User(2), ColorImage::default(), TextureOptions::LINEAR, None);
         assert_eq!(r.textures(), 0);
     }
 

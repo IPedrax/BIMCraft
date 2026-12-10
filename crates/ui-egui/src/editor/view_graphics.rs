@@ -337,7 +337,7 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         let Some(mut d) = ed.views.kept.range_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = crate::popup::Modal::new(UiId::new("family-view-range"), t("View Range")).width(340.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(UiId::unique("family-view-range"), t("View Range")).width(340.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 Grid::new("family-view-range-fields").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                     for (i, (label, hint)) in
@@ -503,7 +503,7 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         let Some((which, forms, start, mut o)) = ed.views.kept.override_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = crate::popup::Modal::new(UiId::new("family-element-graphics"), t("View-Specific Element Graphics")).width(520.0).show(
+        let r = crate::popup::Modal::new(UiId::unique("family-element-graphics"), t("View-Specific Element Graphics")).width(520.0).show(
             ctx,
             |ui| {
                 crate::popup::body(ui, |ui| {

@@ -443,7 +443,7 @@ impl BimApp {
             _ => return self.cowork_quit = None,
         };
         let (mut quit, mut stay, mut hand) = (false, false, false);
-        let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf(
                     "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
@@ -507,7 +507,7 @@ impl BimApp {
         for (id, o) in others {
             // An id of its own, by whose it is, so a click lands on it whatever stands before it on the bar.
             let (rect, _) = ui.allocate_exact_size(vec2(20.0, 25.0), Sense::hover());
-            let r = ui.interact(rect, UiId::new(("cowork-badge", id)), Sense::click());
+            let r = ui.interact(rect, UiId::unique(("cowork-badge", id)), Sense::click());
             let (c, at) = (colour(o.colour), rect.center());
             ui.painter().circle_filled(at, 8.0, c);
             if self.cowork_seen.following == Some(id) {
@@ -518,7 +518,7 @@ impl BimApp {
             let view = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)).map_or_else(String::new, |s| self.view_title(s));
             let tip = tf("{}: {}, {} selected. Click to follow", &[&o.name, &view, &o.presence.selection.len().to_string()]);
             let r = r.on_hover_text(tip);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &o.name));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &o.name));
             if r.clicked() {
                 self.toggle_follow(id);
             }
@@ -641,7 +641,7 @@ impl BimApp {
         if let Some(digits) = d.digits.as_ref().and_then(|r| r.try_recv().ok()) {
             d.shown = Some(digits);
         }
-        let r = Modal::new(UiId::new("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 match &mut self.cowork {

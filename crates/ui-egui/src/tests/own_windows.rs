@@ -84,8 +84,13 @@ fn click_in(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
 
 fn wheel(h: &mut Harness<BimApp>, to: ViewportId, at: Pos2) {
     hover(h, to, at);
-    let notch =
-        Event::MouseWheel { unit: MouseWheelUnit::Point, delta: vec2(0.0, 120.0), modifiers: Modifiers::NONE, phase: TouchPhase::Move };
+    let notch = Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, 120.0),
+        modifiers: Modifiers::NONE,
+        phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+    };
     send(h, to, [notch]);
 }
 
@@ -105,7 +110,7 @@ fn level_two_in_its_own_window() -> (Harness<'static, BimApp>, Sheet, Sheet, Vie
     h.run();
     h.state_mut().open_sheet(one);
     h.run();
-    let w = crate::own_window::OwnWindow::viewport(egui::Id::new(("view-window", two)));
+    let w = crate::own_window::OwnWindow::viewport(egui::Id::unique(("view-window", two)));
     (h, one, two, w)
 }
 
@@ -187,6 +192,7 @@ fn a_floating_view_inside_the_main_window_takes_the_first_wheel_over_it_too() {
         delta: vec2(0.0, 120.0),
         modifiers: Modifiers::NONE,
         phase: TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert_eq!(h.state().sheet, two);
@@ -231,7 +237,7 @@ fn colour_swatch_in_a_dialog() -> (Rect, Rect, Option<Rect>) {
     SHOWN.with(|s| s.borrow_mut().clear());
     let button = std::cell::Cell::new(Rect::NOTHING);
     let mut rgb = [40, 40, 40];
-    let dialog = egui::Id::new("colour-dialog");
+    let dialog = egui::Id::unique("colour-dialog");
     let window = ViewportId::from_hash_of(("dialog", dialog));
     let mut frame = |events: Vec<Event>| {
         QUEUE.with(|q| q.borrow_mut().entry(window).or_default().extend(events));
@@ -273,7 +279,7 @@ fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into
     let ctx = Context::default();
     ctx.set_embed_viewports(false);
     renderer();
-    let dialog = egui::Id::new("grid-dialog");
+    let dialog = egui::Id::unique("grid-dialog");
     let window = ViewportId::from_hash_of(("dialog", dialog));
     // The last pass the dialog's content was drawn in, in its window.
     let drawn = std::cell::Cell::new(None);

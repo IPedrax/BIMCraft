@@ -61,7 +61,7 @@ impl BimApp {
             return;
         }
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new(("cowork-knock", knock)), t("Someone asks to join")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique(("cowork-knock", knock)), t("Someone asks to join")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf("{} asks to join your Co-Work session without the code.", &[&name]));
                 ui.add_space(6.0);

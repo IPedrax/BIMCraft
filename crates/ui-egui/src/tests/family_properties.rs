@@ -185,7 +185,7 @@ fn rv2_screenshots() {
     h.state_mut().home.shown = false;
     h.run();
     press(&mut h, "File");
-    press(&mut h, "New ⏵");
+    press(&mut h, "New");
     save(&mut h, "file-menu", [40, 40, 290, 240]);
     key(&mut h, Key::Escape);
     key(&mut h, Key::Escape);

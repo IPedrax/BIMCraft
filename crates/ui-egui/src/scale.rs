@@ -104,7 +104,7 @@ impl BimApp {
     fn scale_choose(&mut self, ctx: &Context) {
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.scaling;
-        let r = Modal::new(egui::Id::new("scale-how"), t("Scale")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("scale-how"), t("Scale")).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.radio_value(&mut o.by_length, false, t(msg!("By percentage")));
                 ui.horizontal(|ui| {
@@ -113,7 +113,7 @@ impl BimApp {
                     let field = ui
                         .add_enabled(
                             !o.by_length,
-                            TextEdit::singleline(&mut o.percent).id(egui::Id::new("scale-percent")).desired_width(72.0).hint_text("100"),
+                            TextEdit::singleline(&mut o.percent).id(egui::Id::unique("scale-percent")).desired_width(72.0).hint_text("100"),
                         )
                         .labelled_by(l.id);
                     ui.label("%");
@@ -182,7 +182,7 @@ impl BimApp {
         let (mut ok, mut cancel) = (false, false);
         let shown = self.session.model.length(now);
         let o = &mut self.scaling;
-        egui::Area::new(egui::Id::new("scale-length-popup")).order(Order::Foreground).fixed_pos(at).pivot(Align2::LEFT_TOP).show(
+        egui::Area::new(egui::Id::unique("scale-length-popup")).order(Order::Foreground).fixed_pos(at).pivot(Align2::LEFT_TOP).show(
             ctx,
             |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -190,7 +190,7 @@ impl BimApp {
                     ui.horizontal(|ui| {
                         let l = ui.label(t(msg!("New length:")));
                         let field = ui
-                            .add(TextEdit::singleline(&mut o.length).id(egui::Id::new("scale-length")).desired_width(96.0))
+                            .add(TextEdit::singleline(&mut o.length).id(egui::Id::unique("scale-length")).desired_width(96.0))
                             .labelled_by(l.id);
                         if !o.focused {
                             field.request_focus();

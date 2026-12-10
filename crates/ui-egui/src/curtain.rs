@@ -13,7 +13,7 @@ use bimcraft_core::model::{Element, Id, Location, Model};
 use bimcraft_core::units::Units;
 use bimcraft_core::walls;
 use bimcraft_i18n::msg;
-use egui::{Button, Color32, Context, Id as UiId, Rect, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Button, Color32, Context, Id as UiId, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2};
 use serde_json::json;
 
 use crate::icons::Icon;
@@ -250,14 +250,14 @@ impl CurtainEditor {
         // Painted, and named for tests and screen readers: a widget here would move what comes after the preview.
         let hint = t("Select members in the preview panel to edit them.");
         p.text(rect.center_top() + vec2(0.0, 4.0), egui::Align2::CENTER_TOP, hint, egui::FontId::proportional(11.0), canvas_pal().muted);
-        ui.interact(Rect::from_min_size(rect.min, vec2(rect.width(), 18.0)), UiId::new("curtain-hint"), Sense::hover())
-            .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, hint));
+        ui.interact(Rect::from_min_size(rect.min, vec2(rect.width(), 18.0)), UiId::unique("curtain-hint"), Sense::hover())
+            .widget_info(|| WidgetInfo::labeled(Role::Label, true, hint));
         let mut clicked = None;
         let shift = ui.input(|i| i.modifiers.shift);
         let mut hit = |ui: &mut Ui, r: Rect, piece: Piece| {
             let name = Self::name_of(piece);
-            let response = ui.interact(r, UiId::new(("curtain-piece", piece)), Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
+            let response = ui.interact(r, UiId::unique(("curtain-piece", piece)), Sense::click());
+            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
             if response.clicked() {
                 clicked = Some(piece);
             }
@@ -961,7 +961,7 @@ impl BimApp {
         let Some(mut d) = self.curtain_editor.take() else { return };
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
-        let r = Modal::new(UiId::new("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-pattern"), t("Edit Pattern")).width(860.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -1076,7 +1076,7 @@ impl BimApp {
             return;
         }
         let (mut remove, mut myself) = (false, false);
-        let r = Modal::new(UiId::new("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-malformed"), t("Curtain Wall")).width(460.0).show(ctx, |ui| {
             ui.add(egui::Label::new(t(curtain::MALFORMED)).wrap());
             if self.curtain_asking.len() > 1 {
                 ui.label(tf("{} walls", &[&self.curtain_asking.len().to_string()]));
@@ -1132,7 +1132,7 @@ impl BimApp {
         let Some(p) = self.curtain_location.as_ref() else { return };
         let mut picked: Option<Location> = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("curtain-location"), t("Curtain Wall Location Line")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("curtain-location"), t("Curtain Wall Location Line")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("A curtain wall's location line is its exterior or interior face. Move the location line to:"));

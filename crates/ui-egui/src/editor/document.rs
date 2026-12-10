@@ -566,8 +566,7 @@ impl BimApp {
                         .iter()
                         .map(|p| crate::canvas::color(bimcraft_core::render::Rgb(p[0], p[1], p[2])))
                         .collect();
-                    let picture =
-                        egui::ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                    let picture = egui::ColorImage::new([image.width as usize, image.height as usize], pixels);
                     let texture = ui.ctx().load_texture("family-tile-3d", picture, egui::TextureOptions::NEAREST);
                     ed.views.tile_3d = Some(super::views::Tile3d { key, texture });
                 }
@@ -595,7 +594,7 @@ impl BimApp {
         let Some(mut ed) = self.take_family() else { return };
         // The contextual tab comes up when it appears or changes, and goes back to the tab it came from when it goes.
         let now = context(&ed);
-        let seen = UiId::new("family-context");
+        let seen = UiId::unique("family-context");
         let before = ui.ctx().data(|d| d.get_temp::<Option<&'static str>>(seen)).flatten();
         if now.is_some() && now != before && ed.doc_tab != DocTab::Context {
             ed.doc_back = ed.doc_tab;
@@ -632,7 +631,7 @@ impl BimApp {
         ui.painter().hline(base.x_range(), base.bottom(), Stroke::new(1.0, pal().border));
         self.ribbon_bottom = ui.min_rect().left_bottom();
         Frame::new().inner_margin(Margin { left: 6, right: 6, top: 4, bottom: 4 }).show(ui, |ui| {
-            let key = UiId::new(("family-ribbon-widths", ed.doc_tab as u8));
+            let key = UiId::unique(("family-ribbon-widths", ed.doc_tab as u8));
             let room = ui.available_width();
             let tab = format!("family:{}", ed.doc_tab.key());
             ribbon::set_tab(&tab);
@@ -1331,7 +1330,7 @@ impl BimApp {
                     let l = ui.label(t("Defines Origin"));
                     let enabled = square && !(datum && on);
                     let r = ui.add_enabled(enabled, egui::Checkbox::without_text(&mut on)).labelled_by(l.id);
-                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, on, t("Defines Origin")));
+                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, on, t("Defines Origin")));
                     changed = r.changed();
                     ui.end_row();
                 });
@@ -1424,9 +1423,9 @@ impl BimApp {
                         ed.associating = Some(a);
                     }
                     if let Some(node) = d.nodes.iter_mut().find(|n| &n.id == id) {
-                        let open = ui.ctx().data(|w| w.get_temp::<bool>(UiId::new("family-relationship"))).unwrap_or(true);
+                        let open = ui.ctx().data(|w| w.get_temp::<bool>(UiId::unique("family-relationship"))).unwrap_or(true);
                         if group_header(ui, t("Relationship"), open) {
-                            ui.ctx().data_mut(|w| w.insert_temp(UiId::new("family-relationship"), !open));
+                            ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-relationship"), !open));
                         }
                         if open {
                             Frame::new().inner_margin(Margin { left: 8, right: 4, top: 4, bottom: 4 }).show(ui, |ui| {
@@ -1710,7 +1709,7 @@ impl BimApp {
                         let planes = bimcraft_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
                         adaptive_view::show(ui, d, planes, &mut ed.modeller, &values, tile.size(), &hidden);
                     });
-                    if let Some(e) = draw_ui.ctx().data_mut(|w| w.remove_temp::<String>(UiId::new("adaptive-view-problem"))) {
+                    if let Some(e) = draw_ui.ctx().data_mut(|w| w.remove_temp::<String>(UiId::unique("adaptive-view-problem"))) {
                         self.status = Status { text: e, error: true };
                     }
                 } else {
@@ -1722,7 +1721,7 @@ impl BimApp {
                 } else {
                     ed.passive_picture(|ed| self.family_tile_3d(ui, ed, tile, freeze));
                 }
-                let response = ui.interact(tile, UiId::new(("family-tile", sheet)), Sense::click());
+                let response = ui.interact(tile, UiId::unique(("family-tile", sheet)), Sense::click());
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
@@ -2537,7 +2536,7 @@ impl BimApp {
         let units = base.units;
         let (mut apply, mut ok, mut cancel) = (false, false, false);
         let width = if dialog == DocDialog::Category { 560.0 } else { 900.0 };
-        let r = Modal::new(UiId::new(("family-dialog", dialog as u8)), title).width(width).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique(("family-dialog", dialog as u8)), title).width(width).show(ctx, |ui| {
             crate::popup::body(ui, |ui| match dialog {
                 DocDialog::Types => super::types_dialog::body(ed, ui, &base, materials, self.show_units),
                 DocDialog::Category => category_body(ed, ui, units),
@@ -2849,14 +2848,14 @@ fn selector(ui: &mut Ui, icon: Icon, what: &str) {
 
 /// A group of Properties as Revit's palette has one: its header, folding, over rows of a label and a value.
 pub(crate) fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
-    let key = UiId::new(("family-group", title));
+    let key = UiId::unique(("family-group", title));
     let open = ui.ctx().data(|w| w.get_temp::<bool>(key)).unwrap_or(true);
     if group_header(ui, t(title), open) {
         ui.ctx().data_mut(|w| w.insert_temp(key, !open));
     }
     if open {
         let half = (ui.available_width() / 2.0 - 12.0).max(60.0);
-        ui.ctx().data_mut(|w| w.insert_temp(UiId::new("family-group-column"), half));
+        ui.ctx().data_mut(|w| w.insert_temp(UiId::unique("family-group-column"), half));
         Frame::new().inner_margin(Margin { left: 8, right: 4, top: 2, bottom: 4 }).show(ui, |ui| {
             Grid::new(key).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, add);
         });
@@ -2887,14 +2886,14 @@ impl BimApp {
         {
             ed.views.drawn = Some(pane);
         }
-        let response = ui.interact(pane, UiId::new("family-preview"), Sense::click_and_drag());
+        let response = ui.interact(pane, UiId::unique("family-preview"), Sense::click_and_drag());
         self.canvas.track(ui, &response);
         // The triad stands left of the ViewCube, which is in the top right corner; both are laid over the view, so a click on
         // either is theirs.
         let cube_at = crate::orbit::Orbit::cube_rect(pane);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion);
         let input = ed.orbit.input(ui, pane, &response, cube_at.left_top(), device);
-        let cube = ui.interact(cube_at.union(crate::orbit::Orbit::home_rect(pane)), UiId::new("family-viewcube"), Sense::click());
+        let cube = ui.interact(cube_at.union(crate::orbit::Orbit::home_rect(pane)), UiId::unique("family-viewcube"), Sense::click());
         let base = Arc::clone(&self.session.model);
         ed.stage_3d(&base);
         let p = ui.painter_at(pane);

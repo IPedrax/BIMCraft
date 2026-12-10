@@ -848,6 +848,7 @@ fn the_3d_view_streams_the_nodes_of_an_indexed_scan_as_it_moves_and_its_picture_
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, by),
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.step();
         }

@@ -129,7 +129,7 @@ impl BimApp {
         let names: Vec<String> = model.spot_coordinate_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("spot-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("spot-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(
                     ui,

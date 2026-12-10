@@ -2508,7 +2508,7 @@ fn binding_chip(ui: &mut egui::Ui, text: &str, name: &str, editable: bool) -> (b
     let width = if editable { galley.size().x + 8.0 + pad * 2.0 } else { galley.size().x + 16.0 };
     let sense = if editable { egui::Sense::click() } else { egui::Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(vec2(width, 20.0), sense);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, editable, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, editable, name));
     let cross_x = rect.right() - pad;
     let pointer = ui.ctx().pointer_hover_pos();
     let over_cross = editable && response.hovered() && pointer.is_some_and(|p| p.x >= cross_x - 7.0 && p.x <= rect.right());
@@ -3082,7 +3082,7 @@ impl BimApp {
         // Esc while the preset name field is open closes the field, not the dialog.
         let mut preset_escape = false;
 
-        let r = Modal::new(UiId::new("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(

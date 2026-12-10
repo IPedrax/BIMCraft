@@ -369,6 +369,7 @@ fn dragging_moves_the_map_and_the_wheel_zooms_about_the_pointer() {
         delta: vec2(0.0, 240.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     for _ in 0..8 {
         h.step();

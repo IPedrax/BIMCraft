@@ -31,6 +31,7 @@
 //! longest frame; a summary goes to standard error as each step ends.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use egui::{Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Vec2, vec2};
@@ -214,8 +215,9 @@ pub struct Bench {
     events: Vec<Event>,
     /// Where the pointer is, in points: the middle of the view, once the window is laid out.
     pointer: Option<Pos2>,
-    /// A screenshot asked for, to be written where.
-    shot: Option<PathBuf>,
+    /// A screenshot asked for: the path to write it to, and the note the callback that receives it leaves there (a screenshot
+    /// arrives on a frame after the one that asked for it).
+    shot: Option<(PathBuf, Arc<Mutex<Option<String>>>)>,
     started: Instant,
     /// What measures the process's memory: the core's meter, where the app installed one.
     memory: fn() -> Option<usize>,
@@ -255,21 +257,10 @@ impl Bench {
 
     /// This frame's input: what the step under way does with the wheel and the mouse, and the screenshot it waits for.
     pub(crate) fn input(&mut self, raw: &mut RawInput) {
-        if let Some(path) = &self.shot {
-            for e in &raw.events {
-                if let Event::Screenshot { image, .. } = e {
-                    let [w, h] = image.size;
-                    let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
-                    let note = match bimcraft_core::render::rgba_png(w as u32, h as u32, &rgba)
-                        .and_then(|png| std::fs::write(path, png).map_err(|e| e.to_string()))
-                    {
-                        Ok(()) => format!("{} ({w} x {h})", path.display()),
-                        Err(e) => format!("not written: {e}"),
-                    };
-                    self.finish(Some(note));
-                    break;
-                }
-            }
+        // The screenshot's callback writes the picture on a frame after the request; its note ends the step here.
+        let taken = self.shot.as_ref().and_then(|(_, result)| result.lock().ok().and_then(|mut slot| slot.take()));
+        if let Some(note) = taken {
+            self.finish(Some(note));
         }
         raw.events.append(&mut self.events);
     }
@@ -320,6 +311,7 @@ impl Bench {
                         delta: vec2(0.0, y),
                         modifiers: Modifiers::NONE,
                         phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
                     });
                     self.progress += 1;
                 } else {
@@ -430,8 +422,24 @@ impl Bench {
             }
             Step::Screenshot(path) => {
                 if self.shot.is_none() {
-                    self.shot = Some(path);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                    // The screenshot comes back through a callback, on a frame of its own: the note it leaves ends the step.
+                    let result = Arc::new(Mutex::new(None));
+                    let slot_out = Arc::clone(&result);
+                    let where_to = path.clone();
+                    ctx.request_screenshot(move |image| {
+                        let [w, h] = image.resolution();
+                        let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
+                        let note = match bimcraft_core::render::rgba_png(w as u32, h as u32, &rgba)
+                            .and_then(|png| std::fs::write(&where_to, png).map_err(|e| e.to_string()))
+                        {
+                            Ok(()) => format!("{} ({w} x {h})", where_to.display()),
+                            Err(e) => format!("not written: {e}"),
+                        };
+                        if let Ok(mut slot) = slot_out.lock() {
+                            *slot = Some(note);
+                        }
+                    });
+                    self.shot = Some((path, result));
                 } else if elapsed > Duration::from_secs(10) {
                     self.finish(Some("the window gave no screenshot".into()));
                 }

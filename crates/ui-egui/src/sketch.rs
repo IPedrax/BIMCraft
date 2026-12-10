@@ -1596,7 +1596,7 @@ impl BimApp {
         let units = self.session.model.units.name().to_string();
         let l = ui.label(t("Outline Offset:"));
         let field =
-            TextEdit::singleline(&mut self.outline_offset).desired_width(70.0).hint_text(&units).id(egui::Id::new("outline-offset"));
+            TextEdit::singleline(&mut self.outline_offset).desired_width(70.0).hint_text(&units).id(egui::Id::unique("outline-offset"));
         ui.add(field).labelled_by(l.id);
         let n = self.outline_walls.len();
         let walls = if n == 0 { t("Walls: all").to_string() } else { tf("Walls: {}", &[&n.to_string()]) };
@@ -1604,7 +1604,7 @@ impl BimApp {
         ui.label(walls).on_hover_text(hint);
         ui.separator();
         let draw = ui.button(t("DRAW")).on_hover_text(t("DRAW: redraw the outline, along the walls picked or every wall"));
-        draw.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t("DRAW")));
+        draw.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("DRAW")));
         if draw.clicked() {
             self.walls_outline(level);
         }
@@ -1772,7 +1772,7 @@ impl BimApp {
             let m = &self.session.model;
             let Some(sk) = self.sketch.as_mut() else { return };
             // The region's type is the Type Selector's, in the Properties palette: one place to set it.
-            let l = ui.label(t("Line Style:"));
+            ui.label(t("Line Style:"));
             let invisible = t("<Invisible lines>").to_string();
             let shown = sk.region.1.clone().unwrap_or_else(|| invisible.clone());
             let was = sk.region.1.clone();
@@ -1784,8 +1784,7 @@ impl BimApp {
                     }
                 }
             });
-            c.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, t("Line Style")));
-            c.response.labelled_by(l.id);
+            c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("Line Style")));
             // A style picked restyles the lines picked.
             if sk.region.1 != was {
                 let (style, picked) = (sk.region.1.clone(), sk.picked.clone());
@@ -1808,7 +1807,7 @@ impl BimApp {
         let (mut core, mut offset) = (self.pick_core, self.pick_offset.clone());
         let checkbox = ui.checkbox(&mut core, t("Extend into wall (to core)"));
         let l = ui.label(t("Offset:"));
-        let edit = TextEdit::singleline(&mut offset).desired_width(70.0).hint_text(&units).id(egui::Id::new("pick-offset"));
+        let edit = TextEdit::singleline(&mut offset).desired_width(70.0).hint_text(&units).id(egui::Id::unique("pick-offset"));
         let field = ui.add(edit).labelled_by(l.id);
         self.pick_core = core;
         let core_changed = checkbox.changed();
@@ -1959,7 +1958,7 @@ impl BimApp {
         let mut pick = None;
         let can_flip = sk.picks.contains_key(&i);
         let mut flip = false;
-        egui::Area::new(egui::Id::new("edge-palette")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("edge-palette")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).fill(crate::style::pal().surface).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (icon, label, tool) in [

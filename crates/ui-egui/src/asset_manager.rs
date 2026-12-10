@@ -149,7 +149,7 @@ impl BimApp {
         let Some(mut d) = self.asset_manager.take() else { return };
         let (mut close, mut import, mut export_some, mut export_all, mut delete) = (false, false, false, false, false);
         // Of one size whatever it lists or shows of the asset picked, so nothing it shows moves it on the screen.
-        let r = Modal::new(UiId::new("asset-manager"), t("Asset Manager")).width(760.0).min_height(LIST + 220.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("asset-manager"), t("Asset Manager")).width(760.0).min_height(LIST + 220.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (i, (kind, label)) in TABS.iter().enumerate() {

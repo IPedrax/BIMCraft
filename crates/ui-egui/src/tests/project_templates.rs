@@ -177,7 +177,7 @@ fn save_as_template_writes_a_bimt_lists_it_and_the_project_keeps_its_own_file() 
     h.run();
     // File > Save As > Template….
     press(&mut h, "File");
-    press(&mut h, "Save As ⏵");
+    press(&mut h, "Save As");
     press(&mut h, "Template…");
     answer(&mut h, &dir.path().join("Studio"));
     let template = dir.path().join("Studio.bimt");
@@ -310,7 +310,7 @@ fn templates_screenshots() {
         h.render().unwrap().save(Path::new(&folder).join(format!("settings-{look}.png"))).unwrap();
         press(&mut h, "Close");
         press(&mut h, "File");
-        press(&mut h, "Save As ⏵");
+        press(&mut h, "Save As");
         h.render().unwrap().save(Path::new(&folder).join(format!("save-as-{look}.png"))).unwrap();
     }
 }

@@ -120,6 +120,8 @@ fn manage_snaps_switches_each_snap_and_the_angle_steps() {
 #[test]
 fn walls_drawn_near_alignment_guide_snap_to_other_walls_reference_points() {
     let mut h = app("");
+    // The first wall's endpoint is a guide only when guides come from the whole model, as Revit's do.
+    h.state_mut().snaps.guides_from_whole_model = true;
     // First wall from (0, 0) to (5000, 0)
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 0.0));
@@ -129,8 +131,9 @@ fn walls_drawn_near_alignment_guide_snap_to_other_walls_reference_points() {
     // Second wall starting at (0, 3000)
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 3000.0));
-    // Click near X = 5000 (e.g. 5005, 3000) within tolerance
-    click(&mut h, P2(5005.0, 3000.0));
+    // Three screen pixels off the first wall's end, whatever the view's scale makes of them.
+    let at = h.state().screen(P2(5000.0, 3000.0)) + vec2(3.0, 0.0);
+    click_at(&mut h, at);
     key(&mut h, Key::Enter);
 
     let w = walls(&h);

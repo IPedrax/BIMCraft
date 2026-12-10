@@ -643,7 +643,7 @@ impl BimApp {
         let mut starter: Option<String> = None;
         let mut add_logo = false;
         let mut favorite = false;
-        let r = Modal::new(UiId::new("title-blocks-dialog"), t("Title Blocks")).width(1120.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("title-blocks-dialog"), t("Title Blocks")).width(1120.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     // The project's title blocks, and what makes and takes them.

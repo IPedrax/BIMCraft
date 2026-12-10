@@ -15,8 +15,8 @@ use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Model, Scope};
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
-    WidgetInfo, WidgetType, vec2,
+    Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, Role, ScrollArea, Sense, Stroke, TextEdit, Ui,
+    WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
@@ -309,7 +309,7 @@ impl BimApp {
         let Some(mut d) = self.classification.take() else { return };
         self.agent_tick(&mut d);
         let mut open = true;
-        let shown = crate::popup::Modal::new(egui::Id::new("classification-manager"), t("Classification Manager"))
+        let shown = crate::popup::Modal::new(egui::Id::unique("classification-manager"), t("Classification Manager"))
             .width(760.0)
             .min_height(560.0)
             .show(ctx, |ui| {
@@ -607,7 +607,7 @@ impl BimApp {
                         let indent = if needle.is_empty() && d.show_all { depths.get(*n).copied().unwrap_or(0) as f32 * 14.0 } else { 0.0 };
                         let label = format!("{}  {}", item.code, item.title);
                         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
-                        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+                        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                         let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(t("Give the selection this code"));
                         let fill = match &flash {
                             // Blue at once, fading back to what's under it.

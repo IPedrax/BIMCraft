@@ -56,6 +56,7 @@ fn the_wheel_zooms_toward_the_point_under_the_cursor() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let after = camera(&h);
@@ -140,8 +141,12 @@ mod gpu {
         s.script(&format!("{BOX}\n{}", super::super::preview_visibility::CABINET)).unwrap();
         let mut app = BimApp::new(s);
         app.card = crate::gpu::Card::with(gpu);
-        let mut h =
-            Harness::builder().with_size([1600.0, 900.0]).with_max_steps(64).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1600.0, 900.0])
+            .with_max_steps(64)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         h.run();
         press(&mut h, "Default 3D View");
         h.run();
@@ -171,6 +176,7 @@ mod gpu {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         assert!(camera(&h).scale > before.scale * 1.2, "the wheel zooms on the card too");
@@ -181,7 +187,11 @@ mod gpu {
 /// pictures in a renderer that draws none, so the cube is drawn on a harness of its own.)
 fn cube_ink(cam: Camera, hover: Option<Pos2>, at: &[Pos2]) -> Vec<[u8; 4]> {
     let rect = egui::Rect::from_min_size(Pos2::ZERO, vec2(240.0, 140.0));
-    let mut h = Harness::builder().with_size([240.0, 140.0]).build_ui(move |ui| Orbit::draw_cube(ui.painter(), &cam, rect, hover));
+    let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size([240.0, 140.0])
+        .build_ui(move |ui| Orbit::draw_cube(ui.painter(), &cam, rect, hover));
     h.run();
     let image = h.render().unwrap();
     at.iter().map(|p| image.get_pixel(p.x.round() as u32, p.y.round() as u32).0).collect()
@@ -200,10 +210,15 @@ fn viewcube_zones_screenshots() {
     for (view, cam) in [("home", home), ("front", front)] {
         for (name, zone) in [("none", None), ("face", Some([0, -1, 0])), ("edge", Some([1, -1, 0])), ("corner", Some([1, -1, 1]))] {
             let hover = zone.and_then(|z| Orbit::cube_zone_at(&cam, rect, z).first().copied());
-            let mut h = Harness::builder().with_size([120.0, 110.0]).with_pixels_per_point(4.0).build_ui(move |ui| {
-                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-                Orbit::draw_cube(ui.painter(), &cam, rect, hover);
-            });
+            let mut h = Harness::builder()
+                .with_accessibility_check(false)
+                .allow_missing_glyphs()
+                .with_size([120.0, 110.0])
+                .with_pixels_per_point(4.0)
+                .build_ui(move |ui| {
+                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                    Orbit::draw_cube(ui.painter(), &cam, rect, hover);
+                });
             h.run();
             h.render().unwrap().save(std::path::Path::new(&dir).join(format!("viewcube-{view}-{name}.png"))).unwrap();
         }

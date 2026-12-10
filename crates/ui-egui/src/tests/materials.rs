@@ -206,6 +206,7 @@ fn the_columns_fill_the_window_down_to_its_footer() {
         delta: egui::vec2(0.0, -400.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     for _ in 0..10 {
         h.run();

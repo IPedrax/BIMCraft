@@ -178,7 +178,7 @@ impl BimApp {
             Then::Link { .. } => (msg!("Linking"), msg!("Linking {}")),
             Then::Import => (msg!("Importing"), msg!("Importing {}")),
         };
-        Modal::new(Id::new("opening"), t(title)).width(520.0).closable(false).show(ctx, |ui| {
+        Modal::new(Id::unique("opening"), t(title)).width(520.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(tf(doing, &[&job.file])).strong());
                 ui.add_space(6.0);

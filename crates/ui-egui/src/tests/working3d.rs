@@ -104,6 +104,7 @@ fn in_perspective_the_wheel_zooms_toward_the_point_under_the_cursor() {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         let cam = h.state().orbit.camera.unwrap();

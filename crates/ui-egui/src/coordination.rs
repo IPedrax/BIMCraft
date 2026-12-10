@@ -168,7 +168,7 @@ impl BimApp {
         let current = d.checked.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.session.model));
         let mut action = None;
         let mut close = false;
-        let r = Modal::new(UiId::new("coordination"), t("Coordination")).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("coordination"), t("Coordination")).width(680.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut d.topics, false, t("Clash Detection"));

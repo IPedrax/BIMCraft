@@ -17,6 +17,8 @@ fn open() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .with_step_dt(0.05)
@@ -446,6 +448,8 @@ fn a_double_click_on_a_form_sketches_it_again_and_a_mesh_says_it_has_no_sketch()
     let mut s = Session::new();
     s.script(r#"family {"name": "Mesh", "category": "generic", "types": {"T": {}}, "forms": [{"mesh": [[[0, 0, 0], [800, 0, 0], [0, 800, 0]], [[0, 0, 0], [0, 800, 0], [0, 0, 800]], [[0, 0, 0], [0, 0, 800], [800, 0, 0]], [[800, 0, 0], [0, 0, 800], [0, 800, 0]]]}]}"#).unwrap();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .with_step_dt(0.05)

@@ -4,7 +4,7 @@
 
 use bimcraft_core::model::{Model, ParameterKind, Scope};
 use bimcraft_core::project_info::{CATEGORY, FIELDS};
-use egui::{Align, Context, Grid, Id as UiId, Layout, RichText, TextEdit, WidgetInfo, WidgetType};
+use egui::{Align, Context, Grid, Id as UiId, Layout, RichText, Role, TextEdit, WidgetInfo};
 use serde_json::{Map, Value, json};
 
 use crate::lang::t;
@@ -108,7 +108,7 @@ impl BimApp {
     pub(crate) fn project_info_window(&mut self, ctx: &Context) {
         let Some(d) = self.project_info_dialog.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("project-information"), t("Project Information")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("project-information"), t("Project Information")).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(RichText::new(t("Identity Data")).strong());
@@ -136,7 +136,7 @@ impl BimApp {
                                 ParameterKind::YesNo => {
                                     let r = ui.checkbox(&mut q.on, "");
                                     let (on, name) = (q.on, q.name.clone());
-                                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
+                                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name.as_str()));
                                     r.labelled_by(l.id);
                                 }
                                 _ => {

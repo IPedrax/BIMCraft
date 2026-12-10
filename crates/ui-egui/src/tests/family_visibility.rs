@@ -33,6 +33,8 @@ fn leaf(h: &Harness<BimApp>) -> Option<Visibility> {
 #[test]
 fn visibility_settings_from_the_contextual_tab_and_from_properties_set_the_forms_settings() {
     let (mut h, _) = open(&door(""), "Test Door");
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     select_form(&mut h, 4);
     assert!(h.query_all_by_label("Modify | Extrusion").count() > 0);
     press(&mut h, "Visibility Settings");
@@ -49,14 +51,15 @@ fn visibility_settings_from_the_contextual_tab_and_from_properties_set_the_forms
     press(&mut h, "OK");
     assert!(h.query_by_label("Family Element Visibility Settings").is_none(), "OK closes it");
     assert_eq!(leaf(&h), Some(Visibility { plan: false, coarse: false, ..Default::default() }));
-    // From Properties: Visibility/Graphics Overrides' Edit…, ticked as set; Cancel changes nothing.
-    press(&mut h, "Edit…");
+    // From Properties: Visibility/Graphics Overrides' Edit…, ticked as set; Cancel changes nothing. egui 0.38 names
+    // the button by its row's label, as it names the fields beside it.
+    press(&mut h, "Visibility/Graphics Overrides");
     assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Plan/RCP").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
     pick(&mut h, Role::CheckBox, "Only shown when cut");
     press(&mut h, "Cancel");
     assert_eq!(leaf(&h), Some(Visibility { plan: false, coarse: false, ..Default::default() }), "Cancel");
     // Default ticks everything back; OK keeps it.
-    press(&mut h, "Edit…");
+    press(&mut h, "Visibility/Graphics Overrides");
     press(&mut h, "Default");
     press(&mut h, "OK");
     assert_eq!(leaf(&h), Some(Visibility::default()));

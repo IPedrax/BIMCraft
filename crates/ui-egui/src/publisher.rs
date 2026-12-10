@@ -389,7 +389,7 @@ impl BimApp {
         let (mut close, mut save, mut go, mut browse, mut edit_sets) = (false, false, false, false, false);
         let mut transfer = None;
         let mut new_set: Option<(usize, usize)> = None;
-        let r = Modal::new(egui::Id::new("publisher"), t("Publisher")).width(940.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("publisher"), t("Publisher")).width(940.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -851,7 +851,7 @@ impl BimApp {
         let Ok(format) = registry.find(&entry.format).cloned() else { return };
         let publishing = d.current.clone().unwrap_or_default();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(egui::Id::new("publisher-rule"), t("File Names")).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("publisher-rule"), t("File Names")).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(format!("{} · {}", entry.print_set, format_name(format.as_ref()))).color(pal().muted));
                 let combines = format.combines();
@@ -943,7 +943,7 @@ impl BimApp {
         let Ok(format) = registry.find(&entry.format).cloned() else { return };
         let (mut ok, mut cancel) = (false, false);
         let title = tf("{} Settings", &[format.label()]);
-        let r = Modal::new(egui::Id::new("publisher-settings"), title).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("publisher-settings"), title).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(entry.print_set.as_str()).color(pal().muted));
                 ui.push_id("publisher-format-options", |ui| {

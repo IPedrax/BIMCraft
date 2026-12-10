@@ -248,7 +248,7 @@ Colours come from eight distinct ones, given in join order with the host first, 
 ### When the host minimises, closes or vanishes
 
 - **Minimised.** Today the window answers agents in `ui` (`answer_agents`, `poll_assistant`), which the system may stop calling
-  for a hidden window. eframe 0.36 has a hook for this: `App::logic` runs before every `ui` pass and also while the window is
+  for a hidden window. eframe 0.38 has a hook for this: `App::logic` runs before every `ui` pass and also while the window is
   hidden whenever `request_repaint` is called, with hidden repaints throttled to 100 ms
   (`INVISIBLE_WINDOW_REPAINT_INTERVAL`). Answering guests, sending deltas, answering agents and polling the assistant all move
   to `logic`, and the network threads call `request_repaint` when something arrives. A minimised host answers within about

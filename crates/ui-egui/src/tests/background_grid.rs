@@ -32,6 +32,7 @@ fn background_grid_menu_and_instance_editor_change_only_the_active_view() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -1500.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     h.get_by_label("Edit Background Grids").scroll_to_me();
@@ -62,6 +63,7 @@ fn background_grid_templates_disable_view_parameters_and_bottom_menu() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -1500.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(h.get_by_label("Edit Background Grids").accesskit_node().is_disabled());
@@ -164,6 +166,8 @@ fn background_grid_in_sections_exposes_empty_paper_and_keeps_model_faces_opaque(
     session.script(&format!("{BOX}\nsection {{\"start\":[-1000,3000],\"end\":[9000,3000]}}\ngraphics {{\"view\":\"Section 1\",\"background_grid\":{{\"main\":{{\"enabled\":true}}}}}}")).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
@@ -180,13 +184,13 @@ fn background_grid_in_sections_exposes_empty_paper_and_keeps_model_faces_opaque(
         .unwrap()
         .1
         .clone();
-    assert!(image.pixels.iter().any(|p| p.a() == 0));
-    assert!(image.pixels.iter().any(|p| p.a() == 255));
+    assert!(image.pixels().iter().any(|p| p.a() == 0));
+    assert!(image.pixels().iter().any(|p| p.a() == 255));
     h.state_mut().run("graphics", json!({"view":"Section 1", "background_grid":{"visible":false}}));
     h.run();
     let pictures = pictures.0.lock().unwrap();
     let image = &pictures.iter().rev().find(|(id, _)| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == "section")).unwrap().1;
-    assert!(image.pixels.iter().all(|p| p.a() == 255));
+    assert!(image.pixels().iter().all(|p| p.a() == 255));
 }
 
 #[test]

@@ -241,7 +241,7 @@ fn spoken(name: &str) -> String {
 /// A small triangle that opens and closes a row.
 fn disclosure(ui: &mut Ui, open: bool, label: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let c = rect.center();
     let ink = if r.hovered() { pal().text } else { pal().muted };
     let points = if open {
@@ -257,7 +257,7 @@ fn disclosure(ui: &mut Ui, open: bool, label: &str) -> egui::Response {
 /// reader.
 fn edit_script(ui: &mut Ui, label: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let fill = if r.hovered() { pal().select_fill } else { pal().select_fill.gamma_multiply(0.6) };
     ui.painter().rect(rect, 3.0, fill, Stroke::new(1.0, pal().accent.gamma_multiply(0.5)), egui::StrokeKind::Inside);
     crate::icons::paint(ui.painter(), Icon::Edit, egui::Rect::from_center_size(rect.center(), vec2(14.0, 14.0)), pal().accent_ink);
@@ -267,7 +267,7 @@ fn edit_script(ui: &mut Ui, label: &str) -> egui::Response {
 /// The play button of a script's row: a triangle in a tinted square, a square while it runs.
 fn play(ui: &mut Ui, running: bool, label: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let fill = if r.hovered() { pal().select_fill } else { pal().select_fill.gamma_multiply(0.6) };
     ui.painter().rect(rect, 3.0, fill, Stroke::new(1.0, pal().accent.gamma_multiply(0.5)), egui::StrokeKind::Inside);
     let c = rect.center();
@@ -762,7 +762,7 @@ impl BimApp {
                     if !i.hint.is_empty() {
                         r.on_hover_text(&i.hint);
                     }
-                    let id = UiId::new(("pyaddin-field", name, &i.name));
+                    let id = UiId::unique(("pyaddin-field", name, &i.name));
                     let choices: Option<Vec<(String, String)>> = match kind {
                         Kind::Level => Some(levels.iter().map(|l| (l.clone(), l.clone())).collect()),
                         Kind::Choice(c) => {
@@ -1020,7 +1020,7 @@ impl BimApp {
             let found = self.pyaddins.python();
             let home = bimcraft_pyaddins::skill::home();
             let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
-            let r = Modal::new(UiId::new("pyaddins-python"), t("Python")).width(560.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::unique("pyaddins-python"), t("Python")).width(560.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(
                         RichText::new(t("Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."))
@@ -1102,7 +1102,7 @@ impl BimApp {
         }
         if let Some(mut name) = self.pyaddins.new_script.take() {
             let (mut close, mut make) = (false, false);
-            let r = Modal::new(UiId::new("pyaddins-new"), t("New Script")).width(420.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::unique("pyaddins-new"), t("New Script")).width(420.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t("Name"));
                     let r = ui.add(TextEdit::singleline(&mut name).desired_width(f32::INFINITY));

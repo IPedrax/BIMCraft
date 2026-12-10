@@ -431,7 +431,7 @@ impl FamilyEditor {
     pub(crate) fn paste_views_dialog(&mut self, ctx: &Context) -> Option<Result<String, String>> {
         let mut d = self.views.paste_views.clone()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("Paste the dimensions into these views:"));
                 ui.add_space(6.0);

@@ -651,11 +651,14 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
     assert!(close(&mut h), "held");
     h.run();
     h.get_by_label_contains("Bo are in your Co-Work session");
-    press(&mut h, "Cancel");
+    // The dialog's button, through its accessibility node; the modal closes, so nothing named Cancel is left to find.
+    h.get_by_label("Cancel").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, None);
     assert!(close(&mut h), "asked again");
     h.run();
-    press(&mut h, "End and Close");
+    h.get_by_label("End and Close").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, Some(true));
     // Then it closes as any window does (asking to save a changed project first), and is not held again.
     let held = close(&mut h);

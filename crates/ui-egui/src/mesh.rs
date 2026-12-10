@@ -171,7 +171,7 @@ impl BimApp {
         }
         let (mut ok, mut close) = (false, false);
         let name = b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let r = crate::popup::Modal::new(egui::Id::new("pdf-page"), t("Import PDF")).width(560.0).min_height(480.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(egui::Id::unique("pdf-page"), t("Import PDF")).width(560.0).min_height(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
                 ui.label(tf("It has {} pages. Pick the one to place:", &[&b.pages.len().to_string()]));
@@ -215,7 +215,7 @@ fn page_card(ui: &mut egui::Ui, n: u64, [w, h]: [f64; 2], thumb: Option<&egui::T
     let side = THUMB as f32;
     let (rect, r) = ui.allocate_exact_size(egui::vec2(side + 16.0, side + 52.0), egui::Sense::click());
     let text = tf("Page {}  ({} × {} mm)", &[&n.to_string(), &w.to_string(), &h.to_string()]);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, picked, &text));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &text));
     let p = ui.painter();
     let pal = crate::style::pal();
     if picked || r.hovered() {
