@@ -119,9 +119,11 @@ fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
         return;
     }
     // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
-    // frame's release.
+    // frame's release. The window may settle under the pointer as it is hovered (a dialog that just closed, a popup
+    // whose first frame sized it), so the node is read again before the press.
     h.hover_at(pos);
     h.run();
+    let pos = named_node(h, label).rect().center();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
     h.run();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
@@ -163,6 +165,8 @@ fn named_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
 fn hover_named(h: &mut Harness<BimApp>, label: &str) {
     let pos = named_node(h, label).rect().center();
     h.hover_at(pos);
+    h.run();
+    // The submenu opens at the end of the hover's frame; another paints it, and its items into the tree.
     h.run();
 }
 

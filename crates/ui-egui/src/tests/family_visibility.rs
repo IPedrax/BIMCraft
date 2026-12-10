@@ -59,7 +59,7 @@ fn visibility_settings_from_the_contextual_tab_and_from_properties_set_the_forms
     press(&mut h, "Cancel");
     assert_eq!(leaf(&h), Some(Visibility { plan: false, coarse: false, ..Default::default() }), "Cancel");
     // Default ticks everything back; OK keeps it.
-    press(&mut h, "Edit…");
+    press(&mut h, "Visibility/Graphics Overrides");
     press(&mut h, "Default");
     press(&mut h, "OK");
     assert_eq!(leaf(&h), Some(Visibility::default()));

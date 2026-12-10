@@ -320,7 +320,7 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     press(&mut h, "Cancel");
     assert_eq!(now(&h).fill.kind(), "gradient");
     // Back to none.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "None");
     pick(&mut h, Role::CheckBox, "Horizon");
     press(&mut h, "OK");

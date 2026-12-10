@@ -651,14 +651,9 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
     assert!(close(&mut h), "held");
     h.run();
     h.get_by_label_contains("Bo are in your Co-Work session");
+    // The dialog's button, through its accessibility node; the modal closes, so nothing named Cancel is left to find.
     h.get_by_label("Cancel").click_accesskit();
     h.run();
-    let cancels: Vec<_> = h.get_all_by_label("Cancel").map(|n| (n.rect(), n.accesskit_node().is_hidden())).collect();
-    eprintln!(
-        "COWORK after Cancel: quit={:?} asked={} nodes={cancels:?}",
-        h.state().cowork_quit,
-        h.query_by_label_contains("End the Co-Work session?").is_some()
-    );
     assert_eq!(h.state().cowork_quit, None);
     assert!(close(&mut h), "asked again");
     h.run();
