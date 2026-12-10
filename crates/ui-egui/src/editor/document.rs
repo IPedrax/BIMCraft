@@ -97,6 +97,9 @@ pub(super) struct Draft {
     /// Its nested families and their instances (T6a).
     nested: Vec<bimcraft_core::family::NestedFamily>,
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
+    /// Its own text types: made, changed and renamed in Text Type Properties.
+    text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    styles: super::OwnStyles,
 }
 
 impl Draft {
@@ -118,6 +121,8 @@ impl Draft {
             options: ed.options.clone(),
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
+            text_types: ed.text_types.clone(),
+            styles: ed.styles.clone(),
         }
     }
 
@@ -144,6 +149,8 @@ impl Draft {
         ed.options = self.options;
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
+        ed.text_types = self.text_types;
+        ed.styles = self.styles;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         ed.modeller.selection.retain(|id| nodes.contains(id));
@@ -283,6 +290,8 @@ impl FamilyEditor {
     /// Whether a dialog of the document's is open: Family Types, Family Category and Parameters, or an association.
     pub(crate) fn modal(&self) -> bool {
         self.dialog.is_some()
+            || self.text_type_open
+            || self.label_dialog.is_some()
             || self.purging()
             || self.finding()
             || self.associating.is_some()
@@ -341,7 +350,8 @@ impl FamilyEditor {
             self.document.mark = Some(current);
             return;
         }
-        let busy = self.modal() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
+        // A text being written is one step too, kept until it is finished (`writing.rs`).
+        let busy = self.modal() || self.writing.is_some() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         if busy {
             self.document.mark = Some(mark);
             return;
@@ -586,7 +596,8 @@ impl BimApp {
     /// The title the window and its title bar give a family document: the family and its view.
     pub(crate) fn family_title(&self) -> Option<String> {
         let ed = self.active_family()?;
-        let view = if ed.category.is_annotation() { t("Generic Annotation").to_string() } else { super::views::view_title(ed.views.shown) };
+        let view =
+            if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { super::views::view_title(ed.views.shown) };
         Some(format!("{} · {}", ed.title(), view))
     }
 
@@ -678,8 +689,12 @@ impl BimApp {
             // A family that isn't adaptive is made of forms drawn in sketches, which BIMCraft doesn't have yet: its forms are
             // added and edited in Properties.
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
-                if ed.category.is_annotation() {
-                    ui.label(t("An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."));
+                if ed.category.is_paper() {
+                    ui.label(if ed.category == bimcraft_core::family::Category::TitleBlock {
+                        t("A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region.")
+                    } else {
+                        t("An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region.")
+                    });
                     return;
                 }
                 // Extrusion and Revolve sketch on the work plane (F5); Blend, Sweep and Swept Blend too (F6).
@@ -778,7 +793,7 @@ impl BimApp {
             DocTab::Annotate => {
                 // What an annotation family's plan draws: symbolic lines, arcs, text, labels, dots and regions. A component
                 // family keeps the Annotate tab as it was; its symbols are plan marks made in Properties, not drawn here.
-                if !adaptive && ed.category.is_annotation() {
+                if !adaptive && ed.category.is_paper() {
                     use super::views::SymbolKind;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
                         let drawing = ed.views.symbol.as_ref().map(|d| d.kind);
@@ -1119,7 +1134,7 @@ impl BimApp {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
                     // A component's fill's rings sketched again (an annotation's are dragged by their grips).
-                    let fill = |i: &usize| !ed.category.is_annotation() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
+                    let fill = |i: &usize| !ed.category.is_paper() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
                     if let Some(i) = ed.selected_symbol().filter(fill) {
                         let mut edit = false;
                         ribbon::panel(ui, msg!("Mode"), |ui| {
@@ -1361,11 +1376,15 @@ impl BimApp {
         }
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
-            selector(ui, Icon::Line, &ed.symbol_name(i));
+            // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
+            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
+                self.text_type_head(ui, &mut ed, i);
+            } else {
+                selector(ui, Icon::Line, &ed.symbol_name(i));
+            }
             ui.add_space(6.0);
-            let patterns: Vec<String> =
-                self.session.model.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(name, _)| name.clone()).collect();
-            super::symbol_properties(&mut ed, ui, i, &patterns);
+            let choices = super::StyleChoices::of(&ed.styles, &self.session.model);
+            super::symbol_properties(&mut ed, ui, i, &choices);
             self.put_family(ed);
             return;
         }
@@ -1507,9 +1526,9 @@ impl BimApp {
                     let elevations: Vec<(Option<Which>, &str)> = Side::ALL.iter().map(|s| (Some(Which::Elevation(*s)), s.name())).collect();
                     type Entries<'a> = Vec<(Option<Which>, &'a str)>;
                     // An annotation family is drawn in its plan alone: no ceiling plan, no 3D view, no elevations.
-                    let annotation = self.active_family().is_some_and(|ed| ed.category.is_annotation());
-                    let groups: Vec<(&str, Entries)> = if annotation {
-                        vec![(msg!("Generic Annotation"), vec![(Some(Which::Plan), "Ref. Level")])]
+                    let paper = self.active_family().map(|ed| ed.category).filter(|c| c.is_paper());
+                    let groups: Vec<(&str, Entries)> = if let Some(c) = paper {
+                        vec![(super::paper_view_name(c), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
                         vec![
                             (msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")]),
@@ -1963,6 +1982,9 @@ impl BimApp {
         // Zoom In Region armed (FE-3), over whatever else is in hand.
         if ed.zoom_region_armed() {
             return Some(msg!("Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."));
+        }
+        if ed.writing.is_some() {
+            return Some(FamilyEditor::writing_prompt());
         }
         // A paste following the pointer.
         if ed.pasting() {
@@ -2511,6 +2533,16 @@ impl BimApp {
         }
         // F8: Family Element Visibility Settings.
         ed.visibility_dialog(ctx);
+        // Edit Label, on a label of the family's, which may show the project's parameters; its Browse… asks for a dictionary.
+        ed.edit_label_dialog(ctx, &self.session.model);
+        if ed.label_dialog.as_mut().is_some_and(|d| std::mem::take(&mut d.browse)) {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["bimparams", "xlsx", "csv", "txt"]);
+            self.ask_file(ctx, dialog, false, |app, path| {
+                if let Some(d) = app.active_family_mut().and_then(|ed| ed.label_dialog.as_mut()) {
+                    d.source = super::edit_label::Source::File(path.to_string_lossy().into_owned());
+                }
+            });
+        }
         // FE-19: Manage > Purge Unused, on the draft.
         ed.purge_dialog(ctx);
         // Annotate > Find/Replace, on the family's text.

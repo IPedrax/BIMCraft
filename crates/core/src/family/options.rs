@@ -15,7 +15,7 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 11] = [
+pub const OPTION_KEYS: [&str; 13] = [
     "scale_with_view",
     "text_upright",
     "text_rotates",
@@ -27,6 +27,8 @@ pub const OPTION_KEYS: [&str; 11] = [
     "room_calculation_point",
     "cut_in_views",
     "omniclass",
+    "drawing_area",
+    "folding_marks",
 ];
 
 /// A family's OmniClass classification (Table 23, products): its number, digits and dots (`23.30.20.17`), and its title,
@@ -102,6 +104,11 @@ impl Family {
             options["text_upright"] = json!(self.text_upright);
             options["text_rotates"] = json!(self.text_rotates);
         }
+        // A title block's alone: where its sheet's views go, and whether it prints the standard's folding marks.
+        if self.is_title_block() {
+            options["drawing_area"] = json!(self.drawing_area);
+            options["folding_marks"] = json!(self.folding_marks);
+        }
         options
     }
 
@@ -161,6 +168,15 @@ impl Family {
                         })?),
                     }
                 }
+                "drawing_area" => {
+                    self.drawing_area = match v {
+                        Value::Null => None,
+                        v => Some(serde_json::from_value(v.clone()).map_err(|e| {
+                            format!("`options` `drawing_area` is [[x, y], [x, y]], its least and greatest corners in paper mm, numbers or formulas: {e}")
+                        })?),
+                    }
+                }
+                "folding_marks" => self.folding_marks = flag(k, v, true)?,
                 "omniclass" => {
                     self.omniclass = match v {
                         Value::Null => None,
@@ -228,7 +244,7 @@ impl Family {
                 }
                 Expr::Formula(f) => {
                     for n in names(f).map_err(|e| format!("{who}: {e}"))? {
-                        if !self.parameters.iter().any(|p| p.name == n) && !(self.category.hosted() && n == WALL) {
+                        if !self.reads(&n) {
                             return Err(format!("{who}: formula `{f}`: {}", super::not_a_parameter(&n, &self.parameters)));
                         }
                         let length = self.parameters.iter().any(|p| p.name == n && p.kind == Kind::Length);
