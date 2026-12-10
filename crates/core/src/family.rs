@@ -823,9 +823,13 @@ impl Family {
     }
 }
 
-/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out, but
-/// for its `sample` when `samples`), a space between two on a line; or, with none, its `value` with each `{Parameter}` read
-/// (`placeholder`: a name the family hasn't left in braces).
+/// What a label of no parameter says in the Family Editor.
+pub const EMPTY_LABEL: &str = "<Label>";
+
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
+/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
+/// and a label of nothing [`EMPTY_LABEL`].
 pub(crate) fn label_text(
     l: &Label,
     values: &BTreeMap<String, Val>,
@@ -834,13 +838,22 @@ pub(crate) fn label_text(
     placeholder: bool,
 ) -> Result<String, String> {
     if l.parts.is_empty() {
+        // A label of no parameter yet (the Label tool's, while Edit Label is open) says so in the Family Editor, where it is
+        // seen and picked.
+        if samples && l.value.trim().is_empty() {
+            return Ok(EMPTY_LABEL.to_string());
+        }
         return if placeholder { said_text_or_placeholder(&l.value, values, parameters) } else { said_text(&l.value, values, parameters) };
     }
     let mut out = String::new();
     let mut broke = None;
     for p in &l.parts {
-        let said = said_text_in(&format!("{{{}}}", p.parameter), values, parameters, false, placeholder)?;
-        let said = if said.trim().is_empty() && samples { p.sample.clone() } else { said };
+        // In the Family Editor, as Revit's, a part shows its Sample Value, else its parameter's name; in a project, its value.
+        let said = if samples {
+            if p.sample.trim().is_empty() { p.parameter.clone() } else { p.sample.clone() }
+        } else {
+            said_text_in(&format!("{{{}}}", p.parameter), values, parameters, false, placeholder)?
+        };
         if said.trim().is_empty() {
             continue;
         }

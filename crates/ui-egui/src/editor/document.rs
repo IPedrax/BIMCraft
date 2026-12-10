@@ -2526,8 +2526,16 @@ impl BimApp {
         }
         // F8: Family Element Visibility Settings.
         ed.visibility_dialog(ctx);
-        // Edit Label, on a label of the family's.
-        ed.edit_label_dialog(ctx);
+        // Edit Label, on a label of the family's, which may show the project's parameters; its Browse… asks for a dictionary.
+        ed.edit_label_dialog(ctx, &self.session.model);
+        if ed.label_dialog.as_mut().is_some_and(|d| std::mem::take(&mut d.browse)) {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["bimparams", "xlsx", "csv", "txt"]);
+            self.ask_file(ctx, dialog, false, |app, path| {
+                if let Some(d) = app.active_family_mut().and_then(|ed| ed.label_dialog.as_mut()) {
+                    d.source = super::edit_label::Source::File(path.to_string_lossy().into_owned());
+                }
+            });
+        }
         // FE-19: Manage > Purge Unused, on the draft.
         ed.purge_dialog(ctx);
         // Annotate > Find/Replace, on the family's text.

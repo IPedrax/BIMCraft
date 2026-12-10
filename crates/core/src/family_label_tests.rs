@@ -47,16 +47,26 @@ fn a_label_letters_its_parts_each_with_its_prefix_and_suffix_a_break_starting_a_
 }
 
 #[test]
-fn a_part_with_no_value_is_left_out_and_the_family_editor_shows_its_sample() {
+fn a_part_with_no_value_is_left_out_and_the_family_editor_shows_its_sample_else_its_parameters_name() {
     let mut s = Session::new();
     let parts = json!([{"parameter": "Drawn By", "prefix": "by ", "sample": "XY"}, {"parameter": "Width", "suffix": " mm"}]);
     run(&mut s, "family", family("", parts));
     assert_eq!(lettered(tag(&s)), "100 mm", "nothing drawn of a part whose parameter says nothing, its prefix too");
     let mut sampled = tag(&s).clone();
     sampled.samples = true;
-    assert_eq!(lettered(&sampled), "by XY 100 mm", "in the Family Editor, its sample");
+    assert_eq!(lettered(&sampled), "by XY Width mm", "in the Family Editor, as Revit's: its sample, else its parameter's name");
     // Samples are the editor's alone: never in a file.
     assert!(!serde_json::to_string(&sampled).unwrap().contains("samples"));
+}
+
+#[test]
+fn a_label_of_no_parameter_says_label_in_the_family_editor_so_it_can_be_seen_and_picked() {
+    let mut s = Session::new();
+    run(&mut s, "family", family("AB", json!([])));
+    assert_eq!(lettered(tag(&s)), "", "in a project, nothing");
+    let mut sampled = tag(&s).clone();
+    sampled.samples = true;
+    assert_eq!(lettered(&sampled), "<Label>");
 }
 
 #[test]

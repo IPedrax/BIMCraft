@@ -54,7 +54,8 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
   A label lists its `parts`, as Revit's Edit Label does: each `{parameter, prefix?, suffix?, sample?, break?}`, the
   parameter one of the family's (up to 32 parts; words on one line, without braces). Parts on a line are joined by a
   space, and `break` starts the next one on a line of its own; a part whose parameter says nothing is left out, its
-  prefix and suffix too, and the Family Editor shows its `sample` instead (`Family::samples`, never kept in a file). The
+  prefix and suffix too. The Family Editor draws, as Revit's, each part's `sample`, else its parameter's name, and a label
+  of no part `<Label>`, so it is seen and picked (`Family::samples`, never kept in a file). The
   `family` command gives a label with parts its `value` as their `{Parameter}` text (`Family::settle_labels`), which a
   build from before parts letters the same, so a file with parts needed no new `format`. A parameter's rename follows into
   its parts.
@@ -104,9 +105,14 @@ In Annotate:
   (`render::annotation_symbols`). It is picked and boxed by what its lettering takes in its type, turned with it
   (`render::annotation_label_corners`), wherever its alignment puts it.
 - **Label** — a click places a label in the text type new texts take and opens **Edit Label** on it
-  (`editor/edit_label.rs`), as Revit's does: the family's parameters on the left (Category Parameters, each with its
-  kind), the label's parts on the right (Label Parameters: Parameter Name, Prefix, Sample Value, Suffix, Break), Add (→)
-  and Remove (←) between them, a double click on a parameter adding it, and Move Up and Move Down under the parts.
+  (`editor/edit_label.rs`), as Revit's does: parameters on the left (Category Parameters, each with its kind), the
+  label's parts on the right (Label Parameters: Parameter Name, Prefix, Sample Value, Suffix, Break; the Sample Value
+  field greys its parameter's name, what is shown until it has one), Add (→) and Remove (←) between them, a double click
+  on a parameter adding it, and Move Up and Move Down under the parts. The left lists, by its drop-down, the family's
+  parameters, the open project's (Project Parameters: one made there needs no dictionary), a dictionary the project has
+  loaded, or a Dictionary File (a `.bimparams`, table or shared parameters file, its path typed or browsed for). One
+  taken from the project or a dictionary comes into the family as a shared parameter of the same GUID, so a project fills
+  it in; added again, it is the one the family has, and one named as a parameter of the family's own is refused.
   **New Parameter…** makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
   refused, saying so; Cancel takes a new label away. A double click on a label, and **Edit…** in its Properties (where a
   text has its Text field), open it again; the whole visit is one step of the family's Undo. An older family's
