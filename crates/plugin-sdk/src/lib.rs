@@ -1,5 +1,5 @@
-//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1 and 2): typed calls to the host, the exported entry points a plugin
-//! module needs, and a macro that turns safe Rust handlers into the module's functions.
+//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1, 2 and 3): typed calls to the host, the exported entry points a
+//! plugin module needs, and a macro that turns safe Rust handlers into the module's functions.
 //!
 //! A plugin crate is a `cdylib` for `wasm32-unknown-unknown`:
 //!
@@ -20,15 +20,29 @@
 //! no randomness, because the host doesn't import them. Its only network is the update channel it declares, and even
 //! there the host does the request ([`check_update`], [`apply_update`]).
 //!
-//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1 or 2 is read by this host, and one built for another is
-//! refused at load.
+//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2 or 3 is read by this host, and one built for
+//! another is refused at load.
 //!
 //! A plugin of ABI 2 may also declare **panels**: dockable palettes the app draws, with fields, buttons, a table and text.
+//! ABI 3 adds the host's `search` and `list` (rows that open into a form and call an action), icons from a fixed set,
+//! a Settings window whose values `settings()` reads, and the read-only script folder `scripts_list`/`scripts_read`.
 //! The guest writes no UI code: it declares the widgets in `plugin.json`, and a function answers with `panel`:
 //!
 //! ```json
 //! {"panel": {"values": {"level": "Level 1"}, "text": "3 rooms, 42.5 m²",
 //!            "table": {"rows": [["Level 1", "42.5"]]}, "badge": "5", "error": null}}
+//! ```
+//!
+//! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
+//! this plugin's functions with `{"row": "<id>", ...the form's values}`:
+//!
+//! ```json
+//! {"panel": {"list": {"rows": [
+//!   {"id": "02", "title": "02. Rooms on a level", "subtitle": "level, min area", "icon": "script",
+//!    "fields": [{"id": "level", "type": "string", "x-bimcraft": {"kind": "level"}},
+//!               {"id": "min_area", "type": "number", "unit": "area", "default": 0}],
+//!    "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]}
+//! ]}}}
 //! ```
 //!
 //! The widget values are the call's `params`, exactly as a function's own parameters: a button of the panel calls a
@@ -38,7 +52,7 @@
 use serde_json::json;
 
 /// The host ABI this SDK speaks: the manifest's `abi` must be this number.
-pub const ABI: u32 = 1;
+pub const ABI: u32 = 3;
 
 /// The level of a log line: an information, a warning or an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +86,12 @@ unsafe extern "C" {
     fn host_update_check_raw() -> i64;
     #[link_name = "update_apply"]
     fn host_update_apply_raw() -> i64;
+    #[link_name = "settings"]
+    fn host_settings_raw() -> i64;
+    #[link_name = "scripts_list"]
+    fn host_scripts_list_raw() -> i64;
+    #[link_name = "scripts_read"]
+    fn host_scripts_read_raw(ptr: u32, len: u32) -> i64;
 }
 
 /// Runs a BIMCraft command with JSON parameters and gives its result, exactly as `Session::execute` would: the model's
@@ -159,6 +179,49 @@ pub fn apply_update() -> Result<Value, String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_update() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The values the user saved in this plugin's Settings window, as the manifest's `settings.fields` name them: an object,
+/// `{}` when the user saved nothing. ABI 3 alone; the values are the user's, so never log them.
+#[cfg(target_arch = "wasm32")]
+pub fn settings() -> Result<Value, String> {
+    let packed = unsafe { host_settings_raw() };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's settings aren't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn settings() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The files of the read-only scripts folder the user chose in Settings. The answer is `{"files": [{"name", "size"}]}`;
+/// only `*.py` and `scripts.json` of that folder, one level and never a symlink. It needs the user's `files` permission.
+#[cfg(target_arch = "wasm32")]
+pub fn scripts_list() -> Result<Value, String> {
+    let packed = unsafe { host_scripts_list_raw() };
+    envelope(packed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn scripts_list() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+/// The text of one file `scripts_list` named: the source of a debug script, or the folder's `scripts.json`.
+#[cfg(target_arch = "wasm32")]
+pub fn scripts_read(name: &str) -> Result<String, String> {
+    let packed = unsafe { host_scripts_read_raw(name.as_ptr() as u32, name.len() as u32) };
+    let reply = envelope(packed)?;
+    match reply {
+        Value::String(text) => Ok(text),
+        other => Err(format!("the host's reply isn't a string: {other}")),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn scripts_read(_: &str) -> Result<String, String> {
     Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
 }
 

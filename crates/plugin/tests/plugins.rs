@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
 use bimcraft_core::geo::{Bbox, GeoSource, Reply};
-use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
+use bimcraft_plugin::runtime::{Call, Limits, ScriptsAccess};
+use bimcraft_plugin::{Level, LimitProfile, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
 fn wat(name: &str) -> Vec<u8> {
@@ -186,6 +187,17 @@ fn the_commands_that_reach_the_disk_are_refused_without_the_files_permission() {
 
 /// The interpreter's session goes back to the caller's slot when a call ends any way it can, a trap included: what
 /// the store held for the call must not take the session's path, its commands or its history with it.
+#[test]
+fn an_abi_two_module_cannot_import_abi_three_functions() {
+    let e = match Runtime::new_for(2, &wat("settings.wat")) {
+        Ok(_) => panic!("an ABI 2 module imported an ABI 3 function"),
+        Err(e) => e,
+    };
+    assert!(e.contains("bimcraft.settings"), "{e}");
+    // The same module is the ABI 3 one's, and 3 may import it.
+    assert!(Runtime::new_for(3, &wat("settings.wat")).is_ok());
+}
+
 #[test]
 fn a_session_keeps_its_path_and_commands_through_a_call_that_traps() {
     let rt = runtime("after_call_trap.wat");
@@ -459,6 +471,20 @@ fn without_a_declared_tab_functions_go_in_the_common_section() {
 }
 
 #[test]
+fn the_profile_is_the_users_and_survives_a_restart_and_a_switch_off() {
+    let root = folder();
+    let mut plugins = Plugins::load_from(Some(root.path()));
+    assert_eq!(plugins.limit_profile("good"), LimitProfile::Standard, "Standard is the default");
+    plugins.set_limit_profile("good", LimitProfile::Extended).unwrap();
+    let mut again = Plugins::load_from(Some(root.path()));
+    assert_eq!(again.limit_profile("good"), LimitProfile::Extended, "the state file keeps it");
+    again.set_enabled("good", false).unwrap();
+    assert_eq!(again.limit_profile("good"), LimitProfile::Extended, "switching off doesn't clear it");
+    again.set_limit_profile("good", LimitProfile::Standard).unwrap();
+    assert_eq!(Plugins::load_from(Some(root.path())).limit_profile("good"), LimitProfile::Standard);
+}
+
+#[test]
 fn a_plugin_log_is_kept_for_the_window() {
     let root = folder();
     let plugins = Plugins::load_from(Some(root.path()));
@@ -470,4 +496,73 @@ fn a_plugin_log_is_kept_for_the_window() {
     let _ = runtime.invoke(&mut s, "good", "run", false, &request, &log);
     assert!(log.of("good").iter().any(|e| e.level == Level::Warning), "{:?}", log.of("good"));
     assert!(!plugins.log().is_empty());
+}
+
+fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
+    Call { files: false, update: None, params, log, limits, settings: json!({}), scripts: None }
+}
+
+#[test]
+fn info_names_the_extended_profile_and_its_limits() {
+    let rt = runtime("info.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::EXTENDED)).unwrap();
+    assert_eq!(reply["abi"], json!(3));
+    assert_eq!(reply["limits"]["profile"], json!("extended"));
+    assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
+    assert_eq!(reply["limits"]["seconds"], json!(30));
+    assert_eq!(reply["limits"]["commands"], json!(5000));
+}
+
+#[test]
+fn settings_answers_what_the_user_saved() {
+    let rt = runtime("settings.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let settings = json!({"folder": "/tmp/scripts", "mode": "debug"});
+    let mut request = call(&params, &log, Limits::STANDARD);
+    request.settings = settings.clone();
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply, settings);
+}
+
+#[test]
+fn the_scripts_folder_lists_only_its_allowed_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.py"), "print(1)").unwrap();
+    std::fs::write(dir.path().join("b.txt"), "no").unwrap();
+    std::fs::write(dir.path().join("scripts.json"), "{}").unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(dir.path().join("sub/c.py"), "print(2)").unwrap();
+    let rt = runtime("scripts_list.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let mut request = call(&params, &log, Limits::STANDARD);
+    request.files = true;
+    request.scripts = Some(Arc::new(ScriptsAccess {
+        folder: dir.path().to_path_buf(),
+        extensions: vec!["py".to_string()],
+        catalog: "scripts.json".to_string(),
+        max_files: 200,
+        max_bytes: 262_144,
+    }));
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let names: Vec<&str> = reply["result"]["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, vec!["a.py", "scripts.json"], "one level, allowed names only: {names:?}");
+}
+
+#[test]
+fn without_a_granted_folder_the_scripts_are_refused() {
+    let rt = runtime("scripts_list.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::STANDARD)).unwrap();
+    assert_eq!(reply["ok"], json!(false));
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("PermissionError")), "{reply}");
 }

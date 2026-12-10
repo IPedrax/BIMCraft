@@ -2,16 +2,17 @@
 //! values are the call's `params`; the answer's `panel` fills the widgets, the table and the text. Nothing here is the
 //! plugin's code: it declares, the window draws, and a call still goes through the session's transaction.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_core::units::Units;
-use bimcraft_plugin::{Align, Column, PanelAnswer, PanelTable, Unit, Widget};
+use bimcraft_plugin::{Align, Column, ListRow, PanelAnswer, PanelList, PanelTable, Unit, Widget};
 use egui::{ComboBox, Grid, Label, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Map, Value, json};
 
 use crate::BimApp;
 use crate::dock;
 use crate::lang::{t, tf};
+use crate::plugin_form::PluginForm;
 use crate::style::pal;
 
 /// A widget's value while the panel is open: what the user typed, or what the answer gave.
@@ -54,6 +55,12 @@ pub struct PluginPanelState {
     values: BTreeMap<String, PanelValue>,
     texts: BTreeMap<String, String>,
     table: Option<PanelTable>,
+    /// The rows the answer filled, and the form of each open row, by the row's id.
+    list: Option<PanelList>,
+    rows: BTreeMap<String, PluginForm>,
+    open_rows: BTreeSet<String>,
+    /// What the search field holds: the host filters the list and the groups with it, never calling the plugin.
+    search: String,
     error: Option<String>,
     /// Its `on_open` has been called.
     opened: bool,
@@ -61,10 +68,13 @@ pub struct PluginPanelState {
     running: bool,
 }
 
-/// A button pressed: the function it calls, and whether the panel's refresh runs after it.
+/// A button pressed: the function it calls, whether the panel's refresh runs after it, and, for a row of a list, its id
+/// and the values its form holds.
 struct Action {
     function: String,
     refresh: bool,
+    row: Option<String>,
+    params: Option<Map<String, Value>>,
 }
 
 impl BimApp {
@@ -77,6 +87,7 @@ impl BimApp {
             return;
         };
         let name = panel.name;
+        let plugin = panel.plugin;
         let widgets = panel.widgets.clone();
         let (on_open, refresh) = (panel.on_open.map(str::to_string), panel.refresh.map(str::to_string));
         let mut state = self.plugin_panel_states.get(name).cloned().unwrap_or_default();
@@ -88,6 +99,11 @@ impl BimApp {
                 state = self.plugin_panel_states.get(name).cloned().unwrap_or_default();
             }
         }
+        // Escape clears the search, as the cross at its right does: one key, no call to the plugin.
+        if !state.search.is_empty() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            state.search.clear();
+            state.open_rows.clear();
+        }
         let info = PanelInfo::of(self);
         let mut actions = Vec::new();
         egui::Frame::new().inner_margin(8.0).show(ui, |ui| {
@@ -96,9 +112,9 @@ impl BimApp {
                 && !state.running
                 && ui.button(t("Refresh")).clicked()
             {
-                actions.push(Action { function: function.clone(), refresh: false });
+                actions.push(Action { function: function.clone(), refresh: false, row: None, params: None });
             }
-            draw_widgets(ui, &widgets, &mut state, &info, &mut actions);
+            draw_widgets(ui, &widgets, &mut state, &info, &self.session.model, plugin, true, &mut actions);
             if let Some(error) = &state.error {
                 ui.add_space(4.0);
                 ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
@@ -110,7 +126,10 @@ impl BimApp {
         });
         self.plugin_panel_states.insert(name.to_string(), state);
         for action in actions {
-            self.run_panel_function(name, &action.function, action.refresh);
+            match action.row {
+                Some(row) => self.run_panel_row(name, &action.function, &row, action.params.unwrap_or_default()),
+                None => self.run_panel_function(name, &action.function, action.refresh),
+            }
         }
     }
 
@@ -133,6 +152,41 @@ impl BimApp {
         state.error = None;
         self.plugin_panel_states.insert(name.to_string(), state);
         let answer = self.run(&id, Value::Object(params));
+        self.finish_panel_call(name, answer);
+        if refresh && let Some(function) = panel.refresh {
+            self.run_panel_function(name, function, false);
+        }
+    }
+
+    /// Runs a row's action: the function of the panel's plugin with `{"row": "<id>"}` and the values of the row's form.
+    /// One call, one step of undo; the answer fills the panel as a button's does, and the panel refreshes after it.
+    pub(crate) fn run_panel_row(&mut self, name: &str, function: &str, row: &str, mut params: Map<String, Value>) {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let id = format!("plugin:{}:{function}", panel.plugin);
+        if self.plugin_function(&id).is_none() {
+            self.plugins.note(
+                panel.plugin,
+                bimcraft_plugin::Level::Warning,
+                format!("the row calls `{function}`, which this plugin hasn't"),
+            );
+            return;
+        }
+        params.insert("row".to_string(), Value::String(row.to_string()));
+        if let Some(state) = self.plugin_panel_states.get_mut(name) {
+            state.running = true;
+            state.error = None;
+        }
+        let answer = self.run(&id, Value::Object(params));
+        self.finish_panel_call(name, answer);
+        if let Some(function) = panel.refresh {
+            self.run_panel_function(name, function, false);
+        }
+    }
+
+    /// Shows what a panel's call answered: the values, text, table, list and error line, or the reason the window says
+    /// the answer is broken. A report opens in its own window, as any function's does.
+    fn finish_panel_call(&mut self, name: &str, answer: Option<Value>) {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = false;
             // A call that failed — a trap, a limit, a refused change — says so in the panel too, and leaves what it showed.
@@ -140,25 +194,21 @@ impl BimApp {
                 state.error = Some(self.status.text.clone());
             }
         }
-        if let Some(value) = answer {
-            if let Some(panel_answer) = value.get("panel") {
-                match PanelAnswer::from_json(panel_answer) {
-                    Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
-                    Err(why) => {
-                        self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
-                        self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
-                    }
-                }
-            }
-            if let Some(report) = value.get("report") {
-                match crate::plugins::report_parts(report) {
-                    Ok((text, format)) => self.open_plugin_report(panel.title.to_string(), &text, format),
-                    Err(why) => self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why),
+        let Some(value) = answer else { return };
+        if let Some(panel_answer) = value.get("panel") {
+            match PanelAnswer::from_json(panel_answer) {
+                Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
+                Err(why) => {
+                    self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
+                    self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
                 }
             }
         }
-        if refresh && let Some(function) = panel.refresh {
-            self.run_panel_function(name, function, false);
+        if let Some(report) = value.get("report") {
+            match crate::plugins::report_parts(report) {
+                Ok((text, format)) => self.open_plugin_report(panel.title.to_string(), &text, format),
+                Err(why) => self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why),
+            }
         }
     }
 
@@ -190,6 +240,54 @@ impl BimApp {
         }
         if let Some(table) = answer.table {
             state.table = Some(table);
+        }
+        if let Some(mut list) = answer.list {
+            // A row's data is the plugin's: an icon outside the host's set leaves the row without one, and an action that
+            // names no function of this plugin is dropped, each with one line in the log; neither breaks the panel.
+            let functions: Vec<String> = self
+                .plugins
+                .plugins
+                .iter()
+                .find(|p| p.manifest.id == plugin && p.status.is_loaded())
+                .map(|p| p.manifest.functions.iter().map(|f| f.id.clone()).collect())
+                .unwrap_or_default();
+            for row in &mut list.rows {
+                if let Some(icon) = &row.icon
+                    && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+                {
+                    self.plugins.note(
+                        plugin,
+                        bimcraft_plugin::Level::Warning,
+                        format!("the row `{}` names the icon `{icon}`, which the host hasn't", row.id),
+                    );
+                    row.icon = None;
+                }
+                for action in &mut row.actions {
+                    if !functions.contains(&action.function) {
+                        self.plugins.note(
+                            plugin,
+                            bimcraft_plugin::Level::Warning,
+                            format!("the row `{}` calls `{}`, which this plugin hasn't", row.id, action.function),
+                        );
+                    }
+                    if let Some(icon) = &action.icon
+                        && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+                    {
+                        action.icon = None;
+                    }
+                }
+                row.actions.retain(|action| functions.contains(&action.function));
+            }
+            // A row that hid keeps its form until it is back; a row that is gone loses it, and a new one starts at defaults.
+            let ids: Vec<String> = list.rows.iter().map(|row| row.id.clone()).collect();
+            state.open_rows.retain(|id| ids.contains(id));
+            let mut rows = BTreeMap::new();
+            for row in &list.rows {
+                let form = state.rows.remove(&row.id).unwrap_or_else(|| PluginForm::from_field_list(&row.fields, &self.session.model));
+                rows.insert(row.id.clone(), form);
+            }
+            state.rows = rows;
+            state.list = Some(list);
         }
         state.error = answer.error;
         self.plugin_panel_states.insert(name.to_string(), state);
@@ -365,13 +463,41 @@ fn plain_number(text: &str) -> Option<f64> {
     text.parse().ok()
 }
 
-fn draw_widgets(ui: &mut Ui, widgets: &[Widget], state: &mut PluginPanelState, info: &PanelInfo, actions: &mut Vec<Action>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_widgets(
+    ui: &mut Ui,
+    widgets: &[Widget],
+    state: &mut PluginPanelState,
+    info: &PanelInfo,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    filter_groups: bool,
+    actions: &mut Vec<Action>,
+) {
+    let query = state.search.trim().to_lowercase();
     for widget in widgets {
-        draw_widget(ui, widget, state, info, actions);
+        // The host filters a top-level group's title as it filters a list's rows; a group that hides takes its widgets
+        // with it. A group inside a row or another group is a form, not a heading: it is never filtered.
+        if filter_groups
+            && !query.is_empty()
+            && let Widget::Group { title, .. } = widget
+            && !title.to_lowercase().contains(&query)
+        {
+            continue;
+        }
+        draw_widget(ui, widget, state, info, model, plugin, actions);
     }
 }
 
-fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info: &PanelInfo, actions: &mut Vec<Action>) {
+fn draw_widget(
+    ui: &mut Ui,
+    widget: &Widget,
+    state: &mut PluginPanelState,
+    info: &PanelInfo,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    actions: &mut Vec<Action>,
+) {
     let enabled = !state.running;
     match widget {
         Widget::Label { text } => {
@@ -382,7 +508,7 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             // whole width and push its neighbours out of the palette.
             ui.columns(widgets.len().max(1), |cols| {
                 for (col, widget) in cols.iter_mut().zip(widgets) {
-                    draw_widget(col, widget, state, info, actions);
+                    draw_widget(col, widget, state, info, model, plugin, actions);
                 }
             });
         }
@@ -390,7 +516,7 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             egui::CollapsingHeader::new(RichText::new(title).strong())
                 .id_salt(("plugin-group", title))
                 .default_open(!collapsed)
-                .show(ui, |ui| draw_widgets(ui, widgets, state, info, actions));
+                .show(ui, |ui| draw_widgets(ui, widgets, state, info, model, plugin, false, actions));
         }
         Widget::Text { id, label, readonly, multiline, unit } => {
             let value = state.values.entry(id.clone()).or_insert_with(|| PanelValue::Text(String::new()));
@@ -477,13 +603,47 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             caption(ui, label, Unit::None, info);
             ui.label(RichText::new(text).color(pal().muted));
         }
-        Widget::Button { label, function, enabled_when, .. } => {
+        Widget::Button { label, function, icon, enabled_when, .. } => {
             let ready = enabled_when
                 .as_ref()
                 .is_none_or(|when| state.values.get(&when.widget).is_some_and(|value| values_equal(&value.json(), &when.equals)));
-            if ui.add_enabled(enabled && ready, egui::Button::new(label)).on_hover_text(t("Runs the plugin's command")).clicked() {
-                actions.push(Action { function: function.clone(), refresh: true });
+            let icon = crate::plugins::icon_of_named(icon.as_deref());
+            let clicked = ui
+                .horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                    crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                    ui.add_enabled(enabled && ready, egui::Button::new(label)).on_hover_text(t("Runs the plugin's command")).clicked()
+                })
+                .inner;
+            if clicked {
+                actions.push(Action { function: function.clone(), refresh: true, row: None, params: None });
             }
+        }
+        Widget::Search { id, placeholder } => {
+            // The host's own filter: no call to the plugin, no value in the settings file. The cross clears it, as Escape does.
+            // The field keeps the whole width; the cross floats over its right edge and is painted, not a glyph: the
+            // interface's font has no ✕, and one more widget in the row would change the docked palette's width.
+            let width = ui.available_width();
+            let edit = TextEdit::singleline(&mut state.search)
+                .margin(egui::Margin { left: 6, right: 26, top: 2, bottom: 2 })
+                .hint_text(if placeholder.is_empty() { t("Search") } else { placeholder.as_str() });
+            let response = ui.add_sized([width, 22.0], edit);
+            if !state.search.is_empty() {
+                let rect = egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
+                let hit = ui.interact(rect, ui.id().with(("plugin-search-clear", id)), egui::Sense::click());
+                let ink = if hit.hovered() { pal().text } else { pal().muted };
+                let cross = rect.shrink(5.0);
+                let painter = ui.painter();
+                painter.line_segment([cross.left_top(), cross.right_bottom()], egui::Stroke::new(1.5, ink));
+                painter.line_segment([cross.right_top(), cross.left_bottom()], egui::Stroke::new(1.5, ink));
+                if hit.on_hover_text(t("Clear search")).clicked() {
+                    state.search.clear();
+                    state.open_rows.clear();
+                }
+            }
+        }
+        Widget::List { id, height, empty } => {
+            list_ui(ui, id, *height, empty, state, model, plugin, actions);
         }
         Widget::Table { id, columns } => {
             caption(ui, id, Unit::None, info);
@@ -502,6 +662,108 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             ui.separator();
         }
     }
+}
+
+/// The rows of a panel's `list`: each opens into its form and its actions. The search field filters them here, in the
+/// host: only the title and the subtitle are read, and the plugin isn't called.
+#[allow(clippy::too_many_arguments)]
+fn list_ui(
+    ui: &mut Ui,
+    id: &str,
+    height: Option<f32>,
+    empty: &str,
+    state: &mut PluginPanelState,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    actions: &mut Vec<Action>,
+) {
+    let rows: Vec<ListRow> = state.list.as_ref().map(|list| list.rows.clone()).unwrap_or_default();
+    let query = state.search.trim().to_lowercase();
+    let visible: Vec<ListRow> = rows
+        .into_iter()
+        .filter(|row| query.is_empty() || row.title.to_lowercase().contains(&query) || row.subtitle.to_lowercase().contains(&query))
+        .collect();
+    // A row the filter hides closes: its form is kept, not shown, until the search is cleared.
+    let shown: BTreeSet<&str> = visible.iter().map(|row| row.id.as_str()).collect();
+    state.open_rows.retain(|id| shown.contains(id.as_str()));
+    let empty_text = if !query.is_empty() {
+        t("No script matches").to_string()
+    } else if empty.is_empty() {
+        t("No items").to_string()
+    } else {
+        empty.to_string()
+    };
+    // The list keeps its height whether it holds rows, no matches or the plugin's empty text: a box that grew and
+    // shrank with the answer would move the rest of the panel under the cursor while the search is typed.
+    ScrollArea::vertical().id_salt(("plugin-list", id)).max_height(height.unwrap_or(320.0)).auto_shrink([false, false]).show(ui, |ui| {
+        if visible.is_empty() {
+            ui.label(RichText::new(empty_text).color(pal().muted));
+            return;
+        }
+        for row in visible {
+            let open = state.open_rows.contains(&row.id);
+            let header = ui
+                .horizontal(|ui| {
+                    let icon = crate::plugins::icon_of_named(row.icon.as_deref());
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                    crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                    let arrow = if open { "▾" } else { "▸" };
+                    let title = ui.selectable_label(open, RichText::new(format!("{arrow} {}", row.title)).strong());
+                    if !row.subtitle.is_empty() {
+                        ui.label(RichText::new(&row.subtitle).small().color(pal().muted));
+                    }
+                    if let Some(badge) = &row.badge {
+                        ui.label(RichText::new(badge).small().color(pal().muted));
+                    }
+                    title
+                })
+                .inner;
+            if header.clicked() {
+                if open {
+                    state.open_rows.remove(&row.id);
+                } else {
+                    state.open_rows.insert(row.id.clone());
+                }
+            }
+            if state.open_rows.contains(&row.id)
+                && let Some(form) = state.rows.get_mut(&row.id)
+            {
+                egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
+                    form.draw(ui, model);
+                    if let Some(error) = &form.error {
+                        ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
+                    }
+                    if !row.actions.is_empty() {
+                        ui.horizontal(|ui| {
+                            for action in &row.actions {
+                                let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                                let pressed = ui
+                                    .horizontal(|ui| {
+                                        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                        ui.add_enabled(!state.running, egui::Button::new(&action.label)).clicked()
+                                    })
+                                    .inner;
+                                if pressed {
+                                    match form.resolve_values(model) {
+                                        Ok(params) => actions.push(Action {
+                                            function: action.function.clone(),
+                                            refresh: false,
+                                            row: Some(row.id.clone()),
+                                            params: Some(params),
+                                        }),
+                                        Err(why) => form.error = Some(why),
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+            ui.separator();
+        }
+    });
+    let _ = plugin;
 }
 
 fn values_equal(a: &Value, b: &Value) -> bool {

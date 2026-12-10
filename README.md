@@ -382,8 +382,9 @@ crates/core            bimcraft-core: everything but the front ends; no UI
   language.rs          a project's language: the words its drawings print, the names commands give
   step.rs, import.rs   ISO 10303-21 files read; IFC import, every element measured from its geometry
   import/shapes.rs     turned and swept solids, advanced B-reps and B-spline curves, read as faces
-crates/plugin          bimcraft-plugin: the plugin folder and manifests, and the WASM sandbox of host ABI 1 (limits, permissions,
-                       the command bridge); the core only has a session's registry of external commands
+crates/plugin          bimcraft-plugin: the plugin folder and manifests, and the WASM sandbox of host ABI 1–3 (limits, permissions,
+                       panels, search/lists, settings and the read-only script folder; the command bridge); the core only has a
+                       session's registry of external commands
 crates/plugin-sdk      bimcraft-plugin-sdk: the guest SDK a plugin is built with (export!, execute, note); one unsafe block at
                        the linear-memory ABI boundary
 crates/pyaddins        bimcraft-pyaddins: the user's Python scripts, their forms and their runs (a process of the user's Python)

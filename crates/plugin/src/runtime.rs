@@ -22,7 +22,8 @@ use crate::Log;
 use crate::manifest::ABI;
 use crate::update::{NOT_ALLOWED, UpdateCall};
 
-/// Fuel of one call: wasmi counts an instruction as about one, so this is a second or so of interpreted work.
+/// Fuel of one call of the standard profile: wasmi counts an instruction as about one, so this is a second or so of
+/// interpreted work. [`Limits::STANDARD`] names it, and an extended call gets more.
 pub const FUEL: u64 = 20_000_000;
 /// The most memory a guest may have, bytes.
 pub const MEMORY: usize = 64 << 20;
@@ -33,14 +34,42 @@ pub const TABLE_ELEMENTS: usize = 16_384;
 pub const TABLES: usize = 4;
 pub const INSTANCES: usize = 8;
 pub const MEMORIES: usize = 1;
-/// The most commands one plugin call may run.
+/// The most commands one plugin call may run in the standard profile. [`Limits::STANDARD`] names it.
 pub const MAX_COMMANDS: usize = 1000;
 /// The most a plugin's reply may be, bytes (the bridge's line limit).
 pub const MAX_REPLY: usize = 16 << 20;
 /// The most one log line may be, characters.
 pub const MAX_LOG: usize = 4096;
-/// The most real time one call may take, checked at each host command and after the call.
+/// The most real time one call of the standard profile may take, checked at each host command and after the call.
 pub const WALL: Duration = Duration::from_secs(5);
+
+/// The budget of one plugin call: how much interpreted work, how long it may really take, and how many model commands
+/// it may run. A profile is the user's choice for one plugin (`state.json`), never the plugin's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub fuel: u64,
+    pub wall: Duration,
+    pub commands: usize,
+    /// The profile's name in an error: `standard` or `extended`.
+    pub profile: &'static str,
+}
+
+impl Limits {
+    /// What every call gets unless the user chose otherwise: about a second of work, five seconds, a thousand commands.
+    pub const STANDARD: Limits = Limits { fuel: FUEL, wall: WALL, commands: MAX_COMMANDS, profile: "standard" };
+    /// The profile a trusted plugin may be given: more fuel for a long source compiled inside the guest, thirty seconds,
+    /// five thousand commands. Memory, the reply and the log are unchanged.
+    pub const EXTENDED: Limits = Limits { fuel: 500_000_000, wall: Duration::from_secs(30), commands: 5_000, profile: "extended" };
+
+    /// The limits of a profile's name; none for a name this build doesn't know.
+    pub fn named(name: &str) -> Option<Limits> {
+        match name {
+            "standard" => Some(Limits::STANDARD),
+            "extended" => Some(Limits::EXTENDED),
+            _ => None,
+        }
+    }
+}
 /// The most steps of a call the trace keeps: the last ones are the ones an error is about.
 const MAX_TRACE: usize = 8;
 /// The most of a step's text the trace keeps, characters: a command's parameters can be long.
@@ -48,9 +77,10 @@ const MAX_STEP: usize = 160;
 
 /// The exports a plugin module must have.
 const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
-/// The host functions the ABIs provide: `execute`, `log` and `info`, and the `update_check`/`update_apply` pair a
-/// plugin that declares the `update` permission may call. ABI 2 adds panels in the answer, not an import.
-const HOST: [&str; 5] = ["execute", "log", "info", "update_check", "update_apply"];
+/// The host functions the ABIs provide: `execute`, `log` and `info`, the `update_check`/`update_apply` pair a plugin
+/// that declares the `update` permission may call, and the ABI 3 settings and scripts reads. ABI 2 adds panels in the
+/// answer, not an import.
+const HOST: [&str; 8] = ["execute", "log", "info", "update_check", "update_apply", "settings", "scripts_list", "scripts_read"];
 
 /// The commands that touch the disk are marked on the [`bimcraft_core::engine::Command`] itself, next to their
 /// parameters, and [`engine::touches_files`] reads the mark and, for a command that only sometimes takes a path,
@@ -65,13 +95,34 @@ pub struct Runtime {
     module: Module,
 }
 
-/// What one plugin call brings: its permissions, its parameters, the log and, when the user allowed it, its
-/// update channel.
+/// What one plugin call brings: its permissions, its parameters, the log, the user's limit profile and, when the user
+/// allowed it, its update channel and the read-only script folder.
 pub struct Call<'a> {
     pub files: bool,
     pub update: Option<Arc<UpdateCall>>,
     pub params: &'a Value,
     pub log: &'a std::sync::Arc<Log>,
+    /// The budget of this call: the user's profile for the plugin, or [`Limits::STANDARD`].
+    pub limits: Limits,
+    /// The values the user saved in the plugin's Settings window: `{}` when it has none.
+    pub settings: Value,
+    /// The folder the user chose for the plugin's debug scripts, when it may read them.
+    pub scripts: Option<Arc<ScriptsAccess>>,
+}
+
+/// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
+#[derive(Clone, Debug)]
+pub struct ScriptsAccess {
+    /// The folder the Settings window saved.
+    pub folder: std::path::PathBuf,
+    /// The extensions it may read, without the dot (`py`).
+    pub extensions: Vec<String>,
+    /// The catalog's file name, `scripts.json`.
+    pub catalog: String,
+    /// The most files `scripts_list` names.
+    pub max_files: usize,
+    /// The most bytes one file may be.
+    pub max_bytes: u64,
 }
 
 /// What a host function sees of the call: the session the plugin works on, its permissions, how many commands
@@ -88,6 +139,12 @@ struct HostState {
     started: Instant,
     log: std::sync::Arc<Log>,
     limits: StoreLimits,
+    /// The budget of this call: fuel, wall clock and commands.
+    budget: Limits,
+    /// The user's settings for the plugin, as `bimcraft.settings` answers them.
+    settings: Value,
+    /// The script folder the plugin may read, when the user granted `files` and chose one.
+    scripts: Option<Arc<ScriptsAccess>>,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -140,11 +197,11 @@ fn remember(state: &mut HostState, text: String, fuel: u64) {
 
 /// The steps of a failed call as one log line: how much of the call's fuel went, and what each of the last
 /// steps left.
-fn trail(trace: &[Step], calls: usize, left: u64) -> String {
+fn trail(trace: &[Step], calls: usize, left: u64, budget: Limits) -> String {
     let mut text = format!(
         "the call ran {calls} command(s) and used {:.1} of {:.1} M fuel; the last steps, and the fuel left when each ran:",
-        FUEL.saturating_sub(left) as f64 / 1e6,
-        FUEL as f64 / 1e6
+        budget.fuel.saturating_sub(left) as f64 / 1e6,
+        budget.fuel as f64 / 1e6
     );
     for step in trace {
         text.push_str(&format!(" `{}` {:.1} M,", step.text, step.fuel as f64 / 1e6));
@@ -154,9 +211,16 @@ fn trail(trace: &[Step], calls: usize, left: u64) -> String {
 }
 
 impl Runtime {
-    /// Compiles `bytes`. The module must export the ABI's memory, allocation and run functions, and may import
-    /// only the host's three functions: anything else is refused before it can run.
+    /// Compiles `bytes` for the newest host ABI. The module must export the ABI's memory, allocation and run functions, and
+    /// may import only the host's functions: anything else is refused before it can run.
     pub fn new(bytes: &[u8]) -> Result<Runtime, String> {
+        Runtime::new_for(ABI, bytes)
+    }
+
+    /// Compiles `bytes` for a plugin of host ABI `abi`: a module of ABI 1 or 2 may import only the five functions those
+    /// versions had, so an old manifest can't reach ABI 3's settings or script folder through an import.
+    pub fn new_for(abi: u32, bytes: &[u8]) -> Result<Runtime, String> {
+        let allowed: &[&str] = if abi >= 3 { &HOST } else { &HOST[..5] };
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
@@ -170,12 +234,12 @@ impl Runtime {
             return Err("the module's `memory` export is not a linear memory".to_string());
         }
         for import in module.imports() {
-            if import.module() != "bimcraft" || !HOST.contains(&import.name()) {
+            if import.module() != "bimcraft" || !allowed.contains(&import.name()) {
                 return Err(format!(
-                    "the module imports `{}` `{}`; host ABI {ABI} has only {}",
+                    "the module imports `{}` `{}`; host ABI {abi} has only {}",
                     import.module(),
                     import.name(),
-                    HOST.iter().map(|h| format!("`bimcraft.{h}`")).collect::<Vec<_>>().join(", ")
+                    allowed.iter().map(|h| format!("`bimcraft.{h}`")).collect::<Vec<_>>().join(", ")
                 ));
             }
             if !matches!(import.ty(), wasmi::ExternType::Func(_)) {
@@ -196,13 +260,18 @@ impl Runtime {
         params: &Value,
         log: &std::sync::Arc<Log>,
     ) -> Result<Value, String> {
-        self.invoke_call(session, plugin, function, Call { files, update: None, params, log })
+        self.invoke_call(
+            session,
+            plugin,
+            function,
+            Call { files, update: None, params, log, limits: Limits::STANDARD, settings: json!({}), scripts: None },
+        )
     }
 
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
     /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
     pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log } = call;
+        let Call { files, update, params, log, limits: budget, settings, scripts } = call;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -220,11 +289,14 @@ impl Runtime {
             started: Instant::now(),
             log: std::sync::Arc::clone(log),
             limits,
+            budget,
+            settings,
+            scripts,
             trace: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s: &mut HostState| &mut s.limits);
-        if let Err(e) = store.set_fuel(FUEL) {
+        if let Err(e) = store.set_fuel(budget.fuel) {
             return Err(format!("plugin `{plugin}`: couldn't set the fuel: {e}"));
         }
         let mut linker: Linker<HostState> = Linker::new(&self.engine);
@@ -237,8 +309,8 @@ impl Runtime {
         let mut guard = SessionGuard { slot: session, store: &mut store };
         guard.take_in();
         let mut outcome = self.run(guard.store, &linker, function, params);
-        if outcome.is_ok() && guard.store.data().started.elapsed() > WALL {
-            outcome = Err(Failed::halted(format!("the call took more than {} s", WALL.as_secs())));
+        if outcome.is_ok() && guard.store.data().started.elapsed() > budget.wall {
+            outcome = Err(Failed::halted(format!("the call took more than {} s ({} profile)", budget.wall.as_secs(), budget.profile)));
         }
         let left = guard.store.get_fuel().unwrap_or(0);
         let (trace, calls, call_log) = {
@@ -250,9 +322,13 @@ impl Runtime {
             // The log keeps what the sandbox's error can't: the steps the plugin took and what each cost, which
             // is where a call that runs out of fuel or traps actually went. A plugin's own error said its why.
             if failed.stopped && !trace.is_empty() {
-                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left));
+                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
             }
             let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
+            // wasmi's own message names no profile; the person who chose one needs to see which budget ran out.
+            if failed.why.contains("all fuel consumed") {
+                why.push_str(&format!(" ({} profile: {} M fuel)", budget.profile, budget.fuel / 1_000_000));
+            }
             if failed.stopped
                 && let Some(last) = trace.last()
             {
@@ -341,6 +417,9 @@ fn install(linker: &mut Linker<HostState>) -> Result<(), String> {
     linker.func_wrap("bimcraft", "info", host_info).map_err(|e| format!("bimcraft.info: {e}"))?;
     linker.func_wrap("bimcraft", "update_check", host_update_check).map_err(|e| format!("bimcraft.update_check: {e}"))?;
     linker.func_wrap("bimcraft", "update_apply", host_update_apply).map_err(|e| format!("bimcraft.update_apply: {e}"))?;
+    linker.func_wrap("bimcraft", "settings", host_settings).map_err(|e| format!("bimcraft.settings: {e}"))?;
+    linker.func_wrap("bimcraft", "scripts_list", host_scripts_list).map_err(|e| format!("bimcraft.scripts_list: {e}"))?;
+    linker.func_wrap("bimcraft", "scripts_read", host_scripts_read).map_err(|e| format!("bimcraft.scripts_read: {e}"))?;
     Ok(())
 }
 
@@ -385,7 +464,7 @@ fn update_reply(caller: &mut Caller<'_, HostState>, apply: bool) -> Result<i64, 
         }
         None => json!({"ok": false, "error": NOT_ALLOWED}),
     };
-    // A feed's network wait is not the plugin's real-time budget: the call's five seconds start again here.
+    // A feed's network wait is not the plugin's real-time budget: the call's wall clock starts again here.
     caller.data_mut().started = Instant::now();
     let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(caller, &text)
@@ -413,13 +492,21 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
     remember(state, format!("{command} {params}"), fuel);
-    if state.started.elapsed() > WALL {
-        state.log.note(&state.plugin, crate::Level::Error, format!("`{command}` refused: the call is over {} s", WALL.as_secs()));
-        return Err(format!("the call may take {} s of real time", WALL.as_secs()));
+    if state.started.elapsed() > state.budget.wall {
+        state.log.note(
+            &state.plugin,
+            crate::Level::Error,
+            format!("`{command}` refused: the call is over {} s ({} profile)", state.budget.wall.as_secs(), state.budget.profile),
+        );
+        return Err(format!("the call may take {} s of real time ({} profile)", state.budget.wall.as_secs(), state.budget.profile));
     }
-    if state.calls >= MAX_COMMANDS {
-        state.log.note(&state.plugin, crate::Level::Error, format!("`{command}` refused: the call's {MAX_COMMANDS} commands are used"));
-        return Err(format!("the call may run {MAX_COMMANDS} commands, and it has"));
+    if state.calls >= state.budget.commands {
+        state.log.note(
+            &state.plugin,
+            crate::Level::Error,
+            format!("`{command}` refused: the call's {} commands are used ({} profile)", state.budget.commands, state.budget.profile),
+        );
+        return Err(format!("the call may run {} commands, and it has ({} profile)", state.budget.commands, state.budget.profile));
     }
     let Some(cmd) = engine::find(&command) else {
         let why = match state.session.as_ref().and_then(|s| s.external_command(&command)) {
@@ -479,10 +566,138 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
             // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
             "markdown_reports": true,
+            // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
+            "limits": {
+                "profile": state.budget.profile,
+                "fuel": state.budget.fuel,
+                "seconds": state.budget.wall.as_secs(),
+                "commands": state.budget.commands,
+            },
         })
     };
     let text = serde_json::to_string(&info).map_err(|e| Error::new(format!("the host info isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.settings`: the values the user saved in the plugin's Settings window, or `{}`.
+fn host_settings(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "settings".to_string(), fuel);
+    let settings = caller.data().settings.clone();
+    let text = serde_json::to_string(&settings).map_err(|e| Error::new(format!("the settings aren't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.scripts_list`: the files of the folder the user chose, one level, the allowed extensions and the catalog.
+fn host_scripts_list(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "scripts_list".to_string(), fuel);
+    let reply = match scripts_list(&caller) {
+        Ok(value) => json!({"ok": true, "result": value}),
+        Err(why) => {
+            let state = caller.data();
+            state.log.note(&state.plugin, crate::Level::Warning, format!("scripts_list: {why}"));
+            json!({"ok": false, "error": why})
+        }
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// The files of the selected folder: a regular file whose extension is allowed, or the catalog; never a symlink, never a
+/// subfolder, never more than the manifest's count. The names alone reach the guest.
+fn scripts_list(caller: &Caller<'_, HostState>) -> Result<Value, String> {
+    let access = caller.data().scripts.as_ref().ok_or_else(|| {
+        "PermissionError: the plugin isn't allowed to read a scripts folder (grant `files` and choose one in Settings)".to_string()
+    })?;
+    let list = std::fs::read_dir(&access.folder).map_err(|e| format!("PermissionError: {}: {e}", access.folder.display()))?;
+    let mut files = Vec::new();
+    for entry in list {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else { continue };
+        if !kind.is_file() || kind.is_symlink() {
+            continue;
+        }
+        if !allowed_name(&name, access) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.len() > access.max_bytes {
+            continue;
+        }
+        files.push(json!({"name": name, "size": meta.len()}));
+        if files.len() >= access.max_files {
+            break;
+        }
+    }
+    files.sort_by(|a, b| a["name"].as_str().unwrap_or_default().cmp(b["name"].as_str().unwrap_or_default()));
+    Ok(json!({"files": files}))
+}
+
+/// `bimcraft.scripts_read`: the text of one allowed file of the selected folder.
+fn host_scripts_read(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let name = read_guest_caller(&mut caller, ptr, len, MAX_SCRIPT_NAME)?;
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("scripts_read {name}"), fuel);
+    let reply = match scripts_read(&caller, &name) {
+        Ok(text) => json!({"ok": true, "result": text}),
+        Err(why) => {
+            let state = caller.data();
+            state.log.note(&state.plugin, crate::Level::Warning, format!("scripts_read: {why}"));
+            json!({"ok": false, "error": why})
+        }
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+fn scripts_read(caller: &Caller<'_, HostState>, name: &str) -> Result<String, String> {
+    let access = caller.data().scripts.as_ref().ok_or_else(|| {
+        "PermissionError: the plugin isn't allowed to read a scripts folder (grant `files` and choose one in Settings)".to_string()
+    })?;
+    let path = script_path(&access.folder, name, access)?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("PermissionError: {name}: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(format!("PermissionError: `{name}` isn't a regular file"));
+    }
+    if meta.len() > access.max_bytes {
+        return Err(format!("PermissionError: `{name}` is over {} bytes", access.max_bytes));
+    }
+    std::fs::read_to_string(&path).map_err(|e| format!("PermissionError: {name}: {e}"))
+}
+
+/// The most a script's name may be, characters.
+const MAX_SCRIPT_NAME: usize = 255;
+
+/// Whether a name in the folder is one the plugin may read: the catalog's, or an allowed extension.
+fn allowed_name(name: &str, access: &ScriptsAccess) -> bool {
+    if name == access.catalog {
+        return true;
+    }
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| access.extensions.iter().any(|allowed| allowed.eq_ignore_ascii_case(e)))
+}
+
+/// The path of a file the guest named: one plain file name of the selected folder. `..`, an absolute path, a separator
+/// and a name that isn't the catalog or an allowed extension are refused before the disk is read.
+fn script_path(folder: &std::path::Path, name: &str, access: &ScriptsAccess) -> Result<std::path::PathBuf, String> {
+    if name.is_empty() || name.chars().count() > MAX_SCRIPT_NAME {
+        return Err("PermissionError: a script's name is 1 to 255 characters".to_string());
+    }
+    let path = std::path::Path::new(name);
+    if path.is_absolute() || path.components().count() != 1 || name == "." || name == ".." || name.contains(['/', '\\']) {
+        return Err(format!("PermissionError: `{name}` isn't a file name of the scripts folder"));
+    }
+    if !allowed_name(name, access) {
+        return Err(format!(
+            "PermissionError: `{name}` isn't the catalog or a file of the extension {}",
+            access.extensions.iter().map(|e| format!("`.{e}`")).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(folder.join(name))
 }
 
 fn allocate_reply(caller: &mut Caller<'_, HostState>, text: &str) -> Result<i64, Error> {
@@ -620,6 +835,23 @@ mod tests {
         assert!(reaches("favorite", json!({"action": "save"})));
         assert!(reaches("save", json!({"path": "x.bimcraft"})));
         assert!(!reaches("level", json!({"elevation": 0})));
+    }
+
+    /// A script's name is a plain file of the folder with an allowed extension, or the catalog: never a path.
+    #[test]
+    fn a_script_name_never_leaves_its_folder() {
+        let access = ScriptsAccess {
+            folder: std::path::PathBuf::from("/scripts"),
+            extensions: vec!["py".to_string()],
+            catalog: "scripts.json".to_string(),
+            max_files: 200,
+            max_bytes: 262_144,
+        };
+        assert!(script_path(&access.folder, "01.py", &access).is_ok());
+        assert!(script_path(&access.folder, "scripts.json", &access).is_ok());
+        for bad in ["../01.py", "sub/01.py", "/etc/passwd", "..", ".", "01.txt", "01.py/../x.py", "a\\b.py"] {
+            assert!(script_path(&access.folder, bad, &access).is_err(), "`{bad}` was taken");
+        }
     }
 
     /// The commands the hand-kept list used to miss: a new command is now covered by its mark in the core.
