@@ -171,6 +171,27 @@ text parameter (`instance: true`, `kind: "text"`) and a label that reads it. Its
 does not find; a family of the project's with the same name is never replaced (the built-in head is drawn instead), while a
 copy of the standard updates the families it owns. Renaming the standard renames its families and every heading that names one.
 
+## Title blocks
+
+A title block family (`"category": "title_block"`, Title Blocks in the editor) is drawn as an annotation family is: symbolic
+lines, text, labels and filled regions, 2D, its millimetres the paper's, its 0,0 the paper's bottom left corner. It is never
+placed as an annotation symbol (`is_annotation` is false for it; `is_paper` is true for both).
+
+- **Each type is a paper.** Two type parameters of text every title block has: `Sheet Size`, a named size (`A3`, `ARCH D`)
+  or `width x height` in mm, and `Orientation`, `Landscape` or `Portrait`. `Sheet Width` and `Sheet Height` are worked out
+  from them for each type, never typed (a parameter of either name is refused), and its formulas and labels read them, so a
+  border drawn at `Sheet Width - 10` follows every type (`Family::built_in`, as a door's Wall Thickness).
+- **Options** (`options` of the `family` command, Family Category and Parameters in the editor): `drawing_area`, two corners
+  (numbers or formulas) inside every type's paper, where a sheet's views go; `folding_marks`, on unless it says `false`.
+  A family of another category is refused either.
+- **The starter** (`title_block::starter`, New Family > Title Blocks after its paper dialog: a named size or Custom, width by
+  height, Landscape or Portrait): one type of that paper, the active standard's border at its margins and its title box in
+  the border's bottom right corner, in Wide Lines, its drawing area the border's inside over the box.
+- **The canvas** is the paper: no elevations, the view fitted to it, its edge outlined and the drawing area dashed, neither
+  printed; the reference planes' names stay one size on screen at any zoom, for every paper family.
+- A preview (`render {family}`) draws the type on a sheet of its own paper. Sheets don't use title block families yet
+  (stage 2 of the [plan](../titleblock-families-plan.md)).
+
 ## Limitations
 
 - The number of rows and cells of a table is fixed by the template; there are no arrays or

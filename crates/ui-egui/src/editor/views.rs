@@ -1137,6 +1137,24 @@ impl FamilyEditor {
     }
 
     /// The symbols as the plan draws them, each with its place in the family's list.
+    /// A title block's paper for the type shown, and its drawing area (`true`: dashed): what its canvas outlines and never
+    /// prints. Nothing for any other family, or one that doesn't build.
+    fn paper_outlines(&self) -> Vec<([P2; 2], bool)> {
+        if self.category != bimcraft_core::family::Category::TitleBlock {
+            return Vec::new();
+        }
+        let Ok(f) = self.family() else { return Vec::new() };
+        let Some(ty) = self.types.get(self.picked).map(|(n, _)| n.clone()) else { return Vec::new() };
+        let mut out = Vec::new();
+        if let Some(P2(w, h)) = f.paper(&ty) {
+            out.push(([P2(0.0, 0.0), P2(w, h)], false));
+        }
+        if let Ok(Some(area)) = f.drawing_area_of(&ty) {
+            out.push((area, true));
+        }
+        out
+    }
+
     fn symbol_marks(&self) -> Vec<(usize, PaperMark)> {
         let Some(f) = self.family().ok() else { return Vec::new() };
         let values = self.values();
@@ -1441,8 +1459,18 @@ impl FamilyEditor {
         };
         let at_view = |p: egui::Pos2| view.mm((p.x - pane.min.x, p.y - pane.min.y));
         let editable = self.adaptive.is_none();
+        // A title block's paper, its edge never printed, and its drawing area dashed inside it.
+        for (corners, dashed) in self.paper_outlines() {
+            let [P2(x0, y0), P2(x1, y1)] = corners;
+            let pts: Vec<egui::Pos2> = [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)].into_iter().map(screen).collect();
+            if dashed {
+                painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, crate::style::canvas_pal().accent), 6.0, 4.0));
+            } else {
+                painter.add(egui::Shape::line(pts, Stroke::new(1.5, pal().muted)));
+            }
+        }
         // Annotation symbols have paper marks and their own grips; a component family keeps the selection #598 gives it.
-        let annotation = self.category.is_annotation();
+        let annotation = self.category.is_paper();
         // A filled region's boundary is invisible in the project; here a dashed hint shows where its contour is. It is the
         // editor's alone, not a symbol line: it never reaches the family's drawing or a sheet.
         if editable {

@@ -371,6 +371,8 @@ pub mod text;
 pub mod texture;
 mod timber;
 #[cfg(test)]
+mod title_block_family_tests;
+#[cfg(test)]
 mod title_favorites_tests;
 pub mod title_starters;
 pub mod titleblock;

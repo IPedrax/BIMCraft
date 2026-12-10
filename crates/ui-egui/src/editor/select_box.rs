@@ -439,7 +439,7 @@ impl Scene<'_> {
                     return Vec::new();
                 }
                 // An annotation family draws paper marks, its fills included; the plan marks serve the other families.
-                if self.family.is_annotation()
+                if self.family.is_paper()
                     && let Ok(marks) = bimcraft_core::family::annotation::marks_indexed(self.family, self.values)
                     && let Some((_, mark)) = marks.into_iter().find(|(j, _)| *j == i)
                 {
@@ -675,7 +675,7 @@ impl Scene<'_> {
                 }
                 // An annotation family's symbols drawn again over the view, owned by one the canvas lights, as a project's
                 // canvas lights a selected element: a text in its own lettering in the selection's colour, a line at its weight.
-                Picked::Symbol(i) if self.family.is_annotation() && matches!(self.which, Which::Plan | Which::Ceiling) => {
+                Picked::Symbol(i) if self.family.is_paper() && matches!(self.which, Which::Plan | Which::Ceiling) => {
                     let alone = bimcraft_core::render::annotation_symbols(
                         self.drawing,
                         &self.staged.model,

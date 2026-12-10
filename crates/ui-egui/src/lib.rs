@@ -1147,6 +1147,8 @@ pub struct BimApp {
     cad_box: Option<cad::CadBox>,
     /// Link Model's box (its positioning), while it's open.
     pub(crate) link_box: Option<links::LinkBox>,
+    /// New Family > Title Blocks' paper, while it is asked for.
+    pub(crate) new_title_block: Option<editor::new_title_block::NewTitleBlock>,
     /// A selected element's temporary dimension being typed: the element, which of its dimensions (a wall has one, a
     /// door or window two: from its wall's start, from its end), the length so far.
     dim_edit: Option<(Id, usize, String)>,
@@ -2271,6 +2273,7 @@ impl BimApp {
             cad_dialog: None,
             cad_box: None,
             link_box: None,
+            new_title_block: None,
             tab_cycle: false,
             face_cycle: false,
             held: Vec::new(),
@@ -8677,6 +8680,7 @@ impl BimApp {
         }
         self.import_cad_window(ctx);
         self.link_window(ctx);
+        self.new_title_block_window(ctx);
         self.select_by_id_window(ctx);
         self.run_script_window(ctx);
         self.work_plane_window(ctx);

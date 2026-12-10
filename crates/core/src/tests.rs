@@ -2901,6 +2901,12 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [1000, 0]}], "sweep": {"profile": [{"start": [-1e300, 0], "end": [1e300, 0]}, {"start": [1e300, 0], "end": [0, 1e300]}, {"start": [0, 1e300], "end": [-1e300, 0]}], "nope": 1}}]}),
         json!({"name": "F", "options": "x"}),
         json!({"name": "F", "options": [null, 1]}),
+        // A title block's paper and options, hostile.
+        json!({"name": "T", "category": "title_block", "types": {"A": {"Sheet Size": "1e308 x 1e308", "Orientation": "Portrait"}, "B": {"Sheet Size": "A".repeat(100_000)}},
+            "parameters": [{"name": "Sheet Size", "kind": "text", "value": "A3"}, {"name": "Orientation", "kind": "text", "value": "\u{0}"}],
+            "options": {"drawing_area": [[f64::MAX, "Sheet Width * 1e300"], ["Nope", null]], "folding_marks": "x"}}),
+        json!({"name": "T", "category": "title_block", "types": {"A": {}}, "options": {"drawing_area": [[0, 0], ["Sheet Width", "Sheet Height"], [1, 1]], "folding_marks": false},
+            "parameters": [{"name": "Sheet Size", "kind": "text", "value": "NaN x NaN"}, {"name": "Orientation", "kind": "text", "value": "Landscape"}, {"name": "Sheet Width", "formula": "Sheet Height"}]}),
         json!({"name": "", "delete": true, "rename": ""}),
         json!({"name": "Outlet", "parameter": {"name": "X", "kind": "familytype", "of": "nowhere", "shared": 5, "group": [], "rename": ""}}),
         json!({"name": "Outlet", "parameter": {"name": "Load", "instance": true, "rename": "Width", "reporting": true, "kind": "integer"}}),

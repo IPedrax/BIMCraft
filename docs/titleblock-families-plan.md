@@ -258,7 +258,8 @@ every later stage needs first.
 1. **Title block family category and paper.** `Category::TitleBlock`, Sheet Size and Orientation type parameters, Sheet
    Width and Height, `Drawing Area` and folding marks; File > New > Family > Title Block with the size dialog; the editor's
    canvas the paper at 1:1 with its edge as a non-printing outline; a new family starts with the active standard's border
-   and a box drawn as lines. Nothing in the project uses it yet.
+   and a box drawn as lines. Nothing in the project uses it yet. *Done: `family/title_block.rs`, the desktop's
+   `editor/new_title_block.rs`; the canvas to-do below is done with it.*
 2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper is the type's;
    `sheet::draw` draws the family; the Default Title Block made from the standard; New Sheet asks for a type; Properties'
    Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
@@ -279,7 +280,7 @@ every later stage needs first.
    families, the View > Title Blocks dialog retired, docs moved into
    [views and graphics](areas/views-and-graphics.md) and [annotation families](areas/annotation-families.md).
 
-**To do, found along the way:** the Family Editor's canvas for an annotation family is framed and lettered as a building
+**Done in stage 1, found along the way:** the Family Editor's canvas for an annotation family is framed and lettered as a building
 plan. It shows the four elevation marks, and `family::views::Staged::fitted` zooms out until they fit, down to 5% of the
 paper frame. The reference planes' names are lettered at a scale set once from that frame (`DENSITY / fitted.scale`), so
 they grow with every zoom. Paper-sized text looks tiny next to them. Stage 1 fixes it for every annotation family, not only

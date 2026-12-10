@@ -365,8 +365,8 @@ impl BimApp {
         let Sheet::Family(id, view) = sheet else { return String::new() };
         let ed = self.family_of(id);
         let family = ed.map(|ed| ed.title().to_string()).unwrap_or_default();
-        let view = if ed.is_some_and(|ed| ed.category.is_annotation()) {
-            t("Generic Annotation").to_string()
+        let view = if let Some(c) = ed.map(|ed| ed.category).filter(|c| c.is_paper()) {
+            super::paper_view_name(c).to_string()
         } else {
             super::views::view_tab(view)
         };

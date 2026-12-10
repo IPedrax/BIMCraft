@@ -593,7 +593,8 @@ impl BimApp {
     /// The title the window and its title bar give a family document: the family and its view.
     pub(crate) fn family_title(&self) -> Option<String> {
         let ed = self.active_family()?;
-        let view = if ed.category.is_annotation() { t("Generic Annotation").to_string() } else { super::views::view_title(ed.views.shown) };
+        let view =
+            if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { super::views::view_title(ed.views.shown) };
         Some(format!("{} · {}", ed.title(), view))
     }
 
@@ -685,8 +686,12 @@ impl BimApp {
             // A family that isn't adaptive is made of forms drawn in sketches, which BIMCraft doesn't have yet: its forms are
             // added and edited in Properties.
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
-                if ed.category.is_annotation() {
-                    ui.label(t("An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."));
+                if ed.category.is_paper() {
+                    ui.label(if ed.category == bimcraft_core::family::Category::TitleBlock {
+                        t("A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region.")
+                    } else {
+                        t("An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region.")
+                    });
                     return;
                 }
                 // Extrusion and Revolve sketch on the work plane (F5); Blend, Sweep and Swept Blend too (F6).
@@ -785,7 +790,7 @@ impl BimApp {
             DocTab::Annotate => {
                 // What an annotation family's plan draws: symbolic lines, arcs, text, labels, dots and regions. A component
                 // family keeps the Annotate tab as it was; its symbols are plan marks made in Properties, not drawn here.
-                if !adaptive && ed.category.is_annotation() {
+                if !adaptive && ed.category.is_paper() {
                     use super::views::SymbolKind;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
                         let drawing = ed.views.symbol.as_ref().map(|d| d.kind);
@@ -1126,7 +1131,7 @@ impl BimApp {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
                     // A component's fill's rings sketched again (an annotation's are dragged by their grips).
-                    let fill = |i: &usize| !ed.category.is_annotation() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
+                    let fill = |i: &usize| !ed.category.is_paper() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
                     if let Some(i) = ed.selected_symbol().filter(fill) {
                         let mut edit = false;
                         ribbon::panel(ui, msg!("Mode"), |ui| {
@@ -1369,7 +1374,7 @@ impl BimApp {
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
             // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
-            if ed.category.is_annotation() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
+            if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
                 self.text_type_head(ui, &mut ed, i);
             } else {
                 selector(ui, Icon::Line, &ed.symbol_name(i));
@@ -1519,9 +1524,9 @@ impl BimApp {
                     let elevations: Vec<(Option<Which>, &str)> = Side::ALL.iter().map(|s| (Some(Which::Elevation(*s)), s.name())).collect();
                     type Entries<'a> = Vec<(Option<Which>, &'a str)>;
                     // An annotation family is drawn in its plan alone: no ceiling plan, no 3D view, no elevations.
-                    let annotation = self.active_family().is_some_and(|ed| ed.category.is_annotation());
-                    let groups: Vec<(&str, Entries)> = if annotation {
-                        vec![(msg!("Generic Annotation"), vec![(Some(Which::Plan), "Ref. Level")])]
+                    let paper = self.active_family().map(|ed| ed.category).filter(|c| c.is_paper());
+                    let groups: Vec<(&str, Entries)> = if let Some(c) = paper {
+                        vec![(super::paper_view_name(c), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
                         vec![
                             (msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")]),

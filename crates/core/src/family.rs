@@ -35,6 +35,7 @@ pub mod purge;
 pub(crate) mod reload;
 pub mod select;
 pub mod sketch;
+pub mod title_block;
 mod validate;
 pub mod views;
 pub mod visibility;
@@ -99,6 +100,9 @@ pub enum Category {
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
     /// view and never built into the model.
     Annotation,
+    /// A title block: a sheet's paper, two-dimensional as an annotation family is, each type a paper (`title_block.rs`).
+    #[serde(rename = "title_block")]
+    TitleBlock,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -175,7 +179,7 @@ impl Category {
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation => ("", "", None),
+            Category::Annotation | Category::TitleBlock => ("", "", None),
         }
     }
 
@@ -263,7 +267,7 @@ impl Category {
         match self {
             Category::Door => "door",
             Category::Window => "window",
-            Category::Annotation => "annotation",
+            Category::Annotation | Category::TitleBlock => "annotation",
             other => crate::graphics::component_category(other).unwrap_or(crate::graphics::COMPONENT),
         }
     }
@@ -271,6 +275,12 @@ impl Category {
     /// Whether it is a two-dimensional annotation family rather than a component.
     pub fn is_annotation(self) -> bool {
         self == Category::Annotation
+    }
+
+    /// Whether a family of it is two-dimensional on paper, its millimetres the paper's: an annotation family or a title
+    /// block. Only an annotation family is placed as a symbol, a heading or a tag.
+    pub fn is_paper(self) -> bool {
+        matches!(self, Category::Annotation | Category::TitleBlock)
     }
 }
 
@@ -1399,6 +1409,13 @@ pub struct Family {
     /// its insertion point's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_calculation_point: Option<[Expr; 3]>,
+    /// A title block's drawing area, where its sheet's views go: its least and greatest corners in paper mm, numbers or
+    /// formulas of its parameters (`Sheet Width`, `Sheet Height`), inside every type's paper (`title_block.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing_area: Option<[[Expr; 2]; 2]>,
+    /// A title block's sheet prints its standard's folding marks (on, the default); off, none.
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
+    pub folding_marks: bool,
     /// Whether sections cut its forms, over its category's rule ([`Family::cuts_in_views`]); none, the category's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_in_views: Option<bool>,
@@ -1454,6 +1471,8 @@ impl Default for Family {
             cut_with_voids_when_loaded: false,
             shared: false,
             room_calculation_point: None,
+            drawing_area: None,
+            folding_marks: true,
             cut_in_views: None,
             omniclass: None,
             nested: Vec::new(),
@@ -2119,9 +2138,14 @@ impl Family {
         self.category.is_annotation()
     }
 
+    /// Whether it is two-dimensional on paper: an annotation family or a title block ([`Category::is_paper`]).
+    pub fn is_paper(&self) -> bool {
+        self.category.is_paper()
+    }
+
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
-        if self.is_annotation() { Space::Annotation } else { Space::Model }
+        if self.is_paper() { Space::Annotation } else { Space::Model }
     }
 
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
@@ -2235,6 +2259,7 @@ impl Family {
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
+        self.drawing_area.iter_mut().flatten().flatten().for_each(&mut expr);
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -2371,6 +2396,8 @@ impl Family {
         if self.category.hosted() {
             done.insert(WALL.to_string(), Val::Number(wall));
         }
+        // A title block's paper, which its formulas and labels read as Sheet Width and Sheet Height.
+        self.seed_paper(set, &mut done);
         done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
         let seeded = done.clone();
         for p in &self.parameters {
@@ -2497,9 +2524,10 @@ impl Family {
         if self.types.is_empty() {
             return Err("it needs a type: add one to `types`".into());
         }
-        if self.is_annotation() {
+        if self.is_paper() {
             if !self.forms.is_empty() {
-                return Err("an annotation family is two-dimensional: it has no forms or connectors".into());
+                let what = if self.is_title_block() { "a title block" } else { "an annotation family" };
+                return Err(format!("{what} is two-dimensional: it has no forms or connectors"));
             }
             for (what, present) in [
                 ("connectors", !self.connectors.is_empty()),
@@ -2658,7 +2686,7 @@ impl Family {
             }
             for (k, p) in label.parts.iter().enumerate() {
                 let said = |e: String| format!("symbol {}: its label's part {}: {e}", i + 1, k + 1);
-                if !self.parameters.iter().any(|q| q.name == p.parameter) {
+                if !self.reads(&p.parameter) {
                     let there: Vec<&str> = self.parameters.iter().map(|q| q.name.as_str()).collect();
                     return Err(said(format!(
                         "`{}` isn't one of the family's parameters; it has {}",
@@ -2669,7 +2697,7 @@ impl Family {
                 part_words(p).map_err(said)?;
             }
             for name in fields(&label.value).map_err(|e| format!("symbol {}: {e}", i + 1))? {
-                if !self.parameters.iter().any(|p| p.name == name) {
+                if !self.reads(name) {
                     return Err(format!("symbol {}: its text `{{{name}}}`: {}", i + 1, not_a_parameter(name, &self.parameters)));
                 }
             }
@@ -2717,9 +2745,10 @@ impl Family {
             }
         }
         annotation::check_text_types(self)?;
-        if self.is_annotation() {
+        if self.is_paper() {
             annotation::check(self)?;
         }
+        self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
         self.check_nested(has_material, chain, total)?;
@@ -3030,7 +3059,7 @@ impl Family {
             )));
         }
         // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
-        if sym.fill.is_some() && self.is_annotation() {
+        if sym.fill.is_some() && self.is_paper() {
             return Ok(None);
         }
         if let Some(f) = &sym.fill
@@ -3084,7 +3113,7 @@ impl Family {
             if height <= 0.0 {
                 return Err(said(format!("its text has height {height}; it needs a height above zero")));
             }
-            let text = label_text(l, values, &self.parameters, self.samples, self.is_annotation()).map_err(said)?;
+            let text = label_text(l, values, &self.parameters, self.samples, self.is_paper()).map_err(said)?;
             return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub, color)));
         }
         let mut pts = Vec::new();

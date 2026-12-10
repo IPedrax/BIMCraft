@@ -234,7 +234,7 @@ pub fn check(family: &Family) -> Result<(), String> {
                 return Err(said("its text type is a name of up to 1024 characters on one line".into()));
             }
             for name in super::fields(&l.value).map_err(said)? {
-                if !family.parameters.iter().any(|p| p.name == name) {
+                if !family.reads(name) {
                     return Err(said(format!("its text `{{{name}}}`: {}", not_a_parameter(name, &family.parameters))));
                 }
             }

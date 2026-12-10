@@ -8546,7 +8546,9 @@ impl AnnotationPlace {
 /// scale, or a model millimetre as it is.
 pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, sheet: bool) {
     let Some(f) = m.families.get(&a.family) else { return };
-    if !f.is_annotation() {
+    // A title block is drawn so too where something stands one in (the Family Editor's canvas); a project's check lets
+    // only an annotation family be placed as a symbol.
+    if !f.is_paper() {
         return;
     }
     let values = match f.values(&a.type_name, &a.params) {
@@ -8900,7 +8902,7 @@ fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'sta
 
 /// The corners of an annotation instance's box, in the view's own terms: what its plan's extent and its picking need.
 fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
-    let Some(f) = m.families.get(&a.family).filter(|f| f.is_annotation()) else { return Vec::new() };
+    let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
     let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
     let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
     let k = if f.scale_with_view { scale_of(m, a.view) } else { 1.0 };

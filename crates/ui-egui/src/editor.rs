@@ -19,6 +19,7 @@ pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
 mod nested;
+pub(crate) mod new_title_block;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
 mod pivot;
@@ -872,7 +873,7 @@ impl FamilyEditor {
             writing: None,
             label_dialog: None,
         };
-        if f.category.is_annotation() {
+        if f.category.is_paper() {
             // Its one view is the plan, drawn in its own millimetres.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
@@ -1053,7 +1054,13 @@ impl FamilyEditor {
     pub(crate) fn blank(category: Category) -> FamilyEditor {
         let length = |name: &str, value: f64| json!({"name": name, "value": value});
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
-        let family = if category.is_annotation() {
+        let family = if category == Category::TitleBlock {
+            // A sheet of A3, landscape, the default standard's border and title box on it; New Family asks for the paper.
+            bimcraft_core::family::title_block::starter(&Model::new("Title Block"), "A3", false)
+                .ok()
+                .and_then(|f| serde_json::to_value(f).ok())
+                .unwrap_or_default()
+        } else if category.is_annotation() {
             // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
             json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
                    "types": {"Standard": {}}})
@@ -1074,7 +1081,7 @@ impl FamilyEditor {
         }
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
-        if category.is_annotation() {
+        if category.is_paper() {
             // The plan is its canvas: a paper millimetre is a unit of the family there.
             editor.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
@@ -1187,7 +1194,7 @@ impl FamilyEditor {
             // The scratch stands the family at its own size: an annotation family's paper scaling is a view's, not the
             // editor's, so it is drawn 1 : 1 here.
             let mut scratch = family.clone();
-            if scratch.is_annotation() {
+            if scratch.is_paper() {
                 scratch.scale_with_view = false;
             }
             // A label's part that says nothing shows its Sample Value here, as Revit's Family Editor does.
@@ -1209,7 +1216,7 @@ impl FamilyEditor {
                 p["sill"] = json!(0);
             }
             place(&mut s, kind, p)?;
-        } else if family.is_annotation() {
+        } else if family.is_paper() {
             // Its symbols are drawn in the plan of Ref. Level, its own millimetres at 1 : 1.
             let level = match s.model_mut().levels().first() {
                 Some((id, _)) => *id,
@@ -1287,7 +1294,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 21] = [
+pub(crate) const CATEGORIES: [Category; 22] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1309,7 +1316,13 @@ pub(crate) const CATEGORIES: [Category; 21] = [
     Category::Door,
     Category::Window,
     Category::Annotation,
+    Category::TitleBlock,
 ];
+
+/// What a paper family's one view (its plan) goes by in its tab, its title and the Project Browser.
+pub(crate) fn paper_view_name(c: Category) -> &'static str {
+    if c == Category::TitleBlock { msg!("Title Block") } else { msg!("Generic Annotation") }
+}
 
 pub(crate) fn category_label(c: Category) -> String {
     t(match c {
@@ -1334,6 +1347,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
+        Category::TitleBlock => msg!("Title Blocks"),
     })
     .to_string()
 }
@@ -1472,7 +1486,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     let label = ed.is_label(i);
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
-    let annotation = ed.category.is_annotation();
+    let annotation = ed.category.is_paper();
     let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
@@ -1814,6 +1828,11 @@ impl BimApp {
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
+        // A title block asks for its paper first.
+        if category == Category::TitleBlock {
+            self.ask_title_block_paper();
+            return;
+        }
         let mut editor = FamilyEditor::blank(category);
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);

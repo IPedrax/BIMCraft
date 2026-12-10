@@ -28,7 +28,7 @@ impl FamilyEditor {
     /// Opened, an annotation family takes in as its own the project's text types its texts name that it hasn't, and one with
     /// none at all the project's `default` (or a starter, where the project hasn't it), which new texts are placed in.
     pub(crate) fn adopt_text_types(&mut self, project: &Model, default: &str) {
-        if !self.category.is_annotation() {
+        if !self.category.is_paper() {
             return;
         }
         for y in self.symbols.iter().filter(|y| y.part == Part::Text) {
@@ -100,7 +100,7 @@ impl FamilyEditor {
 
     /// A new text or label, symbol `i`, in the text type new texts are placed in, as tall as it says.
     pub(crate) fn in_current_text_type(&mut self, i: usize) {
-        if !self.category.is_annotation() || !self.text_types.contains_key(&self.text_type) {
+        if !self.category.is_paper() || !self.text_types.contains_key(&self.text_type) {
             return;
         }
         let name = self.text_type.clone();
