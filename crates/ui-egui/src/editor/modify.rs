@@ -890,8 +890,8 @@ impl FamilyEditor {
         let (tool, o, snaps) = (m.tool, self.views.modify_options.clone(), self.snaps);
         let hover = response.hover_pos().filter(|p| pane.contains(*p)).and_then(|p| at(p).ok());
         let under = response.hover_pos().filter(|p| pane.contains(*p));
-        let axis_pick = under.and_then(&axis_at).and_then(Result::ok);
-        let offset_pick = under.and_then(&offset_at).and_then(Result::ok);
+        let axis_pick = under.and_then(axis_at).and_then(Result::ok);
+        let offset_pick = under.and_then(offset_at).and_then(Result::ok);
         let axis = axis_pick.map(|(_, a)| a);
         // Drawn only while every point of it is on screen: one behind the eye would draw a line across the view.
         let seen = |q: P2| project(space.point(q)).filter(|p| pane.expand(2000.0).contains(*p));

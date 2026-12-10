@@ -934,10 +934,7 @@ fn unpack(archive: &[u8], out: &Path) -> Result<Manifest, String> {
         let Some(relative) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
             return Err(format!("the archive has an unsafe path `{name}`"));
         };
-        if name.contains('\\')
-            || relative.is_absolute()
-            || relative.components().any(|c| matches!(c, std::path::Component::ParentDir))
-        {
+        if name.contains('\\') || relative.is_absolute() || relative.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             return Err(format!("the archive has an unsafe path `{name}`"));
         }
         if entry.is_dir() {
