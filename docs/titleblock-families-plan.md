@@ -127,14 +127,19 @@ title block, never with `annotation`, and never nests into a model family.
 - **Folding marks.** A family option, `Folding Marks: by standard | none`. The standard's marks still print by default,
   because they depend on the paper and the standard, not on the design.
 
-### 2. Labels as their own symbol
+### 2. Labels: parts on a text
 
-A new symbol kind, `label`, separate from `text`. Both kinds get a migration from today's `text` holding `{…}`:
+A label is a `text` symbol with `parts` (decided while building stage 3: a new symbol kind would make a build of today
+refuse the family, so it would need a FORMAT bump). The `family` command gives a label its `value` as the `{Parameter}`
+text of its parts, which a build from before parts letters the same, so no FORMAT bump is needed. A `text` with parts is
+a label and one without is a text, so the two are told apart. The Family Editor opens an older `{…}` text as the parts
+that say the same (`Label::parts_of`):
 
 ```json
-{"label": {"at": [12, 8], "text_type": "Title 3.5", "width": 60, "align": "left", "valign": "bottom",
-           "parts": [{"parameter": "SHEET_NUMBER", "prefix": "Sheet ", "suffix": "", "sample": "A101", "break": false},
-                     {"parameter": "Drawn By", "prefix": "by ", "sample": "AB"}]}}
+{"text": {"at": [12, 8], "text_type": "Title 3.5", "wrap": 60, "align": "left", "valign": "bottom",
+          "value": "Sheet {SHEET_NUMBER} by {Drawn By}",
+          "parts": [{"parameter": "SHEET_NUMBER", "prefix": "Sheet ", "suffix": "", "sample": "A101", "break": false},
+                    {"parameter": "Drawn By", "prefix": "by ", "sample": "AB"}]}}
 ```
 
 - **What a part can name**, checked by `Family::check` and the project's `Model::check`:
@@ -259,9 +264,11 @@ every later stage needs first.
    Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
    selecting the title block on the paper. The old `TitleBlock` and a sheet's own size still work beside it until stage
    7, so `main` keeps opening every project.
-3. **Labels.** The `label` symbol, its parts, sheet, project information and project parameter sources, formatting by
-   units, the new built-in sheet fields, Edit Label, and the migration of `{…}` texts to labels in annotation families.
-   This also fixes the five problems listed under *Labels today*.
+3. **Labels.** In two parts:
+   - **3a, in its own PR:** a label's parts, Edit Label, New Parameter, and `{…}` texts opened as labels in annotation
+     families. This fixes problems 1 to 3 under *Labels today*.
+   - **3b, after stage 2:** sheet, project information and project parameter sources, formatting by units, and the new
+     built-in sheet fields. This fixes problems 4 and 5.
 4. **Pictures in families.** The `image` symbol, `Family::images`, Insert > Image, grips, `.bimf` round trip.
 5. **Nested generic annotations.** Drawing nested annotation families in 2D, Load Family and the Symbol tool in the
    editor, parameter bindings.
