@@ -389,8 +389,9 @@ pub(crate) struct Input {
     /// Whether the user's orbit key (Settings > Graphics; ⌘ on a Mac by default) is held this frame.
     pub(crate) orbit: bool,
     pub(crate) latest: Option<Pos2>,
-    /// What a click on the triad asked for.
+    /// What a click on the triad asked for, and what the view house was asked for (a click, a drag, its menu).
     pub(crate) asked: Option<Ask>,
+    pub(crate) house: Option<crate::view_house::Ask>,
     /// The 3D mouse's cap off rest, while the window has focus (the wheel is left alone meanwhile: 3DxWare may make wheel turns
     /// of the cap), and how long a frame lasts, seconds.
     pub(crate) motion: Option<crate::spacemouse::Motion>,
@@ -425,7 +426,7 @@ impl Input {
         let motion = device.filter(|_| focused);
         let wheel = if motion.is_some() { 0.0 } else { wheel };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, orbit, latest, asked, motion, frame }
+        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -553,6 +554,15 @@ pub struct Orbit {
     pub(crate) wall_base: Option<f64>,
     /// Where the pointer was over the navigation triad in the last frame (`triad.rs`).
     pub(crate) triad: crate::triad::Over,
+    /// Which gizmo the view shows in its corner, the house or the triad (its owner sets it from Settings each frame), and
+    /// where it stood in the last frame's input.
+    pub(crate) gizmo: crate::view_house::Gizmo,
+    pub(crate) nav: Option<crate::view_house::Nav>,
+    /// Where the pointer was over the view house in the last frame (`view_house.rs`), and the camera's glide a click on it
+    /// began: its turn, then (`glide_fit`, once the fit is worked out) its zoom to fit.
+    pub(crate) house: crate::view_house::Over,
+    pub(crate) glide: Option<crate::view_house::Glide>,
+    glide_fit: bool,
     /// What the Aligned Dimension tool has picked in the 3D view so far: its references, before a click places its line.
     pub(crate) dim3: Vec<Ref3>,
     placement_drag: Option<PlacementDrag>,
@@ -566,7 +576,7 @@ pub struct Orbit {
     /// Which view this is to the card, which keeps one mesh of another view's beside its own (`Gpu::hold_for`).
     slot: u64,
     /// What its processor picture's texture is called.
-    name: &'static str,
+    pub(crate) name: &'static str,
     /// Whether a drag with the primary button orbits (a hand without a middle button), where it has nothing else to do: the family
     /// views', which have no selection box to give it. The project's 3D view's primary button boxes, and never moves the camera.
     pub(crate) hand_orbits: bool,
@@ -648,6 +658,11 @@ impl Default for Orbit {
             plane: None,
             wall_base: None,
             triad: Default::default(),
+            house: Default::default(),
+            gizmo: Default::default(),
+            nav: None,
+            glide: None,
+            glide_fit: false,
             dim3: Vec::new(),
             placement_drag: None,
             opening: None,
@@ -889,115 +904,26 @@ fn on_screen(cam: &Camera, rect: Rect, ppp: f32, p: [f64; 3]) -> Pos2 {
     rect.min + vec2(x as f32 / ppp, y as f32 / ppp)
 }
 
+/// The view house's menu in the project's 3D view `active`: whether it is in perspective, and the views of `model` it can be
+/// oriented to (`orient::targets`), a level twice, as its floor plan and its ceiling plan.
+fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
+    use bimcraft_core::orient::{Kind, targets};
+    let perspective = active.and_then(|id| match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::View3D(v)) => Some(v.perspective.is_some_and(|p| p.on)),
+        _ => None,
+    });
+    let views = targets(model, active)
+        .into_iter()
+        .map(|(kind, id, name)| (kind, name, crate::view_house::Target::View(id, kind == Kind::CeilingPlan)))
+        .collect();
+    crate::view_house::Menu { perspective: Some(perspective.unwrap_or(false)), views, gizmo: Default::default() }
+}
+
 pub(crate) fn rgb(c: Color32) -> Rgb {
     Rgb(c.r(), c.g(), c.b())
 }
 
-/// The ViewCube's faces, as Revit's: the direction each looks from (its outward normal), its name, and the camera's azimuth and
-/// elevation that look at the model from that side.
-const CUBE_FACES: [(P3, &str, f64, f64); 6] = [
-    ([0., 0., 1.], msg!("TOP"), -90., 89.),
-    ([0., 0., -1.], msg!("BOTTOM"), -90., -89.),
-    ([0., -1., 0.], msg!("FRONT"), -90., 0.),
-    ([0., 1., 0.], msg!("BACK"), 90., 0.),
-    ([1., 0., 0.], msg!("RIGHT"), 0., 0.),
-    ([-1., 0., 0.], msg!("LEFT"), 180., 0.),
-];
-
-/// What a click on the ViewCube asks for: Home (the house over its corner), or to look from the side of the zone clicked (a
-/// face, an edge or a corner), the camera's azimuth and elevation.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Cube {
-    Home,
-    Look(f64, f64),
-}
-
-/// How far a face's edge and corner zones reach in from its rim, as a part of half its width.
-const CUBE_BAND: f64 = 0.3;
-
-/// A zone of the ViewCube, by the direction it looks at the model from: -1, 0 or 1 along x, y and z. A face has one of them
-/// set, an edge two (those of the two faces it joins), a corner three.
-pub(crate) type Zone = [i8; 3];
-
-/// -1, 0 or 1 as `c` is, of a unit axis.
-fn sign(c: f64) -> i8 {
-    if c > 0.5 {
-        1
-    } else if c < -0.5 {
-        -1
-    } else {
-        0
-    }
-}
-
-/// A face of the ViewCube turned to the eye: its outward normal, the two axes round it, and where it stands on screen, its
-/// centre and half its width along each of those axes; and its name.
-struct Side {
-    normal: P3,
-    axes: (usize, usize),
-    centre: Pos2,
-    along: (egui::Vec2, egui::Vec2),
-    label: &'static str,
-}
-
-impl Side {
-    /// The point of the face at `u` and `v`, each from -1 to 1 across it along its two axes.
-    fn at(&self, u: f64, v: f64) -> Pos2 {
-        self.centre + self.along.0 * u as f32 + self.along.1 * v as f32
-    }
-
-    fn outline(&self) -> Vec<Pos2> {
-        vec![self.at(-1., -1.), self.at(1., -1.), self.at(1., 1.), self.at(-1., 1.)]
-    }
-
-    /// Where `at` is on the face, as `(u, v)`; none off it, or when the face is seen edge on.
-    fn uv(&self, at: Pos2) -> Option<(f64, f64)> {
-        let (a, b, d) = (self.along.0, self.along.1, at - self.centre);
-        let det = f64::from(a.x * b.y - a.y * b.x);
-        if det.abs() < 1e-6 {
-            return None;
-        }
-        let (u, v) = (f64::from(d.x * b.y - d.y * b.x) / det, f64::from(a.x * d.y - a.y * d.x) / det);
-        (u.abs() <= 1.0 && v.abs() <= 1.0).then_some((u, v))
-    }
-
-    /// The zone at `at`: the face's own in its middle, and within the band of its rim the edge's or the corner's there.
-    fn zone(&self, at: Pos2) -> Option<Zone> {
-        let (u, v) = self.uv(at)?;
-        let band = |t: f64| {
-            if t > 1.0 - CUBE_BAND {
-                1
-            } else if t < CUBE_BAND - 1.0 {
-                -1
-            } else {
-                0
-            }
-        };
-        let mut zone = self.normal.map(sign);
-        zone[self.axes.0] = band(u);
-        zone[self.axes.1] = band(v);
-        Some(zone)
-    }
-
-    /// The part of the face that is `zone`'s: its middle for the face's own, a strip along its rim for an edge's, a square
-    /// in its corner for a corner's; none when the zone isn't on this face.
-    fn part(&self, zone: Zone) -> Option<Vec<Pos2>> {
-        let own = self.normal.map(sign);
-        if !(0..3).all(|k| k == self.axes.0 || k == self.axes.1 || zone[k] == own[k]) {
-            return None;
-        }
-        let span = |side: i8| match side {
-            -1 => (-1.0, CUBE_BAND - 1.0),
-            1 => (1.0 - CUBE_BAND, 1.0),
-            _ => (CUBE_BAND - 1.0, 1.0 - CUBE_BAND),
-        };
-        let ((u0, u1), (v0, v1)) = (span(zone[self.axes.0]), span(zone[self.axes.1]));
-        Some(vec![self.at(u0, v0), self.at(u1, v0), self.at(u1, v1), self.at(u0, v1)])
-    }
-}
-
-/// The ViewCube, which turns a view's camera: where it stands, its faces, what a click on it asks for and how it is drawn. It
-/// needs only a camera and the view's rect, so any 3D view may show one.
+/// What tests read of a view's picture.
 impl Orbit {
     /// The scale of the picture on screen, for a test of what a moving camera draws.
     #[cfg(test)]
@@ -1016,129 +942,6 @@ impl Orbit {
     #[cfg(test)]
     pub(crate) fn tints_shown(&self) -> Vec<(Id, Rgb)> {
         self.shown.as_ref().map(|s| s.2.clone()).unwrap_or_default()
-    }
-
-    /// Where the ViewCube stands in view `rect`: its top right corner, 84 px across.
-    pub(crate) fn cube_rect(rect: Rect) -> Rect {
-        Rect::from_min_size(rect.right_top() + vec2(-98.0, 14.0), vec2(84.0, 84.0))
-    }
-
-    /// The house over the ViewCube's corner: Home, Revit's default 3D view.
-    pub(crate) fn home_rect(rect: Rect) -> Rect {
-        Rect::from_min_size(Self::cube_rect(rect).left_top() + vec2(-4.0, -6.0), vec2(18.0, 18.0))
-    }
-
-    /// Whether `at` is on the ViewCube or its house, in view `rect`.
-    pub(crate) fn on_cube(rect: Rect, at: Pos2) -> bool {
-        Self::cube_rect(rect).contains(at) || Self::home_rect(rect).contains(at)
-    }
-
-    /// The ViewCube's faces that face the camera, as they stand on screen.
-    fn cube_sides(cam: &Camera, rect: Rect) -> Vec<Side> {
-        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-89.0, 89.0).to_radians());
-        let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
-        let right = [-a.sin(), a.cos(), 0.0];
-        let up =
-            [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
-        let box_ = Self::cube_rect(rect);
-        let (c, half) = (box_.center(), box_.width() as f64 * 0.27);
-        let dot = |p: P3, q: P3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        // A direction of the cube's own, as it lies on screen.
-        let across = |p: P3| vec2((dot(p, right) * half) as f32, (-dot(p, up) * half) as f32);
-        CUBE_FACES
-            .iter()
-            .filter(|(n, ..)| dot(*n, back) > 0.02)
-            .map(|(n, label, ..)| {
-                // The face's two other axes, round it in turn.
-                let k = n.iter().position(|v| v.abs() > 0.5).unwrap_or(2);
-                let axes = ((k + 1) % 3, (k + 2) % 3);
-                let axis = |i: usize| {
-                    let mut p = [0.0; 3];
-                    p[i] = 1.0;
-                    across(p)
-                };
-                Side { normal: *n, axes, centre: c + across(*n), along: (axis(axes.0), axis(axes.1)), label }
-            })
-            .collect()
-    }
-
-    /// The ViewCube's faces that face the camera, each on screen with its name and the view it gives. Tests find a face by it.
-    #[cfg(test)]
-    pub(crate) fn cube_faces(cam: &Camera, rect: Rect) -> Vec<(Vec<Pos2>, &'static str, f64, f64)> {
-        let face = |s: &Side| {
-            let (azimuth, elevation) = Self::cube_look(s.normal.map(sign));
-            (s.outline(), s.label, azimuth, elevation)
-        };
-        Self::cube_sides(cam, rect).iter().map(face).collect()
-    }
-
-    /// The ViewCube's zone at `at` in view `rect`, seen through `cam`: a face's in its middle; within the band of its rim
-    /// the edge's it shares with the face beside it, or the corner's it shares with two. None off the cube.
-    pub(crate) fn cube_zone(cam: &Camera, rect: Rect, at: Pos2) -> Option<Zone> {
-        Self::cube_sides(cam, rect).iter().find_map(|s| s.zone(at))
-    }
-
-    /// The camera's azimuth and elevation that look at the model from `zone`: a face's as the table has them (the top's and
-    /// the bottom's a degree short of straight down and up, facing north), an edge's and a corner's from between their faces
-    /// (45° up over an edge of the top, 35.26° over a corner).
-    pub(crate) fn cube_look(zone: Zone) -> (f64, f64) {
-        if let Some((.., az, el)) = CUBE_FACES.iter().find(|(n, ..)| n.map(sign) == zone) {
-            return (*az, *el);
-        }
-        let d = zone.map(f64::from);
-        let flat = d[0].hypot(d[1]);
-        (if flat > 0.0 { d[1].atan2(d[0]).to_degrees() } else { -90.0 }, d[2].atan2(flat).to_degrees())
-    }
-
-    /// What a click at `at` on the ViewCube in view `rect`, seen through `cam`, asks for: Home on the house, else the side of
-    /// the zone there, a face's, an edge's or a corner's; nothing off them.
-    pub(crate) fn cube_click(cam: &Camera, rect: Rect, at: Pos2) -> Option<Cube> {
-        if Self::home_rect(rect).contains(at) {
-            return Some(Cube::Home);
-        }
-        Self::cube_zone(cam, rect, at).map(|zone| {
-            let (azimuth, elevation) = Self::cube_look(zone);
-            Cube::Look(azimuth, elevation)
-        })
-    }
-
-    /// Where `zone` shows on the ViewCube: the middle of its part on each face that has it (an edge's on two when both show,
-    /// a corner's on three). Tests click and hover there.
-    #[cfg(test)]
-    pub(crate) fn cube_zone_at(cam: &Camera, rect: Rect, zone: Zone) -> Vec<Pos2> {
-        let middle = |part: Vec<Pos2>| part.iter().fold(Pos2::ZERO, |a, q| a + q.to_vec2() / part.len() as f32);
-        Self::cube_sides(cam, rect).iter().filter_map(|s| s.part(zone)).map(middle).collect()
-    }
-
-    /// The ViewCube drawn on `p` in view `rect` as `cam` turns it: the faces turned to the eye, named; the zone
-    /// under `hover` lit on every face that shows it (a face's middle, an edge's strip on both its faces, a corner's square on
-    /// all three); the house over its corner.
-    pub(crate) fn draw_cube(p: &egui::Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>) {
-        let cp = canvas_pal();
-        let face_fill = if crate::style::canvas_dark() { Color32::from_rgb(92, 97, 106) } else { Color32::from_rgb(236, 237, 239) };
-        let edge = if crate::style::canvas_dark() { Color32::from_rgb(150, 155, 165) } else { Color32::from_rgb(120, 124, 130) };
-        let sides = Self::cube_sides(cam, rect);
-        let lit = hover.and_then(|h| Self::cube_zone(cam, rect, h));
-        for side in &sides {
-            p.add(egui::Shape::convex_polygon(side.outline(), face_fill, Stroke::NONE));
-            if let Some(part) = lit.and_then(|zone| side.part(zone)) {
-                p.add(egui::Shape::convex_polygon(part, cp.hover.gamma_multiply(0.6), Stroke::NONE));
-            }
-        }
-        // The faces' outlines over the fills, so that a lit strip doesn't thin the rim it lies along.
-        for side in &sides {
-            p.add(egui::Shape::closed_line(side.outline(), Stroke::new(1.0, edge)));
-            p.text(
-                side.at(0.0, 0.0),
-                egui::Align2::CENTER_CENTER,
-                t(side.label),
-                egui::FontId::proportional(9.5),
-                cp.text.gamma_multiply(0.85),
-            );
-        }
-        let home = Self::home_rect(rect);
-        let home_lit = hover.is_some_and(|h| home.contains(h));
-        crate::icons::paint(p, crate::icons::Icon::Home, home, if home_lit { cp.hover } else { edge });
     }
 }
 
@@ -1505,6 +1308,7 @@ impl Orbit {
 
     pub(crate) fn prepare_fit(&mut self, ctx: &egui::Context, model: &Arc<Model>) -> Option<String> {
         if self.fit_from.is_some_and(|from| self.camera != Some(from)) {
+            self.glide_fit = false;
             self.fit_worker = None;
             self.fit_target = None;
             self.fit_requested = None;
@@ -1517,7 +1321,12 @@ impl Orbit {
                 && Arc::ptr_eq(&done.model, model)
                 && self.scene.as_ref().is_some_and(|(_, scene)| Arc::ptr_eq(scene, &done.scene))
             {
-                self.camera = Some(done.camera);
+                // After a turn the view house asked for, the fit glides in too.
+                if std::mem::take(&mut self.glide_fit) {
+                    self.glide = Some(crate::view_house::Glide { from: done.from, to: done.camera, done: 0.0, then_fit: false });
+                } else {
+                    self.camera = Some(done.camera);
+                }
             }
             self.fit_target = None;
             self.fit_requested = None;
@@ -1530,6 +1339,7 @@ impl Orbit {
                 if let Some(done) = fit_scene(job, &crate::view_worker::Cancel::default()) {
                     self.camera = Some(done.camera);
                     self.fit_target = None;
+                    self.glide_fit = false;
                 }
                 return None;
             }
@@ -1555,21 +1365,72 @@ impl Orbit {
         }
         None
     }
-    /// The frame's input over the view in `rect` (its navigation bar's corner at `nav`), `response` its widget's: the triad's widget
-    /// laid over the view's first, so a click or a drag on it is its own and the model behind never sees it.
+    /// The frame's input over the view in `rect` (its navigation bar's corner at `nav`), `response` its widget's: the view house's
+    /// widget (left of `nav`, its menu's views asked of `menu` while it is open) and the triad's (left of the house) laid over the
+    /// view's first, so a click or a drag on either is its own and the model behind never sees it.
     /// `device` is the 3D mouse's cap, which counts only while the window has focus.
     pub(crate) fn input(
         &mut self,
         ui: &Ui,
         rect: Rect,
         response: &egui::Response,
-        nav: Pos2,
+        nav: crate::view_house::Nav,
         device: Option<crate::spacemouse::Motion>,
+        menu: &dyn Fn() -> crate::view_house::Menu,
     ) -> Input {
-        let asked = self.triad_input(ui, rect, nav);
-        let input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
+        // The one gizmo that shows: the house, or the triad where it would stand; each has the same right-click menu.
+        self.nav = Some(nav);
+        let (asked, house) = match self.gizmo {
+            crate::view_house::Gizmo::House => {
+                self.triad = Default::default();
+                (None, self.house_input(ui, nav.canvas, nav.corner, menu).0)
+            }
+            crate::view_house::Gizmo::Triad => {
+                self.house = Default::default();
+                self.triad_input(ui, nav.canvas, nav.corner, menu)
+            }
+        };
+        let mut input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
+        input.house = house;
         (self.rect, self.ppp) = (rect, input.ppp);
         input
+    }
+
+    /// Where the view house stands in view `rect`, left of `nav` (the navigation bar's corner).
+    #[cfg(test)]
+    pub(crate) fn house_rect(rect: Rect, nav: Pos2) -> Option<Rect> {
+        crate::view_house::rect(rect, nav)
+    }
+
+    /// The camera turned to look from `azimuth` and `elevation`, gliding there from `from`, and then fitted over the model.
+    pub(crate) fn turn_to(&mut self, from: Camera, azimuth: f64, elevation: f64) {
+        let to = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), ..from };
+        self.cancel_fit();
+        self.glide = Some(crate::view_house::Glide { from, to, done: 0.0, then_fit: true });
+    }
+
+    /// The glide under way, a frame on: the camera it gives, or none when there is none. One that arrives fits the model, gliding
+    /// again to the fit once it is worked out.
+    fn glide_frame(&mut self, ui: &Ui) -> Option<Camera> {
+        let mut g = self.glide?;
+        let ctx = ui.ctx();
+        // As long as the interface's animations take: none where they are off (the tests').
+        let length = crate::view_house::GLIDE * f64::from(ui.style().animation_time) / (1.0 / 12.0);
+        let dt = ctx.input(|i| f64::from(i.stable_dt)).clamp(0.0, 0.1);
+        g.done = if length <= 1e-6 { 1.0 } else { g.done + dt / length };
+        let cam = g.at();
+        if g.done >= 1.0 {
+            self.glide = None;
+            if g.then_fit {
+                self.camera = Some(g.to);
+                self.fit();
+                self.glide_fit = true;
+            }
+            return Some(g.to);
+        }
+        self.glide = Some(g);
+        ctx.request_repaint();
+        Some(cam)
     }
 
     /// `cam` zoomed by the wheel and a pinch, a notch (about 50 points) a fifth, toward what the picture on screen shows under the
@@ -1660,9 +1521,25 @@ impl Orbit {
         if let Some(Ask::Turn(end)) = input.asked {
             cam = bimcraft_core::triad::turned(cam, end);
         }
+        // The hand, the wheel and the triad take the camera from a glide the view house began.
+        let moved = self.drag.is_some() || input.wheel != 0.0 || input.pinch != 1.0 || input.motion.is_some() || input.asked.is_some();
+        match input.house {
+            Some(crate::view_house::Ask::Look(azimuth, elevation)) => self.turn_to(cam, azimuth, elevation),
+            // A drag on the house orbits round the middle of what the view shows, as the hand's does.
+            Some(crate::view_house::Ask::Turn(d)) => {
+                self.glide = None;
+                let pivot = self.extent().map_or(cam.target, |(lo, hi)| std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0));
+                cam = cam.orbit_about(-f64::from(d.x) * 0.4, f64::from(d.y) * 0.4, pivot);
+            }
+            _ if moved => self.glide = None,
+            _ => {}
+        }
+        if let Some(glided) = self.glide_frame(ui) {
+            cam = glided;
+        }
         self.camera = Some(cam);
         // The hand, the wheel and the 3D mouse have let the camera be.
-        let settled = self.drag.is_none() && input.wheel == 0.0 && input.pinch == 1.0 && input.motion.is_none();
+        let settled = self.drag.is_none() && self.glide.is_none() && input.wheel == 0.0 && input.pinch == 1.0 && input.motion.is_none();
         Nav { cam, settled, selected_box }
     }
 
@@ -2048,7 +1925,14 @@ impl BimApp {
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
         let nav_corner = self.nav_corner(rect);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion).filter(|_| !self.passive);
-        let mut input = self.orbit.input(ui, rect, &response, nav_corner, device);
+        // The view house's menu: the project's views to orient to, and whether the view is in perspective.
+        let active = self.active_3d();
+        let views_model = Arc::clone(&self.session.model);
+        let gizmo = self.gizmos.project;
+        self.orbit.gizmo = gizmo;
+        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, active) };
+        let nav = crate::view_house::Nav { canvas: rect, corner: nav_corner };
+        let mut input = self.orbit.input(ui, rect, &response, nav, device, &menu);
         // The press or the wheel that made a floating 3D view the active one is its own, its widget a frame too new to be hit.
         if input.hover.is_none() && self.canvas.woken(ui) {
             input.hover = ui.input(|i| i.pointer.hover_pos()).filter(|at| rect.contains(*at));
@@ -3343,12 +3227,17 @@ impl BimApp {
             drag.outline(&p, |q| on_screen(&cam, rect, self.orbit.ppp, q));
         }
         self.nav_bar3d(ui, &p, rect);
-        // The navigation triad, over the picture whichever painter made it; Alt and a click on it sets the work plane.
-        self.orbit.triad_draw(&p, rect, self.nav_corner(rect), &cam);
+        // The view house or the navigation triad, over the picture whichever painter made it; Alt and a click on the triad sets
+        // the work plane.
+        let nav = crate::view_house::Nav { canvas: rect, corner: self.nav_corner(rect) };
+        self.orbit.nav_draw(&p, nav, &cam, &self.house_colours);
         match asked {
             Some(Ask::Plane(end)) => self.triad_plane(end, cam.target),
             Some(Ask::Level) => self.triad_level(),
             _ => {}
+        }
+        if let Some(ask) = input.house {
+            self.house_asked(ask, cam);
         }
         // A camera view remembers where the hand, the wheel and the 3D mouse left it: once they let it be, its eye and target are written
         // back, so leaving the view and returning comes back to the same place (and Properties shows them). A view drawn
@@ -3377,6 +3266,32 @@ impl BimApp {
 
     /// Home View: a camera view back where its camera stands; another turned to Revit's default orientation and fitted over
     /// the model on the worker, the picture as it was meanwhile.
+    /// What the view house asked of the project's 3D view, beyond a turn or a drag (which `navigate` did): Home, Zoom to Fit,
+    /// Perspective or Parallel, Orient to View (`orient_to_view`, which cuts the view to what the other view shows), House
+    /// Colors. `cam` is the camera on screen.
+    pub(crate) fn house_asked(&mut self, ask: crate::view_house::Ask, cam: Camera) {
+        use crate::view_house::{Ask as House, Target};
+        let view = self.active_3d().map_or(json!("{3D}"), |id| json!(id));
+        match ask {
+            House::Home => self.home3d(),
+            House::Fit => self.fit(),
+            House::Perspective(on) => {
+                self.run("perspective", json!({"view": view, "on": on}));
+            }
+            House::Orient(Target::View(to, ceiling)) => {
+                if let Some(r) = self.run("orient_to_view", json!({"view": view, "to": to, "ceiling": ceiling}))
+                    && let (Some(azimuth), Some(elevation)) = (r["azimuth"].as_f64(), r["elevation"].as_f64())
+                {
+                    self.orbit.turn_to(cam, azimuth, elevation);
+                }
+            }
+            House::Orient(Target::Look(azimuth, elevation)) => self.orbit.turn_to(cam, azimuth, elevation),
+            House::Colours => self.house_colours_open = true,
+            House::Gizmo(gizmo) => self.gizmos.project = gizmo,
+            House::Look(..) | House::Turn(_) => {}
+        }
+    }
+
     pub(crate) fn home3d(&mut self) {
         let view = self.active_3d().and_then(|id| match self.session.model.elements.get(id) {
             Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),

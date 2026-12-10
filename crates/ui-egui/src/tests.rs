@@ -7518,6 +7518,7 @@ mod typeprops;
 mod underlay;
 mod vertical_tools;
 mod view_controls;
+mod view_house;
 mod wall_shapes;
 mod window;
 mod work_plane_based;

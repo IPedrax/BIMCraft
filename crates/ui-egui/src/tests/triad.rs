@@ -1,16 +1,18 @@
 //! The navigation triad in the 3D view's corner: the x, y and z axes turning with the camera, whose ends turn it to look from that
 //! side (top, bottom, front, back, left, right), a second click on an end to the opposite side, and with Alt held set the work plane
 //! square to the axis (or, on empty space, back to the level). Clicks on it never reach the model behind it. Every test runs in both
-//! profiles, Rev's (`app`) and BIMCraft's (`bimcraft`).
+//! profiles, Rev's (`app`) and BIMCraft's (`bimcraft`), with the triad picked as the project's gizmo (the view house is the
+//! default: `view_house.rs`).
 
 use super::*;
 use crate::gpu::{Card, headless};
 use bimcraft_core::triad::{self, ENDS, End, Side};
 use bimcraft_core::view3d::Camera;
 
-/// The 3D view open, in the profile (Rev's if `rev`).
+/// The 3D view open, in the profile (Rev's if `rev`), with the triad in its corner.
 fn three_d(rev: bool) -> Harness<'static, BimApp> {
     let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+    h.state_mut().gizmos.project = crate::view_house::Gizmo::Triad;
     h.state_mut().open_sheet(Sheet::View3D);
     h.run();
     h
@@ -297,6 +299,7 @@ fn the_triad_on_the_graphics_card_turns_the_view_the_same_way() {
         };
         let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
         h.state_mut().card = Card::with(gpu);
+        h.state_mut().gizmos.project = crate::view_house::Gizmo::Triad;
         h.state_mut().open_sheet(Sheet::View3D);
         h.run();
         assert!(h.state().orbit.on_card, "rev {rev}: the card drew it: {:?}", h.state().card.note);
