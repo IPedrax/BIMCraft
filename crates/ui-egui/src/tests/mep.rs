@@ -958,13 +958,13 @@ fn a_panel_schedule_is_in_the_browser_and_place_view_puts_it_on_a_sheet() {
     press(&mut h, "View");
     press(&mut h, "Sheet");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Panel Schedule: QD-1");
     let [vp] = ids(&h, "viewport")[..] else { panic!("one viewport") };
     assert_eq!(field(&h, vp, "view"), json!(view));
     // Placed, it is no longer offered; a double click on it opens it.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Panel Schedule: QD-1").is_none());
     key(&mut h, Key::Escape);
     let at = field(&h, vp, "at");
