@@ -75,7 +75,7 @@ semver = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 ring = "0.17"
 # The Revit reader's: Revit's files are Compound Files (OLE), and a byte search that scans the partitions fast.
-cfb = "0.15"
+cfb = "0.17"
 memchr = "2"
 # What reading a file may take of the machine's memory (the core's `memory.rs`): the apps count what they allocate with cap and
 # read what the machine has free with sysinfo, so neither holds an `unsafe` of ours.
