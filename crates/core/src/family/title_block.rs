@@ -1,64 +1,34 @@
 //! Title block families, as Revit's: a family of category `title_block`, two-dimensional as an annotation family is, its
-//! millimetres the paper's, its 0,0 the paper's bottom left corner. Each type is a paper: its [`SHEET_SIZE`] (a named size,
-//! or `width x height` in mm) and [`ORIENTATION`], type parameters every title block has, from which [`SHEET_WIDTH`] and
-//! [`SHEET_HEIGHT`] are worked out for its formulas and labels, never typed. A family has a drawing area (two corners,
-//! numbers or formulas, inside every type's paper), where views are placed, and whether the standard's folding marks print
-//! (`folding_marks`). [`starter`] is what a new one begins as: the active standard's border and title box drawn as lines that
-//! follow every paper.
+//! millimetres the paper's, its 0,0 the paper's bottom left corner. Nothing about it is special but its paper: each type's is
+//! its [`SHEET_WIDTH`] by its [`SHEET_HEIGHT`], two length type parameters every title block has, edited in Family Types as
+//! any other family's, so another size is another type. A family has a drawing area (two corners, numbers or formulas,
+//! inside every type's paper), where views are placed, and whether the standard's folding marks print (`folding_marks`).
+//! [`starter`] is what a new one begins as: one type of the standard's paper, reference planes on its right and top edges
+//! held to the paper by dimensions labelled with its width and height (its left and bottom edges are the centre datums), and
+//! the standard's border and title box drawn as lines that follow every type.
 
 use std::collections::{BTreeMap, HashMap};
 
 use bimcraft_i18n::msg;
 use serde_json::json;
 
-use super::{Expr, Family, Kind, Val, number};
+use super::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Expr, Family, Kind, Val, number};
 use crate::geom::P2;
 use crate::model::{MAX_PAPER, MIN_PAPER, Model};
 
-/// The type parameter that names a title block type's paper: a named size (`A3`, `ARCH D`) or `width x height` in mm.
-pub const SHEET_SIZE: &str = msg!("Sheet Size");
-/// The type parameter that turns a title block type's paper: `Landscape` (a named size's long side across) or `Portrait`.
-pub const ORIENTATION: &str = msg!("Orientation");
-/// A title block type's paper's width, mm: worked out from its Sheet Size and Orientation, read by its formulas and labels.
+/// A title block type's paper's width, mm: a length type parameter every title block has.
 pub const SHEET_WIDTH: &str = msg!("Sheet Width");
 /// A title block type's paper's height, mm, as [`SHEET_WIDTH`].
 pub const SHEET_HEIGHT: &str = msg!("Sheet Height");
-/// What Orientation says of a paper whose long side runs across.
-pub const LANDSCAPE: &str = "Landscape";
-/// What Orientation says of a paper whose long side runs up.
-pub const PORTRAIT: &str = "Portrait";
-
-/// The paper `size` and `orientation` (as a title block type says them) make, width and height in mm, or why not.
-pub fn paper_of(size: &str, orientation: &str) -> Result<P2, String> {
-    let P2(w, h) = crate::model::paper(size).ok_or_else(|| {
-        format!(
-            "`{SHEET_SIZE}` `{}` isn't a paper: {}, or width x height in mm, {MIN_PAPER} to {MAX_PAPER} a side",
-            size.chars().take(40).collect::<String>(),
-            crate::model::PAPER_SIZES.join(", ")
-        )
-    })?;
-    match orientation.trim() {
-        o if o.eq_ignore_ascii_case(LANDSCAPE) => Ok(P2(w, h)),
-        o if o.eq_ignore_ascii_case(PORTRAIT) => Ok(P2(h, w)),
-        o => Err(format!("`{ORIENTATION}` `{}` is {LANDSCAPE} or {PORTRAIT}", o.chars().take(40).collect::<String>())),
-    }
-}
+/// The starter's reference plane on the paper's right edge, held at Sheet Width from Center (Left/Right).
+pub const SHEET_RIGHT: &str = msg!("Sheet Right");
+/// The starter's reference plane on the paper's top edge, held at Sheet Height from Center (Front/Back).
+pub const SHEET_TOP: &str = msg!("Sheet Top");
 
 impl Family {
     /// Whether it is a title block's.
     pub fn is_title_block(&self) -> bool {
         self.category == super::Category::TitleBlock
-    }
-
-    /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
-    /// Wall Thickness, a title block's Sheet Width and Sheet Height.
-    pub fn built_in(&self, name: &str) -> bool {
-        (self.category.hosted() && name == super::WALL) || (self.is_title_block() && (name == SHEET_WIDTH || name == SHEET_HEIGHT))
-    }
-
-    /// Whether its formulas and labels may say `name`: one of its parameters, or one it works out ([`Family::built_in`]).
-    pub fn reads(&self, name: &str) -> bool {
-        self.parameters.iter().any(|p| p.name == name) || self.built_in(name)
     }
 
     /// The paper its type `type_name` is, width and height in mm; none for a type it hasn't, one whose paper isn't one, or a
@@ -67,34 +37,24 @@ impl Family {
         if !self.is_title_block() {
             return None;
         }
-        let set = self.types.get(type_name)?;
-        self.paper_in(set).ok()
+        let values = self.values(type_name, &BTreeMap::new()).ok()?;
+        paper_in(&values).ok()
     }
 
-    /// The paper the type values `set` say (its own, else the parameters' defaults), or why not.
-    pub(super) fn paper_in(&self, set: &BTreeMap<String, serde_json::Value>) -> Result<P2, String> {
-        let said = |name: &str| -> Result<String, String> {
-            let p = self.parameters.iter().find(|p| p.name == name).ok_or_else(|| {
-                format!("a title block names its paper with the type parameters `{SHEET_SIZE}` and `{ORIENTATION}`; it has no `{name}`")
-            })?;
-            let v = set.get(name).unwrap_or(&p.value);
-            Ok(match v {
-                serde_json::Value::String(s) => s.clone(),
-                serde_json::Value::Null => String::new(),
-                other => other.to_string(),
-            })
-        };
-        let orientation = said(ORIENTATION)?;
-        paper_of(&said(SHEET_SIZE)?, if orientation.trim().is_empty() { LANDSCAPE } else { &orientation })
-    }
-
-    /// Its paper's width and height into `done` (a type's values being worked out, its type values `set`), where it is a title
-    /// block whose paper is one; what [`Family::values`] seeds its formulas with.
-    pub(super) fn seed_paper(&self, set: &BTreeMap<String, serde_json::Value>, done: &mut BTreeMap<String, Val>) {
-        if let Some(P2(w, h)) = self.is_title_block().then(|| self.paper_in(set).ok()).flatten() {
-            done.insert(SHEET_WIDTH.to_string(), Val::Number(w));
-            done.insert(SHEET_HEIGHT.to_string(), Val::Number(h));
+    /// What its canvas outlines for a type's worked-out `values`, never printed: its paper (`false`) and its drawing area
+    /// (`true`), each by its least and greatest corners; nothing for a family that isn't a title block's, or a paper that isn't
+    /// one.
+    pub fn outlines(&self, values: &BTreeMap<String, Val>) -> Vec<([P2; 2], bool)> {
+        let Some(P2(w, h)) = self.is_title_block().then(|| paper_in(values).ok()).flatten() else { return Vec::new() };
+        let mut out = vec![([P2(0.0, 0.0), P2(w, h)], false)];
+        if let Some([[x0, y0], [x1, y1]]) = &self.drawing_area {
+            let mut read = HashMap::new();
+            let mut at = |e| number(e, values, &mut read).ok();
+            if let (Some(a), Some(b), Some(c), Some(d)) = (at(x0), at(y0), at(x1), at(y1)) {
+                out.push(([P2(a, b), P2(c, d)], true));
+            }
         }
+        out
     }
 
     /// Its drawing area worked out for its type `type_name`, its least and greatest corners in paper mm; none when it has none.
@@ -106,10 +66,9 @@ impl Family {
         Ok(Some([P2(at(x0)?, at(y0)?), P2(at(x1)?, at(y1)?)]))
     }
 
-    /// Whether it is a sound title block: its paper's parameters type parameters of text, a paper for each type, Sheet Width
-    /// and Sheet Height none of its own, and a drawing area inside every paper; and that no other family says it has a drawing
-    /// area or folding marks.
-    pub(super) fn check_title_block(&self) -> Result<(), String> {
+    /// Whether it is a sound title block: Sheet Width and Sheet Height its length type parameters, a paper a sheet takes for
+    /// each type, and a drawing area inside every paper; and that no other family says it has a drawing area or folding marks.
+    pub fn check_title_block(&self) -> Result<(), String> {
         if !self.is_title_block() {
             if self.drawing_area.is_some() {
                 return Err("`drawing_area` is a title block's option: where its sheet's views go".into());
@@ -120,27 +79,21 @@ impl Family {
             return Ok(());
         }
         for name in [SHEET_WIDTH, SHEET_HEIGHT] {
-            if self.parameters.iter().any(|p| p.name == name) {
-                return Err(format!("`{name}` is worked out from `{SHEET_SIZE}` and `{ORIENTATION}`: name the parameter otherwise"));
-            }
-        }
-        for name in [SHEET_SIZE, ORIENTATION] {
             match self.parameters.iter().find(|p| p.name == name) {
                 None => {
                     return Err(format!(
-                        "a title block names its paper with the type parameters `{SHEET_SIZE}` and `{ORIENTATION}`; it has no `{name}`"
+                        "a title block's paper is its type parameters `{SHEET_WIDTH}` and `{SHEET_HEIGHT}`, lengths; it has no `{name}`"
                     ));
                 }
-                Some(p) if p.instance || p.kind != Kind::Text || p.formula.is_some() => {
-                    return Err(format!(
-                        "`{name}` is a type parameter of text, typed: each type is a paper, which a sheet takes from its type"
-                    ));
+                Some(p) if p.instance || p.kind != Kind::Length => {
+                    return Err(format!("`{name}` is a type parameter of length: each type is a paper, which a sheet takes from its type"));
                 }
                 Some(_) => {}
             }
         }
-        for (t, set) in &self.types {
-            let paper = self.paper_in(set).map_err(|e| format!("type `{t}`: {e}"))?;
+        for t in self.types.keys() {
+            let values = self.values(t, &BTreeMap::new()).map_err(|e| format!("type `{t}`: {e}"))?;
+            let paper = paper_in(&values).map_err(|e| format!("type `{t}`: {e}"))?;
             let Some(area) = self.drawing_area_of(t).map_err(|e| format!("type `{t}`: `drawing_area`: {e}"))? else { continue };
             let [P2(x0, y0), P2(x1, y1)] = area;
             let inside = |x: f64, w: f64| x.is_finite() && (-1e-6..=w + 1e-6).contains(&x);
@@ -160,18 +113,24 @@ impl Family {
     }
 }
 
-/// The name of a type of paper `size` turned `portrait`: the size, `Portrait` after it when it is.
-pub fn type_name(size: &str, portrait: bool) -> String {
-    let size = crate::model::named_paper(size).map_or_else(|| size.trim().to_string(), str::to_string);
-    if portrait { format!("{size} {PORTRAIT}") } else { size }
+/// The paper a title block type's worked-out `values` say, or why they say none a sheet takes.
+fn paper_in(values: &BTreeMap<String, Val>) -> Result<P2, String> {
+    let side = |name: &str| match values.get(name) {
+        Some(Val::Number(x)) if x.is_finite() && (MIN_PAPER..=MAX_PAPER).contains(x) => Ok(*x),
+        Some(Val::Number(x)) => Err(format!("`{name}` is {x} mm; a sheet's side is {MIN_PAPER} to {MAX_PAPER} mm")),
+        _ => Err(format!("`{name}` isn't a length")),
+    };
+    Ok(P2(side(SHEET_WIDTH)?, side(SHEET_HEIGHT)?))
 }
 
-/// A new title block family on paper `size` (`portrait` turned up) in the active standard of `m`: one type of that paper, the
-/// standard's border at its margins and its title box in the border's bottom right corner, drawn in Wide Lines, each corner
-/// a formula of the paper's width and height so they follow every type; its drawing area the border's inside over the box.
-pub fn starter(m: &Model, size: &str, portrait: bool) -> Result<Family, String> {
-    let orientation = if portrait { PORTRAIT } else { LANDSCAPE };
-    let P2(w, h) = paper_of(size, orientation)?;
+/// A new title block family in the active standard of `m`: one type of its default paper, landscape, named for it; reference
+/// planes on the paper's right and top edges, each held by a dimension labelled with Sheet Width or Sheet Height so they
+/// follow every type; the standard's border at its margins and its title box in the border's bottom right corner, drawn in
+/// Wide Lines, each corner a formula of the paper's width and height; its drawing area the border's inside over the box.
+pub fn starter(m: &Model) -> Result<Family, String> {
+    let size = m.standard().default_sheet_size();
+    let P2(w, h) = crate::model::paper(size).unwrap_or(P2(420.0, 297.0));
+    let name = crate::model::named_paper(size).map_or_else(|| format!("{w} x {h}"), str::to_string);
     let margins = m.standard_margins(size);
     let (l, b, r, t) = (margins.left, margins.bottom, margins.right, margins.top);
     let box_w = margins.title_width.min(w - l - r).max(0.0);
@@ -181,13 +140,22 @@ pub fn starter(m: &Model, size: &str, portrait: bool) -> Result<Family, String> 
     let box_left = format!("{SHEET_WIDTH} - {}", r + box_w);
     let box_top = b + box_h;
     let wide = "Wide Lines";
+    let (on_right, on_top) = (crate::ids::Guid::new(), crate::ids::Guid::new());
     let family = json!({
         "category": "title_block",
         "parameters": [
-            {"name": SHEET_SIZE, "kind": "text", "value": crate::model::named_paper(size).unwrap_or(size.trim())},
-            {"name": ORIENTATION, "kind": "text", "value": orientation},
+            {"name": SHEET_WIDTH, "kind": "length", "value": w},
+            {"name": SHEET_HEIGHT, "kind": "length", "value": h},
         ],
-        "types": {type_name(size, portrait): {}},
+        "types": {name: {}},
+        "planes": [
+            {"guid": on_right, "name": SHEET_RIGHT, "start": [w, -50.0, 0.0], "end": [w, h + 50.0, 0.0], "up": [0.0, 0.0, 1.0], "reference": "right"},
+            {"guid": on_top, "name": SHEET_TOP, "start": [-50.0, h, 0.0], "end": [w + 50.0, h, 0.0], "up": [0.0, 0.0, 1.0], "reference": "top"},
+        ],
+        "dimensions": [
+            {"view": "plan", "refs": [{"plane": CENTER_LEFT_RIGHT}, {"plane": on_right}], "at": [0.0, -25.0, 0.0], "label": SHEET_WIDTH},
+            {"view": "plan", "refs": [{"plane": CENTER_FRONT_BACK}, {"plane": on_top}], "at": [-25.0, 0.0, 0.0], "label": SHEET_HEIGHT},
+        ],
         "symbols": [
             {"line": [[l, b], [&right, b], [&right, &top], [l, &top], [l, b]], "style": wide},
             {"line": [[&box_left, b], [&box_left, box_top], [&right, box_top]], "style": wide},

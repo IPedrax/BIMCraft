@@ -144,9 +144,12 @@ impl FamilyEditor {
     }
 
     /// Why Apply or OK can't take the draft: what T9 says of a parameter's formula that doesn't read or names what isn't
-    /// there, as the `family` command would refuse it.
+    /// there, or a title block's paper a sheet can't take, as the `family` command would refuse it.
     pub(super) fn formula_refusal(&self) -> Option<String> {
         let f = self.family().ok()?;
+        if let Err(why) = f.check_title_block() {
+            return Some(why);
+        }
         let named: Vec<String> =
             self.params.iter().filter(|p| !p.formula.trim().is_empty()).map(|p| format!("parameter `{}`", p.name.trim())).collect();
         let (errors, _) = f.problems(&|_| true);

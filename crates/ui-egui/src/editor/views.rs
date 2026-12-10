@@ -996,6 +996,8 @@ impl FamilyEditor {
                 }
             }
         }
+        // A title block's paper and drawing area: their edges and corners.
+        segments.extend(self.paper_segments());
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
         let square = ui.input(|i| i.modifiers.shift);
@@ -1137,26 +1139,68 @@ impl FamilyEditor {
     }
 
     /// The symbols as the plan draws them, each with its place in the family's list.
+    /// A title block's paper, its edge never printed, and its drawing area dashed inside it: on the canvas whatever tool is
+    /// on, never moved, and snapped to as the family's own lines are ([`FamilyEditor::paper_segments`]).
+    fn paint_paper(&self, painter: &egui::Painter, view: View, pane: Rect) {
+        let screen = |q: P2| {
+            let (x, y) = view.px(q);
+            pane.min + vec2(x, y)
+        };
+        for (corners, dashed) in self.paper_outlines() {
+            let pts: Vec<egui::Pos2> = rectangle(corners).into_iter().map(screen).collect();
+            if dashed {
+                painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, crate::style::canvas_pal().accent), 6.0, 4.0));
+            } else {
+                painter.add(egui::Shape::line(pts, Stroke::new(1.5, pal().muted)));
+            }
+        }
+    }
+
+    /// The family's dimensions while a symbol is drawn or a text written, as they stand, none picked: what is drawn by them
+    /// stays in sight (a title block's Sheet Width and Sheet Height among them).
+    #[allow(clippy::too_many_arguments)]
+    fn paint_dimensions_under_a_tool(
+        &self,
+        painter: &egui::Painter,
+        view: View,
+        pane: Rect,
+        which: Which,
+        st: &Staged,
+        units: bimcraft_core::units::Units,
+    ) {
+        let Ok(drawn) = self.shown_family() else { return };
+        let values = self.values();
+        let flexed = drawn.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| drawn.clone());
+        let on_screen = dims::screen_of(view, pane.min);
+        for m in dims::marks_of(&drawn, &flexed, &values, st, which, None) {
+            dims::paint(painter, &m, &on_screen, false, units, None);
+        }
+    }
+
+    /// The edges of a title block's paper and its drawing area, for the snaps.
+    pub(crate) fn paper_segments(&self) -> Vec<(P2, P2)> {
+        self.paper_outlines().into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()).collect()
+    }
+
     /// A title block's paper for the type shown, and its drawing area (`true`: dashed): what its canvas outlines and never
     /// prints. Nothing for any other family, or one that doesn't build.
     fn paper_outlines(&self) -> Vec<([P2; 2], bool)> {
         if self.category != bimcraft_core::family::Category::TitleBlock {
             return Vec::new();
         }
-        let Ok(f) = self.family() else { return Vec::new() };
-        let Some(ty) = self.types.get(self.picked).map(|(n, _)| n.clone()) else { return Vec::new() };
-        let mut out = Vec::new();
-        if let Some(P2(w, h)) = f.paper(&ty) {
-            out.push(([P2(0.0, 0.0), P2(w, h)], false));
-        }
-        if let Ok(Some(area)) = f.drawing_area_of(&ty) {
-            out.push((area, true));
-        }
-        out
+        self.family().map(|f| f.outlines(&self.values())).unwrap_or_default()
+    }
+
+    /// The draft as its canvas draws it: a label's part that says nothing shows its Sample Value, or its parameter's name, as
+    /// the scratch project's drawing does (`FamilyEditor::scratch`), so what picks and lights a label is what is lettered.
+    pub(super) fn shown_family(&self) -> Result<Family, String> {
+        let mut f = self.family()?;
+        f.samples = true;
+        Ok(f)
     }
 
     fn symbol_marks(&self) -> Vec<(usize, PaperMark)> {
-        let Some(f) = self.family().ok() else { return Vec::new() };
+        let Some(f) = self.shown_family().ok() else { return Vec::new() };
         let values = self.values();
         bimcraft_core::family::annotation::marks_indexed(&f, &values).unwrap_or_default()
     }
@@ -1165,7 +1209,7 @@ impl FamilyEditor {
     /// A text is picked by what its lettering takes (`render::annotation_label_corners`), in its text type as `m`, the view's
     /// model, finds it.
     fn symbol_at(&self, m: &bimcraft_core::model::Model, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
-        let f = self.family().ok()?;
+        let f = self.shown_family().ok()?;
         let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
         for (i, mark) in marks {
             match mark {
@@ -1427,6 +1471,8 @@ impl FamilyEditor {
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
             crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.paint_paper(&painter, view, pane);
+            self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
             self.views.cache = Some(cache);
             self.zoom_and_pan(ui, &response, which, view.scale);
@@ -1439,6 +1485,8 @@ impl FamilyEditor {
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
             crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.paint_paper(&painter, view, pane);
+            self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
             self.views.cache = Some(cache);
             self.zoom_and_pan(ui, &response, which, view.scale);
@@ -1459,16 +1507,7 @@ impl FamilyEditor {
         };
         let at_view = |p: egui::Pos2| view.mm((p.x - pane.min.x, p.y - pane.min.y));
         let editable = self.adaptive.is_none();
-        // A title block's paper, its edge never printed, and its drawing area dashed inside it.
-        for (corners, dashed) in self.paper_outlines() {
-            let [P2(x0, y0), P2(x1, y1)] = corners;
-            let pts: Vec<egui::Pos2> = [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)].into_iter().map(screen).collect();
-            if dashed {
-                painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, crate::style::canvas_pal().accent), 6.0, 4.0));
-            } else {
-                painter.add(egui::Shape::line(pts, Stroke::new(1.5, pal().muted)));
-            }
-        }
+        self.paint_paper(&painter, view, pane);
         // Annotation symbols have paper marks and their own grips; a component family keeps the selection #598 gives it.
         let annotation = self.category.is_paper();
         // A filled region's boundary is invisible in the project; here a dashed hint shows where its contour is. It is the
@@ -1775,7 +1814,7 @@ impl FamilyEditor {
             return problem;
         }
         let values = self.values();
-        let drawn = self.family().ok();
+        let drawn = self.shown_family().ok();
         // The family as the type previewed flexes it: where its dimensions put its planes and what is drawn on them.
         let family: Option<Family> =
             drawn.as_ref().map(|f| f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone()));
@@ -3050,6 +3089,8 @@ fn snap_targets(
         }
         segments.extend(fv::outline_edges(f, values, st, which, i));
     }
+    // A title block's paper and drawing area: their edges and corners.
+    segments.extend(f.outlines(values).into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
     (traces, segments)
 }
 
@@ -3242,4 +3283,10 @@ fn holds(kept: &View, room: &View) -> bool {
         && room.cx + rw <= kept.cx + kw + 1e-6
         && room.cy - rh >= kept.cy - kh - 1e-6
         && room.cy + rh <= kept.cy + kh + 1e-6
+}
+
+/// The closed outline of the rectangle of least and greatest corners `c`: five points, the first again last.
+fn rectangle(c: [P2; 2]) -> [P2; 5] {
+    let [P2(x0, y0), P2(x1, y1)] = c;
+    [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)]
 }

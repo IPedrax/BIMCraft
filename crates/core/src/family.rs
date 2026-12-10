@@ -2143,6 +2143,17 @@ impl Family {
         self.category.is_paper()
     }
 
+    /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
+    /// Wall Thickness.
+    pub fn built_in(&self, name: &str) -> bool {
+        self.category.hosted() && name == WALL
+    }
+
+    /// Whether its formulas and labels may say `name`: one of its parameters, or one it works out ([`Family::built_in`]).
+    pub fn reads(&self, name: &str) -> bool {
+        self.parameters.iter().any(|p| p.name == name) || self.built_in(name)
+    }
+
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
         if self.is_paper() { Space::Annotation } else { Space::Model }
@@ -2396,8 +2407,6 @@ impl Family {
         if self.category.hosted() {
             done.insert(WALL.to_string(), Val::Number(wall));
         }
-        // A title block's paper, which its formulas and labels read as Sheet Width and Sheet Height.
-        self.seed_paper(set, &mut done);
         done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
         let seeded = done.clone();
         for p in &self.parameters {

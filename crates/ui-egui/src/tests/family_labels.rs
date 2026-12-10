@@ -298,3 +298,50 @@ fn edit_label_in_three_looks() {
         save(&mut h, "edit-label-empty");
     }
 }
+
+/// The rows (screen y) of the window's picture near the label at [20, 10] whose pixels `hit` says yes to: the label's
+/// lettering's top and bottom on screen.
+fn rows_of(h: &mut Harness<BimApp>, hit: impl Fn(image::Rgba<u8>) -> bool) -> Option<(u32, u32)> {
+    let at = editor(h).views.screen_of([20.0, 10.0, 0.0]).unwrap();
+    let picture = h.render().unwrap();
+    let ppp = h.ctx.pixels_per_point();
+    let (cx, cy) = ((at.x * ppp) as i64, (at.y * ppp) as i64);
+    let reach = (160.0 * ppp) as i64;
+    let mut rows: Option<(u32, u32)> = None;
+    for (x, y, p) in picture.enumerate_pixels() {
+        if (i64::from(x) - cx).abs() < reach && (i64::from(y) - cy).abs() < reach && hit(*p) {
+            rows = Some(rows.map_or((y, y), |(a, b)| (a.min(y), b.max(y))));
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_selected_multi_line_label_is_lit_whole_as_it_is_drawn() {
+    let mut h = labelled();
+    press(&mut h, "New Parameter…");
+    type_into(&mut h, "New Parameter Name", "Drawn By");
+    press(&mut h, "Create Parameter");
+    press(&mut h, "Add Parameter to Label");
+    h.get_by_label("Width").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    h.get_by_label("Height").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    pick(&mut h, Role::CheckBox, "Break 1");
+    pick(&mut h, Role::CheckBox, "Break 2");
+    press(&mut h, "OK");
+    // The new label stays selected: let go, it is drawn in black.
+    h.state_mut().active_family_mut().unwrap().let_everything_go();
+    h.run_steps(3);
+    let dark = |p: image::Rgba<u8>| p[0] < 90 && p[1] < 90 && p[2] < 90;
+    let (top, bottom) = rows_of(&mut h, dark).expect("the label drawn: its three lines, each its parameter's name");
+    h.state_mut().active_family_mut().unwrap().select_symbol(0);
+    h.run_steps(3);
+    let blue = |p: image::Rgba<u8>| p[2] > 180 && p[0] < 110 && p[1] < 170 && p[2] > p[0] + 80;
+    let (lit_top, lit_bottom) = rows_of(&mut h, blue).expect("the label lit");
+    let tall = f64::from(bottom - top);
+    assert!(f64::from(lit_top.abs_diff(top)) < tall * 0.15, "lit from its first line: {lit_top} against {top}");
+    assert!(f64::from(lit_bottom.abs_diff(bottom)) < tall * 0.15, "to its last: {lit_bottom} against {bottom}");
+}

@@ -19,7 +19,6 @@ pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
 mod nested;
-pub(crate) mod new_title_block;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
 mod pivot;
@@ -1055,8 +1054,8 @@ impl FamilyEditor {
         let length = |name: &str, value: f64| json!({"name": name, "value": value});
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
         let family = if category == Category::TitleBlock {
-            // A sheet of A3, landscape, the default standard's border and title box on it; New Family asks for the paper.
-            bimcraft_core::family::title_block::starter(&Model::new("Title Block"), "A3", false)
+            // The default standard's paper, border and title box; New Family starts on the open project's.
+            bimcraft_core::family::title_block::starter(&Model::new("Title Block"))
                 .ok()
                 .and_then(|f| serde_json::to_value(f).ok())
                 .unwrap_or_default()
@@ -1828,12 +1827,14 @@ impl BimApp {
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
-        // A title block asks for its paper first.
-        if category == Category::TitleBlock {
-            self.ask_title_block_paper();
-            return;
-        }
         let mut editor = FamilyEditor::blank(category);
+        // A title block starts on the open project's standard: its paper, border and title box.
+        if category == Category::TitleBlock
+            && let Ok(f) = bimcraft_core::family::title_block::starter(&self.session.model)
+        {
+            editor = FamilyEditor::of(t("New Family"), &f);
+            editor.original = None;
+        }
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);
     }

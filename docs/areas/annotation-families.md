@@ -175,20 +175,24 @@ copy of the standard updates the families it owns. Renaming the standard renames
 
 A title block family (`"category": "title_block"`, Title Blocks in the editor) is drawn as an annotation family is: symbolic
 lines, text, labels and filled regions, 2D, its millimetres the paper's, its 0,0 the paper's bottom left corner. It is never
-placed as an annotation symbol (`is_annotation` is false for it; `is_paper` is true for both).
+placed as an annotation symbol (`is_annotation` is false for it; `is_paper` is true for both). Nothing else about it is
+special: it is a family with types, as Revit's.
 
-- **Each type is a paper.** Two type parameters of text every title block has: `Sheet Size`, a named size (`A3`, `ARCH D`)
-  or `width x height` in mm, and `Orientation`, `Landscape` or `Portrait`. `Sheet Width` and `Sheet Height` are worked out
-  from them for each type, never typed (a parameter of either name is refused), and its formulas and labels read them, so a
-  border drawn at `Sheet Width - 10` follows every type (`Family::built_in`, as a door's Wall Thickness).
+- **Each type is a paper**: its `Sheet Width` by its `Sheet Height`, two length type parameters every title block has,
+  edited in Family Types as any family's. Another size is another type (New Type, then its width and height). A side under
+  100 mm or past the longest a sheet takes is refused, in Family Types as by the `family` command. Formulas and labels read
+  them, so a border drawn at `Sheet Width - 10` follows every type.
 - **Options** (`options` of the `family` command, Family Category and Parameters in the editor): `drawing_area`, two corners
   (numbers or formulas) inside every type's paper, where a sheet's views go; `folding_marks`, on unless it says `false`.
   A family of another category is refused either.
-- **The starter** (`title_block::starter`, New Family > Title Blocks after its paper dialog: a named size or Custom, width by
-  height, Landscape or Portrait): one type of that paper, the active standard's border at its margins and its title box in
-  the border's bottom right corner, in Wide Lines, its drawing area the border's inside over the box.
+- **The starter** (`title_block::starter`, what New Family > Title Blocks opens): one type of the open project's standard's
+  default paper; reference planes Sheet Right and Sheet Top on the paper's right and top edges, each held by a dimension
+  labelled Sheet Width or Sheet Height from the centre datums (which are its left and bottom edges), so all four edges can be
+  dimensioned to and snapped to; the standard's border at its margins and its title box in the border's bottom right
+  corner, in Wide Lines; its drawing area the border's inside over the box.
 - **The canvas** is the paper: no elevations, the view fitted to it, its edge outlined and the drawing area dashed, neither
-  printed; the reference planes' names stay one size on screen at any zoom, for every paper family.
+  printed, both drawn whatever tool is on and snapped to (`Family::outlines`); the family's dimensions stay drawn while a
+  symbol is drawn; the reference planes' names stay one size on screen at any zoom, for every paper family.
 - A preview (`render {family}`) draws the type on a sheet of its own paper. Sheets don't use title block families yet
   (stage 2 of the [plan](../titleblock-families-plan.md)).
 

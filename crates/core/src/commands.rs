@@ -7158,15 +7158,9 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         }
         // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
         // families plan).
-        if let Some(P2(w, h)) = shown.paper(&ty) {
+        if shown.paper(&ty).is_some() {
             shown.category = crate::family::Category::Annotation;
             (shown.drawing_area, shown.folding_marks) = (None, true);
-            // Its paper's width and height as plain parameters of the type shown, which its formulas and labels read.
-            for (n, v) in [(crate::family::title_block::SHEET_WIDTH, w), (crate::family::title_block::SHEET_HEIGHT, h)] {
-                if let Ok(p) = serde_json::from_value(json!({"name": n, "value": v})) {
-                    shown.parameters.push(p);
-                }
-            }
         }
         m.families.insert(name.clone(), shown);
         m.adopt_materials();

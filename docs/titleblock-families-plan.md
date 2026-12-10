@@ -113,11 +113,10 @@ Editor's Properties says in red when a label names a parameter the family doesn'
 (`family/annotation.rs`'s marks), always at paper scale (`scale_with_view` doesn't apply). It is placed only as a sheet's
 title block, never with `annotation`, and never nests into a model family.
 
-- **Paper.** Each type has `Sheet Size` and `Orientation`, built-in type parameters. They take the named sizes the sheet's
-  Properties offer today (`model::PAPERS`), or a **custom** `W x H` in mm, landscape or portrait (`model::paper`). This is
-  the only place a paper size is set: a sheet has none of its own (section 6). *Sheet Width* and *Sheet Height* are
-  reported from them, read-only, and a label can show them. One family can hold an A1 type, an A3 type and a 900 × 400
-  type, as in Revit. Type Properties' **Duplicate** with a new size is Revit's *New Size*. Custom sizes keep today's
+- **Paper.** Each type has `Sheet Width` and `Sheet Height`, length type parameters, edited in Family Types as any
+  family's (decided in review of stage 1: no Sheet Size or Orientation, no size dialog). This is the only place a paper
+  size is set: a sheet has none of its own (section 6). A label can show them. One family can hold an A1 type, an A3 type
+  and a 900 × 400 type, as in Revit. Family Types' **New Type** with a new width and height is Revit's *New Size*. Custom sizes keep today's
   limits (`MIN_PAPER` to `MAX_PAPER`, 100 to 1219.2 mm a side), which the sheet's raster at 5 px/mm needs. A longer roll
   is a later step that renders the sheet in tiles.
 - **Origin.** The paper's bottom-left corner is the family's 0,0, so the family covers the whole sheet, border included,
@@ -205,7 +204,7 @@ Decided: Revit's way, entirely. **A sheet's paper is its title block type's**, a
 `orientation` go away.
 
 - `Sheet::title_block` names a family and a type (`{family, type}`, library entries by GUID in a file), or `none`.
-- `Sheet::paper` reads the type's Sheet Size and Orientation. Picking another type in Properties' Type Selector changes the
+- `Sheet::paper` reads the type's Sheet Width and Sheet Height. Picking another type in Properties' Type Selector changes the
   paper. Properties' Size and Orientation drop-downs (#743) are removed; Sheet Width and Height show read-only under the
   title block.
 - **The built-in box becomes a family.** Every new project, and every project migrated, holds a **Default Title Block**
@@ -255,11 +254,13 @@ Decided: Revit's way, entirely. **A sheet's paper is its title block type's**, a
 Each stage keeps `main` working and is tested through commands (and egui_kittest for the window). The order puts what
 every later stage needs first.
 
-1. **Title block family category and paper.** `Category::TitleBlock`, Sheet Size and Orientation type parameters, Sheet
-   Width and Height, `Drawing Area` and folding marks; File > New > Family > Title Block with the size dialog; the editor's
+1. **Title block family category and paper.** `Category::TitleBlock`, Sheet Width and Sheet Height type parameters,
+   `Drawing Area` and folding marks; File > New > Family > Title Block; the editor's
    canvas the paper at 1:1 with its edge as a non-printing outline; a new family starts with the active standard's border
-   and a box drawn as lines. Nothing in the project uses it yet. *Done: `family/title_block.rs`, the desktop's
-   `editor/new_title_block.rs`; the canvas to-do below is done with it.*
+   and a box drawn as lines. Nothing in the project uses it yet. *Done: `family/title_block.rs`; the canvas to-do below is
+   done with it. Changed in review: no size dialog and no Sheet Size or Orientation; a type's paper is its Sheet Width and
+   Sheet Height, length type parameters edited in Family Types (Revit's own), a new family one type of the standard's
+   paper; the paper's edges reference planes held by labelled dimensions, snapped and dimensioned to.*
 2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper is the type's;
    `sheet::draw` draws the family; the Default Title Block made from the standard; New Sheet asks for a type; Properties'
    Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
