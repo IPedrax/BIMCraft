@@ -13,7 +13,7 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 # GUIDs: the system's random numbers.
-getrandom = "0.3"
+getrandom = "0.4"
 # The system's Trash, so a deleted script can be restored.
 trash = "5"
 tempfile = "3"
