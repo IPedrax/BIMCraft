@@ -708,7 +708,8 @@ pub struct Label {
     pub value: String,
     #[serde(default, skip_serializing_if = "Align::is_left")]
     pub align: Align,
-    /// The project's text type its lettering is drawn in; none, the family's own stroke lettering as before.
+    /// The text type its lettering is drawn in: the family's own (`Family::text_types`), else the project's of that name;
+    /// none, the family's stroke lettering at `height`, as before. With a type, the type's size is its height.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_type: Option<String>,
     /// Where `at` sits in its lettering; the middle of the line unless it says.
@@ -717,6 +718,10 @@ pub struct Label {
     /// A width, in the family's units, past which its text wraps; none, it never does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
+    /// family's only: a component's labels are always drawn upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Expr>,
 }
 
 impl VAlign {
@@ -1268,6 +1273,11 @@ pub struct Family {
     /// The 3D model it was made from (`import_mesh`), which Manage Links lists and `reload_mesh` reads again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::mesh_in::Source>,
+    /// Its own text types, by name, as Revit's annotation families hold theirs: what its texts and labels are lettered in
+    /// (`Label::text_type`). A name it hasn't is the project's ([`Family::text_type`]), as a family made before it had any
+    /// names one. They stay the family's when it's loaded: the project's text types are never changed by them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_types: BTreeMap<String, crate::text::TextType>,
 }
 
 impl Default for Family {
@@ -1301,6 +1311,7 @@ impl Default for Family {
             nested_instances: Vec::new(),
             placed_origin: PlacedOrigin::default(),
             source: None,
+            text_types: BTreeMap::new(),
         }
     }
 }
@@ -2059,7 +2070,7 @@ impl Family {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
             if let Some(l) = &mut sym.text {
-                l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
+                l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
             }
             if let Some(d) = &mut sym.dot {
@@ -2508,7 +2519,7 @@ impl Family {
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
-            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]));
+            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]).chain(&l.wrap).chain(&l.angle));
             let dot = y.dot.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
             y.line
                 .iter()
@@ -2536,6 +2547,7 @@ impl Family {
                 ));
             }
         }
+        annotation::check_text_types(self)?;
         if self.is_annotation() {
             annotation::check(self)?;
         }

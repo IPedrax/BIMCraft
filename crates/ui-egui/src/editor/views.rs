@@ -1287,6 +1287,7 @@ impl FamilyEditor {
         t.value = self.parameter_kinds().first().map_or_else(String::new, |(name, _)| format!("{{{name}}}"));
         self.symbols.push(t);
         let i = self.symbols.len() - 1;
+        self.in_current_text_type(i);
         self.select_symbol(i);
     }
 
@@ -1299,6 +1300,7 @@ impl FamilyEditor {
         t.value = "Text".into();
         self.symbols.push(t);
         let i = self.symbols.len() - 1;
+        self.in_current_text_type(i);
         self.select_symbol(i);
     }
 

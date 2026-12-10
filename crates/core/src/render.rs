@@ -8660,30 +8660,49 @@ pub(crate) fn annotation_marks(
                     note_once(d, format!("annotation `{name}`: there's no line style `{n}`; Thin Lines is used"));
                 }
             }
-            crate::family::annotation::PaperMark::Label { at: label_at, height, text, align, text_type, valign, wrap } => {
+            crate::family::annotation::PaperMark::Label {
+                at: label_at,
+                height,
+                text,
+                align,
+                text_type,
+                valign,
+                wrap,
+                angle: own_angle,
+            } => {
                 let anchor = place.text(*label_at);
-                let of_type = text_type.as_deref().and_then(|n| m.text_types.get(n)).map(|t| t.color);
-                let color = own(*i).or(of_type).map_or(INK, |[r, g, b]| Rgb(r, g, b));
-                match text_type.as_deref().and_then(|n| m.text_types.get(n)) {
+                let turned = text_angle + own_angle;
+                let typed = text_type.as_deref().and_then(|n| family.text_type(m, n));
+                let color = own(*i).or(typed.map(|t| t.color)).map_or(INK, |[r, g, b]| Rgb(r, g, b));
+                match typed {
                     Some(t) => {
-                        let typed = match wrap {
+                        let shown = match wrap {
                             Some(w) => wrap_text(t, text, *w),
                             None => text.clone(),
                         };
-                        let layout = crate::text::layout(t, &typed, &[]);
-                        let top = match valign {
-                            crate::family::VAlign::Top => anchor,
-                            crate::family::VAlign::Middle => P2(anchor.0, anchor.1 - layout.height / 2.0),
-                            crate::family::VAlign::Bottom => P2(anchor.0, anchor.1 - layout.height),
+                        let mut layout = crate::text::layout(t, &shown, &crate::text::styles(t, &shown, false, &[]));
+                        let along = align_lines(&mut layout, *align);
+                        // Its point, in the layout's millimetres (x right, y down from its top left): where along its widest line
+                        // the alignment says, at its top, middle or bottom.
+                        let down = match valign {
+                            crate::family::VAlign::Top => 0.0,
+                            crate::family::VAlign::Middle => layout.height / 2.0,
+                            crate::family::VAlign::Bottom => layout.height,
                         };
-                        let frame = NoteFrame { at: d.view.px(top), k: px_per_unit as f32, angle: -(text_angle.to_radians() as f32) };
+                        let at = NoteFrame { at: d.view.px(anchor), k: px_per_unit as f32, angle: -(turned.to_radians() as f32) };
+                        let frame = NoteFrame { at: at.px((-along, -down)), ..at };
                         lettering(d, &layout, frame, color);
+                        if t.border {
+                            let [l, top, r, b] = layout.frame(t.border_offset);
+                            let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
+                            d.stroke(ring, t.border_pen, color, None, true);
+                        }
                     }
                     None => {
                         if let Some(n) = text_type {
                             note_once(d, format!("annotation `{name}`: there's no text type `{n}`; its lettering is used"));
                         }
-                        let (sin, cos) = text_angle.to_radians().sin_cos();
+                        let (sin, cos) = turned.to_radians().sin_cos();
                         for line in crate::family::lettering(text, *label_at, *height, *align) {
                             let pts: Vec<P2> = line
                                 .iter()
@@ -8805,6 +8824,24 @@ fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
 }
 
 /// `text` broken into lines no wider than `width` in the family's millimetres, keeping the lines it has.
+/// Each line of `layout` moved along its widest as `align` says (a centred line in the middle of it, a right-aligned one at
+/// its end), and how far along the widest line the text's point is: 0, the middle or the end.
+fn align_lines(layout: &mut crate::text::Layout, align: crate::family::Align) -> f64 {
+    let share = match align {
+        crate::family::Align::Left => 0.0,
+        crate::family::Align::Center => 0.5,
+        crate::family::Align::Right => 1.0,
+    };
+    let wide = layout.width;
+    for line in &mut layout.lines {
+        let by = (wide - line.width) * share;
+        for c in &mut line.chars {
+            c.x += by;
+        }
+    }
+    wide * share
+}
+
 fn wrap_text(t: &crate::text::TextType, text: &str, width: f64) -> String {
     let mut out = String::new();
     for paragraph in text.split('\n') {

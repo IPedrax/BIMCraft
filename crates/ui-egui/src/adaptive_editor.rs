@@ -341,6 +341,8 @@ pub(crate) enum Slot {
     Centre(usize),
     /// A symbol's radius or text height.
     Radius,
+    /// A text's Rotation.
+    Rotation,
 }
 
 /// What Associate Family Parameter ties a row of: an adaptive definition's element, or a family's own forms.

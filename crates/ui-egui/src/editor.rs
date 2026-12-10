@@ -29,6 +29,7 @@ pub(crate) mod sketch;
 mod sketch_dims;
 pub(crate) mod tabs;
 mod temp_hide;
+pub(crate) mod text_types;
 mod types_dialog;
 pub(crate) mod view_graphics;
 pub(crate) mod views;
@@ -450,6 +451,8 @@ struct SymbolText {
     valign: bimcraft_core::family::VAlign,
     /// A width past which its label wraps; blank, never.
     wrap: String,
+    /// Its Rotation, degrees, a number or a formula; blank, level.
+    angle: String,
     visible: String,
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
@@ -480,6 +483,7 @@ impl SymbolText {
             text_type: String::new(),
             valign: bimcraft_core::family::VAlign::Middle,
             wrap: String::new(),
+            angle: String::new(),
             visible: String::new(),
             subcategory: String::new(),
             visibility: None,
@@ -514,6 +518,7 @@ impl SymbolText {
             t.text_type = l.text_type.clone().unwrap_or_default();
             t.valign = l.valign;
             t.wrap = l.wrap.as_ref().map(expr_text).unwrap_or_default();
+            t.angle = l.angle.as_ref().map(expr_text).unwrap_or_default();
         } else if let Some(c) = &y.dot {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
         } else if let Some(f) = &y.fill {
@@ -546,6 +551,7 @@ impl SymbolText {
                     text_type: (!self.text_type.trim().is_empty()).then(|| self.text_type.clone()),
                     valign: self.valign,
                     wrap: (!self.wrap.trim().is_empty()).then(|| text_expr(&self.wrap)),
+                    angle: (!self.angle.trim().is_empty()).then(|| text_expr(&self.angle)),
                 }),
                 ..base
             },
@@ -686,6 +692,12 @@ pub(crate) struct FamilyEditor {
     pub(crate) into_host: bool,
     /// Edit Family asked for on this nested family, done after the frame.
     pub(crate) open_nested: Option<String>,
+    /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
+    pub(crate) text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    /// The text type a new text or label is placed in: the one last picked. The session's, no part of the draft.
+    pub(crate) text_type: String,
+    /// Text Type Properties is open on its text types: its whole visit is one step of the document's history.
+    pub(crate) text_type_open: bool,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -840,6 +852,9 @@ impl FamilyEditor {
             placing: None,
             into_host: false,
             open_nested: None,
+            text_types: f.text_types.clone(),
+            text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
+            text_type_open: false,
         };
         if f.category.is_annotation() {
             // Its one view is the plan, drawn in its own millimetres.
@@ -1090,6 +1105,7 @@ impl FamilyEditor {
             dimensions: self.dimensions.clone(),
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
+            text_types: self.text_types.clone(),
             ..Family::default()
         };
         self.options.apply(&mut family);
@@ -1110,6 +1126,8 @@ impl FamilyEditor {
         if let Some(map) = p.as_object_mut() {
             Family::options_from_fields(map);
             map.insert("options".into(), family.options_json());
+            // Said even when it has none, so a text type taken away goes from the family too.
+            map.insert("text_types".into(), json!(family.text_types));
             for (k, key) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
                 let v = map.remove(k).unwrap_or_else(|| json!([]));
                 map.insert(key.into(), v);
@@ -1419,6 +1437,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let annotation = ed.category.is_annotation();
+    let typed = ed.typed_text(i);
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
@@ -1473,17 +1492,34 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
             links.field(ui, format!("{} {n}", t(what)), &mut y.centre[k], w - 30.0, Holds::Length, (Field::Symbol(Slot::Centre(k)), i));
             ui.end_row();
         }
-        let size = if y.part == Part::Text { msg!("Height") } else { msg!("Radius") };
-        ui.label(t(size));
-        links.field(
-            ui,
-            format!("{} {n}", t(msg!("Symbol Radius"))),
-            &mut y.radius,
-            w - 30.0,
-            Holds::Length,
-            (Field::Symbol(Slot::Radius), i),
-        );
-        ui.end_row();
+        // A text in one of the family's text types is as tall as its type says (Edit Type); one in the family's own lettering
+        // has a height of its own.
+        if !typed {
+            let size = if y.part == Part::Text { msg!("Height") } else { msg!("Radius") };
+            ui.label(t(size));
+            links.field(
+                ui,
+                format!("{} {n}", t(msg!("Symbol Radius"))),
+                &mut y.radius,
+                w - 30.0,
+                Holds::Length,
+                (Field::Symbol(Slot::Radius), i),
+            );
+            ui.end_row();
+        }
+        // An annotation's text turns about its point, as a note does; a component's labels are always upright.
+        if y.part == Part::Text && annotation {
+            ui.label(t("Rotation"));
+            links.field(
+                ui,
+                format!("{} {n}", t(msg!("Symbol Rotation"))),
+                &mut y.angle,
+                w - 30.0,
+                Holds::Angle,
+                (Field::Symbol(Slot::Rotation), i),
+            );
+            ui.end_row();
+        }
         if y.part == Part::Arc {
             for (label, what, text) in
                 [(msg!("From (degrees)"), msg!("Symbol From"), &mut y.from), (msg!("To (degrees)"), msg!("Symbol To"), &mut y.to)]
@@ -1532,9 +1568,6 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
                     ui.selectable_value(&mut y.align, a, t(label));
                 }
             });
-            ui.end_row();
-            ui.label(t("Text Type"));
-            field(ui, format!("{} {n}", t("Symbol Text Type")), &mut y.text_type, w);
             ui.end_row();
             ui.label(t("Vertical Align"));
             ui.horizontal_wrapped(|ui| {
@@ -2299,6 +2332,7 @@ mod tests {
                 text_type: None,
                 valign: bimcraft_core::family::VAlign::Middle,
                 wrap: None,
+                angle: None,
             }),
             visible: Some(Expr::Formula("Show".into())),
             ..Symbol::default()

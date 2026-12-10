@@ -9,15 +9,44 @@ use crate::model::MAX_TEXT;
 
 /// The most rings one fill may have, and the most points one of them.
 pub const MAX_RINGS: usize = 256;
+/// The most text types one family may hold of its own.
+pub const MAX_TEXT_TYPES: usize = 64;
+
+impl Family {
+    /// The text type `name` its lettering is in: its own of that name, else the project's (a family made before families had
+    /// text types names the project's); none, where neither has it.
+    pub fn text_type<'a>(&'a self, project: &'a crate::model::Model, name: &str) -> Option<&'a crate::text::TextType> {
+        self.text_types.get(name).or_else(|| project.text_types.get(name))
+    }
+}
 
 /// A mark an annotation family draws, in its own millimetres and turned by its instance: a polyline or an arc, a solid
 /// dot, a label or a fill.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaperMark {
-    Line { pts: Vec<P2>, style: Option<String> },
-    Dot { centre: P2, radius: f64 },
-    Label { at: P2, height: f64, text: String, align: Align, text_type: Option<String>, valign: VAlign, wrap: Option<f64> },
-    Fill { rings: Vec<Vec<P2>>, type_name: Option<String> },
+    Line {
+        pts: Vec<P2>,
+        style: Option<String>,
+    },
+    Dot {
+        centre: P2,
+        radius: f64,
+    },
+    /// `angle`: its own Rotation, degrees counter-clockwise, on top of what its instance turns it by.
+    Label {
+        at: P2,
+        height: f64,
+        text: String,
+        align: Align,
+        text_type: Option<String>,
+        valign: VAlign,
+        wrap: Option<f64>,
+        angle: f64,
+    },
+    Fill {
+        rings: Vec<Vec<P2>>,
+        type_name: Option<String>,
+    },
 }
 
 /// The family's symbols worked out for `values`: its fills, lines and arcs, dots and labels, each in the order it is
@@ -84,7 +113,11 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             if wrap.is_some_and(|w| w <= 0.0) {
                 return Err(said("its text wrap needs a width above zero".into()));
             }
-            out.push((i, PaperMark::Label { at, height, text, align: l.align, text_type: l.text_type.clone(), valign: l.valign, wrap }));
+            let angle = l.angle.as_ref().map(&mut n).transpose()?.unwrap_or(0.0);
+            out.push((
+                i,
+                PaperMark::Label { at, height, text, align: l.align, text_type: l.text_type.clone(), valign: l.valign, wrap, angle },
+            ));
             continue;
         }
         let mut pts = Vec::new();
@@ -138,9 +171,27 @@ pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<
     Ok(any.then_some([lo, hi]))
 }
 
+/// Why its own text types aren't sound, if they aren't: at most [`MAX_TEXT_TYPES`], each named on one line without spaces round
+/// it, and each one a note could be lettered in. Any family's, whatever its category.
+pub fn check_text_types(family: &Family) -> Result<(), String> {
+    if family.text_types.len() > MAX_TEXT_TYPES {
+        return Err(format!("it has {} text types; a family holds at most {MAX_TEXT_TYPES}", family.text_types.len()));
+    }
+    for (name, t) in &family.text_types {
+        if name.trim().is_empty() || name.chars().count() > MAX_TEXT || name.chars().any(char::is_control) {
+            return Err("a text type of it is named by 1 to 1024 characters on one line".into());
+        }
+        if name.trim() != name {
+            return Err(format!("its text type `{name}` has spaces round its name; name it `{}`", name.trim()));
+        }
+        t.check_who(&format!("its text type `{name}`"))?;
+    }
+    Ok(())
+}
+
 /// Why its annotation content isn't sound, if it isn't: a fill has rings of three points or more, its formulas are within
-/// reach, and its line styles and text types are named shortly. A name of a style or a type is the project's, so only its
-/// shape is checked here; a view that lacks it draws the default and says so.
+/// reach, and its line styles and text types are named shortly. A style's name is the project's, and a text type's the
+/// family's or the project's, so only its shape is checked here; a view that lacks it draws the default and says so.
 pub fn check(family: &Family) -> Result<(), String> {
     let long = |f: &str| f.chars().count() > MAX_FORMULA;
     for (i, sym) in family.symbols.iter().enumerate() {
@@ -189,6 +240,9 @@ pub fn check(family: &Family) -> Result<(), String> {
             }
             if l.wrap.as_ref().is_some_and(|w| matches!(w, Expr::Formula(f) if long(f))) {
                 return Err(said(format!("its wrap formula is longer than {MAX_FORMULA} characters")));
+            }
+            if l.angle.as_ref().is_some_and(|a| matches!(a, Expr::Formula(f) if long(f))) {
+                return Err(said(format!("its rotation formula is longer than {MAX_FORMULA} characters")));
             }
         }
     }
