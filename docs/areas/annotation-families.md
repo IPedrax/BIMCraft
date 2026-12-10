@@ -171,6 +171,21 @@ text parameter (`instance: true`, `kind: "text"`) and a label that reads it. Its
 does not find; a family of the project's with the same name is never replaced (the built-in head is drawn instead), while a
 copy of the standard updates the families it owns. Renaming the standard renames its families and every heading that names one.
 
+## Styles a family carries
+
+A family carries its own line styles, line patterns, fill patterns and filled region types (`line_styles`, `line_patterns`,
+`fill_patterns`, `region_types` of the `family` command, each map replaced whole; `family/styles.rs`), as Revit's does:
+
+- **Loaded**, the ones its symbols use come into the project, with the patterns those name. A name the project has
+  already keeps the project's, which the family is then drawn in; where the family's own differs, the command's
+  `warnings` say so. What nothing of it uses stays in the family.
+- **In the Family Editor**, Properties picks a line's or an arc's Line Style and a fill's Fill Type in drop-downs of the
+  family's own and the project's. Save, Favorites and Load into Project keep a copy of each of the project's it uses
+  (`styles::keep_used`), so the family takes them to another project. Its canvas draws it in its own, over the
+  project's of the same name (`styles::lay_over`).
+- Each is checked as a project's is, at most 256 of a kind. A style's pattern it doesn't carry is the project's, which
+  the project's check reads once it is loaded.
+
 ## Title blocks
 
 A title block family (`"category": "title_block"`, Title Blocks in the editor) is drawn as an annotation family is: symbolic

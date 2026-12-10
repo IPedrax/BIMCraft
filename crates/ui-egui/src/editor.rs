@@ -704,6 +704,9 @@ pub(crate) struct FamilyEditor {
     pub(crate) open_nested: Option<String>,
     /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
     pub(crate) text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    /// Its own line styles, line patterns, fill patterns and filled region types (`family/styles.rs`): what it carries into
+    /// a project, kept with the project's it uses when it is saved or loaded.
+    pub(crate) styles: OwnStyles,
     /// The text type a new text or label is placed in: the one last picked. The session's, no part of the draft.
     pub(crate) text_type: String,
     /// Text Type Properties is open on its text types: its whole visit is one step of the document's history.
@@ -783,6 +786,27 @@ pub(crate) struct Asked {
     pub(crate) redo: bool,
     /// Manage's Object Styles, Materials or Purge Unused (FE-19), opened when the frame ends.
     pub(crate) manage: Option<Manage>,
+}
+
+/// A family's own line styles, line patterns, fill patterns and filled region types, as the document holds them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct OwnStyles {
+    pub(crate) line_styles: BTreeMap<String, bimcraft_core::lines::LineStyle>,
+    pub(crate) line_patterns: BTreeMap<String, bimcraft_core::lines::LinePattern>,
+    pub(crate) fill_patterns: BTreeMap<String, bimcraft_core::fills::FillPattern>,
+    pub(crate) region_types: BTreeMap<String, bimcraft_core::fills::FilledRegionType>,
+}
+
+impl OwnStyles {
+    /// What family `f` carries.
+    pub(crate) fn of(f: &Family) -> OwnStyles {
+        OwnStyles {
+            line_styles: f.line_styles.clone(),
+            line_patterns: f.line_patterns.clone(),
+            fill_patterns: f.fill_patterns.clone(),
+            region_types: f.region_types.clone(),
+        }
+    }
 }
 
 /// What the family document's Manage tab opens (FE-19): the project's Object Styles and Materials, or Purge Unused on the draft.
@@ -867,6 +891,7 @@ impl FamilyEditor {
             into_host: false,
             open_nested: None,
             text_types: f.text_types.clone(),
+            styles: OwnStyles::of(f),
             text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
             text_type_open: false,
             writing: None,
@@ -1128,6 +1153,10 @@ impl FamilyEditor {
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
             text_types: self.text_types.clone(),
+            line_styles: self.styles.line_styles.clone(),
+            line_patterns: self.styles.line_patterns.clone(),
+            fill_patterns: self.styles.fill_patterns.clone(),
+            region_types: self.styles.region_types.clone(),
             ..Family::default()
         };
         self.options.apply(&mut family);
@@ -1139,7 +1168,9 @@ impl FamilyEditor {
         if self.name.trim().is_empty() {
             return Err(t("a family needs a name").to_string());
         }
-        let family = self.family()?;
+        let mut family = self.family()?;
+        // A copy of each of the project's styles it is drawn in, so it carries them (`family/styles.rs`).
+        bimcraft_core::family::styles::keep_used(&mut family, project);
         let mut p = serde_json::to_value(&family).map_err(|e| e.to_string())?;
         // Said or not, so one taken off goes from the family too.
         p["operation"] = json!(family.operation.map_or("", Operation::name));
@@ -1150,6 +1181,10 @@ impl FamilyEditor {
             map.insert("options".into(), family.options_json());
             // Said even when it has none, so a text type taken away goes from the family too.
             map.insert("text_types".into(), json!(family.text_types));
+            map.insert("line_styles".into(), json!(family.line_styles));
+            map.insert("line_patterns".into(), json!(family.line_patterns));
+            map.insert("fill_patterns".into(), json!(family.fill_patterns));
+            map.insert("region_types".into(), json!(family.region_types));
             for (k, key) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
                 let v = map.remove(k).unwrap_or_else(|| json!([]));
                 map.insert(key.into(), v);
@@ -1187,6 +1222,8 @@ impl FamilyEditor {
         {
             let m = s.model_mut();
             m.preview_library(base);
+            // Drawn in what it carries, its own over the project's of the same name.
+            bimcraft_core::family::styles::lay_over(m, family);
             // What a ghosted form is made of.
             m.materials
                 .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
@@ -1476,7 +1513,45 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// Parameter); Visible with "="; its subcategory and its Visibility Settings. Symbols are drawn in plan only, so they have no
 /// shape in the family's views to drag: their numbers are typed here.
 /// `patterns`: the project's fill patterns but the solid ones, which a component's fill may name.
-fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[String]) {
+/// The names a symbol's line style, fill type and fill pattern are picked from: the family's own and the project's, each
+/// once, in order. One of the project's picked is kept in the family when it is saved or loaded (`family/styles.rs`).
+pub(crate) struct StyleChoices {
+    pub(crate) line_styles: Vec<String>,
+    pub(crate) region_types: Vec<String>,
+    pub(crate) fill_patterns: Vec<String>,
+}
+
+impl StyleChoices {
+    pub(crate) fn of(own: &OwnStyles, project: &Model) -> StyleChoices {
+        let names = |a: Vec<&String>, b: Vec<&String>| -> Vec<String> {
+            a.into_iter().chain(b).cloned().collect::<std::collections::BTreeSet<String>>().into_iter().collect()
+        };
+        StyleChoices {
+            line_styles: names(own.line_styles.keys().collect(), project.line_styles.keys().collect()),
+            region_types: names(own.region_types.keys().collect(), project.region_types.keys().collect()),
+            fill_patterns: names(
+                own.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
+                project.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
+            ),
+        }
+    }
+}
+
+/// A drop-down `w` wide named `name` that picks `value` among `names`; blank, the default (Thin Lines, a solid fill).
+fn pick_name(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, name: String, value: &mut String, names: &[String], w: f32) {
+    let none = t(msg!("<Default>")).to_string();
+    let shown = if value.trim().is_empty() { none.clone() } else { value.clone() };
+    let c = ComboBox::from_id_salt(salt).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+        ui.selectable_value(value, String::new(), &none);
+        for n in names {
+            ui.selectable_value(value, n.clone(), n);
+        }
+    });
+    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.as_str()));
+}
+
+fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &StyleChoices) {
+    let patterns = &choices.fill_patterns;
     use crate::adaptive_editor::{Field, Slot};
     let mut links = association::Controls::new(ed);
     let (values, params) = (ed.values(), ed.parameter_kinds());
@@ -1508,12 +1583,19 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
             ui.end_row();
             if y.part == Part::Line {
                 ui.label(t("Line Style"));
-                field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
+                pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
                 ui.end_row();
             } else if annotation {
-                // An annotation's fill is one of the project's filled region types.
+                // An annotation's fill is one of the filled region types: the family's own, or the project's it then keeps.
                 ui.label(t("Fill Type"));
-                field(ui, format!("{} {n}", t("Symbol Fill Type")), &mut y.fill_type, w);
+                pick_name(
+                    ui,
+                    ("fe-symbol-fill-type", i),
+                    format!("{} {n}", t("Symbol Fill Type")),
+                    &mut y.fill_type,
+                    &choices.region_types,
+                    w,
+                );
                 ui.end_row();
             } else {
                 // A component's is solid, or one of the project's fill patterns by name.
@@ -1533,7 +1615,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
         }
         if y.part == Part::Arc {
             ui.label(t("Line Style"));
-            field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
+            pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
             ui.end_row();
         }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };

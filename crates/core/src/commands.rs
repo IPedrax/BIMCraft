@@ -23105,6 +23105,10 @@ fn family(s: &mut Session, p: &Value) -> R {
             "nested",
             "nested_instances",
             "text_types",
+            "line_styles",
+            "line_patterns",
+            "fill_patterns",
+            "region_types",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -23251,6 +23255,10 @@ fn family(s: &mut Session, p: &Value) -> R {
         "delete_nested",
         "delete_nested_instance",
         "text_types",
+        "line_styles",
+        "line_patterns",
+        "fill_patterns",
+        "region_types",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -23406,6 +23414,19 @@ fn family(s: &mut Session, p: &Value) -> R {
     // Its own text types, the whole map replaced: what its texts and labels are lettered in.
     if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
         f.text_types = serde_json::from_value(v.clone()).map_err(|e| field("text_types", e))?;
+    }
+    // Its own line styles, line patterns, fill patterns and filled region types, each map replaced whole.
+    if let Some(v) = p.get("line_styles").filter(|v| !v.is_null()) {
+        f.line_styles = serde_json::from_value(v.clone()).map_err(|e| field("line_styles", e))?;
+    }
+    if let Some(v) = p.get("line_patterns").filter(|v| !v.is_null()) {
+        f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?;
+    }
+    if let Some(v) = p.get("fill_patterns").filter(|v| !v.is_null()) {
+        f.fill_patterns = serde_json::from_value(v.clone()).map_err(|e| field("fill_patterns", e))?;
+    }
+    if let Some(v) = p.get("region_types").filter(|v| !v.is_null()) {
+        f.region_types = serde_json::from_value(v.clone()).map_err(|e| field("region_types", e))?;
     }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
@@ -23623,10 +23644,16 @@ fn family(s: &mut Session, p: &Value) -> R {
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
     }
-    let install = |m: &mut Model| -> Result<(), String> {
+    // What it carries that its symbols use comes into the project (`family/styles.rs`), the shared families it brings with it;
+    // the project's of the same name is kept, a warning where the family's differs.
+    let mut style_warnings = Vec::new();
+    let install = |m: &mut Model, said: &mut Vec<String>| -> Result<(), String> {
         if overwrite.is_some() {
             reload_parameter_names(m, &to, &f)?;
         }
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        *said = crate::family::styles::bring_in(m, &to, &brought);
         m.families.insert(to.clone(), f.clone());
         for (shared, definition) in &shared_takes {
             if *shared != to {
@@ -23644,10 +23671,17 @@ fn family(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
-            install(&mut preview).map_err(|e| bad(c, e))?;
+            install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
+        // What loading it would say of its styles, worked out on the project's styles alone.
+        let mut styles = Model::new("");
+        (styles.line_styles, styles.line_patterns, styles.fill_patterns, styles.region_types) =
+            (s.model.line_styles.clone(), s.model.line_patterns.clone(), s.model.fill_patterns.clone(), s.model.region_types.clone());
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        warnings.extend(crate::family::styles::bring_in(&mut styles, &to, &brought));
         let mut reply = family_reply(&to, &f, &warnings);
         reply["dry_run"] = json!(true);
         reply["ok"] = json!(true);
@@ -23673,7 +23707,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    install(m).map_err(|e| bad(c, e))?;
+    install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
+    warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }

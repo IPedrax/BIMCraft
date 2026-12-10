@@ -99,6 +99,7 @@ pub(super) struct Draft {
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Its own text types: made, changed and renamed in Text Type Properties.
     text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    styles: super::OwnStyles,
 }
 
 impl Draft {
@@ -121,6 +122,7 @@ impl Draft {
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
             text_types: ed.text_types.clone(),
+            styles: ed.styles.clone(),
         }
     }
 
@@ -148,6 +150,7 @@ impl Draft {
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
         ed.text_types = self.text_types;
+        ed.styles = self.styles;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         ed.modeller.selection.retain(|id| nodes.contains(id));
@@ -1380,9 +1383,8 @@ impl BimApp {
                 selector(ui, Icon::Line, &ed.symbol_name(i));
             }
             ui.add_space(6.0);
-            let patterns: Vec<String> =
-                self.session.model.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(name, _)| name.clone()).collect();
-            super::symbol_properties(&mut ed, ui, i, &patterns);
+            let choices = super::StyleChoices::of(&ed.styles, &self.session.model);
+            super::symbol_properties(&mut ed, ui, i, &choices);
             self.put_family(ed);
             return;
         }

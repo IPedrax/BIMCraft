@@ -35,6 +35,7 @@ pub mod purge;
 pub(crate) mod reload;
 pub mod select;
 pub mod sketch;
+pub mod styles;
 pub mod title_block;
 mod validate;
 pub mod views;
@@ -1440,6 +1441,17 @@ pub struct Family {
     /// names one. They stay the family's when it's loaded: the project's text types are never changed by them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_types: BTreeMap<String, crate::text::TextType>,
+    /// Its own line styles, line patterns, fill patterns and filled region types, by name, as Revit's family carries them
+    /// (`family/styles.rs`): what its symbols are drawn in. Loaded, those its symbols use come into the project where it has
+    /// none of their name; where it has, the project's is used, and a warning says so where the family's differs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_styles: BTreeMap<String, crate::lines::LineStyle>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
     /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
     /// project's, and never kept in a file.
     #[serde(skip)]
@@ -1480,6 +1492,10 @@ impl Default for Family {
             placed_origin: PlacedOrigin::default(),
             source: None,
             text_types: BTreeMap::new(),
+            line_styles: BTreeMap::new(),
+            line_patterns: BTreeMap::new(),
+            fill_patterns: BTreeMap::new(),
+            region_types: BTreeMap::new(),
             samples: false,
         }
     }
@@ -2754,6 +2770,7 @@ impl Family {
             }
         }
         annotation::check_text_types(self)?;
+        self.check_styles()?;
         if self.is_paper() {
             annotation::check(self)?;
         }
