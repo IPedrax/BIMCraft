@@ -183,8 +183,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Insert from File"),
         &[],
         "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
-         (their ids there), else all of them, and what they point at that this project hasn't (a level they stand on is \
-         this project's of the same name, where it has one). Each keeps its id unless this project has that id, and its GUID \
+         (their ids there), else all of them, and what they point at that this project hasn't (a level not asked for is \
+         this project's of the same name, where it has one). A whole file reuses a level of the same name only at the same \
+         elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
+         Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
          copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
          types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
