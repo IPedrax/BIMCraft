@@ -2067,7 +2067,7 @@ pub static ALL: &[Command] = &[
     edit(
         "replace_view",
         ui_msg!("Replace View"),
-        &["RV"],
+        &[],
         "{sheet?, view, with, delete_source?} Revit's Replace View on Sheet: the viewport of `view` on `sheet` (its only sheet \
          when not given) shows `with` instead, keeping its place, turn, scale policy and detail number. The replaced view stays \
          in the project, unplaced, with its annotation, unless `delete_source` and it is on no other sheet and no reference \
