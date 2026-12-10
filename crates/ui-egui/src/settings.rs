@@ -16,7 +16,10 @@ use bimcraft_i18n::msg;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Color32, ComboBox, Context, Id as UiId, Layout, RichText, ScrollArea, ThemePreference, Ui, vec2};
+use egui::{
+    Align, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, ScrollArea, Sense, Stroke, ThemePreference, Ui, WidgetInfo,
+    WidgetType, pos2, vec2,
+};
 use serde_json::{Value, json};
 
 use bimcraft_assistant::{Provider, Usage, model_ok, seal};
@@ -324,6 +327,10 @@ fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&staged, path).map_err(|e| e.to_string())
 }
 
+/// The height of the Settings window's body, and the width of its rail of pages.
+const SIZE: f32 = 520.0;
+const RAIL: f32 = 177.0;
+
 /// A page of the Settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -514,37 +521,59 @@ impl BimApp {
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
         let mut close = false;
-        let r = Modal::new(UiId::new("settings"), t("Settings")).icon(crate::icons::Icon::Settings).width(660.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next.
-                ui.allocate_ui_with_layout(vec2(660.0, 380.0), Layout::left_to_right(Align::Min), |ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(150.0);
-                        for p in Page::ALL {
-                            if ui.selectable_label(page == p, t(p.name())).clicked() {
-                                page = p;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(ui, |ui| match page {
-                            Page::Interface => self.interface_page(ui, ctx),
-                            Page::Performance => self.performance_page(ui),
-                            Page::Graphics => self.graphics_page(ui),
-                            Page::Files => self.files_page(ui),
-                            Page::Templates => self.templates_page(ui, ctx),
-                            Page::Agents => self.agents_page(ui),
-                            Page::Assistant => self.assistant_page(ui),
-                            Page::Cowork => self.cowork_page(ui),
-                            Page::Updates => self.updates_page(ui),
-                        });
-                    });
-                });
+        let r = Modal::new(UiId::new("settings"), t("Settings")).icon(crate::icons::Icon::Settings).width(760.0).show(ctx, |ui| {
+            // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next; shorter
+            // where the window is.
+            let height = SIZE.min(crate::popup::body_room(ui) - 2.0).max(300.0);
+            let line = ui.available_rect_before_wrap();
+            let (row, _) = ui.allocate_exact_size(vec2(line.width(), height), Sense::hover());
+            // The rail of pages runs from the title's hairline to the footer's and out to the window's edge, as the Studio
+            // dialogs set it; the page is beside it.
+            let gap = crate::popup::gap(ctx);
+            let top = crate::popup::title_line(ctx).map_or(row.top() - gap, |y| y + 1.0);
+            let (edge_left, edge_right) = (line.left() - crate::popup::PAD, line.right() + crate::popup::PAD);
+            let rail = Rect::from_min_max(pos2(edge_left, top), pos2(edge_left + RAIL, row.bottom() + gap));
+            let clip = ctx.content_rect();
+            let out = ui.painter().clone().with_clip_rect(clip);
+            out.rect_filled(rail, 0.0, pal().panel);
+            out.vline(rail.right(), rail.y_range(), Stroke::new(1.0, crate::popup::soft_line()));
+            let mut pages = ui.new_child(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(10.0, 14.0))));
+            pages.set_clip_rect(clip);
+            pages.spacing_mut().item_spacing.y = 0.0;
+            for p in Page::ALL {
+                let on = page == p;
+                let (spot, r) = pages.allocate_exact_size(vec2(pages.available_width(), 30.0), Sense::click());
+                let label = t(p.name());
+                r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, label));
+                if on || r.hovered() {
+                    pages.painter().rect_filled(spot, 3.0, if on { pal().select_fill } else { pal().hover_fill });
+                }
+                if on {
+                    pages.painter().rect_filled(Rect::from_min_size(spot.min, vec2(2.0, spot.height())), 0.0, pal().accent);
+                }
+                let (ink, font) =
+                    if on { (pal().accent_ink, crate::style::semibold(13.0)) } else { (pal().muted, egui::FontId::proportional(13.0)) };
+                pages.painter().text(pos2(spot.left() + 9.0, spot.center().y), egui::Align2::LEFT_CENTER, label, font, ink);
+                if r.clicked() {
+                    page = p;
+                }
+            }
+            let form = Rect::from_min_max(pos2(rail.right() + 1.0 + 22.0, top + 18.0), pos2(edge_right - 22.0, row.bottom() + gap - 14.0));
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(form));
+            inside.set_clip_rect(clip);
+            ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
+                Page::Interface => self.interface_page(ui, ctx),
+                Page::Performance => self.performance_page(ui),
+                Page::Graphics => self.graphics_page(ui),
+                Page::Files => self.files_page(ui),
+                Page::Templates => self.templates_page(ui, ctx),
+                Page::Agents => self.agents_page(ui),
+                Page::Assistant => self.assistant_page(ui),
+                Page::Cowork => self.cowork_page(ui),
+                Page::Updates => self.updates_page(ui),
             });
             crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.add(crate::popup::primary(t("Close"))).clicked());
             });
         });
         self.settings_page = if close || r.should_close() { None } else { Some(page) };
