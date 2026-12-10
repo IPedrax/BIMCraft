@@ -119,11 +119,9 @@ fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
         return;
     }
     // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
-    // frame's release. The window may settle under the pointer as it is hovered (a dialog that just closed, a popup
-    // whose first frame sized it), so the node is read again before the press.
+    // frame's release.
     h.hover_at(pos);
     h.run();
-    let pos = named_node(h, label).rect().center();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
     h.run();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
@@ -149,9 +147,15 @@ fn named_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
     let nodes: Vec<_> = h.get_all_by_label(label).collect();
     let hidden = |n: &egui_kittest::Node<'_>| n.accesskit_node().is_hidden();
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
+    // An open menu's or dialog's copy of a name before the ribbon's or the quick access bar's: File > Open is not the
+    // bar's Open. Their layer is above the window's; a tooltip's is not taken, its words may name a widget.
+    let on_top =
+        |n: &egui_kittest::Node<'_>| !hidden(n) && h.ctx.layer_id_at(n.rect().center()).is_some_and(|l| l.order == egui::Order::Foreground);
     nodes
         .iter()
-        .find(|n| tabs.iter().any(|t| t.contains(n.rect().center())))
+        .rev()
+        .find(|n| on_top(n))
+        .or_else(|| nodes.iter().find(|n| tabs.iter().any(|t| t.contains(n.rect().center()))))
         .or_else(|| nodes.iter().rev().find(|n| !hidden(n) && clickable(n.accesskit_node().role())))
         .or_else(|| nodes.iter().rev().find(|n| clickable(n.accesskit_node().role())))
         .or_else(|| nodes.iter().rev().find(|n| !hidden(n)))
