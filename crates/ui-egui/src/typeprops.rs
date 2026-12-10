@@ -11,14 +11,14 @@ use egui::{
 };
 
 use crate::lang::t;
-use crate::properties::{combo, group_header};
+use crate::properties::combo;
 use crate::style::{dialog_room, dialog_row, pal, semibold};
 
 /// Every Type Properties dialog's width, so that each looks the same, and a layered type's layers fit.
 pub(crate) const WIDTH: f32 = 580.0;
 
 /// How tall a row of the table is.
-const ROW: f32 = 26.0;
+const ROW: f32 = 31.0;
 
 /// How tall the table's body is, where the window has room, as Revit's is: every Type Properties dialog is one size, whatever
 /// its type's parameters, and the size is known from the first frame (a body that fitted its rows would grow over a few, and a
@@ -147,45 +147,41 @@ pub(crate) fn head(
     asked
 }
 
-/// The type's parameters: a table of two columns under its header, its rows drawn by `add`. It scrolls in what the window has
-/// left over the dialog's foot, `below` tall (its buttons, and what it says under the table).
+/// The type's parameters, as the Studio dialogs set a form: groups under their titles, each a name and its field a row, and no
+/// frame round them. Its rows are drawn by `add`. It scrolls in what the window has left over the dialog's foot, `below` tall
+/// (its buttons, and what it says under it).
 pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut Table)) {
     crate::style::section(ui, t("Type Parameters"));
     let body = dialog_room(ui, below + dialog_row(ui) + 26.0).min(BODY);
-    Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).show(ui, |ui| {
+    let width = ui.available_width();
+    let split = (width * SPLIT).round();
+    ScrollArea::vertical().id_salt((salt, "rows")).max_height(body).min_scrolled_height(body).auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let width = ui.available_width();
-        let split = (width * SPLIT).round();
-        // The header, which stays as the rows scroll.
-        let (r, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-        let p = ui.painter();
-        p.rect_filled(r, 0.0, pal().panel);
-        for (x, name) in [(r.left(), t("Parameter")), (r.left() + split, t("Value"))] {
-            let cell = Rect::from_x_y_ranges(x..=x + split, r.y_range());
-            p.text(cell.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, name, semibold(12.5), pal().muted);
-        }
-        p.line_segment([pos2(r.left() + split, r.top()), pos2(r.left() + split, r.bottom())], Stroke::new(1.0, pal().border));
-        p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border));
-        ScrollArea::vertical().id_salt((salt, "rows")).max_height(body).min_scrolled_height(body).auto_shrink([false, false]).show(
-            ui,
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let top = ui.cursor().top();
-                let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true, rows: Vec::new() };
-                add(&mut table);
-                let Table { ui, rows, .. } = table;
-                // The column's rule runs down through the empty rows under the last.
-                let used = ui.cursor().top() - top;
-                if used < body {
-                    ui.allocate_exact_size(vec2(width, body - used), Sense::hover());
-                }
-                let x = ui.min_rect().left() + split;
-                for (a, b) in rows.into_iter().chain([(top + used, ui.cursor().top())]) {
-                    ui.painter().line_segment([pos2(x, a), pos2(x, b)], Stroke::new(1.0, pal().border));
-                }
-            },
-        );
+        let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true };
+        add(&mut table);
     });
+}
+
+/// A group's title, which folds it: its name, a hairline running on from it and a chevron at the right.
+fn group_bar(ui: &mut Ui, group: &str, open: bool) -> bool {
+    ui.add_space(8.0);
+    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, group));
+    let p = ui.painter();
+    let ink = if response.hovered() { pal().accent_ink } else { pal().text };
+    let galley = p.layout_no_wrap(group.to_string(), semibold(13.0), ink);
+    let y = r.center().y;
+    let end = r.left() + galley.size().x;
+    p.galley(pos2(r.left(), y - galley.size().y / 2.0), galley, ink);
+    p.hline((end + 10.0)..=(r.right() - 26.0), y, Stroke::new(1.0, crate::popup::soft_line()));
+    let c = pos2(r.right() - 12.0, y);
+    let chevron =
+        if open { [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)] } else { [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)] };
+    p.add(egui::Shape::line(chevron.iter().map(|d| c + *d).collect(), Stroke::new(1.5, pal().icon)));
+    if response.has_focus() {
+        p.rect_stroke(r, 0.0, crate::style::focus_ring(), egui::StrokeKind::Inside);
+    }
+    response.clicked()
 }
 
 /// The rows of the table, as [`table`] gives them to fill.
@@ -196,8 +192,6 @@ pub(crate) struct Table<'u> {
     split: f32,
     /// Whether the group the rows are in is open.
     open: bool,
-    /// Where each run of two-column rows starts and ends, which the column's rule is drawn down.
-    rows: Vec<(f32, f32)>,
 }
 
 impl Table<'_> {
@@ -205,7 +199,7 @@ impl Table<'_> {
     pub(crate) fn group(&mut self, name: &str) {
         let id = self.salt.with(("folded", name));
         let folded = self.ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-        if group_header(self.ui, t(name), !folded) {
+        if group_bar(self.ui, t(name), !folded) {
             self.ui.data_mut(|d| d.insert_temp(id, !folded));
         }
         self.open = !folded;
@@ -219,16 +213,11 @@ impl Table<'_> {
         let r = Rect::from_min_size(self.ui.cursor().min, vec2(self.ui.available_width(), ROW));
         self.ui.advance_cursor_after_rect(r);
         let x = r.left() + self.split;
-        match self.rows.last_mut() {
-            Some((_, end)) if (*end - r.top()).abs() < 0.5 => *end = r.bottom(),
-            _ => self.rows.push((r.top(), r.bottom())),
-        }
-        self.ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
-        let name = Rect::from_x_y_ranges(r.left() + 8.0..=x - 6.0, r.y_range());
+        let name = Rect::from_x_y_ranges(r.left()..=x - 6.0, r.y_range());
         let mut cell =
             self.ui.new_child(UiBuilder::new().id_salt(("name", label)).max_rect(name).layout(Layout::left_to_right(Align::Center)));
         let l = cell.add(Label::new(label).truncate());
-        let cell = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
+        let cell = Rect::from_x_y_ranges(x..=r.right(), r.y_range().shrink(2.0));
         let mut child =
             self.ui.new_child(UiBuilder::new().id_salt(("row", label)).max_rect(cell).layout(Layout::left_to_right(Align::Center)));
         child.spacing_mut().item_spacing = vec2(4.0, 0.0);
@@ -240,20 +229,17 @@ impl Table<'_> {
         if !self.open {
             return;
         }
-        Frame::new().inner_margin(Margin::symmetric(8, 6)).show(self.ui, |ui| {
+        Frame::new().inner_margin(Margin::symmetric(0, 6)).show(self.ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.set_width(ui.available_width());
             add(ui);
         });
-        let r = self.ui.min_rect();
-        let y = self.ui.cursor().top();
-        self.ui.painter().line_segment([pos2(r.left(), y), pos2(r.right(), y)], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
     }
 
     /// A section's title over the groups in it (Model, Graphics), and what they are about under it: always open.
     pub(crate) fn section(&mut self, name: &str, about: &str) {
         self.open = true;
-        Frame::new().fill(pal().panel).inner_margin(Margin { left: 8, right: 8, top: 8, bottom: 6 }).show(self.ui, |ui| {
+        Frame::new().inner_margin(Margin { left: 0, right: 0, top: 12, bottom: 2 }).show(self.ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new(t(name)).font(semibold(14.0)).color(pal().accent));
@@ -344,7 +330,7 @@ pub(crate) fn foot(ui: &mut Ui) -> (bool, bool, bool) {
         let size = vec2(76.0, 0.0);
         apply = ui.add(Button::new(t("Apply")).min_size(size)).clicked();
         cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-        ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+        ok = ui.add(crate::popup::primary(t("OK")).min_size(size)).clicked();
     });
     (ok, cancel, apply)
 }
