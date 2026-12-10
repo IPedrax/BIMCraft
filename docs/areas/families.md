@@ -1973,7 +1973,10 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
-- `editor/find_replace.rs`: Find/Replace on the family's text.
+- `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
+  its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
+  `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
+  `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.

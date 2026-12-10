@@ -97,6 +97,8 @@ pub(super) struct Draft {
     /// Its nested families and their instances (T6a).
     nested: Vec<bimcraft_core::family::NestedFamily>,
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
+    /// Its own text types: made, changed and renamed in Text Type Properties.
+    text_types: BTreeMap<String, bimcraft_core::text::TextType>,
 }
 
 impl Draft {
@@ -118,6 +120,7 @@ impl Draft {
             options: ed.options.clone(),
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
+            text_types: ed.text_types.clone(),
         }
     }
 
@@ -144,6 +147,7 @@ impl Draft {
         ed.options = self.options;
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
+        ed.text_types = self.text_types;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         ed.modeller.selection.retain(|id| nodes.contains(id));
@@ -283,6 +287,8 @@ impl FamilyEditor {
     /// Whether a dialog of the document's is open: Family Types, Family Category and Parameters, or an association.
     pub(crate) fn modal(&self) -> bool {
         self.dialog.is_some()
+            || self.text_type_open
+            || self.label_dialog.is_some()
             || self.purging()
             || self.finding()
             || self.associating.is_some()
@@ -341,7 +347,8 @@ impl FamilyEditor {
             self.document.mark = Some(current);
             return;
         }
-        let busy = self.modal() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
+        // A text being written is one step too, kept until it is finished (`writing.rs`).
+        let busy = self.modal() || self.writing.is_some() || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         if busy {
             self.document.mark = Some(mark);
             return;
@@ -1361,7 +1368,12 @@ impl BimApp {
         }
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
-            selector(ui, Icon::Line, &ed.symbol_name(i));
+            // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
+            if ed.category.is_annotation() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
+                self.text_type_head(ui, &mut ed, i);
+            } else {
+                selector(ui, Icon::Line, &ed.symbol_name(i));
+            }
             ui.add_space(6.0);
             let patterns: Vec<String> =
                 self.session.model.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(name, _)| name.clone()).collect();
@@ -1964,6 +1976,9 @@ impl BimApp {
         if ed.zoom_region_armed() {
             return Some(msg!("Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."));
         }
+        if ed.writing.is_some() {
+            return Some(FamilyEditor::writing_prompt());
+        }
         // A paste following the pointer.
         if ed.pasting() {
             return Some(msg!("Paste: click where the copies go; Esc cancels."));
@@ -2511,6 +2526,16 @@ impl BimApp {
         }
         // F8: Family Element Visibility Settings.
         ed.visibility_dialog(ctx);
+        // Edit Label, on a label of the family's, which may show the project's parameters; its Browse… asks for a dictionary.
+        ed.edit_label_dialog(ctx, &self.session.model);
+        if ed.label_dialog.as_mut().is_some_and(|d| std::mem::take(&mut d.browse)) {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["bimparams", "xlsx", "csv", "txt"]);
+            self.ask_file(ctx, dialog, false, |app, path| {
+                if let Some(d) = app.active_family_mut().and_then(|ed| ed.label_dialog.as_mut()) {
+                    d.source = super::edit_label::Source::File(path.to_string_lossy().into_owned());
+                }
+            });
+        }
         // FE-19: Manage > Purge Unused, on the draft.
         ed.purge_dialog(ctx);
         // Annotate > Find/Replace, on the family's text.

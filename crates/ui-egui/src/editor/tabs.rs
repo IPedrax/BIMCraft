@@ -150,7 +150,10 @@ impl BimApp {
 
     /// `ed` open as a document of its own, opened from file `path` (none: from the project, or new), its view's tab brought
     /// forward after the project's tabs and the other documents'.
-    pub(crate) fn open_family_document(&mut self, ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+    pub(crate) fn open_family_document(&mut self, mut ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+        // An annotation family letters in text types of its own: the project's its texts name come in with it.
+        let default = self.note_type();
+        ed.adopt_text_types(&self.session.model, &default);
         let id = DocId(self.next_doc);
         self.next_doc = self.next_doc.saturating_add(1);
         let back_to = match self.sheet {
