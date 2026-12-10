@@ -20,9 +20,12 @@ files! {
     "architectural/jis.json",
     "architectural/it-dm-1975.json",
     "architectural/it-fvg.json",
+    "architectural/qcvn-04-2021.json",
+    "architectural/qcvn-06-2022.json",
     "structural/generic.json",
     "structural/nbr-6118.json",
     "structural/eurocode.json",
+    "structural/tcvn-5574-2018.json",
     "electrical/generic.json",
     "electrical/nbr-5410.json",
     "electrical/celesc.json",
@@ -38,11 +41,14 @@ files! {
     "electrical/rtiebt.json",
     "electrical/nf-c-14-100.json",
     "electrical/nec.json",
+    "electrical/qcvn-12-2014.json",
     "mechanical/generic.json",
     "mechanical/ashrae-62-1.json",
+    "mechanical/tcvn-5687-2024.json",
     "plumbing/generic.json",
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
+    "plumbing/tcvn-4513-4474.json",
 }
 
 /// Every code the files hold. One that doesn't read is left out, which a test keeps from happening.

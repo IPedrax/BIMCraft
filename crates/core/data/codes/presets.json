@@ -110,6 +110,27 @@
      "code": "jis"
     }
    }
+  },
+  {
+   "name": "Vietnam (QCVN / TCVN)",
+   "note": "Vietnamese national building regulations and standards (unchecked public baseline figures): QCVN 04:2021/BXD for residential apartments (choose QCVN 06:2022/BXD for fire safety), TCVN 5574:2018 concrete, QCVN 12:2014/BXD electrical (220/380 V), TCVN 5687:2024 ventilation and TCVN 4513/4474 plumbing references.",
+   "choices": {
+    "architectural": {
+     "code": "qcvn-04-2021"
+    },
+    "structural": {
+     "code": "tcvn-5574-2018"
+    },
+    "electrical": {
+     "code": "qcvn-12-2014"
+    },
+    "mechanical": {
+     "code": "tcvn-5687-2024"
+    },
+    "plumbing": {
+     "code": "tcvn-4513-4474"
+    }
+   }
   }
  ]
 }

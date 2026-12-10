@@ -1,0 +1,1511 @@
+{
+  "format": "bimcraft-standard",
+  "version": 1,
+  "standard": {
+    "name": "VN – TCVN Standard",
+    "base": null,
+    "region": "Vietnam",
+    "governing_body": "MOST / Bộ Xây dựng (TCVN)",
+    "references": [
+      "TCVN 5570:2012: Hệ thống tài liệu thiết kế xây dựng — Ký hiệu quy ước trên bản vẽ",
+      "TCVN 5671:2012: Hệ thống tài liệu thiết kế xây dựng — Hồ sơ thiết kế kiến trúc",
+      "TCVN 7285:2003 (ISO 5457): Tài liệu kỹ thuật sản phẩm — Khổ giấy và trình bày tờ bản vẽ",
+      "TCVN 7583-1 (ISO 129-1): Bản vẽ kỹ thuật — Thể hiện kích thước và dung sai",
+      "TCVN 8:2002: Bản vẽ kỹ thuật — Nguyên tắc chung biểu diễn (nét vẽ)"
+    ],
+    "description": "Vietnamese TCVN construction drafting preset (TCVN 5570 / TCVN 5671 / TCVN 7285): metric A0-A4 sheets (20 mm filing margin, 10 mm borders on A0-A1, 5 mm on A2-A4, 185 x 45 mm title block), 1st-angle projection, oblique 45-degree dim ticks above line, section cuts (1—1) and metre-precision level heads. Starting defaults from public standard summaries; not a TCVN certification.",
+    "projection": "FirstAngle",
+    "default_units": "mm",
+    "sheets": {
+      "A0": {
+        "left": 20.0,
+        "top": 10.0,
+        "right": 10.0,
+        "bottom": 10.0,
+        "title_width": 185.0,
+        "title_height": 45.0,
+        "folding_marks": true
+      },
+      "A1": {
+        "left": 20.0,
+        "top": 10.0,
+        "right": 10.0,
+        "bottom": 10.0,
+        "title_width": 185.0,
+        "title_height": 45.0,
+        "folding_marks": true
+      },
+      "A2": {
+        "left": 20.0,
+        "top": 5.0,
+        "right": 5.0,
+        "bottom": 5.0,
+        "title_width": 185.0,
+        "title_height": 45.0,
+        "folding_marks": true
+      },
+      "A3": {
+        "left": 20.0,
+        "top": 5.0,
+        "right": 5.0,
+        "bottom": 5.0,
+        "title_width": 185.0,
+        "title_height": 45.0,
+        "folding_marks": true
+      },
+      "A4": {
+        "left": 20.0,
+        "top": 5.0,
+        "right": 5.0,
+        "bottom": 5.0,
+        "title_width": 185.0,
+        "title_height": 45.0,
+        "folding_marks": false
+      }
+    },
+    "line_weights": {
+      "model": [
+        {
+          "scale": 10.0,
+          "widths": [
+            0.18,
+            0.23,
+            0.27,
+            0.32,
+            0.36,
+            0.39,
+            0.44,
+            0.5,
+            0.53,
+            0.62,
+            0.71,
+            0.89,
+            1.24,
+            1.78,
+            2.49,
+            3.56
+          ]
+        },
+        {
+          "scale": 20.0,
+          "widths": [
+            0.15,
+            0.19,
+            0.22,
+            0.27,
+            0.3,
+            0.33,
+            0.37,
+            0.42,
+            0.45,
+            0.52,
+            0.6,
+            0.75,
+            1.05,
+            1.5,
+            2.09,
+            2.99
+          ]
+        },
+        {
+          "scale": 50.0,
+          "widths": [
+            0.12,
+            0.15,
+            0.18,
+            0.21,
+            0.24,
+            0.26,
+            0.3,
+            0.33,
+            0.36,
+            0.42,
+            0.48,
+            0.59,
+            0.83,
+            1.19,
+            1.66,
+            2.38
+          ]
+        },
+        {
+          "scale": 100.0,
+          "widths": [
+            0.1,
+            0.13,
+            0.15,
+            0.18,
+            0.2,
+            0.22,
+            0.25,
+            0.28,
+            0.3,
+            0.35,
+            0.4,
+            0.5,
+            0.7,
+            1.0,
+            1.4,
+            2.0
+          ]
+        },
+        {
+          "scale": 200.0,
+          "widths": [
+            0.08,
+            0.11,
+            0.13,
+            0.15,
+            0.17,
+            0.18,
+            0.21,
+            0.24,
+            0.25,
+            0.29,
+            0.34,
+            0.42,
+            0.59,
+            0.84,
+            1.18,
+            1.68
+          ]
+        },
+        {
+          "scale": 500.0,
+          "widths": [
+            0.07,
+            0.09,
+            0.1,
+            0.12,
+            0.13,
+            0.15,
+            0.17,
+            0.19,
+            0.2,
+            0.23,
+            0.27,
+            0.33,
+            0.47,
+            0.67,
+            0.94,
+            1.34
+          ]
+        }
+      ],
+      "annotation": [
+        0.1,
+        0.13,
+        0.15,
+        0.18,
+        0.2,
+        0.22,
+        0.25,
+        0.28,
+        0.3,
+        0.35,
+        0.4,
+        0.5,
+        0.7,
+        1.0,
+        1.4,
+        2.0
+      ]
+    },
+    "object_styles": {
+      "beam": {
+        "projection": 7,
+        "cut": 12
+      },
+      "ceiling": {
+        "projection": 4,
+        "cut": 10
+      },
+      "column": {
+        "projection": 7,
+        "cut": 13
+      },
+      "dimension": {
+        "projection": 4,
+        "cut": 4
+      },
+      "door": {
+        "projection": 4,
+        "cut": 10
+      },
+      "elevation": {
+        "projection": 4,
+        "cut": 7
+      },
+      "equipment": {
+        "projection": 4,
+        "cut": 7
+      },
+      "floor": {
+        "projection": 4,
+        "cut": 12
+      },
+      "footing": {
+        "projection": 7,
+        "cut": 12
+      },
+      "furniture": {
+        "projection": 4,
+        "cut": 4
+      },
+      "grid": {
+        "projection": 4,
+        "cut": 4
+      },
+      "level": {
+        "projection": 4,
+        "cut": 4
+      },
+      "plumbing": {
+        "projection": 4,
+        "cut": 7
+      },
+      "railing": {
+        "projection": 5,
+        "cut": 10
+      },
+      "roof": {
+        "projection": 4,
+        "cut": 12
+      },
+      "section": {
+        "projection": 4,
+        "cut": 7
+      },
+      "stair": {
+        "projection": 7,
+        "cut": 12
+      },
+      "text": {
+        "projection": 4,
+        "cut": 4
+      },
+      "wall": {
+        "projection": 7,
+        "cut": 12
+      },
+      "window": {
+        "projection": 4,
+        "cut": 10
+      }
+    },
+    "dimension_style": {
+      "terminator": "Tick45",
+      "text_placement": "AboveLine",
+      "witness_overshoot_mm": 2.5,
+      "witness_gap_mm": 1.5,
+      "text_height_mm": 2.5
+    },
+    "dimension_type_name": "VN – TCVN Standard – Standard",
+    "dimension_type": {
+      "string": "continuous",
+      "tick": "diagonal",
+      "tick_size": 2.0,
+      "line_pen": 4,
+      "tick_pen": 7,
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "line_extension": 0.8,
+      "witness": "gap_to_element",
+      "witness_length": 5.0,
+      "witness_gap": 1.5,
+      "witness_extension": 2.5,
+      "baseline_spacing": 7.0,
+      "centre_mark": true,
+      "font": "Arial",
+      "text_size": 2.5,
+      "width_factor": 1.0,
+      "text_offset": 1.0,
+      "background": "opaque",
+      "read": "up_then_left",
+      "radius_symbol": "R",
+      "diameter_symbol": "Ø",
+      "equality_text": "EQ"
+    },
+    "level_type_name": "VN – TCVN Standard – Level Head",
+    "spot_type_name": "VN – TCVN Standard – Spot Elevation",
+    "level_heads": {
+      "VN – TCVN Standard – Level Head": {
+        "units": "m",
+        "decimals": 3,
+        "heading": {
+          "family": {
+            "family": "VN – TCVN Standard – Level Head",
+            "type": "Standard",
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "bindings": {
+              "Elevation": "{value}",
+              "Name": "{name}"
+            }
+          },
+          "text_offset": [
+            0.0,
+            0.0
+          ]
+        },
+        "show_name": true,
+        "symbol": "triangle",
+        "symbol_size": 5.0,
+        "font": "BIMCraft Lettering",
+        "text_size": 2.5,
+        "width_factor": 1.0,
+        "text_color": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "spot_elevations": {
+      "VN – TCVN Standard – Spot Elevation": {
+        "units": "m",
+        "decimals": 3,
+        "heading": {
+          "family": {
+            "family": "VN – TCVN Standard – Spot Head",
+            "type": "Standard",
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "bindings": {
+              "Value": "{value}"
+            }
+          },
+          "text_offset": [
+            0.0,
+            0.0
+          ]
+        },
+        "symbol": "rectangle",
+        "symbol_size": 5.0,
+        "font": "BIMCraft Lettering",
+        "text_size": 2.5,
+        "width_factor": 1.0,
+        "text_color": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "section_types": {
+      "VN – TCVN Standard – Section": {
+        "start_marker": "flag",
+        "end_marker": "tick",
+        "heading": {
+          "family": {
+            "family": "VN – TCVN Standard – Section Head",
+            "type": "Standard",
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "bindings": {
+              "Mark": "{number}",
+              "Title": "{name}"
+            }
+          },
+          "text_offset": [
+            0.0,
+            0.0
+          ],
+          "label": "{number}"
+        },
+        "numbering": {
+          "mode": "auto",
+          "style": "arabic",
+          "prefix": "",
+          "suffix": "",
+          "separator": "—",
+          "exclude": []
+        },
+        "font": "BIMCraft Lettering",
+        "text_size": 2.5,
+        "width_factor": 1.0,
+        "text_color": [
+          25,
+          25,
+          25
+        ]
+      }
+    },
+    "elevation_types": {
+      "VN – TCVN Standard – Elevation": {
+        "marker": "circle_flag",
+        "heading": {
+          "family": {
+            "family": "VN – TCVN Standard – Elevation Head",
+            "type": "Standard",
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "bindings": {
+              "Mark": "{number}",
+              "Title": "{name}"
+            }
+          },
+          "text_offset": [
+            0.0,
+            0.0
+          ],
+          "label": "{number}"
+        },
+        "numbering": {
+          "mode": "auto",
+          "style": "arabic",
+          "prefix": "",
+          "suffix": "",
+          "separator": "—",
+          "exclude": []
+        },
+        "font": "BIMCraft Lettering",
+        "text_size": 2.5,
+        "width_factor": 1.0,
+        "text_color": [
+          25,
+          25,
+          25
+        ]
+      }
+    },
+    "section_type_name": "VN – TCVN Standard – Section",
+    "elevation_type_name": "VN – TCVN Standard – Elevation",
+    "text_types": {
+      "VN – TCVN Standard – Text 2.5": {
+        "font": "BIMCraft Lettering",
+        "size": 2.5,
+        "color": [
+          0,
+          0,
+          0
+        ],
+        "border_offset": 1.0,
+        "border_pen": 1
+      }
+    },
+    "text_type_name": "VN – TCVN Standard – Text 2.5",
+    "annotation_families": {
+      "VN – TCVN Standard – Elevation Head": {
+        "category": "annotation",
+        "text_upright": true,
+        "parameters": [
+          {
+            "name": "Title",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          },
+          {
+            "name": "Mark",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          }
+        ],
+        "types": {
+          "Standard": {}
+        },
+        "planes": [
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+            "name": "Ref. Level",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "reference": "bottom",
+            "defines_origin": true,
+            "level": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+            "name": "Center (Front/Back)",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_front_back",
+            "defines_origin": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+            "name": "Center (Left/Right)",
+            "start": [
+              -0.0,
+              -1000.0,
+              -0.0
+            ],
+            "end": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_left_right",
+            "defines_origin": true
+          }
+        ],
+        "forms": [],
+        "symbols": [
+          {
+            "text": {
+              "at": [
+                0.0,
+                -0.0
+              ],
+              "height": 2.5,
+              "value": "{Title}"
+            }
+          },
+          {
+            "text": {
+              "at": [
+                0.0,
+                -5.0
+              ],
+              "height": 2.5,
+              "value": "{Mark}"
+            }
+          }
+        ]
+      },
+      "VN – TCVN Standard – Level Head": {
+        "category": "annotation",
+        "text_upright": true,
+        "parameters": [
+          {
+            "name": "Name",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          },
+          {
+            "name": "Elevation",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          }
+        ],
+        "types": {
+          "Standard": {}
+        },
+        "planes": [
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+            "name": "Ref. Level",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "reference": "bottom",
+            "defines_origin": true,
+            "level": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+            "name": "Center (Front/Back)",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_front_back",
+            "defines_origin": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+            "name": "Center (Left/Right)",
+            "start": [
+              -0.0,
+              -1000.0,
+              -0.0
+            ],
+            "end": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_left_right",
+            "defines_origin": true
+          }
+        ],
+        "forms": [],
+        "symbols": [
+          {
+            "text": {
+              "at": [
+                0.0,
+                -0.0
+              ],
+              "height": 2.5,
+              "value": "{Name}"
+            }
+          },
+          {
+            "text": {
+              "at": [
+                0.0,
+                -5.0
+              ],
+              "height": 2.5,
+              "value": "{Elevation}"
+            }
+          }
+        ]
+      },
+      "VN – TCVN Standard – Section Head": {
+        "category": "annotation",
+        "text_upright": true,
+        "parameters": [
+          {
+            "name": "Title",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          },
+          {
+            "name": "Mark",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          }
+        ],
+        "types": {
+          "Standard": {}
+        },
+        "planes": [
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+            "name": "Ref. Level",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "reference": "bottom",
+            "defines_origin": true,
+            "level": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+            "name": "Center (Front/Back)",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_front_back",
+            "defines_origin": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+            "name": "Center (Left/Right)",
+            "start": [
+              -0.0,
+              -1000.0,
+              -0.0
+            ],
+            "end": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_left_right",
+            "defines_origin": true
+          }
+        ],
+        "forms": [],
+        "symbols": [
+          {
+            "text": {
+              "at": [
+                0.0,
+                -0.0
+              ],
+              "height": 2.5,
+              "value": "{Title}"
+            }
+          },
+          {
+            "text": {
+              "at": [
+                0.0,
+                -5.0
+              ],
+              "height": 2.5,
+              "value": "{Mark}"
+            }
+          }
+        ]
+      },
+      "VN – TCVN Standard – Spot Head": {
+        "category": "annotation",
+        "text_upright": true,
+        "parameters": [
+          {
+            "name": "Value",
+            "kind": "text",
+            "instance": true,
+            "value": ""
+          }
+        ],
+        "types": {
+          "Standard": {}
+        },
+        "planes": [
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+            "name": "Ref. Level",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "reference": "bottom",
+            "defines_origin": true,
+            "level": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+            "name": "Center (Front/Back)",
+            "start": [
+              -1000.0,
+              -0.0,
+              -0.0
+            ],
+            "end": [
+              1000.0,
+              0.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_front_back",
+            "defines_origin": true
+          },
+          {
+            "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+            "name": "Center (Left/Right)",
+            "start": [
+              -0.0,
+              -1000.0,
+              -0.0
+            ],
+            "end": [
+              0.0,
+              1000.0,
+              0.0
+            ],
+            "up": [
+              0.0,
+              0.0,
+              1000.0
+            ],
+            "reference": "center_left_right",
+            "defines_origin": true
+          }
+        ],
+        "forms": [],
+        "symbols": [
+          {
+            "text": {
+              "at": [
+                0.0,
+                -0.0
+              ],
+              "height": 2.5,
+              "value": "{Value}"
+            }
+          }
+        ]
+      }
+    },
+    "title_block_name": "VN – TCVN Standard – Title Block",
+    "title_block": {
+      "width": 185.0,
+      "height": 45.0,
+      "font": "BIMCraft Lettering",
+      "sizes": [
+        "A0",
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "lines": [
+        {
+          "points": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              185.0,
+              0.0
+            ],
+            [
+              185.0,
+              45.0
+            ],
+            [
+              0.0,
+              45.0
+            ]
+          ],
+          "closed": true,
+          "pen": 8
+        },
+        {
+          "points": [
+            [
+              65.0,
+              0.0
+            ],
+            [
+              65.0,
+              45.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              65.0,
+              35.0
+            ],
+            [
+              185.0,
+              35.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              65.0,
+              20.0
+            ],
+            [
+              185.0,
+              20.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              65.0,
+              10.0
+            ],
+            [
+              185.0,
+              10.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              135.0,
+              0.0
+            ],
+            [
+              135.0,
+              20.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              150.0,
+              10.0
+            ],
+            [
+              150.0,
+              20.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              168.0,
+              10.0
+            ],
+            [
+              168.0,
+              20.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              135.0,
+              15.0
+            ],
+            [
+              185.0,
+              15.0
+            ]
+          ],
+          "pen": 1
+        },
+        {
+          "points": [
+            [
+              22.0,
+              0.0
+            ],
+            [
+              22.0,
+              45.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              45.0,
+              0.0
+            ],
+            [
+              45.0,
+              45.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              0.0,
+              9.0
+            ],
+            [
+              65.0,
+              9.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              0.0,
+              18.0
+            ],
+            [
+              65.0,
+              18.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              0.0,
+              27.0
+            ],
+            [
+              65.0,
+              27.0
+            ]
+          ],
+          "pen": 4
+        },
+        {
+          "points": [
+            [
+              0.0,
+              36.0
+            ],
+            [
+              65.0,
+              36.0
+            ]
+          ],
+          "pen": 4
+        }
+      ],
+      "texts": [
+        {
+          "at": [
+            125.0,
+            40.0
+          ],
+          "text": "{ORGANIZATION}",
+          "size": 4.0,
+          "align": "center",
+          "wrap": [
+            114.0,
+            8.0
+          ]
+        },
+        {
+          "at": [
+            125.0,
+            27.5
+          ],
+          "text": "{PROJECT}",
+          "size": 4.5,
+          "align": "center",
+          "wrap": [
+            114.0,
+            13.0
+          ]
+        },
+        {
+          "at": [
+            100.0,
+            15.0
+          ],
+          "text": "{PROJECT_NUMBER}",
+          "size": 3.5,
+          "align": "center",
+          "wrap": [
+            66.0,
+            8.0
+          ]
+        },
+        {
+          "at": [
+            142.5,
+            17.0
+          ],
+          "text": "Giai đoạn",
+          "size": 1.8,
+          "align": "center"
+        },
+        {
+          "at": [
+            159.0,
+            17.0
+          ],
+          "text": "Tỷ lệ",
+          "size": 1.8,
+          "align": "center"
+        },
+        {
+          "at": [
+            176.5,
+            17.0
+          ],
+          "text": "Ký hiệu",
+          "size": 1.8,
+          "align": "center"
+        },
+        {
+          "at": [
+            142.5,
+            12.0
+          ],
+          "text": "{STAGE}",
+          "size": 2.5,
+          "align": "center"
+        },
+        {
+          "at": [
+            159.0,
+            12.0
+          ],
+          "text": "{SCALE}",
+          "size": 2.5,
+          "align": "center"
+        },
+        {
+          "at": [
+            176.5,
+            12.0
+          ],
+          "text": "{SHEET_INDEX}/{SHEET_COUNT}",
+          "size": 2.5,
+          "align": "center"
+        },
+        {
+          "at": [
+            100.0,
+            5.0
+          ],
+          "text": "{SHEET_NAME}",
+          "size": 3.8,
+          "align": "center",
+          "wrap": [
+            66.0,
+            8.0
+          ]
+        },
+        {
+          "at": [
+            160.0,
+            5.0
+          ],
+          "text": "{SHEET_NUMBER}",
+          "size": 3.5,
+          "align": "center"
+        },
+        {
+          "at": [
+            2.0,
+            40.5
+          ],
+          "text": "Chủ trì",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            19.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            23.5,
+            40.5
+          ],
+          "text": "{LEAD_BY}",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            20.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            46.5,
+            40.5
+          ],
+          "text": "{LEAD_DATE}",
+          "size": 2.0,
+          "align": "left",
+          "wrap": [
+            17.5,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            2.0,
+            31.5
+          ],
+          "text": "Thiết kế",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            19.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            23.5,
+            31.5
+          ],
+          "text": "{DESIGNED_BY}",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            20.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            46.5,
+            31.5
+          ],
+          "text": "{DESIGNED_DATE}",
+          "size": 2.0,
+          "align": "left",
+          "wrap": [
+            17.5,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            2.0,
+            22.5
+          ],
+          "text": "Kiểm tra",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            19.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            23.5,
+            22.5
+          ],
+          "text": "{CHECKED_BY}",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            20.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            46.5,
+            22.5
+          ],
+          "text": "{CHECKED_DATE}",
+          "size": 2.0,
+          "align": "left",
+          "wrap": [
+            17.5,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            2.0,
+            13.5
+          ],
+          "text": "Phê duyệt",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            19.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            23.5,
+            13.5
+          ],
+          "text": "{APPROVED_BY}",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            20.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            46.5,
+            13.5
+          ],
+          "text": "{APPROVED_DATE}",
+          "size": 2.0,
+          "align": "left",
+          "wrap": [
+            17.5,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            2.0,
+            4.5
+          ],
+          "text": "Hoàn thành",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            19.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            23.5,
+            4.5
+          ],
+          "text": "{ISSUE_REV}",
+          "size": 2.2,
+          "align": "left",
+          "wrap": [
+            20.0,
+            7.0
+          ]
+        },
+        {
+          "at": [
+            46.5,
+            4.5
+          ],
+          "text": "{ISSUE_DATE}",
+          "size": 2.0,
+          "align": "left",
+          "wrap": [
+            17.5,
+            7.0
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "key": "STAGE",
+          "label": "Giai đoan thiết kế",
+          "scope": "sheet",
+          "default": "BVTC"
+        },
+        {
+          "key": "LEAD_BY",
+          "label": "Chủ trì",
+          "scope": "sheet"
+        },
+        {
+          "key": "LEAD_DATE",
+          "label": "Ngày chủ trì",
+          "scope": "sheet"
+        },
+        {
+          "key": "DESIGNED_BY",
+          "label": "Thiết kế",
+          "scope": "sheet"
+        },
+        {
+          "key": "DESIGNED_DATE",
+          "label": "Ngày thiết kế",
+          "scope": "sheet"
+        },
+        {
+          "key": "CHECKED_BY",
+          "label": "Kiểm tra",
+          "scope": "sheet"
+        },
+        {
+          "key": "CHECKED_DATE",
+          "label": "Ngày kiểm tra",
+          "scope": "sheet"
+        },
+        {
+          "key": "APPROVED_BY",
+          "label": "Phê duyệt",
+          "scope": "sheet"
+        },
+        {
+          "key": "APPROVED_DATE",
+          "label": "Ngày duyệt",
+          "scope": "sheet"
+        },
+        {
+          "key": "ISSUE_REV",
+          "label": "Phiên bản",
+          "scope": "sheet",
+          "default": "R0"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,137 @@
+{
+ "code": "qcvn-04-2021",
+ "discipline": "architectural",
+ "name": "QCVN 04:2021/BXD (apartment buildings)",
+ "edition": "2021",
+ "region": "Vietnam",
+ "references": [
+  "QCVN 04:2021/BXD (National Technical Regulation on Apartment Buildings), Section 2.2 architectural space requirements",
+  "QCVN 10:2014/BXD (Construction for Accessible Use), ramp slope and landing baselines"
+ ],
+ "note": "Public baseline spatial dimensions for Vietnamese apartment buildings (QCVN 04:2021/BXD) and accessible ramps (QCVN 10:2014/BXD). Typed from public summaries and unchecked.",
+ "sections": {
+  "stairs": {
+   "riser": 170,
+   "going": 280,
+   "riser_min": 140,
+   "riser_max": 180,
+   "going_min": 250,
+   "going_max": 350,
+   "step_min": 600,
+   "step_max": 640,
+   "width_min": 1050,
+   "headroom": 2000,
+   "flight_rise_max": 3600,
+   "flight_risers_max": 18,
+   "landing_rule": "width",
+   "landing_length": 1050,
+   "winders": false,
+   "walk_line": "centre",
+   "walk_line_offset": 300,
+   "winder_going_min": 250,
+   "winder_narrow_min": 150,
+   "nosing_min": 0,
+   "nosing_max": 30,
+   "open_risers": false,
+   "uniformity": 5,
+   "handrail_min": 850,
+   "handrail_max": 950,
+   "guard_min": 1100
+  },
+  "ramps": {
+   "slope": 8.333333333333334,
+   "width": 1200.0,
+   "slope_max": 8.333333333333334,
+   "slope_by_rise": [],
+   "run_rise_max": 800.0,
+   "width_min": 1200.0,
+   "landing_length_min": 1500.0
+  },
+  "doors": {
+   "clear_width_min": 800.0,
+   "clear_height_min": 2000.0,
+   "leaf_width_max": 1200.0,
+   "frame_allowance": 0.0,
+   "exempt": [
+    "closet",
+    "shaft"
+   ]
+  },
+  "rooms": {
+   "kinds": [
+    {
+     "kind": "bathroom",
+     "names": [
+      "bath",
+      "toilet",
+      "wc",
+      "vệ sinh",
+      "phòng tắm"
+     ],
+     "area_min": 2.5,
+     "side_min": 1200.0,
+     "height_min": 2200.0,
+     "light_min": 0.0
+    },
+    {
+     "kind": "kitchen",
+     "names": [
+      "kitchen",
+      "bếp"
+     ],
+     "area_min": 4.5,
+     "side_min": 1800.0,
+     "height_min": 2400.0,
+     "light_min": 0.0
+    },
+    {
+     "kind": "corridor",
+     "names": [
+      "corridor",
+      "hall",
+      "hành lang",
+      "sảnh"
+     ],
+     "area_min": 0.0,
+     "side_min": 1200.0,
+     "height_min": 2200.0,
+     "light_min": 0.0
+    },
+    {
+     "kind": "bedroom",
+     "names": [
+      "bedroom",
+      "phòng ngủ"
+     ],
+     "area_min": 9.0,
+     "side_min": 2400.0,
+     "height_min": 2600.0,
+     "light_min": 0.1
+    },
+    {
+     "kind": "living",
+     "names": [
+      "living",
+      "phòng khách"
+     ],
+     "area_min": 12.0,
+     "side_min": 2800.0,
+     "height_min": 2600.0,
+     "light_min": 0.1
+    }
+   ]
+  }
+ },
+ "sources": {
+  "rooms": "QCVN 04:2021/BXD public clear height (2.6 m habitable rooms, 2.2 m kitchen/WC/corridor) and apartment room minimum baselines (unchecked)",
+  "ramps": "QCVN 10:2014/BXD accessible ramp 1:12 slope, 1200 mm clear width, 1500 mm landing (unchecked)",
+  "stairs.guard_min": "QCVN 04:2021/BXD loggia/balcony guardrail height >= 1100 mm baseline (unchecked)"
+ },
+ "kinds": {
+  "stairs.headroom": "forgiving",
+  "doors.frame_allowance": "assumption",
+  "doors.exempt": "assumption",
+  "ramps.width": "requirement",
+  "rooms": "requirement"
+ }
+}
