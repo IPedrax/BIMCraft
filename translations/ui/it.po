@@ -4164,7 +4164,7 @@ msgstr "Cancella sostituzioni"
 msgid "Clear Recent Files"
 msgstr "Cancella file recenti"
 
-#: crates/ui-egui/src/plugin_panels.rs:630
+#: crates/ui-egui/src/plugin_panels.rs:639
 msgid "Clear search"
 msgstr ""
 
@@ -15054,7 +15054,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Nessun host su questa rete ha quel codice: scrivi anche l'indirizzo dell'host"
 
-#: crates/ui-egui/src/plugin_panels.rs:684
+#: crates/ui-egui/src/plugin_panels.rs:692
 msgid "No items"
 msgstr ""
 
@@ -15117,7 +15117,7 @@ msgstr "Nessuna area ancora disegnata"
 msgid "No rows yet: the {} is empty."
 msgstr "Nessuna riga: {} è vuoto."
 
-#: crates/ui-egui/src/plugin_panels.rs:682
+#: crates/ui-egui/src/plugin_panels.rs:690
 msgid "No script matches"
 msgstr ""
 
@@ -20893,7 +20893,7 @@ msgstr "Gli script girano nel tuo Python, 3.9 o più recente: BIMCraft non ne ha
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:627
+#: crates/ui-egui/src/plugin_panels.rs:629
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr "Cerca"

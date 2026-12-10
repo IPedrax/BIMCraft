@@ -4164,7 +4164,7 @@ msgstr "清除替換"
 msgid "Clear Recent Files"
 msgstr "清除最近的檔案"
 
-#: crates/ui-egui/src/plugin_panels.rs:630
+#: crates/ui-egui/src/plugin_panels.rs:639
 msgid "Clear search"
 msgstr ""
 
@@ -15054,7 +15054,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "此網路中沒有主機使用該代碼：請同時輸入主機的位址"
 
-#: crates/ui-egui/src/plugin_panels.rs:684
+#: crates/ui-egui/src/plugin_panels.rs:692
 msgid "No items"
 msgstr ""
 
@@ -15117,7 +15117,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr "暫無數據行：{}為空。"
 
-#: crates/ui-egui/src/plugin_panels.rs:682
+#: crates/ui-egui/src/plugin_panels.rs:690
 msgid "No script matches"
 msgstr ""
 
@@ -20893,7 +20893,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:627
+#: crates/ui-egui/src/plugin_panels.rs:629
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr ""
