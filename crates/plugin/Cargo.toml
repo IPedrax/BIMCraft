@@ -17,11 +17,11 @@ serde_json.workspace = true
 # The update archive: a zip of `plugin.json` and the module, as the delivery puts them.
 zip.workspace = true
 # The interpreter the plugins run in: pure Rust, MIT/Apache-2.0, fuel metering and a memory limiter.
-wasmi = { version = "2", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "auto-dispatch"] }
 
 [dev-dependencies]
 # The test modules are written as WAT: no WebAssembly toolchain is needed to build them.
-wasmi = { version = "2", default-features = false, features = ["std", "validate", "wat", "auto-dispatch"] }
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "wat", "auto-dispatch"] }
 wat = "1"
 tempfile.workspace = true
 # The update tests sign a feed and build an archive without a network or a publisher.
