@@ -50,7 +50,7 @@ struct Naming {
 
 /// A dictionary's (or a shared parameters file's) parameter: its GUID, name, kind, for a family type its category, and
 /// whether the dictionary makes it an instance's (none: it doesn't say).
-type Listed = (Guid, String, Holds, Option<Category>, Option<bool>);
+pub(super) type Listed = (Guid, String, Holds, Option<Category>, Option<bool>);
 
 /// Parameter Properties, for New Parameter (`was` none) or Edit Parameter.
 struct Editing {
@@ -717,7 +717,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
 /// The parameters a shared parameter can be picked from in the file at `path`: a shared parameters file
 /// (`.txt`), whose family type parameters keep their category, or a dictionary (`.bimparams`) or table (`.xlsx`, `.csv`),
 /// whose definitions bring their kind and scope. A definition without a GUID can't be shared, and is left out.
-fn read_parameters(path: &str) -> Result<Vec<Listed>, String> {
+pub(super) fn read_parameters(path: &str) -> Result<Vec<Listed>, String> {
     if path.to_lowercase().ends_with(".txt") {
         let file = SharedFile::read(std::path::Path::new(path))?;
         return Ok(file.parameters.iter().filter_map(|d| d.kind().ok().map(|(k, of)| (d.guid, d.name.clone(), k, of, None))).collect());

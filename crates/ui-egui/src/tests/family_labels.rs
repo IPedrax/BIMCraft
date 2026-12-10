@@ -1,0 +1,300 @@
+//! Labels in an annotation family's document, as Revit's: the Label tool's click opens Edit Label, whose Category Parameters
+//! are the family's and whose Label Parameters are the label's parts, each with its Prefix, Sample Value, Suffix and Break;
+//! New Parameter makes one of the family's; a label's double click and Properties' Edit Label open it again; and an older
+//! family's `{Parameter}` text opens as a label.
+use super::family_views::{click_family, editor, open};
+use super::*;
+use bimcraft_core::family::{Category, LabelPart};
+use egui_kittest::kittest::NodeT;
+
+/// A new Generic Annotation family with the Label tool's click at [20, 10]: Edit Label open on the new label.
+fn labelled() -> Harness<'static, BimApp> {
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().new_family(Category::Annotation);
+    h.run();
+    press(&mut h, "Annotate");
+    h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
+    h.run();
+    click_family(&mut h, [20.0, 10.0, 0.0]);
+    h
+}
+
+/// The parts of the family's label `i` in the draft, and the `value` it keeps for a build from before parts.
+fn label(h: &Harness<BimApp>, i: usize) -> (Vec<LabelPart>, String) {
+    let f = editor(h).draft_family().unwrap();
+    let l = f.symbols[i].text.clone().unwrap();
+    (l.parts, l.value)
+}
+
+fn dialog_open(h: &Harness<BimApp>) -> bool {
+    h.state().active_family().is_some_and(|ed| ed.label_dialog.is_some())
+}
+
+#[test]
+fn the_label_tool_opens_edit_label_and_ok_gives_the_label_its_parts() {
+    let mut h = labelled();
+    assert!(dialog_open(&h), "Edit Label asks what the new label shows");
+    h.get_by_label("Width").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    type_into(&mut h, "Prefix 1", "W=");
+    type_into(&mut h, "Suffix 1", " mm");
+    press(&mut h, "OK");
+    assert!(!dialog_open(&h));
+    let (parts, value) = label(&h, 0);
+    assert_eq!(parts, vec![LabelPart { parameter: "Width".into(), prefix: "W=".into(), suffix: " mm".into(), ..LabelPart::default() }]);
+    assert_eq!(value, "W={Width} mm", "what a build from before parts letters");
+    assert_eq!(editor(&h).steps(), 1, "placed and given its parts, one step");
+    // Its Properties: Label over its type, and Edit Label, not a Text field.
+    assert!(h.query_by_label("Edit Label").is_some());
+    assert!(h.query_by_label("Symbol Text 1").is_none());
+}
+
+#[test]
+fn cancel_takes_a_new_label_away_and_ok_with_nothing_to_show_is_refused() {
+    let mut h = labelled();
+    press(&mut h, "OK");
+    assert!(dialog_open(&h), "a label shows at least one parameter: OK is refused, saying so");
+    assert!(h.query_by_label_contains("at least one parameter").is_some());
+    press(&mut h, "Cancel");
+    assert!(!dialog_open(&h));
+    assert!(editor(&h).draft_family().unwrap().symbols.is_empty(), "the new label went with Cancel");
+}
+
+#[test]
+fn new_parameter_makes_one_of_the_familys_and_the_label_shows_it() {
+    let mut h = labelled();
+    press(&mut h, "New Parameter…");
+    type_into(&mut h, "New Parameter Name", "Drawn By");
+    press(&mut h, "Create Parameter");
+    press(&mut h, "Add Parameter to Label");
+    type_into(&mut h, "Sample Value 1", "AB");
+    press(&mut h, "OK");
+    let f = editor(&h).draft_family().unwrap();
+    let p = f.parameters.iter().find(|p| p.name == "Drawn By").expect("made");
+    assert_eq!(p.kind, bimcraft_core::family::Kind::Text);
+    let (parts, value) = label(&h, 0);
+    assert_eq!(parts[0].sample, "AB");
+    assert_eq!(value, "{Drawn By}");
+    // A name the family has already is refused, saying so.
+    h.state_mut().active_family_mut().unwrap().open_edit_label(0, false);
+    h.run();
+    press(&mut h, "New Parameter…");
+    type_into(&mut h, "New Parameter Name", "Width");
+    press(&mut h, "Create Parameter");
+    assert!(h.query_by_label_contains("named Width already").is_some());
+}
+
+/// Category Parameters listing from `from`, picked in its drop-down.
+fn list_from(h: &mut Harness<BimApp>, from: &str) {
+    h.get_by_label("Parameters From").click();
+    h.run();
+    press_near(h, from, "Parameters From");
+}
+
+/// The family parameter named `name` in the draft.
+fn family_parameter(h: &Harness<BimApp>, name: &str) -> bimcraft_core::family::Parameter {
+    editor(h).draft_family().unwrap().parameters.iter().find(|p| p.name == name).cloned().unwrap_or_else(|| panic!("no {name}"))
+}
+
+#[test]
+fn a_project_parameter_comes_into_the_family_shared_and_the_label_shows_it() {
+    let mut h = labelled();
+    h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["wall"]}));
+    h.run();
+    let guid = bimcraft_core::parameters::definition(&h.state().session.model, "Drawn By").and_then(|d| d.guid).unwrap();
+    assert!(h.query_by_label("New Parameter…").is_some(), "offered while the family's parameters are listed");
+    list_from(&mut h, "Project Parameters");
+    assert!(h.query_by_label("New Parameter…").is_none(), "it makes a family parameter, so it goes with the project's");
+    h.get_by_label("Drawn By").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    let p = family_parameter(&h, "Drawn By");
+    assert_eq!(p.shared, Some(guid), "shared, as the project's, so the project fills it in");
+    assert_eq!(p.kind, bimcraft_core::family::Kind::Text);
+    assert_eq!(label(&h, 0).1, "{Drawn By}");
+    // Added again, it is the one the family has now, not another.
+    h.state_mut().active_family_mut().unwrap().open_edit_label(0, false);
+    h.run();
+    list_from(&mut h, "Project Parameters");
+    h.get_by_label("Drawn By").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    assert_eq!(label(&h, 0).1, "{Drawn By} {Drawn By}");
+    assert_eq!(editor(&h).draft_family().unwrap().parameters.iter().filter(|p| p.name == "Drawn By").count(), 1);
+}
+
+#[test]
+fn a_project_parameter_named_as_one_of_the_familys_own_is_refused_saying_so() {
+    let mut h = labelled();
+    h.state_mut().run("parameter", serde_json::json!({"name": "Width", "kind": "length", "categories": ["wall"]}));
+    h.run();
+    list_from(&mut h, "Project Parameters");
+    h.get_by_label("Width").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    assert!(h.query_by_label_contains("isn't this shared one").is_some());
+    assert!(family_parameter(&h, "Width").shared.is_none(), "the family's own stays as it was");
+}
+
+#[test]
+fn a_dictionarys_parameter_comes_in_from_one_the_project_has_loaded_or_from_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Practice.bimparams").to_string_lossy().into_owned();
+    let other = dir.path().join("Other.bimparams").to_string_lossy().into_owned();
+    let mut h = labelled();
+    {
+        let s = &mut h.state_mut().session;
+        s.execute("dictionary", &serde_json::json!({"path": path, "add": [{"name": "Checked By", "kind": "text"}]})).unwrap();
+        s.execute("dictionary_mount", &serde_json::json!({"path": path})).unwrap();
+        s.execute("dictionary", &serde_json::json!({"path": other, "add": [{"name": "Sheet Code", "kind": "text", "scope": "type"}]}))
+            .unwrap();
+    }
+    let guid = |file: &str, name: &str| {
+        let read = bimcraft_core::parameters::table::read_dictionary_file(file).unwrap();
+        read.parameters.iter().find(|q| q.name == name).and_then(|q| q.guid).unwrap()
+    };
+    h.run();
+    // The project's loaded dictionary, by its name.
+    list_from(&mut h, "Practice");
+    h.get_by_label("Checked By").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    // A file no project has loaded, by its path.
+    list_from(&mut h, "Dictionary File");
+    type_into(&mut h, "Dictionary Path", &other);
+    h.get_by_label("Sheet Code").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    assert_eq!(family_parameter(&h, "Checked By").shared, Some(guid(&path, "Checked By")));
+    let code = family_parameter(&h, "Sheet Code");
+    assert_eq!(code.shared, Some(guid(&other, "Sheet Code")));
+    assert!(!code.instance, "the dictionary's scope");
+    assert_eq!(label(&h, 0).1, "{Checked By} {Sheet Code}");
+}
+
+#[test]
+fn a_label_shows_label_until_it_has_a_parameter_then_the_parameters_name_until_its_sample() {
+    let mut h = labelled();
+    let says = |h: &Harness<BimApp>| {
+        // Drawn as the Family Editor draws it, its samples shown.
+        let ed = editor(h);
+        let mut f = ed.draft_family().unwrap();
+        f.samples = true;
+        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &ed.values()).unwrap();
+        match marks.into_iter().next().map(|(_, m)| m) {
+            Some(bimcraft_core::family::annotation::PaperMark::Label { text, .. }) => text,
+            other => panic!("no label: {other:?}"),
+        }
+    };
+    assert_eq!(says(&h), "<Label>", "seen while Edit Label is open on it");
+    h.get_by_label("Width").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    assert_eq!(says(&h), "Width");
+    h.state_mut().active_family_mut().unwrap().open_edit_label(0, false);
+    h.run();
+    type_into(&mut h, "Sample Value 1", "1200");
+    press(&mut h, "OK");
+    assert_eq!(says(&h), "1200");
+}
+
+const LABELLED: &str = r#"family {"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+ "parameters": [{"name": "Width", "value": 100}, {"name": "Height", "value": 50}],
+ "text_types": {"Note": {"size": 4}},
+ "symbols": [{"text": {"at": [0, 0], "height": 4, "value": "", "text_type": "Note",
+                       "parts": [{"parameter": "Width"}, {"parameter": "Height", "prefix": "x"}]}}]}"#;
+
+#[test]
+fn a_labels_double_click_opens_edit_label_on_its_parts_which_move_and_go() {
+    let mut h = app_at(&LABELLED.replace('\n', " "), 0.02);
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().edit_family("Tag");
+    h.run();
+    let at = editor(&h).views.screen_of([1.0, 0.0, 0.0]).unwrap();
+    h.run_steps(15);
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false, true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    assert!(dialog_open(&h), "a label's double click opens Edit Label");
+    press(&mut h, "Part 1");
+    press(&mut h, "Move Down");
+    press(&mut h, "Remove Parameter from Label");
+    press(&mut h, "OK");
+    let (parts, value) = label(&h, 0);
+    assert_eq!(parts, vec![LabelPart { parameter: "Height".into(), prefix: "x".into(), ..LabelPart::default() }]);
+    assert_eq!(value, "x{Height}");
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(label(&h, 0).0.len(), 2, "one Undo takes the visit back");
+}
+
+#[test]
+fn an_older_familys_parameter_text_opens_as_a_label() {
+    let older = r#"family {"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+ "parameters": [{"name": "Width", "value": 100}],
+ "symbols": [{"text": {"at": [0, 0], "height": 4, "value": "W={Width} mm"}}]}"#
+        .replace('\n', " ");
+    let (mut h, _) = open(&older, "Tag");
+    h.state_mut().active_family_mut().unwrap().select_symbol(0);
+    h.run();
+    assert!(h.query_by_label("Edit Label").is_some(), "a label, edited in Edit Label");
+    let (parts, value) = label(&h, 0);
+    assert_eq!(parts, vec![LabelPart { parameter: "Width".into(), prefix: "W=".into(), suffix: " mm".into(), ..LabelPart::default() }]);
+    assert_eq!(value, "W={Width} mm");
+}
+
+/// Edit Label on a label of two parts, one picked, and New Parameter asked for, in the three looks, to look at: run with
+/// `BIMCRAFT_LABELS_DUMP` a folder.
+#[test]
+fn edit_label_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_LABELS_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+    let script = LABELLED.replace('\n', " ").replace(
+        r#"{"parameter": "Height", "prefix": "x"}"#,
+        r#"{"parameter": "Height", "prefix": "x", "suffix": " mm", "sample": "50", "break": true}"#,
+    );
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            let picture = h.render().unwrap_or_else(|e| panic!("{e}"));
+            picture.save(std::path::Path::new(&folder).join(format!("{what}-{name}.png"))).unwrap_or_else(|e| panic!("{e}"));
+        };
+        let mut h = app(&script);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().edit_family("Tag");
+        h.run();
+        h.state_mut().active_family_mut().unwrap().open_edit_label(0, false);
+        h.run();
+        h.get_by_label("Width").click();
+        h.run();
+        save(&mut h, "edit-label");
+        press(&mut h, "New Parameter…");
+        save(&mut h, "edit-label-new-parameter");
+        press(&mut h, "Cancel New Parameter");
+        h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["wall"]}));
+        h.state_mut().run("parameter", serde_json::json!({"name": "Checked By", "kind": "text", "categories": ["wall"]}));
+        h.run();
+        list_from(&mut h, "Project Parameters");
+        save(&mut h, "edit-label-project");
+        press(&mut h, "Cancel");
+        h.state_mut().active_family_mut().unwrap().select_symbol(0);
+        h.run();
+        save(&mut h, "label-properties");
+        // A new label: Edit Label of no part, and the label saying so behind it.
+        press(&mut h, "Annotate");
+        h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
+        h.run();
+        click_family(&mut h, [20.0, 10.0, 0.0]);
+        save(&mut h, "edit-label-empty");
+    }
+}

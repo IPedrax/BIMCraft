@@ -47,10 +47,36 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
   from 0 to 360°.
 - `fill` — closed `rings` (a ring inside a ring is a hole), the project's fill type in `type`
   (`Masking`, `Solid Black`, a hatch). A mask hides the model under it, not other annotations.
-- `text` — a `{Parameter}` label; `text_type` is the project's text type, `valign` (`top`, `middle`,
-  `bottom`), `wrap` is the wrap width in family units. Without `text_type` the family's stroke
-  lettering is used, as before.
+- `text` — a `{Parameter}` label; `text_type` is one of the family's text types (below), `align` (`left`, `center`,
+  `right`) and `valign` (`top`, `middle`, `bottom`) where its point is in its lettering, `wrap` the wrap width and `angle`
+  its Rotation, degrees counter-clockwise, each a number or a formula in family units. Without `text_type` the family's
+  stroke lettering is used at `height`, as before.
+  A label lists its `parts`, as Revit's Edit Label does: each `{parameter, prefix?, suffix?, sample?, break?}`, the
+  parameter one of the family's (up to 32 parts; words on one line, without braces). Parts on a line are joined by a
+  space, and `break` starts the next one on a line of its own; a part whose parameter says nothing is left out, its
+  prefix and suffix too. The Family Editor draws, as Revit's, each part's `sample`, else its parameter's name, and a label
+  of no part `<Label>`, so it is seen and picked (`Family::samples`, never kept in a file). The
+  `family` command gives a label with parts its `value` as their `{Parameter}` text (`Family::settle_labels`), which a
+  build from before parts letters the same, so a file with parts needed no new `format`. A parameter's rename follows into
+  its parts.
 - `dot` — a filled dot.
+
+## Text types
+
+An annotation family holds text types of its own (`text_types`, `{name: {font, size, bold, italic, underline, width_factor,
+color, border, border_offset, border_pen}}`, the fields of the project's `text_type`), as Revit's annotation families hold
+theirs. A text's `text_type` names one; a name the family hasn't is the project's (`Family::text_type`), so a family made
+before families had text types still letters as it did. The type is what the project's text type is to a note: the font,
+the size (capitals' height, which is the text's height), bold, italic, underline, width factor, colour and the border round
+it. The text keeps what a note keeps: where it stands, what it says, its alignment, wrap and Rotation, and Visible. The
+family's types stay the family's when it is loaded, so a family letters the same in any project; the project's text
+types are never changed by it. `Family::check` refuses more than 64, a name blank, on more than one line or with spaces
+round it, and a type a note couldn't be lettered in, whatever the family's category. The `family` command's `text_types`
+replaces the whole map.
+
+A family file that holds text types opens in a build from before them with the field left out and a warning naming it, and
+its texts are lettered in the project's text types of the same names, or in the family's stroke lettering at their height,
+which the Family Editor keeps the same as the type's size.
 
 ## Family editor
 
@@ -69,9 +95,34 @@ In Annotate:
 - **Arc** — the first click sets the start, the second the end, the third a point the arc passes
   through; the centre and radius are computed. The start, middle and end are grips: drag one and the
   arc is rebuilt through the other two.
-- **Text** — a click places plain text; its content, height and type are edited in Properties.
-- **Label** — a click places a label reading the family's first parameter (`{Width}`) until
-  Properties name another.
+- **Text** — a click places a text in the text type new texts take and opens it for writing where it stands, as a
+  project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
+  left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
+  what it said. The view letters it in its type as it is typed, and the whole writing is one step of the family's Undo. A
+  label and a text in the family's own lettering are edited in Properties. Its alignment, wrap and
+  Rotation are in Properties.
+- A selected text is lit as a project's selected element is: its own lettering drawn again in the selection's colour
+  (`render::annotation_symbols`). It is picked and boxed by what its lettering takes in its type, turned with it
+  (`render::annotation_label_corners`), wherever its alignment puts it.
+- **Label** — a click places a label in the text type new texts take and opens **Edit Label** on it
+  (`editor/edit_label.rs`), as Revit's does: parameters on the left (Category Parameters, each with its kind), the
+  label's parts on the right (Label Parameters: Parameter Name, Prefix, Sample Value, Suffix, Break; the Sample Value
+  field greys its parameter's name, what is shown until it has one), Add (→) and Remove (←) between them, a double click
+  on a parameter adding it, and Move Up and Move Down under the parts. The left lists, by its drop-down, the family's
+  parameters, the open project's (Project Parameters: one made there needs no dictionary), a dictionary the project has
+  loaded, or a Dictionary File (a `.bimparams`, table or shared parameters file, its path typed or browsed for). One
+  taken from the project or a dictionary comes into the family as a shared parameter of the same GUID, so a project fills
+  it in; added again, it is the one the family has, and one named as a parameter of the family's own is refused.
+  **New Parameter…**, offered while the family's parameters are listed, makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
+  refused, saying so; Cancel takes a new label away. A double click on a label, and **Edit…** in its Properties (where a
+  text has its Text field), open it again; the whole visit is one step of the family's Undo. An older family's
+  `{Parameter}` text opens as the parts that say the same (`Label::parts_of`), and one parts can't say stays a text.
+- A selected text's or label's Properties start, as a note's in a project, with its **Type Selector** (the family's text
+  types; the one picked is what the next text takes) and **Edit Type**, which opens Text Type Properties on the family's
+  own type: the project's dialog, its Duplicate, Rename, OK and Apply changing the family's draft, not the project, and the
+  whole visit one step of the family's Undo. A text in one of the family's types has no Height of its own. Opened, a family
+  takes in as its own the project's text types its texts name, and a family with none the project's default text type, so
+  a new Generic Annotation family starts with the type the project's notes are written in.
 - **Dot** — a click places a dot; it is drawn as a disc (1 mm radius by default).
 - **Filled Region** — click the contour's corners; the first corner again or Enter closes the fill.
 - **Masking Region** — the same with the `Masking` type: it hides the model under it.

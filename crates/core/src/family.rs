@@ -708,7 +708,8 @@ pub struct Label {
     pub value: String,
     #[serde(default, skip_serializing_if = "Align::is_left")]
     pub align: Align,
-    /// The project's text type its lettering is drawn in; none, the family's own stroke lettering as before.
+    /// The text type its lettering is drawn in: the family's own (`Family::text_types`), else the project's of that name;
+    /// none, the family's stroke lettering at `height`, as before. With a type, the type's size is its height.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_type: Option<String>,
     /// Where `at` sits in its lettering; the middle of the line unless it says.
@@ -717,6 +718,155 @@ pub struct Label {
     /// A width, in the family's units, past which its text wraps; none, it never does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
+    /// family's only: a component's labels are always drawn upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Expr>,
+    /// The parameters it shows, as Revit's Edit Label lists them; none, it letters `value` as it is. With parts its `value`
+    /// is theirs as `{Parameter}` text ([`Label::parts_value`]), which a build from before parts letters the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<LabelPart>,
+}
+
+/// One parameter a label shows: the family's parameter, words before and after its value, what the Family Editor shows when
+/// it says nothing, and whether the next part starts a line of its own. A part whose parameter says nothing is left out,
+/// its words too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelPart {
+    pub parameter: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sample: String,
+    #[serde(default, rename = "break", skip_serializing_if = "std::ops::Not::not")]
+    pub line_break: bool,
+}
+
+/// The most parts a label shows.
+pub const MAX_LABEL_PARTS: usize = 32;
+
+impl Label {
+    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a space between two on a line and
+    /// a line's end after one that breaks.
+    pub fn parts_value(parts: &[LabelPart]) -> String {
+        let mut out = String::new();
+        for (k, p) in parts.iter().enumerate() {
+            if k > 0 {
+                out.push(if parts[k - 1].line_break { '\n' } else { ' ' });
+            }
+            out.push_str(&format!("{}{{{}}}{}", p.prefix, p.parameter, p.suffix));
+        }
+        out
+    }
+
+    /// The parts a `{Parameter}` text of an older family says, where parts say it the same ([`Label::parts_value`]): the
+    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the space or
+    /// the line's end between them, the rest the next one's prefix. None for one that names no parameter or can't be said so.
+    pub fn parts_of(value: &str) -> Option<Vec<LabelPart>> {
+        let names = fields(value).ok()?;
+        if names.is_empty() {
+            return None;
+        }
+        // The words round each `{…}`: before the first, between each two, after the last.
+        let mut words: Vec<&str> = Vec::new();
+        let mut rest = value;
+        for _ in &names {
+            let open = rest.find('{')?;
+            let close = rest[open..].find('}')? + open;
+            words.push(&rest[..open]);
+            rest = &rest[close + 1..];
+        }
+        words.push(rest);
+        let mut parts: Vec<LabelPart> = names.iter().map(|n| LabelPart { parameter: n.to_string(), ..LabelPart::default() }).collect();
+        if let (Some(first), Some(last)) = (words.first(), words.last()) {
+            parts[0].prefix = first.to_string();
+            parts[names.len() - 1].suffix = last.to_string();
+        }
+        for k in 1..names.len() {
+            let between = words[k];
+            let (cut, line_break) = match (between.find('\n'), between.find(' ')) {
+                (Some(n), _) => (n, true),
+                (None, Some(sp)) => (sp, false),
+                (None, None) => return None,
+            };
+            parts[k - 1].suffix = between[..cut].to_string();
+            parts[k - 1].line_break = line_break;
+            parts[k].prefix = between[cut + 1..].to_string();
+        }
+        (Label::parts_value(&parts) == value && parts.iter().all(|p| part_words(p).is_ok())).then_some(parts)
+    }
+}
+
+/// Why part `p`'s words can't be kept, if they can't: each on one line, without braces, up to [`MAX_TEXT`] characters.
+fn part_words(p: &LabelPart) -> Result<(), String> {
+    for (what, words) in [("prefix", &p.prefix), ("suffix", &p.suffix), ("sample", &p.sample)] {
+        if words.chars().count() > MAX_TEXT || words.chars().any(char::is_control) {
+            return Err(format!("its {what} is words of up to {MAX_TEXT} characters on one line"));
+        }
+        if words.contains(['{', '}']) {
+            return Err(format!("its {what} `{words}` has a brace, which a label's words can't hold"));
+        }
+    }
+    Ok(())
+}
+
+impl Family {
+    /// Each label with parts given its `value` as their `{Parameter}` text ([`Label::parts_value`]), which a build from
+    /// before parts letters the same: what the `family` command does to what it is given.
+    pub fn settle_labels(&mut self) {
+        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).filter(|l| !l.parts.is_empty()) {
+            l.value = Label::parts_value(&l.parts);
+        }
+    }
+}
+
+/// What a label of no parameter says in the Family Editor.
+pub const EMPTY_LABEL: &str = "<Label>";
+
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
+/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
+/// and a label of nothing [`EMPTY_LABEL`].
+pub(crate) fn label_text(
+    l: &Label,
+    values: &BTreeMap<String, Val>,
+    parameters: &[Parameter],
+    samples: bool,
+    placeholder: bool,
+) -> Result<String, String> {
+    if l.parts.is_empty() {
+        // A label of no parameter yet (the Label tool's, while Edit Label is open) says so in the Family Editor, where it is
+        // seen and picked.
+        if samples && l.value.trim().is_empty() {
+            return Ok(EMPTY_LABEL.to_string());
+        }
+        return if placeholder { said_text_or_placeholder(&l.value, values, parameters) } else { said_text(&l.value, values, parameters) };
+    }
+    let mut out = String::new();
+    let mut broke = None;
+    for p in &l.parts {
+        // In the Family Editor, as Revit's, a part shows its Sample Value, else its parameter's name; in a project, its value.
+        let said = if samples {
+            if p.sample.trim().is_empty() { p.parameter.clone() } else { p.sample.clone() }
+        } else {
+            said_text_in(&format!("{{{}}}", p.parameter), values, parameters, false, placeholder)?
+        };
+        if said.trim().is_empty() {
+            continue;
+        }
+        if let Some(b) = broke {
+            out.push(if b { '\n' } else { ' ' });
+        }
+        out.push_str(&format!("{}{said}{}", p.prefix, p.suffix));
+        broke = Some(p.line_break);
+        if out.chars().count() > MAX_TEXT {
+            return Err(format!("its text is longer than {MAX_TEXT} characters"));
+        }
+    }
+    Ok(out)
 }
 
 impl VAlign {
@@ -1268,6 +1418,15 @@ pub struct Family {
     /// The 3D model it was made from (`import_mesh`), which Manage Links lists and `reload_mesh` reads again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::mesh_in::Source>,
+    /// Its own text types, by name, as Revit's annotation families hold theirs: what its texts and labels are lettered in
+    /// (`Label::text_type`). A name it hasn't is the project's ([`Family::text_type`]), as a family made before it had any
+    /// names one. They stay the family's when it's loaded: the project's text types are never changed by them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_types: BTreeMap<String, crate::text::TextType>,
+    /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
+    /// project's, and never kept in a file.
+    #[serde(skip)]
+    pub samples: bool,
 }
 
 impl Default for Family {
@@ -1301,6 +1460,8 @@ impl Default for Family {
             nested_instances: Vec::new(),
             placed_origin: PlacedOrigin::default(),
             source: None,
+            text_types: BTreeMap::new(),
+            samples: false,
         }
     }
 }
@@ -2059,8 +2220,11 @@ impl Family {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
             if let Some(l) = &mut sym.text {
-                l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
+                l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
+                for p in l.parts.iter_mut().filter(|p| p.parameter == old) {
+                    p.parameter = new.to_string();
+                }
             }
             if let Some(d) = &mut sym.dot {
                 d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
@@ -2488,6 +2652,22 @@ impl Family {
         }
         for (i, y) in self.symbols.iter().enumerate() {
             let Some(label) = &y.text else { continue };
+            // A label's parts: each a parameter of the family's, its words on one line without braces.
+            if label.parts.len() > MAX_LABEL_PARTS {
+                return Err(format!("symbol {}: its label has {} parts; a label shows up to {MAX_LABEL_PARTS}", i + 1, label.parts.len()));
+            }
+            for (k, p) in label.parts.iter().enumerate() {
+                let said = |e: String| format!("symbol {}: its label's part {}: {e}", i + 1, k + 1);
+                if !self.parameters.iter().any(|q| q.name == p.parameter) {
+                    let there: Vec<&str> = self.parameters.iter().map(|q| q.name.as_str()).collect();
+                    return Err(said(format!(
+                        "`{}` isn't one of the family's parameters; it has {}",
+                        p.parameter,
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    )));
+                }
+                part_words(p).map_err(said)?;
+            }
             for name in fields(&label.value).map_err(|e| format!("symbol {}: {e}", i + 1))? {
                 if !self.parameters.iter().any(|p| p.name == name) {
                     return Err(format!("symbol {}: its text `{{{name}}}`: {}", i + 1, not_a_parameter(name, &self.parameters)));
@@ -2508,7 +2688,7 @@ impl Family {
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
-            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]));
+            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]).chain(&l.wrap).chain(&l.angle));
             let dot = y.dot.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
             y.line
                 .iter()
@@ -2536,6 +2716,7 @@ impl Family {
                 ));
             }
         }
+        annotation::check_text_types(self)?;
         if self.is_annotation() {
             annotation::check(self)?;
         }
@@ -2903,12 +3084,7 @@ impl Family {
             if height <= 0.0 {
                 return Err(said(format!("its text has height {height}; it needs a height above zero")));
             }
-            let text = if self.is_annotation() {
-                said_text_or_placeholder(&l.value, values, &self.parameters)
-            } else {
-                said_text(&l.value, values, &self.parameters)
-            }
-            .map_err(said)?;
+            let text = label_text(l, values, &self.parameters, self.samples, self.is_annotation()).map_err(said)?;
             return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub, color)));
         }
         let mut pts = Vec::new();
