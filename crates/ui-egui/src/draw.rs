@@ -90,6 +90,12 @@ pub struct Drawing {
     pub detail_scale: String,
     pub detail_name: String,
     pub detail_number: String,
+    /// The Callout tool's reference: on, its mark opens `detail_target`, a drafting view, and makes no view of its own.
+    pub detail_reference: bool,
+    pub detail_target: String,
+    /// The Annotation Symbol tool's family and type, as the Options Bar names them.
+    pub annotation_family: String,
+    pub annotation_type: String,
     /// While sketching, Trim/Extend's first line (or boundary) picked, and where.
     pub trim: Option<(usize, P2)>,
     /// Align's reference owner: a model element or a line of the active sketch.
@@ -129,6 +135,10 @@ impl Default for Drawing {
             detail_scale: "5".into(),
             detail_name: String::new(),
             detail_number: String::new(),
+            detail_reference: false,
+            detail_target: String::new(),
+            annotation_family: String::new(),
+            annotation_type: String::new(),
             centre_mark: false,
             field: 0,
             other: String::new(),
@@ -189,6 +199,26 @@ pub fn tip(s: Shape) -> &'static str {
 }
 
 impl BimApp {
+    /// The annotation family and type the Annotation Symbol tool places: those the Options Bar names, else the first.
+    pub(crate) fn annotation_choice(&self) -> Option<(String, String)> {
+        let m = &self.session.model;
+        let family = m
+            .families
+            .iter()
+            .filter(|(_, f)| f.is_annotation())
+            .map(|(n, _)| n)
+            .find(|n| **n == self.drawing.annotation_family)
+            .or_else(|| m.families.iter().find(|(_, f)| f.is_annotation()).map(|(n, _)| n))?
+            .clone();
+        let f = m.families.get(&family)?;
+        let ty = if f.types.contains_key(&self.drawing.annotation_type) {
+            self.drawing.annotation_type.clone()
+        } else {
+            f.types.keys().next()?.clone()
+        };
+        Some((family, ty))
+    }
+
     /// What the tool in hand draws for.
     pub(crate) fn target(&self) -> Option<Target> {
         match self.tool {

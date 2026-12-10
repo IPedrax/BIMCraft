@@ -197,7 +197,7 @@ impl BimApp {
     pub(crate) fn export_source(&self) -> Option<Id> {
         let m = &self.session.model;
         let id = match self.sheet {
-            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) => Some(id),
+            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) => Some(id),
             Sheet::View3D => self.active_3d(),
             Sheet::Table(id) => Some(id),
             // A family document's own views are the family's, not the project's: nothing to export from them.

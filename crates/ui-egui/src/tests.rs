@@ -716,7 +716,7 @@ fn a_flick_on_a_sheets_view_selects_it_and_does_not_move_it() {
     press(&mut h, "View");
     press(&mut h, "Sheet");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
@@ -2820,7 +2820,7 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     assert_eq!(h.query_all_by_label("A101 - Unnamed").count(), 2, "its entry in the browser, and its tab");
     // Place View offers the views on no sheet yet.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport");
     assert_eq!((vp.len(), field(&h, vp[0], "view")), (1, json!(100000)));
@@ -2843,7 +2843,7 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     press(&mut h, "Sheet");
     let sheet = ids(&h, "sheet")[0];
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let size = |h: &Harness<BimApp>| field(h, vp, "size");
@@ -3529,7 +3529,7 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     press(&mut h, "Sheet");
     for name in &names {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, &format!("Floor Plan: {name}"));
     }
     let viewports = ids(&h, "viewport");
@@ -3563,14 +3563,14 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     press(&mut h, "Sheet");
     for view in ["Schedule: Room Schedule", "3D View: {3D}"] {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, view);
     }
     let (schedules, views) = (ids(&h, "schedule"), ids(&h, "view3d"));
     assert_eq!((schedules.len(), views.len(), ids(&h, "viewport").len()), (1, 1, 2));
     // Placed, they're no longer offered.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Room Schedule").is_none() && h.query_by_label("Schedule: Door Schedule").is_some());
     key(&mut h, Key::Escape);
     // A double click on the schedule opens it.
@@ -5124,7 +5124,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "View");
     press(&mut h, "Sheet");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Schedule: Room Areas");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");

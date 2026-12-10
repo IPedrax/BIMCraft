@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>DraftingView</title>
+<g transform="translate(0.2 0.2) scale(0.64)">
+<g fill="none" stroke="#353535" stroke-width="1.0" stroke-linecap="round">
+<path d="M4 6L6 4M4 10L10 4M8 10L14 4M12 10L18 4M16 10L20 6M4 14L10 8M4 18L10 12M6 20L10 16"/>
+</g>
+<g fill="none" stroke="#353535" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4h16v6h-10v10H4z"/>
+<path d="M21 3.5v7"/>
+<path d="M20 5.6l-.7.9 1.6.5-1.6.5.7.9"/>
+<path d="M3.5 21h7"/>
+<path d="M5.6 20l.9-.7.5 1.6.5-1.6.9.7"/>
+</g>
+</g>
+</svg>

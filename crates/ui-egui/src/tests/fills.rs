@@ -46,7 +46,7 @@ fn a_filled_region_is_sketched_in_the_options_bars_type_and_line_style_any_numbe
 fn a_masking_region_starts_in_masking_with_its_lines_unseen_and_fr_starts_a_filled_one() {
     let mut h = app(BOX);
     press(&mut h, "Annotate");
-    press(&mut h, "Masking Region");
+    press_in_panel(&mut h, "Region", "Masking Region");
     assert!(h.query_by_label("Modify | Create Masking Region Boundary").is_some());
     rectangle(&mut h, P2(-500.0, 2000.0), P2(1500.0, 4000.0));
     press(&mut h, "Finish Edit Mode");

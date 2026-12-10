@@ -9,7 +9,7 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
     let page = ids(&h, "sheet")[0];
     assert_eq!(h.state().sheet, Sheet::Paper(page));
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "3D View: {3D}");
     let vp = ids(&h, "viewport");
     assert_eq!(vp.len(), 1);
@@ -20,6 +20,6 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
     assert_eq!(h.state().sheet, Sheet::Paper(page));
     // The placed view disappears from the choices, completing the same journey as other views.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("3D View: {3D}").is_none());
 }

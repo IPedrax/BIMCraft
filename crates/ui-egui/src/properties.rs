@@ -564,6 +564,12 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "parent", msg!("Parent View"), ViewName),
             ("Extents", "region", msg!("Region"), Shown),
         ],
+        "drafting" => &[
+            ("Identity Data", "name", "View Name", Text),
+            ("Identity Data", "number", "Number", Text),
+            ("Dimensions", "scale", msg!("Scale 1 :"), Number),
+            ("Extents", "crop", "Crop View", Crop),
+        ],
         "pointcloud" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Offset", Length),
@@ -781,6 +787,13 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
     }
 }
 
+/// A reference callout's parameters: its number is its own, its name the drafting view's it opens.
+const DETAIL_REFERENCE: &[Row] = &[
+    ("Identity Data", "number", "Number", Text),
+    ("Identity Data", "parent", msg!("Parent View"), ViewName),
+    ("Extents", "region", msg!("Region"), Shown),
+];
+
 fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
@@ -791,6 +804,7 @@ fn icon(category: &str) -> Icon {
         "grid" => Icon::Grid,
         "dimension" => Icon::Dimension,
         "section" => Icon::Section,
+        "drafting" => Icon::DraftingView,
         "sheet" => Icon::Sheet,
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
@@ -2433,7 +2447,7 @@ impl BimApp {
             ([], Tool::Shaft(_), _) => Subject::New("shaft"),
             ([], Tool::Mass(_), _) => Subject::New("mass"),
             // A section's or an elevation's view shows its own parameters.
-            ([], _, Sheet::Section(id) | Sheet::Paper(id)) => Subject::Element(id),
+            ([], _, Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id)) => Subject::Element(id),
             // A Callout opened as a plan or a section shows its own parameters, not its level's or its parent's.
             ([], _, Sheet::Plan(id)) if matches!(self.session.model.elements.get(id), Some(Element::DetailView(_))) => Subject::Element(id),
             // Modify, and the tools that pick walls rather than place anything: the view. A level's floor plan is its
@@ -2649,11 +2663,15 @@ impl BimApp {
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
-                Some(e) => (
-                    format!("{} (1)", lang::category(e.category(), true)),
-                    vec![id],
-                    if camera_view { &[][..] } else { rows(e.category()) },
-                ),
+                Some(e) => {
+                    let rows: &[Row] = match e {
+                        // A reference callout has no name of its own: its number, parent and region.
+                        Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
+                        _ if camera_view => &[],
+                        _ => rows(e.category()),
+                    };
+                    (format!("{} (1)", lang::category(e.category(), true)), vec![id], rows)
+                }
                 None => return,
             },
             Subject::Elements(category) => {
@@ -3348,12 +3366,85 @@ impl BimApp {
         }
     }
 
+    /// A Callout's Reference group: a callout of a fragment, or a mark that opens a drafting view. The drafting view names the
+    /// mark; the callout keeps its own number.
+    fn callout_reference(&mut self, ui: &mut Ui, model: &Model, id: Id) {
+        let Some(Element::DetailView(v)) = model.elements.get(id) else { return };
+        let views: Vec<String> = model
+            .rare("drafting")
+            .into_iter()
+            .filter_map(|i| match model.elements.get(i) {
+                Some(Element::DraftingView(d)) => Some(d.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut target: Option<String> = v.target.and_then(|t| model.elements.id(t)).and_then(|t| model.view_name(t).map(String::from));
+        let mut reference = target.is_some();
+        let mut set: Option<Value> = None;
+        let mut missing = false;
+        let group = "Reference";
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        grid(ui, ("properties", id, group), |ui| {
+            let label = ui.label(t("Shows:"));
+            let now = if reference { t("Drafting View") } else { t("Callout") };
+            let r = ComboBox::from_id_salt("callout-source").selected_text(now).width(180.0).show_ui(ui, |ui| {
+                if ui.selectable_label(!reference, t("Callout")).clicked() && reference {
+                    reference = false;
+                    set = Some(Value::Null);
+                }
+                if ui.selectable_label(reference, t("Drafting View")).clicked() && !reference {
+                    // No drafting view to open: say so, and leave the callout as it is.
+                    if views.is_empty() {
+                        missing = true;
+                    } else {
+                        reference = true;
+                        target = Some(views[0].clone());
+                        set = Some(json!(views[0]));
+                    }
+                }
+            });
+            r.response.labelled_by(label.id);
+            ui.end_row();
+            if reference {
+                let label = ui.label(t("Drafting View:"));
+                let shown = target.clone().unwrap_or_default();
+                let r = ComboBox::from_id_salt("callout-drafting").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                    if views.is_empty() {
+                        ui.label(t("No drafting views yet."));
+                    }
+                    for name in &views {
+                        if ui.selectable_label(target.as_deref() == Some(name.as_str()), name).clicked() {
+                            target = Some(name.clone());
+                            set = Some(json!(name));
+                        }
+                    }
+                });
+                r.response.labelled_by(label.id);
+                ui.end_row();
+            }
+        });
+        if missing {
+            self.status =
+                Status { text: t("There are no drafting views: make one with View > Create > Drafting View first.").into(), error: true };
+        }
+        if let Some(drafting) = set {
+            self.run("detail_view", json!({"id": id, "drafting": drafting}));
+        }
+    }
+
     /// The element's parameters, group by group.
     /// The elements' parameters, group by group: what they share shows, what varies is blank.
     /// An edit changes all of them, in one step.
     fn parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], rows: &[Row]) {
         self.headed.clear();
         let Some(&id) = ids.first() else { return };
+        self.callout_reference(ui, model, id);
         let all = self.elements_json(model, ids);
         let Some(first) = all.first().map(Arc::clone) else { return };
         let v: serde_json::Map<String, Value> = rows

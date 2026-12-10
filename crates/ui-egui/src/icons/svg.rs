@@ -1,12 +1,18 @@
 //! Render each visible SVG once per physical size. The texture describes ink coverage, so it
 //! can be shared by disabled, selected and themed buttons, including in the software renderer.
 
-use egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, cache::FramePublisher, pos2, vec2};
+use egui::{Color32, ColorImage, Id, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 
 use super::Icon;
 
-type Textures = FramePublisher<(Icon, bool, u32), TextureHandle>;
+// Each icon's texture lives in the context that made it, for as long as that context does: the font atlas is a managed texture
+// too, and a texture freed every frame can have its id taken by the atlas (or the atlas's by it), which draws one's pixels with
+// the other's coordinates. The context's own data keeps the handle, so dropping a context drops its textures with it, and no
+// handle is ever shared with another context.
+fn texture_key(icon: Icon, compact: bool, pixels: u32) -> Id {
+    Id::new(("bimcraft-icon", icon, compact, pixels))
+}
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
     let tree = usvg::Tree::from_str(icon.svg(compact), &usvg::Options::default()).ok()?;
@@ -30,20 +36,20 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     }
     let compact = side <= 19.0;
     let pixels = (side * painter.pixels_per_point()).round().clamp(1.0, 512.0) as u32;
-    let key = (icon, compact, pixels);
     let ctx = painter.ctx();
-    let cached = ctx.memory_mut(|m| m.caches.cache::<Textures>().get(&key).cloned());
+    let key = texture_key(icon, compact, pixels);
+    let cached = ctx.data(|d| d.get_temp::<TextureHandle>(key));
     let texture = match cached {
         Some(texture) => texture,
         None => {
             let Some(image) = raster(icon, compact, pixels) else { return };
-            ctx.load_texture(icon.name(), image, TextureOptions::LINEAR)
+            let texture = ctx.load_texture(icon.name(), image, TextureOptions::LINEAR);
+            ctx.data_mut(|d| d.insert_temp(key, texture.clone()));
+            texture
         }
     };
-    let id = texture.id();
-    ctx.memory_mut(|m| m.caches.cache::<Textures>().set(key, texture));
     painter.image(
-        id,
+        texture.id(),
         Rect::from_center_size(allocation.center(), vec2(side, side)),
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         ink,
