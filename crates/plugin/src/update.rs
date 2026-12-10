@@ -930,14 +930,15 @@ fn unpack(archive: &[u8], out: &Path) -> Result<Manifest, String> {
     let mut total = 0u64;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|e| format!("the archive's entry {index}: {e}"))?;
+        let name = entry.name().map_err(|e| format!("the archive's entry {index}: {e}"))?.into_owned();
         let Some(relative) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
-            return Err(format!("the archive has an unsafe path `{}`", entry.name()));
+            return Err(format!("the archive has an unsafe path `{name}`"));
         };
-        if entry.name().contains('\\')
+        if name.contains('\\')
             || relative.is_absolute()
             || relative.components().any(|c| matches!(c, std::path::Component::ParentDir))
         {
-            return Err(format!("the archive has an unsafe path `{}`", entry.name()));
+            return Err(format!("the archive has an unsafe path `{name}`"));
         }
         if entry.is_dir() {
             continue;
