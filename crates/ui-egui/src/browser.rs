@@ -411,7 +411,7 @@ impl Node {
 /// Where `word` matches in `text`, case aside: `*` any run of characters, `?` any one. The spans, in bytes, each as
 /// short as it can be; none when it doesn't match, and an empty list when it matches nothing but itself (`*`).
 pub fn spans(text: &str, word: &str) -> Option<Vec<(usize, usize)>> {
-    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let fold = |c: char| if matches!(c, 'ı' | 'İ') { 'i' } else { c.to_lowercase().next().unwrap_or(c) };
     let at: Vec<(usize, char)> = text.char_indices().map(|(i, c)| (i, fold(c))).collect();
     let pattern: Vec<char> = word.chars().map(fold).collect();
     let n = at.len();
@@ -1802,9 +1802,9 @@ impl BimApp {
             m.families.iter().filter(|(_, f)| !f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
-        categories.sort_by_key(|n| n.label.to_lowercase());
-        annotations.sort_by_key(|n| n.label.to_lowercase());
-        components.sort_by_key(|n| n.label.to_lowercase());
+        categories.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
+        annotations.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
+        components.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
         let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
         Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(components).collect())
     }
