@@ -9,10 +9,11 @@ use serde::de::{self, Deserializer};
 use serde_json::Value;
 
 /// The newest host ABI this build speaks. A plugin for another one is refused at load.
-pub const ABI: u32 = 3;
+pub const ABI: u32 = 4;
 /// The host ABIs this build speaks: a plugin of ABI 1 keeps working, ABI 2 may declare panels, ABI 3 adds search, lists,
-/// icons, settings and the read-only scripts folder.
-pub const SUPPORTED: &[u32] = &[1, 2, 3];
+/// icons, settings and the read-only scripts folder, and ABI 4 lets the plugin describe its UI, functions and metadata
+/// from code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module.
+pub const SUPPORTED: &[u32] = &[1, 2, 3, 4];
 /// The most a manifest may be, bytes.
 pub const MAX_MANIFEST: u64 = 1 << 20;
 /// The most a module may be, bytes (the protocol line of the bridge has the same limit).
@@ -75,7 +76,44 @@ pub struct Manifest {
     /// The plugin's Settings window: ABI 3 alone. The host draws it and keeps its values in the folder's state.
     #[serde(default)]
     pub settings: Option<Settings>,
+    /// The functions the plugin exposes. An ABI 4 manifest leaves this out: they come from the plugin's `describe`.
+    #[serde(default)]
     pub functions: Vec<Function>,
+}
+
+/// What an ABI 4 plugin answers from `describe`: the metadata, Settings window, panels and functions its minimal
+/// `plugin.json` leaves out. The host checks it by the manifest's rules and merges it into the manifest.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Described {
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub link: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The Settings window, or `null` when the plugin has none. The key is required even when it is null.
+    pub settings: Option<Settings>,
+    pub panels: Vec<Panel>,
+    pub functions: Vec<Function>,
+}
+
+impl Described {
+    /// Puts the described fields into `manifest`; `Manifest::check` then validates them as the manifest's own.
+    pub fn apply_to(self, manifest: &mut Manifest) {
+        manifest.description = self.description;
+        manifest.author = self.author;
+        manifest.license = self.license;
+        manifest.link = self.link;
+        manifest.icon = self.icon;
+        manifest.settings = self.settings;
+        manifest.panels = self.panels;
+        manifest.functions = self.functions;
+    }
 }
 
 /// A plugin's Settings window: its title, the fields the host draws, and the script folder it may read.
@@ -640,14 +678,18 @@ impl Manifest {
             return Err(format!("{} is too large ({size} bytes; a manifest is up to {MAX_MANIFEST})", path.display()));
         }
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let manifest: Manifest = serde_json::from_str(&text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        let value: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        check_declared_keys(&value).map_err(|e| format!("{}: {e}", path.display()))?;
+        let manifest: Manifest = serde_json::from_value(value).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
         manifest.check().map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(manifest)
     }
 
     /// The manifest held in `text`, checked, as if it were the one at `path`.
     pub fn parse(text: &str, path: &Path) -> Result<Manifest, String> {
-        let manifest: Manifest = serde_json::from_str(text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        let value: Value = serde_json::from_str(text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        check_declared_keys(&value).map_err(|e| format!("{}: {e}", path.display()))?;
+        let manifest: Manifest = serde_json::from_value(value).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
         manifest.check().map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(manifest)
     }
@@ -841,6 +883,24 @@ pub(crate) fn check_https_url(what: &str, url: &str) -> Result<(), String> {
 }
 
 /// The ABIs this build speaks, as a sentence: `1 and 2`.
+/// The keys a manifest may carry: ABI 4 leaves the UI, functions and metadata to `describe`, so its `plugin.json` has
+/// only what the host needs to find and run the module. An older plugin must still name its `functions`. Checked on the
+/// JSON before it is read, so a key present but empty is still a key.
+fn check_declared_keys(value: &Value) -> Result<(), String> {
+    let Some(object) = value.as_object() else { return Ok(()) };
+    let abi = object.get("abi").and_then(Value::as_u64);
+    if abi == Some(4) {
+        for key in object.keys() {
+            if !matches!(key.as_str(), "id" | "version" | "name" | "abi" | "module" | "permissions" | "update") {
+                return Err(format!("a plugin of ABI 4 can't declare `{key}` in plugin.json: move it to its `describe` answer"));
+            }
+        }
+    } else if abi.is_some_and(|abi| abi <= 3) && !object.contains_key("functions") {
+        return Err("a plugin of ABI 1, 2 or 3 must declare `functions`; an ABI 4 plugin describes them instead".to_string());
+    }
+    Ok(())
+}
+
 pub(crate) fn spoken() -> String {
     match SUPPORTED {
         [one] => format!("{one}"),
@@ -1126,8 +1186,8 @@ mod tests {
         assert!(check(v).is_err());
         // A wrong ABI says which ones this app speaks.
         let mut v = sample();
-        v["abi"] = serde_json::json!(4);
-        assert!(check(v).unwrap_err().contains("ABI 1, 2 and 3"));
+        v["abi"] = serde_json::json!(5);
+        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3 and 4"));
         // An unknown permission is refused.
         let mut v = sample();
         v["permissions"] = serde_json::json!(["net"]);
@@ -1385,5 +1445,46 @@ mod tests {
         let mut v = abi3_manifest();
         v["settings"]["scripts"]["catalog"] = serde_json::json!("../scripts.json");
         assert!(check(v).unwrap_err().contains("catalog"));
+    }
+
+    #[test]
+    fn an_abi_four_manifest_is_minimal_and_described() {
+        let path = Path::new("plugin.json");
+        let text = r#"{"id":"areas","version":"1.0.0","name":"Areas","abi":4,"module":"plugin.wasm"}"#;
+        let m = Manifest::parse(text, path).unwrap();
+        assert!(m.functions.is_empty() && m.panels.is_empty() && m.settings.is_none());
+        // Every described key is refused in plugin.json.
+        for key in ["description", "author", "license", "link", "icon", "settings", "panels", "functions"] {
+            let mut v: Value = serde_json::from_str(text).unwrap();
+            v[key] = match key {
+                "panels" | "functions" => serde_json::json!([]),
+                "settings" => serde_json::json!({"title": "x", "fields": []}),
+                _ => serde_json::json!("x"),
+            };
+            let why = Manifest::parse(&v.to_string(), path).unwrap_err();
+            assert!(why.contains("describe"), "{key}: {why}");
+        }
+        // The answer fills the manifest and is checked by the same rules.
+        let described: Described = serde_json::from_value(serde_json::json!({
+            "description": "Areas",
+            "author": "BIMCraft",
+            "license": "MIT",
+            "link": "https://example.org",
+            "icon": "code",
+            "settings": null,
+            "panels": [{"id": "areas", "title": "Areas"}],
+            "functions": [{"id": "summary", "label": "Summary"}]
+        }))
+        .unwrap();
+        let mut m = Manifest::parse(text, path).unwrap();
+        described.apply_to(&mut m);
+        m.check().unwrap();
+        assert_eq!(m.functions[0].id, "summary");
+        // The answer must carry its required keys.
+        let why = serde_json::from_value::<Described>(serde_json::json!({"panels": [], "functions": []})).unwrap_err();
+        assert!(why.to_string().contains("settings"), "{why}");
+        // An older plugin still names its functions.
+        let why = Manifest::parse(r#"{"id":"a","version":"1.0.0","name":"A","abi":3}"#, path).unwrap_err();
+        assert!(why.contains("must declare `functions`"), "{why}");
     }
 }

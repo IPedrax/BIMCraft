@@ -10,6 +10,11 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
   `crates/plugin-sdk`. `update_check` and `update_apply` are the exception to "everything is a command": the host reads
   the installed manifest's `update.feed`, and `update.rs` owns the network, the signature, the archive and the atomic
   folder swap; the guest never receives a URL, a file or a socket.
+- **ABI 4 is described by the plugin.** An ABI 4 `plugin.json` carries only `id`, `version`, `name`, `abi`, `module`,
+  `permissions` and `update`; `Plugins::add` runs `Runtime::describe` once before registering anything, with no session
+  and `Limits::DESCRIBE` (50 M fuel, 0 commands), parses `Described`, merges it into the manifest and checks the
+  manifest again. A missing or invalid answer fails the plugin (no panel, no commands) with the reason; ABI 1–3 keep
+  the full-manifest path.
 - **No network of its own.** Only `Plugins::load_online`, which the desktop alone calls, gives the updater HTTPS (and not
   with `BIMCRAFT_NO_UPDATE_CHECK` or in a Flatpak); every other way of reading the folder is offline, so a grant made in the
   window never lets the CLI or the MCP server reach the network. A command a plugin runs finds no fetcher (`Session::geo`).

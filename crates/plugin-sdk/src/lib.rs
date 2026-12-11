@@ -1,4 +1,4 @@
-//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1, 2 and 3): typed calls to the host, the exported entry points a
+//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1–4): typed calls to the host, the exported entry points a
 //! plugin module needs, and a macro that turns safe Rust handlers into the module's functions.
 //!
 //! A plugin crate is a `cdylib` for `wasm32-unknown-unknown`:
@@ -6,12 +6,16 @@
 //! ```ignore
 //! use serde_json::{Value, json};
 //!
+//! fn describe(_: &Value) -> Result<Value, String> {
+//!     Ok(json!({"settings": null, "panels": [], "functions": [{"id": "summary", "label": "Summary"}]}))
+//! }
+//!
 //! fn summary(_: &Value) -> Result<Value, String> {
 //!     let rooms = bimcraft_plugin_sdk::execute("elements", &json!({"category": "room"}))?;
 //!     Ok(json!({"rooms": rooms["count"]}))
 //! }
 //!
-//! bimcraft_plugin_sdk::export! { "summary" => summary }
+//! bimcraft_plugin_sdk::export! { "describe" => describe, "summary" => summary }
 //! ```
 //!
 //! The host calls `bimcraft_run` with the function's name and its parameters as JSON, both in the guest's linear memory.
@@ -20,7 +24,7 @@
 //! no randomness, because the host doesn't import them. Its only network is the update channel it declares, and even
 //! there the host does the request ([`check_update`], [`apply_update`]).
 //!
-//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2 or 3 is read by this host, and one built for
+//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2, 3 or 4 is read by this host, and one built for
 //! another is refused at load.
 //!
 //! A plugin of ABI 2 may also declare **panels**: dockable palettes the app draws, with fields, buttons, a table and text.
@@ -32,6 +36,13 @@
 //! {"panel": {"values": {"level": "Level 1"}, "text": "3 rooms, 42.5 m²",
 //!            "table": {"rows": [["Level 1", "42.5"]]}, "badge": "5", "error": null}}
 //! ```
+//!
+//! ABI 4 makes the plugin describe itself: `plugin.json` is minimal (`id`, `version`, `name`, `abi`, `module`, and
+//! `permissions`/`update` when needed), and the host calls `describe` once before any command. That call has no session
+//! (a model command, files, update and scripts are unavailable), runs with 50 M fuel and zero commands, and answers the
+//! description/author/license/link/icon, the Settings window, the panels and the functions. The host checks the answer
+//! by the manifest's rules and builds the UI from it. The metadata fields and `icon` are optional; `settings` (which
+//! may be `null`), `panels` and `functions` are required.
 //!
 //! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
 //! this plugin's functions with `{"row": "<id>", ...the form's values}`:
@@ -280,7 +291,8 @@ pub fn free(ptr: u32, len: u32) {
 
 /// The body of `bimcraft_run`: reads the name and parameters the host put in memory, calls the handler, and returns its
 /// reply in a fresh block. A handler's `Err` becomes `{"bimcraftError": "..."}`, which the host turns back into a failed
-/// call and rolls the whole plugin call back.
+/// call and rolls the whole plugin call back. An ABI 4 host also calls `describe` once before any command, with no
+/// session; declare it like every other function.
 #[doc(hidden)]
 pub fn run(name_ptr: u32, name_len: u32, params_ptr: u32, params_len: u32, handler: impl Fn(&str, &Value) -> Result<Value, String>) -> i64 {
     let name = read(name_ptr, name_len);
@@ -313,10 +325,12 @@ fn write(bytes: &[u8]) -> i64 {
 }
 
 /// Declares the functions a plugin brings and the Rust handlers that run them, and exports the entry points the host
-/// looks for: `bimcraft_run`, `bimcraft_alloc` and `bimcraft_free`.
+/// looks for: `bimcraft_run`, `bimcraft_alloc` and `bimcraft_free`. A plugin of ABI 4 also declares `describe`, which
+/// answers the metadata, Settings, panels and functions its minimal `plugin.json` leaves out.
 ///
 /// ```ignore
 /// bimcraft_plugin_sdk::export! {
+///     "describe" => describe,
 ///     "summary" => summary,
 ///     "write_note" => write_note,
 /// }

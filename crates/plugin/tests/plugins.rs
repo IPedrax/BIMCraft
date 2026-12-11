@@ -260,6 +260,33 @@ fn functions() -> Value {
     json!([{"id": "run", "label": "Run"}])
 }
 
+#[test]
+fn an_abi_four_plugin_describes_itself_before_its_commands_are_registered() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("described");
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = json!({
+        "id": "described",
+        "version": "1.0.0",
+        "name": "Described",
+        "abi": 4,
+        "module": "describe.wat"
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    std::fs::write(folder.join("describe.wat"), wat("describe.wat")).unwrap();
+    let plugins = Plugins::load_from(Some(root.path()));
+    assert_eq!(plugins.plugins.len(), 1, "{:?}", plugins.broken);
+    let p = &plugins.plugins[0];
+    assert!(p.status.is_loaded(), "{:?}", p.status);
+    assert_eq!(p.manifest.description, "From describe");
+    assert_eq!(p.manifest.author, "BIMCraft");
+    assert_eq!(p.manifest.icon.as_deref(), Some("script"));
+    assert_eq!(p.manifest.functions.len(), 1);
+    assert_eq!(p.manifest.functions[0].id, "hello");
+    assert!(p.manifest.settings.is_none());
+    assert!(p.manifest.panels.is_empty());
+}
+
 fn folder() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     write_plugin(root.path(), "good", "forward.wat", functions(), json!([]));
@@ -556,7 +583,7 @@ fn info_names_the_default_budget_and_its_limits() {
     let log = Arc::new(Log::new());
     let params = json!({});
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
-    assert_eq!(reply["abi"], json!(3));
+    assert_eq!(reply["abi"], json!(4));
     assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));

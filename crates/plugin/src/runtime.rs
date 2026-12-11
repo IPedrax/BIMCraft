@@ -58,6 +58,8 @@ pub struct Limits {
 impl Limits {
     /// What every call gets: 500 M fuel and 5000 commands.
     pub const DEFAULT: Limits = Limits { fuel: DEFAULT_FUEL, commands: DEFAULT_COMMANDS, profile: "default" };
+    /// The budget of `describe`: a plugin only describes itself, so it runs no model commands.
+    pub const DESCRIBE: Limits = Limits { fuel: 50_000_000, commands: 0, profile: "describe" };
 }
 /// The most steps of a call the trace keeps: the last ones are the ones an error is about.
 const MAX_TRACE: usize = 8;
@@ -260,6 +262,65 @@ impl Runtime {
             function,
             Call { files, update: None, params, log, limits: Limits::DEFAULT, settings: json!({}), scripts: None, progress: None },
         )
+    }
+
+    /// Asks an ABI 4 module what it is before any call: `bimcraft_run("describe", {})` with no session and no model
+    /// commands. `info` and `log` work; `execute`, files, update and scripts do not.
+    pub fn describe(&self, plugin: &str, log: &std::sync::Arc<Log>) -> Result<Value, String> {
+        let budget = Limits::DESCRIBE;
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(MEMORY)
+            .table_elements(TABLE_ELEMENTS)
+            .tables(TABLES)
+            .instances(INSTANCES)
+            .memories(MEMORIES)
+            .trap_on_grow_failure(true)
+            .build();
+        let state = HostState {
+            session: None,
+            plugin: plugin.to_string(),
+            files: false,
+            update: None,
+            calls: 0,
+            started: Instant::now(),
+            log: std::sync::Arc::clone(log),
+            limits,
+            budget,
+            settings: json!({}),
+            scripts: None,
+            progress: None,
+            trace: Vec::new(),
+        };
+        let mut store = Store::new(&self.engine, state);
+        store.limiter(|s: &mut HostState| &mut s.limits);
+        if let Err(e) = store.set_fuel(budget.fuel) {
+            return Err(format!("plugin `{plugin}`, describe: couldn't set the fuel: {e}"));
+        }
+        let mut linker: Linker<HostState> = Linker::new(&self.engine);
+        if let Err(e) = install(&mut linker) {
+            return Err(format!("plugin `{plugin}`, describe: {e}"));
+        }
+        let outcome = self.run(&mut store, &linker, "describe", &json!({}));
+        let left = store.get_fuel().unwrap_or(0);
+        let (trace, calls) = {
+            let HostState { trace, calls, .. } = store.data();
+            (trace.clone(), *calls)
+        };
+        outcome.map_err(|failed| {
+            if failed.stopped && !trace.is_empty() {
+                log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
+            }
+            let mut why = format!("plugin `{plugin}`, describe: {}", failed.why);
+            if failed.why.contains("all fuel consumed") {
+                why.push_str(&format!(" ({} profile: {} M fuel)", budget.profile, budget.fuel / 1_000_000));
+            }
+            if failed.stopped
+                && let Some(last) = trace.last()
+            {
+                why.push_str(&format!("; it stopped at `{}`", last.text));
+            }
+            why
+        })
     }
 
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't

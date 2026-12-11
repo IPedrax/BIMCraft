@@ -1,4 +1,4 @@
-# BIMCraft plugins: folder, manifest, host ABI 1–3, panels, search/lists, settings and the SDK
+# BIMCraft plugins: folder, manifest, host ABI 1–4, panels, search/lists, settings and the SDK
 
 A plugin is a third-party extension that runs in a WebAssembly sandbox and reaches the application only through
 commands (`Session::execute`). The core knows nothing about WASM: the session has a dynamic registry of external
@@ -55,10 +55,13 @@ may have up to 256 functions.
 
 - `id` — up to 64 characters of lowercase ASCII letters, digits, `-`, `_`, `.`; `version` — ASCII letters, digits,
   `.`, `+`, `-`, `_`.
-- `abi` — `1`, `2` or `3`. An ABI 1 plugin runs without rebuilding; ABI 2 may declare panels (`panels`); ABI 3 adds
-  `search`, `list`, `icon`, `settings` and reading the scripts folder. Any other version is refused with a message
-  naming the ABIs this build knows. An ABI 1 plugin with `panels` is refused: "a plugin of ABI 1 can't declare
-  panels"; ABI 3 fields on an ABI 1/2 plugin are refused.
+- `abi` — `1`, `2`, `3` or `4`. An ABI 1 plugin runs without rebuilding; ABI 2 may declare panels (`panels`); ABI 3
+  adds `search`, `list`, `icon`, `settings` and reading the scripts folder. ABI 4 leaves `functions`, `panels`,
+  `settings`, `icon` and the metadata to the plugin's `describe()` answer; its `plugin.json` may carry only `id`,
+  `version`, `name`, `abi`, `module`, `permissions` and `update`. Any other version is refused with a message naming the
+  ABIs this build knows. An ABI 1 plugin with `panels` is refused: "a plugin of ABI 1 can't declare panels"; ABI 3
+  fields on an ABI 1/2 plugin are refused, and an ABI 4 manifest with a described key in `plugin.json` says to move it
+  to `describe`.
 - `module` — a relative path inside the plugin's folder, without `..` or absolute paths.
 - `permissions` — `files` and `update` (see below). An unknown permission is refused. This is a **request**, not a
   right: the user grants it in Manage > Plugins.
@@ -77,7 +80,7 @@ may have up to 256 functions.
   `plugin:rooms:summary`. A static command with the same id or alias is not overridden: the plugin registration is
   rejected.
 
-## Host ABI versions 1, 2 and 3
+## Host ABI versions 1–4
 
 A module is ordinary WASM with linear memory and required exports:
 
@@ -109,9 +112,9 @@ or random numbers fail with "the module imports ..."):
 `Session::execute`: rollback on error, a whole-model check and a refusal on panic come for free. A plugin may call
 BIMCraft commands, but not the commands of other plugins.
 
-`info` returns `{"app":"bimcraft","version":"…","abi":3,"units":"mm","project":"…","markdown_reports":true,
+`info` returns `{"app":"bimcraft","version":"…","abi":4,"units":"mm","project":"…","markdown_reports":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800}}`. The `limits` field is an
-extension that does not change the ABI: older plugins ignore it, and an ABI 3 plugin sets its `steps`/`commands`
+extension that does not change the ABI: older plugins ignore it, and an ABI 3 or 4 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
 field understands only a string `report`, so a plugin may keep plain text for it.
@@ -594,6 +597,38 @@ Switching `mode` and changing the folder take effect on the next `on_open`/Refre
 needed. Debug scripts are compiled at runtime; they need the ordinary budget of 500 million fuel (plus the 30-minute
 batch emergency guard).
 
+## ABI 4: the plugin describes itself
+
+An ABI 4 `plugin.json` is minimal: `id`, `version`, `name`, `abi`, `module`, and `permissions`/`update` when it asks
+for them. `description`, `author`, `license`, `link`, `icon`, `settings`, `panels` and `functions` are refused there;
+they come from the plugin.
+
+Before any command is registered, the host calls `bimcraft_run("describe", {})` once. The call has **no session**: a
+model command, a file, the update channel and the scripts folder are unavailable, while `info` and `log` work. Its
+budget is small — 50 M fuel and **0 commands** — with the usual memory and reply limits.
+
+The answer is an object:
+
+```json
+{
+  "description": "…", "author": "…", "license": "…", "link": "…",
+  "icon": "script",
+  "settings": {"title": "…", "description": "…", "fields": [ … ], "scripts": { … }},
+  "panels": [ … ],
+  "functions": [ … ]
+}
+```
+
+`settings` (which may be `null`), `panels` and `functions` are required keys; the four metadata fields and `icon` are
+optional. An unknown key is refused. The host validates the answer by the same rules as a manifest — `Settings::check`,
+each panel and widget, each function and its parameters, icons from the host's set, unique ids and the limits — and
+merges it into the manifest. A missing answer, bad JSON or any failed check leaves the plugin failed with that reason
+and no panel or commands; the window shows it as a broken plugin. The call changes no model, makes no undo step and
+writes no file.
+
+ABI 1–3 are unchanged: they have no `describe`, and their full manifest is read as before. An ABI 4 plugin on an older
+host is refused with the old host's "host ABI 4" message.
+
 ## The panel answer schema
 
 A function's answer is the ordinary envelope `{"ok": true, "result": {...}}`; `result` may carry `report` (a dialog
@@ -625,7 +660,7 @@ opens) and/or `panel`:
 
 A plugin doesn't call `ui.*` and doesn't draw an arbitrary interface; there are no HTML/webview or JS panels, no
 network and no loading panels from the internet, no calling another plugin's functions from a panel, no "after every
-model command" reactivity (that is a future ABI 3), no icons of its own (a panel has the common `Icon::Code`), and a
+model command" reactivity (that is a future ABI), no icons of its own (a panel has the common `Icon::Code`), and a
 panel's values are not stored in the project file. Links in labels and text are not made clickable; widget values are
 not written to the log.
 
@@ -826,12 +861,15 @@ the log, and the backup stays.
 `to`, `at`, `sha256`, `host`, `by`) and `settings` (ask before every install, unsigned feeds, local addresses, the
 number of backups).
 
-## Version 1, 2 and 3 boundaries
+## Version 1, 2, 3 and 4 boundaries
 
 A plugin declares a ribbon and palettes, but doesn't draw its own interface; there is no loading of plugins from the
 internet and no marketplace (updates go only through the feed declared in the manifest); there are no reactive
 plugins ("after a command" events) until change notifications appear in the ROADMAP; there is no plugin data storage
 in the project file, and the module itself has no network. ABI 1/2 gain no new imports or fields. ABI 3 adds panel
-`search`/`list`, icons from the host's set, the Settings window and reading the chosen scripts folder, but gives no
-arbitrary UI, HTML/webview, windows of its own, arbitrary icons, network, clock, random numbers or "unlimited" limits.
-There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.
+`search`/`list`, icons from the host's set, the Settings window and reading the chosen scripts folder. ABI 4 adds
+`describe`: the plugin supplies its metadata, Settings, panels and functions from code, while `plugin.json` keeps only
+what the host needs to find and run the module; the answer is read once, without a session, and checked by the
+manifest's rules. None of them gives arbitrary UI, HTML/webview, windows of its own, arbitrary icons, network, clock,
+random numbers or "unlimited" limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch
+emergency guard is 30 minutes.

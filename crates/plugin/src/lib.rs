@@ -28,7 +28,7 @@ use bimcraft_core::engine::{ExternalCommand, Session};
 
 pub use answer::{ListAction, ListRow, PanelAnswer, PanelList, PanelTable};
 pub use manifest::{
-    Align, Choice, Column, Dock, EnabledWhen, Function, FunctionUi, ICONS, Manifest, Panel, Scripts, Settings, Unit, Widget,
+    Align, Choice, Column, Described, Dock, EnabledWhen, Function, FunctionUi, ICONS, Manifest, Panel, Scripts, Settings, Unit, Widget,
 };
 
 /// The manifest's file name, in a plugin's folder.
@@ -536,6 +536,14 @@ impl Plugins {
         };
         match loaded {
             Ok(rt) => {
+                if plugin.manifest.abi >= 4
+                    && let Err(e) = describe_into(&mut plugin, rt.as_ref(), &self.log)
+                {
+                    plugin.status = Status::Failed(e.clone());
+                    self.log.note(&id, Level::Error, e);
+                    self.plugins.push(plugin);
+                    return;
+                }
                 plugin.runtime = Some(rt);
                 self.log.note(&id, Level::Info, format!("loaded `{}` {}", plugin.manifest.name, plugin.manifest.version));
                 if plugin.manifest.asks_for_files() {
@@ -1029,6 +1037,16 @@ fn push_command(panels: &mut Vec<RibbonPanel>, panel: String, command: RibbonCom
         Some(p) => p.commands.push(command),
         None => panels.push(RibbonPanel { name: panel, commands: vec![command] }),
     }
+}
+
+/// Gives an ABI 4 plugin's `describe` answer to its manifest before the commands are registered: the host validates it
+/// by the manifest's rules, and a plugin whose answer is missing or wrong is failed without a UI.
+fn describe_into(plugin: &mut Plugin, rt: &runtime::Runtime, log: &Arc<Log>) -> Result<(), String> {
+    let value = rt.describe(&plugin.manifest.id, log).map_err(|e| format!("the plugin of ABI 4 has no `describe` answer: {e}"))?;
+    let described: manifest::Described =
+        serde_json::from_value(value).map_err(|e| format!("the plugin of ABI 4's `describe` answer isn't valid: {e}"))?;
+    described.apply_to(&mut plugin.manifest);
+    plugin.manifest.check().map_err(|e| format!("the plugin of ABI 4's `describe` answer isn't valid: {e}"))
 }
 
 fn load_runtime(manifest: &Manifest, manifest_path: &Path) -> Result<runtime::Runtime, String> {
