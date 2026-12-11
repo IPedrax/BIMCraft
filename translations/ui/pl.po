@@ -5951,52 +5951,52 @@ msgstr "Punkt końcowy"
 
 #: crates/ui-egui/src/reinforce.rs:157
 msgid "Ends turned up"
-msgstr ""
+msgstr "Końce wygięte w górę"
 
 #: crates/ui-egui/src/properties.rs:2009
 msgid "Enter a length in the project's units."
-msgstr ""
+msgstr "Wprowadź długość w jednostkach projektu."
 
 #: crates/ui-egui/src/linestyles/creator.rs:242
 #: crates/ui-egui/src/linestyles.rs:95
 msgid "Enter a name for every style and pattern."
-msgstr ""
+msgstr "Wprowadź nazwę dla każdego stylu i wzoru."
 
 #: crates/ui-egui/src/fillpatterns.rs:228
 msgid "Enter a name for every type and pattern."
-msgstr ""
+msgstr "Wprowadź nazwę dla każdego typu i wzoru."
 
 #: crates/ui-egui/src/section/tools.rs:221
 msgid "Enter a positive length."
-msgstr ""
+msgstr "Wprowadź dodatnią długość."
 
 #: crates/ui-egui/src/assistant.rs:586
 msgid "Enter sends · Shift+Enter new line"
-msgstr ""
+msgstr "Enter wysyła · Shift+Enter nowa linia"
 
 #: crates/ui-egui/src/properties.rs:474
 msgid "Entities"
-msgstr ""
+msgstr "Encje"
 
 #: crates/core/src/codes.rs:278
 msgid "Envelope and Energy"
-msgstr ""
+msgstr "Powłoka i energia"
 
 #: crates/ui-egui/src/canvas.rs:5250
 msgid "Equal"
-msgstr ""
+msgstr "Równe"
 
 #: crates/ui-egui/src/properties.rs:245
 msgid "Equality Display"
-msgstr ""
+msgstr "Wyświetlanie równych"
 
 #: crates/ui-egui/src/dimtypes.rs:186
 msgid "Equality Text"
-msgstr ""
+msgstr "Tekst równania"
 
 #: crates/core/src/codes.rs:406
 msgid "Equipment Working Space"
-msgstr ""
+msgstr "Strefa robocza urządzenia"
 
 #: crates/ui-egui/src/lib.rs:7146
 #: crates/ui-egui/src/plugins.rs:518
@@ -6005,68 +6005,68 @@ msgstr "Błąd"
 
 #: crates/core/src/panel_schedule.rs:391
 msgid "Estimated Current (A)"
-msgstr ""
+msgstr "Szacowany prąd (A)"
 
 #: crates/core/src/panel_schedule.rs:380
 #: crates/core/src/panel_schedule.rs:391
 msgid "Estimated Demand (VA)"
-msgstr ""
+msgstr "Szacowane obciążenie (VA)"
 
 #: crates/ui-egui/src/publisher.rs:452
 msgid "Estimated reexport: {}"
-msgstr ""
+msgstr "Szacowany ponowny eksport: {}"
 
 #: crates/ui-egui/src/adaptive_editor.rs:229
 msgid "Evaluation and host references"
-msgstr ""
+msgstr "Wartości i odniesienia do elementów bazowych"
 
 #: crates/ui-egui/src/publisher.rs:702
 msgid "Every print set is here as every format already"
-msgstr ""
+msgstr "Każdy zestaw wydruków jest tutaj dostępny we wszystkich już zapisanych formatach"
 
 #: crates/ui-egui/src/lib.rs:5586
 msgid "Every view is on a sheet."
-msgstr ""
+msgstr "Każdy widok znajduje się na arkuszu."
 
 #: crates/ui-egui/src/publisher.rs:859
 msgid "Every view of the print set, a page each"
-msgstr ""
+msgstr "Każdy widok zestawu wydruków, po jednej stronie"
 
 #: crates/ui-egui/src/phasing.rs:72
 msgid "Everything the project has, as its categories draw it"
-msgstr ""
+msgstr "Wszystkie elementy projektu, zgodnie z rysowaniem ich kategorii"
 
 #: crates/ui-egui/src/classification.rs:523
 msgid "Everything this table is for has a code."
-msgstr ""
+msgstr "Wszystko, czego dotyczy ta tabela, ma kod."
 
 #: crates/ui-egui/src/adaptive_editor.rs:39
 msgid "Exact frame axes"
-msgstr ""
+msgstr "Dokładne osie ramy"
 
 #: crates/ui-egui/src/parameters.rs:800
 #: crates/ui-egui/src/parameters.rs:1252
 msgid "Excel workbook"
-msgstr ""
+msgstr "Skoroszyt programu Excel"
 
 #: crates/ui-egui/src/context.rs:116
 #: crates/ui-egui/src/groups.rs:410
 msgid "Exclude"
-msgstr ""
+msgstr "Wyklucz"
 
 #: crates/ui-egui/src/groups.rs:409
 msgid "Exclude: the selected member out of this group only; Restore All Excluded brings it back"
-msgstr ""
+msgstr "Wyklucz: usuń zaznaczony element tylko z tej grupy; polecenie Przywróć wszystkie wykluczone dodaje go z powrotem"
 
 #: crates/ui-egui/src/properties.rs:289
 #: crates/ui-egui/src/properties.rs:298
 msgid "Excluded Members"
-msgstr ""
+msgstr "Wykluczone elementy"
 
 #: crates/core/src/phasing.rs:117
 #: crates/ui-egui/src/parameters.rs:1100
 msgid "Existing"
-msgstr ""
+msgstr "Istniejące"
 
 #: crates/ui-egui/src/adaptive_editor.rs:740
 msgid "Existing family parameters of compatible type:"
