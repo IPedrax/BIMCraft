@@ -9116,3 +9116,7 @@ mod tests {
         }
     }
 }
+
+// Not wired up yet: the sheet export uses it next (#731).
+#[cfg(test)]
+mod projected_edges;
