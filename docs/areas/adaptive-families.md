@@ -15,7 +15,7 @@ grips. When in doubt about how a tool should behave, it should behave as Revit's
 here is copied from Autodesk (the root rules).
 
 **Read, in order:** this page; `crates/core/src/adaptive/mod.rs` (the definition, `Host`, `Operation`, `Placement`, the
-evaluator), `adaptive/edit.rs` (every modelling edit and `Evaluation::pick`), `adaptive/frame.rs` (frames and their
+evaluator), `adaptive/edit.rs` (every modelling edit and the pointer queries `Evaluation::pick_all` and `pick`), `adaptive/frame.rs` (frames and their
 local/project conversions), `adaptive/geometry.rs` (meshes); the commands `adaptive_capture`, `adaptive_place`, `adaptive_move`,
 `adaptive_evaluate` in `commands.rs`; `Model::component_axes`, `adaptive_placement`, `adaptive_points` in `model.rs`. In the
 desktop: `adaptive_view.rs` (the modelling view), `adaptive_editor.rs` (Properties and the element list), `adaptive_place.rs`
@@ -147,7 +147,13 @@ Its tools:
   points and the higher numbers close up (`make_adaptive`, `make_reference`).
 - **Create Solid Form** and **Create Void Form**: one closed profile selected is extruded `Depth` along its normal, two or more
   profiles are lofted in the order selected (`create_form`).
-- **Modify**: a click selects (Ctrl adds), a drag of a point moves it over its height, and a point selected alone shows a gizmo:
+- **Modify** selects the highlighted candidate on a click. Ctrl or Shift toggles it in the selection. Where several elements overlap,
+  Tab steps through the points and then the lines in order of distance from the pointer, followed by forms from front to back at that pixel.
+  The candidate chosen with Tab stays highlighted while the same elements remain under the pointer, even if their order changes.
+  Moving to a different set starts at its first candidate. Placement Plane’s Pick and the ViewCube handle their own hover.
+  An already selected candidate keeps its selection colour.
+  Point Element cycles through points to snap to and lines to host on. Line, Move, Copy and Rotate cycle through points and
+  otherwise use the work plane. A drag of a point moves it over its height, and a point selected alone shows a gizmo:
   a drag of its red, green or blue arrow moves it along x, y or z (`move_point`; a point on a line slides along it, one hosted on
   a point changes its offset). **Delete** removes what is selected and what depends on it, as Revit does (`remove`).
 - **Undo** steps back through the document's edits, **Redo** forward again; Close Family forgets what was not loaded, Load into
@@ -169,7 +175,7 @@ Properties (a name, Type or Instance; the kind is the row's) and adds it to the 
 (`adaptive_editor::associate`, held open in `FamilyEditor::associating`). Then come its relationship (host) and a form's depth and void. Below it, **All elements and the test placement**
 lists every element with the same fields, the test placement's frames, and what the evaluation says; that is where a relationship
 the tools don't make yet (a point on a form's face by index, an intersection, a Bezier) is set. What is under the pointer is the
-core's to say (`Evaluation::pick`: a point first, then a line, then the form nearest the camera).
+core's to say. `Evaluation::pick_all` returns the points, lines and forms in Tab order, and `pick` returns its first candidate.
 
 On the Create tab's Test Placement panel, with adaptive instances selected in the project, **Capture Placement** takes their
 points as the test placement (see Context capture). Selecting an adaptive instance and choosing Edit Family opens it with that

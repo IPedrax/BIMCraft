@@ -178,3 +178,80 @@ fn family_with_only_adaptive_changes_the_family_in_one_undo_step() {
     s.execute("undo", &json!({})).unwrap();
     assert_eq!(adaptive(&s), before);
 }
+
+#[test]
+fn overlapping_lofts_change_front_to_back_order_where_their_faces_cross() {
+    let mut d = Definition::default();
+    let mut loft = |rise: f64, height: f64| {
+        let profiles = [-5., 0.].map(|offset| {
+            let points = [[0., 0.], [100., 0.], [100., 100.], [0., 100.]].map(|[x, y]| d.add_point([x, y, rise * x + height + offset]));
+            d.add_chain(&points, true).unwrap()
+        });
+        Picked::Form(d.create_form(&profiles, 0., false).unwrap())
+    };
+    let slope = loft(3., 0.);
+    let level = loft(0., 50.);
+    let r = d.evaluate(&BTreeMap::new(), &d.preview);
+    assert!(!r.failed(), "{:?}", r.diagnostics);
+    assert_eq!(r.pick_all(&plan, (10., -50.)), [level.clone(), slope.clone()], "at x=10 the sloping face is 30 mm high");
+    assert_eq!(r.pick_all(&plan, (30., -50.)), [slope, level], "at x=30 the sloping face is 90 mm high");
+}
+
+#[test]
+fn edge_on_face_orders_by_its_front_edge_at_the_pointer() {
+    let mut r = Evaluation::default();
+    for (id, heights) in [("slope", [0., 300., 200.]), ("level", [50., 50., 40.])] {
+        // In plan these vertical triangles project onto the same finite segment.
+        let mesh = Mesh {
+            vertices: vec![[0., 0., heights[0]], [100., 0., heights[1]], [100., 0., heights[2]]],
+            faces: vec![[0, 1, 2]],
+            closed: false,
+        };
+        r.order.push(id.into());
+        r.values.insert(id.into(), Evaluated::Form { mesh, appearance: Appearance::default() });
+    }
+    assert_eq!(r.pick(&plan, (10., 0.)), Some(Picked::Form("level".into())));
+    assert_eq!(r.pick(&plan, (30., 0.)), Some(Picked::Form("slope".into())));
+    assert!(r.pick_all(&plan, (110., 0.)).is_empty());
+}
+
+#[test]
+fn an_edge_on_face_is_hit_at_its_drawn_fractional_pixel() {
+    let mut r = Evaluation::default();
+    let mesh = Mesh { vertices: vec![[500.1, 10., 0.], [500.1, 110., 80.], [500.1, 110., 0.]], faces: vec![[0, 1, 2]], closed: false };
+    r.order.push("face".into());
+    r.values.insert("face".into(), Evaluated::Form { mesh, appearance: Appearance::default() });
+    let x = f64::from(500.1_f32); // The point reported by egui on the projected vertical edge.
+    assert_eq!(r.pick(&plan, (x, -60.)), Some(Picked::Form("face".into())));
+    assert!(r.pick(&plan, (x, -110.25)).is_none(), "past the end of the edge");
+    assert!(r.pick(&plan, (x + 0.25, -60.)).is_none(), "beside the edge");
+}
+
+#[test]
+fn an_edge_on_form_face_does_not_extend_beyond_its_projected_segment() {
+    let (d, _, _, form) = drawn();
+    let r = d.evaluate(&BTreeMap::new(), &d.preview);
+    assert!(r.pick_all(&plan, (500., 0.)).contains(&Picked::Form(form)), "the projected edge belongs to the form");
+    let hits = r.pick_all(&plan, (3000., 0.));
+    assert!(hits.is_empty(), "the form ends at x=1000, far from this collinear pixel: {hits:?}");
+}
+
+#[test]
+fn the_pointer_is_over_points_then_lines_then_forms_each_nearest_first() {
+    let (mut d, points, profile, form) = drawn();
+    let beside = d.add_point([1000., 5., 0.]);
+    let ends = [[900., 7., 0.], [1100., 7., 0.]].map(|p| d.add_point(p));
+    let line = d.add_chain(&ends, false).unwrap();
+    let high = [[200., 200., 1000.], [800., 200., 1000.], [800., 600., 1000.], [200., 600., 1000.]].map(|p| d.add_point(p));
+    let ring = d.add_chain(&high, true).unwrap();
+    let upper = d.create_form(&[ring], 100., false).unwrap();
+    let r = d.evaluate(&BTreeMap::new(), &d.preview);
+    let all = r.pick_all(&plan, (998., -3.));
+    let ids: Vec<_> = all.iter().map(Picked::id).collect();
+    assert_eq!(ids, [beside.as_str(), &points[1], &profile, &line, &form]);
+    // Two sides of the same profile are within reach. The second side is closer, three mm along its 800 mm length.
+    assert!(matches!(&all[2], Picked::Curve(_, t) if (t - 1.00375 / 4.).abs() < 1e-6));
+    assert_eq!(r.pick(&plan, (998., -3.)), all.first().cloned());
+    assert_eq!(r.pick_all(&plan, (500., -400.)), [Picked::Form(upper), Picked::Form(form)]);
+    assert!(r.pick_all(&plan, (3000., 3000.)).is_empty());
+}
