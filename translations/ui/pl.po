@@ -5165,28 +5165,28 @@ msgstr "System dystrybucji"
 #: crates/core/src/codes.rs:350
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Distribution Systems"
-msgstr ""
+msgstr "Systemy dystrybucji"
 
 #: crates/ui-egui/src/dock.rs:809
 msgid "Dock Bottom"
-msgstr ""
+msgstr "Dokuj u dołu"
 
 #: crates/ui-egui/src/dock.rs:799
 msgid "Dock Left"
-msgstr ""
+msgstr "Dokuj po lewej"
 
 #: crates/ui-egui/src/dock.rs:804
 msgid "Dock Right"
-msgstr ""
+msgstr "Dokuj po prawej"
 
 #: crates/ui-egui/src/dock.rs:839
 msgid "Dock in the Views"
-msgstr ""
+msgstr "Dokuj w widokach"
 
 #: crates/ui-egui/src/dock.rs:609
 #: crates/ui-egui/src/dock.rs:744
 msgid "Dock {}"
-msgstr ""
+msgstr "Dokuj {}"
 
 #: crates/ui-egui/src/export/mod.rs:152
 #: crates/ui-egui/src/publisher.rs:953
@@ -5195,7 +5195,7 @@ msgstr "Dokument"
 
 #: crates/ui-egui/src/editor/connectors.rs:246
 msgid "Domain"
-msgstr ""
+msgstr "Dziedzina"
 
 #: crates/ui-egui/src/cowork/chat.rs:333
 msgid "Don't"
@@ -5203,60 +5203,60 @@ msgstr "Nie"
 
 #: crates/ui-egui/src/lib.rs:7463
 msgid "Don't Save"
-msgstr ""
+msgstr "Nie zapisuj"
 
 #: crates/ui-egui/src/fillpatterns.rs:413
 #: crates/ui-egui/src/lib.rs:4864
 #: crates/ui-egui/src/lib.rs:4967
 msgid "Done"
-msgstr ""
+msgstr "Gotowe"
 
 #: crates/ui-egui/src/presets.rs:176
 msgid "Done Editing Tools"
-msgstr ""
+msgstr "Zakończ edycję narzędzi"
 
 #: crates/ui-egui/src/pyaddins.rs:800
 msgid "Done."
-msgstr ""
+msgstr "Gotowe."
 
 #: crates/core/src/commands.rs:409
 msgid "Door"
-msgstr ""
+msgstr "Drzwi"
 
 #: crates/ui-egui/src/lib.rs:5230
 msgid "Door (DR): click a wall"
-msgstr ""
+msgstr "Drzwi (DR): kliknij ścianę"
 
 #: crates/core/src/schedule.rs:129
 msgid "Door Schedule"
-msgstr ""
+msgstr "Zestawienie drzwi"
 
 #: crates/core/src/codes.rs:238
 msgid "Doors and Openings"
-msgstr ""
+msgstr "Drzwi i otwory"
 
 #: crates/core/src/commands.rs:1234
 msgid "Dormer"
-msgstr ""
+msgstr "Lukarna"
 
 #: crates/ui-egui/src/lib.rs:5297
 msgid "Dormer: click a roof's slope where its front wall goes; the roof opens under it"
-msgstr ""
+msgstr "Lukarna: kliknij połacie dachu w miejscu, gdzie przebiega jej ściana frontowa; dach otworzy się poniżej"
 
 #: crates/core/src/lines.rs:179
 #: crates/ui-egui/src/dimtypes.rs:121
 #: crates/ui-egui/src/editor/document.rs:562
 #: crates/ui-egui/src/editor.rs:1218
 msgid "Dot"
-msgstr ""
+msgstr "Kropka"
 
 #: crates/ui-egui/src/spots.rs:85
 msgid "Dot Empty"
-msgstr ""
+msgstr "Pusta kropka"
 
 #: crates/ui-egui/src/spots.rs:84
 msgid "Dot Filled"
-msgstr ""
+msgstr "Wypełniona kropka"
 
 #: crates/ui-egui/src/editor/document.rs:561
 msgid "Dot: a filled circle the family's plans draw"
