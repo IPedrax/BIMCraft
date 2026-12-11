@@ -7,6 +7,7 @@
 //! everything the window says around them is. A function that answers with a `report` has its text shown in a dialog of
 //! its own ([`BimApp::plugin_report_window`]).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
@@ -165,6 +166,8 @@ pub(crate) struct PluginSettingsDialog {
     title: String,
     description: String,
     form: PluginForm,
+    /// What `state.json` held when the window opened: a field hidden by `visible_when` keeps its value through a Save.
+    saved: BTreeMap<String, serde_json::Value>,
     /// The fields a folder dialog fills: a `path` with `folder: true`.
     folders: Vec<String>,
     /// Whether the manifest declares a script folder: the warning says what running its scripts means.
@@ -176,10 +179,15 @@ impl PluginSettingsDialog {
     /// The window of a loaded plugin's settings, its fields at the saved values: none when it declares no settings.
     pub(crate) fn open(plugins: &Plugins, id: &str, model: &bimcraft_core::model::Model) -> Option<PluginSettingsDialog> {
         let settings: Settings = plugins.settings_of(id)?;
-        let mut form = PluginForm::from_field_list(&settings.fields, model);
-        if let Some(values) = plugins.plugin_settings(id).as_object() {
+        let mut form = PluginForm::from_settings(&settings.fields, model);
+        let saved_value = plugins.plugin_settings(id);
+        if let Some(values) = saved_value.as_object() {
             form.apply_values(values, model);
         }
+        let saved: BTreeMap<String, serde_json::Value> = saved_value
+            .as_object()
+            .map(|values| values.iter().map(|(name, value)| (name.clone(), value.clone())).collect())
+            .unwrap_or_default();
         let folders = settings
             .fields
             .iter()
@@ -191,11 +199,28 @@ impl PluginSettingsDialog {
             })
             .collect();
         let scripts = settings.scripts.is_some();
+        // A `visible_when` that names a field the window doesn't have leaves that field visible, the safe choice; say so
+        // in the plugin's log, so a manifest's typo can be found.
+        let ids: Vec<&str> = settings.fields.iter().filter_map(|field| field.get("id").and_then(serde_json::Value::as_str)).collect();
+        for field in &settings.fields {
+            let Some(when) = field.get("visible_when").and_then(serde_json::Value::as_object) else { continue };
+            let Some(name) = when.get("field").and_then(serde_json::Value::as_str) else { continue };
+            if ids.contains(&name) {
+                continue;
+            }
+            let field_id = field.get("id").and_then(serde_json::Value::as_str).unwrap_or("?");
+            plugins.note(
+                id,
+                Level::Info,
+                format!("the settings field `{field_id}` is always shown: `visible_when` names unknown field `{name}`"),
+            );
+        }
         Some(PluginSettingsDialog {
             plugin: id.to_string(),
             title: settings.title,
             description: settings.description,
             form,
+            saved,
             folders,
             scripts,
             error: None,
@@ -203,10 +228,19 @@ impl PluginSettingsDialog {
     }
 
     /// What the fields resolve to, with every chosen folder checked: it exists, it is a folder, and it can be read. An
-    /// empty folder is allowed: the plugin then reads nothing.
-    fn resolve(&self, model: &bimcraft_core::model::Model) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String> {
-        let values = self.form.resolve_values(model)?;
+    /// empty folder is allowed: the plugin then reads nothing. A field hidden by `visible_when` is neither sent by the
+    /// form nor checked, but its saved value is kept, so switching back to it restores what the user had.
+    fn resolve(&self, model: &bimcraft_core::model::Model) -> Result<BTreeMap<String, serde_json::Value>, String> {
+        let mut values = self.saved.clone();
+        for (name, value) in self.form.resolve_values(model)? {
+            values.insert(name, value);
+        }
+        values.retain(|name, _| self.form.has_field(name));
         for id in &self.folders {
+            // A hidden folder is not checked: an unavailable path must not block saving the mode that hides it.
+            if !self.form.visible(id) {
+                continue;
+            }
             let Some(serde_json::Value::String(path)) = values.get(id) else { continue };
             let path = path.trim();
             if path.is_empty() {
@@ -219,7 +253,19 @@ impl PluginSettingsDialog {
             }
             std::fs::read_dir(folder).map_err(|e| tf("{}: The folder can't be read: {}", &[id, &e.to_string()]))?;
         }
-        Ok(values.into_iter().collect())
+        Ok(values)
+    }
+
+    /// Takes a choice by its label, as the window's list does: a test of a hidden field that keeps its value.
+    #[cfg(test)]
+    pub(crate) fn select_for_test(&mut self, name: &str, label: &str) {
+        self.form.select(name, label);
+    }
+
+    /// What the fields resolve to, as Save sends them: a test of the hidden field's kept value.
+    #[cfg(test)]
+    pub(crate) fn resolve_for_test(&self, model: &bimcraft_core::model::Model) -> Result<BTreeMap<String, serde_json::Value>, String> {
+        self.resolve(model)
     }
 }
 
@@ -712,7 +758,7 @@ impl BimApp {
             Ok(values) => match self.plugins.set_plugin_settings(&dialog.plugin, values) {
                 Ok(()) => {
                     self.plugin_settings_open = None;
-                    self.place_plugins();
+                    // The commands read the saved settings when they run: no re-registration, no palettes rebuilt.
                     self.status = crate::Status { text: t("The plugin's settings were saved.").to_string(), error: false };
                 }
                 Err(e) => {

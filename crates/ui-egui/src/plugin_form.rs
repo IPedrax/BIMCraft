@@ -3,7 +3,7 @@
 //! so: it never refuses a plugin whose parameters it can't read.
 
 use bimcraft_core::model::Model;
-use bimcraft_plugin::{Choice, Function, FunctionUi};
+use bimcraft_plugin::{Choice, Function};
 use egui::{Align, ComboBox, Context, Id as UiId, Label, Layout, RichText, TextEdit, Ui};
 use serde_json::{Map, Value, json};
 
@@ -25,6 +25,15 @@ struct PluginField {
     choice: Option<Value>,
     min: Option<f64>,
     max: Option<f64>,
+    /// Shown only while another settings field has a value: settings windows alone; function params never set it.
+    visible_when: Option<VisibleWhen>,
+}
+
+/// `visible_when: {"field": "mode", "equals": "debug"}`: the field is drawn only when the other field has the value.
+#[derive(Clone, Debug)]
+struct VisibleWhen {
+    field: String,
+    equals: Value,
 }
 
 /// What a field is: the schema's `type` and its `x-bimcraft` kinds.
@@ -76,97 +85,91 @@ impl PluginForm {
         let units = model.units;
         let levels: Vec<String> = model.levels().iter().map(|(_, level)| level.name.clone()).collect();
         for (name, property) in properties {
-            let kind = kind_of(property);
-            let title =
-                property.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).map_or_else(|| name.clone(), str::to_string);
-            let description = property.get("description").and_then(Value::as_str).unwrap_or_default().to_string();
-            let default = property.get("default");
-            let library = |kind: &str| -> Vec<String> {
-                model.library.entries().filter(|(_, e)| e.kind.to_string() == kind).map(|(_, e)| e.name.clone()).collect()
-            };
-            let (text, choice) = match &kind {
-                Kind::Bool => (String::new(), None),
-                Kind::Choice(options) => {
-                    let value = default.cloned().or_else(|| options.first().map(|c| c.value.clone()));
-                    (value.as_ref().map_or_else(String::new, |v| v.as_str().map_or_else(|| v.to_string(), str::to_string)), value)
-                }
-                Kind::Level => {
-                    let value = default.and_then(Value::as_str).map(str::to_string).or_else(|| levels.first().cloned());
-                    (value.unwrap_or_default(), None)
-                }
-                Kind::Library(kind) => {
-                    let names = library(kind);
-                    let value = default.and_then(Value::as_str).map(str::to_string).or_else(|| names.first().cloned());
-                    (value.unwrap_or_default(), None)
-                }
-                Kind::Length => {
-                    let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
-                    (if default.is_some() { units.field(mm) } else { String::new() }, None)
-                }
-                Kind::Area => {
-                    let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
-                    (if default.is_some() { show_area(units, mm) } else { String::new() }, None)
-                }
-                Kind::Volume => {
-                    let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
-                    (if default.is_some() { show_volume(units, mm) } else { String::new() }, None)
-                }
-                Kind::Angle => (default.map_or_else(String::new, |v| v.to_string()), None),
-                Kind::Integer | Kind::Number => (default.map_or_else(String::new, |v| v.to_string()), None),
-                Kind::Text | Kind::Path => (default.and_then(Value::as_str).map_or_else(String::new, str::to_string), None),
-                Kind::Selection => (String::new(), None),
-                Kind::Unsupported(_) => (String::new(), None),
-            };
-            let on = default.and_then(Value::as_bool).unwrap_or(false);
-            form.fields.push(PluginField {
-                name: name.clone(),
-                title,
-                description,
-                required: required.contains(&name.as_str()),
-                kind,
-                text,
-                on,
-                choice,
-                min: property.get("minimum").and_then(Value::as_f64),
-                max: property.get("maximum").and_then(Value::as_f64),
-            });
+            let required = required.contains(&name.as_str());
+            form.fields.push(field_of(name, property, required, units, &levels, model));
         }
         form
     }
 
-    /// The form of a list row's, a Settings window's fields: each an object with an `id` and the same schema a
-    /// function's `params` property has. The values start at their defaults, the project's first level or entry.
+    /// The form of a list row's fields: each an object with an `id` and the same schema a function's `params` property
+    /// has. The values start at their defaults, the project's first level or entry. The fields keep the array's order.
+    /// A row has no `visible_when`: that is a Settings window's alone.
     pub(crate) fn from_field_list(fields: &[Value], model: &Model) -> PluginForm {
-        let mut properties = Map::new();
-        let mut required = Vec::new();
-        for field in fields {
-            let Some(object) = field.as_object() else { continue };
-            let Some(id) = object.get("id").and_then(Value::as_str) else { continue };
+        Self::from_fields(fields, model, false)
+    }
+
+    /// The form of a Settings window's `fields`: as [`PluginForm::from_field_list`], and a field may name another one
+    /// with `visible_when` to be shown only while it has a value.
+    pub(crate) fn from_settings(fields: &[Value], model: &Model) -> PluginForm {
+        Self::from_fields(fields, model, true)
+    }
+
+    fn from_fields(fields: &[Value], model: &Model, settings: bool) -> PluginForm {
+        let mut form = PluginForm { label: String::new(), fields: Vec::new(), error: None };
+        let units = model.units;
+        let levels: Vec<String> = model.levels().iter().map(|(_, level)| level.name.clone()).collect();
+        for entry in fields {
+            let Some(object) = entry.as_object() else { continue };
+            let Some(name) = object.get("id").and_then(Value::as_str) else { continue };
             let mut property = object.clone();
             property.remove("id");
-            if property.remove("required").and_then(|r| r.as_bool()).unwrap_or(false) {
-                required.push(Value::String(id.to_string()));
+            let required = property.remove("required").and_then(|r| r.as_bool()).unwrap_or(false);
+            let mut field = field_of(name, &Value::Object(property), required, units, &levels, model);
+            if settings {
+                field.visible_when = visible_when_of(object);
             }
-            properties.insert(id.to_string(), Value::Object(property));
+            form.fields.push(field);
         }
-        let params = json!({"type": "object", "properties": properties, "required": required});
-        let function = Function {
-            id: String::new(),
-            label: String::new(),
-            description: String::new(),
-            params,
-            tab: None,
-            panel: None,
-            order: None,
-            ui: FunctionUi::Panel,
-            icon: None,
-        };
-        PluginForm::from_schema(&function, model)
+        form
+    }
+
+    /// Whether a settings field is drawn now: no condition, or the field it names holds its value. An unknown field
+    /// or an unreadable value leaves it visible, the safe choice.
+    pub(crate) fn visible(&self, name: &str) -> bool {
+        let Some(field) = self.fields.iter().find(|field| field.name == name) else { return true };
+        field.visible_when.as_ref().is_none_or(|when| self.field_has_value(&when.field, &when.equals))
+    }
+
+    fn field_has_value(&self, name: &str, equals: &Value) -> bool {
+        let Some(field) = self.fields.iter().find(|field| field.name == name) else { return true };
+        match &field.kind {
+            Kind::Bool => Value::Bool(field.on) == *equals,
+            Kind::Choice(options) => field
+                .choice
+                .as_ref()
+                .or_else(|| options.iter().find(|choice| choice.label == field.text).map(|choice| &choice.value))
+                .is_some_and(|value| same_value(value, equals)),
+            Kind::Integer | Kind::Number => field.text.trim().parse::<f64>().ok().is_some_and(|n| equals.as_f64() == Some(n)),
+            _ => Value::String(field.text.clone()) == *equals,
+        }
     }
 
     /// The parameters a call gets, as [`PluginForm`] resolves them: the fields' values in the units a command takes.
     pub(crate) fn resolve_values(&self, model: &Model) -> Result<Map<String, Value>, String> {
         self.resolve(model)
+    }
+
+    /// The fields' ids top to bottom: the test of a settings window's order, which follows the manifest's array.
+    #[cfg(test)]
+    pub(crate) fn field_names(&self) -> Vec<&str> {
+        self.fields.iter().map(|field| field.name.as_str()).collect()
+    }
+
+    /// Whether the form has a field named `name`: the fields a Save keeps, and the ones it drops.
+    pub(crate) fn has_field(&self, name: &str) -> bool {
+        self.fields.iter().any(|field| field.name == name)
+    }
+
+    /// Takes a choice by its label, as the window's list does: the test of a `visible_when` field that keeps its value.
+    #[cfg(test)]
+    pub(crate) fn select(&mut self, name: &str, label: &str) {
+        if let Some(field) = self.fields.iter_mut().find(|field| field.name == name)
+            && let Kind::Choice(options) = &field.kind
+            && let Some(choice) = options.iter().find(|choice| choice.label == label)
+        {
+            field.choice = Some(choice.value.clone());
+            field.text = choice.label.clone();
+        }
     }
 
     /// Puts one field's text as the user typed it: a path chosen in the system's folder dialog.
@@ -223,11 +226,17 @@ impl PluginForm {
         }
     }
 
-    /// The form drawn in a panel's row or a Settings window: its fields top to bottom.
+    /// The form drawn in a panel's row or a Settings window: its fields top to bottom, with a `visible_when` field
+    /// left out while its condition is false. The condition is read as the frame draws it, so changing the field it names
+    /// hides or shows this one at once.
     pub(crate) fn draw(&mut self, ui: &mut Ui, model: &Model) {
         let info = FormInfo::of(model);
-        for field in &mut self.fields {
-            field_ui(ui, field, &info);
+        for i in 0..self.fields.len() {
+            let shown = self.fields[i].visible_when.as_ref().is_none_or(|when| self.field_has_value(&when.field, &when.equals));
+            if !shown {
+                continue;
+            }
+            field_ui(ui, &mut self.fields[i], &info);
             ui.add_space(2.0);
         }
     }
@@ -238,6 +247,10 @@ impl PluginForm {
         let units = model.units;
         let mut params = Map::new();
         for field in &self.fields {
+            // A hidden settings field is not sent and not validated: an unavailable folder must not block embedded.
+            if !self.visible(&field.name) {
+                continue;
+            }
             let what = &field.title;
             let value = match &field.kind {
                 Kind::Bool => json!(field.on),
@@ -302,6 +315,88 @@ impl PluginForm {
             params.insert(field.name.clone(), value);
         }
         Ok(params)
+    }
+}
+
+/// A schema property as a form field: the kind, its title and default, and the limits a number keeps.
+fn field_of(
+    name: &str,
+    property: &Value,
+    required: bool,
+    units: bimcraft_core::units::Units,
+    levels: &[String],
+    model: &Model,
+) -> PluginField {
+    let kind = kind_of(property);
+    let title = property.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).map_or_else(|| name.to_string(), str::to_string);
+    let description = property.get("description").and_then(Value::as_str).unwrap_or_default().to_string();
+    let default = property.get("default");
+    let library = |kind: &str| -> Vec<String> {
+        model.library.entries().filter(|(_, e)| e.kind.to_string() == kind).map(|(_, e)| e.name.clone()).collect()
+    };
+    let (text, choice) = match &kind {
+        Kind::Bool => (String::new(), None),
+        Kind::Choice(options) => {
+            let value = default.cloned().or_else(|| options.first().map(|c| c.value.clone()));
+            (value.as_ref().map_or_else(String::new, |v| v.as_str().map_or_else(|| v.to_string(), str::to_string)), value)
+        }
+        Kind::Level => {
+            let value = default.and_then(Value::as_str).map(str::to_string).or_else(|| levels.first().cloned());
+            (value.unwrap_or_default(), None)
+        }
+        Kind::Library(kind) => {
+            let names = library(kind);
+            let value = default.and_then(Value::as_str).map(str::to_string).or_else(|| names.first().cloned());
+            (value.unwrap_or_default(), None)
+        }
+        Kind::Length => {
+            let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
+            (if default.is_some() { units.field(mm) } else { String::new() }, None)
+        }
+        Kind::Area => {
+            let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
+            (if default.is_some() { show_area(units, mm) } else { String::new() }, None)
+        }
+        Kind::Volume => {
+            let mm = default.and_then(Value::as_f64).unwrap_or(0.0);
+            (if default.is_some() { show_volume(units, mm) } else { String::new() }, None)
+        }
+        Kind::Angle => (default.map_or_else(String::new, |v| v.to_string()), None),
+        Kind::Integer | Kind::Number => (default.map_or_else(String::new, |v| v.to_string()), None),
+        Kind::Text | Kind::Path => (default.and_then(Value::as_str).map_or_else(String::new, str::to_string), None),
+        Kind::Selection => (String::new(), None),
+        Kind::Unsupported(_) => (String::new(), None),
+    };
+    let on = default.and_then(Value::as_bool).unwrap_or(false);
+    PluginField {
+        name: name.to_string(),
+        title,
+        description,
+        required,
+        kind,
+        text,
+        on,
+        choice,
+        min: property.get("minimum").and_then(Value::as_f64),
+        max: property.get("maximum").and_then(Value::as_f64),
+        visible_when: None,
+    }
+}
+
+/// `visible_when: {"field": "mode", "equals": "debug"}` of a settings field: the field is shown only while another
+/// has that value. A condition the window can't read leaves the field visible.
+fn visible_when_of(object: &Map<String, Value>) -> Option<VisibleWhen> {
+    let when = object.get("visible_when")?.as_object()?;
+    let field = when.get("field")?.as_str()?.to_string();
+    let equals = when.get("equals")?.clone();
+    Some(VisibleWhen { field, equals })
+}
+
+/// Two JSON values as one: a number and the same number written `1.0` are equal.
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        _ => a == b,
     }
 }
 

@@ -1,5 +1,6 @@
 //! Plugins in the window: their tab on the ribbon, its buttons, and the Plugins window that switches one off.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use bimcraft_core::sample::SAMPLE;
@@ -494,4 +495,107 @@ fn a_wide_panel_does_not_widen_the_dock() {
     h.run();
     let dock = 1280.0 - h.state().view_rect.right();
     assert!(dock <= 330.0, "the dock keeps its width, not {dock}");
+}
+
+#[test]
+fn a_settings_window_follows_the_manifest_order_and_hides_the_folder_in_embedded() {
+    use crate::plugin_form::PluginForm;
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let fields = json!([
+        {"id": "mode", "type": "string", "title": "Scripts",
+         "enum": ["debug", "embedded"], "default": "embedded"},
+        {"id": "folder", "type": "string", "title": "Scripts folder", "required": true,
+         "x-bimcraft": {"kind": "path", "folder": true},
+         "visible_when": {"field": "mode", "equals": "debug"}}
+    ]);
+    let mut form = PluginForm::from_settings(fields.as_array().unwrap(), &model);
+    assert_eq!(form.field_names(), ["mode", "folder"], "the array's order, not the ids' alphabet");
+    // embedded: the folder is hidden, and its required, empty path doesn't block the save.
+    let embedded = json!({"mode": "embedded"});
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    assert!(!form.visible("folder"));
+    assert!(form.resolve_values(&model).is_ok(), "{:?}", form.resolve_values(&model));
+    // A path saved in debug survives a trip through embedded and comes back.
+    form.apply_values(json!({"mode": "debug", "folder": "/tmp/scripts"}).as_object().unwrap(), &model);
+    assert!(form.visible("folder"));
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    form.apply_values(json!({"mode": "debug"}).as_object().unwrap(), &model);
+    assert_eq!(form.resolve_values(&model).unwrap()["folder"], json!("/tmp/scripts"));
+}
+
+#[test]
+fn a_hidden_settings_field_keeps_its_value_and_is_not_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let mut plugins = Plugins::load_from(Some(dir.path()));
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    // A path that doesn't exist: it must not block saving the mode that hides it.
+    let saved = BTreeMap::from([("mode".to_string(), json!("debug")), ("folder".to_string(), json!("/definitely/not/a/folder"))]);
+    plugins.set_plugin_settings("sample", saved).unwrap();
+    let mut dialog = crate::plugins::PluginSettingsDialog::open(&plugins, "sample", &model).expect("the plugin has settings");
+    dialog.select_for_test("mode", "embedded");
+    let values = dialog.resolve_for_test(&model).expect("a hidden folder is not checked");
+    assert_eq!(values["mode"], json!("embedded"));
+    assert_eq!(values["folder"], json!("/definitely/not/a/folder"), "the hidden field keeps its value");
+    // Shown again, the same path is checked and the save says it can't be read.
+    dialog.select_for_test("mode", "debug");
+    assert!(dialog.resolve_for_test(&model).is_err(), "a visible folder is checked");
+}
+
+#[test]
+fn saving_a_plugins_settings_keeps_its_palette_and_its_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    // The sample plugin gets the settings of the specification: a mode, and the folder it shows only in debug.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let model = h.state().session.model.clone();
+    let dialog = crate::plugins::PluginSettingsDialog::open(&h.state().plugins, "sample", &model).expect("the plugin has settings");
+    h.state_mut().plugin_settings_open = Some(dialog);
+    h.run();
+    assert!(h.query_by_label("Scripts folder").is_none(), "embedded hides the folder");
+    // The dialog's Save is the lower of the two the ribbon and the footer carry.
+    let save = h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the dialog has Save");
+    save.click();
+    h.run();
+    h.run();
+    assert!(h.state().plugin_settings_open.is_none(), "Save closes the window");
+    assert!(h.state().docking.shown(palette), "the palette stays open: it is not rebuilt");
+    assert!(h.state().session.external_command("plugin:sample:summary").is_some(), "its commands stay registered");
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
+    assert_eq!(state["plugin_settings"]["sample"]["mode"], json!("embedded"));
 }

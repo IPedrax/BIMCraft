@@ -655,7 +655,8 @@ impl Plugins {
             }
         }
         self.save_state()?;
-        self.refresh();
+        // No `refresh`: the settings don't change the folder or the manifests, and the commands read them when they run.
+        // Re-reading would replace the shared state and re-register the commands, which rebuilt the palettes.
         Ok(())
     }
 
@@ -689,10 +690,20 @@ impl Plugins {
         }))
     }
 
+    /// The read-only folder of a loaded plugin, worked out now: a call after Save sees the folder of the moment, without
+    /// the commands being registered again.
+    fn scripts_access_of(&self, id: &str) -> Option<Arc<runtime::ScriptsAccess>> {
+        let plugin = self.plugins.iter().find(|p| p.manifest.id == id && p.status.is_loaded())?;
+        self.scripts_access(plugin)
+    }
+
     /// Registers every loaded plugin's functions in `session`, as commands of it. A session keeps the commands
     /// of the plugins of the moment; a plugin switched off since the last call has none.
     pub fn register(&self, session: &mut Session) {
         session.clear_external();
+        // The commands read the settings (and so the scripts folder) when they run, not when they are registered: saving
+        // a Settings window changes `state.json` and nothing else, so the palettes are not rebuilt and don't flicker.
+        let plugins = Arc::new(self.clone());
         for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
             let Some(rt) = &plugin.runtime else { continue };
             for f in &plugin.manifest.functions {
@@ -704,10 +715,9 @@ impl Plugins {
                 let files = plugin.manifest.asks_for_files() && self.permission_granted(&plugin.manifest.id, "files");
                 let update = self.update_call(plugin);
                 let limits = runtime::Limits::DEFAULT;
-                let settings = self.plugin_settings(&plugin.manifest.id);
-                let scripts = self.scripts_access(plugin);
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
                 let rt = Arc::clone(rt);
+                let plugins = Arc::clone(&plugins);
                 let run = move |session: &mut Session, params: &Value| {
                     let progress = session.progress.clone();
                     let call = runtime::Call {
@@ -716,8 +726,8 @@ impl Plugins {
                         params,
                         log: &log,
                         limits,
-                        settings: settings.clone(),
-                        scripts: scripts.clone(),
+                        settings: plugins.plugin_settings(&plugin_id),
+                        scripts: plugins.scripts_access_of(&plugin_id),
                         progress,
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
