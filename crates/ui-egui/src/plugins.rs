@@ -763,6 +763,14 @@ impl BimApp {
             Ok(values) => match self.plugins.set_plugin_settings(&dialog.plugin, values) {
                 Ok(()) => {
                     self.plugin_settings_open = None;
+                    // The panel's Refresh is the plugin's to show: ask its catalog again now that the mode changed,
+                    // so the button appears or goes without closing and reopening the panel.
+                    let panels: Vec<_> = crate::dock::plugin_palettes().into_iter().filter(|panel| panel.plugin == dialog.plugin).collect();
+                    for panel in panels {
+                        if let Some(function) = panel.on_open.or(panel.refresh) {
+                            self.run_panel_function(panel.name, function, false);
+                        }
+                    }
                     // The commands read the saved settings when they run: no re-registration, no palettes rebuilt.
                     self.status = crate::Status { text: t("The plugin's settings were saved.").to_string(), error: false };
                 }

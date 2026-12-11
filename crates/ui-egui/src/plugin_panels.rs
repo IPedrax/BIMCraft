@@ -73,6 +73,9 @@ pub struct PluginPanelState {
     /// A call is running: its panel's buttons wait. A worker call stays set across its batches; a synchronous call sets
     /// and clears it within one frame.
     running: bool,
+    /// Whether the panel's own Refresh button is shown: the plugin's `panel_catalog` answer says so with `refresh`,
+    /// and none means yes, as every plugin before that field.
+    refresh: Option<bool>,
     /// The last progress the run showed: the last counts with a total, and the fraction, which never goes back within a
     /// run. Reset when a new run starts.
     progress_done: u64,
@@ -396,6 +399,7 @@ impl BimApp {
         egui::Frame::new().inner_margin(8.0).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             if let Some(function) = &refresh
+                && state.refresh != Some(false)
                 && !state.running
                 && ui.button(t("Refresh")).clicked()
             {
@@ -711,6 +715,11 @@ impl BimApp {
             }
         }
         let Some(value) = answer else { return };
+        if let Some(show) = value.get("refresh").and_then(Value::as_bool)
+            && let Some(state) = self.plugin_panel_states.get_mut(name)
+        {
+            state.refresh = Some(show);
+        }
         if let Some(panel_answer) = value.get("panel") {
             match PanelAnswer::from_json(panel_answer) {
                 Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
