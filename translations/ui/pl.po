@@ -4361,68 +4361,68 @@ msgstr "Bieżące"
 #: crates/ui-egui/src/editor/work_plane.rs:193
 #: crates/ui-egui/src/workplane.rs:268
 msgid "Current Work Plane"
-msgstr ""
+msgstr "Bieżąca płaszczyzna robocza"
 
 #: crates/ui-egui/src/cad.rs:131
 msgid "Current view only"
-msgstr ""
+msgstr "Tylko bieżący widok"
 
 #: crates/core/src/commands.rs:614
 #: crates/ui-egui/src/curtain.rs:715
 msgid "Curtain Grid"
-msgstr ""
+msgstr "Siatka ściany osłonowej"
 
 #: crates/core/src/graphics.rs:152
 msgid "Curtain Panels"
-msgstr ""
+msgstr "Płyty ściany osłonowej"
 
 #: crates/core/src/commands.rs:604
 msgid "Curtain Part"
-msgstr ""
+msgstr "Element ściany osłonowej"
 
 #: crates/core/src/commands.rs:635
 msgid "Curtain Parts"
-msgstr ""
+msgstr "Elementy ściany osłonowej"
 
 #: crates/ui-egui/src/curtain.rs:998
 #: crates/ui-egui/src/lib.rs:1663
 msgid "Curtain Wall"
-msgstr ""
+msgstr "Ściana osłonowa"
 
 #: crates/ui-egui/src/lib.rs:5227
 msgid "Curtain Wall: a wall divided by its type's pattern into panels and mullions"
-msgstr ""
+msgstr "Ściana osłonowa: ściana podzielona według wzoru typu na płyty i słupki"
 
 #: crates/ui-egui/src/properties.rs:551
 msgid "Curtain Walls"
-msgstr ""
+msgstr "Ściany osłonowe"
 
 #: crates/ui-egui/src/linestyles/creator.rs:122
 msgid "Curve preview"
-msgstr ""
+msgstr "Podgląd krzywej"
 
 #: crates/ui-egui/src/notes.rs:478
 msgid "Curved"
-msgstr ""
+msgstr "Wygięty"
 
 #: crates/ui-egui/src/codes.rs:1024
 #: crates/ui-egui/src/export/mod.rs:879
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 msgid "Custom"
-msgstr ""
+msgstr "Niestandardowe"
 
 #: crates/ui-egui/src/codes.rs:1006
 msgid "Custom (based on {})"
-msgstr ""
+msgstr "Niestandardowe (na podstawie {})"
 
 #: crates/ui-egui/src/export/mod.rs:602
 msgid "Custom region"
-msgstr ""
+msgstr "Obszar niestandardowy"
 
 #: crates/ui-egui/src/export/mod.rs:781
 msgid "Custom size"
-msgstr ""
+msgstr "Rozmiar niestandardowy"
 
 #: crates/ui-egui/src/objectstyles.rs:67
 #: crates/ui-egui/src/objectstyles.rs:74
@@ -4432,23 +4432,23 @@ msgstr "Wytnij"
 
 #: crates/ui-egui/src/graphics.rs:797
 msgid "Cut Lines"
-msgstr ""
+msgstr "Linie cięcia"
 
 #: crates/ui-egui/src/stairtype.rs:391
 msgid "Cut Mark"
-msgstr ""
+msgstr "Znacznik cięcia"
 
 #: crates/core/src/graphics.rs:149
 msgid "Cut Marks"
-msgstr ""
+msgstr "Znaczniki cięcia"
 
 #: crates/ui-egui/src/codes.rs:1550
 msgid "Cut Opening"
-msgstr ""
+msgstr "Wytnij otwór"
 
 #: crates/ui-egui/src/properties.rs:3655
 msgid "Cut Pattern"
-msgstr ""
+msgstr "Wzór cięcia"
 
 #: crates/ui-egui/src/graphics.rs:798
 msgid "Cut Patterns"
