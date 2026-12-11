@@ -111,48 +111,17 @@ fn the_largest_named_and_custom_pages_render_within_the_existing_image_side_limi
 }
 
 #[test]
-fn paper_narrower_than_the_title_block_is_refused_saying_how_wide_it_must_be() {
-    // Each standard's title block and the margins either side of it: the least width a sheet's paper may have.
-    for (standard, least, short) in
-        [("iso", "210", "209.9"), ("eu", "210", "209.9"), ("jis", "210", "209.9"), ("nbr", "210", "209.9"), ("ansi", "211.75", "211.7")]
-    {
-        let mut session = Session::new();
-        session.execute("standard", &json!({"set": standard})).unwrap();
-        let id = session.execute("sheet", &json!({})).unwrap()["id"].as_u64().unwrap();
-        let before = session.model.to_json().unwrap();
-        for size in ["100x100", "150x300", &format!("{short}x297")] {
-            let error = session.execute("sheet", &json!({"size": size})).unwrap_err();
-            assert!(error.contains("title block") && error.contains(&format!("at least {least} mm wide")), "{standard} {size}: {error}");
-            assert_eq!(session.model.to_json().unwrap(), before, "create {standard} {size}");
-            let error = session.execute("modify", &json!({"id": id, "size": size})).unwrap_err();
-            assert!(error.contains(&format!("at least {least} mm wide")), "{standard} {size}: {error}");
-            assert_eq!(session.model.to_json().unwrap(), before, "edit {standard} {size}");
-        }
-        // Exactly as wide as the title block and its margins, and as low as custom paper goes.
-        session.execute("sheet", &json!({"size": format!("{least}x100")})).unwrap();
-    }
-}
-
-#[test]
-fn a_standard_whose_title_block_no_longer_fits_a_sheet_is_refused_naming_the_sheet() {
+fn custom_paper_with_a_title_block_is_its_types_and_with_none_the_sheets_own() {
+    // Revit's way: the sheet's paper is its title block type's; a custom paper is a type of the title block family made for
+    // it, as small as custom paper goes. What the family draws there is the family's to fit.
     let mut session = Session::new();
-    session.execute("standard", &json!({"set": "iso"})).unwrap();
-    let id = session.execute("sheet", &json!({"size": "210x297", "number": "S1"})).unwrap()["id"].as_u64().unwrap();
-    let before = session.model.to_json().unwrap();
-    // ANSI's margins are 19.05 and 12.7 mm either side of a 180 mm title block.
-    let error = session.execute("standard", &json!({"set": "ansi"})).unwrap_err();
-    assert!(error.contains("S1") && error.contains("at least 211.75 mm wide"), "{error}");
-    assert_eq!(session.model.to_json().unwrap(), before);
-    assert_eq!(session.execute("standard", &json!({})).unwrap()["standard"], "iso");
-    session.execute("modify", &json!({"id": id, "size": "ANSI A"})).unwrap();
-    session.execute("standard", &json!({"set": "ansi"})).unwrap();
-}
-
-#[test]
-fn a_sheet_with_no_title_block_may_be_smaller_than_one() {
-    // Nothing is drawn in its corner, so only custom paper's own bounds hold it.
-    let mut session = Session::new();
-    let id = session.execute("sheet", &json!({"size": "150x100", "title_block": "none"})).unwrap()["id"].as_u64().unwrap();
-    let error = session.execute("modify", &json!({"id": id, "title_block": ""})).unwrap_err();
-    assert!(error.contains("at least 210 mm wide"), "the built-in one back needs its width again: {error}");
+    let id = session.execute("sheet", &json!({"size": "150x100", "number": "S1"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(session.model.sheet_paper(id), Some(bimcraft_core::geom::P2(150.0, 100.0)));
+    let (_, a) = session.model.title_block_on(id).unwrap();
+    let ty = a.type_name.clone();
+    let family = a.family.clone();
+    assert!(session.model.families[&family].types.contains_key(&ty), "{ty}");
+    // With none, its own paper, however small custom paper goes.
+    let none = session.execute("sheet", &json!({"size": "100x100", "title_block": "none"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(session.model.sheet_paper(none), Some(bimcraft_core::geom::P2(100.0, 100.0)));
 }

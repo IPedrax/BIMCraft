@@ -119,6 +119,7 @@ mod section;
 mod section_box;
 mod section_worker;
 mod sectiontypes;
+mod select_title_block;
 pub mod settings;
 mod shape;
 pub mod shortcuts;
@@ -141,7 +142,6 @@ mod templates;
 #[cfg(test)]
 mod tests;
 mod titlebar;
-mod titleblocks;
 mod triad;
 mod typeprops;
 mod underlay;
@@ -497,7 +497,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-const SHORTCUTS: [(&str, &str); 70] = [
+const SHORTCUTS: [(&str, &str); 69] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -558,8 +558,6 @@ const SHORTCUTS: [(&str, &str); 70] = [
     ("GD", "Graphic Display Options"),
     // Revit's fly has none; the 3D view's fly mode.
     ("FY", msg!("Fly Mode")),
-    // Revit has none for its title blocks; no command or tool takes TB.
-    ("TB", "Title Blocks"),
     // Revit has no building codes, and none of these for its stairs; letters it doesn't use.
     ("BC", "Building Codes"),
     ("CK", "Code Check"),
@@ -1286,8 +1284,8 @@ pub struct BimApp {
     object_styles_dialog: Option<objectstyles::ObjectStylesDialog>,
     /// Manage > Line Styles, while open.
     line_styles_dialog: Option<linestyles::LineStylesDialog>,
-    /// View > Title Blocks, while open.
-    title_blocks_dialog: Option<titleblocks::TitleBlocksDialog>,
+    /// Select Title Block (New Sheet, and the Title Block tool on a sheet), while open.
+    select_title_block: Option<select_title_block::SelectTitleBlock>,
     fill_patterns_dialog: Option<fillpatterns::FillPatternsDialog>,
     /// Sketch mode: the lines of an outline being drawn, until Finish or Cancel.
     pub sketch: Option<sketch::Sketch>,
@@ -2350,7 +2348,7 @@ impl BimApp {
             line_weights_dialog: None,
             object_styles_dialog: None,
             line_styles_dialog: None,
-            title_blocks_dialog: None,
+            select_title_block: None,
             fill_patterns_dialog: None,
             sketch: None,
             mode_width: 0.0,
@@ -2698,7 +2696,7 @@ impl BimApp {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
                     _ => None,
                 }
-                .unwrap_or_else(|| lang::category(e.category(), true))
+                .unwrap_or_else(|| lang::category(m.parameter_category(e), true))
             })
             .collect();
         match categories.len() {
@@ -3269,6 +3267,17 @@ impl BimApp {
     }
 
     fn keys(&mut self, ctx: &Context) {
+        // A family's text being written on its canvas takes the keys as a note does (`editor/writing.rs`).
+        if self.text_type_dialog.is_none()
+            && !ctx.egui_wants_keyboard_input()
+            && self.active_family().is_some_and(|ed| ed.writing.is_some() && !ed.modal())
+        {
+            let model = std::sync::Arc::clone(&self.session.model);
+            if let Some(ed) = self.active_family_mut() {
+                ed.write_keys(ctx, &model);
+            }
+            return;
+        }
         // A note being written takes the keys, but for a field's that has them; another tool finishes it.
         if self.note_edit.is_some() {
             if !matches!(self.tool, Tool::Text | Tool::Modify) {
@@ -6375,19 +6384,19 @@ impl BimApp {
             });
         });
         panel(ui, msg!("Sheet Composition"), |ui| {
-            if big_button(ui, Icon::Sheet, "Sheet", false, "A new sheet, with a title block").clicked()
-                && let Some(id) = self.run("sheet", json!({})).and_then(|made| made["id"].as_u64())
-            {
-                self.open_sheet(Sheet::Paper(id));
-            }
-            let tip = msg!("Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in");
-            if big_button(ui, Icon::Sheet, "Title Blocks", self.title_blocks_dialog.is_some(), tip).clicked() {
-                self.open_title_blocks(None);
+            let open = self.select_title_block.as_ref().map(|d| d.sheet.is_some());
+            if big_button(ui, Icon::Sheet, "Sheet", open == Some(false), "A new sheet, with the title block you pick").clicked() {
+                self.open_select_title_block(None);
             }
             let sheet = match self.sheet {
                 Sheet::Paper(id) => Some(id),
                 _ => None,
             };
+            let tip = msg!("Title Block (TB): put a title block family on this sheet, in place of the one it has, or none");
+            let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::Sheet, "Title Block", open == Some(true), tip)).inner;
+            if r.clicked() {
+                self.title_block_tool();
+            }
             let tip = msg!("Put a view on this sheet: one not on a sheet yet");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
@@ -8623,7 +8632,7 @@ impl BimApp {
         self.line_weights_window(ctx);
         self.object_styles_window(ctx);
         self.line_styles_window(ctx);
-        self.title_blocks_window(ctx);
+        self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
         self.table_editor_window(ctx);

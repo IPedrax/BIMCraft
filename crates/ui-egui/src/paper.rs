@@ -397,32 +397,31 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
 }
 
 /// Where a dragged schedule's middle would be: at the pointer, or, within `SNAP` screen pixels, where
-/// one of its corners meets one of the sheet border's or title block's, which is returned too to
-/// mark the snap.
+/// one of its corners meets an end or a corner of the title block's lines or another schedule's corner, which is returned
+/// too to mark the snap.
 fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f64, snap: bool) -> (P2, Option<P2>) {
     let fallback = P2(raw.0.round(), raw.1.round());
     if !snap {
         return (fallback, None);
     }
     let Some(size) = schedule_size(m, drag) else { return (fallback, None) };
-    let mut frames: Vec<[P2; 2]> = [sheet::border_frame(m, sheet), sheet::title_frame(m, sheet)].into_iter().flatten().collect();
-    // Schedules already placed on the sheet take the dragged one's corners too, so they line up.
-    frames.extend(placed_schedule_frames(m, sheet));
+    // The ends and corners of the title block's lines (its border, its title box), as Revit snaps to a title block's lines,
+    // and the corners of the schedules already placed on the sheet, so they line up.
+    let mut corners = sheet::title_corners(m, sheet);
+    corners.extend(placed_schedule_frames(m, sheet).into_iter().flat_map(|[lo, hi]| [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)]));
     let reach = SNAP / scale.max(f64::EPSILON);
     let half = P2(size.0 / 2.0, size.1 / 2.0);
     let mut best: Option<(f64, P2, P2)> = None;
-    for [lo, hi] in frames {
-        for corner in [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)] {
-            for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-                let middle = P2(corner.0 - sx * half.0, corner.1 - sy * half.1);
-                let d = ((middle.0 - raw.0).powi(2) + (middle.1 - raw.1).powi(2)).sqrt();
-                let closer = match best {
-                    Some((best, _, _)) => d < best,
-                    None => true,
-                };
-                if d <= reach && closer {
-                    best = Some((d, middle, corner));
-                }
+    for corner in corners {
+        for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let middle = P2(corner.0 - sx * half.0, corner.1 - sy * half.1);
+            let d = ((middle.0 - raw.0).powi(2) + (middle.1 - raw.1).powi(2)).sqrt();
+            let closer = match best {
+                Some((best, _, _)) => d < best,
+                None => true,
+            };
+            if d <= reach && closer {
+                best = Some((d, middle, corner));
             }
         }
     }

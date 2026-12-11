@@ -81,7 +81,10 @@ fn a_portrait_sheet_exports_a_portrait_page_and_draws_unrotated_content() {
     };
     assert_eq!(png(&mut session), (1050, 1485));
 
+    // A sheet with a title block has its type's paper; with none, its own orientation turns it.
     session.execute("modify", &json!({"id": id, "orientation": "landscape"})).unwrap();
+    assert_eq!(session.model.sheet_paper(id), Some(P2(210.0, 297.0)), "the title block type's paper");
+    session.execute("title_block", &json!({"sheet": id, "type": "none"})).unwrap();
     let drawing = bimcraft_core::sheet::draw(&session.model, id).unwrap();
     assert_eq!((drawing.view.width, drawing.view.height), (1485, 1050));
     assert!(media_box_is(&pdf(&mut session), "841.890 595.276"));

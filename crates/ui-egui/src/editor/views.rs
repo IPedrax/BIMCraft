@@ -996,6 +996,8 @@ impl FamilyEditor {
                 }
             }
         }
+        // A title block's paper and drawing area: their edges and corners.
+        segments.extend(self.paper_segments());
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
         let square = ui.input(|i| i.modifiers.shift);
@@ -1137,15 +1139,79 @@ impl FamilyEditor {
     }
 
     /// The symbols as the plan draws them, each with its place in the family's list.
+    /// A title block's paper, its edge never printed, and its drawing area dashed inside it: on the canvas whatever tool is
+    /// on, never moved, and snapped to as the family's own lines are ([`FamilyEditor::paper_segments`]).
+    fn paint_paper(&self, painter: &egui::Painter, view: View, pane: Rect) {
+        let screen = |q: P2| {
+            let (x, y) = view.px(q);
+            pane.min + vec2(x, y)
+        };
+        for (corners, dashed) in self.paper_outlines() {
+            let pts: Vec<egui::Pos2> = rectangle(corners).into_iter().map(screen).collect();
+            if dashed {
+                painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, crate::style::canvas_pal().accent), 6.0, 4.0));
+            } else {
+                painter.add(egui::Shape::line(pts, Stroke::new(1.5, pal().muted)));
+            }
+        }
+    }
+
+    /// The family's dimensions while a symbol is drawn or a text written, as they stand, none picked: what is drawn by them
+    /// stays in sight (a title block's Sheet Width and Sheet Height among them).
+    #[allow(clippy::too_many_arguments)]
+    fn paint_dimensions_under_a_tool(
+        &self,
+        painter: &egui::Painter,
+        view: View,
+        pane: Rect,
+        which: Which,
+        st: &Staged,
+        units: bimcraft_core::units::Units,
+    ) {
+        let Ok(drawn) = self.shown_family() else { return };
+        let values = self.values();
+        let flexed = drawn.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| drawn.clone());
+        let on_screen = dims::screen_of(view, pane.min);
+        for m in dims::marks_of(&drawn, &flexed, &values, st, which, None) {
+            dims::paint(painter, &m, &on_screen, false, units, None);
+        }
+    }
+
+    /// The edges of a title block's paper and its drawing area, for the snaps.
+    pub(crate) fn paper_segments(&self) -> Vec<(P2, P2)> {
+        self.paper_outlines().into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()).collect()
+    }
+
+    /// A title block's paper for the type shown, and its drawing area (`true`: dashed): what its canvas outlines and never
+    /// prints. Nothing for any other family, or one that doesn't build.
+    fn paper_outlines(&self) -> Vec<([P2; 2], bool)> {
+        if self.category != bimcraft_core::family::Category::TitleBlock {
+            return Vec::new();
+        }
+        self.family().map(|f| f.outlines(&self.values())).unwrap_or_default()
+    }
+
+    /// The draft as its canvas draws it: a label's part that says nothing shows its Sample Value, or its parameter's name, as
+    /// the scratch project's drawing does (`FamilyEditor::scratch`), so what picks and lights a label is what is lettered.
+    pub(super) fn shown_family(&self) -> Result<Family, String> {
+        let mut f = self.family()?;
+        f.samples = true;
+        Ok(f)
+    }
+
     fn symbol_marks(&self) -> Vec<(usize, PaperMark)> {
-        let Some(f) = self.family().ok() else { return Vec::new() };
+        let Some(f) = self.shown_family().ok() else { return Vec::new() };
         let values = self.values();
         bimcraft_core::family::annotation::marks_indexed(&f, &values).unwrap_or_default()
     }
 
     /// The symbol under `q`, and the grip of it when the pointer is on one: what a click selects and a drag takes.
-    fn symbol_at(&self, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
-        for (i, mark) in self.symbol_marks() {
+    /// A text is picked by what its lettering takes (`render::annotation_label_corners`), in its text type as `m`, the view's
+    /// model, finds it.
+    fn symbol_at(&self, m: &bimcraft_core::model::Model, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
+        let f = self.shown_family().ok()?;
+        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
+        for (i, mark) in marks {
             match mark {
                 PaperMark::Line { pts, .. } => {
                     // A grip first, so an end can be moved without moving the whole symbol.
@@ -1176,9 +1242,10 @@ impl FamilyEditor {
                         return Some((i, None));
                     }
                 }
-                PaperMark::Label { at, height, text, .. } => {
-                    let wide = text.chars().count() as f64 * height * 0.6;
-                    if q.0 >= at.0 - reach && q.0 <= at.0 + wide + reach && (q.1 - at.1).abs() <= height.max(reach) {
+                PaperMark::Label { .. } => {
+                    let Some(c) = bimcraft_core::render::annotation_label_corners(m, &f, &mark) else { continue };
+                    let near = (0..4).any(|k| bimcraft_core::geom::dist_to_segment(q, c[k], c[(k + 1) % 4]) <= reach);
+                    if near || bimcraft_core::geom::contains(&c, q) {
                         return Some((i, None));
                     }
                 }
@@ -1278,16 +1345,18 @@ impl FamilyEditor {
         self.select_symbol(i);
     }
 
-    /// A label at `at`, reading the family's first parameter until its Properties say another.
+    /// A label at `at`, in the text type new texts take, Edit Label open on it to pick what it shows.
     fn place_label(&mut self, at: P2) {
         use super::Part;
         let mut t = super::SymbolText::blank(Part::Text);
         t.centre = [format!("{}", at.0), format!("{}", at.1)];
         t.radius = "2.5".into();
-        t.value = self.parameter_kinds().first().map_or_else(String::new, |(name, _)| format!("{{{name}}}"));
+        t.value.clear();
         self.symbols.push(t);
         let i = self.symbols.len() - 1;
-        self.select_symbol(i);
+        self.in_current_text_type(i);
+        // What it shows is picked in Edit Label, as Revit's Label tool asks; Cancel takes it away.
+        self.open_edit_label(i, true);
     }
 
     /// Plain text at `at`, selected: its Properties say what it reads.
@@ -1299,7 +1368,16 @@ impl FamilyEditor {
         t.value = "Text".into();
         self.symbols.push(t);
         let i = self.symbols.len() - 1;
+        self.in_current_text_type(i);
         self.select_symbol(i);
+        // In one of the family's text types it is written where it stands, as a note is; else it says Text, which Properties
+        // changes.
+        if self.writable(i) {
+            if let Some(y) = self.symbols.get_mut(i) {
+                y.value.clear();
+            }
+            self.start_writing(i, true);
+        }
     }
 
     /// A filled dot at `at`, 1 mm across in the family's units, selected; its Properties change the radius.
@@ -1378,6 +1456,28 @@ impl FamilyEditor {
         {
             self.views.drawn = Some(pane);
         }
+        // Another tool than Text finishes a text being written.
+        if self.views.symbol.as_ref().is_some_and(|d| d.kind != SymbolKind::Text)
+            || self.views.drawing.is_some()
+            || self.views.dimensioning.is_some()
+        {
+            self.finish_writing();
+        }
+        // A text being written takes the plan's clicks until it is finished (`writing.rs`): the family drawn under it, the
+        // text lettered as it is typed.
+        if self.writing.is_some() {
+            let cache = self.views.cache.take().filter(|c| c.which == which)?;
+            let view = cache.view;
+            let painter = ui.painter_at(pane);
+            painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+            crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.paint_paper(&painter, view, pane);
+            self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
+            self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
+            self.views.cache = Some(cache);
+            self.zoom_and_pan(ui, &response, which, view.scale);
+            return None;
+        }
         // A symbolic line, a fill or a label takes the plan's clicks until it is done; the family is drawn under it.
         if self.views.symbol.is_some() {
             let cache = self.views.cache.take().filter(|c| c.which == which)?;
@@ -1385,6 +1485,8 @@ impl FamilyEditor {
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
             crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.paint_paper(&painter, view, pane);
+            self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
             self.views.cache = Some(cache);
             self.zoom_and_pan(ui, &response, which, view.scale);
@@ -1405,8 +1507,9 @@ impl FamilyEditor {
         };
         let at_view = |p: egui::Pos2| view.mm((p.x - pane.min.x, p.y - pane.min.y));
         let editable = self.adaptive.is_none();
+        self.paint_paper(&painter, view, pane);
         // Annotation symbols have paper marks and their own grips; a component family keeps the selection #598 gives it.
-        let annotation = self.category.is_annotation();
+        let annotation = self.category.is_paper();
         // A filled region's boundary is invisible in the project; here a dashed hint shows where its contour is. It is the
         // editor's alone, not a symbol line: it never reaches the family's drawing or a sheet.
         if editable {
@@ -1711,7 +1814,7 @@ impl FamilyEditor {
             return problem;
         }
         let values = self.values();
-        let drawn = self.family().ok();
+        let drawn = self.shown_family().ok();
         // The family as the type previewed flexes it: where its dimensions put its planes and what is drawn on them.
         let family: Option<Family> =
             drawn.as_ref().map(|f| f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone()));
@@ -2320,6 +2423,18 @@ impl FamilyEditor {
         .then(|| response.interact_pointer_pos())
         .flatten()
         .and_then(|p| scene.as_ref().and_then(|s| s.form_hit(at_view(p))));
+        // A double click on a text in one of the family's text types writes it where it is, as a note is (`writing.rs`).
+        let write = (editable
+            && annotation
+            && response.double_clicked()
+            && self.views.measuring.is_none()
+            && self.views.pasting.is_none()
+            && self.views.modify.is_none())
+        .then(|| response.interact_pointer_pos())
+        .flatten()
+        .and_then(|p| self.symbol_at(&c.staged.model, at_view(p), 6.0 / view.scale.max(1e-9)))
+        .map(|(i, _)| i)
+        .filter(|i| self.writable(*i) || self.is_label(*i));
         // A box let go where it began (a slow or a shaky click, which egui calls a drag) is the click there (FE-20).
         let box_click = self.selection.box_click(ui, &response);
         // An adaptive family's views only show it: its tools are in {3D}.
@@ -2439,7 +2554,7 @@ impl FamilyEditor {
                     _ => Vec::new(),
                 };
                 on_dims = Some((hit, lengths));
-            } else if annotation && let Some((i, _)) = self.symbol_at(q, 6.0 / view.scale.max(1e-9)) {
+            } else if annotation && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
                 select = Some(Some(Picked::Symbol(i)));
             } else if let Some(i) = super::connector_marks::pick(&connector_marks, &project, p) {
                 select = Some(Some(Picked::Connector(i)));
@@ -2560,7 +2675,7 @@ impl FamilyEditor {
                 free && scene.as_ref().is_some_and(|s| !s.under(*p, &chosen))
                     && !on_handle(*p)
                     && grips.iter().all(|(_, at)| at.distance(*p) > super::pivot::REACH)
-                    && (!annotation || self.symbol_at(at_view(*p), reach).is_none_or(|(_, n)| n.is_none()))
+                    && (!annotation || self.symbol_at(&c.staged.model, at_view(*p), reach).is_none_or(|(_, n)| n.is_none()))
                     && dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, *p, &on_screen).is_none()
             });
         let boxed = super::select_box::track(&mut self.selection, ui, &response, &painter, pane, start);
@@ -2608,7 +2723,7 @@ impl FamilyEditor {
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
         {
             let q = at_view(p);
-            if let Some((i, Some(node))) = self.symbol_at(q, 6.0 / view.scale.max(1e-9)) {
+            if let Some((i, Some(node))) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
                 self.selection.apply(&[Picked::Symbol(i)], super::select_box::How::Replace);
                 self.views.symbol_drag = Some((i, Some(node), q));
             }
@@ -2763,6 +2878,14 @@ impl FamilyEditor {
             && let Err(e) = self.edit_form_sketch(i)
         {
             problem = Some(e);
+        }
+        // A label's double click opens Edit Label, as Revit's does; a text's writes it.
+        if let Some(i) = write {
+            if self.is_label(i) {
+                self.open_edit_label(i, false);
+            } else {
+                self.start_writing(i, false);
+            }
         }
         if let Some((plane, line)) = picked_work_plane {
             let base = Arc::new(base.clone());
@@ -2966,6 +3089,8 @@ fn snap_targets(
         }
         segments.extend(fv::outline_edges(f, values, st, which, i));
     }
+    // A title block's paper and drawing area: their edges and corners.
+    segments.extend(f.outlines(values).into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
     (traces, segments)
 }
 
@@ -3158,4 +3283,10 @@ fn holds(kept: &View, room: &View) -> bool {
         && room.cx + rw <= kept.cx + kw + 1e-6
         && room.cy - rh >= kept.cy - kh - 1e-6
         && room.cy + rh <= kept.cy + kh + 1e-6
+}
+
+/// The closed outline of the rectangle of least and greatest corners `c`: five points, the first again last.
+fn rectangle(c: [P2; 2]) -> [P2; 5] {
+    let [P2(x0, y0), P2(x1, y1)] = c;
+    [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)]
 }

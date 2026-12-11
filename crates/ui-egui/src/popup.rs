@@ -18,6 +18,16 @@ const MIN_HEIGHT: &str = "popup-min-height";
 const ROOM: &str = "popup-room";
 /// A dialog's frame round its title and content, in a window of its own: as egui's own dialogs stand off their edge.
 const DIALOG_MARGIN: f32 = 8.0;
+/// Whether the system's file dialog is open, which a dialog in a window of its own waits behind.
+const FILE_DIALOG: &str = "popup-file-dialog-open";
+
+/// Says whether the system's file dialog is open. While it is, a dialog in a window of its own is put away, and comes back
+/// as a new window over the main one once it closes. The file dialog belongs to the main window, so closing it brings the
+/// main window forward, and a dialog left open would stay behind it. Where the system won't keep a window on top (Wayland),
+/// that dialog could then be reached only from the taskbar, with the main window dimmed and taking no clicks.
+pub(crate) fn file_dialog_open(ctx: &Context, open: bool) {
+    ctx.data_mut(|d| d.insert_temp(Id::new(FILE_DIALOG), open));
+}
 
 pub(crate) struct Modal {
     id: Id,
@@ -158,6 +168,10 @@ impl Modal {
         let id = ViewportId::from_hash_of(("dialog", self.id));
         let room = room(ctx);
         let backdrop = egui::Modal::new(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
+        // Put away while the system's file dialog is open: shown again, it is a new window, in front.
+        if ctx.data(|d| d.get_temp::<bool>(Id::new(FILE_DIALOG))).unwrap_or(false) {
+            return Response { embedded: None, close: false, closable: self.closable };
+        }
         if backdrop.backdrop_response.clicked() || backdrop.backdrop_response.drag_started() {
             ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
         }
@@ -186,6 +200,8 @@ impl Modal {
                 // Where it stood when it last closed, or centred on the main window.
                 d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0);
             });
+            // Its window, opened next frame, takes the focus, as a new dialog does.
+            ctx.data_mut(|d| d.insert_temp(self.id.with("own-focus"), true));
             ctx.request_repaint();
             return Response { embedded: None, close: false, closable: self.closable };
         }
@@ -222,6 +238,9 @@ impl Modal {
             });
             (close || escape || asked, holding(all, dialog, &popups))
         });
+        if ctx.data_mut(|d| d.remove_temp::<bool>(self.id.with("own-focus"))).unwrap_or(false) {
+            ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
+        }
         let measured = measured.min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
         if (measured - size).length() > 0.5 {
             ctx.data_mut(|d| d.insert_temp(size_id, measured));

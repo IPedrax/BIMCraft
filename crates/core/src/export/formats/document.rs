@@ -142,7 +142,7 @@ mod tests {
     fn sheets_combine_into_one_pdf_with_a_bookmark_each() {
         let s = house();
         let m: Arc<_> = s.model.clone();
-        let sheets: Vec<_> = [100006, 100008].iter().map(|id| prepare(&m, &m, Some(*id), Takes::Drawing).unwrap()).collect();
+        let sheets: Vec<_> = [100006, 100009].iter().map(|id| prepare(&m, &m, Some(*id), Takes::Drawing).unwrap()).collect();
         let out = Pdf.write(&sheets, &Options::default(), &Ctx::quiet()).unwrap();
         let bytes = &out[0].bytes;
         assert_eq!(count(bytes, "/Type/Page/"), 2);

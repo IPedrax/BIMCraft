@@ -223,6 +223,7 @@ fn text_parameter(name: &str) -> Parameter {
 fn label(value: &str, at: [f64; 2]) -> Symbol {
     Symbol {
         text: Some(Label {
+            parts: Vec::new(),
             at: [Expr::Number(at[0]), Expr::Number(at[1])],
             height: Expr::Number(2.5),
             value: value.to_string(),
@@ -230,6 +231,7 @@ fn label(value: &str, at: [f64; 2]) -> Symbol {
             text_type: None,
             valign: VAlign::Middle,
             wrap: None,
+            angle: None,
         }),
         ..Symbol::default()
     }
