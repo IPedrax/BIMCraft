@@ -7160,6 +7160,37 @@ impl Image {
         self.faces.get(t as usize).filter(|f| !f.is_empty())
     }
 
+    /// What of the picture `ids` show, for a preview that moves them (Move and Copy in a section): a mark for each of the
+    /// picture's pixels, row by row: 0 where none of them shows, 2 on their outline (a pixel of theirs beside one that isn't,
+    /// or at the picture's edge), 1 inside it. None when the picture shows none of them.
+    pub fn silhouette(&self, ids: &[Id]) -> Option<Vec<u8>> {
+        if ids.is_empty() {
+            return None;
+        }
+        let ids: std::collections::HashSet<Id> = ids.iter().copied().collect();
+        // Which triangles are theirs, asked once each rather than once a pixel.
+        let theirs: Vec<bool> = self.owners.iter().map(|o| ids.contains(o) && !crate::link::is_linked(*o)).collect();
+        let (w, h) = (self.width as usize, self.height as usize);
+        let marked: Vec<bool> =
+            (0..w * h).map(|k| self.hit.get(k).and_then(|t| theirs.get(*t as usize)).copied().unwrap_or(false)).collect();
+        if !marked.contains(&true) {
+            return None;
+        }
+        let at = |x: usize, y: usize| marked.get(y * w + x).copied().unwrap_or(false);
+        Some(
+            (0..w * h)
+                .map(|k| {
+                    let (x, y) = (k % w, k / w);
+                    if !at(x, y) {
+                        return 0;
+                    }
+                    let inside = x > 0 && x + 1 < w && y > 0 && y + 1 < h;
+                    if inside && at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) { 1 } else { 2 }
+                })
+                .collect(),
+        )
+    }
+
     /// The elements the picture shows in the box from pixel `a` to `b`: those it shows only
     /// inside it, or with `crossing`, any of.
     pub fn in_box(&self, a: (f64, f64), b: (f64, f64), crossing: bool) -> Vec<Id> {
@@ -7837,6 +7868,42 @@ mod tests {
         assert_eq!(pick([2000.0, 4500.0, 0.0]), Some(100008), "the floor, seen over the walls");
         assert_eq!(pick([4000.0, 1000.0, 0.0]), Some(100002), "the floor behind the south wall: the wall hides it");
         assert_eq!(img.pick(1.0, 1.0), None, "the background");
+    }
+
+    #[test]
+    fn a_silhouette_is_the_pixels_its_elements_show_and_their_outline() {
+        let s = house();
+        let (_, img) = view(&s);
+        assert_eq!(img.silhouette(&[]), None, "nothing chosen, nothing to draw");
+        assert_eq!(img.silhouette(&[999_999]), None, "an element the picture doesn't show");
+        let south = 100002;
+        let marks = img.silhouette(&[south]).unwrap_or_default();
+        assert_eq!(marks.len(), (img.width * img.height) as usize, "a mark for each pixel");
+        let w = img.width as usize;
+        let at = |k: usize| ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
+        for (k, mark) in marks.iter().enumerate() {
+            let (x, y) = at(k);
+            assert_eq!(*mark != 0, img.pick(x, y) == Some(south), "pixel {k}: marked where the south wall shows, and only there");
+        }
+        // The outline: a pixel of the wall beside one that isn't, and only there.
+        let theirs = |k: Option<usize>| k.is_some_and(|k| marks.get(k).is_some_and(|m| *m != 0));
+        for (k, mark) in marks.iter().enumerate().filter(|(_, m)| **m != 0) {
+            let (x, y) = (k % w, k / w);
+            let around = [
+                x.checked_sub(1).map(|x| y * w + x),
+                (x + 1 < w).then(|| y * w + x + 1),
+                y.checked_sub(1).map(|y| y * w + x),
+                (y + 1 < img.height as usize).then(|| (y + 1) * w + x),
+            ];
+            let edge = around.iter().any(|n| !theirs(*n));
+            assert_eq!(*mark, if edge { 2 } else { 1 }, "pixel {k}");
+        }
+        let inside = marks.iter().filter(|m| **m == 1).count();
+        let edge = marks.iter().filter(|m| **m == 2).count();
+        assert!(inside > 0 && edge > 0, "{inside} inside, {edge} on its outline");
+        // Two elements: both their pixels.
+        let both = img.silhouette(&[south, 100006]).unwrap_or_default();
+        assert!(both.iter().filter(|m| **m != 0).count() > inside + edge, "the door's pixels too");
     }
 
     #[test]

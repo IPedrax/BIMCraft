@@ -216,11 +216,17 @@ impl Modal {
             let asked = ctx.input(|i| i.viewport().close_requested());
             // What opened in it (a colour picker, a list) is drawn in the same window and cut at its edge, so the window
             // holds it too.
-            let popups: Vec<Rect> = ctx.memory(|m| {
-                let layers = m.areas().visible_layer_ids();
-                layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
+            // Each with whether it showed the frame before: its first is measured unseen (`window_size`).
+            let popups: Vec<(Rect, bool)> = ctx.memory(|m| {
+                let areas = m.areas();
+                let layers = areas.visible_layer_ids();
+                layers
+                    .iter()
+                    .filter(|l| matches!(l.order, Order::Middle | Order::Foreground))
+                    .filter_map(|l| Some((m.area_rect(l.id)?, areas.visible_last_frame(l))))
+                    .collect()
             });
-            (close || escape || asked, holding(all, dialog, &popups))
+            (close || escape || asked, window_size(all, dialog, &popups, all.size()))
         });
         let measured = measured.min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
         if (measured - size).length() > 0.5 {
@@ -241,9 +247,12 @@ fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
     for p in popups {
         need = need.union(p.expand(SHADOW));
         let inside = window.shrink(1.0);
-        let pushed = p.min.x <= inside.min.x || p.min.y <= inside.min.y || p.max.x >= inside.max.x || p.max.y >= inside.max.y;
-        if pushed {
-            need = need.union(Rect::from_min_size(window.min, dialog.size() + p.size() + Vec2::splat(SHADOW)));
+        // Along each axis it was pushed on: a list cut at the bottom asks for its height more, not its width too.
+        let across = p.min.x <= inside.min.x || p.max.x >= inside.max.x;
+        let down = p.min.y <= inside.min.y || p.max.y >= inside.max.y;
+        if across || down {
+            let more = vec2(if across { p.width() } else { 0.0 }, if down { p.height() } else { 0.0 });
+            need = need.union(Rect::from_min_size(window.min, dialog.size() + more + Vec2::splat(SHADOW)));
         }
     }
     need.max - window.min
@@ -332,4 +341,49 @@ pub(crate) fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         ui.ctx().request_repaint();
     }
     result
+}
+
+/// How big a dialog's window of its own is to be after this frame, `now` its size: what holds the dialog and its open lists
+/// (`holding`), each list as it stands with whether it showed the frame before.
+///
+/// A list's first frame is measured unseen and placed as if it had no height; the next, egui knows its size and opens it where
+/// the window has room (below what opened it, above or beside), so only a list seen before is held. While one is open the
+/// window only grows: shrunk round a list egui placed for the bigger window, the list would be placed anew and the window go
+/// back and forth. Closed, it is the dialog's size again.
+fn window_size(window: Rect, dialog: Rect, popups: &[(Rect, bool)], now: Vec2) -> Vec2 {
+    let seen: Vec<Rect> = popups.iter().filter(|(_, seen)| *seen).map(|(r, _)| *r).collect();
+    let need = holding(window, dialog, &seen);
+    if popups.is_empty() { need } else { need.max(now) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WINDOW: Rect = Rect { min: Pos2::ZERO, max: Pos2::new(400.0, 300.0) };
+    const DIALOG: Rect = Rect { min: Pos2::new(10.0, 10.0), max: Pos2::new(390.0, 290.0) };
+
+    /// A list that ran out of the window, pushed against its bottom: 220 wide, 200 tall.
+    fn pushed() -> Rect {
+        Rect::from_min_size(Pos2::new(60.0, 100.0), vec2(220.0, 200.0))
+    }
+
+    #[test]
+    fn a_list_just_opened_leaves_the_window_be() {
+        // Its first frame is measured unseen, placed as if it had no height: the next, egui opens it where it fits.
+        assert_eq!(window_size(WINDOW, DIALOG, &[(pushed(), false)], WINDOW.size()), WINDOW.size());
+    }
+
+    #[test]
+    fn a_list_that_fits_nowhere_grows_the_window_once_and_it_stays_until_the_list_closes() {
+        let grown = window_size(WINDOW, DIALOG, &[(pushed(), true)], WINDOW.size());
+        assert!(grown.y > WINDOW.height() + 150.0, "{grown:?}");
+        // In the window grown, the list stands below its combo, clear of the edge: the window keeps its size, never back and
+        // forth while the list is open.
+        let window = Rect::from_min_size(Pos2::ZERO, grown);
+        let below = Rect::from_min_size(Pos2::new(60.0, 150.0), vec2(220.0, 200.0));
+        assert_eq!(window_size(window, DIALOG, &[(below, true)], grown), grown);
+        // Closed, the window is the dialog's again.
+        assert_eq!(window_size(window, DIALOG, &[], grown), DIALOG.max - Pos2::ZERO);
+    }
 }

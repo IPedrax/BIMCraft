@@ -122,3 +122,33 @@ fn vertical_tools_component_motion_preserves_depth_and_pinned_selection() {
     assert!(s.execute("move", &json!({"view":view,"ids":[component],"by":[100,100]})).is_err());
     assert_eq!(serde_json::to_value(&*s.model).unwrap(), before);
 }
+
+#[test]
+fn vertical_tools_move_a_model_group_along_the_view_and_refuse_it_up() {
+    let mut s = Session::new();
+    let walls = run(&mut s, "wall", json!({"points":[[0,3000],[0,0],[4000,0]]}))["ids"].clone();
+    let group = run(&mut s, "create_group", json!({"ids":walls}))["id"].as_u64().unwrap();
+    // A section looking along a line 3-4-5 to the axes: 500 along it is 300 east and 400 north.
+    let view = run(&mut s, "section", json!({"start":[1000,2000],"end":[4000,6000]}))["id"].clone();
+    let at = |s: &Session| match s.model.elements.get(group).unwrap() {
+        Element::ModelGroup(g) => g.at,
+        _ => panic!("the group is gone"),
+    };
+    let starts = |s: &Session| -> Vec<crate::geom::P2> {
+        crate::groups::members(&s.model, group).iter().filter_map(|w| s.model.wall(*w).map(|w| w.start)).collect()
+    };
+    let (was, walls_were) = (at(&s), starts(&s));
+    run(&mut s, "move", json!({"view":view,"ids":[group],"by":[500,0]}));
+    let d = at(&s) - was;
+    assert!((d.0 - 300.0).abs() < 1e-6 && (d.1 - 400.0).abs() < 1e-6, "along the view's line: {d:?}");
+    for (a, b) in walls_were.iter().zip(starts(&s)) {
+        assert!(b.dist(*a + d) < 1e-6, "its walls with it: {a:?} to {b:?}");
+    }
+    // Up: a group stands on its level, with no height of its own to take the rise.
+    let before = serde_json::to_value(&*s.model).unwrap();
+    let error = s.execute("move", &json!({"view":view,"ids":[group],"by":[0,500]})).unwrap_err();
+    assert!(error.contains("along"), "{error}");
+    assert_eq!(serde_json::to_value(&*s.model).unwrap(), before, "nothing moved");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(at(&s), was, "one undo step puts it back");
+}

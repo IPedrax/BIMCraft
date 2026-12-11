@@ -3,6 +3,7 @@
 
 use super::*;
 use bimcraft_core::curves::Curve;
+use egui_kittest::kittest::NodeT;
 
 /// The plan of the box of walls with the Detail Line tool in hand.
 fn detailing() -> Harness<'static, BimApp> {
@@ -708,4 +709,57 @@ fn a_fillets_radius_is_typed_once_its_two_lines_are_picked() {
     assert!(curve(&h, lines[0]).end().dist(P2(4500.0, 1000.0)) < 1e-3, "{:?}", curve(&h, lines[0]));
     assert!(curve(&h, lines[1]).start().dist(P2(5000.0, 1500.0)) < 1e-3, "{:?}", curve(&h, lines[1]));
     assert!(h.state().drawing.fillet.is_empty() && h.state().typed_length.is_empty(), "ready for the next");
+}
+
+/// Whether the button labelled `label` shows as pressed.
+fn pressed(h: &Harness<BimApp>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// The Draw panel shows the shape it draws as pressed, for walls, detail lines and a sketch alike: a click on another
+/// moves the mark to it.
+#[test]
+fn the_draw_panel_shows_the_shape_in_hand_pressed() {
+    for start in ["Wall", "Detail Line", "Floor"] {
+        let mut h = app(BOX);
+        match start {
+            "Detail Line" => {
+                press(&mut h, "Annotate");
+                press(&mut h, "Detail Line");
+            }
+            _ => tool(&mut h, start),
+        }
+        assert!(pressed(&h, "Line"), "{start}: Line is the shape to begin with");
+        press(&mut h, "Rectangle");
+        assert!(pressed(&h, "Rectangle"), "{start}: Rectangle is pressed once clicked");
+        assert!(!pressed(&h, "Line"), "{start}: Line is not pressed any more");
+        if start != "Wall" {
+            press(&mut h, "Spline");
+            assert!(pressed(&h, "Spline"), "{start}: Spline is pressed once clicked");
+            assert!(!pressed(&h, "Rectangle"), "{start}: one shape is pressed at a time");
+        }
+    }
+}
+
+/// The Draw panel with Rectangle in hand, in a floor's sketch and for walls, in both profiles and the three looks, to look at:
+/// run with `BIMCRAFT_DRAW_UI_DUMP` a folder.
+#[test]
+fn the_draw_panel_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_DRAW_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        for (profile, make) in [("rev", app as fn(&str) -> Harness<'static, BimApp>), ("bimcraft", bimcraft)] {
+            for start in ["Floor", "Wall"] {
+                let mut h = make(BOX);
+                h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+                h.state_mut().light_canvas = light_canvas;
+                h.set_size(vec2(1600., 1000.));
+                tool(&mut h, start);
+                press(&mut h, "Rectangle");
+                h.run();
+                let file = format!("draw-{start}-{profile}-{name}.png").to_lowercase();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(file)).unwrap();
+            }
+        }
+    }
 }

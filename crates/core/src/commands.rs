@@ -2833,7 +2833,8 @@ pub static ALL: &[Command] = &[
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
          its annotations in drawing coordinates, straight-wall openings in their host (refusing motion off the host), levels up \
-         or down, and unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
+         or down, unhosted non-adaptive components in world coordinates, and model groups along the view only (a group has no height of \
+         its own to rise by). Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
          moves (a grid's other end stays, and it keeps some length). One \
@@ -4021,16 +4022,17 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid], view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs], stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
-         plan's, view range, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all nine unless it says) and cannot change for themselves: its \
+         plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
+         `controls` is what views following it get from it (all ten unless it says) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
-         command), its detail level (`detail`), its visual style (`visual_style`). `hide`, `show`, `categories`, `filters`, \
+         command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`). `stairs` merges \
+         into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
          `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid` and `reset` change it as they change a view; \
          `view_range` merges into its range, its planes measured from the level of each plan that follows it (associated, \
          above, below or unlimited; never a level named, as `modify` may give a plan's). Changed, every view following it follows. Gone, they keep their own settings. \
@@ -8577,6 +8579,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "detail",
         "visual_style",
         "background_grid",
+        "stairs",
     ];
     let makes = keys.iter().any(|k| !absent(p.get(k))) || p.get("template").is_some();
     if was.is_none() && !makes {
@@ -8621,6 +8624,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             detail: resolved.detail,
             style: resolved.style,
             background_grid: resolved.background_grid,
+            stairs: resolved.stairs,
             ..Graphics::default()
         };
         t.view_range = match m.elements.get(view) {
@@ -8669,6 +8673,21 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     }
     t.graphics.detail = detail_param(c, p)?.unwrap_or(t.graphics.detail);
     t.graphics.style = style_param(c, p, "visual_style")?.unwrap_or(t.graphics.style);
+    // How its plans show stairs: what each level shows, merged into what it says now; null, as each stair's type says.
+    match p.get("stairs") {
+        None => {}
+        Some(Value::Null) => t.graphics.stairs = None,
+        Some(v @ Value::Object(given)) => {
+            let mut all = serde_json::to_value(t.graphics.stairs.unwrap_or_default()).map_err(|e| bad(c, e))?;
+            for (k, w) in given {
+                all[k] = w.clone();
+            }
+            t.graphics.stairs = Some(serde_json::from_value(all).map_err(|_| {
+                bad(c, format!("`stairs` is {{below?, same?, above?}}, each a way `stair_display` takes, or null for each type's, not {v}"))
+            })?);
+        }
+        Some(v) => return Err(bad(c, format!("`stairs` is {{below?, same?, above?}} or null, not {v}"))),
+    }
     if was.as_ref() != Some(&t) {
         s.model_mut().view_templates.insert(name.clone(), t.clone());
         t.check(&s.model).map_err(|e| bad(c, e))?;
@@ -8692,6 +8711,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     reply["kind"] = json!(t.kind);
     reply["controls"] = json!(t.controls);
     reply["view_range"] = json!(t.view_range);
+    reply["stairs"] = t.graphics.stairs.map_or(json!("by type"), |w| json!(w));
     reply["views"] = json!(
         m.elements
             .iter()
@@ -21488,7 +21508,7 @@ fn stair_display(s: &mut Session, p: &Value) -> R {
     let given: Vec<(&str, &Value)> =
         ["below", "same", "above"].into_iter().filter_map(|k| p.get(k).filter(|v| !v.is_null()).map(|v| (k, v))).collect();
     if by_type || !given.is_empty() {
-        own_to_set(c, &s.model, view, Group::Categories, "stair display")?;
+        own_to_set(c, &s.model, view, Group::Stairs, "stair display")?;
     }
     if by_type {
         change_graphics(s, view, |g| g.stairs = None);
@@ -27319,6 +27339,7 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     let xy = P2(delta[0], delta[1]);
     let mut edits = Vec::new();
     let mut annotations = Vec::new();
+    let mut groups = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         if let Some(own) = m.annotation_plan(e) {
@@ -27345,11 +27366,22 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
             }
             // A level goes up or down, and what stands on it with it.
             Element::Level(l) => edits.push(json!({"id": id, "elevation": l.elevation + delta[2]})),
+            // A model group moves along the view, its members with it, as in plan: it stands on its level, with no height of
+            // its own to take a rise.
+            Element::ModelGroup(_) if delta[2].abs() > TOL => {
+                return Err(bad(
+                    c,
+                    format!(
+                        "model group {id} moves only along the view: it stands on its level; set its Reference Level to put it on another"
+                    ),
+                ));
+            }
+            Element::ModelGroup(_) => groups.push(id),
             _ => {
                 return Err(bad(
                     c,
                     format!(
-                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings and unhosted components",
+                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings, unhosted components and model groups",
                         e.category()
                     ),
                 ));
@@ -27361,6 +27393,9 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     }
     for p in edits {
         modify(s, &p)?;
+    }
+    if !groups.is_empty() {
+        move_elements(s, &json!({"ids": groups, "by": [xy.0, xy.1]}))?;
     }
     Ok(json!({"moved":ids}))
 }

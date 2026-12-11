@@ -180,6 +180,12 @@ impl BimApp {
         lit
     }
 
+    /// What Move, Copy, Rotate and Mirror show where a click would leave it: the selection, and the members of the groups in
+    /// it, since a group has no lines or faces of its own to show.
+    pub(crate) fn moving(&self) -> Vec<Id> {
+        core_groups::with_members(&self.session.model, &self.selection)
+    }
+
     /// The group instances selected.
     pub(crate) fn groups_selected(&self) -> Vec<Id> {
         let m = &self.session.model;
@@ -379,7 +385,7 @@ impl BimApp {
             if !self.session.model.model_groups.is_empty() {
                 let tip = msg!("Place Model Group: the model group on the Options Bar where you click, on this level");
                 let active = self.tool == crate::Tool::ModelGroup;
-                if big_button(ui, Icon::ModelGroup, msg!("Model Group"), active, tip).clicked() {
+                if big_button(ui, Icon::ModelGroup, msg!("Place Group"), active, tip).clicked() {
                     self.set_tool(crate::Tool::ModelGroup);
                 }
             }

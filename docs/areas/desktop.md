@@ -63,9 +63,11 @@ the main window before its window opens (`popup::Modal::show_own`), so the
 window comes up whole at its size: opened at a guess and grown to what it measured, it came up small and filled in over the
 next frames. A colour's swatch opens the Color dialog (`colour.rs`), a dialog of its own over the one it stands in, as Revit's:
 egui's picker with the original and the new colour, the colour set at OK, so a picker never stretches the dialog it was opened
-from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave, so the window grows to hold
-each one whole, first by the popup's own size where egui pushed it against an edge, so it can stand
-below what opened it, then to just around it, and back to the dialog when it closes (`popup::holding`).
+from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave. Its first frame is measured
+unseen, placed as if it had no height, so the window leaves it be; the next, egui knows its size and opens it where the window
+has room, below what opened it, above or beside, and the window doesn't change. Only a list that fits nowhere grows the window,
+by its own size along the edge egui pushed it against, and the window stays that size until the list closes, then is the
+dialog's again (`popup::window_size`, `popup::holding`): grown and shrunk round a list each frame, the window jumped.
 Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
 `Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
 to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen
@@ -1140,7 +1142,7 @@ not offered it.
 
 Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682). Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.
 
-Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
+Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, unhosted non-adaptive components in world coordinates, and model groups along the view (a group stands on its level, so Move and Copy hold the pointer level with the base point). Before the click, the selection is shown where it would go: its silhouette from the section's picture (`Image::silhouette`) and its cut lines, a group's members for the group. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
 Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
 detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
 their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the

@@ -186,10 +186,12 @@ impl BimApp {
         };
         let m = &self.session.model;
         let Some((_, scene)) = self.orbit.scene.as_ref() else { return Vec::new() };
-        let ids: std::collections::HashSet<Id> = self.selection.iter().copied().collect();
+        // A group selected is shown by its members: it has no faces of its own.
+        let moving = self.moving();
+        let ids: std::collections::HashSet<Id> = moving.iter().copied().collect();
         let boxes = scene.boxes(&ids);
         let mut out = Vec::new();
-        for id in &self.selection {
+        for id in &moving {
             let (ring, bottom, top) = match m.wall(*id) {
                 Some(w) => (bimcraft_core::walls::outline(m, *id), m.base_z(w), m.top_z(w)),
                 None => match boxes.get(id) {
