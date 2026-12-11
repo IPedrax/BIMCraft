@@ -62,6 +62,34 @@ fn app_with_plugins(path: &Path) -> Harness<'static, BimApp> {
     h
 }
 
+/// Gives the folder's sample plugin the panel of the specification's shape: a label, a level, a button, a table and a
+/// read-only text. Its functions are the ones the built module has, so its calls run.
+fn add_panel(path: &Path) -> Option<()> {
+    let manifest = path.join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).ok()?).ok()?;
+    value["abi"] = json!(2);
+    value["panels"] = json!([{
+        "id": "areas",
+        "title": "Area Summary",
+        "dock": "right",
+        "on_open": "summary",
+        "refresh": "summary",
+        "widgets": [
+            {"type": "label", "text": "Totals by level"},
+            {"type": "level", "id": "level", "label": "Level"},
+            {"type": "button", "id": "run", "label": "Summarise", "function": "summary"},
+            {"type": "table", "id": "rows", "columns": [{"key": "what", "label": "What"}]},
+            {"type": "text", "id": "note", "label": "Summary", "readonly": true}
+        ]
+    }]);
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).ok()?).ok()
+}
+
+/// The palette of the panel named `name`, when the registry has it.
+fn panel_palette(name: &str) -> Option<crate::dock::Palette> {
+    crate::dock::Palette::named(name, &crate::dock::Palette::known())
+}
+
 #[test]
 fn the_plugins_window_asks_for_file_access_and_the_user_grants_it() {
     // The row is built from the manifest alone: it needs no built module.
@@ -93,6 +121,78 @@ fn the_plugins_window_asks_for_file_access_and_the_user_grants_it() {
     h.run();
     let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(!kept.contains("files"), "taken back: {kept}");
+}
+
+#[test]
+fn a_plugins_panels_are_listed_under_its_tab_in_the_panels_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let pos = h.get_by_role_and_label(Role::Button, "Build ▾").rect().center();
+    right_click_at(&mut h, pos);
+    press(&mut h, "Other Tabs ⏵");
+    press(&mut h, "Areas ⏵");
+    h.get_by_role_and_label(Role::CheckBox, "Rooms").click();
+    h.run();
+    assert!(h.state().panels_hidden.contains("tab:plugin:Areas/Rooms"), "the plugin's panel is hidden by its own key");
+}
+
+#[test]
+fn the_plugins_window_allows_updating_and_shows_the_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["permissions"] = json!(["update"]);
+    value["update"] = json!({
+        "feed": "https://example.org/sample/latest.json",
+        "public_key": "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let mut h = app(SAMPLE);
+    h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
+    h.run();
+    press(&mut h, "Manage");
+    press(&mut h, "Plugins");
+    h.run();
+    // The row names the channel and the key before anything is allowed, and says what allowing means.
+    assert!(h.query_by_label("Plugin updates").is_some());
+    assert!(h.query_by_label_contains("example.org").is_some());
+    assert!(h.query_by_label_contains("ed25519:").is_some());
+    assert!(h.query_by_label_contains("replace its own code").is_some());
+    assert!(!h.state().plugins.permission_granted("sample", "update"));
+    press(&mut h, "Enable automatic updates");
+    h.run();
+    h.run();
+    assert!(h.state().plugins.permission_granted("sample", "update"));
+    assert!(h.query_by_label("Check for update").is_some());
+    assert!(h.query_by_label("Disable automatic updates").is_some());
+    assert!(h.query_by_label_contains("Automatic updates: on").is_some());
+    let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(kept.contains("update"), "{kept}");
+    // Turning it off writes the state at once; a restart then has no grant to act on.
+    press(&mut h, "Disable automatic updates");
+    h.run();
+    h.run();
+    assert!(!h.state().plugins.permission_granted("sample", "update"));
+    assert!(h.query_by_label_contains("Automatic updates: off").is_some());
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
+    assert!(kept["permissions"].as_object().unwrap().is_empty(), "{kept}");
+}
+
+#[test]
+fn the_update_confirmation_says_why_it_needs_a_yes() {
+    let mut h = app(SAMPLE);
+    h.state_mut().plugin_update_prompt = Some(bimcraft_plugin::update::ConsentPrompt {
+        plugin: "sample".into(),
+        reasons: vec!["the publisher's key changed".into(), "the new version asks for files".into()],
+        ..Default::default()
+    });
+    h.run();
+    assert!(h.query_by_label_contains("the publisher's key changed").is_some());
+    assert!(h.query_by_label_contains("asks for files").is_some());
+    press(&mut h, "Cancel");
+    assert!(h.state().plugin_update_prompt.is_none(), "Cancel installs nothing");
 }
 
 #[test]
@@ -326,4 +426,72 @@ fn the_plugins_window_lists_a_plugin_and_switches_it_off_so_its_tab_goes() {
     h.run();
     assert_eq!(h.state().plugin_tabs.len(), 1, "and back with it");
     assert!(h.state().session.external_command("plugin:sample:summary").is_some());
+}
+
+#[test]
+fn a_plugin_panel_opens_with_its_widgets_and_its_button_runs_the_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    // The plugin's panel has joined the palettes the window knows, by its stable name.
+    let palette = panel_palette("plugin:sample:areas").expect("the plugin's panel is in the registry");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    assert!(h.query_by_label("Totals by level").is_some(), "the panel's label is drawn");
+    assert!(h.query_all_by_label("Level").count() >= 2, "its level caption and its combo box");
+    // The button calls the plugin's function with the panel's values: one call, and this one only reads.
+    let before = h.state().session.history().len();
+    h.get_by_label("Summarise").click();
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), before, "a read makes no undo step");
+}
+
+#[test]
+fn a_panel_of_a_disabled_plugin_is_kept_in_the_layout_and_comes_back_when_it_is_enabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    assert!(h.state().docking.shown(palette));
+    press(&mut h, "Manage");
+    press(&mut h, "Plugins");
+    press(&mut h, "Disable");
+    h.run();
+    h.run();
+    assert!(panel_palette("plugin:sample:areas").is_none(), "the disabled plugin's palette leaves the registry");
+    assert!(h.state().docking.unknown.iter().any(|name| name == "plugin:sample:areas"), "its name stays in the layout");
+    assert!(!h.state().docking.shown(palette), "and it is no longer drawn");
+    press(&mut h, "Enable");
+    h.run();
+    h.run();
+    let palette = panel_palette("plugin:sample:areas").expect("the palette is registered again");
+    assert!(h.state().docking.shown(palette), "and back where it was");
+}
+
+#[test]
+fn a_wide_panel_does_not_widen_the_dock() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    // A table wider than the dock: its columns may be any width a plugin declares, and they scroll, not shove the view.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["panels"][0]["widgets"][3]["columns"] = json!([
+        {"key": "a", "label": "A", "width": 200},
+        {"key": "b", "label": "B", "width": 200},
+        {"key": "c", "label": "C", "width": 200}
+    ]);
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    h.run();
+    let dock = 1280.0 - h.state().view_rect.right();
+    assert!(dock <= 330.0, "the dock keeps its width, not {dock}");
 }

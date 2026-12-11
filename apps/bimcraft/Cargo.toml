@@ -28,13 +28,19 @@ bimcraft-rvt = { workspace = true, optional = true }
 bimcraft-dwg = { workspace = true, optional = true }
 bimcraft-ui-egui = { workspace = true }
 bimcraft-update = { workspace = true }
+bimcraft-geofetch = { workspace = true }
 bimcraft-assistant = { workspace = true }
+# `--cowork-host`: Co-Work hosted with no window (`headless.rs`).
+bimcraft-cowork = { workspace = true }
 bimcraft-pyaddins = { workspace = true }
 eframe = { workspace = true }
+# wgpu's and eframe's warnings, into bimcraft.log (`wgpu_log.rs`): the crate they already write through.
+log = { workspace = true }
 rfd = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 # Synthetic Revit-shaped files for the test of the reader the window is given.
 bimcraft-rvt = { workspace = true, features = ["testing"] }
 

@@ -273,8 +273,9 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
     let s = (k * PT) as f32;
     surface.push_transform(&Transform::from_row(s, 0.0, 0.0, s, (at.0 * PT) as f32, (at.1 * PT) as f32));
     pushed += 1;
-    for (i, p) in d.prims.iter().enumerate() {
+    for (i, p) in d.paint_prims() {
         match p {
+            Prim::Text { .. } => continue,
             Prim::Fill { rings, color } => {
                 let rings: Vec<&[(f32, f32)]> = rings.iter().map(Vec::as_slice).collect();
                 let Some(path) = path(&rings, true) else { continue };
@@ -301,12 +302,18 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 }));
                 surface.draw_path(&path);
             }
-            Prim::Image { at, width, height, rgba, .. } => {
+            Prim::Image { at, width, height, rgba, angle, .. } => {
                 let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
+                if angle.is_finite() && *angle != 0.0 {
+                    surface.push_transform(&Transform::from_rotate_at(angle.to_degrees(), *width as f32 / 2.0, *height as f32 / 2.0));
+                }
                 surface.draw_image(img, size);
+                if angle.is_finite() && *angle != 0.0 {
+                    surface.pop();
+                }
                 surface.pop();
             }
         }
@@ -441,6 +448,28 @@ mod tests {
     use super::*;
     use crate::engine::Session;
 
+    #[test]
+    fn text_carrier_sheet_pdf_matches_flattened_fallback() {
+        let mut s = Session::new();
+        s.script(
+            r#"text_type {"name": "2.5mm", "font": "IBM Plex Sans"}
+            title_block {"name": "Carrier", "font": "IBM Plex Sans", "texts": [{"at": [4,20], "text": "TITLE {SHEET_NUMBER}", "size": 3.5}]}
+            sheet {"name": "Lettering", "title_block": "Carrier"}
+            text {"view": "A101", "text": "Review note AV 123", "at": [30,40], "angle": 17}"#,
+        )
+        .unwrap();
+        let id = s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Sheet(_))).unwrap().0;
+        let d = crate::sheet::draw(&s.model, id).unwrap();
+        assert_eq!(d.prims.iter().filter(|p| matches!(p, Prim::Text { .. })).count(), 2);
+        let bytes = pdf(&[(&d, P2(420.0, 297.0))]);
+        let mut plain = Drawing::new(d.view);
+        for (i, p) in d.paint_prims() {
+            plain.prims.push(p.clone());
+            plain.parts.push(d.parts[i]);
+        }
+        assert_eq!(bytes, pdf(&[(&plain, P2(420.0, 297.0))]));
+    }
+
     fn house() -> Drawing {
         let mut s = Session::new();
         s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
@@ -552,7 +581,7 @@ mod tests {
     #[test]
     fn a_picture_with_clear_parts_keeps_its_mask_but_not_in_pdf_a_1() {
         let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
-        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false });
+        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false, angle: 0.0 });
         let mask = |archive| {
             let bytes = document(&[Page::new(&d, P2(10.0, 10.0))], &Settings { archive, ..Settings::default() }).unwrap();
             bytes.windows(6).any(|w| w == b"/SMask")

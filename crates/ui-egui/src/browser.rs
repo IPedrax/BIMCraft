@@ -6,10 +6,12 @@
 
 use bimcraft_i18n::msg;
 
-use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, CollapsingHeader, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2};
+use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use egui::{
+    Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
+};
 
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, MAX_TEXT};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
@@ -59,13 +61,90 @@ impl Tab {
     }
 
     fn ready(self) -> bool {
-        self != Tab::Legends
+        true
     }
 }
 
-/// The categories of the system's families the browser lists, besides the runs': what Edit Type edits and the Type Selector picks.
-const SYSTEM_FAMILIES: [&str; 12] =
-    ["wall", "floor", "roof", "ceiling", "door", "window", "column", "railing", "stair", "structuralcolumn", "footing", "grid"];
+/// The categories of the system's families the browser lists, besides the runs': what Edit Type edits and the Type Selector picks;
+/// and framing types, which a click opens in Type Properties (Frame is no tool to pick a type for).
+const SYSTEM_FAMILIES: [&str; 14] = [
+    "wall",
+    "floor",
+    "roof",
+    "ceiling",
+    "door",
+    "window",
+    "column",
+    "railing",
+    "stair",
+    "structuralcolumn",
+    "footing",
+    "grid",
+    "framing",
+    "framingsystem",
+];
+
+/// What a row of the tree renames, as F2 and its menu's Rename do: a target that survives the tree being built again each
+/// frame, not a node that is made again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Ren {
+    /// A level's floor plan row: the name is the level's.
+    Level(Id),
+    /// A level's ceiling plan row: the name is the level's, but it is its own row, with its own editor.
+    CeilingLevel(Id),
+    /// A plan view, a section, an elevation, a callout, a 3D view, a schedule, a panel schedule or a reinforcement detail.
+    View(Id),
+    /// A plan view listed under Ceiling Plans (the same view is listed under Floor Plans too): its own row and editor.
+    CeilingView(Id),
+    /// The default `{3D}`, before anything has made it an element.
+    Default3D,
+    Sheet(Id),
+    /// One of the schedules every project has, by its category (`schedule::VIEWS`), while it is not the project's own.
+    BuiltinSchedule(&'static str),
+    Family(String),
+    Type {
+        category: Option<&'static str>,
+        family: Option<String>,
+        name: String,
+    },
+}
+
+impl Ren {
+    /// A key that stays the same while the tree is made again: the rename editor's id, and what makes a row the one selected.
+    pub(crate) fn key(&self) -> String {
+        match self {
+            Ren::Level(id) => format!("level:{id}"),
+            Ren::CeilingLevel(id) => format!("ceiling:{id}"),
+            Ren::View(id) => format!("view:{id}"),
+            Ren::CeilingView(id) => format!("ceiling-view:{id}"),
+            Ren::Default3D => "3d:default".into(),
+            Ren::Sheet(id) => format!("sheet:{id}"),
+            Ren::BuiltinSchedule(cat) => format!("schedule:{cat}"),
+            Ren::Family(name) => format!("family:{name}"),
+            Ren::Type { category, family, name } => match (category, family) {
+                (Some(cat), _) => format!("type:{cat}:{name}"),
+                (None, Some(family)) => format!("type:{family}:{name}"),
+                (None, None) => format!("type:{name}"),
+            },
+        }
+    }
+}
+
+/// A name being edited in its row: what it renames, the text typed, the name it had, why the command refused it, and whether
+/// the field still needs the focus (opened, or kept open after an error).
+#[derive(Clone, Debug)]
+pub(crate) struct BrowserEdit {
+    pub target: Ren,
+    pub text: String,
+    pub was: String,
+    pub error: Option<String>,
+    /// The field asks for the focus next frame.
+    pub focus: bool,
+    /// The field opened: the whole name is selected, to type over.
+    pub select_all: bool,
+    /// The field's id where it was drawn: one place, even when the palette is drawn twice in a frame.
+    id: Option<egui::Id>,
+}
 
 /// A view or sheet picked in the browser: Ctrl adds or takes one, Shift a run of them, as in any list of the system's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +164,69 @@ impl Pick {
     }
 }
 
+/// A row picked in the Project Browser, as any list picks one: a view or sheet, a link, or a type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BrowserSel {
+    /// A view or sheet, as a print set holds it.
+    View(Pick),
+    /// An element that is no view or sheet: a link.
+    Element(Id),
+    /// A type of a system family or of the project's: Delete Type.
+    Type { category: String, name: String },
+    /// A type of a component family: Delete Type.
+    FamilyType { family: String, name: String },
+}
+
+impl BrowserSel {
+    /// The row a click picks, if it is one that can be picked.
+    fn of(act: &Act) -> Option<BrowserSel> {
+        match act {
+            Act::Open(sheet) => Some(BrowserSel::View(Pick::View(*sheet))),
+            Act::Open3D(id) => Some(BrowserSel::View(Pick::View3D(*id))),
+            Act::Select(id) => Some(BrowserSel::Element(*id)),
+            Act::Pick(category, name) | Act::EditType(category, name) => {
+                Some(BrowserSel::Type { category: (*category).to_string(), name: name.clone() })
+            }
+            Act::Place(family, ty) => Some(BrowserSel::FamilyType { family: family.clone(), name: ty.clone() }),
+            _ => None,
+        }
+    }
+
+    /// What Delete takes away, if anything: a built-in row, such as `{3D}` or a standard schedule, has none.
+    fn delete(&self) -> Option<BrowserDelete> {
+        match self {
+            BrowserSel::View(Pick::View(Sheet::Plan(id)))
+            | BrowserSel::View(Pick::View(Sheet::Ceiling(id)))
+            | BrowserSel::View(Pick::View(Sheet::Section(id)))
+            | BrowserSel::View(Pick::View(Sheet::Paper(id)))
+            | BrowserSel::View(Pick::View(Sheet::Table(id))) => Some(BrowserDelete::Element(*id)),
+            BrowserSel::View(Pick::View3D(Some(id))) => Some(BrowserDelete::Element(*id)),
+            BrowserSel::View(Pick::View(Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..))) | BrowserSel::View(Pick::View3D(None)) => {
+                None
+            }
+            BrowserSel::Element(id) => Some(BrowserDelete::Element(*id)),
+            BrowserSel::Type { category, name } => Some(BrowserDelete::Type { category: category.clone(), name: name.clone() }),
+            BrowserSel::FamilyType { family, name } => Some(BrowserDelete::FamilyType { family: family.clone(), name: name.clone() }),
+        }
+    }
+
+    /// The right-click menu's name for taking it away.
+    fn delete_label(&self) -> &'static str {
+        match self {
+            BrowserSel::Type { .. } | BrowserSel::FamilyType { .. } => msg!("Delete Type"),
+            _ => msg!("Delete"),
+        }
+    }
+}
+
+/// What deleting a picked row takes away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BrowserDelete {
+    Element(Id),
+    Type { category: String, name: String },
+    FamilyType { family: String, name: String },
+}
+
 /// What a click on an entry does.
 #[derive(Clone, Debug, PartialEq)]
 enum Act {
@@ -95,31 +237,54 @@ enum Act {
     Open3D(Option<Id>),
     /// A family's type: the Component tool places it.
     Place(String, String),
-    /// A plan's right-click menu: a duplicate of it, in a mode of the command's.
+    /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
-    /// A right-click menu's Delete: the elements it names go, as Delete takes them.
-    Delete(Vec<Id>),
+    /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
+    DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
     Do(&'static str, serde_json::Value),
     /// A system family's type: the Type Selector's now, for what is placed next.
     Pick(&'static str, String),
     /// A link: it is the selection, for Properties.
     Select(Id),
+    /// A framing system: select it and open its Framing System dialog.
+    EditFraming(Id),
+    /// A framing system or member: select it and open Place Members, prefilled.
+    PlaceFraming(Id),
     /// A Ctrl-click (toggles it) or a Shift-click (picks the run to it from the last picked; with Ctrl, adds the run).
-    Choose(Pick, bool, bool),
+    Choose(BrowserSel, bool, bool),
     /// Create Print Set…, of these.
     NewSet(Vec<Pick>),
     /// Open the Publisher from the browser's right-click menu.
     Publisher,
     /// Expand All, or Collapse All.
     Fold(bool),
-    /// A curtain panel's or a mullion's type: Type Properties on it.
+    /// A type's Type Properties: a curtain panel's, a mullion's or a framing type's.
     EditType(&'static str, String),
+    /// A system family's New Type…: Type Properties over a fresh name, made on OK.
+    NewType(&'static str),
     /// A type's Select All Instances submenu, followed by its chosen scope.
     Instances(serde_json::Value),
     SelectInstances(serde_json::Value, crate::context::InstanceScope),
     /// Show as Underlay: the view under the one on screen.
     Underlay(Id),
+    /// Find Index…: the file of a scan's index, picked in the system's dialog.
+    FindIndex(String),
+    /// Delete Index…: asked first.
+    DeleteIndex(String),
+    /// Rebuild Index: built on a thread of its own, in a box with its progress.
+    RebuildIndex(String),
+    /// Rename the row: F2, or the menu's Rename.
+    Rename(Ren),
+}
+
+/// A schedule dragged out of the Project Browser onto a sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum DragSchedule {
+    /// One of the seven every project has, by its category.
+    Builtin(&'static str),
+    /// A schedule of the project's, by id.
+    Schedule(Id),
 }
 
 /// An entry of the tree, or a group of them.
@@ -134,19 +299,71 @@ struct Node {
     kids: Vec<Node>,
     /// Its right-click menu: each item's label and what it does.
     menu: Vec<(&'static str, Act)>,
+    /// What dragging it to a sheet would place: schedules alone.
+    drag: Option<DragSchedule>,
+    /// The row a click picks; a group or a header has none.
+    sel: Option<BrowserSel>,
+    /// What Delete takes away; none for a group, a header or a built-in row.
+    delete: Option<BrowserDelete>,
+    /// What F2 renames on it: none for a group, a category or a link.
+    rename: Option<Ren>,
+}
+
+/// Whether `node` or any of its descendants is labelled `label`: the path a family reveal opens.
+fn holds(node: &Node, label: &str) -> bool {
+    node.label == label || node.kids.iter().any(|k| holds(k, label))
 }
 
 impl Node {
     fn group(label: &str, open: bool, kids: Vec<Node>) -> Node {
-        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new() }
+        Node {
+            label: label.to_string(),
+            act: Act::Group,
+            on: false,
+            open,
+            kids,
+            menu: Vec::new(),
+            drag: None,
+            sel: None,
+            delete: None,
+            rename: None,
+        }
     }
 
     fn leaf(label: &str, act: Act, on: bool) -> Node {
-        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new() }
+        let sel = BrowserSel::of(&act);
+        let delete = sel.as_ref().and_then(BrowserSel::delete);
+        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new(), drag: None, sel, delete, rename: None }
     }
 
     fn with_menu(mut self, menu: Vec<(&'static str, Act)>) -> Node {
         self.menu = menu;
+        self
+    }
+
+    /// The row renames `ren`: F2 or its menu's Rename.
+    fn renamed(mut self, ren: Ren) -> Node {
+        self.rename = Some(ren);
+        self
+    }
+
+    fn with_drag(mut self, drag: Option<DragSchedule>) -> Node {
+        self.drag = drag;
+        self
+    }
+
+    /// The row stands for element `id`, whatever a click on it opens: picking and Delete take that element (a text table's row
+    /// opens the view it is on, which Delete must not take).
+    fn standing_for(mut self, id: Id) -> Node {
+        let sel = BrowserSel::Element(id);
+        self.delete = sel.delete();
+        self.sel = Some(sel);
+        self
+    }
+
+    /// A built-in row, such as `{3D}` or a standard schedule: it can be picked, but not deleted.
+    fn not_deletable(mut self) -> Node {
+        self.delete = None;
         self
     }
 
@@ -168,6 +385,18 @@ impl Node {
         out.extend(self.pick());
         for k in &self.kids {
             k.picks(&left, out);
+        }
+    }
+
+    /// Every row a click picks, in order, as far as it shows for `words`: what a Shift-click takes a run of.
+    fn sels(&self, words: &[String], out: &mut Vec<BrowserSel>) {
+        if !self.shows(words) {
+            return;
+        }
+        let left: Vec<String> = words.iter().filter(|w| spans(&self.label, w).is_none()).cloned().collect();
+        out.extend(self.sel.clone());
+        for k in &self.kids {
+            k.sels(&left, out);
         }
     }
 
@@ -238,7 +467,17 @@ pub fn words(find: &str) -> Vec<String> {
 
 impl BimApp {
     /// The Project Browser's palette: the minimap of the view, its tabs and its search over the tree, which scrolls under them.
+    /// A family just loaded: the Project Browser shows Families, opened down to it, scrolled to it and highlighted.
+    pub(crate) fn reveal_family(&mut self, name: &str) {
+        self.browser_tab = Tab::Families;
+        self.browser_reveal = Some(name.to_string());
+        self.browser_scroll = true;
+        // The path to it opens; its types stay as they were.
+        self.browser_fold = None;
+    }
+
     pub(crate) fn browser_palette(&mut self, ui: &mut Ui) {
+        self.browser_rect = ui.max_rect();
         egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 }).show(ui, |ui| {
             self.minimap(ui);
             self.browser_tabs(ui);
@@ -330,65 +569,108 @@ impl BimApp {
 
     /// The tree: what the tab keeps to, as far as it matches the search.
     fn browser(&mut self, ui: &mut Ui) {
-        if self.browser_tab == Tab::Legends {
-            ui.label(egui::RichText::new(t("Legends are coming in a later version.")).color(pal().muted));
-            return;
-        }
         let tree = self.browser_tree();
         let words = words(&self.browser_find);
+        // A target that undo, a delete or closing the project took away is no longer picked or edited.
+        if self.browser_ren.as_ref().is_some_and(|r| !self.ren_exists(r)) {
+            self.browser_ren = None;
+        }
+        if let Some(edit) = &self.browser_edit
+            && !self.ren_exists(&edit.target)
+        {
+            let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+            self.browser_edit = None;
+            ui.memory_mut(|m| m.surrender_focus(id));
+        }
         let shown: Vec<&Node> = tree.iter().filter(|n| n.shows(&words)).collect();
+        // The palette's empty space, under the rows: a click there lets the picking go. A hit test, not a widget: an
+        // invisible clickable area would be a nameless focus stop for screen readers and the title bar's keyboard order.
+        let tree_rect = ui.max_rect();
+        let clicked_empty =
+            |ui: &Ui| ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| tree_rect.contains(p)));
         if shown.is_empty() {
             let note = if words.is_empty() { t("Nothing here yet.") } else { t("Nothing matches the search.") };
             ui.label(egui::RichText::new(note).color(pal().muted));
+            if clicked_empty(ui) {
+                self.browser_sel.clear();
+                self.browser_picked.clear();
+                self.browser_anchor = None;
+                self.browser_ren = None;
+            }
             return;
         }
         let mut act = None;
+        // The row clicked, and what it renames: the outer option says a row (or the empty tree) was clicked, the inner one
+        // what it renames, none where it renames nothing and so F2 has nothing.
+        let mut click: Option<Option<Ren>> = None;
         for node in &shown {
-            self.browser_node(ui, node, &words, "", &mut act);
+            self.browser_node(ui, node, &words, "", &mut act, &mut click);
+        }
+        // A plain click on the palette's empty space lets the rows go; a click on a group only folds it.
+        let empty = act.is_none() && click.is_none() && !egui::Popup::is_any_open(ui.ctx()) && clicked_empty(ui);
+        if empty {
+            click = Some(None);
+        }
+        if let Some(ren) = click {
+            // A click on another row finishes the name being edited first, as the field losing the focus does, then the row
+            // does what it is clicked for.
+            if let Some(edit) = &self.browser_edit
+                && ren.as_ref() != Some(&edit.target)
+            {
+                let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+                self.finish_browser_rename(false);
+                if self.browser_edit.is_none() {
+                    ui.memory_mut(|m| m.surrender_focus(id));
+                }
+            }
+            self.browser_ren = ren;
+        }
+        // Scrolled once; a click anywhere hands the browser back to the user and the highlight goes.
+        self.browser_scroll = false;
+        if act.is_some() {
+            self.browser_reveal = None;
         }
         self.browser_fold = None;
-        // A plain click on a view picks it alone, and opens it.
-        if let Some(pick) = act.as_ref().and_then(|a| Node::leaf("", a.clone(), false).pick()) {
-            self.browser_picked = vec![pick];
-            self.browser_anchor = Some(pick);
-        }
         match act {
+            Some(Act::Rename(ren)) => self.begin_browser_rename(Some(ren)),
             Some(Act::Open(sheet)) => self.open_sheet(sheet),
             Some(Act::Open3D(id)) => self.open_3d(id),
-            Some(Act::Choose(pick, shift, ctrl)) => {
+            Some(Act::Choose(sel, shift, ctrl)) => {
                 let mut order = Vec::new();
                 for node in &shown {
-                    node.picks(&words, &mut order);
+                    node.sels(&words, &mut order);
                 }
-                let at = |p: &Pick| order.iter().position(|o| o == p);
-                match (shift, self.browser_anchor.as_ref().and_then(at), at(&pick)) {
+                let at = |s: &BrowserSel| order.iter().position(|o| o == s);
+                match (shift, self.browser_anchor.as_ref().and_then(at), at(&sel)) {
                     (true, Some(a), Some(b)) => {
                         let run = order[a.min(b)..=a.max(b)].to_vec();
                         if ctrl {
-                            for p in run {
-                                if !self.browser_picked.contains(&p) {
-                                    self.browser_picked.push(p);
+                            for s in run {
+                                if !self.browser_sel.contains(&s) {
+                                    self.browser_sel.push(s);
                                 }
                             }
                         } else {
-                            self.browser_picked = run;
+                            self.browser_sel = run;
                         }
                     }
                     _ => {
-                        // Ctrl adds what the window shows first, as the one picked before it.
-                        if self.browser_picked.is_empty()
-                            && let Some(open) = order.iter().find(|p| matches!(p, Pick::View(s) if *s == self.sheet))
+                        // Ctrl adds the view the window shows first, as the one picked before it.
+                        if matches!(sel, BrowserSel::View(_))
+                            && self.browser_sel.is_empty()
+                            && let Some(open) = order.iter().find(|s| matches!(s, BrowserSel::View(Pick::View(sh)) if *sh == self.sheet))
                         {
-                            self.browser_picked.push(*open);
+                            self.browser_sel.push(open.clone());
                         }
-                        if let Some(i) = self.browser_picked.iter().position(|p| *p == pick) {
-                            self.browser_picked.remove(i);
+                        if let Some(i) = self.browser_sel.iter().position(|s| *s == sel) {
+                            self.browser_sel.remove(i);
                         } else {
-                            self.browser_picked.push(pick);
+                            self.browser_sel.push(sel.clone());
                         }
-                        self.browser_anchor = Some(pick);
+                        self.browser_anchor = Some(sel);
                     }
                 }
+                self.sync_browser_picked();
             }
             Some(Act::NewSet(picks)) => {
                 let mut views: Vec<Id> = Vec::new();
@@ -411,9 +693,7 @@ impl BimApp {
             }
             Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
             Some(Act::Underlay(source)) => self.show_as_underlay(source),
-            Some(Act::Delete(ids)) => {
-                self.delete_elements(ids);
-            }
+            Some(Act::DeleteSel) => self.browser_delete(),
             Some(Act::Do(command, params)) => {
                 self.run(command, params);
             }
@@ -421,22 +701,71 @@ impl BimApp {
                 self.types.insert(category, name);
             }
             Some(Act::Select(id)) => self.selection = vec![id],
-            Some(Act::EditType(category, name)) => {
-                self.type_dialog = Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new()));
+            Some(Act::EditFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_system();
             }
+            Some(Act::PlaceFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_members();
+            }
+            Some(Act::EditType(category, name)) => {
+                self.type_dialog =
+                    Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new(), self.show_units));
+            }
+            Some(Act::NewType(category)) => self.new_type(category),
             Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
+            Some(Act::FindIndex(cloud)) => self.find_cloud_index(ui.ctx(), cloud),
+            Some(Act::DeleteIndex(cloud)) => self.index_delete = Some(cloud),
+            Some(Act::RebuildIndex(cloud)) => self.rebuild_cloud_index(cloud),
             _ => {}
+        }
+        if empty {
+            self.browser_sel.clear();
+            self.browser_picked.clear();
+            self.browser_anchor = None;
         }
     }
 
     /// An entry, or a group and what in it shows: the words its groups matched are spent, the rest must match below.
-    fn browser_node(&self, ui: &mut Ui, node: &Node, words: &[String], path: &str, act: &mut Option<Act>) {
+    fn browser_node(
+        &mut self,
+        ui: &mut Ui,
+        node: &Node,
+        words: &[String],
+        path: &str,
+        act: &mut Option<Act>,
+        click: &mut Option<Option<Ren>>,
+    ) {
         let left: Vec<String> = words.iter().filter(|w| spans(&node.label, w).is_none()).cloned().collect();
         let text = marked(ui, &node.label, words);
-        // Its right-click menu: its own items, a print set of what is picked (or of what it holds), and folding.
-        let menu = |ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>| {
-            browser_menu(ui, &node.menu, act);
+        // Its right-click menu: Rename, Delete (when the row can be deleted), its own items, a print set of what is picked (or
+        // of what it holds), and folding.
+        let menu = |ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>, delete_label: Option<&'static str>| {
+            if let Some(ren) = &node.rename {
+                let mut response = ui.add(Button::new(t("Rename")).shortcut_text("F2"));
+                if matches!(ren, Ren::Sheet(_)) {
+                    response = response.on_hover_text(t("A sheet's number changes in Properties."));
+                }
+                if response.clicked() {
+                    *act = Some(Act::Rename(ren.clone()));
+                    ui.close();
+                }
+                ui.separator();
+            }
+            let mut any = false;
+            if let Some(label) = delete_label {
+                if ui.button(t(label)).clicked() {
+                    *act = Some(Act::DeleteSel);
+                    ui.close();
+                }
+                any = true;
+            }
             if !node.menu.is_empty() {
+                browser_menu(ui, &node.menu, act);
+                any = true;
+            }
+            if any {
                 ui.separator();
             }
             if !picks.is_empty() {
@@ -465,44 +794,534 @@ impl BimApp {
                 ui.close();
             }
         };
+        let editing = self.browser_edit.as_ref().is_some_and(|e| Some(&e.target) == node.rename.as_ref());
+        // A click in the field is the row's own, not one on empty space, which would close it.
+        if editing && self.browser_name_editor(ui) {
+            *click = Some(node.rename.clone());
+        }
         if node.act != Act::Group {
-            let pick = node.pick();
-            let on = match pick {
-                Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
-                _ => node.on,
+            if editing {
+                return;
+            }
+            let sel = node.sel.clone();
+            let on = match &sel {
+                Some(s) => self.browser_sel.contains(s) || (self.browser_sel.len() <= 1 && node.on),
+                None => node.on,
             };
-            let r = ui.selectable_label(on, text);
-            if r.clicked() {
+            let r = if let Some(drag) = node.drag.clone() {
+                // The row senses the drag from the start: one widget with one id and one
+                // accessibility node, so a press and release still opens the schedule.
+                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+                r.dnd_set_drag_payload(drag);
+                if ui.ctx().is_being_dragged(r.id)
+                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
+                {
+                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+                    let pad = vec2(6.0, 3.0);
+                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+                    p.rect_filled(frame, 3.0, pal().surface);
+                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                    p.galley(frame.min + pad, galley, pal().text);
+                }
+                r
+            } else {
+                ui.selectable_label(on, text)
+            };
+            // A drag's release can still report a click on the row. Remember that a drag is in
+            // progress and ignore the click; the flag is cleared on the next frame after release.
+            let row_clicked = if node.drag.is_some() {
+                let dragging_key = egui::Id::new("schedule-dragging");
+                let release_key = egui::Id::new("schedule-drag-release");
+                let pressed = ui.input(|i| i.pointer.any_pressed());
+                let released = ui.input(|i| i.pointer.any_released());
+                if pressed {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                if r.drag_started() || r.dragged() {
+                    ui.data_mut(|d| d.insert_temp(dragging_key, true));
+                }
+                let dragging = ui.data(|d| d.get_temp::<bool>(dragging_key).unwrap_or(false));
+                let clicked = r.clicked() && !dragging;
+                if released {
+                    ui.data_mut(|d| d.insert_temp(release_key, true));
+                } else if ui.data(|d| d.get_temp::<bool>(release_key).unwrap_or(false)) {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                clicked
+            } else {
+                r.clicked()
+            };
+            if row_clicked {
+                *click = Some(node.rename.clone());
+                // The row's own click is the focus, whatever the palette's rect measured last frame.
+                self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
-                *act = Some(match pick {
-                    Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
-                    _ => node.act.clone(),
+                *act = Some(match sel.clone() {
+                    Some(s) if mods.command || mods.shift => Act::Choose(s, mods.shift, mods.command),
+                    _ => {
+                        if let Some(s) = sel.clone() {
+                            self.browser_sel = vec![s.clone()];
+                            self.browser_anchor = Some(s);
+                            self.sync_browser_picked();
+                        }
+                        node.act.clone()
+                    }
                 });
             }
+            if node.rename.is_some() && self.browser_ren == node.rename {
+                paint_selected(ui, r.rect);
+            }
+            // A right click outside the picked rows picks the one clicked, as a list does; one on them keeps them all.
+            if r.secondary_clicked()
+                && let Some(s) = sel.as_ref()
+            {
+                self.browser_focus = true;
+                if !self.browser_sel.contains(s) {
+                    self.browser_sel = vec![s.clone()];
+                    self.browser_anchor = Some(s.clone());
+                    self.sync_browser_picked();
+                }
+            }
             // Of the picked when it is one of them, else of itself.
+            let pick = sel.as_ref().and_then(|s| match s {
+                BrowserSel::View(p) => Some(*p),
+                _ => None,
+            });
             let picks = match pick {
                 Some(p) if self.browser_picked.len() > 1 && self.browser_picked.contains(&p) => self.browser_picked.clone(),
                 Some(p) => vec![p],
                 None => Vec::new(),
             };
-            r.context_menu(|ui| menu(ui, act, picks));
+            let delete = node.delete.as_ref().map(|_| sel.as_ref().map_or(msg!("Delete"), BrowserSel::delete_label));
+            r.context_menu(|ui| menu(ui, act, picks, delete));
             return;
         }
         let path = format!("{path}/{}", node.label);
+        if editing {
+            // The family's name is edited in its row; what it holds stays under it, open as it was.
+            let left_open = !words.is_empty() || self.browser_fold.unwrap_or(node.open);
+            if left_open {
+                ui.indent(("browser-edit", &path), |ui| {
+                    for kid in node.kids.iter().filter(|k| k.shows(&left)) {
+                        self.browser_node(ui, kid, &left, &path, act, click);
+                    }
+                });
+            }
+            return;
+        }
+        let reveal = self.browser_reveal.as_deref() == Some(node.label.as_str());
+        // A family reveal opens the groups above it, not the family's own types.
+        let on_path = self.browser_reveal.as_deref().is_some_and(|label| node.label != label && holds(node, label));
         let mut header = CollapsingHeader::new(text).id_salt(("browser", &path)).default_open(node.open);
-        if !words.is_empty() {
+        if on_path || !words.is_empty() {
             header = header.open(Some(true));
         } else if let Some(open) = self.browser_fold {
             header = header.open(Some(open));
         }
         let shown = header.show(ui, |ui| {
             for kid in node.kids.iter().filter(|k| k.shows(&left)) {
-                self.browser_node(ui, kid, &left, &path, act);
+                self.browser_node(ui, kid, &left, &path, act, click);
             }
         });
+        if reveal {
+            if self.browser_scroll {
+                shown.header_response.scroll_to_me(Some(egui::Align::Center));
+            }
+            ui.painter().rect_filled(shown.header_response.rect, 4.0, pal().accent.gamma_multiply(0.12));
+            ui.painter().rect_stroke(shown.header_response.rect, 4.0, Stroke::new(1.5, pal().accent), egui::StrokeKind::Inside);
+        }
+        if shown.header_response.clicked() {
+            *click = Some(node.rename.clone());
+            self.browser_focus = true;
+        }
+        if node.rename.is_some() && self.browser_ren == node.rename {
+            paint_selected(ui, shown.header_response.rect);
+        }
         let mut picks = Vec::new();
         node.picks(words, &mut picks);
-        shown.header_response.context_menu(|ui| menu(ui, act, picks));
+        shown.header_response.context_menu(|ui| menu(ui, act, picks, None));
+    }
+
+    /// Delete what the browser's picked rows hold: their elements in one `delete`, their types through `delete_type`, all as
+    /// one undo step. A built-in row has nothing to delete and stays picked; an error leaves the model and the picking as they
+    /// were.
+    pub(crate) fn browser_delete(&mut self) {
+        let mut targets: Vec<BrowserDelete> = Vec::new();
+        for sel in &self.browser_sel {
+            if let Some(target) = sel.delete().map(|t| self.of_level(t))
+                && !targets.contains(&target)
+            {
+                targets.push(target);
+            }
+        }
+        if targets.is_empty() {
+            return;
+        }
+        let mut ids: Vec<Id> = Vec::new();
+        for target in &targets {
+            if let BrowserDelete::Element(id) = target
+                && !ids.contains(id)
+            {
+                ids.push(*id);
+            }
+        }
+        let mut commands: Vec<(&str, serde_json::Value)> = Vec::new();
+        if !ids.is_empty() {
+            commands.push(("delete", serde_json::json!({"ids": ids})));
+        }
+        for target in &targets {
+            match target {
+                BrowserDelete::Type { category, name } => {
+                    commands.push(("delete_type", serde_json::json!({"category": category, "type": name})));
+                }
+                BrowserDelete::FamilyType { family, name } => {
+                    commands.push(("delete_type", serde_json::json!({"family": family, "type": name})));
+                }
+                BrowserDelete::Element(_) => {}
+            }
+        }
+        let count = targets.len();
+        match self.exec_batch("Delete", &commands) {
+            Ok(_) => {
+                // The rows deleted go; a built-in row picked alongside them stays.
+                self.browser_sel.retain(|s| s.delete().is_none());
+                self.sync_browser_picked();
+                if self.browser_sel.is_empty() {
+                    self.browser_anchor = None;
+                }
+                let model = &self.session.model;
+                let selection = &mut self.selection;
+                selection.retain(|id| model.elements.get(*id).is_some());
+                self.leave_deleted_view();
+                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false };
+            }
+            Err(e) => self.status = crate::Status { text: e, error: true },
+        }
+    }
+
+    /// A level's own plan, a view of its own once renamed, still stands for its level: Delete on its row takes what it
+    /// took before the rename.
+    fn of_level(&self, target: BrowserDelete) -> BrowserDelete {
+        let m = &self.session.model;
+        match target {
+            BrowserDelete::Element(id) => {
+                BrowserDelete::Element(m.plan_view(id).filter(|v| v.primary).and_then(|v| m.elements.id(v.level)).unwrap_or(id))
+            }
+            other => other,
+        }
+    }
+
+    /// The views and sheets among the picked rows, in order: what Properties shows for several and a print set holds.
+    fn sync_browser_picked(&mut self) {
+        self.browser_picked = self
+            .browser_sel
+            .iter()
+            .filter_map(|s| match s {
+                BrowserSel::View(p) => Some(*p),
+                _ => None,
+            })
+            .collect();
+    }
+
+    /// A deletion that took the view on screen opens the first plan, or the 3D view when the project has no level left.
+    fn leave_deleted_view(&mut self) {
+        let m = &self.session.model;
+        let gone = match self.sheet {
+            Sheet::Plan(id) | Sheet::Ceiling(id) => m.level(id).is_none() && m.elements.get(id).is_none(),
+            Sheet::Section(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
+            Sheet::Paper(id) => m.sheet(id).is_none(),
+            Sheet::View3D | Sheet::Schedule(_) | Sheet::Family(..) => false,
+        };
+        if gone {
+            if let Some((id, _)) = self.session.model.levels().first() {
+                let id = *id;
+                self.open_sheet(Sheet::Plan(id));
+            } else {
+                self.open_sheet(Sheet::View3D);
+            }
+        }
+    }
+
+    /// The name being edited, in the row it belongs to: Enter saves, Esc cancels, and losing the focus saves what it can and
+    /// cancels what it can't, so the user is never locked in the field. Whether the field was clicked.
+    fn browser_name_editor(&mut self, ui: &mut Ui) -> bool {
+        let Some(mut edit) = self.browser_edit.take() else { return false };
+        let id = ui.make_persistent_id(("browser-rename", edit.target.key()));
+        edit.id = Some(id);
+        // Esc closes the editor: the name stays as it was.
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            ui.memory_mut(|m| m.surrender_focus(id));
+            self.status = crate::Status::default();
+            return false;
+        }
+        let (focus, select_all) = (edit.focus, edit.select_all);
+        edit.focus = false;
+        edit.select_all = false;
+        let mut text = edit.text.clone();
+        let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(ui.available_width()).char_limit(MAX_TEXT));
+        let accessible = t("New name").to_string();
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, accessible.clone()));
+        if focus {
+            r.request_focus();
+            if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
+                let end = CCursor::new(text.chars().count());
+                let range = if select_all { CCursorRange::two(CCursor::new(0), end) } else { CCursorRange::one(end) };
+                state.cursor.set_char_range(Some(range));
+                state.store(ui.ctx(), id);
+            }
+        }
+        edit.text = text;
+        if let Some(error) = &edit.error {
+            r.clone().on_hover_text(error);
+            paint_refused(ui, r.rect);
+            ui.label(egui::RichText::new(error).color(pal().error).small());
+        }
+        let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        let lost = r.lost_focus();
+        if entered || lost {
+            let keep = entered;
+            self.browser_edit = Some(edit);
+            self.finish_browser_rename(keep);
+            if self.browser_edit.is_none() {
+                ui.memory_mut(|m| m.surrender_focus(id));
+            }
+        } else {
+            self.browser_edit = Some(edit);
+        }
+        r.clicked()
+    }
+
+    /// Whether a row can still be renamed: its element, family or type is still the project's.
+    pub(crate) fn ren_exists(&self, ren: &Ren) -> bool {
+        let m = &self.session.model;
+        match ren {
+            Ren::Level(id) | Ren::CeilingLevel(id) => matches!(m.elements.get(*id), Some(Element::Level(_))),
+            Ren::View(id) | Ren::CeilingView(id) => matches!(
+                m.elements.get(*id),
+                Some(
+                    Element::PlanView(_)
+                        | Element::Section(_)
+                        | Element::Elevation(_)
+                        | Element::DetailView(_)
+                        | Element::View3D(_)
+                        | Element::Schedule(_)
+                        | Element::PanelSchedule(_)
+                        | Element::RebarDetail(_)
+                )
+            ),
+            Ren::Default3D => true,
+            Ren::Sheet(id) => m.sheet(*id).is_some(),
+            Ren::BuiltinSchedule(cat) => schedule::builtin(None, Some(cat)).is_some(),
+            Ren::Family(name) => m.families.contains_key(name),
+            Ren::Type { category, family, name } => match (category, family) {
+                (Some(cat), _) => m.type_names(cat).contains(&name.as_str()),
+                (None, Some(family)) => m.families.get(family).is_some_and(|f| f.types.contains_key(name)),
+                (None, None) => false,
+            },
+        }
+    }
+
+    /// What a row is called now: a sheet by its name alone, the default `{3D}`, a built-in schedule as it shows.
+    fn ren_name(&self, ren: &Ren) -> String {
+        let m = &self.session.model;
+        match ren {
+            Ren::Level(id) | Ren::View(id) | Ren::CeilingView(id) => m.view_name(*id).unwrap_or_default().to_string(),
+            Ren::CeilingLevel(id) => m.ceiling_view_name(*id).unwrap_or_default().to_string(),
+            Ren::Sheet(id) => m.sheet(*id).map_or_else(String::new, |s| s.name.clone()),
+            Ren::Default3D => "{3D}".to_string(),
+            Ren::BuiltinSchedule(cat) => schedule::standard(m, cat).1.name,
+            Ren::Family(name) => name.clone(),
+            Ren::Type { name, .. } => name.clone(),
+        }
+    }
+
+    /// The command's parameters for renaming `ren` to `to`.
+    fn ren_params(&self, ren: &Ren, to: &str) -> serde_json::Value {
+        match ren {
+            Ren::Level(id) => serde_json::json!({"level": id, "plan": "floor", "rename": to}),
+            Ren::CeilingLevel(id) => serde_json::json!({"level": id, "plan": "ceiling", "rename": to}),
+            Ren::View(id) | Ren::CeilingView(id) | Ren::Sheet(id) => serde_json::json!({"id": id, "rename": to}),
+            Ren::Default3D => serde_json::json!({"view": "{3D}", "rename": to}),
+            Ren::BuiltinSchedule(cat) => serde_json::json!({"schedule": cat, "rename": to}),
+            Ren::Family(name) => serde_json::json!({"family": name, "rename": to}),
+            Ren::Type { category: Some(cat), name, .. } => serde_json::json!({"category": cat, "type": name, "rename": to}),
+            Ren::Type { family: Some(family), name, .. } => serde_json::json!({"family": family, "type": name, "rename": to}),
+            Ren::Type { .. } => serde_json::Value::Null,
+        }
+    }
+
+    /// Opens the name editor on `target`, or on the row picked when it is none. A second F2 on the same row selects the name.
+    pub(crate) fn begin_browser_rename(&mut self, target: Option<Ren>) {
+        let Some(ren) = target.or_else(|| self.browser_ren.clone()) else {
+            self.status = crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false };
+            return;
+        };
+        if !self.ren_exists(&ren) {
+            self.browser_ren = None;
+            self.browser_edit = None;
+            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true };
+            return;
+        }
+        self.browser_ren = Some(ren.clone());
+        if let Some(edit) = &mut self.browser_edit
+            && edit.target == ren
+        {
+            edit.focus = true;
+            edit.select_all = true;
+            return;
+        }
+        let was = self.ren_name(&ren);
+        self.browser_edit = Some(BrowserEdit { target: ren, text: was.clone(), was, error: None, focus: true, select_all: true, id: None });
+        self.status = crate::Status::default();
+    }
+
+    /// Saves the name being edited: one command, one Undo step. With `keep` the editor stays open on what the command
+    /// refused, so Enter never loses what was typed.
+    pub(crate) fn finish_browser_rename(&mut self, keep: bool) {
+        let Some(edit) = self.browser_edit.clone() else { return };
+        // The target went while the field was open (Undo, a delete): the editor closes and no command runs.
+        if !self.ren_exists(&edit.target) {
+            self.browser_edit = None;
+            self.browser_ren = None;
+            return;
+        }
+        let text = edit.text.trim().to_string();
+        if text.chars().count() > MAX_TEXT {
+            let error = tf("A name is at most {} characters.", &[&MAX_TEXT.to_string()]);
+            self.rename_refused(edit, error, keep);
+            return;
+        }
+        if text.is_empty() {
+            self.rename_refused(edit, t("A name can't be empty.").to_string(), keep);
+            return;
+        }
+        if text == edit.was {
+            self.browser_edit = None;
+            self.status = crate::Status::default();
+            return;
+        }
+        let params = self.ren_params(&edit.target, &text);
+        match self.exec("rename", &params) {
+            Ok(reply) => {
+                self.browser_edit = None;
+                self.status = crate::Status::default();
+                self.renamed(edit, &text, &reply);
+            }
+            Err(error) => self.rename_refused(edit, error, keep),
+        }
+    }
+
+    /// The editor stays open on what was refused, or closes and says why in the status line.
+    fn rename_refused(&mut self, mut edit: BrowserEdit, error: String, keep: bool) {
+        if keep {
+            edit.error = Some(error);
+            edit.focus = true;
+            edit.select_all = false;
+            self.browser_edit = Some(edit);
+            self.status = crate::Status::default();
+        } else {
+            self.browser_edit = None;
+            self.status = crate::Status { text: error, error: true };
+        }
+    }
+
+    /// What follows a successful rename: the row stays picked at its new name, and Component and the Type Selector follow the
+    /// family or the type, so they don't go on placing a name that is gone.
+    fn renamed(&mut self, edit: BrowserEdit, to: &str, reply: &serde_json::Value) {
+        let id = reply.get("id").and_then(serde_json::Value::as_u64);
+        if matches!(&edit.target, Ren::Default3D)
+            && let Some(id) = id
+        {
+            self.open_3d(Some(id));
+        }
+        // A level's own plan made a view: its tabs, and the views picked for printing, follow the new view.
+        if let Some(id) = id {
+            let level = match edit.target {
+                Ren::Level(level) => Some((level, false)),
+                Ren::CeilingLevel(level) => Some((level, true)),
+                _ => None,
+            };
+            if let Some((level, ceiling)) = level {
+                let old = if ceiling { Sheet::Ceiling(level) } else { Sheet::Plan(level) };
+                let new = if ceiling { Sheet::Ceiling(id) } else { Sheet::Plan(id) };
+                for sheet in &mut self.views {
+                    if *sheet == old {
+                        *sheet = new;
+                    }
+                }
+                for float in &mut self.floating {
+                    if float.sheet == old {
+                        float.sheet = new;
+                    }
+                }
+                if let Some(temp) = self.temporary.remove(&old) {
+                    self.temporary.insert(new, temp);
+                }
+                if self.sheet == old {
+                    self.sheet = new;
+                }
+                if self.front == old {
+                    self.front = new;
+                }
+            }
+        }
+        let target = match &edit.target {
+            Ren::Level(one) => id.map_or(Ren::Level(*one), Ren::View),
+            Ren::CeilingLevel(one) => id.map_or(Ren::CeilingLevel(*one), Ren::CeilingView),
+            Ren::View(one) => Ren::View(*one),
+            Ren::CeilingView(one) => Ren::CeilingView(*one),
+            Ren::Sheet(one) => Ren::Sheet(*one),
+            Ren::Default3D => id.map_or(Ren::Default3D, Ren::View),
+            Ren::BuiltinSchedule(cat) => Ren::BuiltinSchedule(cat),
+            Ren::Family(_) => Ren::Family(to.to_string()),
+            Ren::Type { category, family, .. } => Ren::Type { category: *category, family: family.clone(), name: to.to_string() },
+        };
+        // The list's picks follow the new view or name, so Delete and a print set never act on one that is gone.
+        let moved = |sel: &mut BrowserSel| match (sel, &edit.target) {
+            (BrowserSel::View(Pick::View(Sheet::Plan(k))), Ren::Level(level))
+            | (BrowserSel::View(Pick::View(Sheet::Ceiling(k))), Ren::CeilingLevel(level))
+                if *k == *level =>
+            {
+                *k = id.unwrap_or(*k);
+            }
+            (BrowserSel::View(Pick::View3D(k @ None)), Ren::Default3D) => *k = id,
+            (BrowserSel::Type { category, name }, Ren::Type { category: Some(c), .. }) if *category == **c && *name == edit.was => {
+                *name = to.to_string();
+            }
+            (BrowserSel::FamilyType { family, name }, Ren::Type { family: Some(f), .. }) if *family == *f && *name == edit.was => {
+                *name = to.to_string();
+            }
+            (BrowserSel::FamilyType { family, .. }, Ren::Family(_)) if *family == edit.was => *family = to.to_string(),
+            _ => {}
+        };
+        self.browser_sel.iter_mut().chain(self.browser_anchor.iter_mut()).for_each(moved);
+        self.sync_browser_picked();
+        if let Ren::Family(_) = &edit.target
+            && let Some((family, _)) = &mut self.component
+            && *family == edit.was
+        {
+            *family = to.to_string();
+        }
+        if let Ren::Type { category, family, .. } = &edit.target {
+            if let Some(cat) = category
+                && self.types.get(cat).is_some_and(|t| *t == edit.was)
+            {
+                self.types.insert(cat, to.to_string());
+            }
+            if let Some(family) = family
+                && self.component.as_ref().is_some_and(|(f, t)| f == family && *t == edit.was)
+            {
+                self.component = Some((family.clone(), to.to_string()));
+            }
+        }
+        self.browser_ren = Some(target);
     }
 
     /// A name for a new print set that no set has: Print Set 1, 2…
@@ -523,16 +1342,30 @@ impl BimApp {
             out.push(self.schedules_node());
         }
         if wants(Tab::Sheets) && (tab == Tab::Sheets || !self.sheets().is_empty()) {
-            let sheets = self.sheets().into_iter().map(|(id, name)| self.view_leaf(&name, Sheet::Paper(id))).collect();
+            let sheets =
+                self.sheets().into_iter().map(|(id, name)| self.view_leaf(&name, Sheet::Paper(id)).renamed(Ren::Sheet(id))).collect();
             out.push(Node::group(t("Sheets (all)"), true, sheets));
         }
         if wants(Tab::Families) {
             out.push(self.families_node(tab == Tab::Families));
         }
+        if wants(Tab::Legends) {
+            out.push(self.legends_node());
+        }
         if tab == Tab::All
             && let Some(links) = self.links_node()
         {
             out.push(links);
+        }
+        if tab == Tab::All
+            && let Some(framing) = self.framing_node()
+        {
+            out.push(framing);
+        }
+        if tab == Tab::All
+            && let Some(scans) = self.scans_node()
+        {
+            out.push(scans);
         }
         // Keeping to one kind, its group is all there is: what's in it, without it.
         if tab != Tab::All && out.len() == 1 {
@@ -562,7 +1395,44 @@ impl BimApp {
     }
 
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
-        Node::leaf(name, Act::Open(sheet), self.sheet == sheet)
+        // A schedule may be dragged to a sheet; a panel schedule or a reinforcement detail is not one.
+        let drag = match sheet {
+            Sheet::Schedule(cat) => Some(DragSchedule::Builtin(cat)),
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::Schedule(_))) => {
+                Some(DragSchedule::Schedule(id))
+            }
+            _ => None,
+        };
+        Node::leaf(name, Act::Open(sheet), self.sheet == sheet).with_drag(drag)
+    }
+
+    /// Legends: the tables, legends and note blocks on sheets and views, each opening the view that holds it.
+    fn legends_node(&self) -> Node {
+        let m = &self.session.model;
+        let mut items: Vec<(Id, String, Sheet)> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| {
+                let Element::Table(tb) = e else { return None };
+                let host = m.elements.id(tb.view)?;
+                let sheet = match m.elements.get(host) {
+                    Some(Element::Sheet(_)) => Sheet::Paper(host),
+                    Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
+                    Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    _ => return None,
+                };
+                let kind = match tb.kind {
+                    bimcraft_core::table::TableKind::Table => t("TextTable"),
+                    bimcraft_core::table::TableKind::Legend => t("Legend"),
+                    bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                };
+                let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
+                Some((*id, title, sheet))
+            })
+            .collect();
+        items.sort_by(|a, b| a.1.cmp(&b.1));
+        let leaves = items.into_iter().map(|(id, name, sheet)| Node::leaf(&name, Act::Open(sheet), false).standing_for(id)).collect();
+        Node::group(t("Legends"), true, leaves)
     }
 
     /// Views (all): plans, ceiling plans, the 3D view, elevations and sections.
@@ -575,30 +1445,43 @@ impl BimApp {
             v.sort_by(|a, b| a.1.cmp(&b.1));
             v
         };
-        // Each level's own plan, then its plan views, which also have a right-click Delete.
-        let keyed: Vec<(Id, String, bool)> = levels
-            .iter()
-            .flat_map(|(id, name)| {
-                let views = m.plan_views(*id).into_iter().map(|(v, pv)| (v, pv.name.clone(), true));
-                std::iter::once((*id, name.clone(), false)).chain(views)
-            })
-            .collect();
-        let plan_leaf = |id: Id, name: &str, view: bool, sheet: Sheet| {
+        let plan_leaf = |id: Id, name: &str, sheet: Sheet, ren: Ren| {
             let mut menu = vec![
                 (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
                 (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
                 (msg!("Duplicate as Dependent"), Act::Duplicate(id, "dependent")),
             ];
-            if view {
-                menu.push(("Delete", Act::Delete(vec![id])));
-            }
             if self.underlay_target().is_some_and(|on| on != id) {
                 menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
             }
-            self.view_leaf(name, sheet).with_menu(menu)
+            self.view_leaf(name, sheet).with_menu(menu).renamed(ren)
         };
-        let plans = keyed.iter().map(|(id, name, view)| plan_leaf(*id, name, *view, Sheet::Plan(*id))).collect();
-        let ceilings = keyed.iter().map(|(id, name, view)| plan_leaf(*id, name, *view, Sheet::Ceiling(*id))).collect();
+        // Each level's own plan, which is its own primary `PlanView` once renamed, then its plan views.
+        let own_or_duplicates = |ceiling: bool| {
+            levels.iter().flat_map(move |(level, level_name)| {
+                let primary = m.primary_plan(*level, ceiling);
+                let own_id = primary.unwrap_or(*level);
+                let own_name = if ceiling && primary.is_none() {
+                    m.ceiling_view_name(*level).unwrap_or(level_name).to_string()
+                } else {
+                    m.view_name(own_id).unwrap_or(level_name).to_string()
+                };
+                let (sheet, ren) = match (primary, ceiling) {
+                    (Some(v), false) => (Sheet::Plan(v), Ren::View(v)),
+                    (Some(v), true) => (Sheet::Ceiling(v), Ren::CeilingView(v)),
+                    (None, false) => (Sheet::Plan(own_id), Ren::Level(own_id)),
+                    (None, true) => (Sheet::Ceiling(own_id), Ren::CeilingLevel(own_id)),
+                };
+                let own = plan_leaf(own_id, &own_name, sheet, ren);
+                let copies = m.plan_views(*level).into_iter().map(move |(v, pv)| {
+                    let (sheet, ren) = if ceiling { (Sheet::Ceiling(v), Ren::CeilingView(v)) } else { (Sheet::Plan(v), Ren::View(v)) };
+                    plan_leaf(v, &pv.name, sheet, ren)
+                });
+                std::iter::once(own).chain(copies)
+            })
+        };
+        let plans: Vec<Node> = own_or_duplicates(false).collect();
+        let ceilings: Vec<Node> = own_or_duplicates(true).collect();
         let mut kids = vec![
             Node::group(t("Floor Plans"), true, plans),
             Node::group(t("Ceiling Plans"), true, ceilings),
@@ -606,15 +1489,17 @@ impl BimApp {
                 // Every 3D view: the default `{3D}` (made when first changed; shown even before it exists), then each
                 // camera view. Opening one stands the 3D tab where its camera looks from.
                 let active = self.active_3d();
-                let mut three: Vec<Node> = vec![match m.default_3d() {
-                    Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), active == Some(id)),
-                    None => Node::leaf("{3D}", Act::Open3D(None), active.is_none()),
-                }];
+                let mut three: Vec<Node> = vec![
+                    match m.default_3d() {
+                        Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), active == Some(id)).renamed(Ren::View(id)),
+                        None => Node::leaf("{3D}", Act::Open3D(None), active.is_none()).renamed(Ren::Default3D),
+                    }
+                    .not_deletable(),
+                ];
                 // A rare kind, kept by the lookup: the browser is built every frame.
                 three.extend(m.lookup().rare("view3d").filter_map(|id| Some((id, m.elements.get(id)?))).filter_map(|(id, e)| match e {
                     Element::View3D(v) if v.name != "{3D}" => {
-                        let leaf = Node::leaf(&v.name, Act::Open3D(Some(id)), active == Some(id));
-                        Some(leaf.with_menu(vec![("Delete", Act::Delete(vec![id]))]))
+                        Some(Node::leaf(&v.name, Act::Open3D(Some(id)), active == Some(id)).renamed(Ren::View(id)))
                     }
                     _ => None,
                 }));
@@ -626,15 +1511,48 @@ impl BimApp {
             let views = views(category);
             if !views.is_empty() {
                 let leaf = |id: Id, name: &str| {
-                    let node = self.view_leaf(name, Sheet::Section(id));
-                    if self.underlay_target().is_some_and(|on| on != id) {
-                        node.with_menu(vec![(msg!("Show as Underlay"), Act::Underlay(id))])
-                    } else {
-                        node
+                    let node = self.view_leaf(name, Sheet::Section(id)).renamed(Ren::View(id));
+                    let mut menu = Vec::new();
+                    if category == "section" || category == "elevation" {
+                        menu.push((msg!("Duplicate"), Act::Duplicate(id, "duplicate")));
                     }
+                    if self.underlay_target().is_some_and(|on| on != id) {
+                        menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
+                    }
+                    node.with_menu(menu)
                 };
                 kids.push(Node::group(t(group), true, views.iter().map(|(id, name)| leaf(*id, name)).collect()));
             }
+        }
+        // Detail views, each under the view they are a fragment of, as Revit's callouts are.
+        let mut by_parent: std::collections::BTreeMap<Id, Vec<(Id, String)>> = std::collections::BTreeMap::new();
+        for id in m.rare("detail") {
+            let Some(Element::DetailView(v)) = m.elements.get(id) else { continue };
+            if let Some(parent) = m.elements.id(v.parent) {
+                by_parent.entry(parent).or_default().push((id, v.name.clone()));
+            }
+        }
+        if !by_parent.is_empty() {
+            let mut parents: Vec<(String, Vec<Node>)> = by_parent
+                .into_iter()
+                .map(|(parent, mut details)| {
+                    details.sort_by(|a, b| a.1.cmp(&b.1));
+                    let leaves = details
+                        .into_iter()
+                        .map(|(id, name)| {
+                            let sheet = if m.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) };
+                            self.view_leaf(&name, sheet).renamed(Ren::View(id))
+                        })
+                        .collect();
+                    (m.view_name(parent).unwrap_or_default().to_string(), leaves)
+                })
+                .collect();
+            parents.sort_by(|a, b| a.0.cmp(&b.0));
+            kids.push(Node::group(
+                t("Callouts"),
+                true,
+                parents.into_iter().map(|(parent, leaves)| Node::group(&parent, true, leaves)).collect(),
+            ));
         }
         Node::group(t("Views (all)"), true, kids)
     }
@@ -649,22 +1567,85 @@ impl BimApp {
                     (Some(_), sc) => sc.name,
                     (None, _) => t(name).to_string(),
                 };
-                self.view_leaf(&name, Sheet::Schedule(cat))
+                self.view_leaf(&name, Sheet::Schedule(cat)).renamed(Ren::BuiltinSchedule(cat)).not_deletable()
             })
             .collect();
         // The project's own have a right-click Delete; the seven every project has stay.
-        kids.extend(
-            self.schedules()
-                .into_iter()
-                .map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).with_menu(vec![("Delete", Act::Delete(vec![id]))])),
-        );
+        kids.extend(self.schedules().into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))));
         // The panel schedules of the distribution boards.
         let panels = self.panel_schedules();
         if !panels.is_empty() {
-            let leaves = panels.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id))).collect();
+            let leaves = panels.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))).collect();
             kids.push(Node::group(t("Panel Schedules"), true, leaves));
         }
+        // The detail drawings of reinforced members.
+        let details = self.rebar_details();
+        if !details.is_empty() {
+            let leaves = details.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))).collect();
+            kids.push(Node::group(t("Reinforcement Details"), true, leaves));
+        }
         Node::group(t("Schedules/Quantities (all)"), true, kids)
+    }
+
+    /// The framing systems a plugin made (`framing_system`), each with its members, then the members in no system. A click
+    /// selects one for Properties; a system has no geometry of its own to click in a view.
+    fn framing_node(&self) -> Option<Node> {
+        let m = &self.session.model;
+        let member = |id: Id| match m.elements.get(id) {
+            Some(Element::FramingMember(mb)) => Some(format!("{} ({})", mb.key, mb.role.name())),
+            _ => None,
+        };
+        let member_menu = |id: Id| vec![(msg!("Edit"), Act::PlaceFraming(id))];
+        let system_menu = |id: Id| {
+            let mut items = vec![(msg!("Edit"), Act::EditFraming(id))];
+            if let Some(Element::FramingSystem(sys)) = m.elements.get(id)
+                && !sys.type_name.is_empty()
+            {
+                items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
+            }
+            items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            items
+        };
+        let mut systems: Vec<(&str, Id, Node)> = m
+            .rare("framingsystem")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::FramingSystem(sys)) => {
+                    let kids: Vec<Node> = sys
+                        .members
+                        .iter()
+                        .filter_map(|g| m.elements.id(*g))
+                        .filter_map(|mid| {
+                            Some(Node::leaf(&member(mid)?, Act::Select(mid), self.selection == [mid]).with_menu(member_menu(mid)))
+                        })
+                        .collect();
+                    let label = if sys.name.trim().is_empty() { t("Framing System").to_string() } else { sys.name.clone() };
+                    let mut node = Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(system_menu(id));
+                    node.open = true;
+                    node.kids = kids;
+                    Some((sys.name.as_str(), id, node))
+                }
+                _ => None,
+            })
+            .collect();
+        systems.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(&b.1)));
+        let mut kids: Vec<Node> = systems.into_iter().map(|(_, _, node)| node).collect();
+        // A member in no system: one made by hand, or left out of a system's list.
+        let free: Vec<Node> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::FramingMember(mb) if mb.system.is_none() => Some(
+                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(*id), self.selection == [*id])
+                        .with_menu(member_menu(*id)),
+                ),
+                _ => None,
+            })
+            .collect();
+        if !free.is_empty() {
+            kids.push(Node::group(t("Free Framing Members"), true, free));
+        }
+        (!kids.is_empty()).then(|| Node::group(t("Framing Systems"), true, kids))
     }
 
     /// The linked models, each with a menu to read it again or take it out; none where the project links nothing.
@@ -676,7 +1657,7 @@ impl BimApp {
             .filter_map(|id| match m.elements.get(id) {
                 Some(Element::Link(l)) => {
                     let label = if m.loaded.contains_key(&l.path) { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
-                    let menu = vec![(msg!("Reload"), Act::Do("reload", serde_json::json!({"id": id}))), ("Remove", Act::Delete(vec![id]))];
+                    let menu = vec![(msg!("Reload"), Act::Do("reload", serde_json::json!({"id": id})))];
                     Some(Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(menu))
                 }
                 _ => None,
@@ -685,6 +1666,51 @@ impl BimApp {
         (!kids.is_empty()).then(|| {
             Node::group(t("Linked Models"), true, kids).with_menu(vec![(msg!("Reload All"), Act::Do("reload", serde_json::json!({})))])
         })
+    }
+
+    /// The project's point clouds, each a scan it holds: picking one selects where it's placed. A scan whose index can't be
+    /// read says so, with a menu to find its file or read it again; none where the project holds no scans.
+    fn scans_node(&self) -> Option<Node> {
+        let m = &self.session.model;
+        if m.clouds.is_empty() {
+            return None;
+        }
+        // The first element placing each scan.
+        let placed: Vec<(Id, String)> = m
+            .rare("pointcloud")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::PointCloud(pc)) => Some((id, pc.cloud.clone())),
+                _ => None,
+            })
+            .collect();
+        // A Co-Work guest's copy never opens the host's files: its scans draw the top the project holds.
+        let guest = self.guest();
+        let kids: Vec<Node> = m
+            .clouds
+            .iter()
+            .filter_map(|(name, scan)| {
+                let label = match (scan.index().is_some(), scan.indexed()) {
+                    (true, None) if guest => tf("{} (index on host)", &[name]),
+                    (true, None) => tf("{} (index missing)", &[name]),
+                    (true, Some(ix)) => format!("{name} ({})", bimcraft_core::memory::bytes(ix.source().size())),
+                    (false, _) => name.clone(),
+                };
+                let id = placed.iter().find(|(_, c)| c == name).map(|(id, _)| *id)?;
+                let leaf = Node::leaf(&label, Act::Select(id), self.selection == [id]);
+                Some(if scan.index().is_some() && !guest {
+                    leaf.with_menu(vec![
+                        (msg!("Find Index…"), Act::FindIndex(name.clone())),
+                        (msg!("Reload Index"), Act::Do("point_cloud_index", serde_json::json!({"cloud": name}))),
+                        (msg!("Rebuild Index"), Act::RebuildIndex(name.clone())),
+                        (msg!("Delete Index…"), Act::DeleteIndex(name.clone())),
+                    ])
+                } else {
+                    leaf
+                })
+            })
+            .collect();
+        (!kids.is_empty()).then(|| Node::group(t("Point Clouds"), true, kids))
     }
 
     /// The sheets, by number, as "A101 - Name".
@@ -698,24 +1724,47 @@ impl BimApp {
 
     /// Families, each its types: one picked, the Component tool places it. Folded but on its own tab.
     /// Families: each category of the system's (walls, floors, doors, grids…) with its types, then the project's component families.
-    /// A right click on a type or a family has Delete, which the project refuses while something uses it.
+    /// Project Browser's New Type…: Type Properties over a name the project doesn't use yet, made on OK.
+    fn new_type(&mut self, category: &'static str) {
+        let m = &self.session.model;
+        let base = crate::lang::category(category, false);
+        let taken: Vec<&str> = m.type_names(category);
+        let name = (1..=9999)
+            .map(|n| format!("{base} {n}"))
+            .find(|candidate| !taken.contains(&candidate.as_str()))
+            .unwrap_or_else(|| format!("{base} 1"));
+        self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new(), self.show_units));
+    }
+
+    /// A right click on a type has Delete Type, and on a family Delete Family; the project refuses while something uses them.
     fn families_node(&self, open: bool) -> Node {
         let m = &self.session.model;
-        let delete = |params: serde_json::Value| vec![("Delete", Act::Do("delete_type", params))];
-        let type_menu = |params: serde_json::Value| {
-            vec![(msg!("Select All Instances"), Act::Instances(params.clone())), ("Delete", Act::Do("delete_type", params))]
-        };
+        let delete = |params: serde_json::Value| vec![(msg!("Delete Family"), Act::Do("delete_type", params))];
+        let type_menu = |params: serde_json::Value| vec![(msg!("Select All Instances"), Act::Instances(params))];
         let system = SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES).filter_map(|category| {
             let names = m.type_names(category);
-            let leaves = names
-                .iter()
-                .map(|ty| {
-                    let on = self.types.get(category).is_some_and(|t| t == ty);
-                    Node::leaf(ty, Act::Pick(category, ty.to_string()), on)
-                        .with_menu(type_menu(serde_json::json!({"category": category, "type": ty})))
-                })
-                .collect();
-            (!names.is_empty()).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
+            let mut leaves: Vec<Node> =
+                names
+                    .iter()
+                    .map(|ty| {
+                        let on = self.types.get(category).is_some_and(|t| t == ty);
+                        let act = if *category == "framing" || *category == "framingsystem" {
+                            Act::EditType(category, ty.to_string())
+                        } else {
+                            Act::Pick(category, ty.to_string())
+                        };
+                        Node::leaf(ty, act, on)
+                            .with_menu(type_menu(serde_json::json!({"category": category, "type": ty})))
+                            .renamed(Ren::Type { category: Some(*category), family: None, name: ty.to_string() })
+                    })
+                    .collect();
+            // A Framing Rule is made from its Framing System type's New, so this family only lists the rules there are; a
+            // Framing System type is still made here, and its family shows even with none yet.
+            let new_here = *category == "framingsystem";
+            if new_here {
+                leaves.push(Node::leaf(t("New Type"), Act::NewType(category), false));
+            }
+            (!names.is_empty() || new_here).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
         });
         // Panels and mullions are system families with a family's level of their own: `Generic Panel` holds `Glazed`.
         let curtain = [("curtainpanel", t("Generic Panel")), ("mullion", t("Rectangular Mullion")), ("cornermullion", t("Corner Mullion"))]
@@ -726,33 +1775,38 @@ impl BimApp {
                     .iter()
                     .map(|ty| {
                         let on = self.types.get(category).is_some_and(|t| t == ty);
-                        Node::leaf(ty, Act::Pick(category, ty.to_string()), on).with_menu(vec![
-                            ("Edit Type", Act::EditType(category, ty.to_string())),
-                            ("Delete", Act::Do("delete_type", serde_json::json!({"category": category, "type": ty}))),
-                        ])
+                        Node::leaf(ty, Act::Pick(category, ty.to_string()), on)
+                            .with_menu(vec![(msg!("Edit Type"), Act::EditType(category, ty.to_string()))])
+                            .renamed(Ren::Type { category: Some(category), family: None, name: ty.to_string() })
                     })
                     .collect();
                 (!names.is_empty())
                     .then(|| Node::group(&crate::lang::category(category, true), false, vec![Node::group(family, false, leaves)]))
             });
-        let components = m.families.iter().map(|(name, f)| {
+        let family_node = |name: &str, f: &bimcraft_core::family::Family| {
             let types = f
                 .types
                 .keys()
                 .map(|ty| {
-                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.clone(), ty.clone()));
-                    Node::leaf(ty, Act::Place(name.clone(), ty.clone()), on)
+                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.to_string(), ty.clone()));
+                    Node::leaf(ty, Act::Place(name.to_string(), ty.clone()), on)
                         .with_menu(type_menu(serde_json::json!({"family": name, "type": ty})))
+                        .renamed(Ren::Type { category: None, family: Some(name.to_string()), name: ty.clone() })
                 })
                 .collect();
-            Node::group(name, false, types).with_menu(delete(serde_json::json!({"family": name})))
-        });
+            Node::group(name, false, types).with_menu(delete(serde_json::json!({"family": name}))).renamed(Ren::Family(name.to_string()))
+        };
+        let mut annotations: Vec<Node> =
+            m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+        let mut components: Vec<Node> =
+            m.families.iter().filter(|(_, f)| !f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_key(|n| n.label.to_lowercase());
-        let mut components: Vec<Node> = components.collect();
+        annotations.sort_by_key(|n| n.label.to_lowercase());
         components.sort_by_key(|n| n.label.to_lowercase());
-        Node::group(t("Families"), open, categories.into_iter().chain(components).collect())
+        let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
+        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(components).collect())
     }
 }
 
@@ -768,6 +1822,17 @@ fn browser_menu(ui: &mut Ui, entries: &[(&'static str, Act)], act: &mut Option<A
             ui.close();
         }
     }
+}
+
+/// The accent bar that marks the row picked for renaming: 2 px down its left side, the row's own fill kept.
+fn paint_selected(ui: &Ui, rect: Rect) {
+    let (top, bottom) = (rect.left_top() + vec2(-3.0, 1.0), rect.left_bottom() + vec2(-1.0, -1.0));
+    ui.painter().rect_filled(Rect::from_min_max(top, bottom), 0.0, pal().accent);
+}
+
+/// A field whose name the command refused: a red edge round it, where the row shows why.
+fn paint_refused(ui: &Ui, rect: Rect) {
+    ui.painter().rect_stroke(rect.expand(1.0), 2.0, Stroke::new(1.0, pal().error), StrokeKind::Outside);
 }
 
 /// A name with what the search's words matched in it marked.
@@ -835,5 +1900,23 @@ mod tests {
         assert!(tree.shows(&words("ceil*")));
         assert!(!tree.shows(&words("floor 2")));
         assert!(tree.kids[1].shows(&words("2")) && !tree.kids[0].shows(&words("2")));
+    }
+
+    #[test]
+    fn only_schedules_of_the_model_are_drag_sources() {
+        use bimcraft_core::engine::Session;
+        let mut s = Session::new();
+        s.script("schedule {\"name\": \"My Schedule\", \"category\": \"multicategory\"}").unwrap();
+        let app = BimApp::new(s);
+        let nodes = app.schedules_node().kids;
+        let room = nodes.iter().find(|n| n.label == "Room Schedule").expect("a built-in schedule");
+        assert_eq!(room.drag, Some(DragSchedule::Builtin("room")));
+        let own = nodes.iter().find(|n| n.label == "My Schedule").expect("the project's schedule");
+        let id = schedule::named(&app.session.model, "My Schedule").expect("its id");
+        assert_eq!(own.drag, Some(DragSchedule::Schedule(id)));
+        // A table entry that is another kind of view, a level here, is not dragged onto a sheet.
+        let level = app.session.model.levels().first().map_or(100000, |(id, _)| *id);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Plan(level)).drag, None);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Table(level)).drag, None);
     }
 }

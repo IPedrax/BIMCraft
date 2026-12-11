@@ -3,21 +3,34 @@
 //! Every change to the project is a `family` command, so it's checked, and undone, like any other.
 
 mod association;
+pub(crate) mod clipboard;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
 pub(crate) mod dimensions;
 pub(crate) mod document;
+mod drag_move;
 pub(crate) mod exists;
 mod extrusion;
+mod find_replace;
+pub(crate) mod handle_params;
+pub(crate) mod handles3d;
 pub(crate) mod lit3d;
+mod measure;
+pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
-mod origin_mark;
+pub(crate) mod origin_mark;
 mod pivot;
+mod purge;
+pub(crate) mod select_box;
+pub(crate) mod selection;
+pub(crate) mod shape_handles;
 pub(crate) mod sketch;
+mod sketch_dims;
 pub(crate) mod tabs;
 mod temp_hide;
 mod types_dialog;
+pub(crate) mod view_graphics;
 pub(crate) mod views;
 pub(crate) mod visibility;
 pub(crate) mod work_plane;
@@ -94,6 +107,28 @@ fn profile_text(p: &[[Expr; 2]]) -> String {
     p.iter().map(|[a, b]| format!("{}, {}", expr_text(a), expr_text(b))).collect::<Vec<_>>().join("\n")
 }
 
+/// A fill's rings as typed: each its points, one a line, a blank line between rings.
+fn loops_text(loops: &[Vec<[Expr; 2]>]) -> String {
+    loops.iter().map(|l| profile_text(l)).collect::<Vec<_>>().join("\n\n")
+}
+
+fn text_loops(s: &str) -> Result<Vec<Vec<[Expr; 2]>>, String> {
+    let mut loops: Vec<Vec<[Expr; 2]>> = Vec::new();
+    let mut now = String::new();
+    for l in s.lines().chain([""]) {
+        if l.trim().is_empty() {
+            if !now.trim().is_empty() {
+                loops.push(text_profile(&now)?);
+            }
+            now.clear();
+        } else {
+            now.push_str(l);
+            now.push('\n');
+        }
+    }
+    Ok(loops)
+}
+
 fn text_profile(s: &str) -> Result<Vec<[Expr; 2]>, String> {
     s.lines()
         .filter(|l| !l.trim().is_empty())
@@ -140,6 +175,11 @@ struct FormText {
 static TAGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl FormText {
+    /// A copy of it: `f`, the copy's form (new GUIDs), with what is typed as it is, and a tag of its own.
+    pub(crate) fn copied(&self, f: &Form) -> FormText {
+        FormText { original: f.clone(), host: f.host, tag: TAGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, ..self.clone() }
+    }
+
     /// Form `f` as typed again, keeping the tag `tag` it is known by while the document is open.
     pub(crate) fn again(f: &Form, tag: u64) -> FormText {
         FormText { tag, ..FormText::of(f) }
@@ -215,6 +255,20 @@ impl FormText {
         if self.void { format!("{what} ({})", t("void")) } else { what.to_string() }
     }
 
+    /// The icon of what it is, the one its tool has in Create > Forms; a mesh's, which no tool there makes, is Create Form's.
+    fn icon(&self) -> crate::icons::Icon {
+        use crate::icons::Icon;
+        use bimcraft_core::family::forms::FormKind;
+        match (self.mesh(), self.original.kind(), self.revolve) {
+            (true, ..) => Icon::CreateForm,
+            (_, FormKind::Blend, _) => Icon::Blend,
+            (_, FormKind::Sweep, _) => Icon::Sweep,
+            (_, FormKind::SweptBlend, _) => Icon::SweptBlend,
+            (_, _, true) => Icon::Revolve,
+            _ => Icon::Extrusion,
+        }
+    }
+
     fn form(&self) -> Result<Form, String> {
         let mut f = self.original.clone();
         f.material = self.material.trim().to_string();
@@ -255,6 +309,8 @@ struct ParamText {
     instance: bool,
     value: String,
     formula: String,
+    /// Worked out from the family's geometry, not its parameters: shown, never typed, and never saved as one.
+    derived: bool,
 }
 
 /// The name a parameter's kind goes by.
@@ -323,6 +379,20 @@ impl ParamText {
             instance: p.instance,
             value: value_text(p.kind, &p.value),
             formula: p.formula.clone().unwrap_or_default(),
+            derived: false,
+        }
+    }
+
+    /// A built-in parameter worked out from the family's geometry: its area of the opening it cuts.
+    fn derived(name: &str, kind: Holds) -> ParamText {
+        ParamText {
+            original: Parameter { name: name.to_string(), kind, ..Parameter::default() },
+            name: name.to_string(),
+            kind,
+            instance: false,
+            value: String::new(),
+            formula: String::new(),
+            derived: true,
         }
     }
 
@@ -352,10 +422,10 @@ pub(crate) enum Part {
     Arc,
     Text,
     Dot,
+    Fill,
 }
 
-/// A symbol as typed. `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a
-/// label's height.
+/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -368,11 +438,27 @@ struct SymbolText {
     to: String,
     value: String,
     align: LabelAlign,
+    /// The project's line style its line or arc is drawn in; blank, Thin Lines.
+    style: String,
+    /// A fill's rings: each its points, one a line, numbers or formulas, a blank line between rings.
+    fill: String,
+    /// An annotation fill's project type: `Masking`, `Solid Black`, a hatch; blank, solid black.
+    fill_type: String,
+    /// The project's text type its label is drawn in; blank, the family's stroke lettering.
+    text_type: String,
+    /// Where its point sits in its label.
+    valign: bimcraft_core::family::VAlign,
+    /// A width past which its label wraps; blank, never.
+    wrap: String,
     visible: String,
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
     visibility: Option<bimcraft_core::family::Visibility>,
+    /// A component fill's pattern, the project's by name; blank, solid.
+    pattern: String,
+    /// The colour it is drawn in; none, the element's.
+    color: Option<[u8; 3]>,
 }
 
 impl SymbolText {
@@ -388,15 +474,24 @@ impl SymbolText {
             to: String::new(),
             value: String::new(),
             align: LabelAlign::Left,
+            style: String::new(),
+            fill: String::new(),
+            fill_type: String::new(),
+            text_type: String::new(),
+            valign: bimcraft_core::family::VAlign::Middle,
+            wrap: String::new(),
             visible: String::new(),
             subcategory: String::new(),
             visibility: None,
+            pattern: String::new(),
+            color: None,
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
+            Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
         }
     }
 
@@ -405,17 +500,27 @@ impl SymbolText {
         let mut t = SymbolText::blank(Part::Line);
         t.ident = (y.id, y.guid);
         t.line = profile_text(&y.line);
+        t.style = y.style.clone().unwrap_or_default();
         t.visible = y.visible.as_ref().map(expr_text).unwrap_or_default();
         t.subcategory = y.subcategory.clone().unwrap_or_default();
         t.visibility = y.visibility;
+        t.color = y.color;
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
         } else if let Some(l) = &y.text {
             (t.part, t.centre, t.radius, t.value, t.align) =
                 (Part::Text, [ex(&l.at[0]), ex(&l.at[1])], ex(&l.height), l.value.clone(), l.align);
+            t.text_type = l.text_type.clone().unwrap_or_default();
+            t.valign = l.valign;
+            t.wrap = l.wrap.as_ref().map(expr_text).unwrap_or_default();
         } else if let Some(c) = &y.dot {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
+        } else if let Some(f) = &y.fill {
+            t.part = Part::Fill;
+            t.fill = loops_text(&f.rings);
+            t.fill_type = f.type_name.clone().unwrap_or_default();
+            t.pattern = f.pattern.clone().unwrap_or_default();
         }
         t
     }
@@ -425,17 +530,31 @@ impl SymbolText {
         let (id, guid) = self.ident;
         let centre = [text_expr(&self.centre[0]), text_expr(&self.centre[1])];
         let subcategory = (!self.subcategory.trim().is_empty()).then(|| self.subcategory.clone());
-        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, ..Symbol::default() };
+        let style = (!self.style.trim().is_empty()).then(|| self.style.clone());
+        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, style, color: self.color, ..Symbol::default() };
         Ok(match self.part {
             Part::Arc => Symbol {
                 arc: Some(Curve { centre, radius: text_expr(&self.radius), from: text_expr(&self.from), to: text_expr(&self.to) }),
                 ..base
             },
             Part::Text => Symbol {
-                text: Some(Label { at: centre, height: text_expr(&self.radius), value: self.value.clone(), align: self.align }),
+                text: Some(Label {
+                    at: centre,
+                    height: text_expr(&self.radius),
+                    value: self.value.clone(),
+                    align: self.align,
+                    text_type: (!self.text_type.trim().is_empty()).then(|| self.text_type.clone()),
+                    valign: self.valign,
+                    wrap: (!self.wrap.trim().is_empty()).then(|| text_expr(&self.wrap)),
+                }),
                 ..base
             },
             Part::Dot => Symbol { dot: Some(Circle { centre, radius: text_expr(&self.radius) }), ..base },
+            Part::Fill => {
+                let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
+                let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
+                Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
+            }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
     }
@@ -504,10 +623,11 @@ pub(crate) struct FamilyEditor {
     operation: Option<Operation>,
     /// Its options (Family Category and Parameters, Properties' Other group), as the document edits them (`options.rs`).
     options: options::OptionsText,
-    /// The plan symbol selected (from the Project Browser's Symbols, or made by the Detail panel), whose Properties show.
-    pub(crate) symbol: Option<usize>,
-    /// The connector selected: Properties show its rows.
-    pub(crate) connector: Option<usize>,
+    /// What is selected (FE-1, `select_box.rs`): forms, planes, lines, dimensions, symbols, connectors and nested instances,
+    /// one set; Properties show one alone's rows.
+    pub(crate) selection: select_box::Selection,
+    /// The selection's commands (FE-20, `selection.rs`): Filter's, Select by ID's and IDs of Selection's dialogs.
+    pub(crate) selecting: selection::Selecting,
     /// The connector under the pointer in a view, lit as a click would select it.
     pub(crate) connector_hover: Option<usize>,
     /// What Family Types keeps while it is open: its search, the groups folded, the row selected, its own dialogs.
@@ -520,7 +640,7 @@ pub(crate) struct FamilyEditor {
     pub(crate) zoom: zoom::Zoom,
     pub(crate) scene3d: Option<lit3d::FamilyScene>,
     /// Why the family can't be tried or made: shown under the preview.
-    problem: Option<String>,
+    pub(crate) problem: Option<String>,
     /// The document's own state: its history, its preview's size, an association being made.
     document: document::State,
     /// The family document's ribbon tab, and the one it goes back to when the contextual tab goes.
@@ -532,19 +652,34 @@ pub(crate) struct FamilyEditor {
     pub(crate) dialog: Option<DocDialog>,
     /// The instance it was opened from (Edit Family on it), whose placement Replay Instance takes.
     source: Option<bimcraft_core::model::Id>,
-    /// The form selected (a family that isn't adaptive), whose Properties show as Revit's for an Extrusion (`extrusion.rs`).
-    form: Option<usize>,
     /// Its plans and elevations (`views.rs`): which one shows, and what each keeps for the session.
     pub(crate) views: views::Views,
     /// A form being sketched (F5, `editor/sketch.rs`): no part of the draft until Finish.
     pub(crate) sketch: Option<Box<sketch::FormSketch>>,
-    /// What a sketch snaps to, as Manage > Snaps says: the window's, given each frame.
+    /// What the family's plans snap to: the window's until its own Snaps dialog changes them.
     pub(crate) snaps: bimcraft_core::snap::Snaps,
+    /// The family's Snaps dialog is open, and whether its settings were changed here (which stops the window's own from
+    /// replacing them).
+    pub(crate) snaps_open: bool,
+    pub(crate) snaps_edited: bool,
+    /// Whether a point with nothing to snap to rounds to `snap_step` mm; off, it follows the cursor exactly. Family
+    /// millimetres are paper millimetres, so the project's 10 mm step is a coarse grid here.
+    pub(crate) snap_to_coordinates: bool,
+    /// The step `snap_to_coordinates` rounds to, mm: 1 mm in a new family.
+    pub(crate) snap_step: f64,
+    /// The same step as typed, so a half-typed number isn't rounded back under the caret.
+    pub(crate) snap_step_text: String,
+    /// The last repeatable tool picked in this document, session state outside its draft and undo history.
+    pub(crate) last_tool: Option<&'static str>,
+    /// The Component choice most recently armed or placed, including Options Bar and Create Similar.
+    pub(crate) last_component: Option<(String, String)>,
     /// The families loaded into it and their instances placed in it (T6a, `nested.rs`), as the family holds them.
     pub(crate) nested: Vec<bimcraft_core::family::NestedFamily>,
+    /// Manage > Purge Unused, open (FE-19).
+    purging: Option<purge::Purging>,
+    /// Annotate > Find/Replace, open.
+    find_replace: Option<find_replace::FindReplace>,
     pub(crate) nested_instances: Vec<bimcraft_core::family::NestedInstance>,
-    /// The nested instance selected.
-    nested_sel: Option<usize>,
     /// Create > Component, on: the nested family and type a click places.
     pub(crate) placing: Option<(String, String)>,
     /// Opened by Edit Family on a family nested in the document under it: its loads go into that one, not the project.
@@ -565,6 +700,27 @@ pub(crate) enum DocTab {
     Modify,
     /// "Modify | Reference Points" and the like, for the selection or the tool in hand.
     Context,
+}
+
+/// What the project's dialogs say when a family document opens them (FE-19): they change the project, now.
+pub(crate) const PROJECT_NOTE_STYLES: &str =
+    msg!("This changes the project's object styles now, not on Load into Project; the project's Undo takes it back.");
+pub(crate) const PROJECT_NOTE_MATERIALS: &str =
+    msg!("This changes the project's materials now, not on Load into Project; the project's Undo takes it back.");
+
+impl DocTab {
+    /// Its English name, which its panels' keys carry: `tab:family:<name>/<panel>` (`ТЗ-019`).
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            DocTab::Create => "Create",
+            DocTab::Insert => "Insert",
+            DocTab::Annotate => "Annotate",
+            DocTab::View => "View",
+            DocTab::Manage => "Manage",
+            DocTab::Modify => "Modify",
+            DocTab::Context => "Context",
+        }
+    }
 }
 
 /// A family document's dialogs: Family Types (its parameters and types) and Family Category and Parameters.
@@ -599,6 +755,16 @@ pub(crate) struct Asked {
     /// The document's own Undo and Redo, done when the frame ends.
     pub(crate) undo: bool,
     pub(crate) redo: bool,
+    /// Manage's Object Styles, Materials or Purge Unused (FE-19), opened when the frame ends.
+    pub(crate) manage: Option<Manage>,
+}
+
+/// What the family document's Manage tab opens (FE-19): the project's Object Styles and Materials, or Purge Unused on the draft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Manage {
+    ObjectStyles,
+    Materials,
+    Purge,
 }
 
 impl FamilyEditor {
@@ -615,11 +781,17 @@ impl FamilyEditor {
             .iter()
             .map(|(n, set)| (n.clone(), own.iter().filter_map(|p| Some((p.name.clone(), value_text(p.kind, set.get(&p.name)?)))).collect()))
             .collect();
-        FamilyEditor {
+        let mut params: Vec<ParamText> = f.parameters.iter().map(ParamText::of).collect();
+        if !params.iter().any(|p| p.name == bimcraft_core::family::OPENING_AREA)
+            && (f.category.hosted() || f.forms.iter().any(|x| x.void && x.cuts().host()))
+        {
+            params.push(ParamText::derived(bimcraft_core::family::OPENING_AREA, Holds::Area));
+        }
+        let mut ed = FamilyEditor {
             original: Some(name.to_string()),
             name: name.to_string(),
             category: f.category,
-            params: f.parameters.iter().map(ParamText::of).collect(),
+            params,
             types,
             forms: f.forms.iter().map(FormText::of).collect(),
             adaptive: f.adaptive.clone(),
@@ -636,8 +808,8 @@ impl FamilyEditor {
             ifc: f.ifc.clone(),
             operation: f.operation,
             options: options::OptionsText::of(f),
-            symbol: None,
-            connector: None,
+            selection: Default::default(),
+            selecting: Default::default(),
             connector_hover: None,
             types_dialog: Default::default(),
             picked: 0,
@@ -651,16 +823,118 @@ impl FamilyEditor {
             ask: Asked::default(),
             dialog: None,
             source: None,
-            form: None,
             views: Default::default(),
             sketch: None,
             snaps: Default::default(),
+            snaps_open: false,
+            snaps_edited: false,
+            snap_to_coordinates: false,
+            snap_step: 1.0,
+            snap_step_text: "1".into(),
+            last_tool: None,
+            last_component: None,
             nested: f.nested.clone(),
+            purging: None,
+            find_replace: None,
             nested_instances: f.nested_instances.clone(),
-            nested_sel: None,
             placing: None,
             into_host: false,
             open_nested: None,
+        };
+        if f.category.is_annotation() {
+            // Its one view is the plan, drawn in its own millimetres.
+            ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        }
+        ed
+    }
+
+    /// The family's Snaps dialog: what its plans' clicks stick to. Its own settings, not the project's, once changed here.
+    pub(crate) fn snaps_dialog(&mut self, ctx: &Context) {
+        if !self.snaps_open {
+            return;
+        }
+        use bimcraft_core::snap::Kind as Snap;
+        let before = self.snaps;
+        let before_grid = (self.snap_to_coordinates, self.snap_step);
+        let mut close = false;
+        let r = Modal::new(UiId::new("family-snaps"), t("Snaps")).width(400.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.label(RichText::new(t("Object Snaps")).strong());
+                ui.label(RichText::new(t("These apply to the lines, arcs, labels and regions drawn in this family's plan.")).small());
+                ui.checkbox(&mut self.snap_to_coordinates, t("Snap to coordinates"))
+                    .on_hover_text(t("Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."));
+                ui.horizontal(|ui| {
+                    ui.add_space(18.0);
+                    ui.add_enabled_ui(self.snap_to_coordinates, |ui| {
+                        ui.label(t("Step"));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.snap_step_text).desired_width(64.0).hint_text("1"));
+                        ui.label("mm");
+                        if r.changed() {
+                            let typed = self.snap_step_text.trim().replace(',', ".");
+                            if let Ok(step) = typed.parse::<f64>()
+                                && step.is_finite()
+                                && (0.001..=1000.0).contains(&step)
+                            {
+                                self.snap_step = step;
+                            }
+                        }
+                        r.on_hover_text(t("How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"));
+                    });
+                });
+                ui.add_space(4.0);
+                let s = &mut self.snaps;
+                let kinds: [(&mut bool, Snap, &str); 10] = [
+                    (&mut s.endpoint, Snap::Endpoint, msg!("The ends of symbols and reference lines, and the points picked so far")),
+                    (&mut s.midpoint, Snap::Midpoint, msg!("The middle of a symbolic line")),
+                    (&mut s.intersection, Snap::Intersection, msg!("Where two symbolic lines cross")),
+                    (&mut s.centre, Snap::Centre, msg!("The centre of an arc or a dot")),
+                    (&mut s.perpendicular, Snap::Perpendicular, msg!("The foot of the perpendicular from the last point")),
+                    (&mut s.quadrant, Snap::Quadrant, msg!("An arc's points along its axes: east, north, west and south")),
+                    (&mut s.tangent, Snap::Tangent, msg!("Where a line from the last point touches an arc")),
+                    (&mut s.nearest, Snap::Nearest, msg!("The nearest point of a symbolic line")),
+                    (&mut s.annotation, Snap::Anchor, msg!("Where a label is placed")),
+                    (&mut s.cloud, Snap::Point, msg!("A scan's points, which a family has none of")),
+                ];
+                for (on, kind, tip) in kinds {
+                    ui.checkbox(on, t(kind.name())).on_hover_text(t(tip));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let label = ui.label(t("Angle steps"));
+                    let now = if s.angle >= 1.0 { format!("{}°", s.angle) } else { t("Off").to_string() };
+                    let c = egui::ComboBox::from_id_salt("family-snap-angle").selected_text(now).width(110.0).show_ui(ui, |ui| {
+                        for step in [0.0, 5.0, 15.0, 30.0, 45.0, 90.0] {
+                            let name = if step >= 1.0 { format!("{step}°") } else { t("Off").to_string() };
+                            ui.selectable_value(&mut s.angle, step, name);
+                        }
+                    });
+                    c.response.labelled_by(label.id);
+                });
+                ui.add_space(8.0);
+                ui.separator();
+                ui.checkbox(&mut s.alignment_guides, t("Alignment Guides"));
+                if s.alignment_guides {
+                    ui.horizontal(|ui| {
+                        ui.label(t("Snap tolerance"));
+                        ui.add(egui::Slider::new(&mut s.alignment_tolerance, 2.0..=32.0).suffix(" px"));
+                    });
+                    ui.checkbox(&mut s.guides_from_grids, t("Guides from grids"));
+                    ui.checkbox(&mut s.mark_on_hover, t("Mark on hover (0.45 s)"));
+                    ui.checkbox(&mut s.guides_from_whole_model, t("Guides from the whole model"));
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+            });
+        });
+        if self.snaps != before || (self.snap_to_coordinates, self.snap_step) != before_grid {
+            self.snaps_edited = true;
+        }
+        if close || r.should_close() {
+            self.snaps_open = false;
+            // A half-typed or refused number goes back to what the step is.
+            self.snap_step_text = format!("{}", self.snap_step);
         }
     }
 
@@ -692,6 +966,7 @@ impl FamilyEditor {
                 instance: n.instance,
                 value: n.value,
                 formula: String::new(),
+                derived: false,
             });
         }
         if !done {
@@ -747,7 +1022,11 @@ impl FamilyEditor {
     pub(crate) fn blank(category: Category) -> FamilyEditor {
         let length = |name: &str, value: f64| json!({"name": name, "value": value});
         let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
-        let family = if category.hosted() {
+        let family = if category.is_annotation() {
+            // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
+            json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
+                   "types": {"Standard": {}}})
+        } else if category.hosted() {
             json!({"category": category, "parameters": [length("Width", 900.0), length("Height", if category == Category::Door { 2100.0 } else { 1200.0 }), length("Sill Height", if category == Category::Door { 0.0 } else { 900.0 })],
                    "types": {"900": {}},
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
@@ -764,12 +1043,16 @@ impl FamilyEditor {
         }
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
+        if category.is_annotation() {
+            // The plan is its canvas: a paper millimetre is a unit of the family there.
+            editor.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        }
         editor
     }
 
     /// The family as typed, or the first thing that isn't what it should be.
     fn family(&self) -> Result<Family, String> {
-        let parameters: Vec<Parameter> = self.params.iter().map(ParamText::parameter).collect::<Result<_, _>>()?;
+        let parameters: Vec<Parameter> = self.params.iter().filter(|p| !p.derived).map(ParamText::parameter).collect::<Result<_, _>>()?;
         let own: BTreeMap<&str, Holds> =
             parameters.iter().filter(|p| !p.instance && p.formula.is_none()).map(|p| (p.name.as_str(), p.kind)).collect();
         let mut types = BTreeMap::new();
@@ -863,12 +1146,19 @@ impl FamilyEditor {
         let mut s = Session::new();
         {
             let m = s.model_mut();
-            m.materials = base.materials.clone();
-            m.images = base.images.clone();
+            m.preview_library(base);
             // What a ghosted form is made of.
             m.materials
                 .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
-            m.families.insert(name.to_string(), family.clone());
+            // The scratch stands the family at its own size: an annotation family's paper scaling is a view's, not the
+            // editor's, so it is drawn 1 : 1 here.
+            let mut scratch = family.clone();
+            if scratch.is_annotation() {
+                scratch.scale_with_view = false;
+            }
+            m.families.insert(name.to_string(), scratch);
+            // A material the project hasn't, a plain stand-in, so the family is still drawn and can be mended (#608).
+            m.adopt_materials();
         }
         let place = |s: &mut Session, id: &str, p: Value| s.execute(id, &p);
         // Its forms stand where its planes are drawn: its insertion point at its origin (O1).
@@ -883,6 +1173,22 @@ impl FamilyEditor {
                 p["sill"] = json!(0);
             }
             place(&mut s, kind, p)?;
+        } else if family.is_annotation() {
+            // Its symbols are drawn in the plan of Ref. Level, its own millimetres at 1 : 1.
+            let level = match s.model_mut().levels().first() {
+                Some((id, _)) => *id,
+                None => s.model_mut().insert(bimcraft_core::model::Element::Level(bimcraft_core::model::Level::new("Ref. Level", 0.0))),
+            };
+            let view = s.model_mut().guid(level);
+            s.model_mut().insert(bimcraft_core::model::Element::Annotation(bimcraft_core::model::Annotation {
+                view,
+                family: name.to_string(),
+                type_name,
+                at: bimcraft_core::geom::P2(0.0, 0.0),
+                angle: 0.0,
+                mirrored: false,
+                params: self.preview_params.clone(),
+            }));
         } else {
             let mut p = json!({"family": name, "type": type_name, "at": [0, 0], "params": self.preview_params});
             at_origin(family, &mut p);
@@ -890,6 +1196,20 @@ impl FamilyEditor {
         }
         Ok(Arc::unwrap_or_clone(s.model))
     }
+}
+
+/// What the editor says of family `f`'s materials that project `base` hasn't: they are drawn in a plain stand-in, and loading
+/// the family into the project will ask for them (#608). None when it has them all.
+pub(super) fn missing_materials(base: &Model, f: &Family) -> Option<String> {
+    let mut missing: Vec<&str> = f.materials().into_iter().filter(|m| !m.is_empty() && !base.materials.contains_key(*m)).collect();
+    missing.sort_unstable();
+    missing.dedup();
+    (!missing.is_empty()).then(|| {
+        tf(
+            "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials.",
+            &[&missing.join(", ")],
+        )
+    })
 }
 
 /// `place`, the `component` command's parameters putting family `f`'s axes' zero at its `at` and `offset` (none: its Default
@@ -931,7 +1251,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 20] = [
+pub(crate) const CATEGORIES: [Category; 21] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -952,6 +1272,7 @@ pub(crate) const CATEGORIES: [Category; 20] = [
     Category::Generic,
     Category::Door,
     Category::Window,
+    Category::Annotation,
 ];
 
 pub(crate) fn category_label(c: Category) -> String {
@@ -976,6 +1297,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Generic => msg!("Generic"),
         Category::Door => "Door",
         Category::Window => "Window",
+        Category::Annotation => msg!("Generic Annotation"),
     })
     .to_string()
 }
@@ -1004,7 +1326,15 @@ fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option
 
 /// What a formula works out, shown greyed as Revit's Family Types shows it and taking no typing: a tick, or the value as text;
 /// `label` names it for screen readers and tests.
-fn computed(ui: &mut Ui, label: String, kind: Holds, value: Option<&bimcraft_core::family::Val>, width: f32) {
+fn computed(
+    ui: &mut Ui,
+    label: String,
+    kind: Holds,
+    value: Option<&bimcraft_core::family::Val>,
+    width: f32,
+    f: &crate::properties::Format,
+) {
+    let (units, show_units, display) = (f.units, f.show_units, &f.display);
     use bimcraft_core::family::Val;
     if kind == Holds::YesNo {
         let mut on = matches!(value, Some(Val::Number(x)) if *x != 0.0);
@@ -1013,7 +1343,7 @@ fn computed(ui: &mut Ui, label: String, kind: Holds, value: Option<&bimcraft_cor
         return;
     }
     let mut text = match value {
-        Some(Val::Number(x)) => number_text(*x),
+        Some(Val::Number(x)) => crate::properties::family_shown(kind, &format!("{x}"), units, show_units, display),
         Some(Val::Text(t)) => t.clone(),
         None => "?".into(),
     };
@@ -1080,23 +1410,62 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// The selected symbol's Properties (symbol `i`): what it is drawn from, as typed, each number with "=" (Associate Family
 /// Parameter); Visible with "="; its subcategory and its Visibility Settings. Symbols are drawn in plan only, so they have no
 /// shape in the family's views to drag: their numbers are typed here.
-fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
+/// `patterns`: the project's fill patterns but the solid ones, which a component's fill may name.
+fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[String]) {
     use crate::adaptive_editor::{Field, Slot};
     let mut links = association::Controls::new(ed);
     let (values, params) = (ed.values(), ed.parameter_kinds());
     let mut open_visibility = false;
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
     let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
+    let annotation = ed.category.is_annotation();
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
     document::group(ui, msg!("Constraints"), |ui| {
-        if y.part == Part::Line {
-            ui.label(t("Points"));
-            let r = ui.add(TextEdit::multiline(&mut y.line).desired_rows(3).desired_width(w).id_salt(("fe-symbol-line", i)));
+        // A line's points, or a fill's rings one after another, a blank line between them.
+        if matches!(y.part, Part::Line | Part::Fill) {
+            // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
+            // it and Colour stay in sight.
+            ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
+            let (typed, rows) = if y.part == Part::Fill { (&mut y.fill, 6) } else { (&mut y.line, 3) };
+            let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+            let r = ScrollArea::vertical()
+                .id_salt(("fe-symbol-line-scroll", i))
+                .max_height(tall)
+                .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
+                .inner;
             r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
+            if y.part == Part::Line {
+                ui.label(t("Line Style"));
+                field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
+                ui.end_row();
+            } else if annotation {
+                // An annotation's fill is one of the project's filled region types.
+                ui.label(t("Fill Type"));
+                field(ui, format!("{} {n}", t("Symbol Fill Type")), &mut y.fill_type, w);
+                ui.end_row();
+            } else {
+                // A component's is solid, or one of the project's fill patterns by name.
+                ui.label(t("Pattern"));
+                let solid = t(bimcraft_core::fills::SOLID_FILL).to_string();
+                let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
+                let c = ComboBox::from_id_salt(("fe-symbol-pattern", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut y.pattern, String::new(), &solid);
+                    for name in patterns {
+                        ui.selectable_value(&mut y.pattern, name.clone(), name);
+                    }
+                });
+                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Pattern"))));
+                ui.end_row();
+            }
             return;
+        }
+        if y.part == Part::Arc {
+            ui.label(t("Line Style"));
+            field(ui, format!("{} {n}", t("Symbol Line Style")), &mut y.style, w);
+            ui.end_row();
         }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
         for (k, what) in [msg!("Symbol Centre X"), msg!("Symbol Centre Y")].into_iter().enumerate() {
@@ -1129,6 +1498,32 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
             ui.label(t("Text"));
             field(ui, format!("{} {n}", t("Symbol Text")), &mut y.value, w);
             ui.end_row();
+            // A label naming a parameter the family hasn't would draw nothing and stop the view: say which, and what there is.
+            let (missing, broken) = match bimcraft_core::family::label_parameters(&y.value) {
+                Ok(names) => {
+                    let mut missing: Vec<String> = Vec::new();
+                    for name in names {
+                        if !params.iter().any(|(p, _)| p == name) && !missing.iter().any(|m| m == name) {
+                            missing.push(name.to_string());
+                        }
+                    }
+                    (missing, None)
+                }
+                Err(e) => (Vec::new(), Some(e)),
+            };
+            if !missing.is_empty() || broken.is_some() {
+                let said = match broken {
+                    Some(e) => e,
+                    None => {
+                        let there: Vec<&str> = params.iter().map(|(p, _)| p.as_str()).collect();
+                        tf("No parameter `{}`. Create it in Family Types, or use one of: {}", &[&missing.join(", "), &there.join(", ")])
+                    }
+                };
+                ui.end_row();
+                ui.label("");
+                ui.label(RichText::new(said).color(pal().error));
+                ui.end_row();
+            }
             ui.label(t("Align"));
             ui.horizontal_wrapped(|ui| {
                 for (a, label) in
@@ -1137,6 +1532,23 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
                     ui.selectable_value(&mut y.align, a, t(label));
                 }
             });
+            ui.end_row();
+            ui.label(t("Text Type"));
+            field(ui, format!("{} {n}", t("Symbol Text Type")), &mut y.text_type, w);
+            ui.end_row();
+            ui.label(t("Vertical Align"));
+            ui.horizontal_wrapped(|ui| {
+                for (a, label) in [
+                    (bimcraft_core::family::VAlign::Top, msg!("Top")),
+                    (bimcraft_core::family::VAlign::Middle, msg!("Middle")),
+                    (bimcraft_core::family::VAlign::Bottom, msg!("Bottom")),
+                ] {
+                    ui.selectable_value(&mut y.valign, a, t(label));
+                }
+            });
+            ui.end_row();
+            ui.label(t("Wrap Width"));
+            field(ui, format!("{} {n}", t("Symbol Wrap Width")), &mut y.wrap, w);
             ui.end_row();
         }
     });
@@ -1165,6 +1577,23 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
             c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
+        // Its own colour, or By Category: the element's (its category's, or what a view gives it).
+        ui.label(t("Colour"));
+        ui.horizontal(|ui| {
+            let mut by_category = y.color.is_none();
+            let r = ui.checkbox(&mut by_category, t(options::BY_CATEGORY));
+            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+            if r.changed() {
+                y.color = if by_category { None } else { Some([0, 0, 0]) };
+            }
+            let mut c = y.color.unwrap_or([0, 0, 0]);
+            let r = ui.add_enabled_ui(y.color.is_some(), |ui| crate::colour::srgb(ui, &mut c)).inner;
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+            if r.changed() && y.color.is_some() {
+                y.color = Some(c);
+            }
+        });
+        ui.end_row();
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
         let r = ui.button(t("Edit…"));
@@ -1181,33 +1610,40 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
 }
 
 impl FamilyEditor {
-    /// The symbol selected, while it is there.
+    /// The symbol selected, while it alone is and it is there.
     pub(crate) fn selected_symbol(&self) -> Option<usize> {
-        self.symbol.filter(|i| *i < self.symbols.len())
+        match self.only_selected() {
+            Some(select_box::Picked::Symbol(i)) => Some(i),
+            _ => None,
+        }
     }
 
     /// Symbol `i` alone selected, as the Project Browser selects it: whatever else was selected let go.
     pub(crate) fn select_symbol(&mut self, i: usize) {
-        self.let_everything_go();
-        self.symbol = Some(i);
+        self.select_only(select_box::Picked::Symbol(i));
+    }
+
+    /// The icon heading each form's Properties, in the family's order: its tool's, as Create > Forms has it.
+    #[cfg(test)]
+    pub(crate) fn form_icons(&self) -> Vec<crate::icons::Icon> {
+        self.forms.iter().map(FormText::icon).collect()
     }
 
     /// Form `i` alone selected, as the Project Browser selects it: whatever else was selected let go.
     pub(crate) fn select_only_form(&mut self, i: usize) {
-        self.let_everything_go();
-        self.form = Some(i);
-    }
-
-    /// Nothing selected: Properties show the family's own.
-    pub(crate) fn let_everything_go(&mut self) {
-        (self.form, self.symbol, self.connector, self.nested_sel) = (None, None, None, None);
-        (self.views.plane, self.views.line, self.views.dim) = (None, None, None);
+        self.select_only(select_box::Picked::Form(i));
     }
 
     /// A symbol of `part` added, as the Detail panel draws one, and selected so Properties show its rows.
     pub(crate) fn add_symbol(&mut self, part: Part) {
+        self.last_tool = None;
         self.symbols.push(SymbolText::blank(part));
         self.select_symbol(self.symbols.len() - 1);
+    }
+
+    /// Nothing selected: Properties show the family's own.
+    pub(crate) fn let_everything_go(&mut self) {
+        self.selection.clear();
     }
 
     /// The selected symbol's name, as Properties and the Project Browser give it.
@@ -1216,6 +1652,7 @@ impl FamilyEditor {
             Some(Part::Arc) => t("Symbolic Arc"),
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
+            Some(Part::Fill) => t("Filled Region"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
@@ -1229,15 +1666,7 @@ impl FamilyEditor {
             return;
         }
         self.forms.swap(i, j);
-        self.form = self.form.map(|f| {
-            if f == i {
-                j
-            } else if f == j {
-                i
-            } else {
-                f
-            }
-        });
+        self.selection.forms_swapped(i, j);
     }
 
     /// Form `i` taken away, with the dimensions and locks measuring to it, as the ribbon's Delete does.
@@ -1249,22 +1678,14 @@ impl FamilyEditor {
         if !gone.is_nil() {
             self.forget_reference(gone);
         }
-        self.form = self.form.and_then(|f| match f.cmp(&i) {
-            std::cmp::Ordering::Equal => None,
-            std::cmp::Ordering::Greater => Some(f - 1),
-            std::cmp::Ordering::Less => Some(f),
-        });
+        self.selection.taken_out(select_box::Picked::Form(i));
     }
 
     /// Symbol `i` taken away.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
             self.symbols.remove(i);
-            self.symbol = self.symbol.and_then(|s| match s.cmp(&i) {
-                std::cmp::Ordering::Equal => None,
-                std::cmp::Ordering::Greater => Some(s - 1),
-                std::cmp::Ordering::Less => Some(s),
-            });
+            self.selection.taken_out(select_box::Picked::Symbol(i));
         }
     }
 }
@@ -1444,6 +1865,39 @@ impl BimApp {
         self.family_asked(ctx, ed, ask);
     }
 
+    /// Manage's `m` from family document `ed` (FE-19): the project's Object Styles at the family's category, the project's
+    /// Materials, each saying it changes the project now; or Purge Unused on the draft, leaving out what a placed component of
+    /// the project's holds a value of.
+    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage) {
+        let model = Arc::clone(&self.session.model);
+        match m {
+            Manage::ObjectStyles => {
+                self.object_styles_dialog =
+                    Some(crate::objectstyles::ObjectStylesDialog::for_family(&model, ed.category.graphics_category()));
+            }
+            Manage::Materials => {
+                let mut d = crate::materials::MaterialsDialog::new(&model, self.favorites_path.as_ref());
+                d.from_family = true;
+                self.materials_dialog = Some(d);
+            }
+            Manage::Purge => {
+                let name = ed.original.clone().unwrap_or_default();
+                // Of a project's elements only a component, a door and a window name a family and hold values of its
+                // parameters; a family nesting this one holds a copy of its own, which this purge doesn't change.
+                let held = |p: &str| {
+                    model.elements.values().any(|e| match e {
+                        bimcraft_core::model::Element::Component(c) => c.family == name && c.params.contains_key(p),
+                        bimcraft_core::model::Element::Door(o) | bimcraft_core::model::Element::Window(o) => {
+                            o.family.as_deref() == Some(name.as_str()) && o.params.contains_key(p)
+                        }
+                        _ => false,
+                    })
+                };
+                ed.open_purge(&held, &|m| model.materials.contains_key(m));
+            }
+        }
+    }
+
     /// Does what the family document's ribbon asked for: capturing the selection's frames, loading a file, making the family the
     /// project's (Load into Project, placing the test frames), saving it to a file or the Favorites (from a session of its own,
     /// which never touches the project), then closing it on Close Family, or on Load into Project and Close when the family
@@ -1459,6 +1913,9 @@ impl BimApp {
             self.put_family(ed);
             return;
         };
+        if let Some(m) = ask.manage {
+            self.family_manage(&mut ed, m);
+        }
         let base = Arc::clone(&self.session.model);
         let Asked {
             capture: capture_context,
@@ -1730,6 +2187,26 @@ mod tests {
         assert!(low.abs() < 1e-9, "the frame from the sill, on Ref. Level: {low}");
     }
 
+    /// #608: a family whose form names a material the project hasn't (a `.bimf` carries no materials, so one opened outside
+    /// the project it was made in) still stands in its scratch model, the material a plain stand-in, and the editor says which
+    /// is missing; a project of another language keeps its own names (#609).
+    #[test]
+    fn a_family_whose_material_the_project_hasnt_still_stands_and_says_so() {
+        let mut s = Session::new();
+        s.execute("new", &json!({"language": "pt"})).unwrap();
+        let m = Arc::unwrap_or_clone(s.model);
+        let mut ed = FamilyEditor::blank(Category::Furniture);
+        let mut family = ed.family().unwrap();
+        family.forms[0].material = "IssueMaterial".into();
+        ed = FamilyEditor::of("MaterialTest", &family);
+        let scratch = ed.scratch(&m, &family).unwrap();
+        assert!(scratch.elements.values().any(|e| matches!(e, bimcraft_core::model::Element::Component(_))));
+        let said = missing_materials(&m, &family).unwrap();
+        assert!(said.contains("IssueMaterial"), "{said}");
+        family.forms[0].material = String::new();
+        assert_eq!(missing_materials(&m, &family), None, "nothing missing, nothing said");
+    }
+
     #[test]
     fn the_editor_keeps_a_familys_options_when_it_saves() {
         let mut s = Session::new();
@@ -1819,6 +2296,9 @@ mod tests {
                 height: Expr::Number(60.0),
                 value: "C{Circuit}".into(),
                 align: LabelAlign::Center,
+                text_type: None,
+                valign: bimcraft_core::family::VAlign::Middle,
+                wrap: None,
             }),
             visible: Some(Expr::Formula("Show".into())),
             ..Symbol::default()
@@ -1829,7 +2309,28 @@ mod tests {
             ..Symbol::default()
         };
         assert_eq!(SymbolText::of(&dot).symbol().unwrap(), dot);
-        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot] {
+        // A fill of two rings with a pattern and a colour, an annotation's masking one, and a line in a colour: as they were.
+        let n = Expr::Number;
+        let region = Symbol {
+            fill: Some(bimcraft_core::family::Fill {
+                rings: vec![
+                    vec![[n(0.0), n(0.0)], [Expr::Formula("Width".into()), n(0.0)], [n(0.0), n(400.0)]],
+                    vec![[n(10.0), n(10.0)], [n(50.0), n(10.0)], [n(10.0), n(50.0)]],
+                ],
+                type_name: None,
+                pattern: Some("Diagonal Up".into()),
+            }),
+            color: Some([255, 210, 0]),
+            ..Symbol::default()
+        };
+        assert_eq!(SymbolText::of(&region).symbol().unwrap(), region);
+        let ring = vec![[n(0.0), n(0.0)], [n(5.0), n(0.0)], [n(0.0), n(5.0)]];
+        let fill = bimcraft_core::family::Fill { rings: vec![ring], type_name: Some("Masking".into()), pattern: None };
+        let masking = Symbol { fill: Some(fill), ..Symbol::default() };
+        assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
+        let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
+        assert_eq!(SymbolText::of(&red).symbol().unwrap(), red);
+        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Fill] {
             assert_eq!(SymbolText::of(&SymbolText::blank(part).symbol().unwrap()).part, part);
         }
         let p = Parameter { name: "Legs".into(), kind: Holds::YesNo, instance: true, value: json!(true), ..Parameter::default() };

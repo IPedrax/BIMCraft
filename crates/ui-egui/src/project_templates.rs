@@ -163,6 +163,7 @@ impl BimApp {
     /// New Project (File > New > Project, Ctrl+N, the start page): the popup that asks what to start from.
     pub fn new_project(&mut self) {
         self.new_project_popup = true;
+        self.new_project_focus = true;
     }
 
     /// A new project from the template at `path`: its content, with no file. One that isn't there any more is said and taken off
@@ -191,6 +192,8 @@ impl BimApp {
             return;
         }
         let mut choice = None;
+        // Empty Project is focused once, on the frame the popup opens: Tab and clicks own the focus after that.
+        let focus_empty = std::mem::take(&mut self.new_project_focus);
         let shown: Vec<(String, PathBuf)> =
             self.templates.labels().into_iter().zip(self.templates.paths().iter().cloned()).take(MAX_SHOWN).collect();
         let more = self.templates.paths().len().saturating_sub(MAX_SHOWN);
@@ -216,7 +219,11 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button(t("Empty Project")).on_hover_text(t("An empty project to model in.")).clicked() {
+                    let empty = ui.button(t("Empty Project")).on_hover_text(t("An empty project to model in."));
+                    if focus_empty {
+                        empty.request_focus();
+                    }
+                    if empty.clicked() {
                         choice = Some(Choice::Empty);
                     }
                     if ui.button(t("Browse…")).on_hover_text(t("Another template, which New lists from then on.")).clicked() {
@@ -234,6 +241,12 @@ impl BimApp {
         });
         if choice.is_none() && r.should_close() {
             choice = Some(Choice::Cancel);
+        }
+        // Enter is the popup's default: Empty Project, unless a button with the keyboard focus has already chosen (a
+        // template, Browse… or Cancel) in this frame. The key is taken so it can't press the next dialog's buttons.
+        let entered = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        if choice.is_none() && entered {
+            choice = Some(Choice::Empty);
         }
         let Some(choice) = choice else { return };
         self.new_project_popup = false;

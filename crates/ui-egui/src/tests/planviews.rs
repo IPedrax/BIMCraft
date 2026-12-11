@@ -22,6 +22,88 @@ fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
 }
 
 #[test]
+fn browser_duplicates_an_elevation_and_opens_it_as_an_elevation() {
+    for ceiling in [false, true] {
+        let mut h = app(&format!("{HOUSE}\nelevation {{\"facing\": \"north\", \"name\": \"North Elevation\"}}"));
+        let source = h.state().session.model.view_named("North Elevation").unwrap();
+        let original = h.state().session.model.section(source).unwrap().clone();
+        if ceiling {
+            let level = h.state().session.model.levels()[0].0;
+            h.state_mut().open_sheet(Sheet::Ceiling(level));
+            h.run();
+        }
+        in_browser(&h, "North Elevation").scroll_to_me();
+        h.run();
+        in_browser(&h, "North Elevation").click_secondary();
+        h.run();
+        assert!(h.query_by_label("Duplicate").is_some());
+        assert!(h.query_by_label("Duplicate with Detailing").is_none());
+        assert!(h.query_by_label("Duplicate as Dependent").is_none());
+        assert_eq!(h.query_by_label("Show as Underlay").is_some(), !ceiling);
+        press(&mut h, "Duplicate");
+        let m = &h.state().session.model;
+        let copy = m.view_named("North Elevation Copy 1").unwrap();
+        assert_ne!(m.guid(copy), m.guid(source));
+        assert!(matches!(m.elements.get(copy), Some(Element::Elevation(_))));
+        assert_eq!(h.state().sheet, Sheet::Section(copy));
+        let mut expected = original.clone();
+        expected.name = "North Elevation Copy 1".into();
+        assert_eq!(m.section(copy), Some(&expected));
+        assert_eq!(m.section(source), Some(&original));
+        assert!(views(&h).is_empty());
+        assert!(h.get_all_by_label("North Elevation Copy 1").count() >= 2);
+        h.state_mut().run("scale", json!({"view": copy, "scale": 50})).unwrap();
+        h.run();
+        assert_eq!(h.state().session.model.section(source), Some(&original));
+        assert_eq!(h.state().session.model.section(copy).unwrap().graphics.scale, Some(50.0));
+        // Opening the Browser row again keeps its elevation type and independent settings.
+        h.state_mut().open_sheet(Sheet::Section(source));
+        h.run();
+        in_browser(&h, "North Elevation Copy 1").scroll_to_me();
+        h.run();
+        in_browser(&h, "North Elevation Copy 1").click();
+        h.run();
+        assert_eq!(h.state().sheet, Sheet::Section(copy));
+    }
+}
+
+#[test]
+fn browser_duplicates_a_section_and_opens_it_as_a_section() {
+    for ceiling in [false, true] {
+        let mut h = app(r#"section {"name": "Building cut", "start": [0,0], "end": [8000,0], "depth": 6000}"#);
+        let source = h.state().session.model.view_named("Building cut").unwrap();
+        let original = h.state().session.model.section(source).unwrap().clone();
+        if ceiling {
+            let level = h.state().session.model.levels()[0].0;
+            h.state_mut().open_sheet(Sheet::Ceiling(level));
+            h.run();
+        }
+        // Sections sit below the plan groups: an accessible row can still be clipped by the Browser's scroll area.
+        in_browser(&h, "Building cut").scroll_to_me();
+        h.run();
+        // Re-query after scrolling so the right click uses the row's visible position.
+        in_browser(&h, "Building cut").click_secondary();
+        h.run();
+        assert!(h.query_by_label("Duplicate").is_some(), "the section's context menu should offer Duplicate (ceiling: {ceiling})");
+        assert!(h.query_by_label("Duplicate with Detailing").is_none());
+        assert!(h.query_by_label("Duplicate as Dependent").is_none());
+        assert_eq!(h.query_by_label("Show as Underlay").is_some(), !ceiling);
+        press(&mut h, "Duplicate");
+
+        let m = &h.state().session.model;
+        let copy = m.view_named("Building cut Copy 1").unwrap();
+        assert_ne!(m.guid(copy), m.guid(source));
+        assert_eq!(h.state().sheet, Sheet::Section(copy));
+        let mut expected = original.clone();
+        expected.name = "Building cut Copy 1".into();
+        assert_eq!(m.section(copy), Some(&expected));
+        assert_eq!(m.section(source), Some(&original));
+        assert!(views(&h).is_empty());
+        assert!(h.get_all_by_label("Building cut Copy 1").count() >= 2, "the copy is listed in the Browser and its tab");
+    }
+}
+
+#[test]
 fn duplicate_view_on_the_view_tab_makes_a_plan_view_and_opens_it() {
     let mut h = app(HOUSE);
     press(&mut h, "View");
@@ -64,7 +146,7 @@ fn tag_all_in_a_duplicate_tags_that_view_and_not_the_levels_plan() {
     shortcut(&mut h, "DP");
     let copy = views(&h)[0].0;
     press(&mut h, "Annotate");
-    press(&mut h, "Tag All");
+    press_in_panel(&mut h, "Tag", "Tag All");
     let guid = h.state().session.model.guid(copy);
     let tags: Vec<Option<_>> = h
         .state()
@@ -100,12 +182,15 @@ fn the_project_browser_lists_plan_views_and_deletes_one_from_its_right_click_men
 }
 
 #[test]
-fn a_levels_own_plan_has_no_delete_in_the_browser() {
+fn a_levels_own_plan_offers_delete_which_delete_refuses_while_elements_use_it() {
     let mut h = app(HOUSE);
     in_browser(&h, "Level 1").click_secondary();
     h.run();
     assert!(h.query_by_label("Duplicate").is_some());
-    assert!(h.query_by_label("Delete").is_none(), "a level's plan goes with its level");
+    assert!(h.query_by_label("Delete").is_some(), "a level's plan deletes its level");
+    press(&mut h, "Delete");
+    assert!(h.state().status.error, "the walls still stand on it");
+    assert!(h.state().session.model.levels().iter().any(|(_, l)| l.name == "Level 1"));
 }
 
 #[test]
@@ -113,13 +198,13 @@ fn a_plan_views_properties_name_its_level_and_a_dependents_name_its_parent() {
     let mut h = app(HOUSE);
     shortcut(&mut h, "DP");
     assert!(h.query_by_label("View Name").is_some());
-    assert!(h.query_by_label("Cut Plane").is_some(), "an independent view has its own range");
+    assert!(h.query_by_label("Edit View Range").is_some(), "an independent view has its own range");
     press(&mut h, "View");
     press(&mut h, "Duplicate View");
     press(&mut h, "Duplicate as Dependent");
     h.run();
     assert!(h.query_by_label("Parent View").is_some());
-    assert!(h.query_by_label("Cut Plane").is_none(), "a dependent follows its parent's range");
+    assert!(h.query_by_label("Edit View Range").is_none(), "a dependent follows its parent's range");
     // Visibility/Graphics is its parent's to open.
     let vg = h.get_by_label("Visibility/Graphics");
     assert!(vg.accesskit_node().is_disabled());

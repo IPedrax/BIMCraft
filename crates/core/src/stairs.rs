@@ -1651,8 +1651,16 @@ pub fn dragged(m: &Model, st: &Stair, grip: Grip, to: P2) -> Stair {
     out
 }
 
-/// A ramp's runs: its rise split at its landings' heights, each run as long as its slope makes it.
+/// A ramp's runs and landings and its walk line: laid by `ramps` when it is drawn along a line, sketched or flipped.
 pub fn ramp(m: &Model, r: &Ramp) -> Layout {
+    if !r.path.is_empty() || !r.sketch.is_empty() || r.flipped {
+        return crate::ramps::layout(m, r);
+    }
+    ramp_chain(m, r)
+}
+
+/// A ramp laid as runs and turns: its rise split at its landings' heights, each run as long as its slope makes it.
+pub fn ramp_chain(m: &Model, r: &Ramp) -> Layout {
     let (base, top) = m.span(r.level, 0.0, r.top_level, r.height);
     let k = if r.slope > 0.0 { r.slope / 100.0 } else { 1.0 };
     let mut ups: Vec<f64> = vec![0.0];
@@ -1922,6 +1930,11 @@ pub fn united(rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
     out
 }
 
+/// A straight flight's side stringers, each no wider than half the flight so the two never cross.
+fn run_stringers(run: &Run, t: &crate::model::StairType) -> Option<(f64, f64)> {
+    t.side_stringers().filter(|_| run.length > 0.0).map(|(w, d)| (w.min(run.width / 2.0), d))
+}
+
 /// A stair's solids as its type builds it, each a ring in plan between two planes; none for a stair of no type, which is
 /// solid down to its level. With a waist: each tread from its top down to the slab's sloping underside, and each landing
 /// that thick. With none: treads standing free, risers between them where the type has any, and a stringer down each
@@ -1958,6 +1971,9 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     let lean = lean(t);
     for run in &l.runs {
         let half = run.width / 2.0;
+        let stringers = run_stringers(run, t);
+        let step_half = half - stringers.map_or(0.0, |(w, _)| w);
+        let steps_fit = stringers.is_none() || step_half > 1e-6;
         // Each riser of this run, which a storey of its own height makes its own; and how far a sloping slab reaches
         // down under the corner of a step.
         let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { first_each };
@@ -1990,12 +2006,15 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             let k = f64::from(k);
             let (a, b, top) = ((k - 1.0) * going, k * going, run.z.0 + k * each - fin);
             if open {
+                if !steps_fit {
+                    continue;
+                }
                 // The tread, out over the one below by its nosing; and the riser under its front edge.
-                out.push((rect(a - t.nosing, b, -half, half), Plane::flat(top - t.tread()), Plane::flat(top)));
+                out.push((rect(a - t.nosing, b, -step_half, step_half), Plane::flat(top - t.tread()), Plane::flat(top)));
                 tag(&out, &mut tags, PartKind::Runs);
                 if t.riser_thickness > 0.0 {
                     let from = if k > 1.0 { top - each } else { run.z.0 };
-                    out.push((rect(a, a + t.riser_thickness, -half, half), Plane::flat(from), Plane::flat(top - t.tread())));
+                    out.push((rect(a, a + t.riser_thickness, -step_half, step_half), Plane::flat(from), Plane::flat(top - t.tread())));
                     tag(&out, &mut tags, PartKind::Risers);
                 }
             } else {
@@ -2019,20 +2038,19 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         }
         tag(&out, &mut tags, PartKind::Runs);
         if open {
-            // The last riser, up to what the run climbs onto.
-            if t.riser_thickness > 0.0 && run.risers > 0 {
+            // Narrow the last riser of a straight flight between side stringers to match the treads above it.
+            if t.riser_thickness > 0.0 && run.risers > 0 && steps_fit {
                 let from = if run.risers > 1 { run.z.1 - each - fin } else { run.z.0 };
                 out.push((
-                    rect(run.length, run.length + t.riser_thickness, -half, half),
+                    rect(run.length, run.length + t.riser_thickness, -step_half, step_half),
                     Plane::flat(from),
                     Plane::flat(run.z.1 - flat - fin),
                 ));
                 tag(&out, &mut tags, PartKind::Risers);
             }
-            // A stringer down each side: its top 50 over the nosings' line, its underside its depth below that; never wider
-            // than half the run, so the two never cross.
-            if let (Some((sw, sd)), true) = (t.side_stringers(), run.length > 0.0) {
-                let (sw, top) = (sw.min(half), run.z.0 + each + 50.0);
+            // A stringer down each side of a straight flight: its top 50 over the nosings' line, its underside its depth below that.
+            if let Some((sw, sd)) = stringers {
+                let top = run.z.0 + each + 50.0;
                 for (c, d) in [(-half, -half + sw), (half - sw, half)] {
                     under(&mut out, 0.0, run.length, c, d, top - sd, floor, sloping(top));
                 }
@@ -2395,7 +2413,11 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     let slant = lean(t);
     let mut out = Vec::new();
     for run in &l.runs {
-        let half = run.width / 2.0;
+        let stringers = run_stringers(run, t);
+        let half = run.width / 2.0 - stringers.map_or(0.0, |(w, _)| w);
+        if stringers.is_some() && half <= 1e-6 {
+            continue;
+        }
         let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
         let going = if run.risers > 1 { run.going() } else { st.tread };
         let (u, n) = (run.u, run.u.perp());
@@ -2651,13 +2673,48 @@ fn all_nosings(m: &Model, st: &Stair, l: &Layout) -> Vec<Nosing> {
     nosings
 }
 
+/// The line railing `rl` is drawn along, in plan, as its path is edited: its path, or its stair's or ramp's walk line
+/// moved out to its side; a point in a straight line between the two round it left out, so a flight is one line.
+pub fn railing_plan(m: &Model, rl: &Railing) -> Vec<P2> {
+    let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
+    let line: Vec<P2> = match (host, rl.side) {
+        (Some(l), Some(side)) if rl.path.is_empty() => {
+            let d = (l.width / 2.0 - RAILING_INSET).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
+            offset(&l.walk, d).into_iter().map(|(p, _)| p).collect()
+        }
+        _ => rl.path.clone(),
+    };
+    let mut out: Vec<P2> = Vec::with_capacity(line.len());
+    for p in line {
+        if out.last().is_some_and(|q| q.dist(p) < 1e-6) {
+            continue;
+        }
+        if let [.., a, b] = out.as_slice() {
+            let (u, v) = ((*b - *a).unit(), (p - *b).unit());
+            if u.dot(v) > 1.0 - 1e-9 {
+                out.pop();
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
 /// The line a railing follows, in plan, with the height of what it runs along at each point: on a
 /// stair or a ramp, its walk line moved out to the side, [`RAILING_INSET`] in from its edge; else
 /// its path, on its level and `base_offset` above it.
+/// With more `hosts`, its line in plan the same, its heights those of the hosts under it ([`crate::railings::follow`]).
 pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
+    // Along a ramp drawn along a line or sketched: its side, in from its edge.
+    if let (Some(Element::Ramp(r)), Some(side)) = (rl.host.and_then(|h| m.elements.get(h)), rl.side)
+        && (!r.path.is_empty() || !r.sketch.is_empty())
+    {
+        let line = crate::ramps::side(m, r, side == Side::Left);
+        return offset(&line, if side == Side::Left { -RAILING_INSET } else { RAILING_INSET });
+    }
     let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
-    match (host, rl.side) {
-        (Some(l), Some(side)) => {
+    let line = match (host, rl.side) {
+        (Some(l), Some(side)) if rl.path.is_empty() => {
             let d = (l.width / 2.0 - RAILING_INSET).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
             offset(&l.walk, d)
         }
@@ -2665,38 +2722,21 @@ pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
             let z = m.elevation(rl.level) + rl.base_offset;
             rl.path.iter().map(|p| (*p, z)).collect()
         }
+    };
+    if rl.hosts.is_empty() && rl.host.is_none() {
+        return line;
     }
+    let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
+    let fallback = m.elevation(rl.level) + rl.base_offset;
+    let usual = crate::model::RailingType::default();
+    let t = m.types.railing.get(&rl.type_name).unwrap_or(&usual);
+    crate::railings::follow(m, &crate::railings::hosts(rl), &plan, rl.base_offset, fallback, t)
 }
 
-/// A railing's solids, each a ring in plan between two planes: its rail along each stretch of its
-/// line, 50 mm square, its type's height over the line; and its balusters, 20 mm square and its
-/// type's `spacing` apart, from the line up under the rail.
+/// A railing's solids, each a ring in plan between two planes: its rails, posts, balusters and panels
+/// ([`crate::railings::parts`]), a round one as its square box.
 pub fn railing_parts(m: &Model, rl: &Railing) -> Vec<(Vec<P2>, Plane, Plane)> {
-    let Some(t) = m.types.railing.get(&rl.type_name) else { return Vec::new() };
-    let mut out = Vec::new();
-    // How far along the next stretch the next baluster stands.
-    let mut next = 0.0;
-    for w in railing(m, rl).windows(2) {
-        let &[(p, zp), (q, zq)] = w else { continue };
-        let len = p.dist(q);
-        if len < 1e-9 {
-            continue;
-        }
-        let u = (q - p) * (1.0 / len);
-        let (n, g) = (u.perp() * 25.0, u * ((zq - zp) / len));
-        let top = Plane { z: zp + t.height - g.dot(p), g };
-        out.push((vec![p - n, q - n, q + n, p + n], Plane { z: top.z - 50.0, g }, top));
-        if t.spacing > 0.0 {
-            while next <= len {
-                let (at, z) = (p + u * next, zp + (zq - zp) * next / len);
-                let (a, b) = (u * 10.0, u.perp() * 10.0);
-                out.push((vec![at - a - b, at + a - b, at + a + b, at - a + b], Plane::flat(z), Plane::flat(z + t.height - 50.0)));
-                next += t.spacing;
-            }
-            next -= len;
-        }
-    }
-    out
+    crate::railings::parts(m, rl).iter().flat_map(|p| p.piece.prisms()).collect()
 }
 
 /// `line` moved `d` to its left, its corners mitred, each point keeping its height.
@@ -2731,7 +2771,7 @@ fn beside(line: &[(P2, f64)], side: f64) -> Vec<P2> {
     out
 }
 
-fn offset(line: &[(P2, f64)], d: f64) -> Vec<(P2, f64)> {
+pub(crate) fn offset(line: &[(P2, f64)], d: f64) -> Vec<(P2, f64)> {
     let mut pts: Vec<(P2, f64)> = line.to_vec();
     pts.dedup_by(|b, a| a.0.dist(b.0) < 1e-9);
     let dirs: Vec<P2> = pts.windows(2).filter_map(|w| Some((w.get(1)?.0 - w.first()?.0).unit())).collect();

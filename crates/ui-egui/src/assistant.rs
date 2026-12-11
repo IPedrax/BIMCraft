@@ -1,4 +1,5 @@
-//! The Assistant palette (AI): a chat with a model of the user's choice (Anthropic, OpenAI or Google) that manages the project open
+//! The Assistant palette (AI): a chat with a model of the user's choice (Anthropic, OpenAI, Google or OpenRouter, whose own list of
+//! models is read from the router) that manages the project open
 //! in this window. The chat, its provider clients and its tools are `bimcraft-assistant`'s; this is the palette that holds the
 //! user's provider, model and key, says before the first send that the project's contents go to the provider, and takes the
 //! chat's turns in the frame ([`BimApp::poll_assistant`]), where what the model asks for runs on the window's session as a
@@ -81,6 +82,14 @@ pub struct State {
     /// reads that project's saved chat), and the revision of the chat that file holds.
     chat_for: Option<Option<std::path::PathBuf>>,
     saved_rev: usize,
+    /// The models OpenRouter is serving, from its own catalogue (`bimcraft_assistant::openrouter::catalog`); none until the palette asks.
+    pub(crate) catalog: Option<Vec<String>>,
+    /// The reply from a catalogue fetch on its way, none when none is.
+    catalog_pending: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
+    /// Why the last catalogue fetch failed, shown under the model row; a failure is not retried until the user asks again.
+    pub(crate) catalog_problem: Option<String>,
+    /// What the user typed to narrow the catalogue, so a list of hundreds of ids stays usable.
+    pub(crate) catalog_filter: String,
 }
 
 impl Default for State {
@@ -105,6 +114,10 @@ impl Default for State {
             over_at: None,
             chat_for: None,
             saved_rev: 0,
+            catalog: None,
+            catalog_pending: None,
+            catalog_problem: None,
+            catalog_filter: String::new(),
         }
     }
 }
@@ -131,7 +144,7 @@ impl State {
         if self.chat.is_none() {
             Some(t("The assistant needs the network, which this window was started without.").to_string())
         } else if !model_ok(self.model.trim()) {
-            Some(t("Give a model id: letters, digits, dots and dashes only.").to_string())
+            Some(t("Give a model id: letters, digits, dots, dashes and a slash only.").to_string())
         } else if key_ok(&self.key()) {
             None
         } else if self.locked() {
@@ -324,6 +337,38 @@ impl State {
     pub fn log(&self) -> &[Line] {
         self.chat.as_ref().map_or(&[], |c| c.log.as_slice())
     }
+
+    /// Asks the network for OpenRouter's catalogue of models, on a thread of its own; the palette fills its model list from it. Asking
+    /// again while one is on its way does nothing. An empty catalogue is the fetch's error, not an empty list.
+    pub(crate) fn load_catalog(&mut self, ctx: &Context) {
+        if self.catalog_pending.is_some() {
+            return;
+        }
+        let Some(chat) = self.chat.as_ref() else { return };
+        let net = chat.net();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.catalog_pending = Some(rx);
+        self.catalog_problem = None;
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = bimcraft_assistant::openrouter::catalog(net.as_ref());
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Once a frame: takes the catalogue if the fetch has answered, or the reason it failed. A reply on the way leaves it as it is.
+    pub(crate) fn poll_catalog(&mut self) {
+        let Some(received) = self.catalog_pending.as_ref().map(|rx| rx.try_recv()) else { return };
+        match received {
+            Ok(Ok(models)) => (self.catalog, self.catalog_pending) = (Some(models), None),
+            Ok(Err(problem)) => (self.catalog_problem, self.catalog_pending) = (Some(problem), None),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                (self.catalog_problem, self.catalog_pending) = (Some(t("The model list could not be read.").to_string()), None);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
 }
 
 impl BimApp {
@@ -337,6 +382,7 @@ impl BimApp {
     /// is run (while a file is being read or an update installed the project is about to be replaced: they wait), and asks again.
     pub(crate) fn poll_assistant(&mut self, ctx: &Context) {
         self.sync_assistant_chat();
+        self.assistant.poll_catalog();
         if !self.assistant.busy() || self.importing() || self.installing() {
             return;
         }
@@ -473,6 +519,11 @@ impl BimApp {
     pub(crate) fn assistant_page(&mut self, ui: &mut Ui) {
         let chats = self.chats_dir();
         let a = &mut self.assistant;
+        // OpenRouter's models are whatever it is serving: read its catalogue once, when the page first shows it. A failure waits for
+        // the user to ask again rather than trying again every frame.
+        if a.provider == Provider::OpenRouter && a.catalog.is_none() && a.catalog_pending.is_none() && a.catalog_problem.is_none() {
+            a.load_catalog(ui.ctx());
+        }
         heading(ui, msg!("Provider and model"));
         ui.horizontal(|ui| {
             ui.label(t("Provider"));
@@ -486,22 +537,62 @@ impl BimApp {
                 a.model = a.provider.default_model().into();
             }
         });
-        // The model's id is typed (any the provider has), with a drop-down of the ones worth suggesting. Laid out from the right, so the
-        // field takes exactly what the drop-down leaves: a row wider than its page would widen the window, frame after frame.
+        // The model's id is typed (any the provider has), with a drop-down of the ones worth suggesting — OpenRouter's being the whole
+        // catalogue it read. Laid out from the right, so the field takes exactly what the drop-down leaves: a row wider than its page
+        // would widen the window, frame after frame.
         ui.horizontal(|ui| {
             let l = ui.label(t("Model"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut pick: Option<String> = None;
                 egui::ComboBox::from_id_salt("assistant-models").selected_text("").width(0.0).show_ui(ui, |ui| {
-                    for m in a.provider.models() {
-                        if ui.selectable_label(a.model == *m, *m).clicked() {
-                            a.model = (*m).into();
+                    match (a.provider, a.catalog.as_deref()) {
+                        (Provider::OpenRouter, Some(models)) => {
+                            let filter = a.catalog_filter.to_lowercase();
+                            for m in models.iter().filter(|m| filter.is_empty() || m.to_lowercase().contains(&filter)) {
+                                if ui.selectable_label(a.model == *m, m.as_str()).clicked() {
+                                    pick = Some(m.clone());
+                                }
+                            }
+                        }
+                        _ => {
+                            for m in a.provider.models() {
+                                if ui.selectable_label(a.model == *m, *m).clicked() {
+                                    pick = Some((*m).to_string());
+                                }
+                            }
                         }
                     }
                 });
+                if let Some(m) = pick {
+                    a.model = m;
+                }
                 let width = ui.available_width().max(40.0);
                 ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.model).hint_text(a.provider.default_model())).labelled_by(l.id);
             });
         });
+        // OpenRouter only: what the catalogue fetch said, the Refresh that asks again, and the Filter that narrows a list of hundreds.
+        if a.provider == Provider::OpenRouter {
+            ui.horizontal(|ui| {
+                let said = match (&a.catalog, &a.catalog_problem, &a.catalog_pending) {
+                    (Some(models), _, _) => tf("{} models from OpenRouter", &[&models.len().to_string()]),
+                    (None, Some(problem), _) => problem.clone(),
+                    (None, None, Some(_)) => t("Reading OpenRouter's model list…").to_string(),
+                    (None, None, None) => String::new(),
+                };
+                if !said.is_empty() {
+                    ui.label(RichText::new(said).small().color(pal().muted));
+                }
+                if ui.small_button(t("Refresh")).clicked() {
+                    a.load_catalog(ui.ctx());
+                }
+            });
+            ui.horizontal(|ui| {
+                let l = ui.label(t("Filter"));
+                let width = ui.available_width().max(40.0);
+                ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.catalog_filter).hint_text(t("Type to narrow the model list")))
+                    .labelled_by(l.id);
+            });
+        }
         heading(ui, msg!("API key"));
         if let Some(var) = a.env_key().map(|_| a.provider.env()) {
             ui.label(RichText::new(tf("Using the key in {}", &[var])).color(pal().muted));
@@ -650,7 +741,7 @@ impl BimApp {
         let text = std::mem::take(&mut a.input);
         let Some(chat) = a.chat.as_mut() else { return };
         if !model_ok(a.model.trim()) {
-            chat.log.push(Line::Note(t("Give a model id: letters, digits, dots and dashes only.").to_string()));
+            chat.log.push(Line::Note(t("Give a model id: letters, digits, dots, dashes and a slash only.").to_string()));
             a.input = text;
             return;
         }

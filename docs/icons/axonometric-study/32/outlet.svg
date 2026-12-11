@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Outlet</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9630) translate(-32 -30.33)">
+<g transform="translate(21.5 56.5) scale(1.24)">
+<defs><clipPath id="clip21"><path d="M21 -39.03 Q21 -40.08 20.05 -40.53 L17.95 -41.55 Q17 -42 16.05 -41.55 L-3.05 -32.37 Q-4 -31.92 -4 -30.87 L-4 -2.97 Q-4 -1.92 -3.05 -1.47 L-0.95 -0.45 Q0 0 0.95 -0.45 L20.05 -9.63 Q21 -10.08 21 -11.13 Z"/></clipPath></defs>
+<g clip-path="url(#clip21)">
+<path d="M0 -30 L21 -40.08 L17 -42 L-4 -31.92 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-4 -1.92 L-4 -31.92 L0 -30 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L21 -10.08 L21 -40.08 L0 -30 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M21 -39.03 Q21 -40.08 20.05 -40.53 L17.95 -41.55 Q17 -42 16.05 -41.55 L-3.05 -32.37 Q-4 -31.92 -4 -30.87 L-4 -2.97 Q-4 -1.92 -3.05 -1.47 L-0.95 -0.45 Q0 0 0.95 -0.45 L20.05 -9.63 Q21 -10.08 21 -11.13 Z" fill="none" stroke-width="1.8"/>
+<path d="M7.2 -22.46 L7.2 -17.86" fill="none" stroke-width="2"/>
+<path d="M13.8 -25.62 L13.8 -21.02" fill="none" stroke-width="2"/>
+<g transform="matrix(1 -.48 0 1 9.05 -11.44)">
+<path d="M0 0v-1.3a1.45 1.45 0 0 1 2.9 0V0Z" fill="#353535" stroke-width=".5"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

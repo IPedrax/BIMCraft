@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>BackgroundGrid</title>
+<g transform="translate(0.55 0.55) scale(1.2871)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.4" y="2.4" width="19.2" height="19.2" rx="1.3" fill="#f4f4f2"/>
+<path d="M8.8 3v18 M15.2 3v18 M3 8.8h18 M3 15.2h18" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

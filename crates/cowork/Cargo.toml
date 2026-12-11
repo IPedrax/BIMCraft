@@ -18,3 +18,8 @@ serde_json = { workspace = true }
 ring = { workspace = true }
 # A big message (a whole model) goes deflated: the PDF writer's.
 flate2 = { workspace = true }
+
+[dev-dependencies]
+# A picture no packing makes small, written to a folder of the test's, for a change heavy enough to go in the background.
+tempfile = { workspace = true }
+tiny-skia = { workspace = true }

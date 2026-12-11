@@ -13,12 +13,15 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::sample::SAMPLE;
 use bimcraft_ui_egui::control::Control;
 use bimcraft_ui_egui::revit::{Importer, is_revit};
-use bimcraft_ui_egui::{BimApp, Status, lang};
+use bimcraft_ui_egui::{BimApp, Status, lang, software};
 use serde_json::json;
 
+mod headless;
 mod startup;
+mod wgpu_log;
 
 const USAGE: &str = "USAGE: bimcraft [FILE] [--sample | --highrise | --tower] [--control PORT] [--bench SCENARIO [--bench-out FILE]]
+       bimcraft [FILE] [--sample | --highrise | --tower] --cowork-host NAME [--save FILE]
   FILE       a .bimc project (or a .bimt or earlier .bimcraft) to open, a .bimf family, or an .ifc or .rvt (Revit) file to import
   --sample   start on the sample house
   --highrise start on the original 20-storey performance sample
@@ -28,10 +31,12 @@ const USAGE: &str = "USAGE: bimcraft [FILE] [--sample | --highrise | --tower] [-
              Agents opens it too, and may let agents only read the project
   --bench    run a scenario on the window and time its frames: steps a user takes, one a line (open, wait, zoom,
              pan, view, orbit, idle, screenshot, quit; `bimcraft_ui_egui::bench`), the report as JSON to --bench-out
+  --cowork-host  host the project in Co-Work with no window, as NAME, on every address (port 41730, seen on the LAN, guests
+             may edit): it prints the code and what happens, and saves the shared project to --save as it changes
   --version  the release
 
 It looks for a newer version when it starts (File > Check for updates at startup switches that off).
-Set BIMCRAFT_NO_UPDATE_CHECK=1 and it never makes a request.";
+Set BIMCRAFT_NO_UPDATE_CHECK=1 to stop update checks, BIMCRAFT_NO_NETWORK=1 to stop map downloads.";
 
 /// What the desktop knows the app by: Wayland's app id and X11's window class, which a Linux desktop
 /// matches to the `.desktop` file of that name for the window's icon, and the macOS bundle's identifier.
@@ -98,12 +103,18 @@ fn main() -> ExitCode {
     let taken = control_port(std::env::args().skip(1).collect()).and_then(|(args, control)| {
         let (args, bench) = option(args, "--bench")?;
         let (args, bench_out) = option(args, "--bench-out")?;
+        let (args, cowork_host) = option(args, "--cowork-host")?;
+        let (args, save) = option(args, "--save")?;
+        if save.is_some() && cowork_host.is_none() {
+            return Err("--save goes with --cowork-host".to_string());
+        }
         let bench = bench
             .map(|path| bimcraft_ui_egui::bench::Bench::read(std::path::Path::new(&path), bench_out.map(PathBuf::from)))
             .transpose()?;
-        Ok((args, control, bench))
+        let headless = cowork_host.map(|name| headless::Options::new(name, save.map(PathBuf::from)));
+        Ok((args, control, bench, headless))
     });
-    let (args, control, bench) = match taken {
+    let (args, control, bench, headless) = match taken {
         Ok(taken) => taken,
         Err(e) => {
             eprintln!("bimcraft: {e}\n\n{USAGE}");
@@ -112,6 +123,16 @@ fn main() -> ExitCode {
     };
     let mut session = Session::new();
     session.dwg = dwg_reader();
+    // OpenStreetMap, when the user asks for them: none where the network is not wanted
+    // (`BIMCRAFT_NO_NETWORK`, a Flatpak), and then the window says so. The cache sits beside the favorites.
+    session.geo = bimcraft_geofetch::Geofetch::desktop(
+        bimcraft_core::favorites::default_path().map(|favorites| bimcraft_geofetch::cache_dir(&favorites)),
+        None,
+    )
+    .unwrap_or_else(|why| {
+        eprintln!("bimcraft: no OpenStreetMap fetching: {why}");
+        None
+    });
     dwg_writer(&mut session);
     // A blank project starts in the interface's language: its levels named in it.
     if args.is_empty() {
@@ -146,7 +167,8 @@ fn main() -> ExitCode {
             }
             file => {
                 later = None;
-                let done = session.execute("open", &json!({ "path": file })).map(|_| ());
+                // The arguments choose what the window starts on: the last file wins, as `--sample` before it did.
+                let done = session.execute("open", &json!({ "path": file, "discard_current": true })).map(|_| ());
                 if done.is_ok() {
                     opened.push(PathBuf::from(file));
                 }
@@ -158,11 +180,30 @@ fn main() -> ExitCode {
         }
         problem = done.err().or(problem);
     }
+    // No window: the project the arguments built is hosted in Co-Work until the program is stopped.
+    if let Some(o) = headless {
+        if let Some(e) = problem {
+            eprintln!("bimcraft: {e}");
+            return ExitCode::FAILURE;
+        }
+        let mut out = std::io::stdout();
+        return match headless::serve(&mut session, &o, &mut out, &|| true, &mut |_, _| {}) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bimcraft: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // From here the window is the point: what stops it is written down and said (`startup`), and a start that dies unseen
     // makes the next one try other graphics.
     let favorites = bimcraft_core::favorites::default_path();
     let files = favorites.as_deref().map(startup::Files::beside);
     let graphics = startup::begin(files.as_ref(), language);
+    // wgpu's, egui-wgpu's and eframe's warnings (a frame dropped on a swap chain that timed out) go to the log too.
+    if let Some(files) = &files {
+        wgpu_log::install(files.log.clone());
+    }
     // What the arguments built is where the user starts: nothing to undo, nothing unsaved.
     let (model, path) = ((*session.model).clone(), session.path.clone());
     session.reset(model, path);
@@ -230,63 +271,124 @@ fn main() -> ExitCode {
     let mut options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
     // Windows' vsync held the window to a fraction of the screen's rate, so there the window presents without it and paces
     // itself (`bimcraft_ui_egui::pacing`).
+    // The pacer also paces a window with no graphics card by its frames' cost, and any window to the user's limit.
     let pacing = bimcraft_ui_egui::pacing::system_policy();
     options.wgpu_options.surface.present_mode = pacing.start;
-    if pacing.paced {
-        app.frames = Some(bimcraft_ui_egui::pacing::Pacer::default());
-    }
+    let mut pacer = bimcraft_ui_egui::pacing::Pacer::default();
+    pacer.monitor = pacing.paced;
+    app.frames = Some(pacer);
+    // The frames whose surface wgpu couldn't give are counted for the benchmark; what egui-wgpu does with them stays its own.
+    let surface_status = std::sync::Arc::clone(&options.wgpu_options.on_surface_status);
+    options.wgpu_options.on_surface_status = std::sync::Arc::new(move |status| {
+        if bimcraft_ui_egui::pacing::counts_as_failure(status) {
+            bimcraft_ui_egui::pacing::surface_failed();
+        }
+        surface_status(status)
+    });
     let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     if let Some(backends) = graphics.backends() {
         setup.instance_descriptor.backends = backends;
+    }
+    // BIMCRAFT_SOFTWARE=1 draws on a software adapter (WARP on Windows), as a machine without a graphics card does.
+    if bimcraft_ui_egui::pacing::software_asked() {
+        if cfg!(windows) && std::env::var_os("WGPU_BACKEND").is_none() {
+            setup.instance_descriptor.backends = eframe::wgpu::Backends::DX12;
+        }
+        let log = files.as_ref().map(|f| f.log.clone());
+        setup.native_adapter_selector = Some(std::sync::Arc::new(move |adapters, _surface| {
+            let infos: Vec<_> = adapters.iter().map(eframe::wgpu::Adapter::get_info).collect();
+            let found = bimcraft_ui_egui::pacing::software_choice(infos.iter().map(|i| (i.device_type, i.name.as_str())));
+            if found.is_none()
+                && let Some(log) = &log
+            {
+                startup::note(log, "BIMCRAFT_SOFTWARE: this system has no software adapter; drawing on the first adapter");
+            }
+            adapters.get(found.unwrap_or(0)).cloned().ok_or_else(|| "no graphics adapter".to_string())
+        }));
     }
     // The buffers as big as the card has them, not the defaults: the 3D view draws models of any size.
     let asked = std::sync::Arc::clone(&setup.device_descriptor);
     setup.device_descriptor = std::sync::Arc::new(move |adapter| {
         let mut descriptor = asked(adapter);
         descriptor.required_limits = bimcraft_ui_egui::limits_for(adapter, descriptor.required_limits);
+        // 64-bit atomics where the card has them, for the 3D view's points; a card without them draws them as quads.
+        descriptor.required_features = bimcraft_ui_egui::features_for(adapter, descriptor.required_features);
         descriptor
     });
+    // What draws the window: the processor where the machine has no graphics card (`bimcraft_ui_egui::software`), else eframe on
+    // wgpu. BIMCRAFT_SOFTWARE asks for wgpu on a software adapter, to compare.
+    // Settings > Performance > Drawing, as `use_settings` read it.
+    let drawing = app.draw_on;
+    let backends = setup.instance_descriptor.backends;
+    let choice = if bimcraft_ui_egui::pacing::software_asked() {
+        software::Choice { renderer: software::Renderer::Card, why: "BIMCRAFT_SOFTWARE asks for wgpu on a software adapter".into() }
+    } else {
+        let env = std::env::var("BIMCRAFT_RENDERER").ok();
+        software::choose(env.as_deref(), drawing, graphics.software(), || software::adapters(backends))
+    };
+    if let Some(files) = &files {
+        startup::note(
+            &files.log,
+            &format!(
+                "drawing on the {}: {}",
+                if choice.renderer == software::Renderer::Processor { "processor" } else { "graphics card" },
+                choice.why
+            ),
+        );
+    }
     options.wgpu_options.wgpu_setup = eframe::egui_wgpu::WgpuSetup::CreateNew(setup);
-    let up_files = files.clone();
     // Registered before the window opens, to catch the event that launched the app from Finder, and
     // held until it closes.
     #[cfg(target_os = "macos")]
     let (_registration, inbox) = fmv_macos_events::Registration::install();
-    // The update check runs on a thread of its own, started once the window exists: it never delays the start.
-    let start = move |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
-        app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), &cc.egui_ctx);
-        if let Some(project) = failed_project {
-            app.inspect_recovery(project);
-        }
+    let up = Up {
+        failed_project,
+        files: files.clone(),
+        graphics,
+        benching,
         #[cfg(target_os = "macos")]
-        apple_events(&mut app, &cc.egui_ctx, inbox);
-        let adapter = cc.wgpu_render_state.as_ref().map(|state| {
-            let info = state.adapter.get_info();
-            format!("{} ({:?}, driver {} {})", info.name, info.backend, info.driver, info.driver_info)
-        });
-        startup::up(up_files.as_ref(), graphics, adapter.as_deref().unwrap_or("no wgpu adapter"));
-        // The 3D view may be drawn on the card egui draws on, if the user asks (Settings > Performance); it is made then.
-        if let Some(state) = cc.wgpu_render_state.as_ref() {
-            app.use_graphics_card(state);
-        }
-        let ctx = cc.egui_ctx.clone();
-        // The settings sit beside the favorites, in the folder the core finds for the user's own files.
-        let prefs = bimcraft_core::favorites::default_path().map(|path| bimcraft_update::prefs::beside(&path));
-        app.updates = bimcraft_update::Updater::desktop(prefs, move || ctx.request_repaint());
-        // A benchmark asks nothing of the network.
-        if let Some(updates) = app.updates.as_mut()
-            && !benching
-        {
-            updates.check_at_startup();
-        }
-        // The assistant reaches the network only when the user gives it a key and sends a message (`bimcraft-assistant`).
-        app.assistant.attach(std::sync::Arc::new(bimcraft_assistant::net::Ureq::new()));
-        // The 3D mouse is read on a thread of its own too, which wakes the window as its cap moves.
-        let ctx = cc.egui_ctx.clone();
-        app.space_mouse = bimcraft_ui_egui::spacemouse::SpaceMouse::start(move || ctx.request_repaint());
-        Ok(Box::new(app))
+        inbox,
     };
-    match eframe::run_native("BIMCraft", options, Box::new(start)) {
+    let run = if choice.renderer == software::Renderer::Processor {
+        // The processor's window paces itself to the monitor and to what its frames cost.
+        if let Some(pacer) = app.frames.as_mut() {
+            (pacer.monitor, pacer.software) = (true, true);
+        }
+        app.drawn_on_processor = Some(choice.why.clone());
+        let why = choice.why;
+        let start = move |app: &mut BimApp, ctx: &eframe::egui::Context| {
+            up.window_up(app, ctx, &format!("drawn on the processor ({why})"));
+        };
+        software::window::run(app, options.viewport, Box::new(start))
+    } else {
+        let log = files.as_ref().map(|f| f.log.clone());
+        // The update check runs on a thread of its own, started once the window exists: it never delays the start.
+        let start = move |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
+            let info = cc.wgpu_render_state.as_ref().map(|state| state.adapter.get_info());
+            let adapter = info.as_ref().map(|info| {
+                let kind = if bimcraft_ui_egui::pacing::software(info.device_type, &info.name) { ", software rendering" } else { "" };
+                format!("{} ({:?}, {:?}{kind}, driver {} {})", info.name, info.backend, info.device_type, info.driver, info.driver_info)
+            });
+            up.window_up(&mut app, &cc.egui_ctx, adapter.as_deref().unwrap_or("no wgpu adapter"));
+            if let (Some(log), Some(state)) = (log.as_ref(), cc.wgpu_render_state.as_ref()) {
+                let by = bimcraft_ui_egui::points_drawn_by(state.device.features());
+                startup::note(log, &format!("3D view's points: {by}"));
+            }
+            // No graphics card: the frames are paced by what they cost the processor, and the status bar says so.
+            if let Some(info) = info.filter(|info| bimcraft_ui_egui::pacing::software(info.device_type, &info.name)) {
+                app.software_rendering(&info.name);
+            }
+            // The 3D view may be drawn on the card egui draws on, if the user asks (Settings > Performance); it is made then.
+            if let Some(state) = cc.wgpu_render_state.as_ref() {
+                app.use_graphics_card(state);
+            }
+            Ok(Box::new(app))
+        };
+        eframe::run_native("BIMCraft", options, Box::new(start)).map_err(|e| e.to_string())
+    };
+    // The warnings held back are counted in the log.
+    log::logger().flush();
+    match run {
         Ok(()) => {
             startup::closed(files.as_ref(), graphics);
             ExitCode::SUCCESS
@@ -296,9 +398,48 @@ fn main() -> ExitCode {
             if let Some(files) = &files {
                 startup::note(&files.log, &format!("start failed on {} graphics: {e}", graphics.name()));
             }
-            startup::tell(language, &e.to_string(), files.as_ref());
+            startup::tell(language, &e, files.as_ref());
             ExitCode::FAILURE
         }
+    }
+}
+
+/// What a start does once its window is up, whatever draws it.
+struct Up {
+    failed_project: Option<PathBuf>,
+    files: Option<startup::Files>,
+    graphics: startup::Mark,
+    benching: bool,
+    #[cfg(target_os = "macos")]
+    inbox: fmv_macos_events::Inbox,
+}
+
+impl Up {
+    /// The window is up, drawn on `drawn_on`: the log says so, and the app's background work starts. The update check runs on a
+    /// thread of its own: it never delays the start.
+    fn window_up(self, app: &mut BimApp, ctx: &eframe::egui::Context, drawn_on: &str) {
+        app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), ctx);
+        if let Some(project) = self.failed_project {
+            app.inspect_recovery(project);
+        }
+        #[cfg(target_os = "macos")]
+        apple_events(app, ctx, self.inbox);
+        startup::up(self.files.as_ref(), self.graphics, drawn_on);
+        let repaint = ctx.clone();
+        // The settings sit beside the favorites, in the folder the core finds for the user's own files.
+        let prefs = bimcraft_core::favorites::default_path().map(|path| bimcraft_update::prefs::beside(&path));
+        app.updates = bimcraft_update::Updater::desktop(prefs, move || repaint.request_repaint());
+        // A benchmark asks nothing of the network.
+        if let Some(updates) = app.updates.as_mut()
+            && !self.benching
+        {
+            updates.check_at_startup();
+        }
+        // The assistant reaches the network only when the user gives it a key and sends a message (`bimcraft-assistant`).
+        app.assistant.attach(std::sync::Arc::new(bimcraft_assistant::net::Ureq::new()));
+        // The 3D mouse is read on a thread of its own too, which wakes the window as its cap moves.
+        let repaint = ctx.clone();
+        app.space_mouse = bimcraft_ui_egui::spacemouse::SpaceMouse::start(move || repaint.request_repaint());
     }
 }
 

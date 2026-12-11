@@ -16,20 +16,30 @@ use crate::csg;
 use crate::font;
 use crate::geom::P2;
 use crate::model::{MAX_COORD, MAX_TEXT};
-use crate::view3d::{P3, add, cross, mul};
+use crate::view3d::{P3, add, cross, dot, mul};
 
+pub mod annotation;
 mod bounds;
+pub mod clipboard;
 pub mod constraints;
 pub mod forms;
+pub mod handles;
+mod kernel;
+#[cfg(test)]
+mod kernel_tests;
 pub mod nested;
 mod options;
 mod origin;
 mod planes;
+pub mod purge;
+pub(crate) mod reload;
+pub mod select;
 pub mod sketch;
 mod validate;
 pub mod views;
 pub mod visibility;
 
+use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
 pub use constraints::{
@@ -86,6 +96,19 @@ pub enum Category {
     Rack,
     Door,
     Window,
+    /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
+    /// view and never built into the model.
+    Annotation,
+}
+
+/// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Space {
+    /// A component's: millimetres in the model.
+    Model,
+    /// An annotation family's: the `scale_with_view` option says which.
+    Annotation,
 }
 
 impl Category {
@@ -151,6 +174,8 @@ impl Category {
             Category::InspectionBox => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("InspectionBox")),
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
+            // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
+            Category::Annotation => ("", "", None),
         }
     }
 
@@ -197,6 +222,8 @@ impl Category {
     fn classes(self) -> &'static [&'static str] {
         match self {
             Category::Furniture => &["IFCFURNISHINGELEMENT", "IFCSYSTEMFURNITUREELEMENT"],
+            // IFC4.3's board, which BIMCraft writes there too.
+            Category::Equipment => &["IFCDISTRIBUTIONBOARD"],
             _ => &[],
         }
     }
@@ -236,8 +263,14 @@ impl Category {
         match self {
             Category::Door => "door",
             Category::Window => "window",
+            Category::Annotation => "annotation",
             other => crate::graphics::component_category(other).unwrap_or(crate::graphics::COMPONENT),
         }
+    }
+
+    /// Whether it is a two-dimensional annotation family rather than a component.
+    pub fn is_annotation(self) -> bool {
+        self == Category::Annotation
     }
 }
 
@@ -257,6 +290,9 @@ fn wall_of(values: &BTreeMap<String, Val>) -> f64 {
 pub const WIDTH: &str = msg!("Width");
 pub const HEIGHT: &str = msg!("Height");
 pub const SILL: &str = ui_msg!("Sill Height");
+/// The area a family's host-cutting voids take from its host, as its values hold it, mm²: a straight extrusion's
+/// volume over its sweep, as its profile measures. Schedules show it in m², as an area.
+pub const OPENING_AREA: &str = msg!("Opening Area");
 
 /// What a parameter holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -623,6 +659,45 @@ impl Align {
     }
 }
 
+/// Where a label's point sits in its lettering: above it, in its middle, or below it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VAlign {
+    Top,
+    #[default]
+    Middle,
+    Bottom,
+}
+
+/// A filled area of a symbol (a mask, a solid block, a hatch, a luminaire's lit quadrants): closed `rings` of points (numbers
+/// or formulas, as a `line`'s; the last joins the first). An annotation family's is filled as the project's filled region
+/// type `type` says (none, `Solid Black`; a mask with `Masking`), the rings after the first its holes. Any other family's is
+/// drawn by its plans, under its lines, in the symbol's colour: its rings nested as a drafting filled region's sketch is (a
+/// ring inside another a hole in it, a ring inside a hole an island), filled with the project's fill pattern `pattern` names,
+/// drafting or model (none, or one the project lacks, solid).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fill {
+    pub rings: Vec<Vec<[Expr; 2]>>,
+    /// An annotation family's alone.
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
+    pub type_name: Option<String>,
+    /// Any other family's alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+impl Fill {
+    /// Its points' numbers and formulas.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.rings.iter().flatten().flatten()
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.rings.iter_mut().flatten().flatten()
+    }
+}
+
 /// A label a symbol letters: capitals `height` mm tall, `at` the middle of the line of text vertically, where `{Parameter Name}` in `value` reads
 /// that parameter of the family, started, centred or ended (`align`) at `at`; it is drawn upright and unmirrored whatever the component does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -633,20 +708,39 @@ pub struct Label {
     pub value: String,
     #[serde(default, skip_serializing_if = "Align::is_left")]
     pub align: Align,
+    /// The project's text type its lettering is drawn in; none, the family's own stroke lettering as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    /// Where `at` sits in its lettering; the middle of the line unless it says.
+    #[serde(default, skip_serializing_if = "VAlign::is_middle")]
+    pub valign: VAlign,
+    /// A width, in the family's units, past which its text wraps; none, it never does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<Expr>,
+}
+
+impl VAlign {
+    fn is_middle(&self) -> bool {
+        *self == VAlign::Middle
+    }
 }
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
-/// disc, or a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up).
+/// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
+/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
+/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
+/// placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
+    Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
-/// A mark and the subcategory key it is drawn in (`dooropening`); none, its family's category.
-pub type Tagged = (Mark, Option<&'static str>);
+/// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
+/// it (none, the element's).
+pub type Tagged = (Mark, Option<&'static str>, Option<[u8; 3]>);
 
 impl Mark {
     /// The same mark with every point taken through `f`.
@@ -655,13 +749,44 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
+            Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
+                rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+                pattern: pattern.clone(),
+                origin: f(*origin),
+                x: f(*x),
+            },
+        }
+    }
+
+    /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
+    pub fn points(&self) -> Vec<P2> {
+        match self {
+            Mark::Line(pts) => pts.clone(),
+            Mark::Dot { centre, .. } => vec![*centre],
+            Mark::Label { at, .. } => vec![*at],
+            Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
         }
     }
 }
 
+/// The most rings a component's `fill` symbol has, and points a ring of it has: a circle sketched round is chords of 5
+/// degrees at most. (An annotation family's fill has its own limits, `annotation::check`.)
+pub const MAX_LOOPS: usize = 16;
+pub const MAX_LOOP_POINTS: usize = 256;
+
+/// What a component's fill's `rings` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline
+/// with its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among
+/// all the rings' edges (from 0).
+pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
+    let lines: Vec<crate::sketch::SketchLine> =
+        rings.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
+    crate::sketch::solve(&lines)
+}
+
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label or a `dot`, a solid disc; `visible` (a yes/no parameter, or a formula) whether it's
-/// there.
+/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
+/// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Symbol {
@@ -678,8 +803,16 @@ pub struct Symbol {
     pub text: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
+    /// A filled area; none for a line, an arc, a text or a dot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Fill>,
+    /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
     /// The subcategory of its family's category it is drawn in, by its English name (`Opening`: a door's swing, a window's
     /// opening lines), which a view hides and restyles apart from the rest ([`crate::graphics::SUBCATEGORIES`]); none, the
     /// category itself.
@@ -1052,6 +1185,16 @@ pub struct Family {
     pub adaptive: Option<crate::adaptive::Definition>,
     #[serde(default)]
     pub category: Category,
+    /// An annotation family's Scale with View: its millimetres are its paper's and grow with the view (on, the default), or
+    /// the model's and stay as they are. Components never read it.
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
+    pub scale_with_view: bool,
+    /// An annotation family's Text Upright: its labels stay horizontal when its instance is turned. Off, they turn with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_upright: bool,
+    /// An annotation family's Text Rotates: its labels turn with the instance, but a half-turn is flipped back to read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_rotates: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1122,6 +1265,9 @@ pub struct Family {
     /// in a file of a build that placed every family by its datums, which leaves it out.
     #[serde(default, skip_serializing_if = "PlacedOrigin::datums")]
     pub placed_origin: PlacedOrigin,
+    /// The 3D model it was made from (`import_mesh`), which Manage Links lists and `reload_mesh` reads again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::mesh_in::Source>,
 }
 
 impl Default for Family {
@@ -1129,6 +1275,9 @@ impl Default for Family {
         Family {
             adaptive: None,
             category: Category::default(),
+            scale_with_view: true,
+            text_upright: false,
+            text_rotates: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),
@@ -1151,6 +1300,7 @@ impl Default for Family {
             nested: Vec::new(),
             nested_instances: Vec::new(),
             placed_origin: PlacedOrigin::default(),
+            source: None,
         }
     }
 }
@@ -1803,6 +1953,16 @@ fn renamed_in_label(value: &str, from: &str, to: &str) -> String {
 }
 
 impl Family {
+    /// Whether it is a two-dimensional annotation family, drawn on sheets and flat views.
+    pub fn is_annotation(&self) -> bool {
+        self.category.is_annotation()
+    }
+
+    /// Whether its millimetres are its paper's or the model's.
+    pub fn space(&self) -> Space {
+        if self.is_annotation() { Space::Annotation } else { Space::Model }
+    }
+
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
     /// types' values of them, and its forms' materials (a form made of a material parameter names that, which is no
     /// material's name).
@@ -1904,6 +2064,9 @@ impl Family {
             }
             if let Some(d) = &mut sym.dot {
                 d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
+            }
+            if let Some(f) = &mut sym.fill {
+                f.exprs_mut().for_each(&mut expr);
             }
             sym.visible.iter_mut().for_each(&mut expr);
         }
@@ -2059,6 +2222,18 @@ impl Family {
                 self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
             }
         }
+        if !done.contains_key(OPENING_AREA) {
+            let area = self.host_void_area(&done).or_else(|| {
+                // A door or a window with no void of its own takes the rectangle of its Width and Height from the wall.
+                self.category.hosted().then(|| match (done.get(WIDTH), done.get(HEIGHT)) {
+                    (Some(Val::Number(w)), Some(Val::Number(h))) => w * h,
+                    _ => 0.0,
+                })
+            });
+            if let Some(area) = area.filter(|a| a.is_finite() && *a > 0.0) {
+                done.insert(OPENING_AREA.to_string(), Val::Number(area));
+            }
+        }
         Ok(done)
     }
 
@@ -2141,6 +2316,9 @@ impl Family {
         if let Some(definition) = &self.adaptive {
             definition.check()?;
         }
+        if let Some(source) = &self.source {
+            source.check()?;
+        }
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
@@ -2154,6 +2332,28 @@ impl Family {
         }
         if self.types.is_empty() {
             return Err("it needs a type: add one to `types`".into());
+        }
+        if self.is_annotation() {
+            if !self.forms.is_empty() {
+                return Err("an annotation family is two-dimensional: it has no forms or connectors".into());
+            }
+            for (what, present) in [
+                ("connectors", !self.connectors.is_empty()),
+                ("adaptive", self.adaptive.is_some()),
+                ("operation", self.operation.is_some()),
+                ("work_plane_based", self.work_plane_based),
+                ("default_elevation", self.default_elevation != 0.0),
+                ("cut_with_voids_when_loaded", self.cut_with_voids_when_loaded),
+            ] {
+                if present {
+                    return Err(format!("an annotation family is two-dimensional: it has no `{what}`"));
+                }
+            }
+            if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.pattern.is_some())) {
+                return Err("an annotation family's fill is drawn as its filled region `type` says: leave `pattern` out".into());
+            }
+        } else if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.type_name.is_some())) {
+            return Err("a fill's `type` is an annotation family's: a component's fill takes a `pattern`".into());
         }
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
@@ -2317,6 +2517,7 @@ impl Family {
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
                 .chain(label)
                 .chain(dot)
+                .chain(y.fill.iter().flat_map(Fill::exprs))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -2325,6 +2526,18 @@ impl Family {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
             }
+            if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
+                && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
+            {
+                return Err(format!(
+                    "symbol {}: its fill's `pattern` names a fill pattern in 1 to {} characters; leave it out to fill it solid",
+                    i + 1,
+                    crate::graphics::MAX_NAME
+                ));
+            }
+        }
+        if self.is_annotation() {
+            annotation::check(self)?;
         }
         self.check_options()?;
         self.check_connectors()?;
@@ -2343,12 +2556,12 @@ impl Family {
                     // Its dimensions solved for the type: what they hold built where they put it.
                     let mut pieces = match self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())? {
                         Cow::Borrowed(_) => {
-                            let mut p = self.build(&v, &mut read, &mut cuts)?;
+                            let mut p = self.build(&MeshKernel, &v, &mut read, &mut cuts)?;
                             p.extend(self.nested_pieces(&v, &mut meter)?);
                             p
                         }
                         Cow::Owned(f) => {
-                            let mut p = f.build(&v, &mut HashMap::new(), &mut cuts)?;
+                            let mut p = f.build(&MeshKernel, &v, &mut HashMap::new(), &mut cuts)?;
                             p.extend(f.nested_pieces(&v, &mut meter)?);
                             p
                         }
@@ -2555,7 +2768,7 @@ impl Family {
         meter: &mut nested::Meter,
     ) -> Result<Vec<Piece>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
-        let mut pieces = flexed.build(values, &mut HashMap::new(), &mut csg::Meter::default())?;
+        let mut pieces = flexed.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default())?;
         pieces.extend(flexed.nested_pieces(values, meter)?);
         if let Some(definition) = &self.adaptive {
             pieces.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces());
@@ -2566,7 +2779,7 @@ impl Family {
     /// The marks of its visible symbols, sized by `values`, in its own axes: an arc as a polyline of short chords, a label
     /// a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
     pub fn marks(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_tagged(values)?.into_iter().map(|(m, _)| m).collect())
+        Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
     /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
@@ -2588,121 +2801,163 @@ impl Family {
     }
 
     /// [`Family::marks_tagged`], at `detail` if it says (else every symbol), its nested instances' counted by `meter`.
-    pub(crate) fn marks_metered<'a>(
-        &'a self,
+    pub(crate) fn marks_metered(
+        &self,
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
         meter: &mut nested::Meter,
     ) -> Result<Vec<Tagged>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
-        for (i, sym) in self.symbols.iter().enumerate() {
-            let said = |e: String| format!("symbol {}: {e}", i + 1);
-            let ways = usize::from(!sym.line.is_empty())
-                + usize::from(sym.arc.is_some())
-                + usize::from(sym.text.is_some())
-                + usize::from(sym.dot.is_some());
-            if ways != 1 || sym.line.len() > MAX_PROFILE {
-                return Err(said(format!("it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text` or a `dot`, one of them")));
-            }
-            if let Some(v) = &sym.visible
-                && number(v, values, &mut read).map_err(said)? == 0.0
-            {
-                continue;
-            }
-            if let Some(d) = detail
-                && !sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT).at(d)
-            {
-                continue;
-            }
-            let sub = sym.subcategory.as_deref().and_then(|n| self.subcategory_key(n));
-            let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
-            if let Some(c) = &sym.dot {
-                let (centre, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
-                if r <= 0.0 {
-                    return Err(said(format!("its dot has radius {r}; it needs a radius above zero")));
-                }
-                out.push((Mark::Dot { centre, radius: r }, sub));
-                continue;
-            }
-            if let Some(l) = &sym.text {
-                let (at, height) = (P2(n(&l.at[0])?, n(&l.at[1])?), n(&l.height)?);
-                if height <= 0.0 {
-                    return Err(said(format!("its text has height {height}; it needs a height above zero")));
-                }
-                let text = said_text(&l.value, values, &self.parameters).map_err(said)?;
-                out.push((Mark::Label { at, height, text, align: l.align }, sub));
-                continue;
-            }
-            let mut pts = Vec::new();
-            for [a, b] in &sym.line {
-                pts.push(P2(n(a)?, n(b)?));
-            }
-            if let Some(c) = &sym.arc {
-                let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
-                if r <= 0.0 || (to - from).abs() > 360.0 || to == from {
-                    return Err(said(format!(
-                        "its arc has radius {r} and runs from {from} to {to} degrees; it needs a radius above zero and up to a full turn"
-                    )));
-                }
-                let steps = ((to - from).abs() / ARC_STEP).ceil().max(1.0) as usize;
-                pts.extend((0..=steps).map(|k| {
-                    let (s, c) = (from + (to - from) * k as f64 / steps as f64).to_radians().sin_cos();
-                    P2(centre.0 + r * c, centre.1 + r * s)
-                }));
-            }
-            out.push((Mark::Line(pts), sub));
+        for i in 0..self.symbols.len() {
+            out.extend(self.symbol_read(i, values, detail, &mut read)?);
         }
         out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)
+    }
+
+    /// Symbol `i` as a plan at `detail` (else at any) draws it, sized by `values`, in the family's axes: what a front end
+    /// outlines it by where it is selected or boxed. None where its Visible or its Visibility Settings leave it out, or where
+    /// it has no place in the list.
+    pub fn symbol_mark(
+        &self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        detail: Option<crate::graphics::Detail>,
+    ) -> Result<Option<Mark>, String> {
+        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
+    }
+
+    /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
+    fn symbol_read<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        detail: Option<crate::graphics::Detail>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Option<Tagged>, String> {
+        let Some(sym) = self.symbols.get(i) else { return Ok(None) };
+        let said = |e: String| format!("symbol {}: {e}", i + 1);
+        let ways = usize::from(!sym.line.is_empty())
+            + usize::from(sym.arc.is_some())
+            + usize::from(sym.text.is_some())
+            + usize::from(sym.dot.is_some())
+            + usize::from(sym.fill.is_some());
+        if ways != 1 || sym.line.len() > MAX_PROFILE {
+            return Err(said(format!(
+                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
+            )));
+        }
+        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
+        if sym.fill.is_some() && self.is_annotation() {
+            return Ok(None);
+        }
+        if let Some(f) = &sym.fill
+            && (f.rings.is_empty() || f.rings.len() > MAX_LOOPS || f.rings.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
+        {
+            return Err(said(format!(
+                "its fill takes 1 to {MAX_LOOPS} rings, each of 3 to {MAX_LOOP_POINTS} points, not {} rings of {} points",
+                f.rings.len(),
+                f.rings.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
+            )));
+        }
+        if let Some(v) = &sym.visible
+            && number(v, values, read).map_err(said)? == 0.0
+        {
+            return Ok(None);
+        }
+        if let Some(d) = detail
+            && !sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT).at(d)
+        {
+            return Ok(None);
+        }
+        let sub = sym.subcategory.as_deref().and_then(|n| self.subcategory_key(n));
+        let color = sym.color;
+        let mut n = |e: &'a Expr| number(e, values, read).map_err(said);
+        if let Some(c) = &sym.dot {
+            let (centre, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
+            if r <= 0.0 {
+                return Err(said(format!("its dot has radius {r}; it needs a radius above zero")));
+            }
+            return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
+        }
+        if let Some(f) = &sym.fill {
+            let mut rings = Vec::with_capacity(f.rings.len());
+            for l in &f.rings {
+                let mut ring = Vec::with_capacity(l.len());
+                for [a, b] in l {
+                    ring.push(P2(n(a)?, n(b)?));
+                }
+                rings.push(ring);
+            }
+            // Nested as a drafting filled region's sketch is: a ring that crosses another, or one that encloses nothing, is refused.
+            if let Err(problems) = fill_profile(&rings) {
+                let name = |k: usize| format!("its fill's edge {}", k + 1);
+                return Err(said(crate::sketch::say(&problems, &name)));
+            }
+            let mark = Mark::Fill { rings, pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            return Ok(Some((mark, sub, color)));
+        }
+        if let Some(l) = &sym.text {
+            let (at, height) = (P2(n(&l.at[0])?, n(&l.at[1])?), n(&l.height)?);
+            if height <= 0.0 {
+                return Err(said(format!("its text has height {height}; it needs a height above zero")));
+            }
+            let text = if self.is_annotation() {
+                said_text_or_placeholder(&l.value, values, &self.parameters)
+            } else {
+                said_text(&l.value, values, &self.parameters)
+            }
+            .map_err(said)?;
+            return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub, color)));
+        }
+        let mut pts = Vec::new();
+        for [a, b] in &sym.line {
+            pts.push(P2(n(a)?, n(b)?));
+        }
+        if let Some(c) = &sym.arc {
+            let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
+            if r <= 0.0 || (to - from).abs() > 360.0 || to == from {
+                return Err(said(format!(
+                    "its arc has radius {r} and runs from {from} to {to} degrees; it needs a radius above zero and up to a full turn"
+                )));
+            }
+            let steps = ((to - from).abs() / ARC_STEP).ceil().max(1.0) as usize;
+            pts.extend((0..=steps).map(|k| {
+                let (s, c) = (from + (to - from) * k as f64 / steps as f64).to_radians().sin_cos();
+                P2(centre.0 + r * c, centre.1 + r * s)
+            }));
+        }
+        Ok(Some((Mark::Line(pts), sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what its voids cut; `read`, its formulas as
     /// read already, and `cuts`, what the cutting may still cost.
     fn build<'a>(
         &'a self,
+        kernel: &impl FormKernel,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
     ) -> Result<Vec<Piece>, String> {
-        let (mut out, mut voids) = (Vec::new(), Vec::new());
-        for i in 0..self.forms.len() {
-            let what = format!("form {}", i + 1);
-            let Some(piece) = self.solid(i, values, read).map_err(|e| format!("{what}: {e}"))? else {
+        let (mut solids, mut voids) = (Vec::new(), Vec::new());
+        for (i, form) in self.forms.iter().enumerate() {
+            let Some(solid) = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
-            if self.forms[i].void {
-                // A void that cuts its host alone (F10d) cuts none of its forms.
-                if self.forms[i].cuts().forms() {
-                    voids.push((i, out.len(), piece.tris));
-                }
-            } else {
-                out.push(piece);
+            if !form.void {
+                solids.push(solid);
+            } else if form.cuts().forms() {
+                voids.push((i, solids.len(), kernel.cutter(solid)));
             }
         }
-        // Each void cut from the solids listed before it that it reaches. A cut solid is no longer one round surface,
-        // and its outline seen from above is as it was. ponytail: a notch or a hole doesn't show in plan; trace it if it must.
+        // Each void cuts only the solids that precede it. A host-only void never enters this list.
         for (i, before, void) in &voids {
-            for piece in out.iter_mut().take(*before) {
-                let tris = csg::subtract(&piece.tris, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                if tris != piece.tris {
-                    let (bottom, top) = heights(&tris);
-                    *piece = Piece {
-                        caps: tris.len(),
-                        tris,
-                        bottom,
-                        top,
-                        round: false,
-                        outline: std::mem::take(&mut piece.outline),
-                        holes: std::mem::take(&mut piece.holes),
-                        material: std::mem::take(&mut piece.material),
-                        vis: piece.vis,
-                    };
-                }
+            for solid in &mut solids[..*before] {
+                kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
             }
         }
-        out.retain(|p| !p.tris.is_empty());
-        Ok(out)
+        Ok(solids.into_iter().map(Into::into).filter(|p: &Piece| !p.tris.is_empty()).collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
@@ -2713,7 +2968,15 @@ impl Family {
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Option<Piece>, String> {
-        let form = &self.forms[i];
+        MeshKernel.form(self, &self.forms[i], values, read)
+    }
+
+    fn mesh_form<'a>(
+        &'a self,
+        form: &'a Form,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Option<Piece>, String> {
         let mut num = |e: &'a Expr| number(e, values, read);
         if let Some(v) = &form.visible
             && num(v)? == 0.0
@@ -2814,6 +3077,35 @@ impl Family {
             }
         }
         Ok(out)
+    }
+
+    /// The area, mm², its host-cutting voids take from its host: each straight extrusion's volume over its sweep, as its
+    /// profile measures. None for a family with no such void, or one whose void isn't a straight extrusion.
+    pub fn host_void_area(&self, values: &BTreeMap<String, Val>) -> Option<f64> {
+        let f = self.flexed(values).ok()?;
+        let mut read = HashMap::new();
+        let mut area = 0.0;
+        let mut any = false;
+        for i in 0..f.forms.len() {
+            let form = &f.forms[i];
+            if !form.void || !form.cuts().host() {
+                continue;
+            }
+            if form.kind() != forms::FormKind::Extrusion {
+                return None;
+            }
+            let from = number(&form.from, values, &mut read).ok()?;
+            let to = number(&form.to, values, &mut read).ok()?;
+            let length = to - from;
+            if !length.is_finite() || length <= 0.0 {
+                return None;
+            }
+            let Some(piece) = f.solid(i, values, &mut read).ok()? else { continue };
+            let volume = piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
+            area += volume.abs() / length;
+            any = true;
+        }
+        any.then_some(area)
     }
 
     /// The voids a door's or a window's family cut its wall with before a void had `cuts` (F10d), by `values`: each that
@@ -2920,6 +3212,11 @@ impl Family {
 
 /// `e` as a number: itself, or its formula worked out over `values`; `read`, the formulas as read already.
 /// The names between braces in a label's `value`: `{Circuit}` reads the parameter `Circuit`.
+/// The parameters a label's value names in `{...}`, in the order it reads them; why it isn't a label's value, if it isn't.
+pub fn label_parameters(value: &str) -> Result<Vec<&str>, String> {
+    fields(value)
+}
+
 fn fields(value: &str) -> Result<Vec<&str>, String> {
     let (mut out, mut rest) = (Vec::new(), value);
     while let Some(open) = rest.find('{') {
@@ -2935,6 +3232,22 @@ fn fields(value: &str) -> Result<Vec<&str>, String> {
 /// A label's `value` with each `{Parameter}` replaced by that parameter's value: a number as plainly as it reads (3, 2.5), an
 /// area in m² and a volume in m³, words (a material's name, text) as they are.
 fn said_text(value: &str, values: &BTreeMap<String, Val>, parameters: &[Parameter]) -> Result<String, String> {
+    said_text_in(value, values, parameters, true, false)
+}
+
+/// [`said_text`], a name the family hasn't left in braces: an editor draws a label while it is being typed, and the family's
+/// check is what refuses it on load.
+pub(super) fn said_text_or_placeholder(value: &str, values: &BTreeMap<String, Val>, parameters: &[Parameter]) -> Result<String, String> {
+    said_text_in(value, values, parameters, false, true)
+}
+
+fn said_text_in(
+    value: &str,
+    values: &BTreeMap<String, Val>,
+    parameters: &[Parameter],
+    filled: bool,
+    placeholder: bool,
+) -> Result<String, String> {
     let mut out = String::new();
     let mut rest = value;
     for name in fields(value)? {
@@ -2954,6 +3267,7 @@ fn said_text(value: &str, values: &BTreeMap<String, Val>, parameters: &[Paramete
                 out.push_str(plain.trim_end_matches('0').trim_end_matches('.'));
             }
             Some(Val::Text(t)) => out.push_str(t),
+            None if placeholder => out.push_str(&format!("{{{name}}}")),
             None => return Err(format!("its text reads `{{{name}}}`, which isn't one of the family's parameters")),
         }
         if out.chars().count() > MAX_TEXT {
@@ -2961,7 +3275,7 @@ fn said_text(value: &str, values: &BTreeMap<String, Val>, parameters: &[Paramete
         }
     }
     out.push_str(rest);
-    if out.trim().is_empty() {
+    if filled && out.trim().is_empty() {
         return Err("its text is empty; give it a `value` with something to letter".into());
     }
     if out.chars().count() > MAX_TEXT {
@@ -3681,6 +3995,29 @@ mod tests {
         // Nested past reason: refused, not a stack overflow.
         let deep = format!("{}1{}", "(".repeat(10_000), ")".repeat(10_000));
         assert!(eval(&deep, &mut with(&values)).unwrap_err().contains("deep"));
+    }
+
+    /// Each symbol alone, as a plan draws it (what a front end boxes and lights it by): its mark sized by the values, none where
+    /// its Visible or its Visibility Settings leave it out, or past the end of the list; the marks of all are those of each.
+    #[test]
+    fn a_symbol_alone_is_the_mark_the_plan_draws_it_with() {
+        use crate::graphics::Detail;
+        let f: Family = serde_json::from_value(json!({
+            "parameters": [{"name": "Width", "value": 600}],
+            "types": {"T": {}},
+            "symbols": [{"line": [[0, 0], ["Width", 0]]}, {"dot": {"centre": [0, 100], "radius": 20}, "visible": 0},
+                        {"text": {"at": [0, -200], "height": 100, "value": "A"}, "visibility": {"coarse": true, "medium": false, "fine": false}}],
+        }))
+        .unwrap();
+        let values = f.values("T", &BTreeMap::new()).unwrap();
+        assert_eq!(f.symbol_mark(0, &values, None).unwrap(), Some(Mark::Line(vec![P2(0.0, 0.0), P2(600.0, 0.0)])));
+        assert_eq!(f.symbol_mark(1, &values, None).unwrap(), None, "hidden by its Visible");
+        assert!(matches!(f.symbol_mark(2, &values, Some(Detail::Coarse)).unwrap(), Some(Mark::Label { .. })));
+        assert_eq!(f.symbol_mark(2, &values, Some(Detail::Fine)).unwrap(), None, "left out at Fine");
+        assert_eq!(f.symbol_mark(3, &values, None).unwrap(), None, "no fourth");
+        let each: Vec<Mark> = (0..3).filter_map(|i| f.symbol_mark(i, &values, Some(Detail::Coarse)).unwrap()).collect();
+        let all: Vec<Mark> = f.marks_in(&values, Detail::Coarse).unwrap().into_iter().map(|(m, ..)| m).collect();
+        assert_eq!(each, all);
     }
 
     fn table() -> Family {

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>View3D</title>
+<g transform="translate(0.4 0.4) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.75 7.50 L15.75 3.00 L21.00 9.75 L12.00 14.25 Z M2.85 10.50 L6.75 7.50 M3.50 10.00 L3.50 16.75 L12.00 21.00 L20.50 16.75 L20.50 10.00 M12.00 14.25 L12.00 21.00 M6.25 18.12 L6.25 12.88 L8.75 14.12 L8.75 19.38" fill="none"/>
+</g>
+</g>
+</svg>

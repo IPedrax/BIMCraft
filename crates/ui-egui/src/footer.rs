@@ -39,7 +39,7 @@ pub(crate) struct Temp {
 }
 
 impl Temp {
-    fn hides(&self) -> bool {
+    pub(crate) fn hides(&self) -> bool {
         !self.elements.is_empty() || !self.categories.is_empty()
     }
 }
@@ -177,17 +177,9 @@ impl BimApp {
     }
 
     /// The project with what its links build, which its views draw and snap to; the project itself where it links nothing.
-    /// Made again only when the project changes.
+    /// Kept by the session, and brought up to date by what an edit changed.
     fn linked_model(&mut self) -> Arc<Model> {
-        let model = Arc::clone(&self.session.model);
-        if let Some((from, seen)) = &self.seen
-            && Arc::ptr_eq(from, &model)
-        {
-            return Arc::clone(seen);
-        }
-        let seen = bimcraft_core::link::seen(&model);
-        self.seen = Some((model, Arc::clone(&seen)));
-        seen
+        self.session.seen()
     }
 
     /// Temporary Hide Element (HH), or with `category`, Hide Category (HC), of what is selected.
@@ -270,6 +262,26 @@ impl BimApp {
         // The command merges what it's given into the override: a null fill takes it away.
         let fill = if filled { Value::Null } else { json!(self.scan_contrast) };
         self.run("graphics", json!({"view": view, "categories": {graphics::SCANS[0]: {"projection": {"fill": fill}}}}));
+    }
+
+    /// Point Cloud Colours: what the view colours its point clouds by (Revit's Color Mode), the category's override. Normal takes
+    /// the mode away; the heights an elevation's ramp runs between stay. One `graphics` command, one undo step.
+    fn scan_colour_menu(&mut self, ui: &mut Ui, set_by: Option<&str>) {
+        let Some(view) = self.graphic_view() else { return };
+        let now = self.graphics_shown().categories.get(graphics::SCANS[0]).and_then(|o| o.scan);
+        let tip = msg!("Point Cloud Colours: draw this view's scans in their own colours, by their height, or by their intensity");
+        let r = menu_button(ui, msg!("Point Cloud Colours"), crate::clouds::scan_mode_name(now), tip, set_by);
+        Popup::menu(&r).show(|ui| {
+            for (by, name) in crate::clouds::SCAN_MODES {
+                if ui.selectable_label(now.map(|c| c.by).unwrap_or_default() == by, t(name)).clicked() {
+                    let scan = match by {
+                        graphics::ScanBy::Normal => Value::Null,
+                        _ => json!({"by": by}),
+                    };
+                    self.run("graphics", json!({"view": view, "categories": {graphics::SCANS[0]: {"scan": scan}}}));
+                }
+            }
+        });
     }
 
     /// Whether the view fills its point clouds with a colour, whoever set it. That is the category's override, which a scan's own
@@ -356,10 +368,20 @@ impl BimApp {
         };
         let (id, over) = (egui::Id::new(("view-control", self.sheet)), self.view_rect);
         // How tall the card is: a row, or more where the view is narrower than the bar.
+        let held = id.with("card");
         let mut controls = |ui: &mut Ui| {
-            card.show(ui, |ui| {
-                // Onto a second row where the view is narrower than the bar, never under the palettes beside it.
-                ui.horizontal_wrapped(|ui| {
+            // The card as it stood last frame takes the presses and drags over it before its buttons take their clicks: a
+            // button senses clicks only, so a press on it, or between them, would otherwise go to the view under the card as
+            // a drag, and its release be a click on the view, which clears the selection the bar's menus act on.
+            // Per layer: a view floated in a window of its own draws its bar there. Not a tab stop: it is no control.
+            let held = held.with(ui.layer_id());
+            if let Some(r) = ui.ctx().data(|d| d.get_temp::<Rect>(held)) {
+                let _ = ui.interact(r, held.with("over"), egui::Sense::CLICK | egui::Sense::DRAG);
+            }
+            let shown = card
+                .show(ui, |ui| {
+                    // Onto a second row where the view is narrower than the bar, never under the palettes beside it.
+                    ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     match (self.graphic_view(), self.sheet == Sheet::View3D) {
                         (Some(view), false) => self.scale_and_detail(ui, &view),
@@ -489,13 +511,14 @@ impl BimApp {
                                 small_button(ui, Icon::PointCloud, "High Contrast Point Clouds", filled, tip)
                             })
                             .inner;
-                        let r = match set_by {
-                            Some(template) => r.on_disabled_hover_text(controlled_note(&template)),
+                        let r = match &set_by {
+                            Some(template) => r.on_disabled_hover_text(controlled_note(template)),
                             None => r,
                         };
                         if r.clicked() {
                             self.toggle_scan_contrast();
                         }
+                        self.scan_colour_menu(ui, set_by.as_deref());
                     }
                     if temp.hides() || temp.reveal {
                         ui.add_space(8.0);
@@ -507,10 +530,11 @@ impl BimApp {
                     self.agents_indicator(ui);
                     self.cowork_indicator(ui);
                 })
-            })
-            .response
-            .rect
-            .height()
+                })
+                .response
+                .rect;
+            ui.ctx().data_mut(|d| d.insert_temp(held, shown));
+            shown.height()
         };
         if compact {
             egui::Panel::bottom(id).frame(panel).show_separator_line(false).show(ui, controls);

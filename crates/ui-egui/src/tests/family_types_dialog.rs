@@ -59,7 +59,7 @@ fn new_rename_and_delete_type_and_the_last_type_stays() {
     ok_over(&mut h);
     assert_eq!(value(&h, "Type Name").as_deref(), Some("C"), "the new type is the one shown");
     assert_eq!(draft(&h).types["C"]["Width"], json!(600.0), "a copy of B's values");
-    assert_eq!(value(&h, "Parameter Value Width").as_deref(), Some("600"));
+    assert_eq!(value(&h, "Parameter Value Width").as_deref(), Some("600 mm"));
     // A name taken is refused, in the Name dialog.
     press(&mut h, "Rename Type");
     type_into(&mut h, "Name:", "A");
@@ -134,7 +134,7 @@ fn an_instance_parameter_is_marked_default_and_its_value_is_the_familys() {
 fn a_row_a_formula_drives_is_greyed_and_shows_what_it_comes_to() {
     let h = opened();
     assert!(disabled(&h, "Parameter Value Height"));
-    assert_eq!(value(&h, "Parameter Value Height").as_deref(), Some("500"));
+    assert_eq!(value(&h, "Parameter Value Height").as_deref(), Some("500 mm"));
     assert!(!disabled(&h, "Parameter Value Width"));
     assert_eq!(value(&h, "Parameter Formula Height").as_deref(), Some("Width / 2"));
 }
@@ -147,7 +147,7 @@ fn a_good_formula_is_taken_and_a_bad_one_refused_with_t9s_words_in_the_dialog() 
     assert!(open(&h));
     assert_eq!(draft(&h).parameters[2].formula.as_deref(), Some("Width * 0.5"));
     assert!(disabled(&h, "Parameter Value Depth"), "driven now");
-    assert_eq!(value(&h, "Parameter Value Depth").as_deref(), Some("500"));
+    assert_eq!(value(&h, "Parameter Value Depth").as_deref(), Some("500 mm"));
     // A name the family hasn't: OK is refused, the dialog stays and says why.
     type_into(&mut h, "Parameter Formula Depth", "Nope + 1");
     press(&mut h, "OK");
@@ -284,4 +284,42 @@ fn a_parameter_goes_under_a_heading_of_the_familys_own_listed_after_revits_group
     assert_eq!(code.group(), bimcraft_core::family::Under::Own("Finishes".into()));
     // Its heading comes after the groups of Revit's the family uses.
     assert!(h.get_by_label("Finishes").rect().top() > h.get_by_label("Dimensions").rect().top());
+}
+
+#[test]
+fn a_shared_parameter_is_picked_from_a_loaded_dictionary_and_edited_from_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Practice.bimparams").to_string_lossy().into_owned();
+    let mut h = app(CABINET);
+    {
+        let s = &mut h.state_mut().session;
+        let add = json!([{"name": "Fire Rating", "kind": "length", "scope": "instance"}, {"name": "Finish", "kind": "text"}]);
+        s.execute("dictionary", &json!({"path": path, "add": add})).unwrap();
+        s.execute("dictionary_mount", &json!({"path": path})).unwrap();
+    }
+    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let fire = read.parameters.iter().find(|q| q.name == "Fire Rating").and_then(|q| q.guid).unwrap();
+    h.set_size(vec2(1800.0, 1000.0));
+    h.state_mut().edit_family("Cabinet");
+    h.run();
+    press(&mut h, "Family Types");
+    // New Parameter, shared: the project's dictionary picked by name, then its parameter, which brings its kind and scope.
+    press(&mut h, "New Parameter");
+    pick(&mut h, Role::RadioButton, "Shared parameter");
+    press(&mut h, "Dictionary:");
+    press_near(&mut h, "Practice", "Dictionary:");
+    assert_eq!(value(&h, "Path").as_deref(), Some(path.as_str()), "the dictionary's file fills in");
+    pick(&mut h, Role::ComboBox, "Shared parameter");
+    press_near(&mut h, "Fire Rating", "Parameter:");
+    ok_over(&mut h);
+    let f = draft(&h);
+    let p = f.parameters.iter().find(|p| p.name == "Fire Rating").expect("added from the dictionary");
+    assert_eq!(p.shared, Some(fire));
+    assert_eq!(p.kind, bimcraft_core::family::Kind::Length);
+    assert!(p.instance, "the dictionary's scope");
+    // Edit Parameter on it opens on the loaded dictionary that holds its GUID.
+    press(&mut h, "Fire Rating (default)");
+    press(&mut h, "Edit Parameter");
+    assert_eq!(value(&h, "Path").as_deref(), Some(path.as_str()));
+    press_near(&mut h, "Cancel", "Name:");
 }

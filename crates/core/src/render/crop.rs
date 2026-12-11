@@ -121,6 +121,15 @@ impl Drawing {
         };
         for (i, p) in self.prims.iter().enumerate() {
             match p {
+                Prim::Text { frame, layout, fallback } => {
+                    let mut raw = Drawing::new(self.view);
+                    raw.prims = fallback.clone();
+                    let (clipped, _) = raw.cropped(lo, hi);
+                    if !clipped.prims.is_empty() {
+                        let frame = super::NoteFrame { at: shift(frame.at), ..*frame };
+                        keep(&mut d, i, Prim::Text { frame, layout: layout.clone(), fallback: clipped.prims });
+                    }
+                }
                 Prim::Line { pts, width, color, dash, closed } => {
                     let inside = pts.iter().all(|q| q.0 >= lo.0 && q.0 <= hi.0 && q.1 >= lo.1 && q.1 <= hi.1);
                     if inside {
@@ -144,7 +153,7 @@ impl Drawing {
                         keep(&mut d, i, Prim::Fill { rings, color: *color });
                     }
                 }
-                Prim::Image { at, width, height, rgba, ink } => {
+                Prim::Image { at, width, height, rgba, ink, angle } => {
                     // The picture's pixels inside, whole ones.
                     let x0 = (lo.0 - at.0).floor().max(0.0) as u32;
                     let y0 = (lo.1 - at.1).floor().max(0.0) as u32;
@@ -160,7 +169,7 @@ impl Drawing {
                         px.extend_from_slice(rgba.get(start..start + (w * 4) as usize).unwrap_or_default());
                     }
                     let at = shift((at.0 + x0 as f32, at.1 + y0 as f32));
-                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink });
+                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle });
                 }
             }
         }

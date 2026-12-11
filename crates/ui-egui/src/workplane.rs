@@ -100,7 +100,8 @@ pub(crate) fn plane_mark(p: Patch, step: f64) -> PlaneMark {
         lo: p.lo,
         hi: p.hi,
         step,
-        fill: TINT.to_array(),
+        // On a dark canvas the tint as it is would read as a solid blue: there it is laid thinner.
+        fill: if crate::style::canvas_dark() { TINT.gamma_multiply(0.4).to_array() } else { TINT.to_array() },
         grid: pal().muted.gamma_multiply(0.5).to_array(),
         edge: pal().accent.gamma_multiply(0.6).to_array(),
         edge_width: 1.0,
@@ -549,10 +550,10 @@ impl BimApp {
             return;
         };
         let of = match self.tool {
-            Tool::Floor => Of::Floor(level),
-            Tool::Ceiling => Of::Ceiling(level),
-            Tool::Roof => Of::Roof(level),
-            Tool::Shaft(_) => Of::Shaft(level),
+            Tool::Floor => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level })),
+            Tool::Ceiling => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Ceiling { level })),
+            Tool::Roof => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Roof { level })),
+            Tool::Shaft(_) => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Shaft { level })),
             _ => return,
         };
         self.start_sketch(of, Vec::new());

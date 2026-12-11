@@ -1,5 +1,5 @@
-# F10, the Family Editor's exit test as commands: the parametric window the desktop test draws from blank (its twin is
-# `tests/family_exit.rs` in crates/ui-egui), built through the `family` command, placed, flexed, scheduled and written to IFC
+# F10, the Family Editor's exit test as commands: the parametric window drawn from blank, built through the `family` command, placed,
+# flexed, scheduled and written to IFC
 # for IfcOpenShell to validate (ci/validate_ifc.py). Reference planes Left, Right (the opening's sides), Head and Sill, on Ref.
 # Level and Align-locked to it (a window's axes are up from its sill), as the blank window has it. Width is Left to Right with
 # EQ about Center (Left/Right), Height Sill to Head. A frame on Center (Front/Back) 80 deep, its outline locked to the planes

@@ -163,6 +163,15 @@ impl BimApp {
                 Happened::Joined(name) => (tf("{} joined the session", &[&name]), false),
                 Happened::Left(name, why) => (tf("{} left the session: {}", &[&name, &why]), false),
                 Happened::Failed(why) => (why, true),
+                Happened::Rejoined(name) if matches!(self.cowork, Some(Live::Host(_))) => {
+                    (tf("{} came back to the session", &[&name]), false)
+                }
+                Happened::Rejoined(host) => (tf("Back in {}'s session", &[&host]), false),
+                Happened::Receiving { done, total } => {
+                    let mb = |b: u64| format!("{:.1}", b as f64 / 1_048_576.0);
+                    (tf("Receiving from the host: {} of {} MB", &[&mb(done), &mb(total)]), false)
+                }
+                Happened::Rejoining(why) => (tf("The line to the host broke ({}): coming back…", &[&why]), true),
                 Happened::Edited(by, ids) => {
                     let colour = others_of(&self.cowork).and_then(|o| o.get(&by)).map_or(0, |o| o.colour);
                     self.cowork_seen.flashes.push((Instant::now(), colour, ids));
@@ -233,6 +242,7 @@ impl BimApp {
             self.status = crate::Status { text, error };
         }
         self.pump_chat(ctx);
+        self.take_for_dialogs();
         let seen = &mut self.cowork_seen;
         seen.flashes.retain(|(at, ..)| at.elapsed() < FLASH);
         if !seen.flashes.is_empty() {
@@ -255,6 +265,45 @@ impl BimApp {
             self.cowork_seen.sent = Some(Instant::now());
         }
         self.follow();
+    }
+
+    /// A dialog that changes the whole project (Object Styles, Line Weights, Phasing, …) takes the project for a moment while it is
+    /// open, so the others' edits wait until it closes; the window says who has it when someone else does.
+    fn take_for_dialogs(&mut self) {
+        let open = self.project_wide_dialog();
+        let (taken, me) = match &self.cowork {
+            Some(Live::Host(h)) => (h.taken(), 0),
+            Some(Live::Guest(j)) => (j.taken(), j.you()),
+            None => return,
+        };
+        let mine = |t: &Option<(u32, String)>| t.as_ref().is_some_and(|(by, _)| *by == me);
+        match open {
+            Some(what) if self.cowork_seen.took != Some(what) => {
+                self.cowork_seen.took = Some(what);
+                let result = match &mut self.cowork {
+                    Some(Live::Host(h)) => h.take_project(&mut self.session, what),
+                    Some(Live::Guest(j)) => j.take_project(&mut self.session, what),
+                    None => Ok(()),
+                };
+                if let Err(why) = result {
+                    self.status = crate::Status { text: why, error: true };
+                }
+            }
+            None if self.cowork_seen.took.take().is_some() && mine(&taken) => match &mut self.cowork {
+                Some(Live::Host(h)) => h.release_project(&mut self.session),
+                Some(Live::Guest(j)) => j.release_project(),
+                None => {}
+            },
+            _ => {}
+        }
+        if taken != self.cowork_seen.taken {
+            if let Some((by, what)) = taken.as_ref().filter(|_| !mine(&taken)) {
+                let who = others_of(&self.cowork).and_then(|o| o.get(by)).map_or_else(String::new, |o| o.name.clone());
+                let text = tf("{} has the project for a moment, changing {}: your edits wait until they are done", &[&who, what]);
+                self.status = crate::Status { text, error: false };
+            }
+            self.cowork_seen.taken = taken;
+        }
     }
 
     /// The view on screen, as a presence names it.
@@ -354,6 +403,12 @@ impl BimApp {
         let Some(others) = others_of(&self.cowork) else { return };
         let m = &self.session.model;
         let mine: HashSet<_> = self.selection.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        // Who is editing it for the moment, whose edit of it would be refused (a lease).
+        let editing: std::collections::BTreeSet<u32> =
+            leases_of(&self.cowork).into_iter().filter(|(g, _)| mine.contains(g)).map(|(_, peer)| peer).collect();
+        for o in editing.iter().filter_map(|peer| others.get(peer)) {
+            ui.label(RichText::new(tf("{} is editing this: it is theirs for the moment", &[&o.name])).color(colour(o.colour)));
+        }
         for o in others.values().filter(|o| o.presence.selection.iter().any(|g| mine.contains(g))) {
             ui.label(RichText::new(tf("{} has this selected", &[&o.name])).color(colour(o.colour)));
         }
@@ -820,6 +875,10 @@ pub struct Seen {
     followed: Option<Shown>,
     /// Others' selections boxed in 3D: for which scene and which selections, and the boxes in their colours.
     pub(crate) boxes: Option<Boxes>,
+    /// The project-wide dialog this window asked to take the project for, so it asks once while it is open; and who had the
+    /// project when the window last said so.
+    took: Option<&'static str>,
+    taken: Option<(u32, String)>,
 }
 
 /// The others in a window's session.
@@ -828,6 +887,15 @@ pub(crate) fn others_of(live: &Option<Live>) -> Option<&BTreeMap<u32, Other>> {
         Some(Live::Host(h)) => Some(h.others()),
         Some(Live::Guest(j)) => Some(j.others()),
         None => None,
+    }
+}
+
+/// What each person in a window's session is editing for the moment: each element's GUID and whose it is (0, the host).
+pub(crate) fn leases_of(live: &Option<Live>) -> BTreeMap<bimcraft_core::ids::Guid, u32> {
+    match live {
+        Some(Live::Host(h)) => h.leases(),
+        Some(Live::Guest(j)) => j.leases().clone(),
+        None => BTreeMap::new(),
     }
 }
 
@@ -871,7 +939,8 @@ pub(crate) fn paint_plan(
     let marks = marks(others, m, &here, seen);
     let (drawing, at) = d;
     if !marks.lit.is_empty() {
-        for (prim, owner) in drawing.prims.iter().zip(&drawing.owners) {
+        for (i, prim) in drawing.paint_prims() {
+            let owner = drawing.owners.get(i).copied().flatten();
             let Some(c) = owner.and_then(|id| marks.lit.get(&id)).map(|c| colour(*c)) else { continue };
             match prim {
                 Prim::Line { pts, .. } => {
@@ -882,7 +951,7 @@ pub(crate) fn paint_plan(
                         p.add(Shape::closed_line(r.iter().map(|q| at.pos(*q)).collect(), Stroke::new(1.5, c)));
                     }
                 }
-                Prim::Image { .. } => {}
+                Prim::Image { .. } | Prim::Text { .. } => {}
             }
         }
     }

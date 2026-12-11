@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::noise::{self, PROLOGUE};
-use crate::wire::{self, Out, QUEUE};
+use crate::wire::{self, Latest, Out, QUEUE};
 use crate::{Code, KNOCK_WAIT, MAX_GUESTS, MAX_NAME, MAX_RATE, Timing, Wake, discovery, knock};
 
 /// How many connections may be in their handshake at once: the rest are closed as they come.
@@ -68,6 +68,8 @@ struct Peer {
     person: Person,
     ip: IpAddr,
     tx: SyncSender<Out>,
+    /// The others' presence waiting for its writer, the latest of each.
+    latest: Arc<Latest>,
     stream: TcpStream,
     writer: Option<JoinHandle<()>>,
 }
@@ -267,11 +269,24 @@ impl Host {
         lock(&self.shared.peers).iter().find(|p| p.person.id == peer).is_some_and(|p| Shared::queue(p, Out::Frame(bytes)))
     }
 
+    /// The host window's presence (`msg`) to every guest, as the latest of the host's: it waits for each guest's writer in place
+    /// of the one before, so it never fills a queue.
+    pub fn present(&self, msg: &Value) {
+        let bytes = wire::packed(msg);
+        for p in lock(&self.shared.peers).iter() {
+            p.latest.put(0, Arc::clone(&bytes), &p.tx);
+        }
+    }
+
     /// Sends `msg` to every guest but `except`, packed once for all of them.
     pub fn broadcast(&self, msg: &Value, except: Option<u32>) {
-        let bytes = wire::packed(msg);
+        self.broadcast_packed(&wire::packed(msg), except);
+    }
+
+    /// Sends a message already packed ([`wire::packed`]) to every guest but `except`.
+    pub(crate) fn broadcast_packed(&self, bytes: &Arc<[u8]>, except: Option<u32>) {
         for p in lock(&self.shared.peers).iter().filter(|p| Some(p.person.id) != except) {
-            Shared::queue(p, Out::Frame(Arc::clone(&bytes)));
+            Shared::queue(p, Out::Frame(Arc::clone(bytes)));
         }
     }
 
@@ -282,6 +297,14 @@ impl Host {
         lock(&self.shared.banned).insert(ip);
         let _ = p.try_send(Out::of(&json!({"op": "ended", "why": why})));
         self.shared.remove(peer, &format!("kicked: {why}"));
+    }
+
+    /// Tells a guest its session is over, and why, and lets it go, for the host's own trouble (it couldn't send its project):
+    /// unlike [`Host::kick`], its address may come back.
+    pub fn dismiss(&self, peer: u32, why: &str) {
+        let Some(p) = lock(&self.shared.peers).iter().find(|p| p.person.id == peer).map(|p| p.tx.clone()) else { return };
+        let _ = p.try_send(Out::of(&json!({"op": "ended", "why": why})));
+        self.shared.remove(peer, why);
     }
 
     /// Ends the session, telling every guest `why`.
@@ -438,8 +461,11 @@ fn serve(mut s: TcpStream, shared: &Shared, joined: &mut Option<u32>) -> io::Res
     let person = Person { id: shared.next.fetch_add(1, Ordering::SeqCst), name: name.clone(), colour };
     let (tx, rx) = sync_channel(QUEUE);
     let (w, ping, frame) = (s.try_clone()?, timing.ping, timing.frame);
-    let writer = std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, ping, frame))?;
-    peers.push(Peer { person: person.clone(), ip, tx: tx.clone(), stream: s.try_clone()?, writer: Some(writer) });
+    let latest = Arc::new(Latest::default());
+    let held = Arc::clone(&latest);
+    let writer =
+        std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, &held, ping, frame, true))?;
+    peers.push(Peer { person: person.clone(), ip, tx: tx.clone(), latest, stream: s.try_clone()?, writer: Some(writer) });
     drop(peers);
     let id = person.id;
     *joined = Some(id);
@@ -530,10 +556,10 @@ fn listen(s: &mut TcpStream, recv: &mut noise::Cipher, shared: &Shared, id: u32,
             Some("presence") => {
                 let mut relayed = msg.clone();
                 relayed["from"] = json!(id);
-                let bytes: Arc<[u8]> = relayed.to_string().into_bytes().into();
+                let bytes = wire::packed(&relayed);
                 for p in lock(&shared.peers).iter().filter(|p| p.person.id != id) {
-                    // Presence is the latest of a stream: one that doesn't fit is let go.
-                    let _ = p.tx.try_send(Out::Frame(Arc::clone(&bytes)));
+                    // Presence is the latest of a stream: only the last waits, and one that doesn't fit is let go.
+                    p.latest.put(id, Arc::clone(&bytes), &p.tx);
                 }
                 shared.event(HostEvent::Message { peer: id, msg });
             }

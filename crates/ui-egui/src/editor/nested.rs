@@ -18,19 +18,19 @@ use bimcraft_core::units::Units;
 const LIMIT: f64 = 1e7;
 
 impl FamilyEditor {
-    /// The nested instance selected, while it is there.
+    /// The nested instance selected, while it alone is and it is there.
     pub(crate) fn selected_nested(&self) -> Option<usize> {
-        self.nested_sel.filter(|i| *i < self.nested_instances.len())
+        match self.only_selected() {
+            Some(super::select_box::Picked::Nested(i)) => Some(i),
+            _ => None,
+        }
     }
 
-    /// Nested instance `i` selected (none: let go), what else was selected let go.
+    /// Nested instance `i` alone selected, what else was selected let go; none, the nested instances selected let go.
     pub(crate) fn select_nested(&mut self, i: Option<usize>) {
-        self.nested_sel = i;
-        if i.is_some() {
-            self.form = None;
-            self.connector = None;
-            self.views.plane = None;
-            self.views.dim = None;
+        match i {
+            Some(i) => self.select_only(super::select_box::Picked::Nested(i)),
+            None => self.selection.retain(|p| !matches!(p, super::select_box::Picked::Nested(_))),
         }
     }
 
@@ -39,6 +39,12 @@ impl FamilyEditor {
     pub(crate) fn component_tool(&mut self) {
         let first = self.nested.first().and_then(|n| n.family.types.keys().next().map(|t| (n.name.clone(), t.clone())));
         self.placing = first;
+        if self.placing.is_some() {
+            self.views.modify = None;
+            self.views.pasting = None;
+            self.last_tool = Some("Component");
+            self.last_component = self.placing.clone();
+        }
         if self.placing.is_some() && self.views.shown.is_none() {
             self.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
@@ -48,6 +54,7 @@ impl FamilyEditor {
     /// is done, and the instance's Properties show (Component again places another).
     pub(crate) fn place_nested(&mut self, host: PlaneRef, at: (f64, f64), offset: f64) {
         let Some((family, type_name)) = self.placing.take() else { return };
+        self.last_component = Some((family.clone(), type_name.clone()));
         let round = |x: f64| (x * 1000.0).round() / 1000.0;
         self.nested_instances.push(NestedInstance {
             family,
@@ -57,7 +64,7 @@ impl FamilyEditor {
             offset: Expr::Number(round(offset)),
             ..Default::default()
         });
-        self.nested_sel = Some(self.nested_instances.len() - 1);
+        self.select_nested(Some(self.nested_instances.len() - 1));
     }
 
     /// What loading `incoming` as `name` into this family asks: whether it nests one of that name defined otherwise, and the
@@ -78,7 +85,7 @@ impl FamilyEditor {
         if name.trim() == self.name.trim() || incoming.nests(self.name.trim()) {
             return Err(tf("{} can't be loaded into itself, nor into a family it nests", &[name]));
         }
-        nested::nest_into(&mut self.nested, name, incoming, overwrite, answers)
+        nested::nest_with_instances(&mut self.nested, &mut self.nested_instances, name, incoming, overwrite, answers)
     }
 
     /// Nested family `name` taken away, refused while an instance places it.
@@ -457,7 +464,8 @@ pub(super) fn placing_options(ui: &mut Ui, ed: &mut FamilyEditor) {
             let on = f == family && ty == type_name;
             let shown = format!("{f} : {ty}");
             if ui.selectable_label(on, shown).clicked() {
-                ed.placing = Some((f, ty));
+                ed.placing = Some((f.clone(), ty.clone()));
+                ed.last_component = Some((f, ty));
             }
         }
     });

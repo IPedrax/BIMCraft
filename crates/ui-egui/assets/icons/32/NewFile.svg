@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>NewFile</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 3h10l4 4v14H5Z" fill="#f4f4f2"/>
+<path d="M15 3v4h4" fill="#b3b3b1"/>
+<path d="M8.8 13.7h6.2 M11.9 10.6v6.2" fill="none"/>
+</g>
+</g>
+</svg>

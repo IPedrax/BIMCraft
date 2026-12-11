@@ -96,8 +96,8 @@ pub struct DictionaryRef {
     pub revision: u64,
 }
 
-/// The categories whose elements have no type: a type parameter can't be for them.
-pub const TYPELESS: [&str; 5] = ["room", "stair", "ramp", "mass", "project"];
+/// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
+pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
 /// The category of project parameters a family's elements are.
 pub fn family_category(c: Category) -> &'static str {
@@ -122,6 +122,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Railing(x) => &x.type_name,
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => &c.type_name,
         Element::Door(o) | Element::Window(o) => &o.type_name,
+        Element::Room(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
     };
@@ -275,8 +276,9 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
 }
 
 /// Categories that are ours under another program's name, Revit's above all.
-const NAMED_CATEGORIES: [(&str, &str); 23] = [
+const NAMED_CATEGORIES: [(&str, &str); 24] = [
     ("projectinformation", "project"),
+    ("materials", "material"),
     ("walls", "wall"),
     ("floors", "floor"),
     ("ceilings", "ceiling"),
@@ -495,12 +497,12 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
         let clean = crate::import::parameter_name(&row.name).unwrap_or_default();
         if clean.is_empty() {
             one.status = "skip";
-            one.notes.push("a name starts with a letter or `_`; this one can't be made into one".into());
+            one.notes.push("it can't be imported: a name must start with a letter or `_`".into());
             out.push(one);
             continue;
         }
         if clean != row.name {
-            one.notes.push(format!("named `{clean}`: a name holds letters, digits, `_` and spaces"));
+            one.notes.push(format!("named `{clean}`, because a name can only hold letters, digits, `_` and spaces"));
         }
         let by_guid = row.guid.and_then(|g| here_by_guid(m, g));
         let by_name = m.parameters.contains_key(&clean).then(|| clean.clone());
@@ -514,7 +516,7 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     here = by_name.clone();
                     if row.guid.is_some() {
                         one.same_as = row.guid;
-                        one.notes.push(format!("the same as `{clean}` here, from now on"));
+                        one.notes.push(format!("linked to the project's `{clean}` from now on"));
                     }
                 }
                 (_, Some("skip")) => {
@@ -528,7 +530,9 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     one.status = "conflict";
                     one.decide = true;
                     one.here = clean.clone();
-                    one.notes.push(format!("`{clean}` here is another parameter, with another GUID: is it the same one?"));
+                    one.notes.push(format!(
+                        "the project already has a parameter called `{clean}`, with a different GUID. Is it the same parameter?"
+                    ));
                     out.push(one);
                     continue;
                 }
@@ -549,50 +553,48 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     one.notes.push(format!("renamed from `{name}`"));
                 }
                 if own && clean != name && m.parameters.contains_key(&clean) {
-                    one.notes.push(format!("stays `{name}`: `{clean}` here is another parameter"));
+                    one.notes.push(format!("stays `{name}`, because the project has another parameter called `{clean}`"));
                 }
                 if row.kind != p.kind {
                     if has_values(m, &name) {
                         one.status = "conflict";
                         one.notes.push(format!(
-                            "`{name}` holds {} here and has values; the file says {}. Take them away first",
+                            "`{name}` is {} in the project and has values, but the file says {}. Remove the values first",
                             kind_word(p.kind),
                             kind_word(row.kind)
                         ));
                     } else {
-                        one.notes.push(format!("{} instead of {}", kind_word(row.kind), kind_word(p.kind)));
+                        one.notes.push(format!("changes from {} to {}", kind_word(p.kind), kind_word(row.kind)));
                     }
                 }
                 for (word, changed) in [
-                    ("description", !row.description.is_empty() && row.description != p.description),
-                    ("group", !row.group.is_empty() && family::Under::read(&row.group) != p.group),
-                    ("whether it can be changed", row.read_only.is_some_and(|r| r != p.read_only)),
+                    ("its description", !row.description.is_empty() && row.description != p.description),
+                    ("its group", !row.group.is_empty() && family::Under::read(&row.group) != p.group),
+                    ("whether it can be edited", row.read_only.is_some_and(|r| r != p.read_only)),
                 ] {
                     if changed {
-                        one.notes.push(format!("its {word}"));
+                        one.notes.push(format!("changes {word}"));
                     }
                 }
                 match row.vary_by_group {
-                    Some(true) if !p.vary_by_group => one.notes.push("its values vary by group instance".into()),
+                    Some(true) if !p.vary_by_group => one.notes.push("its values will vary by group instance".into()),
                     Some(false) if p.vary_by_group => {
-                        one.notes.push("aligned per group type: each group's elements take their type's values".into())
+                        one.notes.push("becomes aligned per group type: elements in groups take their group type's value".into())
                     }
                     _ => {}
                 }
                 one.scope = said.unwrap_or(p.scope);
                 if one.scope != p.scope {
                     one.notes.push(match one.scope {
-                        Scope::Type => "a type parameter instead of an instance one: its elements' values are wiped".to_string(),
-                        Scope::Instance => {
-                            "an instance parameter instead of a type one: each type's value is copied to its elements".to_string()
-                        }
+                        Scope::Type => "becomes a type parameter: the values its elements have are removed".to_string(),
+                        Scope::Instance => "becomes an instance parameter: each type's value is copied to its elements".to_string(),
                     });
                 }
                 let now: BTreeSet<String> = p.categories.iter().cloned().collect();
                 let added: Vec<&String> = wanted.difference(&now).collect();
                 let gone: Vec<&String> = now.difference(&wanted).collect();
                 if !added.is_empty() {
-                    one.notes.push(format!("for {} too", join(&added)));
+                    one.notes.push(format!("also for {}", join(&added)));
                 }
                 if !gone.is_empty() {
                     one.notes.push(format!("no longer for {}: their elements lose their values", join(&gone)));
@@ -612,11 +614,11 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 one.scope = said.unwrap_or_default();
                 one.here = free_name(m, &clean, &taken);
                 if one.here != clean {
-                    one.notes.push(format!("kept apart from `{clean}` here, as `{}`", one.here));
+                    one.notes.push(format!("added as `{}`, because the project already has `{clean}`", one.here));
                 }
                 if cats.is_empty() {
                     one.status = "conflict";
-                    one.notes.push("it needs a category: give it one, or map the file's".into());
+                    one.notes.push("it needs a category: choose one, or map the file's categories".into());
                 } else {
                     one.status = "create";
                 }
@@ -635,12 +637,12 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             && (crate::paint::reserved(&one.here) || crate::phasing::reserved(&one.here) || crate::massing::reserved(&one.here))
         {
             one.status = "conflict";
-            one.notes.push(format!("elements hold other things under `{}`; rename it in the file", one.here));
+            one.notes.push(format!("elements already use `{}` for something else: rename it in the file", one.here));
         }
         if one.status != "conflict"
             && let Some(c) = one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here))
         {
-            let note = format!("{c}s have a `{}` of their own; rename it in the file", one.here);
+            let note = format!("{c}s already have their own `{}`: rename it in the file", one.here);
             one.status = "conflict";
             one.notes.push(note);
         }
@@ -651,7 +653,7 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 f.parameters.iter().any(|q| q.name == one.here && !q.shared.is_some_and(tied)).then_some(n)
             })
         {
-            let note = format!("family `{f}` has a parameter `{}`; rename it in the file", one.here);
+            let note = format!("family `{f}` already has a parameter called `{}`: rename it in the file", one.here);
             one.status = "conflict";
             one.notes.push(note);
         }
@@ -668,7 +670,9 @@ fn join<S: std::fmt::Display>(items: &[S]) -> String {
 /// Whether an element of its categories holds a value of project parameter `name`.
 fn has_values(m: &Model, name: &str) -> bool {
     let Some(p) = m.parameters.get(name) else { return false };
-    !p.type_values.is_empty() || m.elements.values().any(|e| holds_value(m, e, name) && p.categories.iter().any(|c| c == e.category()))
+    !p.type_values.is_empty()
+        || m.elements.values().any(|e| holds_value(m, e, name) && p.categories.iter().any(|c| c == e.category()))
+        || m.materials.values().any(|x| x.parameters.contains_key(name))
 }
 
 /// Whether `e` holds a value of `name` that's the project parameter's, not its family's parameter of that name.
@@ -1210,6 +1214,11 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
             differ += 1;
         }
     }
+    differ += model
+        .materials
+        .values()
+        .filter(|x| matches!((x.parameters.get(&from), x.parameters.get(&into)), (Some(a), Some(b)) if a != b))
+        .count();
     if differ > 0 && !overwrite {
         return Err(bad(
             c,
@@ -1244,6 +1253,14 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
         {
             if overwrite || !ps.contains_key(&into) {
                 ps.insert(into.clone(), v);
+            }
+            moved += 1;
+        }
+    }
+    for x in m.materials.values_mut() {
+        if let Some(v) = x.parameters.remove(&from) {
+            if overwrite || !x.parameters.contains_key(&into) {
+                x.parameters.insert(into.clone(), v);
             }
             moved += 1;
         }

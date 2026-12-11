@@ -1,4 +1,4 @@
-//! Exports the icons' outlines for review, as `catalog.json`.
+//! Exports the desktop SVGs at both optical sizes and the original outline catalog as `catalog.json`.
 //! Run with `cargo run -p bimcraft-ui-egui --example icon_catalog`.
 
 use std::path::PathBuf;
@@ -34,6 +34,14 @@ fn run() -> Result<(), String> {
         }
     });
     frame.textures_delta.clear();
+    for (compact, size) in [(true, "16"), (false, "32")] {
+        let folder = directory.join(size);
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        for &icon in icons::Icon::ALL {
+            let file = folder.join(format!("{}.svg", icon.name()));
+            std::fs::write(file, icon.svg(compact)).map_err(|e| e.to_string())?;
+        }
+    }
     let drawings: Vec<_> = icons::Icon::ALL
         .iter()
         .map(|&icon| json!({"name": icon.name(), "regular": contours(icon, false), "compact": contours(icon, true)}))

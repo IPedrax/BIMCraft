@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Id, Model};
+use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
@@ -18,7 +18,7 @@ use crate::orbit::rgb;
 use crate::section_worker::{Frame, Renderer, Request};
 use crate::style::canvas_pal;
 use crate::view_worker::Latest;
-use crate::{BimApp, Status, Tool};
+use crate::{BimApp, Sheet, Status, Tool};
 
 mod tools;
 
@@ -59,6 +59,8 @@ pub struct Cut {
     overlay: Option<render::SectionOverlay>,
     mode: Mode,
     worker: Option<Latest<Request, Frame>>,
+    /// The drawing over the picture as triangles kept on the card, as a plan's are.
+    pub(crate) retained: crate::retained::Retained,
     requested: Option<Request>,
     fitted: Option<(Arc<Model>, Id, View)>,
     levels: std::collections::BTreeMap<Id, (f64, f64)>,
@@ -73,8 +75,14 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// Whether its worker is making a picture or a drawing over it, or has one not yet shown.
+    pub(crate) fn busy(&self) -> bool {
+        self.worker.as_ref().is_some_and(Latest::busy)
+    }
+
     pub(crate) fn suspend(&mut self) {
         self.worker = None;
+        self.retained = Default::default();
         self.requested = None;
         self.fitted = None;
     }
@@ -240,6 +248,7 @@ impl BimApp {
                         fit_height: (rect.height() - self.canvas.room).max(1.0) as u32,
                         ppp: f64::from(ui.ctx().pixels_per_point()),
                         tints: self.lit_selection().iter().map(|id| (*id, rgb(canvas_pal().accent))).collect(),
+                        card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
                         self.status = Status { text: error, error: true };
@@ -255,6 +264,7 @@ impl BimApp {
         // Where the pointer is on the section's drawing, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
         let crop = self.crop_grips(ui, &response, rect, &view, id);
+        let callout = self.callout_grips(ui, &response, rect, &view, id);
         let level_ends = self
             .cut
             .shown
@@ -309,7 +319,17 @@ impl BimApp {
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
             self.tool,
-            Tool::Modify | Tool::Demolish | Tool::Dimension(..) | Tool::Move(_) | Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }
+            Tool::Modify
+                | Tool::Demolish
+                | Tool::Dimension(..)
+                | Tool::Move(_)
+                | Tool::Copy(_)
+                | Tool::Level
+                | Tool::DetailLine(_)
+                | Tool::Trim(_)
+                | Tool::TrimTo { .. }
+                | Tool::Text
+                | Tool::Spot
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -320,8 +340,50 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        // The detail lines and the walls/runs under the cursor: Tab lights their tangent chain, as it does in a plan.
+        let (detail_under, other_under): (Vec<Id>, Vec<Id>) = local
+            .map(|q| {
+                let (x, y) = unproject(q);
+                let under = d.pick_all((x, y), PICK / k);
+                (
+                    under
+                        .iter()
+                        .copied()
+                        .filter(|i| matches!(model.elements.get(*i), Some(Element::DetailLine(l)) if model.same(l.view, id)))
+                        .collect(),
+                    under
+                        .into_iter()
+                        .filter(|i| {
+                            matches!(
+                                model.elements.get(*i),
+                                Some(
+                                    Element::Wall(_)
+                                        | Element::Beam(_)
+                                        | Element::Pipe(_)
+                                        | Element::Duct(_)
+                                        | Element::Conduit(_)
+                                        | Element::CableTray(_)
+                                        | Element::RoomSeparator(_)
+                                )
+                            )
+                        })
+                        .collect(),
+                )
+            })
+            .unwrap_or_default();
+        if self.tool != Tool::Modify {
+            self.canvas.chain_clear();
+        } else if self.canvas.chain_active {
+            let members = self.canvas.chain_members();
+            if !detail_under.iter().chain(&other_under).any(|i| members.contains(i)) {
+                self.canvas.chain_clear();
+            }
+        }
         // On the selected curtain wall under the cursor, Tab goes through its parts there, on the plane the view looks at.
-        let tab = ui.input(|i| i.key_pressed(egui::Key::Tab)) && local.is_some();
+        // The app's input hook takes Tab out of the events and leaves a flag, Shift+Tab's apart, as for the plan.
+        let (hooked, back) = (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle));
+        let pressed = ui.input(|i| i.key_pressed(egui::Key::Tab));
+        let tab = (hooked || back || pressed) && local.is_some();
         if tab {
             ui.ctx().memory_mut(|m| {
                 if let Some(f) = m.focused() {
@@ -329,7 +391,34 @@ impl BimApp {
                 }
             });
         }
-        if (std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) || tab)
+        // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
+        // keeps Tab for its parts, as in a plan.
+        let on_parts =
+            hovered.is_some_and(|w| crate::curtain::tab_wall(&model, &self.selection, &[w], Some(w), self.tool == Tool::Modify) == Some(w));
+        let mut chain_tabbed = false;
+        if tab && !on_parts && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
+            let shift = back || ui.input(|i| i.modifiers.shift);
+            if self.canvas.chain_active {
+                self.canvas.chain_advance(shift);
+            } else {
+                let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
+                let lines = crate::chain::lines3d(&model, &drawn);
+                let mut list = crate::chain::candidates3d(&other_under, 64, |_| lines.clone());
+                list.extend(crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64));
+                list.truncate(64);
+                self.canvas.chain_start(list, id, shift);
+            }
+            let n = self.canvas.chain_members().len();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+            } else if !self.status.error {
+                self.status = Status::default();
+            }
+            chain_tabbed = self.canvas.chain_active;
+        }
+        let hovered = self.canvas.chain_seed().or(hovered);
+        if tab
+            && !chain_tabbed
             && let (Some(q), Some(wall)) = (local, hovered)
             && crate::curtain::tab_wall(&model, &self.selection, &[wall], Some(wall), self.tool == Tool::Modify) == Some(wall)
             && let Some((cam, _)) = render::section_camera(&model, id, view)
@@ -348,10 +437,15 @@ impl BimApp {
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
         let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
         let scope = self.session.group_scope();
-        let hover_lit = match self.tool {
+        let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
             _ => hovered.into_iter().collect(),
         };
+        for id in self.canvas.chain_members() {
+            if !hover_lit.contains(&id) {
+                hover_lit.push(id);
+            }
+        }
         let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
@@ -374,6 +468,7 @@ impl BimApp {
                 fit_height: (rect.height() - self.canvas.room).max(1.0) as u32,
                 ppp,
                 tints,
+                card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
                 self.status = Status { text: error, error: true };
@@ -407,7 +502,14 @@ impl BimApp {
             let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
-        paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
+        let pipeline = self.card.canvas();
+        let kept = pipeline
+            .as_ref()
+            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
+        if !kept {
+            paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        }
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -490,6 +592,7 @@ impl BimApp {
             return;
         }
         p.extend(crop);
+        p.extend(callout);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
@@ -503,20 +606,33 @@ impl BimApp {
             found.dedup();
             found
         };
-        let boxed = self.drag_box(ui, &response, rect, inside);
+        // Edit Profile sketched here: its lines on the wall's face, a drag from a picked line's end holding its grip, not a box.
+        let profile = self
+            .sketch_face_in(Sheet::Section(id))
+            .zip(render::section_camera(&model, id, view))
+            .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
+        let gripped = self.sketch3d_grab(ui, &response, profile);
+        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
         let clicked = self.clicked_at(&response).filter(|_| !picking).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
+        if let Some(plane) = profile {
+            self.sketch3d(ui, &response, &p, plane, clicked.map(|q| rect.min + egui::vec2(q.0, q.1)), None, tab);
+            self.context_menu(&response);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         // Along the line and up, to the nearest 10 mm.
         let grid = self.background_grid();
         let snapping = self.grid_snapping;
         let snaps = self.snaps_now();
         let at = |q: (f32, f32)| {
             let p = view.mm(q);
-            // What the view shows there first: a stair's nosing, a detail line's end.
+            // What the view shows there first: a stair's nosing, a detail line's end, a note's anchor, a level, the corner of
+            // the wall or the window under the cursor.
             let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
-            let found = bimcraft_core::snap::snap(&model, id, p, reach, &[], false, &snaps);
+            let found = bimcraft_core::drawing_plane::snap(&model, id, hovered, p, reach, &[], false, &snaps);
             if !matches!(found.kind, bimcraft_core::snap::Kind::Free) {
                 return found.at;
             }
@@ -525,6 +641,13 @@ impl BimApp {
             }
             P2((p.0 / 10.0).round() * 10.0, (p.1 / 10.0).round() * 10.0)
         };
+        // A double click on a detail's callout opens the detail.
+        if response.double_clicked()
+            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_))))
+        {
+            self.open_sheet(if model.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) });
+            return;
+        }
         // A double click on a note writes in it.
         if response.double_clicked()
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
@@ -576,10 +699,16 @@ impl BimApp {
                 self.curtain_face_click(on);
             }
             (Some(q), Tool::Modify) => {
-                // A member of a group is picked as its group, as in a plan.
-                let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
-                let found = self.group_picks(&self.session.model, &found, true);
+                // A member of a group is picked as its group, as in a plan; a chain Tab lit is taken whole.
+                let chain = self.canvas.chain_members();
+                let found: Vec<Id> = if chain.is_empty() {
+                    let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
+                    self.group_picks(&self.session.model, &found, true)
+                } else {
+                    self.group_picks(&self.session.model, &chain, true)
+                };
                 self.pick_up(found, click_modifiers(ui));
+                self.canvas.chain_clear();
             }
             (Some(q), Tool::Demolish) => {
                 if let Some(id) = pick(&self.cut, &d, q) {
@@ -600,6 +729,14 @@ impl BimApp {
                     Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
             }
             (None, _) => {}
+        }
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, click_modifiers(ui));
+                self.canvas.chain_clear();
+            }
         }
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);

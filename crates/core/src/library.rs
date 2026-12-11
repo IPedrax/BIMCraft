@@ -59,6 +59,14 @@ pub enum Kind {
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A spot elevation type: how a spot elevation's label reads and draws.
+    SpotElevationType,
+    /// A level type: how a level's label reads and draws.
+    LevelType,
+    /// A section type: the marks, heading and numbering of sections.
+    SectionType,
+    /// An elevation type: the mark, heading and numbering of elevations.
+    ElevationType,
     /// A grid type, which says how a grid draws and letters its name.
     GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
@@ -69,6 +77,8 @@ pub enum Kind {
     WireType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
+    /// A technical standard of the project's own.
+    Standard,
     /// A dictionary project parameters came from.
     Dictionary,
     /// A location: one position of the building in the shared coordinates.
@@ -112,11 +122,16 @@ impl Kind {
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::SpotElevationType => "spot elevation type".into(),
+            Kind::LevelType => "level type".into(),
+            Kind::SectionType => "section type".into(),
+            Kind::ElevationType => "elevation type".into(),
             Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
             Kind::TitleBlock => "title block".into(),
+            Kind::Standard => "technical standard".into(),
             Kind::Dictionary => "parameter dictionary".into(),
             Kind::Location => ui_msg!("location").into(),
             Kind::CoordinatePoint => "coordinate point".into(),
@@ -154,11 +169,16 @@ impl Kind {
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "spot-elevation-type" => Kind::SpotElevationType,
+            "level-type" => Kind::LevelType,
+            "section-type" => Kind::SectionType,
+            "elevation-type" => Kind::ElevationType,
             "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
             "title-block" => Kind::TitleBlock,
+            "standard" => Kind::Standard,
             "location" => Kind::Location,
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
@@ -196,11 +216,16 @@ impl fmt::Display for Kind {
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::SpotElevationType => f.write_str("spot-elevation-type"),
+            Kind::LevelType => f.write_str("level-type"),
+            Kind::SectionType => f.write_str("section-type"),
+            Kind::ElevationType => f.write_str("elevation-type"),
             Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
             Kind::TitleBlock => f.write_str("title-block"),
+            Kind::Standard => f.write_str("standard"),
             Kind::Dictionary => f.write_str("dictionary"),
             Kind::Location => f.write_str("location"),
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
@@ -625,6 +650,32 @@ impl Library {
         }
     }
 
+    /// Move the entries together so two shared parameters may exchange names on reload.
+    pub(crate) fn rename_family_parameters(&mut self, family: &str, names: &crate::family::reload::ReloadNames) {
+        let kind = Kind::FamilyParameter;
+        let mut moved = Vec::new();
+        for old in &names.replaced {
+            if let Some(id) = self.id(&kind, &format!("{family}: {old}")) {
+                self.remove(id);
+            }
+        }
+        for (from, to) in &names.renamed {
+            if let Some(id) = self.by_name.remove(&(kind.clone(), format!("{family}: {from}"))) {
+                moved.push((id, format!("{family}: {to}")));
+            }
+        }
+        for (id, name) in moved {
+            // A parameter removed in this reload may have held the destination name.
+            if let Some(displaced) = self.id(&kind, &name) {
+                self.remove(displaced);
+            }
+            if let Some(e) = self.by_id.get_mut(&id) {
+                e.name.clone_from(&name);
+                self.by_name.insert((kind.clone(), name), id);
+            }
+        }
+    }
+
     /// The design options of set `old` are of set `new` now.
     pub fn set_renamed(&mut self, old: &str, new: &str) {
         self.owner_renamed(&Kind::DesignOption, old, new);
@@ -700,9 +751,12 @@ impl Model {
                 "railing" => self.types.railing.remove(name).is_some(),
                 "room" => self.types.room.remove(name).is_some(),
                 "stair" => self.types.stair.remove(name).is_some(),
+                "ramp" => self.types.ramp.remove(name).is_some(),
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
+                "framing" => self.types.framing.remove(name).is_some(),
+                "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
@@ -714,7 +768,10 @@ impl Model {
                 name.split_once(": ").is_some_and(|(f, t)| self.families.get_mut(f).is_some_and(|fam| fam.types.remove(t).is_some()))
             }
             Kind::Material => self.materials.remove(name).is_some(),
-            Kind::Picture => self.images.remove(name).is_some(),
+            Kind::Picture => {
+                self.pdfs.remove(name);
+                self.images.remove(name).is_some()
+            }
             Kind::ViewFilter => self.view_filters.remove(name).is_some(),
             Kind::ViewTemplate => self.view_templates.remove(name).is_some(),
             Kind::TitleBlock => self.title_blocks.remove(name).is_some(),
@@ -748,9 +805,12 @@ impl Model {
                 "railing" => mv(&mut self.types.railing, from, to),
                 "room" => mv(&mut self.types.room, from, to),
                 "stair" => mv(&mut self.types.stair, from, to),
+                "ramp" => mv(&mut self.types.ramp, from, to),
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
+                "framing" => mv(&mut self.types.framing, from, to),
+                "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
@@ -847,9 +907,12 @@ impl Model {
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
         add(Kind::Type("stair".into()), &mut t.stair.keys());
+        add(Kind::Type("ramp".into()), &mut t.ramp.keys());
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
+        add(Kind::Type("framing".into()), &mut t.framing.keys());
+        add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -886,11 +949,16 @@ impl Model {
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
+        add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::SectionType, &mut self.section_types.keys());
+        add(Kind::ElevationType, &mut self.elevation_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
+        add(Kind::Standard, &mut self.standards.keys());
         add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
         let points = crate::coordinates::Point::ALL.map(|p| p.name().to_string());
         add(Kind::CoordinatePoint, &mut points.iter());
@@ -1401,11 +1469,15 @@ impl Model {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
         for e in self.elements.values_mut() {
-            if let crate::model::Element::Wall(w) = e
-                && let Some(c) = &mut w.curtain
-            {
-                c.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-                c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            if let crate::model::Element::Wall(w) = e {
+                if let Some(c) = &mut w.curtain {
+                    c.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                    c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                }
+                w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
+            if let crate::model::Element::Railing(rl) = e {
+                rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let Some(lines) = e.sketch_mut() {
                 lines.iter_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
@@ -1446,7 +1518,7 @@ impl Model {
 
 /// Each name `g` holds of a library entry, given to `f` with what it names, which may put another in its place: a view's
 /// template, filters, phase, phase filter, design options, its linework's line styles and the CAD drawings whose layers it hides.
-fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
     for o in g.categories.values_mut().chain(g.elements.values_mut()).chain(g.filters.iter_mut().map(|a| &mut a.over)) {
         for name in o.patterns_mut() {
             f(&Kind::FillPattern, name);
@@ -1537,11 +1609,16 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
-    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare. (A family's types
+    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare, and the materials its imported
+    /// shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         use crate::model::{Element, run_arm};
         let category = self.category().to_string();
+        // The materials its imported shape is drawn in.
+        for p in self.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| !p.material.is_empty()) {
+            f(&Kind::Material, &mut p.material);
+        }
         match self {
             Element::Wall(w) => {
                 f(&Kind::Type(category), &mut w.type_name);
@@ -1549,14 +1626,30 @@ impl crate::model::Element {
                     c.names_mut(f);
                 }
             }
-            Element::Floor(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Floor(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
             Element::Ceiling(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Roof(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Roof(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Railing(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Railing(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
+                    f(&Kind::Material, material);
+                }
+            }
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
+            Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => f(&Kind::Type(category), &mut c.type_name),
             run_arm!(r) => f(&Kind::Type(category), &mut r.type_name),
             Element::Door(o) | Element::Window(o) => match &mut o.family {
@@ -1579,7 +1672,11 @@ impl crate::model::Element {
                     f(&Kind::DistributionSystem, d);
                 }
             }
+            Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
+            Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
+            // A framing member's material is the library's, as a run's type's is.
+            Element::FramingMember(mb) if !mb.material.trim().is_empty() => f(&Kind::Material, &mut mb.material),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
@@ -1599,15 +1696,36 @@ impl crate::model::Element {
                 }
             }
             Element::CadImport(ci) => f(&Kind::Cad, &mut ci.cad),
+            Element::Image(im) => f(&Kind::Picture, &mut im.picture),
+            Element::View3D(v) => {
+                if let crate::view3d::background::Fill::Image { picture, .. } = &mut v.background.fill {
+                    f(&Kind::Picture, picture);
+                }
+            }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
+            Element::Section(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::SectionType, t);
+                }
+            }
+            Element::Elevation(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::ElevationType, t);
+                }
+            }
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
-                    f(&Kind::SpotCoordinateType, t);
+                    f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
+                }
+            }
+            Element::Level(l) => {
+                if let Some(t) = &mut l.type_name {
+                    f(&Kind::LevelType, t);
                 }
             }
             Element::Schedule(sc) => {
@@ -1641,6 +1759,24 @@ impl crate::model::Element {
     }
 }
 
+/// Each key of `map` is a name of a library entry of `kind`: each is given to `f`, which may put another in its place.
+fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
+    let keys: Vec<String> = map.keys().cloned().collect();
+    let mut moved = Vec::new();
+    for key in keys {
+        let mut name = key.clone();
+        f(kind, &mut name);
+        if name != key
+            && let Some(value) = map.remove(&key)
+        {
+            moved.push((name, value));
+        }
+    }
+    for (name, value) in moved {
+        map.insert(name, value);
+    }
+}
+
 impl Model {
     /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
     /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
@@ -1669,6 +1805,23 @@ impl Model {
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
         }
+        for framing in t.framing.values_mut() {
+            if let Some(m) = framing.material.as_mut() {
+                f(&Kind::Material, m);
+            }
+            for section in framing.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
+        }
+        // A Framing System type follows a Framing Rule, and each role's section may name a material.
+        for s in t.framing_system.values_mut() {
+            if let Some(rule) = s.framing_type.as_mut().filter(|r| !r.is_empty()) {
+                f(&Kind::Type("framing".into()), rule);
+            }
+            for section in s.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
+        }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
             if let Some(floor) = &mut r.floor {
@@ -1681,16 +1834,65 @@ impl Model {
         for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             l.names_mut(f);
         }
+        // A wall type's framing type, and a floor's or a roof's.
+        for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
+        {
+            f(&Kind::Type("framing".into()), framing);
+        }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
             if !material.is_empty() {
                 f(&Kind::Material, material);
             }
         }
+        // A railing type's parts' materials.
+        for r in t.railing.values_mut() {
+            let rails = r.rails.iter_mut().map(|x| &mut x.material);
+            let posts = r.posts.iter_mut().map(|x| &mut x.material);
+            for material in rails.chain(posts).chain(r.panel.iter_mut().map(|x| &mut x.material)) {
+                if !material.is_empty() {
+                    f(&Kind::Material, material);
+                }
+            }
+        }
+        for t in self.section_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+            for family in [&mut t.start_family, &mut t.end_family].into_iter().flatten() {
+                f(&Kind::Family, &mut family.family);
+            }
+        }
+        for t in self.elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.level_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.spot_elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.grid_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
         for m in self.materials.values_mut() {
-            if let Some(tx) = m.texture.as_mut().filter(|tx| !tx.image.is_empty()) {
+            for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
             }
+        }
+        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
+            f(&Kind::Picture, &mut l.image);
         }
         for vf in self.view_filters.values_mut() {
             rules_refs(&mut [], &mut vf.rules, f);
@@ -1724,7 +1926,7 @@ impl Model {
             m.element.lib_refs_mut(f);
         }
         for x in self.materials.values_mut() {
-            for p in [&mut x.cut_pattern, &mut x.surface_pattern].into_iter().flatten() {
+            for p in x.fills_mut() {
                 f(&Kind::FillPattern, p);
             }
         }
@@ -1735,6 +1937,37 @@ impl Model {
         for d in self.distribution_systems.values_mut() {
             for v in d.voltages_mut() {
                 f(&Kind::Voltage, v);
+            }
+        }
+        if let Some(crate::standards::StandardRef::Custom(name)) = &mut self.standard {
+            f(&Kind::Standard, name);
+        }
+        for definition in self.standards.values_mut() {
+            if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
+                f(&Kind::Standard, custom);
+            }
+            rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
+            rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
+            rekey_names(&mut definition.section_types, &Kind::SectionType, f);
+            rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
+            rekey_names(&mut definition.text_types, &Kind::TextType, f);
+            rekey_names(&mut definition.annotation_families, &Kind::Family, f);
+            for heading in definition
+                .section_types
+                .values_mut()
+                .map(|t| &mut t.heading)
+                .chain(definition.elevation_types.values_mut().map(|t| &mut t.heading))
+                .chain(definition.level_heads.values_mut().map(|t| &mut t.heading))
+                .chain(definition.spot_elevations.values_mut().map(|t| &mut t.heading))
+            {
+                if let Some(family) = &mut heading.family {
+                    f(&Kind::Family, &mut family.family);
+                }
+            }
+            if let Some(block) = &mut definition.title_block {
+                for logo in &mut block.logos {
+                    f(&Kind::Picture, &mut logo.image);
+                }
             }
         }
     }
@@ -1820,11 +2053,12 @@ impl Model {
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 5] = ["sketch line", "shape point", "split line", "curtain part", "curtain grid"];
+const ELEMENT_PARTS: [&str; 7] =
+    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "railing part"];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, then a curtain wall's edited parts, each with what it is, its place in its list, its id and its
-/// GUID.
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits, then a railing's
+/// parts, each with what it is, its place in its list, its id and its GUID.
 fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -1837,6 +2071,12 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
         out.extend(c.parts.iter().enumerate().map(|(k, x)| ("curtain part", k, x.id, x.guid)));
         out.extend(c.grids.iter().enumerate().map(|(k, x)| ("curtain grid", k, x.id, x.guid)));
+    }
+    if let Element::Wall(w) = e {
+        out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
+    }
+    if let Element::Railing(rl) = e {
+        out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
     }
     out
 }
@@ -1853,6 +2093,12 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
         c.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
         c.grids.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Wall(w) = e {
+        w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Railing(rl) = e {
+        rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
 }
 

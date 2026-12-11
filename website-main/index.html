@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIMCraft: free, open-source BIM software for Windows, macOS and Linux</title>
+  <meta name="description" content="BIMCraft is free, open-source building information modeling (BIM) software that follows the Revit workflow. Model walls, floors, roofs, stairs, structure and MEP; draw plans, sections and sheets; read and write IFC. Pure Rust, drivable by AI agents over MCP.">
+  <link rel="canonical" href="https://bimcraft.app/">
+  <meta name="theme-color" content="#f7f6f1">
+  <meta name="color-scheme" content="light">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BIMCraft">
+  <meta property="og:url" content="https://bimcraft.app/">
+  <meta property="og:title" content="BIMCraft: free, open-source BIM software">
+  <meta property="og:description" content="Model a building the way Revit does, in an app that's free for good. Plans, sections, sheets and IFC on Windows, macOS and Linux.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/looks.png">
+  <meta property="og:image:width" content="1865">
+  <meta property="og:image:height" content="1000">
+  <meta property="og:image:alt" content="A five-storey office building in BIMCraft's 3D view, in the app's Light, Dark, Midnight and Dracula looks">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BIMCraft: free, open-source BIM software">
+  <meta name="twitter:description" content="Model a building the way Revit does, in an app that's free for good. Windows, macOS and Linux.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/looks.png">
+
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://bimcraft.app/#site",
+        "url": "https://bimcraft.app/",
+        "name": "BIMCraft",
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://bimcraft.app/#app",
+        "name": "BIMCraft",
+        "description": "Free, open-source building information modeling (BIM) software following the Revit workflow, written in pure Rust.",
+        "applicationCategory": "DesignApplication",
+        "applicationSubCategory": "Building information modeling (BIM)",
+        "operatingSystem": "Windows 10, Windows 11, macOS 11 or later, Linux",
+        "url": "https://bimcraft.app/",
+        "downloadUrl": "https://bimcraft.app/download",
+        "installUrl": "https://github.com/IPedrax/BIMCraft/wiki/Installing",
+        "screenshot": "https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/looks.png",
+        "license": "https://github.com/IPedrax/BIMCraft/blob/main/LICENSE-MIT",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "IPedrax", "url": "https://github.com/IPedrax" },
+        "sameAs": ["https://github.com/IPedrax/BIMCraft", "https://github.com/IPedrax/BIMCraft/wiki"],
+        "featureList": "Walls, doors, windows, floors, ceilings, roofs, stairs, ramps, railings, rooms, curtain walls; structure and reinforcement; plumbing, HVAC and electrical; plans, sections, elevations, 3D views, schedules and sheets; IFC2x3, IFC4 and IFC4.3 import and export; Revit .rvt reading; DWG, DXF, PDF, OBJ and glTF; building code checks; MCP server for AI agents; peer-to-peer Co-Work"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="BIMCraft home">
+        <img src="/assets/logo.svg" alt="" width="32" height="32">
+        <span>BIMCraft</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="/download"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg><span class="n">01.</span><span class="t">Download</span></a>
+        <a href="https://github.com/IPedrax/BIMCraft/wiki"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book-open"></use></svg><span class="n">02.</span><span class="t">Wiki</span></a>
+        <a href="/discord" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-discord"></use></svg><span class="n">03.</span><span class="t">Discord</span></a>
+        <a href="https://github.com/IPedrax/BIMCraft"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-github"></use></svg><span class="n">04.</span><span class="t">GitHub</span></a>
+      </nav>
+      <div class="header-cta">
+        <a class="btn btn-ghost" href="https://github.com/IPedrax/BIMCraft"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-github"></use></svg>Source</a>
+        <a class="btn btn-primary" href="/download"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="badge"><span data-version>Latest release</span>&nbsp;· Free and open source</span>
+          <h1>Design buildings, <em>freely.</em></h1>
+          <p class="lede">An open-source, clean-room take on the Revit workflow, rebuilt in pure Rust. Model the building once; the plans, sections, sheets and IFC follow.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg" href="/download" data-hero-download>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg><span class="t">Download BIMCraft</span>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/IPedrax/BIMCraft/wiki/Getting-Started">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book-open"></use></svg>Getting started
+            </a>
+          </div>
+          <div class="cta-meta">
+            <span data-hero-meta>Windows · macOS · Linux</span>
+            <a href="/download">All downloads <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-right"></use></svg></a>
+          </div>
+        </div>
+
+        <div class="orbit framed" aria-hidden="true">
+          <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+          <svg class="ring" viewBox="0 0 450 450">
+            <circle cx="225" cy="225" r="190" fill="none" stroke="#17191C" stroke-opacity="0.12"/>
+            <circle cx="225" cy="225" r="140" fill="none" stroke="#1F9D7F" stroke-opacity="0.55" stroke-dasharray="4 6"/>
+            <path d="M225 20V430M20 225H430" stroke="#17191C" stroke-opacity="0.08"/>
+            <g class="spin">
+              <path d="M225 225L365 225M225 225L155 346.2M225 225L155 103.8" stroke="#0F4F40" stroke-opacity="0.2"/>
+              <g class="keep"><rect x="341" y="211" width="48" height="28" fill="#F7F6F1" stroke="#0F4F40"/><text x="365" y="229" text-anchor="middle">IFC</text></g>
+              <g class="keep"><rect x="131" y="332.2" width="48" height="28" fill="#F4ECD8" stroke="#0F4F40"/><text x="155" y="350.2" text-anchor="middle">MCP</text></g>
+              <g class="keep"><rect x="131" y="89.8" width="48" height="28" fill="#FBDCC9" stroke="#0F4F40"/><text x="155" y="107.8" text-anchor="middle">RVT</text></g>
+            </g>
+          </svg>
+          <img class="logo" src="/assets/logo.svg" alt="" width="256" height="256">
+          <span class="corner-label" style="left:14px;top:12px">Fig. 01 · One model</span>
+          <span class="corner-label" style="right:14px;bottom:12px">x east · y north · z up</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="film">
+      <div class="wrap">
+        <figure class="video framed">
+          <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+          <video data-autoplay muted playsinline loop controls preload="none" width="1920" height="1080"
+            poster="https://github.com/user-attachments/assets/5d5dbb90-f4b8-47d2-afd4-a2df47f24708"
+            data-src="https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c"
+            aria-describedby="film">
+            <a href="https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c">Watch BIMCraft in 34 seconds</a>
+          </video>
+          <figcaption><span id="film"><b>BIMCraft in 34 seconds:</b> the sample house built from 58 lines of text, its plans, sections, sheets and 3D view, a wall moved with its doors and room areas following, IFC in and out, and an agent building a house over MCP.</span><span>0:34 · voiceover</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="highlights" aria-labelledby="why">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="label">Why BIMCraft</span>
+            <h2 id="why">Everything a building needs.<br>Nothing to sign up for.</h2>
+          </div>
+          <a class="btn btn-ghost" href="https://github.com/IPedrax/BIMCraft/wiki/Features"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-layers"></use></svg>Every feature</a>
+        </div>
+
+        <div class="bento">
+          <article class="cell">
+            <div class="tag"><span>01 · Familiar</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-monitor"></use></svg></div>
+            <h3>The workflow you know</h3>
+            <p>Revit's ribbon, Properties, Project Browser and two-letter shortcuts. Prefer a cleaner layout? Switch to BIMCraft's own.</p>
+            <div class="chips"><span class="chip">WA wall</span><span class="chip">DR door</span><span class="chip">MV move</span><span class="chip">VV graphics</span></div>
+          </article>
+
+          <article class="cell">
+            <div class="tag orange"><span>02 · Model</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-box"></use></svg></div>
+            <h3>A real building model</h3>
+            <p>Doors live in their walls, rooms find their walls, joined walls stay joined. Every change is checked, and every change can be undone.</p>
+          </article>
+
+          <article class="cell">
+            <div class="tag gold"><span>03 · Open</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-file-box"></use></svg></div>
+            <h3>Open by default</h3>
+            <p>Your files go in and out in the formats everyone reads.</p>
+            <div class="chips"><span class="chip green">IFC2x3</span><span class="chip green">IFC4</span><span class="chip green">IFC4.3</span><span class="chip">.rvt read</span><span class="chip">DWG</span><span class="chip">DXF</span><span class="chip">PDF</span><span class="chip">glTF</span></div>
+          </article>
+
+          <article class="cell">
+            <div class="tag mint"><span>04 · Disciplines</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-layers"></use></svg></div>
+            <h3>Every discipline</h3>
+            <p>Architecture, structure with rebar, plumbing, electrical, lightning protection and data cabling.</p>
+            <div class="chips"><span class="chip cream">Architecture</span><span class="chip cream">Structure</span><span class="chip cream">MEP</span></div>
+          </article>
+
+          <article class="cell wide">
+            <div class="tag"><span>05 · Made for AI</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-bot"></use></svg></div>
+            <h3>Every tool is a command</h3>
+            <p>Agents drive BIMCraft over MCP, the built-in Assistant works on your open project, and PyAddins and plugins add your own tools. A house is a few lines of text:</p>
+            <div class="mock" aria-label="A BIMCraft script">
+              <div class="bar"><i></i><i></i><i></i></div>
+<pre><span class="k">wall</span> {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+<span class="k">door</span> {"at": [2000, 0]}
+<span class="k">window</span> {"at": [8000, 3000]}
+<span class="k">room</span> {"point": [4000, 3000], "name": <span class="s">"Living"</span>}
+<span class="k">floor</span> {}</pre>
+            </div>
+          </article>
+
+          <article class="cell wide">
+            <div class="tag orange"><span>06 · Documents</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-file-box"></use></svg></div>
+            <h3>Drawings that follow the model</h3>
+            <p>Plans, ceiling plans, sections, elevations, schedules and sheets, drawn from the one model and printed to PDF. Move a wall: tags, dimensions and room areas move with it.</p>
+            <figure class="shot" style="margin-top:auto">
+              <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/sample-plan.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Level 1 of the sample house: walls, door swings, windows, furniture, room tags with areas, grid bubbles and dimensions">
+            </figure>
+          </article>
+
+          <article class="cell">
+            <div class="tag gold"><span>07 · Together</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg></div>
+            <h3>Work together</h3>
+            <p>Co-Work edits one model with your team: encrypted, peer to peer, with no server in between.</p>
+          </article>
+
+          <article class="cell">
+            <div class="tag mint"><span>08 · Codes</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-shield-check"></use></svg></div>
+            <h3>Checked as you draw</h3>
+            <p>Stairs, circuits, drains and more, checked against building codes from many countries. Every rule shows its source.</p>
+          </article>
+
+          <article class="cell">
+            <div class="tag"><span>09 · Native</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-rust"></use></svg></div>
+            <h3>Native on every desktop</h3>
+            <p>Pure Rust on your graphics card. No Electron, no web view.</p>
+            <div class="chips">
+              <span class="chip"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-windows"></use></svg>Windows</span>
+              <span class="chip"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-apple"></use></svg>macOS</span>
+              <span class="chip"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-linux"></use></svg>Linux</span>
+            </div>
+          </article>
+
+          <article class="cell">
+            <div class="tag orange"><span>10 · Free</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-git-branch"></use></svg></div>
+            <h3>Free, for good</h3>
+            <p>MIT or Apache-2.0. No account, no subscription, no lock-in. Read the code, change it, ship it.</p>
+            <div class="chips"><span class="chip green">MIT</span><span class="chip green">Apache-2.0</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="perf">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="label">Built for big projects</span>
+            <h2 id="perf">Fast on a 100-storey tower.</h2>
+          </div>
+          <p class="muted" style="max-width:26em;margin:0">1.2 million elements, and edits still cost what they touch. Measured on release builds; try it with <code class="mono">bimcraft --tower</code>.</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><span class="v">1.4 ms</span><span class="was">21.5 s</span><p>Move a column on the tower: a full, validated edit.</p></div>
+          <div class="stat"><span class="v">16.7 ms</span><span class="was">568 ms</span><p>Open a section or an elevation, at 60 frames a second.</p></div>
+          <div class="stat"><span class="v">&lt; 15 s</span><span class="was">327 s</span><p>Open a 306 MB IFC of six million entities, on every core.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="tour">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="label">A closer look</span>
+            <h2 id="tour">Small things, done properly.</h2>
+          </div>
+        </div>
+        <div class="shots">
+          <figure class="shot color">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/looks.png" width="1865" height="1000" loading="lazy" decoding="async" alt="A five-storey office building in the 3D view, split into bands showing the Light, Dark, Midnight and Dracula looks of the window">
+            <figcaption><b>Your look.</b> Light, Dark, Midnight, Dracula and more, with your own accent and panel colours.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/bimcraft-profile.png" width="1919" height="1029" loading="lazy" decoding="async" alt="BIMCraft's own profile in dark mode: the Tools palette, the Inspector and the Navigator around a room box in 3D">
+            <figcaption><b>Two profiles.</b> Revit's ribbon, or BIMCraft's own: a Tools palette, the Inspector and the Navigator.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/room-floor-ceiling.png" width="1918" height="1030" loading="lazy" decoding="async" alt="A room selected in 3D, its volume shown in blue, and Properties with its connected floor and ceiling, area, perimeter and volume">
+            <figcaption><b>Rooms that build.</b> A room makes its floor and ceiling and keeps them connected; area and volume follow.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="/assets/screens/framing.png" width="1917" height="1030" loading="lazy" decoding="async" alt="A timber-framed wall in 3D with its studs, plates and headers, and the Type Properties of its framing type with a labelled preview of top plate, cripple, header, sill, jack, king and stud">
+            <figcaption><b>Wood framing.</b> Studs, plates, headers, cripples and jacks, worked out from the wall and its openings.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="/assets/screens/underlay.png" width="1919" height="1032" loading="lazy" decoding="async" alt="The East elevation with the Level 1 plan drawn faintly under it in a light colour, and the Underlay Settings dialog with its view, colour, fills and position">
+            <figcaption><b>Underlay.</b> Any plan faintly under a view, in the colour you pick, moved and turned to trace from.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/curtain-wall-pattern.png" width="1918" height="1031" loading="lazy" decoding="async" alt="The Edit Pattern dialog of a curtain wall with column and row sizes, borders and corner mullions, and a preview where a spandrel panel is picked">
+            <figcaption><b>Curtain walls.</b> Grids, borders, corner mullions and panel types, picked right in the preview.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/materials.png" width="1918" height="1032" loading="lazy" decoding="async" alt="The Materials window on Brick: shading colour, surface and cut patterns, a texture, a textured cube preview and product parameters">
+            <figcaption><b>Materials.</b> Patterns, textures, a live preview and product data, with favourites shared across projects.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/building-codes.png" width="1917" height="1033" loading="lazy" decoding="async" alt="The Building Codes dialog with DIN 18065 stair rules, each with its value and its source">
+            <figcaption><b>Building codes.</b> A code for each discipline, from many countries; every rule shows its source.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="https://raw.githubusercontent.com/IPedrax/BIMCraft/main/docs/images/screenshots/export.png" width="1919" height="1031" loading="lazy" decoding="async" alt="The Export dialog for a plan to PDF: a custom region tiled over four A4 pages, with paper, scale and placement, and a preview">
+            <figcaption><b>Export.</b> Any view or sheet to PDF and more, tiled over pages, at any scale, with a preview.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="more">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="label">And there's more</span>
+            <h2 id="more">Some of the good stuff.</h2>
+          </div>
+          <a class="btn btn-ghost" href="https://github.com/IPedrax/BIMCraft/wiki/Features"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-layers"></use></svg>The full list</a>
+        </div>
+        <ul class="cool">
+          <li><b>Line Pattern Creator</b> dashes, waves and text along a line, previewed on a curve</li>
+          <li><b>Stair and railing editor</b> winders, arcs, spirals, any-angle landings, multistorey; railings that follow</li>
+          <li><b>Live code checks</b> stairs checked as you draw against NBR, IBC, DIN 18065 and more</li>
+          <li><b>Hipped roofs on any footprint</b> valleys, gables, courtyards and dormers worked out</li>
+          <li><b>Shape editing</b> floors with points and creases for falls to a drain</li>
+          <li><b>Reinforcement</b> bars and hoops by rules, with bar schedules and weights</li>
+          <li><b>Locked and EQ dimensions</b> dimensions that hold the model in place</li>
+          <li><b>Splines</b> by control points or through points; cut or explode them</li>
+          <li><b>Schedules with formulas</b> filter, group, total; out to XLSX, ODS and CSV</li>
+          <li><b>Revit files</b> .rvt and .rfa from 2015 to 2027, read</li>
+          <li><b>Point clouds</b> PTS, XYZ, PLY, LAS, LAZ and E57 scans</li>
+          <li><b>Shared coordinates</b> one building on many sites, map grids by EPSG</li>
+          <li><b>Groups</b> Edit Group changes every copy; repeating details</li>
+          <li><b>Phasing and design options</b> existing, demolished, new; alternatives side by side</li>
+          <li><b>3D walk-through</b> section box, ambient shadows, fly with W A S D</li>
+          <li><b>AI Assistant</b> Claude, OpenAI or Gemini on your own key, one undo per message</li>
+          <li><b>PyAddins and plugins</b> Python tools as buttons; sandboxed WebAssembly plugins</li>
+          <li><b>12 interface languages</b> from Português to 简体中文, and project drawings in many more</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="community">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="label">Learn and talk</span>
+            <h2 id="community">Read, ask, contribute.</h2>
+          </div>
+        </div>
+        <div class="bento three">
+          <a class="cell link-card" href="https://github.com/IPedrax/BIMCraft/wiki">
+            <svg class="icon big" aria-hidden="true"><use href="/assets/icons.svg#i-book-open"></use></svg>
+            <h3>Wiki</h3>
+            <p>Every tool explained step by step, from your first house to driving BIMCraft with an agent.</p>
+            <span class="go">Open the wiki <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up-right"></use></svg></span>
+          </a>
+          <a class="cell link-card" href="/discord" rel="noopener">
+            <svg class="icon big" aria-hidden="true"><use href="/assets/icons.svg#i-discord"></use></svg>
+            <h3>Discord</h3>
+            <p>Ask a question, show what you built, and hear about new releases first.</p>
+            <span class="go">Join the server <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up-right"></use></svg></span>
+          </a>
+          <a class="cell link-card" href="https://github.com/IPedrax/BIMCraft">
+            <svg class="icon big" aria-hidden="true"><use href="/assets/icons.svg#i-github"></use></svg>
+            <h3>GitHub</h3>
+            <p>The source, the roadmap, bug reports and pull requests. Contributions are welcome.</p>
+            <span class="go">See the code <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up-right"></use></svg></span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="contribute" aria-labelledby="contrib">
+      <div class="wrap">
+        <div class="contribute framed">
+          <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+          <div>
+            <span class="label">Open to everyone</span>
+            <h2 id="contrib">How to contribute?</h2>
+            <p>You don't need permission, and you don't need to be an expert. Make a change in your own copy and send it as a pull request; most of BIMCraft was written by people working with a coding agent, and the guide shows you how, step by step.</p>
+            <div class="cta-row">
+              <a class="btn btn-primary btn-lg" href="https://github.com/IPedrax/BIMCraft/wiki/Contributing"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-git-branch"></use></svg>Contributing guide</a>
+              <a class="btn btn-ghost btn-lg" href="https://github.com/IPedrax/BIMCraft/issues/new/choose"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-github"></use></svg>Report a bug</a>
+            </div>
+          </div>
+          <ol class="ways">
+            <li><b>Report a bug</b> what you did, what you expected, what happened</li>
+            <li><b>Suggest an idea</b> in GitHub Discussions, or on Discord</li>
+            <li><b>Improve the wiki</b> fix a mistake, explain it better, add a picture</li>
+            <li><b>Translate</b> the words live in .po files any translation tool opens</li>
+            <li><b>Fix or build</b> with your agent and a strong model, then open a pull request</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="get">
+      <div class="wrap">
+        <div class="closer framed">
+          <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+          <span class="badge orange">Early, fast development</span>
+          <h2 id="get">Draw your first house today.</h2>
+          <p>BIMCraft is young and moving quickly: some things are missing, and some change from one version to the next. It updates itself when a new release is out.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg" href="/download"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Download</a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/IPedrax/BIMCraft/blob/main/ROADMAP.md"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-git-branch"></use></svg>Roadmap</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <p>BIMCraft is free and open source, MIT OR Apache-2.0, by IPedrax and contributors.</p>
+        <p>Autodesk and Revit are trademarks of Autodesk, Inc. BIMCraft is independent and not affiliated with Autodesk.</p>
+      </div>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/download"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Download</a>
+        <a href="https://github.com/IPedrax/BIMCraft/wiki"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-book-open"></use></svg>Wiki</a>
+        <a href="/discord" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-discord"></use></svg>Discord</a>
+        <a href="https://github.com/IPedrax/BIMCraft"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-github"></use></svg>GitHub</a>
+        <a href="https://github.com/IPedrax/BIMCraft/wiki/Contributing"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-git-branch"></use></svg>Contribute</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
