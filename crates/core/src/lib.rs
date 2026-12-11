@@ -250,6 +250,7 @@ mod opening_subcategory_tests;
 mod openings_past_top_tests;
 #[cfg(test)]
 mod oracle_tests;
+pub mod orient;
 #[cfg(test)]
 mod origin_tests;
 pub mod osm;

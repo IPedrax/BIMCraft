@@ -3123,6 +3123,14 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [

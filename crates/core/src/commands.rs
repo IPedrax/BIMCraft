@@ -3912,6 +3912,21 @@ pub static ALL: &[Command] = &[
         section_box,
     ),
     edit(
+        "orient_to_view",
+        ui_msg!("Orient to View"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), to: a view's name or id, ceiling?: true | false, box?: true | false \
+         (true unless given)} turns a 3D view to look as view `to` does, as Orient to View on Revit's ViewCube menu: a floor \
+         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, a degree short of straight and facing \
+         north; a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
+         cuts the view to what `to` shows with its section box (see `section_box`): a plan's crop (the model's extent without \
+         one) from the bottom of its view range to its cut plane, a ceiling plan's from its cut plane to its top; a section's \
+         or an elevation's line from its near clip to its far clip (as far as the model reaches without one), as high as its \
+         crop. A section box is square to the axes, so a section at an angle, or another 3D view, leaves the box as it was. \
+         Returns the camera's `azimuth` and `elevation` (degrees, as `render` takes them) and the `section_box` set, or null",
+        orient_to_view,
+    ),
+    edit(
         "perspective",
         ui_msg!("Perspective"),
         &[],
@@ -8096,6 +8111,53 @@ fn section_box(s: &mut Session, p: &Value) -> R {
         v3.section_box = Some(b);
     }
     Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max}))
+}
+
+fn orient_to_view(s: &mut Session, p: &Value) -> R {
+    let c = "orient_to_view";
+    only(c, p, &["view", "to", "ceiling", "box"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let view = if default {
+        m.default_3d()
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; only a 3D view is oriented to another", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let to = match p.get("to") {
+        v if absent(v) => {
+            return Err(bad(c, "`to` is the view to orient to: a plan's, a section's, an elevation's or a 3D view's name or id"));
+        }
+        Some(v) => view_param(c, m, &json!({"view": v}), false)?,
+        None => return Err(bad(c, "`to` is the view to orient to")),
+    };
+    let flag = |key: &str| match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(v) => Err(bad(c, format!("`{key}` must be true or false, got {v}"))),
+        None => Ok(None),
+    };
+    let (ceiling, cut) = (flag("ceiling")?.unwrap_or(false), flag("box")?.unwrap_or(true));
+    let Some(o) = crate::orient::orient(m, to, ceiling) else {
+        return Err(bad(c, format!("{} can't be oriented to: only a plan, a section, an elevation or a 3D view", view_title(m, to))));
+    };
+    let boxed = o.section_box.filter(|_| cut);
+    let mut out = json!({"view": view, "to": to, "azimuth": o.azimuth, "elevation": o.elevation, "section_box": null});
+    if let Some((min, max)) = boxed {
+        let v = match view {
+            Some(v) => v,
+            None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        };
+        if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
+            v3.section_box = Some(SectionBox { min, max, on: true });
+        }
+        (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+    }
+    Ok(out)
 }
 
 fn perspective(s: &mut Session, p: &Value) -> R {
