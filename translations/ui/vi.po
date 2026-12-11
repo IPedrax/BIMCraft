@@ -112,7 +112,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:232
 msgid "1 clash"
-msgstr ""
+msgstr "1 xung đột"
 
 #: crates/ui-egui/src/revit.rs:205
 #: crates/ui-rune/src/app/revit.rs:111
@@ -267,15 +267,15 @@ msgstr "Một dự án BIMCraft, một tệp IFC hoặc Revit."
 
 #: crates/ui-egui/src/materials.rs:627
 msgid "A JPG or PNG of up to {} MB, kept at up to {} px a side"
-msgstr ""
+msgstr "Ảnh JPG hoặc PNG tối đa {} MB, giữ kích thước cạnh tối đa {} px"
 
 #: crates/ui-egui/src/materials.rs:572
 msgid "A JPG or PNG picture in place of the patterns"
-msgstr ""
+msgstr "Ảnh JPG hoặc PNG thay cho mẫu tô"
 
 #: crates/ui-egui/src/materials.rs:547
 msgid "A JPG or PNG picture, taken into the project"
-msgstr ""
+msgstr "Ảnh JPG hoặc PNG được nhúng vào dự án"
 
 #: crates/ui-rune/src/ui/dialog.rs:133
 msgid "A JSON object, like {\"key\": 1}"
@@ -291,7 +291,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:783
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
-msgstr ""
+msgstr "Tiêu chuẩn tích hợp sẵn chỉ đọc: để đổi nét vẽ, kiểu dáng, khổ bản vẽ hay kiểu ghi chú, hãy tạo bản sao riêng. Tiêu chuẩn của dự án có thể sửa toàn bộ."
 
 #: crates/ui-egui/src/pyaddins.rs:922
 msgid "A button on the PyAddins tab that runs this script with the values in the form now"
@@ -443,7 +443,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:571
 msgid "A foreground and a background pattern"
-msgstr ""
+msgstr "Mẫu tô tiền cảnh và hậu cảnh"
 
 #: crates/ui-egui/src/editor/views.rs:2422
 #: crates/ui-rune/src/app/family/dims.rs:130
@@ -468,7 +468,7 @@ msgstr ""
 
 #: crates/ui-rune/src/app/cowork.rs:125
 msgid "A join is under way: wait for it"
-msgstr ""
+msgstr "Đang tham gia phiên: vui lòng chờ"
 
 #: crates/ui-egui/src/editor/sketch_dims.rs:276
 msgid "A labelled dimension is its parameter's value: change it in Family Types."
@@ -749,7 +749,7 @@ msgstr "Ký hiệu chỉ được vẽ trên mặt bằng: chỉ thay đổi cá
 
 #: crates/ui-egui/src/materials.rs:901
 msgid "A table of your own: code, name, #rrggbb"
-msgstr ""
+msgstr "Bảng màu riêng của bạn: mã, tên, #rrggbb"
 
 #: crates/ui-egui/src/titleblocks.rs:148
 msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
@@ -900,7 +900,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1865
 #: crates/ui-egui/src/standards.rs:852
 msgid "Active"
-msgstr ""
+msgstr "Đang kích hoạt"
 
 #: crates/ui-egui/src/phasing.rs:376
 msgid "Active design option:"
@@ -1308,11 +1308,11 @@ msgstr "Thêm…"
 #: crates/ui-egui/src/sectiontypes.rs:329
 #: crates/ui-egui/src/standards.rs:910
 msgid "Adopt Dimensions & Annotations"
-msgstr ""
+msgstr "Áp dụng kích thước & ghi chú theo tiêu chuẩn"
 
 #: crates/ui-egui/src/standards.rs:864
 msgid "Adopt {}"
-msgstr ""
+msgstr "Áp dụng {}"
 
 #: crates/ui-egui/src/pyaddins.rs:877
 #: crates/ui-egui/src/pyaddins.rs:878
@@ -1739,7 +1739,7 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:933
 msgid "An archive has its standard's version"
-msgstr ""
+msgstr "Tệp nén giữ đúng phiên bản của tiêu chuẩn"
 
 #: crates/ui-egui/src/shortcuts.rs:1373
 #: crates/ui-egui/src/shortcuts.rs:1380
@@ -1878,7 +1878,7 @@ msgstr "Danh mục chú giải"
 
 #: crates/ui-egui/src/standards.rs:739
 msgid "Annotation Families"
-msgstr ""
+msgstr "Họ ghi chú"
 
 #: crates/ui-egui/src/gridtypes.rs:80
 #: crates/ui-egui/src/gridtypes.rs:83
@@ -1908,7 +1908,7 @@ msgstr "Độ dày nét chú giải"
 
 #: crates/ui-egui/src/standards.rs:198
 msgid "Annotation Pens (mm on paper)"
-msgstr ""
+msgstr "Bút vẽ ghi chú (mm trên giấy)"
 
 #: crates/ui-egui/src/lib.rs:6586
 msgid "Annotation Settings"
@@ -1953,7 +1953,7 @@ msgstr "Tải biểu kiến (VA)"
 #: crates/ui-rune/src/ui/library.rs:94
 #: crates/ui-rune/src/ui/types.rs:59
 msgid "Applied"
-msgstr ""
+msgstr "Đã áp dụng"
 
 #: crates/ui-egui/src/codes.rs:865
 msgid "Applied on top of the code in this order. A lower one wins over a higher one. Drag to change the order."
@@ -2248,7 +2248,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:691
 msgid "Asking the agent sends what it classifies to {}, on your API key: each type's category, family, type name, materials, levels, hosts and sizes, and the tables' candidate codes. Nothing is sent until you ask, and nothing is written until you apply what you tick."
-msgstr ""
+msgstr "Yêu cầu trợ lý phân loại sẽ gửi thông tin đối tượng tới {} bằng API key của bạn: danh mục, họ, tên kiểu, vật liệu, cao trình, cấu kiện chủ, kích thước và các mã ứng viên. Không có gì được gửi cho đến khi bạn yêu cầu, và không có gì được ghi cho đến khi bạn áp dụng mục đã chọn."
 
 #: crates/ui-egui/src/cowork.rs:722
 #: crates/ui-rune/src/ui/cowork.rs:196
@@ -2266,7 +2266,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6614
 msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
-msgstr ""
+msgstr "Trình quản lý tài nguyên: vật liệu, mẫu tô, mẫu nét và kiểu đường, hình ảnh, nơi sử dụng, cùng tính năng nhập/xuất tệp .bima"
 
 #: crates/ui-egui/src/templates.rs:303
 msgid "Assign View Template"
@@ -2460,7 +2460,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:175
 msgid "BCF Issues"
-msgstr ""
+msgstr "Vấn đề BCF"
 
 #: crates/ui-egui/src/manage_links.rs:16
 #: crates/ui-rune/src/messages.rs:37
@@ -2506,7 +2506,7 @@ msgstr "Dự án BIMCraft, IFC hoặc Revit"
 #: crates/ui-egui/src/standards.rs:1093
 #: crates/ui-egui/src/standards.rs:1100
 msgid "BIMCraft standard"
-msgstr ""
+msgstr "Tiêu chuẩn BIMCraft"
 
 #: crates/ui-egui/src/project_templates.rs:184
 #: crates/ui-egui/src/project_templates.rs:257
@@ -2566,7 +2566,7 @@ msgstr "Quay lại"
 #: crates/ui-egui/src/cowork.rs:169
 #: crates/ui-rune/src/app/cowork.rs:366
 msgid "Back in {}'s session"
-msgstr ""
+msgstr "Đã quay lại phiên của {}"
 
 #: crates/ui-egui/src/curtain.rs:900
 msgid "Back to Auto"
@@ -2609,7 +2609,7 @@ msgstr "Quay lại {}"
 #: crates/ui-egui/src/background.rs:227
 #: crates/ui-egui/src/materials.rs:333
 msgid "Background"
-msgstr ""
+msgstr "Hậu cảnh"
 
 #: crates/ui-egui/src/fillpatterns.rs:467
 msgid "Background Color"
@@ -2722,7 +2722,7 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:117
 #: crates/ui-egui/src/standards.rs:875
 msgid "Based on {}"
-msgstr ""
+msgstr "Dựa trên {}"
 
 #: crates/ui-egui/src/shortcuts.rs:3191
 msgid "Based on: {}"
@@ -3146,7 +3146,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:741
 msgid "Built-in heads"
-msgstr ""
+msgstr "Đầu ký hiệu tích hợp sẵn"
 
 #: crates/ui-egui/src/shortcuts.rs:2661
 msgid "Built-in presets cannot be renamed or deleted"
@@ -3161,7 +3161,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:332
 #: crates/ui-egui/src/standards.rs:854
 msgid "Built-in — read-only"
-msgstr ""
+msgstr "Tích hợp sẵn — chỉ đọc"
 
 #: crates/ui-egui/src/curtain.rs:359
 #: crates/ui-rune/src/messages.rs:53
@@ -3256,7 +3256,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:977
 msgid "CSV Files"
-msgstr ""
+msgstr "Tệp CSV"
 
 #: crates/ui-egui/src/parameters.rs:997
 #: crates/ui-egui/src/parameters.rs:1576
@@ -3570,11 +3570,11 @@ msgstr "Danh mục"
 
 #: crates/ui-egui/src/coordination.rs:203
 msgid "Categories A"
-msgstr ""
+msgstr "Danh mục A"
 
 #: crates/ui-egui/src/coordination.rs:203
 msgid "Categories B"
-msgstr ""
+msgstr "Danh mục B"
 
 #: crates/ui-egui/src/parameters.rs:1344
 msgid "Categories for Parameters That Have None"
@@ -3594,7 +3594,7 @@ msgstr ""
 
 #: crates/ui-egui/src/takeoff.rs:53
 msgid "Categories:"
-msgstr ""
+msgstr "Danh mục:"
 
 #: crates/core/src/schedule.rs:272
 #: crates/core/src/takeoff.rs:317
@@ -3908,7 +3908,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6716
 msgid "Check for clashes or open viewpoints from a BCF file"
-msgstr ""
+msgstr "Kiểm tra xung đột hoặc mở góc nhìn từ tệp BCF"
 
 #: crates/ui-egui/src/plugins.rs:908
 msgid "Check for update"
@@ -4090,11 +4090,11 @@ msgstr "Đa giác ngoại tiếp: nhấp tâm, rồi điểm giữa một cạnh
 #: crates/core/src/commands.rs:4549
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
-msgstr ""
+msgstr "Kiểm tra xung đột"
 
 #: crates/core/src/materials.rs:23
 msgid "Class"
-msgstr ""
+msgstr "Phân lớp"
 
 #: crates/ui-egui/src/style.rs:498
 msgid "Classic"
@@ -4530,7 +4530,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8183
 msgid "Click one corner of the scope box."
-msgstr ""
+msgstr "Chọn một góc của hộp phạm vi."
 
 #: crates/ui-egui/src/draw.rs:661
 msgid "Click one end of its axis."
@@ -5234,7 +5234,7 @@ msgstr "Co-Work"
 
 #: crates/ui-egui/src/lib.rs:6536
 msgid "Co-Work (CW): host this project for others on BIMCraft, or join someone's session, and see each other's edits live"
-msgstr ""
+msgstr "Cộng tác trực tiếp (CW): mở phiên cho người khác cùng chỉnh sửa dự án BIMCraft theo thời gian thực"
 
 #: crates/ui-egui/src/cowork.rs:790
 msgid "Co-Work lets others on BIMCraft work on this project with you, live (Collaborate > Co-Work, CW)."
@@ -5318,11 +5318,11 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:891
 msgid "Collection"
-msgstr ""
+msgstr "Bộ sưu tập"
 
 #: crates/ui-egui/src/materials.rs:913
 msgid "Collection Name"
-msgstr ""
+msgstr "Tên bộ sưu tập"
 
 #: crates/ui-egui/src/background.rs:247
 #: crates/ui-egui/src/colour.rs:53
@@ -5351,7 +5351,7 @@ msgstr "Màu"
 
 #: crates/ui-egui/src/materials.rs:960
 msgid "Colors are RGB approximations of standard colors."
-msgstr ""
+msgstr "Màu hiển thị là giá trị RGB xấp xỉ của màu tiêu chuẩn."
 
 #: crates/ui-egui/src/editor.rs:1581
 #: crates/ui-egui/src/editor.rs:1591
@@ -5423,7 +5423,7 @@ msgstr "Lệnh, mỗi dòng một lệnh (id {tham số json}; # bắt đầu ch
 
 #: crates/core/src/materials.rs:25
 msgid "Comments"
-msgstr ""
+msgstr "Ghi chú"
 
 #: crates/ui-egui/src/project_units.rs:285
 #: crates/ui-egui/src/project_units.rs:286
@@ -5758,11 +5758,11 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:158
 #: crates/ui-egui/src/lib.rs:6718
 msgid "Coordination"
-msgstr ""
+msgstr "Phối hợp bộ môn"
 
 #: crates/ui-egui/src/coordination.rs:119
 msgid "Coordination check stopped."
-msgstr ""
+msgstr "Đã dừng kiểm tra phối hợp."
 
 #: crates/ui-egui/src/plugins.rs:555
 #: crates/ui-egui/src/revit.rs:262
@@ -5970,7 +5970,7 @@ msgstr ""
 
 #: crates/core/src/materials.rs:28
 msgid "Cost"
-msgstr ""
+msgstr "Đơn giá"
 
 #: crates/ui-egui/src/editor/document.rs:2919
 #: crates/ui-egui/src/orbit.rs:2213
@@ -6087,7 +6087,7 @@ msgstr "Số lượng"
 
 #: crates/ui-egui/src/steel.rs:471
 msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
-msgstr ""
+msgstr "Bóc tách các lớp tường, sàn, mái và trần theo vật liệu, lớp cấu tạo hoặc kiểu"
 
 #: crates/ui-egui/src/assistant.rs:299
 #: crates/ui-rune/src/ui/assistant/page.rs:163
@@ -6206,7 +6206,7 @@ msgstr "Tạo khối"
 
 #: crates/ui-egui/src/materials.rs:970
 msgid "Create Material"
-msgstr ""
+msgstr "Tạo vật liệu"
 
 #: crates/ui-egui/src/groups.rs:555
 msgid "Create New Type"
@@ -6436,7 +6436,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3484
 msgid "Custom Technical Standard"
-msgstr ""
+msgstr "Tiêu chuẩn kỹ thuật tùy chỉnh"
 
 #: crates/ui-egui/src/export/mod.rs:602
 msgid "Custom region"
@@ -6459,43 +6459,43 @@ msgstr "Cắt"
 
 #: crates/ui-egui/src/materials.rs:309
 msgid "Cut Background Color"
-msgstr ""
+msgstr "Màu nền mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:308
 msgid "Cut Background Pattern"
-msgstr ""
+msgstr "Mẫu nền mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:307
 msgid "Cut Foreground Color"
-msgstr ""
+msgstr "Màu nét chính mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:306
 msgid "Cut Foreground Pattern"
-msgstr ""
+msgstr "Mẫu nét chính mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:641
 msgid "Cut Image Angle"
-msgstr ""
+msgstr "Góc xoay ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:563
 msgid "Cut Image Fill"
-msgstr ""
+msgstr "Tô ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:640
 msgid "Cut Image Height"
-msgstr ""
+msgstr "Chiều cao ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:642
 msgid "Cut Image Offset Across"
-msgstr ""
+msgstr "Dịch ngang ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:643
 msgid "Cut Image Offset Up"
-msgstr ""
+msgstr "Dịch đứng ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:639
 msgid "Cut Image Width"
-msgstr ""
+msgstr "Chiều rộng ảnh mặt cắt"
 
 #: crates/ui-egui/src/graphics.rs:874
 msgid "Cut Lines"
@@ -6525,7 +6525,7 @@ msgstr "Mẫu tô mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:563
 msgid "Cut Pattern Fill"
-msgstr ""
+msgstr "Tô mẫu nét mặt cắt"
 
 #: crates/ui-egui/src/graphics.rs:875
 msgid "Cut Patterns"
@@ -6737,7 +6737,7 @@ msgstr "Chiều dày mặc định"
 
 #: crates/ui-egui/src/standards.rs:125
 msgid "Default Units"
-msgstr ""
+msgstr "Đơn vị mặc định"
 
 #: crates/ui-egui/src/editor/document.rs:1331
 #: crates/ui-egui/src/editor/document.rs:1334
@@ -7089,7 +7089,7 @@ msgstr "Giảm dần"
 #: crates/ui-egui/src/parameters.rs:2046
 #: crates/ui-egui/src/standards.rs:162
 msgid "Description"
-msgstr ""
+msgstr "Mô tả"
 
 #: crates/ui-egui/src/parameters.rs:1109
 #: crates/ui-egui/src/parameters.rs:2100
@@ -7732,7 +7732,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:743
 msgid "Drag to turn it; double-click to set it straight"
-msgstr ""
+msgstr "Kéo để xoay; nhấp đúp để đặt lại góc thẳng"
 
 #: crates/ui-egui/src/editor/document.rs:2023
 msgid "Drag with Ctrl to copy what is selected, the copies selected after (a lock to what isn't copied is dropped); let Ctrl go to move it instead."
@@ -7758,7 +7758,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:274
 msgid "Draw To Demolish"
-msgstr ""
+msgstr "Vẽ cấu kiện phá dỡ"
 
 #: crates/ui-egui/src/properties.rs:2978
 msgid "Draw a slope arrow"
@@ -7884,7 +7884,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:262
 #: crates/ui-egui/src/sectiontypes.rs:382
 msgid "Duplicate Standard…"
-msgstr ""
+msgstr "Nhân bản tiêu chuẩn…"
 
 #: crates/core/src/commands.rs:2062
 #: crates/core/src/shortcuts.rs:123
@@ -7907,7 +7907,7 @@ msgstr "Nhân bản dạng phụ thuộc"
 
 #: crates/ui-egui/src/standards.rs:870
 msgid "Duplicate standard"
-msgstr ""
+msgstr "Nhân bản tiêu chuẩn"
 
 #: crates/ui-egui/src/browser.rs:1451
 #: crates/ui-rune/src/messages.rs:117
@@ -7970,7 +7970,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:211
 msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
-msgstr ""
+msgstr "Lề đóng tập, khung bản vẽ và khung tên theo từng khổ giấy (mm). Tiêu chuẩn gốc định nghĩa A0–A4; bản sao có thể thêm khổ khác."
 
 #: crates/ui-egui/src/lineweights.rs:109
 msgid "Each pen's width on paper, mm, for dimensions, tags, text, grids, levels and marks, at any scale. Pen 0 is always a hairline."
@@ -8494,7 +8494,7 @@ msgstr "Gốc cao độ:"
 
 #: crates/ui-egui/src/standards.rs:704
 msgid "Elevation Head"
-msgstr ""
+msgstr "Ký hiệu mặt đứng"
 
 #: crates/ui-egui/src/spots.rs:348
 msgid "Elevation Indicator"
@@ -8511,7 +8511,7 @@ msgstr "Cao độ so với tầng"
 
 #: crates/ui-egui/src/standards.rs:708
 msgid "Elevation type name"
-msgstr ""
+msgstr "Tên kiểu mặt đứng"
 
 #: crates/ui-egui/src/templates.rs:46
 msgid "Elevation/Section"
@@ -8809,7 +8809,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:212
 msgid "Exclude links"
-msgstr ""
+msgstr "Loại trừ mô hình liên kết"
 
 #: crates/ui-egui/src/groups.rs:411
 msgid "Exclude: the selected member out of this group only; Restore All Excluded brings it back"
@@ -8817,7 +8817,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:248
 msgid "Excluded"
-msgstr ""
+msgstr "Đã loại trừ"
 
 #: crates/ui-egui/src/properties.rs:372
 #: crates/ui-egui/src/properties.rs:381
@@ -8884,7 +8884,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:222
 msgid "Export BCF"
-msgstr ""
+msgstr "Xuất BCF"
 
 #: crates/core/src/commands.rs:3575
 msgid "Export Building Code"
@@ -8892,7 +8892,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4542
 msgid "Export Clash Report"
-msgstr ""
+msgstr "Xuất báo cáo xung đột"
 
 #: crates/core/src/commands.rs:3126
 msgid "Export Cross-Check"
@@ -8916,7 +8916,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3506
 msgid "Export Standard"
-msgstr ""
+msgstr "Xuất tiêu chuẩn"
 
 #: crates/ui-rune/src/ui/export.rs:14
 #: crates/ui-rune/src/ui/export.rs:29
@@ -8943,7 +8943,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:1174
 msgid "Exported standard to {}."
-msgstr ""
+msgstr "Đã xuất tiêu chuẩn ra {}."
 
 #: crates/ui-egui/src/asset_manager.rs:106
 msgid "Exported {} assets."
@@ -8970,7 +8970,7 @@ msgstr ""
 #: crates/ui-rune/src/discipline/codecheck.rs:894
 #: crates/ui-rune/src/discipline/quantities.rs:562
 msgid "Export…"
-msgstr ""
+msgstr "Xuất…"
 
 #: crates/ui-egui/src/reinforce.rs:530
 #: crates/ui-rune/src/messages.rs:137
@@ -9068,7 +9068,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:250
 msgid "Failed"
-msgstr ""
+msgstr "Thất bại"
 
 #: crates/core/src/commands.rs:734
 msgid "Falls"
@@ -9219,7 +9219,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:419
 msgid "Favorite {}"
-msgstr ""
+msgstr "Ưa thích {}"
 
 #: crates/core/src/commands.rs:2259
 #: crates/ui-egui/src/favorites.rs:113
@@ -9230,7 +9230,7 @@ msgstr "Yêu thích"
 #: crates/ui-egui/src/materials.rs:385
 #: crates/ui-egui/src/materials.rs:391
 msgid "Favorites only"
-msgstr ""
+msgstr "Chỉ mục ưa thích"
 
 #: crates/ui-egui/src/lib.rs:6549
 msgid "Favorites: the materials and families you keep for every project; add one to this project with a click"
@@ -9317,7 +9317,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:569
 msgid "Fill"
-msgstr ""
+msgstr "Tô đặc / mẫu"
 
 #: crates/core/src/commands.rs:4513
 msgid "Fill ODT Template"
@@ -9636,7 +9636,7 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:358
 #: crates/ui-rune/src/messages.rs:146
 msgid "Finish Material"
-msgstr ""
+msgstr "Vật liệu hoàn thiện"
 
 #: crates/ui-egui/src/stairtype.rs:352
 #: crates/ui-rune/src/messages.rs:147
@@ -10059,7 +10059,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:323
 msgid "Foreground"
-msgstr ""
+msgstr "Tiền cảnh"
 
 #: crates/ui-egui/src/fillpatterns.rs:466
 msgid "Foreground Color"
@@ -10454,7 +10454,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:911
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
-msgstr ""
+msgstr "Gán kiểu kích thước của tiêu chuẩn cho mọi đường kích thước, đưa ký hiệu cao trình và cao độ điểm vào dự án, khóa không cho dùng kiểu khác khi đang bật, và lưu trạng thái này theo dự án."
 
 #: crates/core/src/family.rs:3750
 msgid "Glass"
@@ -10692,7 +10692,7 @@ msgstr ""
 
 #: crates/ui-egui/src/takeoff.rs:59
 msgid "Group by:"
-msgstr ""
+msgstr "Nhóm theo:"
 
 #: crates/ui-egui/src/parameters.rs:1097
 #: crates/ui-egui/src/parameters.rs:1700
@@ -11325,7 +11325,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:463
 msgid "Identity"
-msgstr ""
+msgstr "Định danh"
 
 #: crates/core/src/family.rs:391
 #: crates/core/src/materials.rs:21
@@ -11364,7 +11364,7 @@ msgstr "Nếu không, các thay đổi kể từ lần lưu cuối sẽ bị m�
 #: crates/ui-egui/src/materials.rs:572
 #: crates/ui-egui/src/materials.rs:615
 msgid "Image"
-msgstr ""
+msgstr "Hình ảnh"
 
 #: crates/ui-egui/src/lib.rs:6506
 msgid "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
@@ -11420,7 +11420,7 @@ msgstr "Nhập CAD: đưa một bản vẽ DWG hoặc DXF vào dự án, vẽ b�
 
 #: crates/ui-egui/src/materials.rs:901
 msgid "Import CSV…"
-msgstr ""
+msgstr "Nhập CSV…"
 
 #: crates/ui-egui/src/titleblocks.rs:689
 msgid "Import DXF…"
@@ -11469,7 +11469,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3514
 msgid "Import Standard"
-msgstr ""
+msgstr "Nhập tiêu chuẩn"
 
 #: crates/ui-egui/src/site/mod.rs:117
 #: crates/ui-egui/src/site/mod.rs:176
@@ -11523,7 +11523,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:1159
 msgid "Imported standard {}."
-msgstr ""
+msgstr "Đã nhập tiêu chuẩn {}."
 
 #: crates/ui-egui/src/asset_manager.rs:116
 msgid "Imported {} assets, replaced {}, renamed {}, kept {} of the project's."
@@ -11561,7 +11561,7 @@ msgstr ""
 #: crates/ui-rune/src/discipline/codecheck.rs:509
 #: crates/ui-rune/src/discipline/codecheck.rs:542
 msgid "Import…"
-msgstr ""
+msgstr "Nhập…"
 
 #: crates/ui-egui/src/properties.rs:5146
 msgid "In"
@@ -11620,7 +11620,7 @@ msgstr "Trong phiên Co-Work này, tin nhắn của bạn và những gì trợ 
 
 #: crates/ui-rune/src/ui/assistant.rs:50
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The panel says whose."
-msgstr ""
+msgstr "Trong phiên Co-Work này, tin nhắn của bạn và dữ liệu dự án mà trợ lý đọc sẽ gửi tới nhà cung cấp của API key đang chạy ở lượt đó: dùng key của bạn nếu có, hoặc key được chia sẻ từ phiên."
 
 #: crates/ui-egui/src/cad.rs:132
 msgid "In this plan only, not in every plan of its level"
@@ -11640,7 +11640,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:209
 msgid "Include linked models"
-msgstr ""
+msgstr "Bao gồm mô hình liên kết"
 
 #: crates/ui-egui/src/rebar_detail.rs:155
 #: crates/ui-rune/src/discipline/rebardetail.rs:162
@@ -11649,7 +11649,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:247
 msgid "Included"
-msgstr ""
+msgstr "Đã bao gồm"
 
 #: crates/ui-egui/src/spots.rs:351
 msgid "Indicator as Prefix / Suffix"
@@ -11816,7 +11816,7 @@ msgstr "Lớp cách nhiệt: vật liệu cách nhiệt dạng tấm vẽ dọc 
 #: crates/ui-egui/src/parameters.rs:30
 #: crates/ui-rune/src/messages.rs:181
 msgid "Integer"
-msgstr ""
+msgstr "Số nguyên"
 
 #: crates/ui-egui/src/clouds.rs:516
 msgid "Intensity"
@@ -12201,7 +12201,7 @@ msgstr ""
 
 #: crates/core/src/materials.rs:24
 msgid "Keywords"
-msgstr ""
+msgstr "Từ khóa"
 
 #: crates/ui-egui/src/cowork.rs:682
 #: crates/ui-rune/src/ui/cowork.rs:114
@@ -12645,18 +12645,18 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:601
 msgid "Level head type name"
-msgstr ""
+msgstr "Tên kiểu ký hiệu cao trình"
 
 #: crates/ui-egui/src/standards.rs:596
 msgid "Level heads owned by this standard"
-msgstr ""
+msgstr "Ký hiệu cao trình thuộc tiêu chuẩn này"
 
 #: crates/ui-egui/src/steel.rs:404
 #: crates/ui-egui/src/takeoff.rs:73
 #: crates/ui-rune/src/discipline/quantities.rs:451
 #: crates/ui-rune/src/discipline/quantities.rs:504
 msgid "Level:"
-msgstr ""
+msgstr "Tầng:"
 
 #: crates/ui-egui/src/leveltypes.rs:327
 msgid "Levels"
@@ -12994,7 +12994,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:547
 msgid "Load Image…"
-msgstr ""
+msgstr "Tải ảnh…"
 
 #: crates/core/src/commands.rs:2390
 msgid "Load Parameter Dictionary"
@@ -13010,7 +13010,7 @@ msgstr ""
 
 #: crates/core/src/panel_schedule.rs:407
 msgid "Load Summary by Phase"
-msgstr ""
+msgstr "Tổng hợp tải theo pha"
 
 #: crates/core/src/commands.rs:2702
 msgid "Load Symbol Set"
@@ -13279,7 +13279,7 @@ msgstr "Tạo từ các đường chi tiết được chọn trên mặt bằng,
 #: crates/ui-egui/src/steel.rs:530
 #: crates/ui-rune/src/discipline/quantities.rs:393
 msgid "Made the Materials Summary."
-msgstr ""
+msgstr "Đã tạo bảng Tổng hợp vật liệu."
 
 #: crates/ui-egui/src/rebar_detail.rs:235
 #: crates/ui-rune/src/discipline/rebardetail.rs:118
@@ -13436,7 +13436,7 @@ msgstr ""
 
 #: crates/ui-egui/src/steel.rs:467
 msgid "Make the Materials Summary as a schedule in the project"
-msgstr ""
+msgstr "Tạo bảng Tổng hợp vật liệu dạng bảng thống kê trong dự án"
 
 #: crates/ui-egui/src/steel.rs:477
 msgid "Make the Steel List and the Steel Summary as schedules in the project"
@@ -13485,7 +13485,7 @@ msgstr ""
 
 #: crates/core/src/materials.rs:26
 msgid "Manufacturer"
-msgstr ""
+msgstr "Nhà sản xuất"
 
 #: crates/ui-egui/src/site/map.rs:329
 msgid "Map"
@@ -13585,7 +13585,7 @@ msgstr "Khối (MS): nhấp các góc của hình chiếu bằng; Enter, hoặc 
 
 #: crates/core/src/takeoff.rs:324
 msgid "Mass (kg)"
-msgstr ""
+msgstr "Khối lượng (kg)"
 
 #: crates/core/src/commands.rs:763
 msgid "Mass Floors"
@@ -13651,20 +13651,20 @@ msgstr "Vật liệu"
 
 #: crates/core/src/commands.rs:1112
 msgid "Material Takeoff"
-msgstr ""
+msgstr "Bóc tách khối lượng vật liệu"
 
 #: crates/ui-egui/src/lib.rs:6359
 #: crates/ui-egui/src/steel.rs:470
 msgid "Material Takeoff…"
-msgstr ""
+msgstr "Bóc tách vật liệu…"
 
 #: crates/ui-egui/src/materials.rs:711
 msgid "Material preview"
-msgstr ""
+msgstr "Xem trước vật liệu"
 
 #: crates/ui-egui/src/editor.rs:1209
 msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
-msgstr ""
+msgstr "Vật liệu chưa có trong thư viện dự án, đang hiển thị tạm: {}. Hãy thêm tại Quản lý > Vật liệu."
 
 #: crates/ui-egui/src/electrical.rs:423
 #: crates/ui-egui/src/lib.rs:7397
@@ -13685,11 +13685,11 @@ msgstr "Vật liệu"
 
 #: crates/ui-egui/src/structure.rs:123
 msgid "Materials (QT): what the beams, columns, footings and floors come to in concrete, formwork and steel, by level"
-msgstr ""
+msgstr "Vật liệu (QT): tổng hợp bê tông, ván khuôn và cốt thép của dầm, cột, móng và sàn theo từng tầng"
 
 #: crates/core/src/quantities.rs:355
 msgid "Materials Summary"
-msgstr ""
+msgstr "Tổng hợp vật liệu"
 
 #: crates/core/src/family.rs:392
 #: crates/ui-egui/src/adaptive_editor.rs:552
@@ -13705,7 +13705,7 @@ msgstr "Vật liệu: thư viện của dự án, màu 3D của từng vật li�
 
 #: crates/ui-egui/src/editor/document.rs:926
 msgid "Materials: the project's materials, which the family's forms and parameters name; it changes the project now"
-msgstr ""
+msgstr "Vật liệu: thư viện vật liệu của dự án được hình khối và tham số họ sử dụng; thao tác này thay đổi dự án ngay"
 
 #: crates/ui-egui/src/properties.rs:4538
 #: crates/ui-egui/src/properties.rs:4546
@@ -14034,7 +14034,7 @@ msgstr "Đối xứng"
 
 #: crates/ui-egui/src/coordination.rs:251
 msgid "Missing"
-msgstr ""
+msgstr "Thiếu tệp"
 
 #: crates/ui-egui/src/curtain.rs:359
 #: crates/ui-rune/src/messages.rs:218
@@ -14682,7 +14682,7 @@ msgstr "Tên:"
 
 #: crates/ui-egui/src/coordination.rs:213
 msgid "Names or paths, separated by commas"
-msgstr ""
+msgstr "Tên hoặc đường dẫn, ngăn cách bằng dấu phẩy"
 
 #: crates/core/src/places.rs:276
 msgid "National grid"
@@ -14776,7 +14776,7 @@ msgstr ""
 
 #: crates/ui-egui/src/takeoff.rs:50
 msgid "New Material Takeoff"
-msgstr ""
+msgstr "Tạo bóc tách vật liệu mới"
 
 #: crates/ui-egui/src/adaptive_editor.rs:752
 #: crates/ui-egui/src/editor/types_dialog.rs:432
@@ -14863,7 +14863,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:293
 msgid "New elements are made in the phase of the view they are drawn in, as the tools always have"
-msgstr ""
+msgstr "Cấu kiện mới được tạo trong giai đoạn của khung nhìn đang vẽ, như mặc định của công cụ"
 
 #: crates/ui-egui/src/phasing.rs:380
 msgid "New elements are made in this option; the view on screen shows it"
@@ -15156,7 +15156,7 @@ msgstr "Không ai trong phiên có khóa AI để trả lời: hãy đặt một
 
 #: crates/ui-rune/src/app/cowork/ai.rs:77
 msgid "Nobody in the session has an AI key to answer with: set one in the Assistant settings"
-msgstr ""
+msgstr "Chưa có ai trong phiên thiết lập API key AI để trả lời: hãy cấu hình trong phần Cài đặt Trợ lý"
 
 #: crates/ui-egui/src/electrical.rs:296
 #: crates/ui-rune/src/discipline/electrical.rs:260
@@ -15377,7 +15377,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:39
 #: crates/ui-egui/src/standards.rs:272
 msgid "Not in {}"
-msgstr ""
+msgstr "Không thuộc {}"
 
 #: crates/ui-egui/src/project_templates.rs:289
 msgid "Not listed by New:"
@@ -15599,7 +15599,7 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:701
 #: crates/ui-egui/src/standards.rs:728
 msgid "Numbering"
-msgstr ""
+msgstr "Đánh số"
 
 #: crates/ui-egui/src/codes.rs:1379
 msgid "Numbers for the project's location, taken from the code's maps. Write where each number comes from. Storm drain sizing uses the rainfall."
@@ -15981,11 +15981,11 @@ msgstr "Mũi tên hở"
 
 #: crates/core/src/commands.rs:4534
 msgid "Open BCF Viewpoint"
-msgstr ""
+msgstr "Mở góc nhìn BCF"
 
 #: crates/ui-egui/src/coordination.rs:179
 msgid "Open BCF file"
-msgstr ""
+msgstr "Mở tệp BCF"
 
 #: crates/ui-egui/src/context.rs:125
 msgid "Open Camera View"
@@ -16017,7 +16017,7 @@ msgstr "Mở khung nhìn"
 
 #: crates/ui-egui/src/coordination.rs:191
 msgid "Open Viewpoint"
-msgstr ""
+msgstr "Mở góc nhìn"
 
 #: crates/ui-egui/src/fillpatterns.rs:782
 msgid "Open a plan to pick the pattern's lines in: detail lines are drawn in plans."
@@ -16231,11 +16231,11 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:625
 msgid "Other level types stay with the project and are not edited here."
-msgstr ""
+msgstr "Các kiểu cao trình khác vẫn giữ trong dự án và không bị sửa tại đây."
 
 #: crates/ui-egui/src/standards.rs:662
 msgid "Other spot elevation types stay with the project and are not edited here."
-msgstr ""
+msgstr "Các kiểu cao độ điểm khác vẫn giữ trong dự án và không bị sửa tại đây."
 
 #: crates/ui-egui/src/cowork.rs:669
 #: crates/ui-egui/src/cowork.rs:814
@@ -16859,7 +16859,7 @@ msgstr "Giai đoạn"
 
 #: crates/ui-egui/src/panelsched.rs:87
 msgid "Phase Columns"
-msgstr ""
+msgstr "Cột theo pha"
 
 #: crates/ui-egui/src/phasing.rs:637
 #: crates/ui-rune/src/messages.rs:276
@@ -16891,7 +16891,7 @@ msgstr "Bộ lọc giai đoạn:"
 
 #: crates/ui-egui/src/panelsched.rs:104
 msgid "Phase {}"
-msgstr ""
+msgstr "Pha {}"
 
 #: crates/core/src/panel_schedule.rs:367
 #: crates/ui-egui/src/electrical.rs:348
@@ -18179,15 +18179,15 @@ msgstr "Xem trước hiển thị"
 
 #: crates/ui-egui/src/standards.rs:632
 msgid "Preview: levels {}"
-msgstr ""
+msgstr "Xem trước: cao trình {}"
 
 #: crates/ui-egui/src/standards.rs:669
 msgid "Preview: spot elevations {}"
-msgstr ""
+msgstr "Xem trước: cao độ điểm {}"
 
 #: crates/ui-egui/src/standards.rs:575
 msgid "Preview: {}"
-msgstr ""
+msgstr "Xem trước: {}"
 
 #: crates/ui-egui/src/editor/document.rs:1807
 #: crates/ui-rune/src/ui/family/window.rs:148
@@ -18243,7 +18243,7 @@ msgstr ""
 #: crates/core/src/materials.rs:29
 #: crates/ui-egui/src/materials.rs:804
 msgid "Product Information"
-msgstr ""
+msgstr "Thông tin sản phẩm"
 
 #: crates/core/src/schedule.rs:245
 #: crates/ui-egui/src/editor/extrusion.rs:210
@@ -18441,7 +18441,7 @@ msgstr "Nét chiếu"
 
 #: crates/ui-egui/src/standards.rs:142
 msgid "Projection Method"
-msgstr ""
+msgstr "Phương pháp chiếu"
 
 #: crates/ui-egui/src/graphics.rs:872
 msgid "Projection Patterns"
@@ -18787,7 +18787,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:4527
 msgid "Read BCF Issues"
-msgstr ""
+msgstr "Đọc các vấn đề BCF"
 
 #: crates/core/src/commands.rs:2496
 msgid "Read Classification Answer"
@@ -18946,7 +18946,7 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:172
 #: crates/ui-rune/src/app/cowork.rs:370
 msgid "Receiving from the host: {} of {} MB"
-msgstr ""
+msgstr "Đang nhận từ máy chủ phiên: {} / {} MB"
 
 #: crates/ui-egui/src/start.rs:428
 #: crates/ui-rune/src/ui/start.rs:140
@@ -19132,7 +19132,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:165
 msgid "References"
-msgstr ""
+msgstr "Tài liệu viện dẫn"
 
 #: crates/ui-egui/src/style.rs:499
 msgid "Refined"
@@ -19156,7 +19156,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1133
 msgid "Refresh Takeoff"
-msgstr ""
+msgstr "Cập nhật bóc tách vật liệu"
 
 #: crates/ui-egui/src/finishes.rs:68
 msgid "Regenerate"
@@ -19539,11 +19539,11 @@ msgstr "Cải tạo"
 
 #: crates/ui-egui/src/lib.rs:7284
 msgid "Renovation Palette"
-msgstr ""
+msgstr "Bảng trạng thái cải tạo"
 
 #: crates/ui-egui/src/lib.rs:7282
 msgid "Renovation Palette: the status new elements are drawn in, the selection's, and what the view shows"
-msgstr ""
+msgstr "Bảng cải tạo: trạng thái khi vẽ cấu kiện mới, trạng thái đối tượng đang chọn và chế độ hiển thị của khung nhìn"
 
 #: crates/ui-egui/src/phasing.rs:220
 msgid "Renovation: which phase of the work this view shows: all of it, what stood before, what comes down, or what is built"
@@ -19583,11 +19583,11 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:623
 msgid "Replace Cut Image"
-msgstr ""
+msgstr "Thay ảnh mặt cắt"
 
 #: crates/ui-egui/src/materials.rs:624
 msgid "Replace Image…"
-msgstr ""
+msgstr "Thay ảnh…"
 
 #: crates/core/src/commands.rs:824
 msgid "Replace Panel with Wall"
@@ -19595,7 +19595,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:623
 msgid "Replace Surface Image"
-msgstr ""
+msgstr "Thay ảnh bề mặt"
 
 #: crates/ui-egui/src/properties.rs:327
 #: crates/ui-rune/src/props/table.rs:137
@@ -19770,7 +19770,7 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:430
 msgid "Reset the preset to the standard view, keeping its profile"
-msgstr ""
+msgstr "Đặt lại thiết lập mẫu về khung nhìn tiêu chuẩn, giữ nguyên mặt cắt"
 
 #: crates/ui-egui/src/coordinates.rs:1334
 msgid "Reset the project's coordinates?"
@@ -19778,7 +19778,7 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:429
 msgid "Reset to Standard View"
-msgstr ""
+msgstr "Đặt lại về khung nhìn tiêu chuẩn"
 
 #: crates/core/src/commands.rs:4220
 msgid "Residential Load Points"
@@ -20368,7 +20368,7 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:361
 #: crates/ui-rune/src/discipline/stairtype.rs:440
 msgid "Rules and Standards"
-msgstr ""
+msgstr "Quy chuẩn và tiêu chuẩn"
 
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/pyaddins.rs:499
@@ -20383,7 +20383,7 @@ msgstr "Chạy"
 
 #: crates/ui-egui/src/coordination.rs:219
 msgid "Run Clash Check"
-msgstr ""
+msgstr "Chạy kiểm tra xung đột"
 
 #: crates/ui-egui/src/shortcuts.rs:556
 msgid "Run PyAddin Script"
@@ -20556,7 +20556,7 @@ msgstr "Lưu thành"
 
 #: crates/ui-egui/src/standards.rs:863
 msgid "Save as my standard"
-msgstr ""
+msgstr "Lưu thành tiêu chuẩn riêng"
 
 #: crates/ui-egui/src/codes.rs:1048
 #: crates/ui-egui/src/reinforce.rs:478
@@ -20788,7 +20788,7 @@ msgstr "Bảng thống kê/Khối lượng (tất cả)"
 
 #: crates/ui-egui/src/titleblocks.rs:155
 msgid "Scope"
-msgstr ""
+msgstr "Phạm vi"
 
 #: crates/core/src/commands.rs:949
 #: crates/core/src/scope_box.rs:664
@@ -20796,15 +20796,15 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:6348
 #: crates/ui-egui/src/properties.rs:307
 msgid "Scope Box"
-msgstr ""
+msgstr "Hộp phạm vi"
 
 #: crates/core/src/commands.rs:976
 msgid "Scope Box Edge"
-msgstr ""
+msgstr "Cạnh hộp phạm vi"
 
 #: crates/ui-egui/src/lib.rs:6344
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
-msgstr ""
+msgstr "Hộp phạm vi: chọn hai góc đối diện trên mặt bằng; gán lưới trục, cao trình và khung nhìn trong Thuộc tính để đồng bộ phạm vi cắt"
 
 #: crates/core/src/model.rs:6508
 msgid "Screed"
@@ -20855,7 +20855,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:925
 msgid "Search by code or name"
-msgstr ""
+msgstr "Tìm theo mã hoặc tên"
 
 #: crates/ui-egui/src/dimtypes.rs:161
 #: crates/ui-egui/src/gridtypes.rs:117
@@ -20868,7 +20868,7 @@ msgstr "Tìm phông chữ"
 
 #: crates/ui-egui/src/materials.rs:392
 msgid "Search materials"
-msgstr ""
+msgstr "Tìm vật liệu"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:209
 #: crates/ui-egui/src/parameters.rs:1613
@@ -20951,7 +20951,7 @@ msgstr "Hộp cắt: cắt khung nhìn 3D theo một hộp, mỗi mặt được
 
 #: crates/ui-egui/src/standards.rs:677
 msgid "Section Head"
-msgstr ""
+msgstr "Ký hiệu mặt cắt"
 
 #: crates/core/src/commands.rs:1886
 msgid "Section Types"
@@ -20959,7 +20959,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:681
 msgid "Section type name"
-msgstr ""
+msgstr "Tên kiểu mặt cắt"
 
 #: crates/ui-egui/src/lib.rs:4909
 msgid "Section: {}"
@@ -21358,7 +21358,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:275
 msgid "Set To Demolish"
-msgstr ""
+msgstr "Đặt trạng thái Phá dỡ"
 
 #: crates/ui-egui/src/workplane.rs:194
 msgid "Set Work Plane: the plane the 3D view sketches on, by name or picked on the model, with an offset; its patch in the view sets it too"
@@ -21426,7 +21426,7 @@ msgstr "Tô bóng"
 
 #: crates/ui-egui/src/materials.rs:473
 msgid "Shading"
-msgstr ""
+msgstr "Tô bóng"
 
 #: crates/ui-egui/src/display.rs:84
 msgid "Shadows"
@@ -22235,7 +22235,7 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:630
 #: crates/ui-rune/src/messages.rs:339
 msgid "Solid Material"
-msgstr ""
+msgstr "Vật liệu khối"
 
 #: crates/ui-egui/src/stairtype.rs:627
 msgid "Solid all the way down to its level, as Revit's Shape: Solid. Off, it is a slab of the layers above under its slope."
@@ -22297,7 +22297,7 @@ msgstr "Sắp xếp/Nhóm"
 #: crates/ui-egui/src/parameters.rs:2157
 #: crates/ui-egui/src/shortcuts.rs:3386
 msgid "Source"
-msgstr ""
+msgstr "Nguồn"
 
 #: crates/ui-egui/src/start.rs:535
 msgid "Source code on GitHub"
@@ -22309,7 +22309,7 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:962
 msgid "Source: {}"
-msgstr ""
+msgstr "Nguồn: {}"
 
 #: crates/core/src/model.rs:3091
 msgid "South"
@@ -22493,11 +22493,11 @@ msgstr "Độ dốc điểm: nhấp một sàn hoặc mái trên mặt bằng; m
 
 #: crates/ui-egui/src/standards.rs:638
 msgid "Spot elevation type name"
-msgstr ""
+msgstr "Tên kiểu cao độ điểm"
 
 #: crates/ui-egui/src/standards.rs:634
 msgid "Spot elevations owned by this standard"
-msgstr ""
+msgstr "Cao độ điểm thuộc tiêu chuẩn này"
 
 #: crates/ui-egui/src/railingtype.rs:385
 msgid "Spread evenly"
@@ -22581,11 +22581,11 @@ msgstr "Tiêu chuẩn"
 #: crates/core/src/commands.rs:2243
 #: crates/ui-egui/src/materials.rs:889
 msgid "Standard Colors"
-msgstr ""
+msgstr "Màu tiêu chuẩn"
 
 #: crates/ui-egui/src/materials.rs:366
 msgid "Standard Color…"
-msgstr ""
+msgstr "Màu tiêu chuẩn…"
 
 #: crates/ui-egui/src/standards.rs:788
 msgid "Standard Preset:"
@@ -22594,7 +22594,7 @@ msgstr "Thiết lập sẵn theo tiêu chuẩn:"
 #: crates/ui-egui/src/standards.rs:872
 #: crates/ui-egui/src/standards.rs:915
 msgid "Standard name"
-msgstr ""
+msgstr "Tên tiêu chuẩn"
 
 #: crates/ui-egui/src/railingtype.rs:366
 #: crates/ui-egui/src/railingtype.rs:370
@@ -22673,7 +22673,7 @@ msgstr "Bắt đầu từ một mẫu"
 
 #: crates/ui-egui/src/standards.rs:876
 msgid "Start from the project's current settings"
-msgstr ""
+msgstr "Bắt đầu từ thiết lập hiện tại của dự án"
 
 #: crates/ui-egui/src/coordinates.rs:846
 msgid "Start the project's coordinates over: they become the model's own again, with no offset and no turn. Nothing in the model moves, and linked models stay exactly where they are, even when their file isn't loaded. You are asked to confirm first."
@@ -22915,7 +22915,7 @@ msgstr "Kết cấu"
 #: crates/ui-egui/src/stairtype.rs:360
 #: crates/ui-rune/src/messages.rs:354
 msgid "Structure Material"
-msgstr ""
+msgstr "Vật liệu kết cấu"
 
 #: crates/ui-egui/src/framing_diagram.rs:33
 #: crates/ui-egui/src/framing_diagram.rs:205
@@ -23016,47 +23016,47 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:748
 msgid "Surface"
-msgstr ""
+msgstr "Bề mặt"
 
 #: crates/ui-egui/src/materials.rs:317
 msgid "Surface Background Color"
-msgstr ""
+msgstr "Màu nền bề mặt"
 
 #: crates/ui-egui/src/materials.rs:316
 msgid "Surface Background Pattern"
-msgstr ""
+msgstr "Mẫu nền bề mặt"
 
 #: crates/ui-egui/src/materials.rs:315
 msgid "Surface Foreground Color"
-msgstr ""
+msgstr "Màu nét chính bề mặt"
 
 #: crates/ui-egui/src/materials.rs:314
 msgid "Surface Foreground Pattern"
-msgstr ""
+msgstr "Mẫu nét chính bề mặt"
 
 #: crates/ui-egui/src/materials.rs:652
 msgid "Surface Image Angle"
-msgstr ""
+msgstr "Góc xoay ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:565
 msgid "Surface Image Fill"
-msgstr ""
+msgstr "Tô ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:651
 msgid "Surface Image Height"
-msgstr ""
+msgstr "Chiều cao ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:653
 msgid "Surface Image Offset Across"
-msgstr ""
+msgstr "Dịch ngang ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:654
 msgid "Surface Image Offset Up"
-msgstr ""
+msgstr "Dịch đứng ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:650
 msgid "Surface Image Width"
-msgstr ""
+msgstr "Chiều rộng ảnh bề mặt"
 
 #: crates/ui-egui/src/materials.rs:487
 msgid "Surface Pattern"
@@ -23064,7 +23064,7 @@ msgstr "Mẫu tô bề mặt"
 
 #: crates/ui-egui/src/materials.rs:565
 msgid "Surface Pattern Fill"
-msgstr ""
+msgstr "Tô mẫu nét bề mặt"
 
 #: crates/ui-egui/src/graphics.rs:884
 msgid "Surface Transparency"
@@ -23620,7 +23620,7 @@ msgstr ""
 #: crates/core/src/commands.rs:1719
 #: crates/ui-egui/src/standards.rs:731
 msgid "Text Types"
-msgstr ""
+msgstr "Kiểu chữ"
 
 #: crates/ui-egui/src/project_units.rs:436
 msgid "Text by the sign"
@@ -23899,11 +23899,11 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:199
 #: crates/ui-egui/src/sectiontypes.rs:333
 msgid "The built-in standard owns this type: make your own copy of the standard to change it."
-msgstr ""
+msgstr "Kiểu này thuộc tiêu chuẩn tích hợp sẵn: hãy tạo bản sao tiêu chuẩn để chỉnh sửa."
 
 #: crates/ui-egui/src/standards.rs:674
 msgid "The built-in title box"
-msgstr ""
+msgstr "Khung tên tích hợp sẵn"
 
 #: crates/ui-egui/src/background.rs:299
 msgid "The canvas's own colour, as in every other view."
@@ -24000,7 +24000,7 @@ msgstr "Kích thước bị ràng buộc quá mức"
 
 #: crates/ui-egui/src/standards.rs:579
 msgid "The dimension type this standard owns: every setting a project dimension type has."
-msgstr ""
+msgstr "Kiểu kích thước của tiêu chuẩn này: gồm toàn bộ thiết lập như một kiểu kích thước dự án."
 
 #: crates/ui-egui/src/editor/clipboard.rs:385
 msgid "The dimensions can't be drawn there: {}"
@@ -24173,11 +24173,11 @@ msgstr "Khóa vẫn ở trên máy tính này: yêu cầu được gửi từ đ
 
 #: crates/ui-rune/src/ui/cowork.rs:242
 msgid "The key stays on this computer: the request is made from here. The answer holds for this session; the Co-Work dialog keeps a standing one."
-msgstr ""
+msgstr "API key chỉ lưu trên máy tính này: mọi yêu cầu gửi đi từ đây. Lựa chọn áp dụng cho phiên hiện tại; hộp thoại Co-Work cho phép lưu cố định."
 
 #: crates/core/src/codes.rs:564
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
-msgstr ""
+msgstr "Các loại dây dẫn theo vật liệu, lớp cách điện và dòng điện cho phép theo từng tiết diện."
 
 #: crates/ui-egui/src/editor/types_dialog.rs:253
 #: crates/ui-rune/src/family/dialogs/types.rs:489
@@ -24195,7 +24195,7 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:174
 #: crates/ui-rune/src/app/cowork.rs:367
 msgid "The line to the host broke ({}): coming back…"
-msgstr ""
+msgstr "Mất kết nối tới máy chủ phiên ({}): đang kết nối lại…"
 
 #: crates/ui-egui/src/sketch.rs:717
 #: crates/ui-rune/src/family/sketch/finish.rs:73
@@ -24277,7 +24277,7 @@ msgstr ""
 
 #: crates/ui-rune/src/discipline/standards.rs:44
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
-msgstr ""
+msgstr "Các thông số trong từng tiêu chuẩn (lề giấy, dấu gấp, nét bút) được đóng góp từ cộng đồng và chưa đối soát chính thức với văn bản gốc."
 
 #: crates/ui-egui/src/site/shell.rs:51
 msgid "The outer walls, floors and roof of {} buildings."
@@ -24318,7 +24318,7 @@ msgstr "Bút mà mỗi danh mục dùng để vẽ đường nét, khi nhìn th�
 
 #: crates/ui-egui/src/standards.rs:232
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
-msgstr ""
+msgstr "Nét bút cho đường thấy và nét cắt của từng danh mục. Danh mục không khai báo sẽ giữ theo thiết lập dự án."
 
 #: crates/ui-egui/src/plugins.rs:269
 #: crates/ui-rune/src/discipline/plugins.rs:172
@@ -24393,14 +24393,14 @@ msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:98
 msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
-msgstr ""
+msgstr "Dự án đang khóa kiểu kích thước theo tiêu chuẩn kỹ thuật: hãy đổi tiêu chuẩn hoặc tắt mục Áp dụng kích thước & ghi chú trong Quản lý > Tiêu chuẩn kỹ thuật."
 
 #: crates/ui-egui/src/leveltypes.rs:173
 #: crates/ui-egui/src/leveltypes.rs:319
 #: crates/ui-egui/src/sectiontypes.rs:196
 #: crates/ui-egui/src/sectiontypes.rs:330
 msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
-msgstr ""
+msgstr "Dự án đang khóa kiểu ký hiệu theo tiêu chuẩn kỹ thuật: hãy đổi tiêu chuẩn hoặc tắt mục Áp dụng kích thước & ghi chú trong Quản lý > Tiêu chuẩn kỹ thuật."
 
 #: crates/ui-egui/src/fillpatterns.rs:217
 #: crates/ui-egui/src/linestyles.rs:89
@@ -24409,7 +24409,7 @@ msgstr "Dự án đã thay đổi trong khi cửa sổ này đang mở: hãy H�
 
 #: crates/ui-egui/src/coordination.rs:234
 msgid "The project changed. Run the check again to locate results."
-msgstr ""
+msgstr "Mô hình dự án đã thay đổi. Hãy chạy lại kiểm tra để định vị kết quả."
 
 #: crates/ui-egui/src/properties.rs:3874
 msgid "The project changed; enter the roof slope again to review its effect."
@@ -24421,11 +24421,11 @@ msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:135
 msgid "The project follows a built-in standard: make your own copy to change its line weights."
-msgstr ""
+msgstr "Dự án đang theo tiêu chuẩn tích hợp sẵn: hãy tạo bản sao riêng để sửa độ dày nét vẽ."
 
 #: crates/ui-egui/src/objectstyles.rs:74
 msgid "The project follows a built-in standard: make your own copy to change its object styles."
-msgstr ""
+msgstr "Dự án đang theo tiêu chuẩn tích hợp sẵn: hãy tạo bản sao riêng để sửa kiểu hiển thị đối tượng."
 
 #: crates/ui-egui/src/graphics.rs:1405
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
@@ -24474,7 +24474,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:101
 msgid "The project has one phase: renovation needs one for what stands and a later one for the work. Add one in Manage > Phasing"
-msgstr ""
+msgstr "Dự án mới có một giai đoạn: quy trình cải tạo cần một giai đoạn cho hiện trạng và một giai đoạn sau cho thi công mới. Hãy thêm tại Quản lý > Giai đoạn"
 
 #: crates/ui-egui/src/ribbon.rs:247
 msgid "The project scale leaves this panel out"
@@ -24503,7 +24503,7 @@ msgstr ""
 
 #: crates/ui-rune/src/discipline/standards.rs:54
 msgid "The project's standard"
-msgstr ""
+msgstr "Tiêu chuẩn của dự án"
 
 #: crates/ui-egui/src/coordinates.rs:860
 #: crates/ui-rune/src/discipline/mapsystem.rs:159
@@ -24692,7 +24692,7 @@ msgstr "Thanh tiêu đề và khung của hệ thống, thay vì của cửa s�
 
 #: crates/core/src/codes.rs:556
 msgid "The systems that feed a board: the phases and wires, the voltages, and the earthing."
-msgstr ""
+msgstr "Các hệ thống cấp nguồn cho tủ điện: số pha, số dây, điện áp và sơ đồ nối đất."
 
 #: crates/ui-egui/src/project_templates.rs:176
 msgid "The template {} isn't there any more; it was taken off the list."
@@ -24852,7 +24852,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:597
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
-msgstr ""
+msgstr "Đơn vị, độ chính xác, ký hiệu và kiểu chữ được chỉnh tại đây; Lưu để ghi vào cả tiêu chuẩn và dự án."
 
 #: crates/ui-egui/src/settings.rs:756
 #: crates/ui-rune/src/ui/settings.rs:106
@@ -25055,7 +25055,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:709
 msgid "This changes the project's materials now, not on Load into Project; the project's Undo takes it back."
-msgstr ""
+msgstr "Thao tác này cập nhật vật liệu dự án ngay lập tức, không chờ Tải vào dự án; có thể hoàn tác bằng Undo của dự án."
 
 #: crates/ui-egui/src/editor.rs:707
 msgid "This changes the project's object styles now, not on Load into Project; the project's Undo takes it back."
@@ -25164,12 +25164,12 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:862
 msgid "This project differs from {}"
-msgstr ""
+msgstr "Dự án này khác với tiêu chuẩn {}"
 
 #: crates/ui-rune/src/app/cowork/door.rs:27
 #: crates/ui-rune/src/app/cowork.rs:153
 msgid "This project has changes: save it and open the file again before joining, as joining puts the host's project in this window"
-msgstr ""
+msgstr "Dự án đang có thay đổi chưa lưu: hãy lưu và mở lại tệp trước khi tham gia, vì khi tham gia cửa sổ sẽ tải dự án của máy chủ phiên"
 
 #: crates/ui-rune/src/ui/choose.rs:36
 msgid "This project has no level."
@@ -25236,7 +25236,7 @@ msgstr "Khung nhìn này hiển thị một phương án khác của bộ đó: 
 
 #: crates/ui-egui/src/phasing.rs:104
 msgid "This view shows the first phase, which nothing stands before: show a later one to draw a renovation"
-msgstr ""
+msgstr "Khung nhìn đang hiển thị giai đoạn đầu tiên nên chưa có hiện trạng trước đó: hãy chuyển sang giai đoạn sau để vẽ cải tạo"
 
 #: crates/ui-egui/src/properties.rs:3158
 #: crates/ui-egui/src/sketch.rs:1259
@@ -25393,7 +25393,7 @@ msgstr "Tiêu đề"
 #: crates/ui-egui/src/properties.rs:4834
 #: crates/ui-egui/src/standards.rs:671
 msgid "Title Block"
-msgstr ""
+msgstr "Khung tên"
 
 #: crates/core/src/commands.rs:2011
 msgid "Title Block Values"
@@ -25929,15 +25929,15 @@ msgstr "Hãy nhập tên cho thiết lập sẵn trước."
 
 #: crates/ui-egui/src/standards.rs:1024
 msgid "Type a new name next to Rename first."
-msgstr ""
+msgstr "Hãy nhập tên mới cạnh nút Đổi tên trước."
 
 #: crates/ui-egui/src/standards.rs:917
 msgid "Type a new name, then Rename: everything that names the standard follows."
-msgstr ""
+msgstr "Nhập tên mới rồi nhấn Đổi tên: mọi đối tượng tham chiếu tiêu chuẩn sẽ tự cập nhật."
 
 #: crates/ui-egui/src/standards.rs:583
 msgid "Type name"
-msgstr ""
+msgstr "Tên kiểu"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:235
 #: crates/ui-rune/src/family/dialogs/types.rs:241
@@ -26036,7 +26036,7 @@ msgstr "LÊN"
 #: crates/core/src/materials.rs:29
 #: crates/ui-egui/src/editor.rs:328
 msgid "URL"
-msgstr ""
+msgstr "Liên kết URL"
 
 #: crates/core/src/places.rs:279
 msgid "UTM zone on WGS 84"
@@ -26268,7 +26268,7 @@ msgstr ""
 #: crates/ui-egui/src/manage_links.rs:63
 #: crates/ui-rune/src/discipline/linkset.rs:31
 msgid "Unloaded"
-msgstr ""
+msgstr "Đã gỡ tải"
 
 #: crates/ui-egui/src/assistant.rs:181
 #: crates/ui-rune/src/ui/assistant/page.rs:86
@@ -27075,11 +27075,11 @@ msgstr ""
 
 #: crates/core/src/takeoff.rs:325
 msgid "Waste (%)"
-msgstr ""
+msgstr "Hao hụt (%)"
 
 #: crates/ui-egui/src/takeoff.rs:68
 msgid "Waste:"
-msgstr ""
+msgstr "Hao hụt:"
 
 #: crates/core/src/model.rs:6560
 msgid "Water"
@@ -27133,7 +27133,7 @@ msgstr ""
 
 #: crates/ui-egui/src/standards.rs:174
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
-msgstr ""
+msgstr "Độ dày nét vẽ trên giấy của từng bút (mm). Tiêu chuẩn tích hợp chỉ đọc; bản sao dự án lưu thông số riêng."
 
 #: crates/ui-egui/src/titleblocks.rs:220
 msgid "What field {} says until a sheet or the project gives it a value"
@@ -27169,7 +27169,7 @@ msgstr "Những gì có trước khi thi công: giai đoạn đầu tiên của 
 
 #: crates/ui-egui/src/phasing.rs:88
 msgid "What stands, what comes down and what is built, each drawn as the phases' overrides say"
-msgstr ""
+msgstr "Hiện trạng giữ lại, phần phá dỡ và phần xây mới được hiển thị theo thiết lập ghi đè từng giai đoạn"
 
 #: crates/ui-egui/src/phasing.rs:306
 msgid "What stands: {}; the work: {}"
@@ -27325,7 +27325,7 @@ msgstr ""
 #: crates/ui-egui/src/takeoff.rs:79
 #: crates/ui-rune/src/discipline/quantities.rs:504
 msgid "Whole project"
-msgstr ""
+msgstr "Toàn bộ dự án"
 
 #: crates/ui-egui/src/roof_edges.rs:116
 msgid "Whole roof selected"
@@ -27621,7 +27621,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:124
 msgid "Wrote {} BCF topics."
-msgstr ""
+msgstr "Đã ghi {} chủ đề BCF."
 
 #: crates/ui-egui/src/editor/nested.rs:301
 #: crates/ui-egui/src/editor/options.rs:139
@@ -27736,7 +27736,7 @@ msgstr "Tên của bạn:"
 
 #: crates/ui-egui/src/parameters.rs:1968
 msgid "Your own name for this version, such as 2026 standard. It is only a label."
-msgstr ""
+msgstr "Tên gọi riêng cho phiên bản này, ví dụ Tiêu chuẩn 2026. Đây chỉ là nhãn phân biệt."
 
 #: crates/ui-egui/src/settings.rs:805
 msgid "Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1"
@@ -28116,7 +28116,7 @@ msgstr "thêm điểm: `{}` không phải là {}"
 #: crates/ui-egui/src/standards.rs:622
 #: crates/ui-egui/src/standards.rs:659
 msgid "adopted"
-msgstr ""
+msgstr "đang áp dụng"
 
 #: crates/ui-egui/src/clouds.rs:120
 msgid "all the points"
@@ -28500,7 +28500,7 @@ msgstr "vật liệu"
 
 #: crates/ui-egui/src/asset_manager.rs:78
 msgid "material {}"
-msgstr ""
+msgstr "vật liệu {}"
 
 #: crates/ui-egui/src/codes.rs:1234
 #: crates/ui-egui/src/stairtype.rs:553
@@ -28625,7 +28625,7 @@ msgstr "bộ lọc giai đoạn"
 
 #: crates/ui-egui/src/asset_manager.rs:84
 msgid "phase override {}"
-msgstr ""
+msgstr "ghi đè giai đoạn {}"
 
 #: crates/core/src/library.rs:102
 msgid "picture"
@@ -29158,7 +29158,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:316
 msgid "{} BCF components could not be located."
-msgstr ""
+msgstr "Không thể định vị {} cấu kiện BCF."
 
 #: crates/ui-egui/src/properties.rs:5998
 msgid "{} Schedule"
@@ -29232,7 +29232,7 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:167
 #: crates/ui-rune/src/app/cowork.rs:365
 msgid "{} came back to the session"
-msgstr ""
+msgstr "{} đã quay lại phiên làm việc"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:480
 #: crates/ui-rune/src/family/dialogs/types.rs:525
@@ -29272,7 +29272,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:232
 msgid "{} clashes"
-msgstr ""
+msgstr "{} xung đột"
 
 #: crates/ui-egui/src/classification.rs:261
 msgid "{} codes loaded into {}."
@@ -29343,7 +29343,7 @@ msgstr "{} cấu kiện"
 
 #: crates/ui-egui/src/coordination.rs:257
 msgid "{} elements had geometry that could not be checked."
-msgstr ""
+msgstr "Có {} cấu kiện có hình học không kiểm tra được."
 
 #: crates/ui-egui/src/clipboard.rs:377
 #: crates/ui-rune/src/app/clip.rs:48
@@ -29422,7 +29422,7 @@ msgstr "{} giờ trước"
 
 #: crates/ui-egui/src/cowork.rs:302
 msgid "{} has the project for a moment, changing {}: your edits wait until they are done"
-msgstr ""
+msgstr "{} đang tạm khóa dự án để chỉnh sửa {}: thao tác của bạn sẽ tự áp dụng sau khi hoàn tất"
 
 #: crates/ui-egui/src/cowork.rs:413
 msgid "{} has this selected"
@@ -29494,7 +29494,7 @@ msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:410
 msgid "{} is editing this: it is theirs for the moment"
-msgstr ""
+msgstr "{} đang chỉnh sửa mục này: tạm thời thuộc quyền người đó"
 
 #: crates/ui-egui/src/cowork.rs:544
 #: crates/ui-rune/src/app/cowork.rs:129
@@ -30577,7 +30577,7 @@ msgstr "Sàn khối"
 #: crates/ui-rune/src/props/names.rs:50
 msgctxt "category"
 msgid "Material"
-msgstr ""
+msgstr "Vật liệu"
 
 #: crates/ui-egui/src/lang.rs:382
 #: crates/ui-rune/src/props/names.rs:87
@@ -30712,7 +30712,7 @@ msgstr "Bảng thống kê"
 #: crates/ui-egui/src/lang.rs:373
 msgctxt "category"
 msgid "Scope Box"
-msgstr ""
+msgstr "Hộp phạm vi"
 
 #: crates/ui-egui/src/lang.rs:309
 #: crates/ui-rune/src/props/names.rs:20
@@ -31076,7 +31076,7 @@ msgstr "Khối"
 #: crates/ui-rune/src/props/names.rs:50
 msgctxt "category-plural"
 msgid "Materials"
-msgstr ""
+msgstr "Vật liệu"
 
 #: crates/ui-egui/src/lang.rs:382
 #: crates/ui-rune/src/props/names.rs:87
@@ -31211,7 +31211,7 @@ msgstr "Bảng thống kê"
 #: crates/ui-egui/src/lang.rs:373
 msgctxt "category-plural"
 msgid "Scope Boxes"
-msgstr ""
+msgstr "Hộp phạm vi"
 
 #: crates/ui-egui/src/lang.rs:309
 #: crates/ui-rune/src/props/names.rs:20
