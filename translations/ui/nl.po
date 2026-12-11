@@ -7036,7 +7036,7 @@ msgstr "Sloop"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:21158
+#: crates/core/src/commands.rs:21155
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -7135,7 +7135,7 @@ msgstr "Boven-/onderkant loskoppelen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:20951
+#: crates/core/src/commands.rs:20948
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -26279,7 +26279,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Uitlijning ontgrendelen"
 
-#: crates/core/src/commands.rs:21537
+#: crates/core/src/commands.rs:21534
 msgid "Unnamed"
 msgstr "Naamloos"
 

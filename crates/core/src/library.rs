@@ -1050,47 +1050,60 @@ impl Model {
 
     /// Each part of the library, with the id and GUID it holds, in order.
     pub fn parts_now(&self) -> Vec<(Id, Part)> {
-        let mut out = Vec::new();
-        let mut add = |what: &'static str, of: &str, owner: &str, list: Vec<(Id, Guid)>| {
+        self.collect_parts(|_, _| {})
+    }
+
+    /// The end of each owner's contiguous run lets the sync compare its assigned identities before taking mutable access.
+    fn collect_parts(&self, mut owner_end: impl FnMut(PartOwner, usize)) -> Vec<(Id, Part)> {
+        fn add(out: &mut Vec<(Id, Part)>, what: &'static str, of: &str, owner: &str, parts: impl Iterator<Item = (Id, Guid)>) {
             out.extend(
-                list.into_iter()
+                parts
                     .enumerate()
                     .map(|(index, (id, guid))| (id, Part { what, of: format!("{of} {owner}"), owner: owner.to_string(), index, guid })),
             );
-        };
+        }
+        let mut out = Vec::new();
         let t = &self.types;
         for (n, x) in &t.wall {
-            add("layer", "wall type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "wall type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Wall, out.len());
         }
         for (n, x) in &t.floor {
-            add("layer", "floor type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "floor type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Floor, out.len());
         }
         for (n, x) in &t.toposolid {
-            add("layer", "toposolid type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "toposolid type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Toposolid, out.len());
         }
         for (n, x) in &t.roof {
-            add("layer", "roof type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "roof type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Roof, out.len());
         }
         for (n, x) in &t.ceiling {
-            add("layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Ceiling, out.len());
         }
         for (n, f) in &self.families {
-            add("form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)).collect());
-            add("sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))).collect());
-            add("symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)).collect());
-            add("connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
+            add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
-            add("plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)).collect());
-            add("line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)).collect());
-            add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
-            add("nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
-            add("nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
+            add(&mut out, "line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::Family, out.len());
         }
         for (n, g) in &self.detail_groups {
-            add("member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::DetailGroup, out.len());
         }
         for (n, g) in &self.model_groups {
-            add("member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::ModelGroup, out.len());
         }
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
@@ -1104,6 +1117,7 @@ impl Model {
             out.extend(
                 parts.into_iter().map(|(what, index, id, guid)| (id, Part { what, of: of.clone(), owner: owner.clone(), index, guid })),
             );
+            owner_end(PartOwner::Element(*id), out.len());
         }
         out
     }
@@ -1130,7 +1144,14 @@ impl Model {
     /// Each part given an id and a GUID where it has none, or has another's (a copy, a part brought in); then listed. Of
     /// two holding one, the one that held it before (at the same place in the same list) keeps it, else the first.
     fn sync_parts(&mut self, make: &mut dyn FnMut(&Model, Option<&Kind>, &str) -> Guid) {
-        let now = self.parts_now();
+        let mut owners = Vec::new();
+        let mut start = 0;
+        let now = self.collect_parts(|owner, end| {
+            if end > start {
+                owners.push((owner, start..end));
+                start = end;
+            }
+        });
         let mut ids: std::collections::BTreeSet<Id> =
             self.elements.keys().copied().chain(self.library.entries().map(|(id, _)| id)).collect();
         let mut guids: std::collections::HashSet<Guid> =
@@ -1195,63 +1216,28 @@ impl Model {
                 (id, guid)
             })
             .collect();
-        // Put back in the same order `parts_now` walks them.
-        let mut given = given.into_iter();
-        let mut give = |id: &mut Id, guid: &mut Guid| {
-            if let Some((i, g)) = given.next() {
-                (*id, *guid) = (i, g);
-            }
-        };
-        let t = &mut *self.types;
-        for x in t.wall.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.floor.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.toposolid.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.roof.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.ceiling.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for f in self.families.values_mut() {
-            let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
-            let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
-            f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
-            f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
-            let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
-            f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
-            f.lines.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.nested_instances.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            let moved = |old: &[Guid], new: Vec<Guid>| -> Vec<(Guid, Guid)> {
-                old.iter().zip(new).filter(|(a, b)| !a.is_nil() && **a != *b).map(|(a, b)| (*a, b)).collect()
-            };
-            let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
-            let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
-            f.rehost(&planes, &lines);
-            // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
-            let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-            parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
-            if !parts.is_empty() {
-                f.resolve_dimension_refs(&parts);
+        for (owner, range) in owners {
+            let previous = &now[range.clone()];
+            let assigned = &given[range];
+            if previous.iter().map(|(id, p)| (*id, p.guid)).ne(assigned.iter().copied()) {
+                let found = owner.assign(self, &previous[0].1.owner, assigned).is_some();
+                debug_assert!(found, "the owner just enumerated must still exist");
             }
         }
-        for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
-            g.members.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+        drop(now);
+        drop(given);
+        // Use the physical parts after assignment. A plane restored to a datum GUID leaves the registry,
+        // and a part can change position or owner without receiving new numbers.
+        let mut removed: std::collections::HashSet<Id> = self.library.parts.iter().map(|(id, _)| id).collect();
+        for (id, part) in self.parts_now() {
+            removed.remove(&id);
+            if self.library.part(id) != Some(&part) {
+                self.library.parts.insert(id, part);
+            }
         }
-        for e in self.elements.values_mut() {
-            element_parts_mut(e, &mut give);
+        for id in removed {
+            self.library.parts.remove(id);
         }
-        self.library.parts = self.parts_now().into_iter().collect();
         self.library.lowest = self.library.lowest_id().unwrap_or(0);
     }
 
@@ -2052,6 +2038,79 @@ impl Model {
     }
 }
 
+/// A named definition or a project element whose parts occupy one run in `parts_now`.
+enum PartOwner {
+    Wall,
+    Floor,
+    Toposolid,
+    Roof,
+    Ceiling,
+    Family,
+    DetailGroup,
+    ModelGroup,
+    Element(Id),
+}
+
+impl PartOwner {
+    fn assign(self, m: &mut Model, name: &str, assigned: &[(Id, Guid)]) -> Option<()> {
+        let mut index = 0;
+        let mut give = |id: &mut Id, guid: &mut Guid| {
+            if let Some(&identity) = assigned.get(index) {
+                (*id, *guid) = identity;
+            }
+            index += 1;
+        };
+        let mut layers = |layers: &mut [crate::model::Layer]| {
+            layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+        };
+        match self {
+            Self::Wall => layers(&mut m.types.wall.get_mut(name)?.layers),
+            Self::Floor => layers(&mut m.types.floor.get_mut(name)?.layers),
+            Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name)?.layers),
+            Self::Roof => layers(&mut m.types.roof.get_mut(name)?.layers),
+            Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name)?.layers),
+            Self::Family => assign_family_parts(m.families.get_mut(name)?, &mut give),
+            Self::DetailGroup | Self::ModelGroup => {
+                let groups = if matches!(self, Self::DetailGroup) { &mut m.detail_groups } else { &mut m.model_groups };
+                for member in &mut groups.get_mut(name)?.members {
+                    give(&mut member.id, &mut member.guid);
+                }
+            }
+            Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
+        }
+        debug_assert_eq!(index, assigned.len());
+        Some(())
+    }
+}
+
+fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
+    let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+    let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
+    f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
+    f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
+    let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
+    f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
+    f.lines.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.nested_instances.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    let moved = |old: &[Guid], new: Vec<Guid>| -> Vec<(Guid, Guid)> {
+        old.iter().zip(new).filter(|(a, b)| !a.is_nil() && **a != *b).map(|(a, b)| (*a, b)).collect()
+    };
+    let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
+    let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
+    f.rehost(&planes, &lines);
+    // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+    let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    if !parts.is_empty() {
+        f.resolve_dimension_refs(&parts);
+    }
+}
+
 /// The kinds of part an element holds, as [`element_parts`] names them.
 const ELEMENT_PARTS: [&str; 7] =
     ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "railing part"];
@@ -2141,6 +2200,103 @@ mod tests {
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+    }
+
+    #[test]
+    fn parts_registry_omits_a_plane_that_recovers_its_datum_guid() {
+        let mut s = Session::new();
+        let m = s.model_mut();
+        let family = m.families.values_mut().find(|f| f.planes.iter().any(|p| p.guid == crate::family::REF_LEVEL)).unwrap();
+        family.planes.iter_mut().find(|p| p.guid == crate::family::REF_LEVEL).unwrap().guid = Guid::default();
+        m.sync_library_with(&mut |_, kind, _| {
+            assert!(kind.is_none());
+            crate::family::REF_LEVEL
+        });
+        assert!(m.library.part_by_guid(crate::family::REF_LEVEL).is_none());
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn parts_registry_follows_swapped_guids_and_a_removed_layer() {
+        let mut m = Model::new("Layers");
+        let name = "Exterior - 300mm";
+        let layers = &mut m.types.wall.get_mut(name).unwrap().layers;
+        let (first, second) = (layers[0].clone(), layers[1].clone());
+        layers[0].guid = second.guid;
+        layers[1].guid = first.guid;
+        m.sync_library();
+        assert_eq!(m.library.part_by_guid(second.guid).unwrap().0, first.id);
+        assert_eq!(m.library.part_by_guid(first.guid).unwrap().0, second.id);
+        assert!(m.library_in_step());
+
+        m.types.wall.get_mut(name).unwrap().layers.remove(0);
+        m.sync_library();
+        assert!(m.library.part(first.id).is_none());
+        assert!(m.library.part_by_guid(second.guid).is_none());
+        let (id, part) = m.library.part_by_guid(first.guid).unwrap();
+        assert_eq!((id, part.index), (second.id, 0));
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn parts_sync_for_an_added_family_form_preserves_wall_revision_and_type_storage() {
+        fn gstr(n: u32) -> String {
+            format!("9e01c000-0000-4000-8000-{n:012}")
+        }
+        fn guid(n: u32) -> Guid {
+            Guid::parse(&gstr(n)).unwrap()
+        }
+        // A rectangle's four lines, GUIDs `n` to `n + 3`.
+        fn rect(n: u32, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Value> {
+            let line = |n: u32, a: [f64; 2], b: [f64; 2]| json!({"guid": gstr(n), "start": a, "end": b});
+            vec![
+                line(n, [x0, y0], [x1, y0]),
+                line(n + 1, [x1, y0], [x1, y1]),
+                line(n + 2, [x1, y1], [x0, y1]),
+                line(n + 3, [x0, y1], [x0, y0]),
+            ]
+        }
+        fn boxed() -> Value {
+            json!({"guid": gstr(100), "sketch": rect(1, 0.0, 0.0, 1000.0, 500.0), "from": 0, "to": 300, "material": "Concrete"})
+        }
+
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "family", json!({"name": "Box", "category": "generic", "types": {"A": {}}, "forms": [boxed()]}));
+        let before = Arc::clone(&s.model);
+        let revision = before.elements.revision(wall).unwrap();
+        let second = json!({"guid": gstr(500), "sketch": rect(501, 2000.0, 0.0, 2500.0, 500.0), "from": 0, "to": 300});
+        run(&mut s, "family", json!({"name": "Box", "forms": [&before.families["Box"].forms[0], second]}));
+
+        for (id, part) in before.library.parts() {
+            assert_eq!(s.model.library.part_by_guid(part.guid), Some((id, part)), "existing {}", part.name());
+        }
+        let form = &s.model.families["Box"].forms[1];
+        assert_eq!(form.guid, guid(500));
+        let registered = s.model.library.part(form.id).unwrap();
+        assert_eq!((registered.what, registered.owner.as_str(), registered.index, registered.guid), ("form", "Box", 1, form.guid));
+        let lines: Vec<_> = form.all_lines().map(|line| (line.id, line.guid)).collect();
+        assert_eq!(lines.len(), 4);
+        for (i, (id, line_guid)) in lines.into_iter().enumerate() {
+            assert_eq!(line_guid, guid(501 + i as u32));
+            let registered = s.model.library.part(id).unwrap();
+            assert_eq!(
+                (registered.what, registered.owner.as_str(), registered.index, registered.guid),
+                ("sketch line", "Box", 4 + i, line_guid)
+            );
+        }
+        assert!(s.model.library_in_step());
+        let locality = (s.model.types.same_allocation(&before.types), s.model.elements.revision(wall), s.model.elements.touched());
+        eprintln!(
+            "family edit: wall {wall}, revision {revision:?} -> {:?}, types shared {}, touched {:?}",
+            locality.1, locality.0, locality.2
+        );
+        let after = s.model.to_json().unwrap();
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+        run(&mut s, "redo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), after);
+        assert_eq!(locality, (true, Some(revision), Some(Default::default())), "a family-only edit leaves every project element alone");
     }
 
     fn temp(name: &str) -> String {

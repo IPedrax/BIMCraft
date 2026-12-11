@@ -1,4 +1,5 @@
 //! Copy to Clipboard, Cut and Paste, driven through commands as a front end drives them.
+mod makemut;
 
 use serde_json::{Value, json};
 

@@ -654,10 +654,29 @@ impl Names {
 
 /// Each view's overrides of elements the project hasn't, dropped: what an inserted view overrode that wasn't brought in.
 fn tidy_graphics(m: &mut Model) {
-    let known: BTreeSet<Guid> = m.elements.with_guids().map(|(_, g, _)| g).collect();
-    for g in m.elements.values_mut().filter_map(graphics::graphics_mut) {
-        g.elements.retain(|k, _| known.contains(k));
-        g.linework.retain(|l| known.contains(&l.element));
+    let repairs: Vec<_> = m
+        .elements
+        .iter()
+        .filter_map(|(&view, e)| {
+            let g = graphics::graphics_of_element(e)?;
+            // A numeric placeholder may resolve by ID. Only the element's stored GUID counts here.
+            let missing: BTreeSet<Guid> = g
+                .elements
+                .keys()
+                .copied()
+                .chain(g.linework.iter().map(|line| line.element))
+                .filter(|guid| m.elements.guid(*guid) != Some(*guid))
+                .collect();
+            (!missing.is_empty()).then_some((view, missing))
+        })
+        .collect();
+    for (view, missing) in repairs {
+        if let Some(g) = m.elements.get_mut(view).and_then(graphics::graphics_mut) {
+            for guid in &missing {
+                g.elements.remove(guid);
+            }
+            g.linework.retain(|line| !missing.contains(&line.element));
+        }
     }
 }
 
@@ -845,3 +864,6 @@ mod tests {
         assert_eq!(s.model.check(), Ok(()));
     }
 }
+
+#[cfg(test)]
+mod makemut_tests;
