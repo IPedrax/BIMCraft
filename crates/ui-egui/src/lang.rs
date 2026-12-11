@@ -1,5 +1,5 @@
 //! The interface's language: English, as the code writes it, Brazilian Portuguese, Spanish, Polish, Czech, French, German, Dutch,
-//! Italian, Vietnamese or Simplified Chinese. What
+//! Italian, Vietnamese, Turkish or Simplified Chinese. What
 //! the window shows goes through [`t`], English being its own key; the widget helpers translate
 //! their labels and tips, so most call sites pass English and read it back translated. What a
 //! project holds (names, what its drawings say) follows the project's language instead, and the
@@ -8,6 +8,8 @@
 //! Chinese is the window's alone ([`Lang`]): a drawing's lettering is drawn in code and has no hanzi, so a project is never
 //! in it. Chinese interface translations, including schedule headings, live in `translations/ui/zh.po`, one entry for each of
 //! the interface's messages: an entry it lacks shows in English. The window draws hanzi with a system font (`font.rs`).
+//!
+//! Turkish is the window's alone, as Chinese is: its catalog is `translations/ui/tr.po`, and new projects are named in English.
 //!
 //! Vietnamese is a project's language too: the window's catalog is `translations/ui/vi.po`, the drawings'
 //! `translations/project/vi.po`, and the window's own fonts and a drawing's lettering both have its letters.
@@ -40,7 +42,7 @@ use bimcraft_core::language::Language;
 use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use egui::{Context, FontData, Id};
 
-/// The interface's language: one of a project's languages, or Vietnamese, or Simplified or Traditional Chinese.
+/// The interface's language: one of a project's languages, or Turkish, or Simplified or Traditional Chinese.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lang {
     #[default]
@@ -54,12 +56,13 @@ pub enum Lang {
     Dutch,
     Italian,
     Vietnamese,
+    Turkish,
     Chinese,
     TraditionalChinese,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 12] = [
+    pub const ALL: [Lang; 13] = [
         Lang::English,
         Lang::Portuguese,
         Lang::Spanish,
@@ -70,6 +73,7 @@ impl Lang {
         Lang::Dutch,
         Lang::Italian,
         Lang::Vietnamese,
+        Lang::Turkish,
         Lang::Chinese,
         Lang::TraditionalChinese,
     ];
@@ -79,10 +83,10 @@ impl Lang {
         matches!(self, Lang::Chinese | Lang::TraditionalChinese)
     }
 
-    /// The project language that goes with it, which new projects are named in: Chinese, either kind, has none, so English.
+    /// The project language that goes with it, which new projects are named in: Turkish and Chinese, either kind, have none, so English.
     pub fn project(self) -> Language {
         match self {
-            Lang::English | Lang::Chinese | Lang::TraditionalChinese => Language::English,
+            Lang::English | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => Language::English,
             Lang::Portuguese => Language::Portuguese,
             Lang::Spanish => Language::Spanish,
             Lang::Polish => Language::Polish,
@@ -95,9 +99,10 @@ impl Lang {
         }
     }
 
-    /// Its code in the settings file: en, pt, es, pl, vi, zh, zh_TW (also the name of its catalog).
+    /// Its code in the settings file: en, pt, es, pl, vi, tr, zh, zh_TW (also the name of its catalog).
     pub fn code(self) -> &'static str {
         match self {
+            Lang::Turkish => "tr",
             Lang::Chinese => "zh",
             Lang::TraditionalChinese => "zh_TW",
             other => other.project().code(),
@@ -107,6 +112,7 @@ impl Lang {
     /// Its name, in itself: Chinese in hanzi only once the window is drawn in it, which is when it can draw them.
     pub fn label(self) -> &'static str {
         match self {
+            Lang::Turkish => "Türkçe",
             Lang::Chinese if get() == Lang::Chinese => "简体中文",
             Lang::Chinese => "Chinese (Simplified)",
             Lang::TraditionalChinese if get() == Lang::TraditionalChinese => "繁體中文",
@@ -115,13 +121,16 @@ impl Lang {
         }
     }
 
-    /// A language by its code or name, or from a locale as systems give one: pt-BR, es_419.UTF-8, vi-VN, zh-CN, zh-TW. The
+    /// A language by its code or name, or from a locale as systems give one: pt-BR, es_419.UTF-8, tr-TR, vi-VN, zh-CN, zh-TW. The
     /// Traditional locales (zh-TW, zh-HK, zh-MO, zh-Hant) are Traditional Chinese, the others Simplified.
     pub fn from_code(code: &str) -> Option<Lang> {
         let lower = code.trim().to_lowercase();
         let parts: Vec<&str> = lower.split(['-', '_', '.', '@']).collect();
         if matches!(parts[0], "vi" | "vietnamese") || lower == "tiếng việt" {
             return Some(Lang::Vietnamese);
+        }
+        if matches!(parts[0], "tr" | "turkish") || matches!(lower.as_str(), "türkçe" | "turkce") {
+            return Some(Lang::Turkish);
         }
         if matches!(parts[0], "zh" | "chinese") || matches!(lower.as_str(), "简体中文" | "繁體中文") {
             let traditional = lower == "繁體中文" || parts.iter().any(|p| matches!(*p, "tw" | "hk" | "mo" | "hant"));
@@ -222,7 +231,9 @@ pub fn t(english: &str) -> &str {
 /// `english` in `lang`, when a non-English interface catalog has a finished translation.
 pub fn translated_in(lang: Lang, english: &str) -> Option<&'static str> {
     match lang {
-        Lang::Vietnamese | Lang::Chinese | Lang::TraditionalChinese => bimcraft_i18n::translated(CATALOGS, lang.code(), "", english),
+        Lang::Vietnamese | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => {
+            bimcraft_i18n::translated(CATALOGS, lang.code(), "", english)
+        }
         other => translated(other.project(), english),
     }
 }
@@ -248,7 +259,13 @@ pub fn tf(template: &str, args: &[&str]) -> String {
 /// A key that sorts a name the way a reader reads it: lower case, with the Latin diacritics of the
 /// languages the window speaks folded onto their letters. `Ściany` sorts as `sciany`, `Ống` as `ong`.
 pub fn sort_key(name: &str) -> String {
-    name.chars().flat_map(char::to_lowercase).map(fold_latin).collect()
+    name.chars().flat_map(char::to_lowercase).filter(|c| *c != '\u{307}').map(fold_latin).collect()
+}
+
+/// `text` in lower case, as a search compares it. Rust lowercases `İ` to `i` and a combining dot and leaves `ı` apart from `i`,
+/// so a Turkish name would match neither `izmir` nor `ısı`; both fold onto `i`.
+pub fn fold_case(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).filter(|c| *c != '\u{307}').map(|c| if c == 'ı' { 'i' } else { c }).collect()
 }
 
 fn fold_latin(c: char) -> char {
@@ -264,7 +281,7 @@ fn fold_latin(c: char) -> char {
         // g
         'ğ' => 'g',
         // i
-        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'į' => 'i',
+        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
         // l
         'ł' => 'l',
         // n
@@ -466,6 +483,19 @@ mod tests {
     }
 
     #[test]
+    fn turkish_has_its_own_words_and_names_projects_in_english() {
+        set(Lang::Turkish);
+        assert_eq!((t("File"), t("Copy"), t("Wall Schedule")), ("Dosya", "Kopyala", "Duvar Metraj Tablosu"));
+        assert_eq!(tf("Save changes to {}?", &["house"]), "Değişiklikler house dosyasına kaydedilsin mi?");
+        assert_eq!((category("wall", true), category("level", false)), ("Duvarlar".to_string(), "Kat".to_string()));
+        set(Lang::English);
+        assert_eq!((Lang::Turkish.code(), Lang::Turkish.label(), Lang::Turkish.project()), ("tr", "Türkçe", Language::English));
+        for code in ["tr", "tr-TR", "tr_TR.UTF-8", "TR", "turkish", "Türkçe", "turkce"] {
+            assert_eq!(Lang::from_code(code), Some(Lang::Turkish), "{code}");
+        }
+    }
+
+    #[test]
     fn missing_catalog_entries_fall_back_and_categories_use_their_own_contexts() {
         for language in Lang::ALL {
             set(language);
@@ -496,6 +526,11 @@ mod tests {
         assert_eq!(sort_key("Ściany"), "sciany");
         assert_eq!(sort_key("Ống"), "ong");
         assert_eq!(sort_key("Đường"), "duong");
+        // Turkish: the dotless ı, and the dotted İ, whose lower case is an i with a combining dot.
+        assert_eq!(
+            (sort_key("Işık"), sort_key("İzmir"), sort_key("Şişli")),
+            ("isik".to_string(), "izmir".to_string(), "sisli".to_string())
+        );
     }
 
     #[test]
