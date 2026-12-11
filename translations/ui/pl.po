@@ -5525,11 +5525,11 @@ msgstr "Wschód ({})"
 #: crates/ui-egui/src/properties.rs:265
 #: crates/ui-egui/src/spots.rs:331
 msgid "East / West"
-msgstr ""
+msgstr "Wschód / Zachód"
 
 #: crates/ui-egui/src/spots.rs:335
 msgid "East / West Indicator"
-msgstr ""
+msgstr "Wskaźnik wschodu / zachodu"
 
 #: crates/ui-egui/src/linestyles.rs:245
 #: crates/ui-egui/src/parameters.rs:1637
@@ -5540,110 +5540,110 @@ msgstr "Edytuj"
 
 #: crates/ui-egui/src/graphics.rs:634
 msgid "Edit Background Grids"
-msgstr ""
+msgstr "Edytuj sieci w tle"
 
 #: crates/ui-egui/src/editor/sketch.rs:1395
 msgid "Edit Base"
-msgstr ""
+msgstr "Edytuj podstawę"
 
 #: crates/ui-egui/src/editor/sketch.rs:1395
 msgid "Edit Base: sketch the blend's base, at its First End"
-msgstr ""
+msgstr "Edytuj podstawę: narysuj podstawę przejścia na jego pierwszym końcu"
 
 #: crates/ui-egui/src/editor/extrusion.rs:348
 #: crates/ui-egui/src/editor/sketch.rs:1581
 msgid "Edit Blend"
-msgstr ""
+msgstr "Edytuj przejście"
 
 #: crates/ui-egui/src/editor/sketch.rs:1581
 msgid "Edit Blend: sketch its base and its top again"
-msgstr ""
+msgstr "Edytuj przejście: narysuj ponownie jego podstawę i górę"
 
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Edit Boundary"
-msgstr ""
+msgstr "Edytuj obrys"
 
 #: crates/ui-egui/src/context.rs:126
 #: crates/ui-egui/src/lib.rs:5919
 msgid "Edit Dimension References"
-msgstr ""
+msgstr "Edytuj odniesienia wymiaru"
 
 #: crates/ui-egui/src/lib.rs:5917
 msgid "Edit Dimension References: click a picked reference to take it out, another element to add it; click away places the line. Enter confirms, Esc cancels"
-msgstr ""
+msgstr "Edytuj odniesienia wymiaru: kliknij wybrane odniesienie, aby usunąć je, lub inny element, aby dodać; kliknięcie poza elementem ustawia linię. Enter potwierdza, Esc anuluje"
 
 #: crates/ui-egui/src/editor/document.rs:1083
 #: crates/ui-egui/src/editor/extrusion.rs:351
 #: crates/ui-egui/src/editor/sketch.rs:1584
 msgid "Edit Extrusion"
-msgstr ""
+msgstr "Edytuj wyciągnięcie"
 
 #: crates/ui-egui/src/editor/sketch.rs:1584
 msgid "Edit Extrusion: sketch its profile again"
-msgstr ""
+msgstr "Edytuj wyciągnięcie: narysuj ponownie jego profil"
 
 #: crates/ui-egui/src/editor/nested.rs:365
 #: crates/ui-egui/src/editor/nested.rs:389
 #: crates/ui-egui/src/sketch.rs:1315
 msgid "Edit Family"
-msgstr ""
+msgstr "Edytuj rodzinę"
 
 #: crates/ui-egui/src/sketch.rs:1314
 msgid "Edit Family: the family of what is selected, or of the component being placed"
-msgstr ""
+msgstr "Edytuj rodzinę: rodzina zaznaczonego obiektu lub składowej w trakcie umieszczania"
 
 #: crates/ui-egui/src/editor/nested.rs:364
 msgid "Edit Family: the nested family opens over this one; its Load into Project loads it back here"
-msgstr ""
+msgstr "Edytuj rodzinę: zagnieżdżona rodzina otworzy się nad obecną; polecenie Załaduj do projektu doda ją z powrotem tutaj"
 
 #: crates/ui-egui/src/context.rs:115
 #: crates/ui-egui/src/groups.rs:321
 #: crates/ui-egui/src/groups.rs:394
 msgid "Edit Group"
-msgstr ""
+msgstr "Edytuj grupę"
 
 #: crates/ui-egui/src/groups.rs:393
 msgid "Edit Group: change its members; Finish changes every group of its type"
-msgstr ""
+msgstr "Edytuj grupę: zmień jej elementy; polecenie Zakończ zmieni wszystkie grupy tego typu"
 
 #: crates/ui-egui/src/lib.rs:6842
 msgid "Edit Group: only the group's members can be picked and changed; the rest is greyed. Finish Edit Group keeps it."
-msgstr ""
+msgstr "Edytuj grupę: można wybierać i zmieniać tylko elementy grupy; pozostałe są wyszarzone. Polecenie Zakończ edycję grupy zachowuje zmiany."
 
 #: crates/ui-egui/src/fillpatterns.rs:527
 #: crates/ui-egui/src/fillpatterns.rs:574
 msgid "Edit Lines"
-msgstr ""
+msgstr "Edytuj linie"
 
 #: crates/ui-egui/src/phasing.rs:394
 msgid "Edit Option"
-msgstr ""
+msgstr "Edytuj wariant"
 
 #: crates/ui-egui/src/phasing.rs:393
 msgid "Edit Option: new elements are made in this option, and the view on screen shows it"
-msgstr ""
+msgstr "Edytuj wariant: nowe elementy są tworzone w tym wariancie, który jest pokazywany na widoku"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:421
 msgid "Edit Parameter"
-msgstr ""
+msgstr "Edytuj parametr"
 
 #: crates/ui-egui/src/curtain.rs:895
 msgid "Edit Pattern"
-msgstr ""
+msgstr "Edytuj wzór"
 
 #: crates/ui-egui/src/editor/sketch.rs:1418
 #: crates/ui-egui/src/sketch.rs:162
 #: crates/ui-egui/src/sketch.rs:1292
 msgid "Edit Profile"
-msgstr ""
+msgstr "Edytuj profil"
 
 #: crates/ui-egui/src/sketch.rs:1291
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
-msgstr ""
+msgstr "Edytuj profil: zmień otwarty profil dachu-wyciągnięcia na jego płaszczyźnie pionowej"
 
 #: crates/ui-egui/src/editor/sketch.rs:1419
 msgid "Edit Profile: sketch the profile on its plane, square to the path at its first line's middle"
-msgstr ""
+msgstr "Edytuj profil: narysuj profil na jego płaszczyźnie, prostopadle do ścieżki w środku pierwszej linii"
 
 #: crates/ui-egui/src/editor/extrusion.rs:347
 #: crates/ui-egui/src/editor/sketch.rs:1580
