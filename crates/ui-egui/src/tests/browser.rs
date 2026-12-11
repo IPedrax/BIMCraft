@@ -1,8 +1,14 @@
 //! The Project Browser's search and its tabs, typed into and clicked as a user does.
 
 use super::*;
+use crate::browser::{BrowserSel, Pick};
 
 const FIND: &str = "Search the Project Browser";
+
+/// The levels the project has, by name: a plan row is its level's id.
+fn level(h: &Harness<BimApp>, name: &str) -> Id {
+    h.state().session.model.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| id).expect("the level")
+}
 
 /// How many of the browser's entries are named `label`: those under its search field.
 fn count(h: &Harness<BimApp>, label: &str) -> usize {
@@ -183,6 +189,72 @@ fn the_menu_renames_the_row_it_was_opened_on() {
     let level = m.levels().into_iter().find(|(_, l)| l.name == "Level 2").map(|(id, _)| id).expect("the level keeps its name");
     let view = m.primary_plan(level, false).expect("the plan is a view of its own now");
     assert_eq!(m.view_name(view), Some("Second"));
+}
+
+#[test]
+fn a_single_click_picks_a_view_without_opening_it() {
+    let mut h = app(BOX);
+    let first = level(&h, "Level 1");
+    let second = level(&h, "Level 2");
+    assert_eq!(h.state().sheet, Sheet::Plan(first));
+    pick_browser_row(&mut h, "Level 2");
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "a click picks the view, it does not open it");
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Plan(second)))]);
+    assert!(h.state().browser_focus, "a row's click is the browser's focus");
+    // F2 renames the picked row, so the click is the pick the browser acts on.
+    h.key_press(Key::F2);
+    h.run();
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "New name").value().as_deref(), Some("Level 2"));
+}
+
+#[test]
+fn a_double_click_picks_and_opens_a_view() {
+    let mut h = app(BOX);
+    let second = level(&h, "Level 2");
+    browse(&mut h, "Level 2");
+    assert_eq!(h.state().sheet, Sheet::Plan(second));
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Plan(second)))]);
+}
+
+#[test]
+fn a_single_click_picks_a_sheet_and_a_double_click_opens_it() {
+    let mut h = app(&format!("{BOX}\nsheet {{}}"));
+    let plan = level(&h, "Level 1");
+    let sheet = h.state().session.model.sheets()[0];
+    pick_browser_row(&mut h, "A101 - Unnamed");
+    assert_eq!(h.state().sheet, Sheet::Plan(plan), "a click picks the sheet, it does not open it");
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Paper(sheet)))]);
+    browse(&mut h, "A101 - Unnamed");
+    assert_eq!(h.state().sheet, Sheet::Paper(sheet));
+}
+
+#[test]
+fn a_single_click_picks_a_schedule_and_a_double_click_opens_it() {
+    let mut h = app(BOX);
+    let plan = level(&h, "Level 1");
+    press(&mut h, "List Schedules");
+    pick_browser_row(&mut h, "Door Schedule");
+    assert_eq!(h.state().sheet, Sheet::Plan(plan), "a click picks the schedule, it does not open it");
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Schedule("door")))]);
+    browse(&mut h, "Door Schedule");
+    assert_eq!(h.state().sheet, Sheet::Schedule("door"));
+}
+
+#[test]
+fn a_ctrl_click_picks_a_second_view_without_opening_it() {
+    let mut h = app(BOX);
+    let first = level(&h, "Level 1");
+    let second = level(&h, "Level 2");
+    h.run_steps(15);
+    browser_row_node(&h, "Level 2").scroll_to_me();
+    h.run();
+    browser_row_node(&h, "Level 2").click_modifiers(Modifiers::COMMAND);
+    h.run();
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "Ctrl picks, it does not open");
+    assert_eq!(
+        h.state().browser_sel,
+        vec![BrowserSel::View(Pick::View(Sheet::Plan(first))), BrowserSel::View(Pick::View(Sheet::Plan(second)))]
+    );
 }
 
 #[test]
