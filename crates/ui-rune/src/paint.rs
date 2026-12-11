@@ -32,6 +32,9 @@ pub use viewgrips::extent as view_extent;
 const MAX_DASHES: usize = 20_000;
 /// The thinnest a stroke is drawn, points: a hairline that would fall between pixels still shows.
 const HAIRLINE: f32 = 0.6;
+/// How far past each edge of the canvas a live plan's base is drawn, as a fraction of the canvas: content that a zoom-out would
+/// bring in is already there, so it does not appear in a jump at the settle. `Exact` draws the exact view each step instead.
+pub const BASE_MARGIN: f32 = 0.5;
 
 /// The canvas's colours that aren't the drawing's own.
 #[derive(Clone, Copy, Debug)]
@@ -104,8 +107,14 @@ pub struct Painted {
 
 /// Whether the box of `pts` can reach the canvas `size` (a margin for the stroke's width): what lies far outside is never sent.
 fn reaches(pts: &[(f32, f32)], size: (f32, f32), margin: f32) -> bool {
+    reaches_at(pts, size, margin, (0.0, 0.0))
+}
+
+/// [`reaches`] for points moved by `by` (a margin's origin): what lies past `size` after the move is never sent.
+fn reaches_at(pts: &[(f32, f32)], size: (f32, f32), margin: f32, by: (f32, f32)) -> bool {
     let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
     for &(x, y) in pts {
+        let (x, y) = (x + by.0, y + by.1);
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
@@ -115,7 +124,12 @@ fn reaches(pts: &[(f32, f32)], size: (f32, f32), margin: f32) -> bool {
 }
 
 fn points(pts: &[(f32, f32)]) -> Vec<[f32; 2]> {
-    pts.iter().map(|&(x, y)| [x, y]).collect()
+    points_at(pts, (0.0, 0.0))
+}
+
+/// [`points`] moved by `by`.
+fn points_at(pts: &[(f32, f32)], by: (f32, f32)) -> Vec<[f32; 2]> {
+    pts.iter().map(|&(x, y)| [x + by.0, y + by.1]).collect()
 }
 
 /// The runs of a dashed line that are drawn: `pattern` is its lengths on, off, on, off, again and again. A pattern that isn't made
@@ -174,7 +188,14 @@ pub fn dashes(pts: &[(f32, f32)], closed: bool, pattern: &[f32]) -> Vec<Vec<(f32
 
 /// Paints the drawing's primitives that can reach a canvas of `size` points, in the order they were made.
 pub fn base(d: &Drawing, size: (f32, f32), dark: bool) -> Painted {
-    paint(d, size, |_, _| true, |c, _| ink(c, dark), HAIRLINE)
+    paint(d, size, (0.0, 0.0), |_, _| true, |c, _| ink(c, dark), HAIRLINE)
+}
+
+/// [`base`] of a live plan: the canvas plus [`BASE_MARGIN`] each side, its points moved by that margin so a layer pinned at
+/// `(-margin, -margin)` lines the canvas up again. Content a zoom-out brings in is drawn before it is seen.
+pub fn base_margin(d: &Drawing, size: (f32, f32), dark: bool) -> Painted {
+    let m = (size.0 * BASE_MARGIN, size.1 * BASE_MARGIN);
+    paint(d, (size.0 + 2.0 * m.0, size.1 + 2.0 * m.1), m, |_, _| true, |c, _| ink(c, dark), HAIRLINE)
 }
 
 /// Paints again, in `color` and `fill`, the primitives of `owners`: a selection's or a hover's outline over the plan.
@@ -182,7 +203,14 @@ pub fn lit(d: &Drawing, size: (f32, f32), owners: &HashSet<Id>, color: Color, fi
     if owners.is_empty() {
         return Painted { shape: Shape::new(), pieces: 0, skipped: 0 };
     }
-    paint(d, size, |owner, _| owner.is_some_and(|o| owners.contains(&o)), |_, filled| if filled { fill } else { color }, HAIRLINE * 2.5)
+    paint(
+        d,
+        size,
+        (0.0, 0.0),
+        |owner, _| owner.is_some_and(|o| owners.contains(&o)),
+        |_, filled| if filled { fill } else { color },
+        HAIRLINE * 2.5,
+    )
 }
 
 /// A line from `a` to `b`, points of the canvas: what a tool that has its first point shows toward the pointer. A point that is no number
@@ -221,6 +249,7 @@ pub fn rubber(r: &Rubber, pal: &Palette) -> Painted {
 fn paint(
     d: &Drawing,
     size: (f32, f32),
+    by: (f32, f32),
     wanted: impl Fn(Option<Id>, Part) -> bool,
     color: impl Fn(Rgb, bool) -> Color,
     least: f32,
@@ -236,38 +265,38 @@ fn paint(
                 Prim::Image { .. } => skipped += 1,
                 Prim::Line { pts, width, color: c, dash, closed } => {
                     let width = if width.is_finite() { width.max(least) } else { least };
-                    if !reaches(pts, size, width) {
+                    if !reaches_at(pts, size, width, by) {
                         continue;
                     }
                     let c = color(*c, false);
                     match dash {
                         Some(pattern) => {
                             for run in dashes(pts, *closed, pattern) {
-                                shape = shape.stroke_with(points(&run), false, width, LineCap::Butt, c);
+                                shape = shape.stroke_with(points_at(&run, by), false, width, LineCap::Butt, c);
                                 pieces += 1;
                             }
                         }
                         None => {
-                            shape = shape.stroke_with(points(pts), *closed, width, LineCap::Round, c);
+                            shape = shape.stroke_with(points_at(pts, by), *closed, width, LineCap::Round, c);
                             pieces += 1;
                         }
                     }
                 }
                 Prim::Fill { rings, color: c } => {
                     let flat: Vec<(f32, f32)> = rings.iter().flatten().copied().collect();
-                    if !reaches(&flat, size, 1.0) {
+                    if !reaches_at(&flat, size, 1.0, by) {
                         continue;
                     }
                     let c = color(*c, true);
                     // Ordinary fills are independent polygons; lettering and compound patterns are non-zero fills, with counters.
                     if matches!(part, Part::Text | Part::Picture) || (*part == Part::LinePattern && rings.len() > 1) {
                         for tri in bimcraft_core::text::triangles(rings) {
-                            shape = shape.fill(points(&tri), c);
+                            shape = shape.fill(points_at(&tri, by), c);
                             pieces += 1;
                         }
                     } else {
                         for ring in rings.iter().filter(|r| r.len() >= 3) {
-                            shape = shape.fill(points(ring), c);
+                            shape = shape.fill(points_at(ring, by), c);
                             pieces += 1;
                         }
                     }

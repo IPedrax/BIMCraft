@@ -69,6 +69,10 @@ const FIRST_SIZE: (f32, f32) = (900.0, 640.0);
 const STEPS: usize = 20;
 /// How long the camera must be still, seconds, before the plan on screen, moved through the live offset and scale, is drawn exactly.
 pub const SETTLE: f64 = 0.15;
+/// How long the wheel's zoom takes to ease to its target in `Live`, seconds: a notch applied at once is a jump of a quarter of the
+/// plan's size, and eased over these frames it reads as a zoom. Below `SETTLE`, so the exact drawing still comes `SETTLE` after the
+/// last notch, as tests and the camera rely on.
+const ZOOM_TIME: f64 = 0.12;
 
 /// How the plan reaches the screen: as Rune shapes (strokes and polygons the renderer draws), or as the core's own raster of it
 /// (`render::raster`, tiny-skia on the CPU) shown as one image. `BIMCRAFT_RUNE_PLAN=pixels` picks the second: it is what a machine
@@ -90,30 +94,28 @@ impl PlanMode {
 }
 
 /// How the plan follows the camera. `Exact` asks the core to draw it again for every wheel notch and pan step. `Live` moves the last
-/// drawing through Rune's live offset and scale and draws it exactly once the camera is still. Measured with no graphics card
-/// (docs/areas/rune-ui.md): on Windows' software adapter, over the house, `Live` costs a twenty-fifth of `Exact` on a wheel notch and two
-/// fifths on a pan step, and over the tower the two are level; on Linux's it is mixed (the house's wheel notch twice as dear, its pan step
-/// half, the tower's wheel notch 0.7 and pan step 1.3), and worse on every move on the software Vulkan path. So Windows opens in `Live`,
-/// the rest in `Exact`, and `BIMCRAFT_RUNE_CAMERA=live` or `exact` chooses.
+/// drawing through Rune's live offset and scale and draws it exactly once the camera is still, and the wheel eases the scale to its
+/// target over `ZOOM_TIME` instead of jumping. Both open in `Live` now (2026-12-08); `BIMCRAFT_RUNE_CAMERA=exact` keeps the old path.
+/// Measured with no graphics card (docs/areas/rune-ui.md): on Windows' software adapter `Live` costs a twenty-fifth of `Exact` on a
+/// wheel notch over the house; on Linux's software Vulkan path it was mixed, and the GL path now used on a card made `Live` the
+/// default here too. To be measured again on the Linux CPU renderer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CameraMode {
-    #[default]
     Exact,
+    #[default]
     Live,
 }
 
 impl CameraMode {
     pub fn from_env() -> CameraMode {
-        CameraMode::pick(std::env::var("BIMCRAFT_RUNE_CAMERA").ok().as_deref(), cfg!(windows))
+        CameraMode::pick(std::env::var("BIMCRAFT_RUNE_CAMERA").ok().as_deref())
     }
 
-    /// What `BIMCRAFT_RUNE_CAMERA` says, else the platform's default.
-    pub fn pick(asked: Option<&str>, windows: bool) -> CameraMode {
+    /// What `BIMCRAFT_RUNE_CAMERA` says, else `Live`.
+    pub fn pick(asked: Option<&str>) -> CameraMode {
         match asked {
-            Some("live") => CameraMode::Live,
             Some("exact") => CameraMode::Exact,
-            _ if windows => CameraMode::Live,
-            _ => CameraMode::Exact,
+            _ => CameraMode::Live,
         }
     }
 }
@@ -188,6 +190,12 @@ pub struct App {
     pub live_scale: Live<f32>,
     /// The window's clock when the camera last moved without drawing again; none while the plan on screen is exact.
     live_since: Option<f64>,
+    /// Where the wheel is taking the scale in `Live`, the point it zooms about, and the scale and clock it started from; none when
+    /// the camera has arrived. `Exact` zooms at once, so this stays none there.
+    zoom_goal: Option<f64>,
+    zoom_anchor: (f32, f32),
+    zoom_from: f64,
+    zoom_started: f64,
     /// The window's clock as the last handler saw it, seconds (`tick`).
     now: f64,
     /// The plan canvas's size, points: what `render::draw` is asked for, taken from the layout.
@@ -301,6 +309,10 @@ impl App {
             live_offset: Live::new([0.0, 0.0]),
             live_scale: Live::new(1.0),
             live_since: None,
+            zoom_goal: None,
+            zoom_anchor: (0.0, 0.0),
+            zoom_from: 0.0,
+            zoom_started: 0.0,
             now: 0.0,
             size: FIRST_SIZE,
             fitted: false,
@@ -577,9 +589,66 @@ impl App {
 
     /// The wheel: closer (`factor` above 1) about the pointer.
     pub fn zoom(&mut self, x: f32, y: f32, factor: f32) {
+        self.zoom_goal = None;
         self.camera.zoom_about((x, y), self.size, f64::from(factor));
         self.moved = true;
         self.glide();
+    }
+
+    /// The wheel in `Live`: the scale heads to `factor` times the one it is heading to, about the pointer, and [`poll`] eases it to
+    /// there a frame at a time. A notch applied at once is a jump; this is the smooth zoom the egui canvas had, where the wheel's
+    /// delta was smoothed over frames.
+    pub fn zoom_smooth(&mut self, x: f32, y: f32, factor: f32) {
+        if !(x.is_finite() && y.is_finite()) || !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        let from = self.camera.scale;
+        let goal = (self.zoom_goal.unwrap_or(from) * f64::from(factor)).clamp(crate::camera::MIN_SCALE, crate::camera::MAX_SCALE);
+        if (goal - from).abs() <= from.abs() * 1e-12 {
+            self.zoom_goal = None;
+            return;
+        }
+        self.zoom_goal = Some(goal);
+        self.zoom_anchor = (x, y);
+        self.zoom_from = from;
+        self.zoom_started = self.now;
+        // A zoom-out farther than the live layer reaches (the canvas plus `BASE_MARGIN` each side) draws the goal view now, so the
+        // elements the wider view brings in are there through the move, not only when it settles.
+        let reach = 1.0 + 2.0 * f64::from(crate::paint::BASE_MARGIN);
+        if self.cam == CameraMode::Live && goal < from && goal * reach < self.drawn.scale {
+            let mut wider = self.camera;
+            wider.zoom_about((x, y), self.size, goal / from);
+            let current = self.camera;
+            self.camera = wider;
+            self.redraw();
+            self.camera = current;
+            self.glide();
+        }
+    }
+
+    /// One frame of [`zoom_smooth`]: the scale eases to its goal, the point under the pointer staying under it, and the live
+    /// transform follows without the plan being drawn again. True while it is still on its way.
+    pub fn zoom_tick(&mut self) -> bool {
+        let Some(goal) = self.zoom_goal else { return false };
+        // A clock that has not moved yet still gets the first frame's step, so a headless frame makes progress.
+        let elapsed = (self.now - self.zoom_started).max(1.0 / 60.0);
+        let t = (elapsed / ZOOM_TIME).clamp(0.0, 1.0);
+        let current = self.camera.scale;
+        // Ease-out: most of the way at once, the rest settling.
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let next = if t >= 1.0 { goal } else { self.zoom_from + (goal - self.zoom_from) * eased };
+        if next != current {
+            self.camera.zoom_about(self.zoom_anchor, self.size, next / current);
+            self.moved = true;
+            self.glide();
+            // The exact drawing still comes `SETTLE` after the last notch, not after the easing: the notch is when the camera was
+            // asked to move.
+            self.live_since = Some(self.zoom_started);
+        }
+        if t >= 1.0 {
+            self.zoom_goal = None;
+        }
+        t < 1.0
     }
 
     /// The window's clock, seconds, as a handler or `poll` sees it: what a camera move is stamped with.
@@ -608,20 +677,32 @@ impl App {
 
     /// Draws the plan exactly now, if the camera has moved since it was drawn.
     pub fn settle_view(&mut self) {
-        if self.live_since.is_some() {
-            self.redraw();
-            self.rehover();
-        }
+        self.settle_camera();
     }
 
     /// Draws the plan exactly if the camera has been still for [`SETTLE`]; true when it did.
     pub fn settle_if_still(&mut self) -> bool {
         let due = self.live_since.is_some_and(|since| self.now - since >= SETTLE);
         if due {
-            self.redraw();
-            self.rehover();
+            self.settle_camera();
         }
         due
+    }
+
+    /// Ends a camera move: draws exactly if the drawing is of another camera, else only clears the live transform (a zoom-out
+    /// past the layer redraws its goal at once, so the camera is already the drawing when the move ends).
+    fn settle_camera(&mut self) {
+        if self.live_since.is_none() {
+            return;
+        }
+        if self.camera == self.drawn {
+            self.live_scale.set(1.0);
+            self.live_offset.set([0.0, 0.0]);
+            self.live_since = None;
+        } else {
+            self.redraw();
+        }
+        self.rehover();
     }
 
     /// Seconds until the plan on screen must be drawn exactly, when it waits for the camera to be still.
@@ -641,6 +722,7 @@ impl App {
 
     /// Zoom to Fit: the level framed again.
     pub fn zoom_fit(&mut self) {
+        self.zoom_goal = None;
         match self.view {
             ViewKind::Section(_) => return self.section_fit(),
             ViewKind::Sheet(_) => return self.paper_fit(),
@@ -658,6 +740,7 @@ impl App {
         if !factor.is_finite() || factor <= 0.0 {
             return;
         }
+        self.zoom_goal = None;
         match self.view {
             ViewKind::Section(_) => return self.section_zoom_by(factor),
             ViewKind::Sheet(_) => return self.paper_zoom_by(factor),
@@ -673,6 +756,7 @@ impl App {
     /// Zoom In Region over the box from `a` to `b`: it fills the canvas, and the region is disarmed. False for a box with no size.
     pub fn zoom_region(&mut self, a: (f32, f32), b: (f32, f32)) -> bool {
         let Some(camera) = self.camera.region(a, b, self.size) else { return false };
+        self.zoom_goal = None;
         self.remember();
         (self.camera, self.moved, self.region) = (camera, true, false);
         self.redraw();
@@ -687,6 +771,7 @@ impl App {
     /// Previous Pan/Zoom: back to how the plan was looked at before the last zoom command. False with nothing to go back to.
     pub fn previous(&mut self) -> bool {
         let Some(camera) = self.history.pop() else { return false };
+        self.zoom_goal = None;
         (self.camera, self.moved) = (camera, true);
         self.redraw();
         true
@@ -702,6 +787,7 @@ impl App {
         if !(dx.is_finite() && dy.is_finite()) {
             return;
         }
+        self.zoom_goal = None;
         self.camera.pan(dx - self.followed.0, dy - self.followed.1, self.size);
         (self.followed, self.moved) = ((dx, dy), true);
         self.glide();

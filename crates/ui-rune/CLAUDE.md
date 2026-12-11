@@ -26,8 +26,27 @@ So here, inside `crates/ui-rune`:
   Read Rune's root `Cargo.toml` at the new revision for its patch list first (it gained `accesskit_unix` at 3c25119c6; a patch line Rune does
   not have, or one it adds, is a `cargo` warning or a build that links the published crate), compare its `rust-toolchain.toml` with
   this crate's and the workflow's `rustup toolchain install`, and read the `default` features of `crates/rune/Cargo.toml`: ours are those minus
-  `ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `png` (the web's) and `wayland-csd-title`. `cargo metadata` fetches the revision and rebuilds
-  `Cargo.lock` without compiling anything; CI is the compiler. Rune never rewrites `dev`, and a pin is a hash, never a branch.
+  `audio-decode`/`ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `jspi`/`web-video`/`png` (the web's) and `wayland-csd-title`, plus
+  `native-file-dialog` and `tooling`, and `x11`/`wayland-csd-frame` (at `f9281c3` the latter two are defaults; the window needs them on
+  Linux). `cargo metadata` fetches the revision and rebuilds `Cargo.lock` without compiling anything; CI is the compiler. Rune never
+  rewrites `dev`, and a pin is a hash, never a branch.
+- **Vector zoom.** The plan's `world` uses Rune's `live_scale` (Rune `f9281c3`, PR anomalyco/rune#4643): every primitive scales
+  by the same factor as the camera, so stroke widths and lettering keep their proportion to the plan and the settle has no size
+  step. `ScreenScale::ALL` (`live_scale_screen`) was tried and removed (`a60e2a7`): it held stroke widths in screen units while the plan's
+  lettering (filled glyphs) scaled, so on zoom-out linework stayed visible while text shrank away. The base is `paint::base_margin`
+  with `BASE_MARGIN = 0.5` of the canvas each side, pinned at `(-m, -m)`, so zoom-out/pan within the margin has content (text
+  too); `Exact` uses `paint::base` without a margin. A zoom-out whose goal reaches past that margin draws the goal view at once
+  (`942bc0f`), so the elements it brings in are there through the move; the settle then only clears the live transform when the
+  camera is already the drawing. Beyond the margin after a pan the content still waits for the settle redraw; tiles are the next
+  step.
+- **GL on Linux.** The manifest adds a Linux-only direct `wgpu` dependency with `gles` (the comment there says why): Rune's wgpu is
+  Vulkan-only on Linux, so without it a machine with no Vulkan adapter (the Fermi card of discussion #751) stays on the CPU painter
+  although Mesa's GL works. Nothing calls wgpu here; the feature unifies with Rune's pin. Force the adapter with `WGPU_ADAPTER_NAME`
+  (a case-insensitive part of the name `glxinfo -B` prints); `--software` still means the CPU painter. On the Fermi machine the GL
+  path runs: `WGPU_ADAPTER_NAME=NVC1` logs `GPU "NVC1" (wgpu; Gl, Other)` and renders the sample house headless (14,683
+  instances); dense-plan costs and the unforced pick on a Vulkan machine are not measured. Another driver may still refuse a
+  storage-buffer pipeline; if device or pipeline creation fails, that is an upstream question, not a manifest one. Removing the
+  `[target.'cfg(target_os = "linux")'.dependencies]` table restores the old path.
 - The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
   `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
   (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
