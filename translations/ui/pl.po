@@ -6070,7 +6070,7 @@ msgstr "Istniejące"
 
 #: crates/ui-egui/src/adaptive_editor.rs:740
 msgid "Existing family parameters of compatible type:"
-msgstr ""
+msgstr "Istniejące parametry rodziny zgodnego typu:"
 
 #: crates/ui-egui/src/lib.rs:5090
 msgid "Exit"
@@ -6078,23 +6078,23 @@ msgstr "Wyjście"
 
 #: crates/ui-egui/src/browser.rs:459
 msgid "Expand All"
-msgstr ""
+msgstr "Rozwiń wszystkie"
 
 #: crates/ui-egui/src/lib.rs:4856
 msgid "Expand the Ribbon"
-msgstr ""
+msgstr "Rozwiń Wstęgę"
 
 #: crates/ui-egui/src/export/mod.rs:630
 msgid "Experimental: its files have not yet been proven in the programs that read them."
-msgstr ""
+msgstr "Eksperymentalne: format plików nie został jeszcze sprawdzony w programach, które go odczytują."
 
 #: crates/ui-egui/src/lib.rs:6064
 msgid "Explode Polyline"
-msgstr ""
+msgstr "Rozbij polilinię"
 
 #: crates/ui-egui/src/lib.rs:6063
 msgid "Explode Polyline (EX): a polyline taken apart into a line or an arc for each segment"
-msgstr ""
+msgstr "Rozbij polilinię (EX): rozdziela polilinię na linię lub łuk dla każdego odcinka"
 
 #: crates/ui-egui/src/export/mod.rs:332
 #: crates/ui-egui/src/lib.rs:5071
@@ -6103,97 +6103,97 @@ msgstr "Eksport"
 
 #: crates/ui-egui/src/codes.rs:1332
 msgid "Export All…"
-msgstr ""
+msgstr "Eksportuj wszystko…"
 
 #: crates/ui-egui/src/export/worker.rs:247
 msgid "Export cancelled: {} written to {} before it stopped."
-msgstr ""
+msgstr "Eksport anulowany: przed zatrzymaniem zapisano {} do {}."
 
 #: crates/ui-egui/src/fillpatterns.rs:625
 #: crates/ui-egui/src/parameters.rs:797
 #: crates/ui-egui/src/parameters.rs:1249
 msgid "Export..."
-msgstr ""
+msgstr "Eksportuj..."
 
 #: crates/ui-egui/src/export/worker.rs:249
 msgid "Exported {} to {}."
-msgstr ""
+msgstr "Wyeksportowano {} do {}."
 
 #: crates/ui-egui/src/export/worker.rs:227
 msgid "Exporting…"
-msgstr ""
+msgstr "Eksportowanie…"
 
 #: crates/ui-egui/src/codes.rs:1031
 #: crates/ui-egui/src/export/mod.rs:365
 #: crates/ui-egui/src/lib.rs:5073
 #: crates/ui-egui/src/steel.rs:461
 msgid "Export…"
-msgstr ""
+msgstr "Eksportuj…"
 
 #: crates/ui-egui/src/reinforce.rs:530
 msgid "Exposure class"
-msgstr ""
+msgstr "Klasa ekspozycji"
 
 #: crates/ui-egui/src/properties.rs:2069
 #: crates/ui-egui/src/sketch.rs:1562
 msgid "Extend into wall (to core)"
-msgstr ""
+msgstr "Przedłuż w ścianę (do rdzenia)"
 
 #: crates/ui-egui/src/export/mod.rs:598
 #: crates/ui-egui/src/properties.rs:454
 msgid "Extents"
-msgstr ""
+msgstr "Zasięgi"
 
 #: crates/ui-egui/src/canvas.rs:6724
 #: crates/ui-egui/src/sketch.rs:86
 msgid "Exterior Face"
-msgstr ""
+msgstr "Powierzchnia zewnętrzna"
 
 #: crates/ui-egui/src/editor/document.rs:419
 #: crates/ui-egui/src/editor/sketch.rs:1601
 #: crates/ui-egui/src/editor.rs:213
 msgid "Extrusion"
-msgstr ""
+msgstr "Wyciągnięcie"
 
 #: crates/ui-egui/src/editor/extrusion.rs:188
 #: crates/ui-egui/src/editor/sketch.rs:1619
 #: crates/ui-egui/src/properties.rs:446
 msgid "Extrusion End"
-msgstr ""
+msgstr "Koniec wyciągnięcia"
 
 #: crates/ui-egui/src/editor/extrusion.rs:188
 #: crates/ui-egui/src/editor/sketch.rs:1619
 #: crates/ui-egui/src/properties.rs:445
 msgid "Extrusion Start"
-msgstr ""
+msgstr "Początek wyciągnięcia"
 
 #: crates/ui-egui/src/editor/document.rs:418
 msgid "Extrusion: sketch a profile on the work plane, extruded along its normal"
-msgstr ""
+msgstr "Wyciągnięcie: narysuj profil na płaszczyźnie roboczej i wyciągnij go wzdłuż jej normalnej"
 
 #: crates/ui-egui/src/camera.rs:112
 msgid "Eye"
-msgstr ""
+msgstr "Oko"
 
 #: crates/ui-egui/src/camera.rs:98
 msgid "Eye Elevation"
-msgstr ""
+msgstr "Wysokość oka"
 
 #: crates/ui-egui/src/lib.rs:6417
 msgid "Eye Height:"
-msgstr ""
+msgstr "Wysokość oka:"
 
 #: crates/ui-egui/src/orbit.rs:739
 msgid "FRONT"
-msgstr ""
+msgstr "PRZÓD"
 
 #: crates/core/src/family.rs:3209
 msgid "Fabric"
-msgstr ""
+msgstr "Materia"
 
 #: crates/ui-egui/src/adaptive_editor.rs:238
 msgid "Face = triangle index + barycentric coordinates; edge/vertex = native mesh index."
-msgstr ""
+msgstr "Powierzchnia = indeks trójkąta + współrzędne barycentryczne; krawędź/wierzchołek = indeks siatki pierwotnej."
 
 #: crates/ui-egui/src/shortcuts.rs:232
 #: crates/ui-egui/src/shortcuts.rs:235
