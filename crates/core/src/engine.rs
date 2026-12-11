@@ -198,6 +198,9 @@ pub struct Session {
     pub(crate) checks: usize,
     /// How many times the project was replaced, so a transaction knows its history went with it.
     resets: usize,
+    /// Whether a replacing command (`new`, `open`) put another project in since the model was taken. A worker started with
+    /// [`Session::reset_shared`] has this false: it shares the model, it did not replace the project.
+    replaced: bool,
     /// How many of the oldest undo steps were dropped past [`UNDO_LIMIT`], so a [`Mark`] still finds its place.
     dropped: usize,
     /// What reads a DWG drawing, when the app has one (`cad::DwgReader`); none says to save it as DXF.
@@ -444,6 +447,7 @@ impl Session {
             #[cfg(test)]
             checks: 0,
             resets: 0,
+            replaced: false,
             dropped: 0,
             dwg: None,
             exports: crate::export::Registry::default(),
@@ -507,6 +511,7 @@ impl Session {
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
+        self.replaced = true;
         self.undo.clear();
         self.redo.clear();
         self.group_edit = None;
@@ -557,6 +562,7 @@ impl Session {
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
+        self.replaced = false;
         self.undo.clear();
         self.redo.clear();
         self.group_edit = None;
@@ -567,6 +573,7 @@ impl Session {
     pub fn adopt(&mut self, model: Model) {
         self.model = Arc::new(model);
         self.verified = Some(Arc::clone(&self.model));
+        self.replaced = false;
         self.undo.clear();
         self.redo.clear();
     }
@@ -575,6 +582,7 @@ impl Session {
     pub fn adopt_shared(&mut self, model: Arc<Model>) {
         self.model = model;
         self.verified = Some(Arc::clone(&self.model));
+        self.replaced = false;
         self.undo.clear();
         self.redo.clear();
     }
@@ -584,7 +592,8 @@ impl Session {
     /// history the worker began, and adds no step. A model the worker didn't change leaves the history alone. `saved`,
     /// `verified`, the path and the phase/option follow the worker, so a file it saved is not dirty here.
     pub fn accept_background(&mut self, mut worker: Session, label: &str) {
-        if worker.resets > 0 {
+        self.replaced = false;
+        if worker.replaced {
             self.model = worker.model;
             self.path = worker.path;
             self.saved = worker.saved;
@@ -2367,6 +2376,16 @@ mod named_tests {
         worker.reset_shared(Arc::clone(&host.model), None);
         host.accept_background(worker, "BIMCraft Scripts: Run Script");
         assert_eq!(host.undo_len(), 1, "a batch that changed nothing is no step");
+
+        // A later batch adds its step on top: the run keeps the earlier one, and an undo takes back only this batch.
+        let mut worker = Session::new();
+        worker.reset_shared(Arc::clone(&host.model), None);
+        worker.execute("level", &json!({"elevation": 2400, "name": "From another batch"})).unwrap();
+        host.accept_background(worker, "BIMCraft Scripts: Run Script");
+        assert_eq!(host.model.levels().len(), before + 2);
+        assert_eq!(host.undo_len(), 2, "a changed batch adds one step on top");
+        host.execute("undo", &json!({})).unwrap();
+        assert_eq!(host.model.levels().len(), before + 1, "and an undo takes back only that batch");
     }
 
     #[test]
