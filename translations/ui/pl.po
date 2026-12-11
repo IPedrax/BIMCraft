@@ -5260,27 +5260,27 @@ msgstr "Wypełniona kropka"
 
 #: crates/ui-egui/src/editor/document.rs:561
 msgid "Dot: a filled circle the family's plans draw"
-msgstr ""
+msgstr "Kropka: wypełniony okrąg rysowany przez rzuty rodziny"
 
 #: crates/ui-egui/src/graphics.rs:1536
 msgid "Dotted"
-msgstr ""
+msgstr "Kropkowana"
 
 #: crates/core/src/family.rs:3494
 msgid "Double Door"
-msgstr ""
+msgstr "Drzwi dwuskrzydłowe"
 
 #: crates/core/src/model.rs:3784
 msgid "Double Sliding"
-msgstr ""
+msgstr "Drzwi przesuwne dwupanelowe"
 
 #: crates/core/src/model.rs:3782
 msgid "Double Swing"
-msgstr ""
+msgstr "Drzwi dwuskrzydłowe wahadłowe"
 
 #: crates/ui-egui/src/settings.rs:654
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
-msgstr ""
+msgstr "Dwukrotne kliknięcie nazwy karty powoduje to samo; kliknięcie karty pokazuje jej narzędzia do momentu wyboru jednego z nich"
 
 #: crates/ui-egui/src/graphics.rs:1231
 #: crates/ui-egui/src/linestyles/creator.rs:179
@@ -5289,24 +5289,24 @@ msgstr "Dół"
 
 #: crates/core/src/commands.rs:1108
 msgid "Down Conductor"
-msgstr ""
+msgstr "Piorunochron"
 
 #: crates/ui-egui/src/mep.rs:285
 msgid "Down Conductor (DC): click its start and its end; the same point twice and two heights stand it up a wall"
-msgstr ""
+msgstr "Piorunochron (DC): kliknij jego początek i koniec; ten sam punkt dwukrotnie oraz dwie wysokości ustawiają go przy ścianie"
 
 #: crates/ui-egui/src/start.rs:492
 msgid "Download"
-msgstr ""
+msgstr "Pobierz"
 
 #: crates/ui-egui/src/start.rs:499
 #: crates/ui-egui/src/updates.rs:114
 msgid "Downloading BIMCraft {}…"
-msgstr ""
+msgstr "Pobieranie BIMCraft {}…"
 
 #: crates/ui-egui/src/updates.rs:97
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
-msgstr ""
+msgstr "Pobiera i sprawdza aktualizację; BIMCraft zostanie zamknięty, zaktualizowany i uruchomiony ponownie."
 
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
@@ -5314,7 +5314,7 @@ msgstr "Rysowanie"
 
 #: crates/ui-egui/src/codes.rs:887
 msgid "Drag to change the order"
-msgstr ""
+msgstr "Przeciągnij, aby zmienić kolejność"
 
 #: crates/ui-egui/src/draw.rs:329
 #: crates/ui-egui/src/editor/document.rs:1878
@@ -5326,31 +5326,31 @@ msgstr "Rysuj"
 
 #: crates/ui-egui/src/properties.rs:1929
 msgid "Draw a slope arrow"
-msgstr ""
+msgstr "Narysuj strzałkę nachylenia"
 
 #: crates/ui-egui/src/export/mod.rs:848
 msgid "Draw cut marks"
-msgstr ""
+msgstr "Rysuj znaki cięcia"
 
 #: crates/ui-egui/src/lib.rs:6125
 msgid "Draw from Top"
-msgstr ""
+msgstr "Rysuj od góry"
 
 #: crates/ui-egui/src/lib.rs:6123
 msgid "Draw from Top: start where the stair arrives upstairs and draw it down. Useful when the top landing has to sit in an exact spot."
-msgstr ""
+msgstr "Rysuj od góry: rozpocznij w miejscu, w którym klatka schodowa dochodzi na górny poziom, i rysuj ją w dół. Przydatne, gdy górne podest musi znaleźć się w dokładnym miejscu."
 
 #: crates/ui-egui/src/sketch.rs:556
 msgid "Draw one outline, with any openings inside it: these lines make {} separate outlines."
-msgstr ""
+msgstr "Narysuj jeden kontur z otworami wewnątrz: te linie tworzą {} oddzielnych konturów."
 
 #: crates/ui-egui/src/export/mod.rs:604
 msgid "Draw region…"
-msgstr ""
+msgstr "Narysuj region…"
 
 #: crates/ui-egui/src/settings.rs:698
 msgid "Draw the 3D view on the graphics card"
-msgstr ""
+msgstr "Renderuj widok 3D na karcie graficznej"
 
 #: crates/ui-egui/src/editor/sketch.rs:1295
 msgid "Draw the path: lines and arcs end to end, open or closed; then Edit Profile."
