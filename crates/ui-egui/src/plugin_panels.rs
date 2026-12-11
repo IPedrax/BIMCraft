@@ -127,8 +127,10 @@ pub(crate) struct PanelJob {
     pub(crate) started: Instant,
     rx: mpsc::Receiver<JobReply>,
     /// A test drives the batches: `next` keeps its sender instead of starting a thread.
+    #[cfg(test)]
     no_spawn: bool,
     /// The sender a test uses for the next batch, when `no_spawn`.
+    #[cfg(test)]
     test_sender: Option<mpsc::Sender<JobReply>>,
 }
 
@@ -188,7 +190,9 @@ impl PanelJob {
             progress,
             started: Instant::now(),
             rx,
+            #[cfg(test)]
             no_spawn: false,
+            #[cfg(test)]
             test_sender: None,
         }
     }
@@ -197,6 +201,7 @@ impl PanelJob {
     /// does not reset at a batch boundary).
     fn next(&self, mut params: Map<String, Value>, batch: usize) -> PanelJob {
         let (tx, rx) = mpsc::channel();
+        #[cfg(test)]
         let test_sender = if self.no_spawn {
             Some(tx.clone())
         } else {
@@ -214,6 +219,19 @@ impl PanelJob {
             );
             None
         };
+        #[cfg(not(test))]
+        spawn_job(
+            self.id.clone(),
+            Arc::clone(&self.model),
+            self.path.clone(),
+            self.phase.clone(),
+            self.option.clone(),
+            self.demolish.clone(),
+            self.plugins.clone(),
+            params.clone(),
+            Arc::clone(&self.progress),
+            tx,
+        );
         PanelJob {
             name: self.name.clone(),
             plugin: self.plugin.clone(),
@@ -235,7 +253,9 @@ impl PanelJob {
             progress: Arc::clone(&self.progress),
             started: Instant::now(),
             rx,
+            #[cfg(test)]
             no_spawn: self.no_spawn,
+            #[cfg(test)]
             test_sender,
         }
     }
