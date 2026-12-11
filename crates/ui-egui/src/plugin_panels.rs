@@ -70,8 +70,24 @@ pub struct PluginPanelState {
     error: Option<String>,
     /// Its `on_open` has been called.
     opened: bool,
-    /// A call is running: the panel's buttons wait. A call is synchronous, so this is set and cleared within one frame.
+    /// A call is running: its panel's buttons wait. A worker call stays set across its batches; a synchronous call sets
+    /// and clears it within one frame.
     running: bool,
+    /// The last progress the run showed: the last counts with a total, and the fraction, which never goes back within a
+    /// run. Reset when a new run starts.
+    progress_done: u64,
+    progress_total: u64,
+    progress_shown: f32,
+    /// Changes with every run, so a new bar starts at 0 instead of animating back from the last run's end.
+    progress_run: u64,
+}
+
+#[cfg(test)]
+impl PluginPanelState {
+    /// Whether a call is running, for a test that follows a run across its batches.
+    pub(crate) fn running(&self) -> bool {
+        self.running
+    }
 }
 
 /// A button pressed: the function it calls, whether the panel's refresh runs after it, and, for a row of a list, its id
@@ -110,6 +126,10 @@ pub(crate) struct PanelJob {
     pub(crate) progress: Arc<Progress>,
     pub(crate) started: Instant,
     rx: mpsc::Receiver<JobReply>,
+    /// A test drives the batches: `next` keeps its sender instead of starting a thread.
+    no_spawn: bool,
+    /// The sender a test uses for the next batch, when `no_spawn`.
+    test_sender: Option<mpsc::Sender<JobReply>>,
 }
 
 impl PanelJob {
@@ -168,6 +188,8 @@ impl PanelJob {
             progress,
             started: Instant::now(),
             rx,
+            no_spawn: false,
+            test_sender: None,
         }
     }
 
@@ -175,18 +197,23 @@ impl PanelJob {
     /// does not reset at a batch boundary).
     fn next(&self, mut params: Map<String, Value>, batch: usize) -> PanelJob {
         let (tx, rx) = mpsc::channel();
-        spawn_job(
-            self.id.clone(),
-            Arc::clone(&self.model),
-            self.path.clone(),
-            self.phase.clone(),
-            self.option.clone(),
-            self.demolish.clone(),
-            self.plugins.clone(),
-            params.clone(),
-            Arc::clone(&self.progress),
-            tx,
-        );
+        let test_sender = if self.no_spawn {
+            Some(tx.clone())
+        } else {
+            spawn_job(
+                self.id.clone(),
+                Arc::clone(&self.model),
+                self.path.clone(),
+                self.phase.clone(),
+                self.option.clone(),
+                self.demolish.clone(),
+                self.plugins.clone(),
+                params.clone(),
+                Arc::clone(&self.progress),
+                tx,
+            );
+            None
+        };
         PanelJob {
             name: self.name.clone(),
             plugin: self.plugin.clone(),
@@ -208,6 +235,8 @@ impl PanelJob {
             progress: Arc::clone(&self.progress),
             started: Instant::now(),
             rx,
+            no_spawn: self.no_spawn,
+            test_sender,
         }
     }
 }
@@ -247,6 +276,71 @@ fn spawn_job(
 struct JobReply {
     answer: Result<Value, String>,
     session: Option<Session>,
+}
+
+/// A panel job a test drives: it sends each batch's answer itself, and `next` keeps the channel of the batch it starts.
+#[cfg(test)]
+pub(crate) struct TestJob {
+    tx: mpsc::Sender<JobReply>,
+    pub(crate) progress: Arc<Progress>,
+}
+
+#[cfg(test)]
+impl TestJob {
+    pub(crate) fn send(&self, answer: Value) {
+        let _ = self.tx.send(JobReply { answer: Ok(answer), session: None });
+    }
+}
+
+#[cfg(test)]
+impl BimApp {
+    /// Starts a panel job whose batches the test drives: no worker thread answers for it.
+    pub(crate) fn start_job_for_test(&mut self, name: &str, progress: Arc<Progress>) -> TestJob {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else {
+            panic!("no plugin panel is called {name}");
+        };
+        let (tx, rx) = mpsc::channel();
+        let job = PanelJob {
+            name: name.to_string(),
+            plugin: panel.plugin.to_string(),
+            id: String::new(),
+            function: String::new(),
+            step: "test".to_string(),
+            row: None,
+            params: Map::new(),
+            refresh: None,
+            batch: 1,
+            model: Arc::clone(&self.session.model),
+            path: self.session.path.clone(),
+            phase: self.session.phase.clone(),
+            option: self.session.option.clone(),
+            demolish: self.session.demolish.clone(),
+            plugins: self.plugins.clone(),
+            report: String::new(),
+            report_markdown: false,
+            progress: Arc::clone(&progress),
+            started: Instant::now(),
+            rx,
+            no_spawn: true,
+            test_sender: None,
+        };
+        let state = self.plugin_panel_states.entry(name.to_string()).or_default();
+        state.running = true;
+        state.error = None;
+        state.progress_done = 0;
+        state.progress_total = 0;
+        state.progress_shown = 0.0;
+        state.progress_run = state.progress_run.wrapping_add(1);
+        self.plugin_job = Some(job);
+        TestJob { tx, progress }
+    }
+
+    /// The channel of the batch a test job started after its last answer, when it has one.
+    pub(crate) fn take_next_job_for_test(&mut self) -> Option<TestJob> {
+        let job = self.plugin_job.as_mut()?;
+        let tx = job.test_sender.take()?;
+        Some(TestJob { tx, progress: Arc::clone(&job.progress) })
+    }
 }
 
 impl BimApp {
@@ -292,27 +386,6 @@ impl BimApp {
                 ui.add_space(4.0);
                 ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
             }
-            if let Some(job) = self.plugin_job.as_ref().filter(|job| job.name == name) {
-                ui.add_space(4.0);
-                let (done, total) = job.progress.counts();
-                if total > 0 {
-                    let fraction = done.min(total) as f32 / total as f32;
-                    ui.add(egui::ProgressBar::new(fraction).show_percentage().text(format!("{done} / {total}")));
-                } else {
-                    ui.label(RichText::new(format!("{} {:.1}s", t("Running…"), job.started.elapsed().as_secs_f32())).color(pal().muted));
-                }
-                let stage = job.progress.label();
-                if !stage.is_empty() {
-                    ui.label(RichText::new(stage).color(pal().muted).size(12.0));
-                }
-                ui.label(RichText::new(format!("{} {} · {}", t("batch"), job.batch, t("30 min hang guard"))).color(pal().muted).size(11.0));
-                if ui.button(t("Cancel")).clicked() {
-                    job.progress.cancel();
-                }
-            } else if state.running {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t("Running…")).color(pal().muted));
-            }
         });
         self.plugin_panel_states.insert(name.to_string(), state);
         if let Some(function) = refresh_now {
@@ -324,6 +397,60 @@ impl BimApp {
                 None => self.run_panel_action(name, &action.function, action.refresh),
             }
         }
+    }
+
+    /// Whether the palette `index` belongs to a call that is running: its progress row is then shown under its content.
+    pub(crate) fn plugin_panel_has_progress(&self, index: usize) -> bool {
+        let Some(panel) = dock::plugin_palette(index) else { return false };
+        self.plugin_job.as_ref().is_some_and(|job| job.name == panel.name)
+    }
+
+    /// The progress row of the palette `index`, pinned under its scrolling content: one bar from the first frame of a run
+    /// (the counts, or `Running…`, in it), the stage, the batch and Cancel. The value never goes back and survives a batch
+    /// boundary; every line is present from the start, so the list above does not move when progress arrives.
+    pub(crate) fn plugin_panel_progress(&mut self, ui: &mut Ui, index: usize) {
+        let Some(panel) = dock::plugin_palette(index) else { return };
+        let Some((progress, batch, started)) =
+            self.plugin_job.as_ref().filter(|job| job.name == panel.name).map(|job| (Arc::clone(&job.progress), job.batch, job.started))
+        else {
+            return;
+        };
+        let mut state = self.plugin_panel_states.get(panel.name).cloned().unwrap_or_default();
+        let (done, total) = progress.counts();
+        if total > 0 {
+            let fraction = done.min(total) as f32 / total as f32;
+            if state.progress_total == 0 || fraction > state.progress_shown {
+                state.progress_done = done;
+                state.progress_total = total;
+                state.progress_shown = fraction;
+            }
+        }
+        let text = if state.progress_total > 0 {
+            format!("{} / {}", state.progress_done, state.progress_total)
+        } else {
+            format!("{} {:.1}s", t("Running…"), started.elapsed().as_secs_f32())
+        };
+        let animation = ui.id().with(("plugin-progress", index, state.progress_run));
+        let shown = ui.ctx().animate_value_with_time(animation, state.progress_shown, 0.25);
+        ui.add(egui::ProgressBar::new(shown).text(text));
+        let stage = progress.label();
+        ui.add_sized([ui.available_width(), 14.0], egui::Label::new(RichText::new(stage).color(pal().muted).size(12.0)).truncate());
+        ui.horizontal(|ui| {
+            let height = ui.spacing().interact_size.y;
+            let cancel = 64.0;
+            let width = (ui.available_width() - cancel - ui.spacing().item_spacing.x).max(40.0);
+            ui.add_sized(
+                [width, height],
+                egui::Label::new(
+                    RichText::new(format!("{} {} · {}", t("batch"), batch, t("30 min hang guard"))).color(pal().muted).size(11.0),
+                )
+                .truncate(),
+            );
+            if ui.button(t("Cancel")).clicked() {
+                progress.cancel();
+            }
+        });
+        self.plugin_panel_states.insert(panel.name.to_string(), state);
     }
 
     /// Runs a panel's button as its own batch on a worker thread: the window keeps drawing, the progress bar follows
@@ -417,6 +544,10 @@ impl BimApp {
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = true;
             state.error = None;
+            state.progress_done = 0;
+            state.progress_total = 0;
+            state.progress_shown = 0.0;
+            state.progress_run = state.progress_run.wrapping_add(1);
         }
         self.plugin_job = Some(job);
     }
@@ -429,9 +560,6 @@ impl BimApp {
         match job.rx.try_recv() {
             Ok(reply) => {
                 let name = job.name.clone();
-                if let Some(state) = self.plugin_panel_states.get_mut(&name) {
-                    state.running = false;
-                }
                 match reply.answer {
                     Ok(mut value) => {
                         if let Some(report) = value.get("report") {
@@ -468,6 +596,10 @@ impl BimApp {
                             self.session.merge_steps(&job.step, &label);
                         }
                         self.show_panel_call(&name, Some(value), false);
+                        if continues && let Some(state) = self.plugin_panel_states.get_mut(&name) {
+                            // The next batch is the same run: its panel stays busy and its bar stays up.
+                            state.running = true;
+                        }
                         if !continues && !job.report.is_empty() {
                             let title = dock::plugin_palettes()
                                 .into_iter()
@@ -496,6 +628,7 @@ impl BimApp {
                     }
                     Err(why) => {
                         if let Some(state) = self.plugin_panel_states.get_mut(&name) {
+                            state.running = false;
                             state.error = Some(why.clone());
                         }
                         self.status = crate::Status { text: why, error: true };

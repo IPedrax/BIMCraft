@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use bimcraft_core::sample::SAMPLE;
 use bimcraft_plugin::Plugins;
@@ -598,4 +599,54 @@ fn saving_a_plugins_settings_keeps_its_palette_and_its_commands() {
     assert!(h.state().session.external_command("plugin:sample:summary").is_some(), "its commands stay registered");
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
     assert_eq!(state["plugin_settings"]["sample"]["mode"], json!("embedded"));
+}
+
+/// The progress row of a running panel: the bar's text and the Cancel button beside it.
+fn assert_panel_bar(h: &Harness<'static, BimApp>, text: &str) {
+    assert!(h.query_by_label(text).is_some(), "the bar shows {text}");
+    assert!(h.query_by_label("Cancel").is_some(), "the bar has its Cancel");
+}
+
+#[test]
+fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let progress = Arc::new(bimcraft_core::progress::Progress::new());
+    let first = h.state_mut().start_job_for_test("plugin:sample:areas", Arc::clone(&progress));
+    h.run();
+    first.progress.reported(1, 3, "one");
+    h.run();
+    assert_panel_bar(&h, "1 / 3");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    // The first batch ends and the next starts: the job stays, and the bar stays with its value.
+    first.send(json!({"next": {"cursor": 2}}));
+    h.run();
+    assert!(h.state().plugin_job.is_some(), "no frame without a job at the boundary");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert_panel_bar(&h, "1 / 3");
+    let second = h.state_mut().take_next_job_for_test().expect("the next batch is there");
+    second.progress.reported(2, 3, "two");
+    h.run();
+    assert_panel_bar(&h, "2 / 3");
+    second.send(json!({"next": {"cursor": 3}}));
+    h.run();
+    let third = h.state_mut().take_next_job_for_test().expect("the third batch is there");
+    // A lower report at a new batch does not take the bar back.
+    third.progress.reported(1, 3, "reset");
+    h.run();
+    assert_panel_bar(&h, "2 / 3");
+    third.progress.reported(3, 3, "three");
+    h.run();
+    assert_panel_bar(&h, "3 / 3");
+    // The run ends: the bar goes with it.
+    third.send(json!({}));
+    h.run();
+    assert!(h.state().plugin_job.is_none());
+    assert!(!h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert!(h.query_by_label("3 / 3").is_none(), "the bar left with the run");
 }

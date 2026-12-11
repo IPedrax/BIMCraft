@@ -1056,6 +1056,14 @@ impl BimApp {
             Palette::Scripts => self.scripts_palette(ui),
             Palette::Renovation => self.renovation_palette(ui),
             Palette::Plugin(i) => {
+                // The run's bar is pinned under the palette's scrolling content, so a long list never pushes it out of
+                // sight and the list does not move when the first progress arrives.
+                if self.plugin_panel_has_progress(i) {
+                    let panel = Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4));
+                    Panel::bottom(egui::Id::new(("plugin-progress", i))).frame(panel).show(ui, |ui| {
+                        self.plugin_panel_progress(ui, i);
+                    });
+                }
                 scroll.id_salt(("plugin-panel", i)).show(ui, |ui| self.plugin_panel_body(ui, i));
             }
         }

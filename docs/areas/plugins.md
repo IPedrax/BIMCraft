@@ -459,7 +459,10 @@ Widgets:
 When a panel is called: the first show — `on_open`; a panel button — its `function` with the panel's parameters;
 Refresh — `refresh`; a widget change and every frame — **no call at all** (values accumulate locally); closing —
 nothing, the values stay in the window's memory. Buttons start the call on a worker thread, so the window keeps
-drawing; the panel shows `@progress` progress, "Running…" and Cancel instead of blocking frames.
+drawing; the panel shows `@progress` progress, "Running…" and Cancel instead of blocking frames. The progress row is
+pinned under the panel's scrolling content: one bar from the first frame of a run (with "Running…" until the first
+`@progress`), its value never goes back, and it stays across batch boundaries, so a long list never pushes it out of
+view and the list above does not move when progress arrives.
 
 The palette joins the existing docking system: it can be dragged by its title, put on any side, floated and closed;
 its position and open state are kept in `settings.json` and in presets and survive a restart, like the built-in
