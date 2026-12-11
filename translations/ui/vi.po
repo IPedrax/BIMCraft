@@ -140,7 +140,7 @@ msgstr ""
 msgid "3. Classify: by hand, or with your AI agent."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:472
+#: crates/ui-egui/src/plugin_panels.rs:504
 msgid "30 min hang guard"
 msgstr ""
 
@@ -632,7 +632,7 @@ msgstr ""
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:530
+#: crates/ui-egui/src/plugin_panels.rs:562
 msgid "A plugin call is already running."
 msgstr ""
 
@@ -3403,8 +3403,8 @@ msgstr "Camera: nhấp chỗ đặt mắt nhìn, rồi chỗ nó nhìn tới: m�
 #: crates/ui-egui/src/objectstyles.rs:122
 #: crates/ui-egui/src/opening.rs:200
 #: crates/ui-egui/src/parameters.rs:901
-#: crates/ui-egui/src/plugin_form.rs:546
-#: crates/ui-egui/src/plugin_panels.rs:464
+#: crates/ui-egui/src/plugin_form.rs:569
+#: crates/ui-egui/src/plugin_panels.rs:496
 #: crates/ui-egui/src/plugins.rs:518
 #: crates/ui-egui/src/plugins.rs:744
 #: crates/ui-egui/src/presets.rs:422
@@ -4169,7 +4169,7 @@ msgstr "Xóa ghi đè"
 msgid "Clear Recent Files"
 msgstr "Xóa tệp gần đây"
 
-#: crates/ui-egui/src/plugin_panels.rs:1164
+#: crates/ui-egui/src/plugin_panels.rs:1212
 msgid "Clear search"
 msgstr ""
 
@@ -15046,7 +15046,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Không có máy chủ nào trên mạng này có mã đó: hãy nhập cả địa chỉ của máy chủ"
 
-#: crates/ui-egui/src/plugin_panels.rs:1217
+#: crates/ui-egui/src/plugin_panels.rs:1265
 msgid "No items"
 msgstr ""
 
@@ -15109,7 +15109,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr "Chưa có hàng nào: {} đang trống."
 
-#: crates/ui-egui/src/plugin_panels.rs:1215
+#: crates/ui-egui/src/plugin_panels.rs:1263
 msgid "No script matches"
 msgstr ""
 
@@ -15545,8 +15545,8 @@ msgid "Nothing on the clipboard is drawn in this view: paste it in a view that s
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:319
-#: crates/ui-egui/src/plugin_form.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:1127
+#: crates/ui-egui/src/plugin_form.rs:608
+#: crates/ui-egui/src/plugin_panels.rs:1175
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
 #: crates/ui-rune/src/status.rs:39
@@ -19173,7 +19173,7 @@ msgid "Refined draws solid plum guides and a pill badge; Classic the dashed mage
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:404
+#: crates/ui-egui/src/plugin_panels.rs:436
 #: crates/ui-egui/src/plugins.rs:894
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
@@ -20400,7 +20400,7 @@ msgstr ""
 msgid "Rules and Standards"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:547
+#: crates/ui-egui/src/plugin_form.rs:570
 #: crates/ui-egui/src/pyaddins.rs:499
 #: crates/ui-egui/src/pyaddins.rs:630
 #: crates/ui-egui/src/script.rs:167
@@ -20442,7 +20442,7 @@ msgstr ""
 msgid "Running {}…"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:455
+#: crates/ui-egui/src/plugin_panels.rs:487
 #: crates/ui-egui/src/pyaddins.rs:995
 msgid "Running…"
 msgstr ""
@@ -20451,7 +20451,7 @@ msgstr ""
 msgid "Runs"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:1140
+#: crates/ui-egui/src/plugin_panels.rs:1188
 #: crates/ui-egui/src/plugins.rs:554
 msgid "Runs the plugin's command"
 msgstr ""
@@ -20885,7 +20885,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:1154
+#: crates/ui-egui/src/plugin_panels.rs:1202
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr ""
@@ -24382,12 +24382,12 @@ msgstr ""
 msgid "The plugin may now use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:375
+#: crates/ui-egui/src/plugin_panels.rs:407
 #: crates/ui-rune/src/app/plugins.rs:116
 msgid "The plugin's panel couldn't be shown"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:728
+#: crates/ui-egui/src/plugin_panels.rs:764
 #: crates/ui-rune/src/discipline/pluginpanel.rs:266
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
@@ -25359,7 +25359,7 @@ msgstr ""
 msgid "Tick every proposal that has a code"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:533
+#: crates/ui-egui/src/plugin_form.rs:556
 msgid "Tick the fields and run the plugin's command"
 msgstr ""
 
@@ -26347,8 +26347,8 @@ msgstr "Thay đổi chưa lưu"
 msgid "Unshaped Top"
 msgstr "Mặt trên chưa tạo hình"
 
-#: crates/ui-egui/src/plugin_form.rs:310
-#: crates/ui-egui/src/plugin_form.rs:591
+#: crates/ui-egui/src/plugin_form.rs:333
+#: crates/ui-egui/src/plugin_form.rs:614
 msgid "Unsupported field: {}"
 msgstr ""
 
@@ -28214,7 +28214,7 @@ msgstr ""
 msgid "automatic"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:472
+#: crates/ui-egui/src/plugin_panels.rs:504
 msgid "batch"
 msgstr ""
 
@@ -29847,8 +29847,8 @@ msgstr ""
 msgid "{} scripts, {} buttons."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:583
-#: crates/ui-egui/src/plugin_panels.rs:1127
+#: crates/ui-egui/src/plugin_form.rs:606
+#: crates/ui-egui/src/plugin_panels.rs:1175
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
 #: crates/ui-rune/src/status.rs:37
@@ -30046,11 +30046,11 @@ msgstr "Cửa sổ của {} không có mạng cho trợ lý"
 msgid "{}:"
 msgstr "{}:"
 
-#: crates/ui-egui/src/plugin_form.rs:262
-#: crates/ui-egui/src/plugin_form.rs:270
-#: crates/ui-egui/src/plugin_form.rs:279
-#: crates/ui-egui/src/plugin_form.rs:288
-#: crates/ui-egui/src/plugin_panels.rs:943
+#: crates/ui-egui/src/plugin_form.rs:285
+#: crates/ui-egui/src/plugin_form.rs:293
+#: crates/ui-egui/src/plugin_form.rs:302
+#: crates/ui-egui/src/plugin_form.rs:311
+#: crates/ui-egui/src/plugin_panels.rs:991
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
 msgstr ""
@@ -30095,8 +30095,8 @@ msgstr "{}: độ dày nét"
 msgid "{}: Name"
 msgstr "{}: tên"
 
-#: crates/ui-egui/src/plugin_form.rs:453
-#: crates/ui-egui/src/plugin_panels.rs:945
+#: crates/ui-egui/src/plugin_form.rs:476
+#: crates/ui-egui/src/plugin_panels.rs:993
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
 msgstr ""
@@ -30118,8 +30118,8 @@ msgstr "{}: Đầu"
 msgid "{}: The folder can't be read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:296
-#: crates/ui-egui/src/plugin_form.rs:301
+#: crates/ui-egui/src/plugin_form.rs:319
+#: crates/ui-egui/src/plugin_form.rs:324
 msgid "{}: This field is required"
 msgstr ""
 
