@@ -11,7 +11,7 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::model::Model;
 use bimcraft_core::progress::Progress;
 use bimcraft_core::units::Units;
-use bimcraft_plugin::{Align, Column, ListRow, PanelAnswer, PanelList, PanelTable, Plugins, Unit, Widget};
+use bimcraft_plugin::{Align, Column, ListAction, ListRow, PanelAnswer, PanelList, PanelTable, Plugins, Unit, Widget};
 use egui::{ComboBox, Grid, Label, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Map, Value, json};
 
@@ -72,8 +72,6 @@ pub struct PluginPanelState {
     opened: bool,
     /// A call is running: the panel's buttons wait. A call is synchronous, so this is set and cleared within one frame.
     running: bool,
-    /// Run all batches: after a successful answer with `next`, the panel starts the next batch by itself.
-    run_all: bool,
 }
 
 /// A button pressed: the function it calls, whether the panel's refresh runs after it, and, for a row of a list, its id
@@ -98,7 +96,6 @@ pub(crate) struct PanelJob {
     row: Option<String>,
     params: Map<String, Value>,
     refresh: Option<String>,
-    run_all: bool,
     batch: usize,
     /// What the worker starts from, kept to start the next batch.
     model: Arc<Model>,
@@ -134,7 +131,6 @@ impl PanelJob {
         params: Map<String, Value>,
         row: Option<String>,
         refresh: Option<String>,
-        run_all: bool,
         batch: usize,
         progress: Arc<Progress>,
     ) -> PanelJob {
@@ -160,7 +156,6 @@ impl PanelJob {
             row,
             params,
             refresh,
-            run_all,
             batch,
             model,
             path,
@@ -201,7 +196,6 @@ impl PanelJob {
             row: self.row.clone(),
             params: std::mem::take(&mut params),
             refresh: self.refresh.clone(),
-            run_all: self.run_all,
             batch,
             model: Arc::clone(&self.model),
             path: self.path.clone(),
@@ -293,10 +287,6 @@ impl BimApp {
             {
                 refresh_now = Some(function.clone());
             }
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut state.run_all, t("Run all batches"));
-                ui.label(RichText::new(t("A script may return next to continue in the next batch")).color(pal().muted).size(11.0));
-            });
             draw_widgets(ui, &widgets, &mut state, &info, &self.session.model, plugin, true, &mut actions);
             if let Some(error) = &state.error {
                 ui.add_space(4.0);
@@ -350,9 +340,8 @@ impl BimApp {
                 return;
             }
         };
-        let run_all = state.run_all;
         let refresh = refresh.then(|| panel.refresh.map(str::to_string)).flatten();
-        self.start_panel_call(name, function, params, None, refresh, run_all);
+        self.start_panel_call(name, function, params, None, refresh);
     }
 
     /// Yesterday's synchronous entry, kept for the panel's own `on_open` and Refresh: updating the catalog must be
@@ -383,15 +372,7 @@ impl BimApp {
 
     /// Starts a batch: the panel's function with `params` on a worker thread, one call per batch. The previous job
     /// must have finished: one call runs at a time.
-    fn start_panel_call(
-        &mut self,
-        name: &str,
-        function: &str,
-        params: Map<String, Value>,
-        row: Option<String>,
-        refresh: Option<String>,
-        run_all: bool,
-    ) {
+    fn start_panel_call(&mut self, name: &str, function: &str, params: Map<String, Value>, row: Option<String>, refresh: Option<String>) {
         if self.plugin_job.is_some() {
             self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true };
             return;
@@ -430,7 +411,6 @@ impl BimApp {
             params,
             row,
             refresh,
-            run_all,
             1,
             progress,
         );
@@ -442,7 +422,7 @@ impl BimApp {
     }
 
     /// Takes a worker's answer when it has one, every frame while it runs: the batch is accepted as one step, the panel
-    /// shows its answer, and a `next` starts the next batch when Run all is on. The bar is the script's `@progress`
+    /// shows its answer, and a `next` starts the next batch by itself. The bar is the script's `@progress`
     /// and survives batch boundaries; Cancel and the 30-minute hang guard stop the run.
     pub(crate) fn poll_plugin_job(&mut self, ctx: &egui::Context) {
         let Some(mut job) = self.plugin_job.take() else { return };
@@ -481,7 +461,7 @@ impl BimApp {
                             self.session.merge_steps(&job.step, &job.step);
                         }
                         let next = value.get("next").and_then(Value::as_object).cloned();
-                        let continues = job.run_all && next.is_some() && !job.progress.cancelled();
+                        let continues = next.is_some() && !job.progress.cancelled();
                         if !continues {
                             // The one visible entry of a run says it is the whole run.
                             let label = format!("{} (all batches)", job.step);
@@ -560,9 +540,8 @@ impl BimApp {
             return;
         }
         params.insert("row".to_string(), Value::String(row.to_string()));
-        let run_all = self.plugin_panel_states.get(name).is_some_and(|state| state.run_all);
         let refresh = panel.refresh.map(str::to_string);
-        self.start_panel_call(name, function, params, Some(row.to_string()), refresh, run_all);
+        self.start_panel_call(name, function, params, Some(row.to_string()), refresh);
     }
 
     /// Shows what a panel's call answered: the values, text, table, list and error line, or the reason the window says
@@ -1084,6 +1063,13 @@ fn list_ui(
         }
         for row in visible {
             let open = state.open_rows.contains(&row.id);
+            // The row's own action — the first the plugin names, Run — sits on its line, so it is never hidden under
+            // the arrow; the actions after it (Check) open with the row, under the fields they take.
+            let (primary, more): (Option<&ListAction>, &[ListAction]) = match row.actions.split_first() {
+                Some((first, rest)) => (Some(first), rest),
+                None => (None, &[]),
+            };
+            let mut pressed = None;
             let header = ui
                 .horizontal(|ui| {
                     let icon = crate::plugins::icon_of_named(row.icon.as_deref());
@@ -1099,6 +1085,23 @@ fn list_ui(
                     if let Some(badge) = &row.badge {
                         ui.label(RichText::new(badge).small().color(pal().muted));
                     }
+                    if let Some(action) = primary {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let clicked = ui
+                                .horizontal(|ui| {
+                                    if action.icon.is_some() {
+                                        let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                                        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                    }
+                                    ui.add_enabled(!state.running, egui::Button::new(&action.label)).clicked()
+                                })
+                                .inner;
+                            if clicked {
+                                pressed = Some(action.function.clone());
+                            }
+                        });
+                    }
                     title
                 })
                 .inner;
@@ -1109,6 +1112,18 @@ fn list_ui(
                     state.open_rows.insert(row.id.clone());
                 }
             }
+            if let Some(function) = pressed
+                && let Some(form) = state.rows.get_mut(&row.id)
+            {
+                match form.resolve_values(model) {
+                    Ok(params) => actions.push(Action { function, refresh: false, row: Some(row.id.clone()), params: Some(params) }),
+                    Err(why) => {
+                        // A field the action needs is wrong: open the row, so its form and the message are in sight.
+                        form.error = Some(why);
+                        state.open_rows.insert(row.id.clone());
+                    }
+                }
+            }
             if state.open_rows.contains(&row.id)
                 && let Some(form) = state.rows.get_mut(&row.id)
             {
@@ -1117,14 +1132,16 @@ fn list_ui(
                     if let Some(error) = &form.error {
                         ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
                     }
-                    if !row.actions.is_empty() {
+                    if !more.is_empty() {
                         ui.horizontal(|ui| {
-                            for action in &row.actions {
-                                let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                            for action in more {
                                 let pressed = ui
                                     .horizontal(|ui| {
-                                        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                        if action.icon.is_some() {
+                                            let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                            crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                        }
                                         ui.add_enabled(!state.running, egui::Button::new(&action.label)).clicked()
                                     })
                                     .inner;

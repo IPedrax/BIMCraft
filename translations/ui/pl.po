@@ -140,7 +140,7 @@ msgstr ""
 msgid "3. Classify: by hand, or with your AI agent."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:311
+#: crates/ui-egui/src/plugin_panels.rs:308
 msgid "30 min hang guard"
 msgstr ""
 
@@ -632,7 +632,7 @@ msgstr ""
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:389
+#: crates/ui-egui/src/plugin_panels.rs:377
 msgid "A plugin call is already running."
 msgstr ""
 
@@ -714,10 +714,6 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:362
 #: crates/ui-rune/src/discipline/pyaddins.rs:253
 msgid "A script is running: stop it first."
-msgstr ""
-
-#: crates/ui-egui/src/plugin_panels.rs:291
-msgid "A script may return next to continue in the next batch"
 msgstr ""
 
 #: crates/ui-egui/src/titleblocks.rs:360
@@ -3408,7 +3404,7 @@ msgstr "Kamera: kliknij miejsce, w którym stoi jej oko, a następnie to, na co 
 #: crates/ui-egui/src/opening.rs:200
 #: crates/ui-egui/src/parameters.rs:901
 #: crates/ui-egui/src/plugin_form.rs:451
-#: crates/ui-egui/src/plugin_panels.rs:312
+#: crates/ui-egui/src/plugin_panels.rs:309
 #: crates/ui-egui/src/plugins.rs:467
 #: crates/ui-egui/src/plugins.rs:693
 #: crates/ui-egui/src/presets.rs:422
@@ -4173,7 +4169,7 @@ msgstr "Wyczyść nadpisania"
 msgid "Clear Recent Files"
 msgstr "Wyczyść ostatnie pliki"
 
-#: crates/ui-egui/src/plugin_panels.rs:981
+#: crates/ui-egui/src/plugin_panels.rs:1000
 msgid "Clear search"
 msgstr ""
 
@@ -15050,7 +15046,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Żaden gospodarz w tej sieci nie ma tego kodu: wpisz też adres gospodarza"
 
-#: crates/ui-egui/src/plugin_panels.rs:1034
+#: crates/ui-egui/src/plugin_panels.rs:1053
 msgid "No items"
 msgstr ""
 
@@ -15113,7 +15109,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:1032
+#: crates/ui-egui/src/plugin_panels.rs:1051
 msgid "No script matches"
 msgstr ""
 
@@ -15550,7 +15546,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:319
 #: crates/ui-egui/src/plugin_form.rs:490
-#: crates/ui-egui/src/plugin_panels.rs:944
+#: crates/ui-egui/src/plugin_panels.rs:963
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
 #: crates/ui-rune/src/status.rs:39
@@ -19177,7 +19173,7 @@ msgid "Refined draws solid plum guides and a pill badge; Classic the dashed mage
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:285
+#: crates/ui-egui/src/plugin_panels.rs:286
 #: crates/ui-egui/src/plugins.rs:836
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
@@ -20436,10 +20432,6 @@ msgstr "Uruchom skrypt"
 msgid "Run Script: commands, one a line as agents and the command line write them, tried first and run as one undo step"
 msgstr "Uruchom skrypt: polecenia, jedno w wierszu, tak jak zapisują je agenci i wiersz poleceń, najpierw wypróbowane i wykonane jako jeden krok cofania"
 
-#: crates/ui-egui/src/plugin_panels.rs:290
-msgid "Run all batches"
-msgstr ""
-
 #: crates/ui-egui/src/sketch.rs:1400
 msgid "Run: the lines drawn next go across the ramp: the first is its start, the second its end, and each two more the ends of a landing"
 msgstr ""
@@ -20450,8 +20442,8 @@ msgstr ""
 msgid "Running {}…"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:305
-#: crates/ui-egui/src/plugin_panels.rs:317
+#: crates/ui-egui/src/plugin_panels.rs:302
+#: crates/ui-egui/src/plugin_panels.rs:314
 #: crates/ui-egui/src/pyaddins.rs:995
 msgid "Running…"
 msgstr ""
@@ -20460,7 +20452,7 @@ msgstr ""
 msgid "Runs"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:957
+#: crates/ui-egui/src/plugin_panels.rs:976
 #: crates/ui-egui/src/plugins.rs:503
 msgid "Runs the plugin's command"
 msgstr ""
@@ -20894,7 +20886,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:971
+#: crates/ui-egui/src/plugin_panels.rs:990
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr "Szukaj"
@@ -24391,12 +24383,12 @@ msgstr ""
 msgid "The plugin may now use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:257
+#: crates/ui-egui/src/plugin_panels.rs:258
 #: crates/ui-rune/src/app/plugins.rs:116
 msgid "The plugin's panel couldn't be shown"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:545
+#: crates/ui-egui/src/plugin_panels.rs:564
 #: crates/ui-rune/src/discipline/pluginpanel.rs:266
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
@@ -28227,7 +28219,7 @@ msgstr ""
 msgid "automatic"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:311
+#: crates/ui-egui/src/plugin_panels.rs:308
 msgid "batch"
 msgstr ""
 
@@ -29861,7 +29853,7 @@ msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:488
-#: crates/ui-egui/src/plugin_panels.rs:944
+#: crates/ui-egui/src/plugin_panels.rs:963
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
 #: crates/ui-rune/src/status.rs:37
@@ -30063,7 +30055,7 @@ msgstr ""
 #: crates/ui-egui/src/plugin_form.rs:257
 #: crates/ui-egui/src/plugin_form.rs:266
 #: crates/ui-egui/src/plugin_form.rs:275
-#: crates/ui-egui/src/plugin_panels.rs:760
+#: crates/ui-egui/src/plugin_panels.rs:779
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
 msgstr ""
@@ -30109,7 +30101,7 @@ msgid "{}: Name"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:358
-#: crates/ui-egui/src/plugin_panels.rs:762
+#: crates/ui-egui/src/plugin_panels.rs:781
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
 msgstr ""
@@ -31962,4 +31954,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/plugins.rs:1064
 #~ msgid "Extended lets a plugin use more CPU and may block the window for up to 30 s. Allow only plugins you trust."
+#~ msgstr ""
+#: crates/ui-egui/src/plugin_panels.rs:291
+#~ msgid "A script may return next to continue in the next batch"
+#~ msgstr ""
+#: crates/ui-egui/src/plugin_panels.rs:290
+#~ msgid "Run all batches"
 #~ msgstr ""
