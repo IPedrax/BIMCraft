@@ -4985,23 +4985,23 @@ msgstr "Ukośny w górę"
 #: crates/ui-egui/src/steel.rs:254
 #: crates/ui-egui/src/steel.rs:274
 msgid "Diameter"
-msgstr ""
+msgstr "Średnica"
 
 #: crates/ui-egui/src/editor/document.rs:521
 msgid "Diameter Dimension: pick a circle or an arc of a form's sketch, then click where it goes"
-msgstr ""
+msgstr "Wymiar średnicy: wskaż okrąg lub łuk szkicu formy, a następnie kliknij miejsce, w którym ma się znaleźć wymiar"
 
 #: crates/ui-egui/src/lib.rs:5361
 msgid "Diameter Dimension: pick a round column, a curved wall, a circle or an arc, then click where it goes"
-msgstr ""
+msgstr "Wymiar średnicy: wskaż okrągłą kolumnę, zakrzywioną ścianę, okrąg lub łuk, a następnie kliknij miejsce, w którym ma się znaleźć wymiar"
 
 #: crates/ui-egui/src/dimtypes.rs:185
 msgid "Diameter Symbol"
-msgstr ""
+msgstr "Symbol średnicy"
 
 #: crates/ui-egui/src/parameters.rs:700
 msgid "Dictionaries"
-msgstr ""
+msgstr "Słowniki"
 
 #: crates/ui-egui/src/parameters.rs:802
 #: crates/ui-egui/src/parameters.rs:1254
@@ -5009,19 +5009,19 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1589
 #: crates/ui-egui/src/parameters.rs:1593
 msgid "Dictionary"
-msgstr ""
+msgstr "Słownik"
 
 #: crates/ui-egui/src/parameters.rs:1581
 msgid "Dictionary in use"
-msgstr ""
+msgstr "Używany słownik"
 
 #: crates/ui-egui/src/parameters.rs:1568
 msgid "Dictionary:"
-msgstr ""
+msgstr "Słownik:"
 
 #: crates/ui-egui/src/coordinates.rs:788
 msgid "Did the surveyor's numbers change by a fixed amount? Type the change here and every location moves by it in one go, for example 5 m more elevation."
-msgstr ""
+msgstr "Czy dane geodety zmieniły się o stałą wartość? Wprowadź tę zmianę, a wszystkie lokalizacje zostaną przesunięte jednocześnie, na przykład o 5 m w pionie."
 
 #: crates/ui-egui/src/dimtypes.rs:94
 #: crates/ui-egui/src/editor/document.rs:485
@@ -5032,40 +5032,40 @@ msgstr "Wymiar"
 
 #: crates/ui-egui/src/dimtypes.rs:128
 msgid "Dimension Line Extension"
-msgstr ""
+msgstr "Przedłużenie linii wymiarowej"
 
 #: crates/ui-egui/src/dimtypes.rs:105
 msgid "Dimension String Type"
-msgstr ""
+msgstr "Typ ciągu wymiarowego"
 
 #: crates/ui-egui/src/standards.rs:216
 msgid "Dimension Terminator:"
-msgstr ""
+msgstr "Oznaczenie końcowe wymiaru:"
 
 #: crates/ui-egui/src/dimtypes.rs:300
 msgid "Dimension Text"
-msgstr ""
+msgstr "Tekst wymiaru"
 
 #: crates/ui-egui/src/standards.rs:223
 msgid "Dimension Text Placement:"
-msgstr ""
+msgstr "Położenie tekstu wymiaru:"
 
 #: crates/core/src/commands.rs:2227
 msgid "Dimension Value"
-msgstr ""
+msgstr "Wartość wymiaru"
 
 #: crates/ui-egui/src/standards.rs:210
 msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
-msgstr ""
+msgstr "Linie wymiarowe, linie pomocnicze, oznaczenia końcowe, położenie tekstu i symbole znacznika poziomu."
 
 #: crates/ui-egui/src/canvas.rs:5085
 msgid "Dimension text"
-msgstr ""
+msgstr "Tekst wymiaru"
 
 #: crates/ui-egui/src/canvas.rs:5094
 #: crates/ui-egui/src/canvas.rs:5156
 msgid "Dimension {}"
-msgstr ""
+msgstr "Wymiar {}"
 
 #: crates/core/src/family.rs:353
 #: crates/ui-egui/src/lang.rs:32
