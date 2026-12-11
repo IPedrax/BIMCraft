@@ -4069,39 +4069,39 @@ msgstr "Oś rdzenia"
 
 #: crates/core/src/model.rs:573
 msgid "Core Face: Exterior"
-msgstr ""
+msgstr "Powierzchnia rdzenia: zewnętrzna"
 
 #: crates/core/src/model.rs:574
 msgid "Core Face: Interior"
-msgstr ""
+msgstr "Powierzchnia rdzenia: wewnętrzna"
 
 #: crates/ui-egui/src/browser.rs:721
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
-msgstr ""
+msgstr "Słupek narożny"
 
 #: crates/ui-egui/src/editor/document.rs:2046
 #: crates/ui-egui/src/orbit.rs:1783
 msgid "Could not fit the 3D view: {}"
-msgstr ""
+msgstr "Nie udało się dopasować widoku 3D: {}"
 
 #: crates/ui-egui/src/plugins.rs:419
 msgid "Couldn't be read: {}"
-msgstr ""
+msgstr "Nie można odczytać: {}"
 
 #: crates/ui-egui/src/updates.rs:46
 msgid "Couldn't check for updates: {}"
-msgstr ""
+msgstr "Nie udało się sprawdzić aktualizacji: {}"
 
 #: crates/ui-egui/src/updates.rs:47
 msgid "Couldn't download the update: {}"
-msgstr ""
+msgstr "Nie udało się pobrać aktualizacji: {}"
 
 #: crates/ui-egui/src/export/worker.rs:175
 #: crates/ui-egui/src/export/worker.rs:212
 msgid "Couldn't export: {}"
-msgstr ""
+msgstr "Nie udało się wyeksportować: {}"
 
 #: crates/ui-egui/src/cowork/door.rs:35
 #: crates/ui-egui/src/cowork.rs:531
@@ -4114,11 +4114,11 @@ msgstr "Nie udało się poprowadzić sesji: {}"
 
 #: crates/ui-egui/src/updates.rs:48
 msgid "Couldn't install the update: {}"
-msgstr ""
+msgstr "Nie udało się zainstalować aktualizacji: {}"
 
 #: crates/ui-egui/src/control.rs:365
 msgid "Couldn't listen on port {} for agents: {}"
-msgstr ""
+msgstr "Nie można nasłuchiwać na porcie {} dla agentów: {}"
 
 #: crates/ui-egui/src/cowork.rs:502
 msgid "Couldn't listen on port {}: {}"
@@ -4128,11 +4128,11 @@ msgstr "Nie można nasłuchiwać na porcie {}: {}"
 #: crates/ui-egui/src/revit.rs:154
 #: crates/ui-egui/src/revit.rs:175
 msgid "Couldn't open {}: {}"
-msgstr ""
+msgstr "Nie udało się otworzyć {}: {}"
 
 #: crates/ui-egui/src/export/worker.rs:211
 msgid "Couldn't print: {}"
-msgstr ""
+msgstr "Nie udało się wydrukować: {}"
 
 #: crates/ui-egui/src/project_templates.rs:159
 #: crates/ui-egui/src/recent.rs:129
@@ -4140,7 +4140,7 @@ msgstr ""
 #: crates/ui-egui/src/updates.rs:146
 #: crates/ui-egui/src/updates.rs:162
 msgid "Couldn't save the setting: {}"
-msgstr ""
+msgstr "Nie udało się zapisać ustawienia: {}"
 
 #: crates/core/src/schedule.rs:218
 #: crates/ui-egui/src/filter.rs:84
