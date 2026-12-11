@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use crate::commands::{Numbering, micron, next_number, tidy};
+use crate::commands::{micron, tidy};
 use crate::family::{
     Category, Connector, ConnectorKind, ConnectorSystem, Expr, Family, Flow, Form, IfcClass, Load, MAX_TRIANGLES, Parameter,
 };
@@ -30,6 +30,7 @@ use crate::model::{
     Opening, OpeningType, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Railing, RailingType, Ramp, Rebar, Roof, RoofType, Room,
     RoomSeparator, Run, RunType, Shaft, Side, Stair, TOL, Wall, WallType, culprit, heading,
 };
+use crate::numbering::{Numbering, next_number};
 use crate::phasing;
 use crate::stairs;
 use crate::step::{self, Entity, File, V};

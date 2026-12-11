@@ -1373,7 +1373,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         };
         out.start = top;
         let off = out.foot() - out.start;
-        out.start = crate::commands::micron(out.start - off);
+        out.start = crate::units::micron(out.start - off);
         return Some(out);
     }
     let last = l.runs.last()?;
@@ -1408,7 +1408,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     // Its line is where it was: `start` is put so the middle of the first riser is the old top's.
     out.start = last.end();
     let off = out.foot() - out.start;
-    out.start = crate::commands::micron(out.start - off);
+    out.start = crate::units::micron(out.start - off);
     // Its landings met the other way round: their edges as laid out.
     out.edges.clear();
     Some(out)

@@ -5,9 +5,9 @@
 //! size; a stair or a ramp is moved whole. Heights never change. Text, tags, spot dimensions and groups keep their size.
 //! The `scale_elements` command (`commands.rs`) takes what this scales and lists what it leaves out, and why.
 
-use crate::commands::micron;
 use crate::geom::P2;
 use crate::model::Element;
+use crate::units::micron;
 
 /// How many times bigger or smaller a scale may make what it takes: a thousandth to a thousand.
 pub const FACTORS: std::ops::RangeInclusive<f64> = 1e-3..=1e3;

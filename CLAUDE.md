@@ -92,9 +92,14 @@ Every view has the right-click menu of `context.rs`: an item is an `Action`, off
 
 One line per module: what it owns. Read its file and the named write-ups in `docs/areas/`.
 
+`crates/core-model` ([notes](crates/core-model/CLAUDE.md)): `categories`, `codec`, `colour`, `crs`, `geom`, `ids`,
+`ifc_data`, `params`, `shared`, `skeleton`, `units`, `world`. `bimcraft-core` re-exports them.
+
+`crates/core-io` ([notes](crates/core-io/CLAUDE.md)): `files`, `xlsx`, `odt`. `bimcraft-core` re-exports them.
+
 `crates/core` (`bimcraft-core`; its own notes: [crates/core/CLAUDE.md](crates/core/CLAUDE.md)):
 
-- `commands.rs`: every command (`ALL`): what the CLI, scripts and MCP run. `engine.rs`: `Session`, which runs them (rollback, undo). `bridge.rs`: the control port's protocol, which the window and `mcp --connect` share. `cowork.rs`: what Co-Work needs of the engine: the deltas that keep a guest's copy the host's model, a guest's command on the host, each person undoing their own edits ([Co-Work](docs/areas/cowork.md)).
+- `commands.rs`: every command (`ALL`), which the CLI, scripts and MCP run. `engine.rs`: `Session` (rollback, undo). `bridge.rs`: the control port's protocol. `cowork.rs`: what Co-Work needs of the engine ([Co-Work](docs/areas/cowork.md)).
 - `model.rs`: the model: elements, types, `Model::check` and the queries on it. `ids.rs`: element ids and GUIDs. `library.rs`: types, materials and families as entries with ids and GUIDs.
 - `rehost.rs`: [opening rehosting](docs/areas/families.md).
 - `doors.rs`: generated sectional and roller equipment, using the model's operations and shared opening pieces ([families](docs/areas/families.md)).

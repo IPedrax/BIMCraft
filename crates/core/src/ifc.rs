@@ -126,16 +126,10 @@ pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
 
 /// The property set an element's values of the project's parameters go in, less those whose parameter names another set for
 /// its category.
-pub const PARAMETERS: &str = "Project Parameters";
+pub use crate::ifc_data::{Origin, PARAMETERS, SEPARATION, SpatialGuids, compress, expand, foreign_set};
 
 /// The set an element's `Pset_ElectricalDeviceCommon`'s values go in, of a device's power connector.
 const DEVICE_SET: &str = "Pset_ElectricalDeviceCommon";
-
-/// Whether a project parameter's values may go in IFC in property set `name`: not one BIMCraft reads into fields of its own, nor
-/// its project parameters' own set, which is where a parameter naming no set goes.
-pub fn foreign_set(name: &str) -> bool {
-    name != PARAMETERS && name != SEPARATION && !name.starts_with("BIMCraft_")
-}
 
 /// Whether the export writes property `name` of set `set` itself, from what an element is: its `LoadBearing` and `Status` in
 /// its `Pset_*Common`, a device's poles, power factor and voltage. A value of a parameter of that name there is the export's.
@@ -194,9 +188,6 @@ pub const LOFT: &str = "BIMCraft_Mass";
 /// (`AttachTop`, `AttachBase`). Its Axis representation lies on that location line.
 pub const WALL: &str = "BIMCraft_Wall";
 
-/// The object type a room separation line's virtual element carries, which the import reads it back by.
-pub const SEPARATION: &str = "RoomSeparation";
-
 /// A lone grid axis cannot form an IfcGrid's two nonempty, disjoint axis sets. Its curve annotation carries this object
 /// type so import can restore it as a native grid rather than inventing another axis.
 pub const GRID_AXIS: &str = "BIMCraft_GridAxis";
@@ -212,25 +203,6 @@ pub const PROJECT_INFO: &str = "BIMCraft_ProjectInformation";
 
 /// The property set an element's phase and design option go in; on the project, its phases and design option sets.
 pub const PHASING: &str = "BIMCraft_Phasing";
-
-/// The GlobalIds an IFC file gave its project, its site and its building, so a model read from one writes them back as they
-/// were; what a project of BIMCraft's own never has, and the export makes from the model's `uid`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SpatialGuids {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<Guid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<Guid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub building: Option<Guid>,
-}
-
-impl SpatialGuids {
-    pub fn is_empty(&self) -> bool {
-        *self == SpatialGuids::default()
-    }
-}
 
 /// What a `Phase Created` says of itself when the element holds none: it was made in the first phase.
 pub const IMPLIED: &str = "Implied: no phase is set for it, so it was made in the first phase";
@@ -396,9 +368,6 @@ pub(crate) fn ratio(x: f64) -> String {
     format!("{x:.12}").trim_end_matches('0').to_string()
 }
 
-/// The digits of an IFC GlobalId, in order.
-const DIGITS: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
-
 /// A curtain wall: no body of its own, the sum of its mullions (`IfcMember`) and panels (`IfcPlate`), placed from it. Parts of
 /// the same shape share one `IfcProductDefinitionShape`, so identical parts are written once. A part's GlobalId is made from
 /// the wall's GUID and its address on the pattern, so it stays through every export while the wall does. Returns the wall.
@@ -511,27 +480,6 @@ fn guid(uid: u64, role: u64, id: u64) -> String {
     let hi = mix(uid ^ mix(role.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ id));
     let lo = mix(hi ^ id.rotate_left(17) ^ role);
     compress((u128::from(hi) << 64) | u128::from(lo))
-}
-
-/// 128 bits as an IFC GlobalId: 22 base-64 digits, the first carrying the top 2 bits. An element's GUID written so is its
-/// GlobalId, as IfcOpenShell's `guid.compress` writes a UUID.
-pub fn compress(v: u128) -> String {
-    let digit = |shift: u32| char::from(DIGITS[((v >> shift) & 63) as usize]);
-    std::iter::once(digit(126)).chain((0..21).rev().map(|i| digit(6 * i))).collect()
-}
-
-/// The 128 bits an IFC GlobalId holds; none for one that isn't 22 of its digits, the first at most 3.
-pub fn expand(text: &str) -> Option<u128> {
-    let b = text.as_bytes();
-    if b.len() != 22 {
-        return None;
-    }
-    b.iter()
-        .try_fold(0u128, |v, c| {
-            let d = DIGITS.iter().position(|x| x == c)? as u128;
-            (v >> 122 == 0).then_some((v << 6) | d)
-        })
-        .filter(|_| DIGITS.iter().position(|x| *x == b[0]).is_some_and(|d| d < 4))
 }
 
 /// A GUID's 128 bits folded to 64, to seed what an element writes beside itself.
@@ -1563,32 +1511,6 @@ fn grids(w: &mut Step, m: &Model, building: u64, building_at: u64, context: u64)
     w.add(format!("IFCRELCONTAINEDINSPATIALSTRUCTURE({},$,$,$,(#{ent}),#{building})", w.guid(GRID_CONTAINS, 0)));
 }
 
-/// Where an IFC file's coordinates have their origin: the internal origin (geometry as the model holds it), the Project Base
-/// Point, the Survey Point, or the shared coordinates themselves (map coordinates in the file, turned to true north).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Origin {
-    #[default]
-    Internal,
-    Base,
-    Survey,
-    Shared,
-}
-
-impl Origin {
-    pub const NAMES: &str = "internal, base, survey or shared";
-
-    pub fn parse(s: &str) -> Option<Origin> {
-        Some(match s {
-            "internal" => Origin::Internal,
-            "base" => Origin::Base,
-            "survey" => Origin::Survey,
-            "shared" => Origin::Shared,
-            _ => return None,
-        })
-    }
-}
-
 /// The model as IFC4, its coordinates the internal ones.
 pub fn export(m: &Model) -> String {
     export_with(m, true, Origin::Internal, Schema::Ifc4)
@@ -2190,7 +2112,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // depth. A stud is an IfcMember, a joist an IfcBeam, a rafter or a ridge an IfcBeam whose object type says which.
             Element::FramingMember(mb) => {
                 use crate::framing::Role;
-                let (Some(level), Some((axis, _))) = (m.level_of(e), crate::commands::unit3(mb.axis())) else { continue };
+                let (Some(level), Some((axis, _))) = (m.level_of(e), crate::geom::unit3(mb.axis())) else { continue };
                 let Some(&(_, storey)) = storeys.get(&level) else { continue };
                 let elevation = m.elevation(level);
                 let at = w.place(Some(storey), (mb.start[0], mb.start[1], mb.start[2] - elevation), None);

@@ -1,0 +1,23 @@
+[package]
+name = "bimcraft-core-io"
+description = "BIMCraft's file helpers: extensions, XLSX workbooks and ODT documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# ODT templates: the XML reader and the zip container.
+odt = ["dep:quick-xml", "dep:zip"]
+
+[dependencies]
+flate2 = { workspace = true }
+quick-xml = { version = "0.41", features = ["serialize"], optional = true }
+zip = { version = "9.2.0", default-features = false, features = ["deflate-flate2"], optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1.1.5", features = ["fs"] }

@@ -14,12 +14,100 @@ use crate::geom::P2;
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, heading};
 
-pub mod commands;
-mod keep;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use keep::keep;
+/// The name a new type of `kind` takes: `want`, or `base 1`, `base 2`… the first free.
+pub(crate) fn free_name(m: &Model, kind: Kind, base: &str) -> String {
+    let have = types(m, kind);
+    (1..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
+}
+
+/// Instance `id` taken away, its members left as plain elements.
+pub(crate) fn unplace(m: &mut Model, id: Id) {
+    if let Some(g) = m.elements.guid(id) {
+        m.pinned.remove(&g);
+    }
+    m.elements.remove(id);
+}
+
+/// Instance `id` made a type of its own, as it now stands: what Create New Type does with a group a command changed.
+pub(crate) fn own_type(m: &mut Model, id: Id) -> Result<(), String> {
+    let Some(inst) = m.elements.get(id).and_then(instance) else { return Ok(()) };
+    let (kind, on, p, old) = (inst.kind, inst.on, inst.placement, inst.type_name.to_string());
+    let ids: Vec<Id> = inst.members.iter().filter(|s| !s.excluded).filter_map(|s| m.elements.id(s.element)).collect();
+    if ids.is_empty() {
+        unplace(m, id);
+        return Ok(());
+    }
+    // Members of its own: a type's parts are its own.
+    let (t, levels, slots) = type_of(m, &ids, kind, on, p).map_err(|e| format!("{} {id}: {e}", kind.category()))?;
+    let name = free_name(m, kind, &old);
+    types_mut(m, kind).insert(name.clone(), t);
+    match m.elements.get_mut(id) {
+        Some(Element::ModelGroup(g)) => (g.type_name, g.members, g.levels) = (name, slots, levels),
+        Some(Element::DetailGroup(g)) => (g.type_name, g.members) = (name, slots),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The groups among `ids`.
+pub(crate) fn instances_in(m: &Model, ids: &[Id]) -> Vec<Id> {
+    ids.iter().copied().filter(|id| m.elements.get(*id).and_then(instance).is_some()).collect()
+}
+
+/// A placed instance that is a copy: its members left for the copy to place anew.
+pub(crate) fn as_copy(e: &mut Element) {
+    if let Some(slots) = slots_mut(e) {
+        for s in slots.iter_mut().filter(|s| !s.excluded) {
+            s.element = Guid::default();
+        }
+    }
+}
+
+/// Instance `to`, just made a copy of `from`: its members placed now rather than by `groups::keep`, each taking its original's
+/// values of the parameters that vary by group instance, as a copy of one of Revit's groups does. Nothing to do when none
+/// varies.
+pub(crate) fn copy_own(m: &mut Model, from: Guid, to: Guid) -> Result<(), String> {
+    let vary = varying(m);
+    let (Some(a), Some(b)) = (m.elements.id(from), m.elements.id(to)) else { return Ok(()) };
+    if vary.is_empty() {
+        return Ok(());
+    }
+    regenerate(m, b)?;
+    let slots = |id: Id| -> std::collections::BTreeMap<Guid, Guid> {
+        m.elements
+            .get(id)
+            .and_then(instance)
+            .map(|i| i.members.iter().filter(|s| !s.excluded).map(|s| (s.member, s.element)).collect())
+            .unwrap_or_default()
+    };
+    let (theirs, ours) = (slots(a), slots(b));
+    // Each copy's member, and its original's values (none where it had none).
+    type Values = Vec<(String, Option<serde_json::Value>)>;
+    let mut set: Vec<(Guid, Values)> = Vec::new();
+    for (member, was) in theirs {
+        let (Some(&now), Some(e)) = (ours.get(&member), m.elements.id(was).and_then(|i| m.elements.get(i))) else { continue };
+        let values = vary.iter().map(|n| (n.clone(), e.params().and_then(|p| p.get(n)).cloned())).collect();
+        set.push((now, values));
+    }
+    for (g, values) in set {
+        let Some(params) = m.elements.id(g).and_then(|i| m.elements.get_mut(i)).and_then(Element::params_mut) else { continue };
+        for (n, v) in values {
+            match v {
+                Some(v) => params.insert(n, v),
+                None => params.remove(&n),
+            };
+        }
+    }
+    Ok(())
+}
+
+/// The instance `inst`'s origin, for what shows and snaps to it.
+pub fn origin(inst: &Instance) -> P2 {
+    inst.placement.at
+}
 
 /// The most members a group type holds.
 pub const MAX_MEMBERS: usize = 10_000;
@@ -217,7 +305,7 @@ pub struct Scope {
 
 impl Scope {
     /// The scope of Edit Group `ed` in `m`; none when its group is gone.
-    pub fn of(m: &Model, ed: &commands::GroupEdit) -> Option<Scope> {
+    pub fn of(m: &Model, ed: &crate::commands::groups::GroupEdit) -> Option<Scope> {
         let group = m.elements.id(ed.group)?;
         let inst = m.elements.get(group).and_then(instance)?;
         let removed: BTreeSet<Guid> = ed.removed.iter().copied().collect();
@@ -731,8 +819,8 @@ fn moved(
         }
         Element::Text(n) if mirror => {
             let was = n.angle;
-            let mo = crate::commands::Motion { map: f, slide: None, mirror };
-            let mut e = crate::commands::transform("group", m, Element::Text(n), 0, &mo, &BTreeSet::new())?;
+            let mo = crate::motion::Motion { map: f, slide: None, mirror };
+            let mut e = crate::motion::transform("group", m, Element::Text(n), 0, &mo, &BTreeSet::new())?;
             // A mirror leaves a note reading the way it did (`transform`); the group's turn still turns it.
             if let Element::Text(n) = &mut e {
                 n.angle = (was + turn).rem_euclid(360.0);
@@ -740,8 +828,8 @@ fn moved(
             Ok(e)
         }
         e => {
-            let mo = crate::commands::Motion { map: f, slide: None, mirror };
-            crate::commands::transform("group", m, e, 0, &mo, &BTreeSet::new())
+            let mo = crate::motion::Motion { map: f, slide: None, mirror };
+            crate::motion::transform("group", m, e, 0, &mo, &BTreeSet::new())
         }
     }
 }
@@ -905,7 +993,7 @@ pub fn middle(m: &Model, ids: &[Id]) -> Option<P2> {
     let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
         (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
     });
-    Some(crate::commands::micron((lo + hi) * 0.5))
+    Some(crate::units::micron((lo + hi) * 0.5))
 }
 
 /// A new type of `kind` made of elements `ids` of `m`, as an instance at `p` on `on` (a level or a view) holds them: the type,
@@ -1232,9 +1320,9 @@ pub fn regenerate(m: &mut Model, id: Id) -> Result<Vec<Guid>, String> {
             continue;
         }
         match e {
-            Element::Door(o) => o.mark = crate::commands::next_mark(m, true),
-            Element::Window(o) => o.mark = crate::commands::next_mark(m, false),
-            Element::Room(r) => r.number = crate::commands::next_room_number(m),
+            Element::Door(o) => o.mark = crate::numbering::next_mark(m, true),
+            Element::Window(o) => o.mark = crate::numbering::next_mark(m, false),
+            Element::Room(r) => r.number = crate::numbering::next_room_number(m),
             _ => {}
         }
     }

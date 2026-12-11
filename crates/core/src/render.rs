@@ -4699,16 +4699,20 @@ fn images(d: &mut Drawing, m: &Model, key: crate::ids::Guid, level: crate::ids::
         let Some(h) = im.height(m) else { continue };
         d.own(Some(id));
         let part = std::mem::replace(&mut d.part, Part::Picture);
+        #[cfg(feature = "pdf")]
         match m.pdfs.get(&im.picture) {
             Some(doc) if !doc.drawing().items.is_empty() => pdf_page(d, im, h, doc.drawing()),
             _ => picture_image(d, m, im, h),
         }
+        #[cfg(not(feature = "pdf"))]
+        picture_image(d, m, im, h);
         d.part = part;
     }
     d.own(None);
 }
 
 /// Where a point of a placed image is in the view, px, from where it is across and down its picture, 0 to 1.
+#[cfg(feature = "pdf")]
 fn image_px(view: View, im: &crate::model::PlacedImage, h: f64) -> impl Fn(f64, f64) -> (f32, f32) + use<> {
     let (left, top, w) = (im.at.0 - im.width / 2.0, im.at.1 + h / 2.0, im.width);
     let (fx, fy) = (im.flip_x, im.flip_y);
@@ -4759,6 +4763,7 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
 
 /// A PDF's page placed: its fills, its lines (as wide as they print, scaled with the page, a pixel at least) and the pictures
 /// in it, each left out where it lies outside the view.
+#[cfg(feature = "pdf")]
 fn pdf_page(d: &mut Drawing, im: &crate::model::PlacedImage, h: f64, page: &crate::pdf_in::Drawing) {
     use crate::pdf_in::Item;
     let [pw, ph] = page.size;
@@ -4805,6 +4810,7 @@ fn pdf_page(d: &mut Drawing, im: &crate::model::PlacedImage, h: f64, page: &crat
 
 /// A picture inside a PDF's page, at `mm` (its pixels' space to the page's points), drawn into the view by `at`, the view's
 /// pixel nearest each of its own.
+#[cfg(feature = "pdf")]
 fn pdf_picture(d: &mut Drawing, at: &dyn Fn(&[f32; 2]) -> (f32, f32), w: u32, h: u32, rgba: &[u8], mm: &[f64; 6], local: [f64; 2]) {
     // Its corners in the view, and the way back from the view to its pixels.
     let page = |x: f64, y: f64| [(mm[0] * x + mm[2] * y + mm[4]) as f32, (mm[1] * x + mm[3] * y + mm[5]) as f32];
@@ -9605,7 +9611,7 @@ pub fn svg(d: &Drawing) -> String {
                             r#"<image x="{}" y="{}" width="{width}" height="{height}"{turn} href="data:image/png;base64,{}"/>"#,
                             at.0,
                             at.1,
-                            crate::commands::base64(&png)
+                            crate::codec::base64(&png)
                         )
                     }
                     None => Ok(()),

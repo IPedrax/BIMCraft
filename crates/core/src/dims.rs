@@ -15,74 +15,7 @@ use crate::pen::Pen;
 use crate::text::TextType;
 use crate::units::Units;
 
-/// How a project writes the sign of a positive value: `+` before it, or nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PositiveSign {
-    #[default]
-    Always,
-    Never,
-}
-
-impl PositiveSign {
-    pub const ALL: [PositiveSign; 2] = [PositiveSign::Always, PositiveSign::Never];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            PositiveSign::Always => "always",
-            PositiveSign::Never => "never",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<PositiveSign> {
-        PositiveSign::ALL.into_iter().find(|s| s.name().eq_ignore_ascii_case(name.trim()))
-    }
-}
-
-/// How a project writes zero: `±0`, or plain `0`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ZeroSign {
-    #[default]
-    Signed,
-    Plain,
-}
-
-impl ZeroSign {
-    pub const ALL: [ZeroSign; 2] = [ZeroSign::Signed, ZeroSign::Plain];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            ZeroSign::Signed => "signed",
-            ZeroSign::Plain => "plain",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<ZeroSign> {
-        ZeroSign::ALL.into_iter().find(|s| s.name().eq_ignore_ascii_case(name.trim()))
-    }
-}
-
-/// The sign a project writes throughout its drawings and fields; none, each kind of value keeps its own.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Signs {
-    pub positive: PositiveSign,
-    pub zero: ZeroSign,
-    /// Whether the sign goes after the number, as Dutch elevations write it: `3000+P`, `800-P`.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub suffix: bool,
-    /// Text written just after the sign, such as `P`; none, nothing.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-
-impl Signs {
-    /// `always`/`never` and `signed`/`plain`, as a command names them.
-    pub fn from_names(positive: &str, zero: &str) -> Option<Signs> {
-        Some(Signs { positive: PositiveSign::from_name(positive)?, zero: ZeroSign::from_name(zero)?, ..Signs::default() })
-    }
-}
+pub use crate::units::{PositiveSign, Signs, ZeroSign, rounded, signed, signed_text};
 
 /// The type aligned, linear, angular and arc length dimensions start in.
 pub const DIAGONAL: &str = "Diagonal - 2.5mm Arial";
@@ -356,58 +289,6 @@ impl DimensionType {
             None => project.length_to(mm, project_decimals),
         }
     }
-}
-
-/// A length in `units`, to `decimals` places after the point in mm, cm, m or decimal feet; else as the units show it.
-pub fn rounded(units: Units, decimals: Option<u8>, mm: f64) -> String {
-    let Some(places) = decimals else { return units.length(mm) };
-    let (per, mark) = match units {
-        Units::Millimetres => (1.0, ""),
-        Units::Centimetres => (10.0, ""),
-        Units::Metres => (1000.0, ""),
-        Units::Feet => (304.8, "'"),
-        // Inches and feet and inches round to sixteenths.
-        Units::Inches | Units::FeetInches => return units.length(mm),
-    };
-    let x = mm / per;
-    let k = 10f64.powi(i32::from(places));
-    let scaled = x * k;
-    // Half a place rounds away from zero, whatever the platform's floating point makes of it.
-    let rounded = if scaled == 0.0 { 0.0 } else { (scaled + scaled.signum() * 1e-9).round() };
-    format!("{:.*}{mark}", usize::from(places), rounded / k + 0.0)
-}
-
-/// A length in `units` to `decimals`, signed as `signs` says. Rounding comes first: -0.0004 m at three places is
-/// `±0.000`, not `-0.000`.
-pub fn signed(units: Units, decimals: Option<u8>, signs: &Signs, mm: f64) -> String {
-    let zero = rounded(units, decimals, 0.0);
-    signed_text(rounded(units, decimals, mm), &zero, signs)
-}
-
-/// `shown` with the sign `signs` asks for; `zero` is how zero reads in the same units and precision, so a value that
-/// rounds to nothing is the zero sign. A negative value keeps its `-`. A suffix sign follows the number, as Dutch
-/// elevations write it, and `text` stands outside the sign: `P+3000` before the number, `3000+P` after it. A number
-/// with no sign is left plain, so a plain zero reads `0` whatever its text.
-pub fn signed_text(shown: String, zero: &str, signs: &Signs) -> String {
-    let magnitude = shown.strip_prefix('-').unwrap_or(&shown);
-    let sign = if magnitude == zero {
-        match signs.zero {
-            ZeroSign::Signed => "±",
-            ZeroSign::Plain => "",
-        }
-    } else if shown.starts_with('-') {
-        "-"
-    } else {
-        match signs.positive {
-            PositiveSign::Always => "+",
-            PositiveSign::Never => "",
-        }
-    };
-    if sign.is_empty() {
-        return magnitude.to_string();
-    }
-    let text = signs.text.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("");
-    if signs.suffix { format!("{magnitude}{sign}{text}") } else { format!("{text}{sign}{magnitude}") }
 }
 
 /// An error unless `t`, a dimension's or a type's `what`, is up to [`MAX_DIM_TEXT`] characters on one line.

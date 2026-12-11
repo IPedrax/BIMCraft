@@ -20,14 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::geom::P2;
 use crate::render::{Drawing, Prim, Rgb};
 
-/// Where a drawing lies on its page: `k` paper mm to the drawing's pixel, its pixel (0, 0) `at` mm from the paper's top left
-/// corner, and drawn only inside `clip` (left, top, width, height, mm from the top left) when there is one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Place {
-    pub k: f64,
-    pub at: P2,
-    pub clip: Option<[f64; 4]>,
-}
+pub use crate::export::Place;
 
 /// A page made a picture: width and height in pixels and their RGBA, covering the whole paper.
 pub type Picture = (u32, u32, Vec<u8>);

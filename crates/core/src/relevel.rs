@@ -3,10 +3,6 @@
 //! tied to it, and an unconnected height stays as tall. The `change_level` command, and what the right-click menu asks of an
 //! element before it offers it ([`can_change_level`]).
 
-use serde_json::{Value, json};
-
-use crate::commands::{bad, ids_param, level_param, only};
-use crate::engine::Session;
 use crate::ids::Id;
 use crate::model::{Element, Model};
 
@@ -49,7 +45,7 @@ pub fn can_change_level(m: &Model, ids: &[Id]) -> bool {
 }
 
 /// `e`, on level `to` (`by` mm lower than its own: the old level's elevation less the new one's), standing where it stood.
-fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
+pub(crate) fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
     let mut e = e.clone();
     match &mut e {
         Element::Wall(w) => (w.level, w.base_offset) = (to, w.base_offset + by),
@@ -77,46 +73,6 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
     e
 }
 
-/// `change_level {ids, level}`: each element put on `level` where it stands.
-pub(crate) fn change_level(s: &mut Session, p: &Value) -> Result<Value, String> {
-    let c = "change_level";
-    only(c, p, &["ids", "id", "level"])?;
-    let m = &s.model;
-    let ids = ids_param(c, m, p)?;
-    if p.get("level").is_none_or(Value::is_null) {
-        return Err(bad(c, "`level` is the level they go on, by name or id"));
-    }
-    let to = level_param(c, m, p, "level")?;
-    let to_z = m.elevation(to);
-    let mut changed = Vec::new();
-    for &id in &ids {
-        let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        if let Some(why) = why_not(m, id, e) {
-            return Err(bad(c, why));
-        }
-        if m.is_pinned(id) {
-            return Err(bad(c, format!("{} {id} is pinned: `unpin` it first to change its level", e.category())));
-        }
-        let Some(from) = m.level_of(e) else { continue };
-        if from == to {
-            continue;
-        }
-        let by = m.elevation(from) - to_z;
-        changed.push((id, moved(e, to, by)));
-    }
-    let ids: Vec<Id> = changed.iter().map(|(id, _)| *id).collect();
-    let model = s.model_mut();
-    for (id, e) in changed {
-        if let Some(slot) = model.elements.get_mut(id) {
-            *slot = e;
-        }
-    }
-    Ok(json!({"changed": ids}))
-}
-
-/// `e` raised by `dz` mm (lowered, for less than none) on its own level: its offset from it taking the rise, a door's or a
-/// window's sill, a rebar's points; none for what has no height of its own to change (annotation, grids, rooms' lines), and
-/// for a level, whose elevation `move` changes itself.
 pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
     match e {
         Element::Door(o) | Element::Window(o) => {

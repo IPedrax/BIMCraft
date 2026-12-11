@@ -75,6 +75,8 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
             }
+            // Two rows are updated together, so an iterator over one row cannot replace the index.
+            #[allow(clippy::needless_range_loop)]
             for k in 0..3 {
                 let (pk, qk) = (a[p][k], a[q][k]);
                 a[p][k] = c * pk - s * qk;

@@ -358,7 +358,7 @@ mod tests {
         let id = view.and_then(|v| m.view_named(v));
         let p = prepare(&s.model, &m, id, Takes::Model).unwrap();
         let out = Bcf.write(&[p], &Options { selected, ..Options::default() }, &Ctx::quiet()).unwrap();
-        crate::xlsx::unzip(&out[0].bytes)
+        crate::xlsx_test::unzip(&out[0].bytes)
     }
 
     #[test]

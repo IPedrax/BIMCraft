@@ -21,7 +21,7 @@ pub(crate) mod detail;
 mod panel;
 
 /// Paper px per mm in a sheet's drawing: plan lettering 10 px tall comes out 2 mm on paper.
-pub const DENSITY: f64 = 5.0;
+pub use crate::units::SHEET_DENSITY as DENSITY;
 /// Room around what a view shows, on paper, for grid bubbles and the like: mm.
 const ROOM: f64 = 12.0;
 const INK: Rgb = Rgb(25, 25, 25);

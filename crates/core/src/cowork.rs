@@ -402,7 +402,7 @@ pub fn batch_for_guest(
 /// is the host's.
 pub const IMPORTS: [&str; 5] = ["insert", "import_cad", "import_mesh", "point_cloud", "import_fill_patterns"];
 /// How a guest's window writes the file it sends: base64, as [`import_for_guest`] reads it.
-pub use crate::commands::base64;
+pub use crate::codec::base64;
 
 /// The biggest file a guest sends to be imported, in bytes.
 pub const MAX_IMPORT: usize = 32 << 20;

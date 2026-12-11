@@ -10,7 +10,7 @@ use bimcraft_i18n::msg;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::commands::category;
+use crate::categories::category;
 use crate::language::Language;
 use crate::model::{Element, Function, Guid, Id, Layer, Model};
 use crate::schedule::{Column, Kind, Table};

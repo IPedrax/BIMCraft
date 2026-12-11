@@ -574,7 +574,7 @@ pub(crate) fn try_reconcile_shared(
                         incoming.try_replace_shared(&s, &own)?;
                     }
                     Keep::Family => {
-                        let overwritten = crate::commands::family_reload(def, &own, false);
+                        let overwritten = family_reload(def, &own, false);
                         incoming.try_replace_shared(&s, &overwritten)?;
                         takes.push((s, overwritten));
                     }
@@ -676,7 +676,7 @@ pub fn nest_with_instances(
         }
         Some(i) => {
             let keep = overwrite.unwrap_or(true);
-            let now = crate::commands::family_reload(incoming, &work[i].family, keep);
+            let now = family_reload(incoming, &work[i].family, keep);
             reload_bindings(&mut bindings, name, &work[i].family, &now)?;
             work[i].family = now.clone();
             report.overwritten = true;

@@ -134,8 +134,10 @@ impl Format for Jpeg {
     }
 }
 
+#[cfg(feature = "jpegxl")]
 pub struct Jxl;
 
+#[cfg(feature = "jpegxl")]
 impl Format for Jxl {
     fn id(&self) -> &'static str {
         "jxl"

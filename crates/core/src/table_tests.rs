@@ -26,7 +26,7 @@ fn a_table_reads_a_formula_over_its_columns_and_refreshes() {
     let reply = s.execute("refresh_table", &json!({"id": id})).unwrap();
     let rows = reply["tables"][0]["rows"].as_array().unwrap();
     assert_eq!(rows[2][1], "10800");
-    let e = crate::commands::element_json(&s.model, id);
+    let e = crate::element_json(&s.model, id);
     assert_eq!(e["kind"], "table");
     assert!(e["size"][0].as_f64().unwrap_or(0.0) > 0.0);
 }

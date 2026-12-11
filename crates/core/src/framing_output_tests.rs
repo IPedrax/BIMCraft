@@ -381,7 +381,7 @@ fn a_framed_walls_ifc_opens_as_one_wall_and_its_window() {
 fn a_framed_walls_json_names_its_framing_type_and_keeps_its_own_types_guid() {
     let mut s = Session::new();
     let w = cabin(&mut s, false);
-    let e = crate::commands::element_json(&s.model, w);
+    let e = crate::element_json(&s.model, w);
     let guid = |kind: &str, name: &str| json!(s.model.library.guid(&crate::library::Kind::Type(kind.into()), name).unwrap());
     assert_eq!(e["type_guid"], guid("wall", "2x4"), "the wall type's, not the framing type's");
     // Its framing is its type's: the wall type names it.

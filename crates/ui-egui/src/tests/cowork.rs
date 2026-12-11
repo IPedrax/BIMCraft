@@ -262,6 +262,8 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
     assert!(h.state_mut().exec("inspect", &json!({})).is_ok());
     assert!(h.state_mut().session.execute("wall", &json!({"points": [[0, 12000], [5000, 12000]]})).is_err());
     assert!(h.state_mut().exec("new", &json!({})).unwrap_err().contains("leave"));
+    // The edit went at once and the host's answer follows, so let the host take it before it ends.
+    frames_until(&mut h, |h| matches!(&h.state().cowork, Some(Live::Guest(joined)) if joined.settled()));
     // Ana ends it: the window says so and keeps the project, read-only.
     stop.0.send("Ana ended the session").unwrap();
     let hosted = ana.join().unwrap();

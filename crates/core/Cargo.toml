@@ -9,24 +9,50 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+# What the core compiles. `default` is the full build every app and test uses; a build without a
+# feature leaves that layer out, so an embedding or a headless tool needn't carry PDF, JPEG XL,
+# the map projections, or the spreadsheet and document readers. Commands that need a missing layer
+# stay in the catalog and return an error naming the feature (`with `pdf` needs ...`) instead of
+# disappearing, so an agent never gets `unknown command` in place of an explanation.
 [features]
-default = ["laz"]
+default = ["pdf", "ifc", "dxf", "xlsx", "render", "jpegxl", "proj", "laz"]
+# The building model, ids, geometry and the library: no command engine.
+model = []
+# The command engine (`Session`, `commands`), built on the model.
+engine = ["model"]
+# Plans, sections, sheets and their pictures. Until Phase B (docs/build-features.md) the drawing modules
+# stay compiled: the model stores View3D's display data, sheet constants, text types and textures.
+render = ["engine"]
+# PDF: sheets printed (`krilla`) and PDFs placed in a view (`hayro`).
+pdf = ["render", "dep:krilla", "dep:hayro"]
+# IFC4 export and import. Until Phase B its module stays compiled: the model stores `ifc::SpatialGuids`.
+ifc = ["model"]
+# DXF drawings read and written. Until Phase B its module stays compiled: `Cad` holds a `dxf::Dxf`.
+dxf = ["model"]
+# ODS, ODT and BCF (`quick-xml`). `.xlsx` itself writes its XML in `xlsx.rs`, so it needs no extra crate.
+xlsx = ["model", "dep:quick-xml", "bimcraft-core-io/odt"]
+# JPEG XL export, the pictures an export writes.
+jpegxl = ["render", "dep:zune-jpegxl"]
+# Map projections and EPSG definitions: coordinates' WGS84 (`proj4rs`).
+proj = ["model", "bimcraft-core-model/proj"]
 # Reads LAZ point clouds (the laz crate is Apache-2.0 only, so a binary built with it is Apache-2.0).
 laz = ["dep:laz"]
 
 [dependencies]
+bimcraft-core-io = { workspace = true }
+bimcraft-core-model = { workspace = true }
 bimcraft-i18n = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tiny-skia = { workspace = true }
 roxmltree = { workspace = true }
 flate2 = { workspace = true }
-krilla = { workspace = true }
+krilla = { workspace = true, optional = true }
 zune-jpeg = { workspace = true }
-zune-jpegxl = { workspace = true }
+zune-jpegxl = { workspace = true, optional = true }
 zune-core = { workspace = true }
 jpeg-encoder = { workspace = true }
-hayro = { workspace = true }
+hayro = { workspace = true, optional = true }
 encoding_rs = { workspace = true }
 getrandom = { workspace = true }
 tempfile = { workspace = true }
@@ -34,11 +60,10 @@ rayon = { workspace = true }
 # LAZ (and COPC) point clouds, through the laz crate, Apache-2.0 only: on by default, and a build without it refuses LAZ.
 laz = { workspace = true, optional = true }
 ttf-parser = { workspace = true }
-proj4rs = { workspace = true }
-crs-definitions = { workspace = true }
+
 
 zip = { version = "9.2.0", default-features = false, features = ["deflate-flate2"] }
-quick-xml = { version = "0.41", features = ["serialize"] }
+quick-xml = { version = "0.41", features = ["serialize"], optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1.1.5", features = ["fs"] }

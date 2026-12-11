@@ -262,11 +262,8 @@ fn by_name() -> &'static HashMap<String, u32> {
     NAMES.get_or_init(|| {
         let mut out = HashMap::new();
         for c in 0..=u16::MAX {
-            if let Some(d) = crs_definitions::from_code(c)
-                && let Some(rest) = d.wkt.strip_prefix("PROJCS[\"")
-                && let Some(name) = rest.split('"').next()
-            {
-                out.entry(name.to_string()).or_insert(u32::from(c));
+            if let Some(name) = crate::crs::projected_name(u32::from(c)) {
+                out.entry(name).or_insert(u32::from(c));
             }
         }
         out

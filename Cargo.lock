@@ -528,9 +528,10 @@ dependencies = [
 name = "bimcraft-core"
 version = "1.0.0-pre.1"
 dependencies = [
+ "bimcraft-core-io",
+ "bimcraft-core-model",
  "bimcraft-i18n",
  "cap",
- "crs-definitions",
  "encoding_rs",
  "flate2",
  "getrandom 0.3.4",
@@ -539,7 +540,6 @@ dependencies = [
  "jxl-oxide",
  "krilla",
  "laz",
- "proj4rs",
  "quick-xml",
  "rayon",
  "roxmltree 0.21.2",
@@ -553,6 +553,28 @@ dependencies = [
  "zune-core",
  "zune-jpeg",
  "zune-jpegxl",
+]
+
+[[package]]
+name = "bimcraft-core-io"
+version = "1.0.0-pre.1"
+dependencies = [
+ "flate2",
+ "quick-xml",
+ "rustix 1.1.5",
+ "zip 9.2.0",
+]
+
+[[package]]
+name = "bimcraft-core-model"
+version = "1.0.0-pre.1"
+dependencies = [
+ "bimcraft-i18n",
+ "crs-definitions",
+ "getrandom 0.3.4",
+ "proj4rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ workspace = true
 testing = []
 
 [dependencies]
-bimcraft-core = { workspace = true }
+bimcraft-core = { workspace = true, default-features = false, features = ["engine"] }
 serde_json = { workspace = true }
 ureq = { workspace = true }
 # The folder the files sent with a message are copied into, removed as it is dropped.
