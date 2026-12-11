@@ -14,9 +14,9 @@ thread_local! {
 }
 
 /// The catalog codes the interface has: English, then one for each `translations/ui/<code>.po`.
-const CODES: [&str; 12] = ["en", "pt", "es", "pl", "cs", "fr", "de", "nl", "it", "vi", "zh", "zh_TW"];
+const CODES: [&str; 13] = ["en", "pt", "es", "pl", "cs", "fr", "de", "nl", "it", "vi", "tr", "zh", "zh_TW"];
 
-/// The code of the catalog a system locale asks for (`pt-BR`, `es_419.UTF-8`, `zh-TW`, `vi_VN`), English when there is none:
+/// The code of the catalog a system locale asks for (`pt-BR`, `es_419.UTF-8`, `zh-TW`, `vi_VN`, `tr_TR`), English when there is none:
 /// the language's two letters, except Chinese, whose traditional locales (TW, HK, MO, Hant) have a catalog of their own.
 pub fn code_of(locale: &str) -> &'static str {
     let lower = locale.trim().to_lowercase();
