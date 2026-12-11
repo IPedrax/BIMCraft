@@ -3421,6 +3421,12 @@ macro_rules! visit_refs {
                 }
             }
             Element::RepeatingDetail(r) => f(& $($m)? r.view),
+            Element::Array(a) => {
+                if let Some(h) = & $($m)? a.host { f(h) }
+                for g in & $($m)? a.members {
+                    if !g.is_nil() { f(g) }
+                }
+            }
             Element::Spot(s) => {
                 f(& $($m)? s.view);
                 if let Some(g) = & $($m)? s.host { f(g) }
@@ -3846,6 +3852,8 @@ pub enum Element {
     /// A model group placed on a level: its members model elements, held to its type; of Revit's Model Groups.
     #[serde(rename = "modelgroup")]
     ModelGroup(ModelGroup),
+    /// An array of groups ([`crate::array`]), as Revit's Group and Associate keeps one: its items are groups of one type.
+    Array(crate::array::Array),
     /// A detail group repeated along a line in one view; of Revit's Repeating Detail.
     #[serde(rename = "repeatingdetail")]
     RepeatingDetail(RepeatingDetail),
@@ -4097,6 +4105,7 @@ impl Element {
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
             Element::ModelGroup(_) => "modelgroup",
+            Element::Array(_) => "array",
             Element::RepeatingDetail(_) => "repeatingdetail",
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
@@ -9013,6 +9022,7 @@ impl Model {
             | Element::Dimension3D(_)
             | Element::DetailView(_)
             | Element::ScopeBox(_)
+            | Element::Array(_)
             | Element::View3D(_) => None,
         }
     }
@@ -12570,6 +12580,7 @@ impl Model {
                     | Element::Link(_)
                     | Element::DetailGroup(_)
                     | Element::ModelGroup(_)
+                    | Element::Array(_)
                     | Element::RepeatingDetail(_)
                     | Element::Mass(_)
                     | Element::PointCloud(_)
@@ -12726,6 +12737,7 @@ impl Model {
             shapes,
             project_info,
             grouped,
+            arrayed,
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
@@ -13411,6 +13423,7 @@ impl Model {
                 }
                 crate::groups::check_instance(self, id, &who, e, grouped)?;
             }
+            Element::Array(a) => crate::array::check(self, id, a, arrayed)?,
             Element::RepeatingDetail(r) => {
                 view_ok(r.view, true)?;
                 point(&who, r.start)?;
@@ -14787,6 +14800,8 @@ struct Tally<'a> {
     project_info: Option<Id>,
     /// Each group member: its group.
     grouped: BTreeMap<Guid, Id>,
+    /// Each array's item: its array.
+    arrayed: BTreeMap<Guid, Id>,
     /// The curtain wall cells a wall stands in so far.
     panel_cells: BTreeSet<(Guid, i64, i64)>,
 }
@@ -14847,6 +14862,9 @@ impl<'a> Tally<'a> {
         }
         for (member, group) in other.grouped {
             self.grouped.insert(member, group).is_none().then_some(())?;
+        }
+        for (item, array) in other.arrayed {
+            self.arrayed.insert(item, array).is_none().then_some(())?;
         }
         // Each wall's openings in the order they start along it, those that start together in the order of their ids: as each,
         // inserted after those that start where it does or before, leaves them.

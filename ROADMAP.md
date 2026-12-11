@@ -86,7 +86,7 @@ The goal is the editing tools a working architect reaches for every hour.
 
 | Item | Size |
 |---|---|
-| Arrays, linear and radial, optionally kept as a group | M |
+| ~~Arrays, linear and radial, optionally kept as a group~~: done (`array`, AR, and `edit_array`: linear, radial, matrix, along a path and elevated, each kept as an array of groups, [arrays](docs/areas/arrays.md)) | M |
 | ~~Groups (model groups) with group types, edit group, and exclude a member~~: done (`create_group`, `model_group`, `detail_group`, `edit_group`, `exclude_member`, group types, [groups](docs/areas/groups.md)) | L |
 | ~~Pin and unpin~~: done (`pin` and `unpin`, PN and UP, keep elements where they are, and the commands that place, draw or delete them refuse them, `modify`'s placing fields included); ~~a selection filter~~ (`selection.rs`) and ~~match type properties~~ (`match_properties`, MA): done | S |
 | ~~Locked and equal dimension constraints~~: done (`constraints.rs`: padlocks and EQ on aligned and linear dimensions, kept after every command); ~~dimensions bound to parameters (labels)~~: done in the Family Editor | M |

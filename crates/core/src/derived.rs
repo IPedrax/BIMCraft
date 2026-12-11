@@ -198,6 +198,7 @@ pub const RARE: &[&str] = &[
     // A storey's ceilings, which a stair's headroom is measured to.
     "ceiling",
     "modelgroup",
+    "array",
     "detailgroup",
     // Footings under walls, which a command that moves a wall takes along (`glue::footings_of`): a few hundred at most.
     "stripfooting",

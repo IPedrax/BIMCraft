@@ -63,6 +63,7 @@ mod stairgrips;
 mod stairtype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
+mod array;
 mod asset_manager;
 mod coordination;
 mod graphics;
@@ -265,6 +266,8 @@ pub enum Tool {
     /// Scale the selection's annotation, CAD drawings, images and PDFs: how (`scale.rs`), then the point that stays or two
     /// points and the length between them.
     Scale(scale::Step),
+    /// Array the selection: how (`array.rs`), then the clicks its layout takes.
+    Array(array::Step),
     /// Mirror the selection across a line picked, or with `draw`, a line drawn from `start`.
     Mirror {
         draw: bool,
@@ -1064,6 +1067,8 @@ pub struct BimApp {
     pub(crate) image_grip: Option<(Id, usize)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
+    /// The array whose spacing grip is being dragged (`array.rs`).
+    pub(crate) array_grip: Option<Id>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
     pub(crate) pdf_page_box: Option<mesh::PdfPageBox>,
     curtain_editor: Option<curtain::CurtainEditor>,
@@ -1366,6 +1371,8 @@ pub struct BimApp {
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
     pub(crate) scaling: scale::Options,
+    /// The Array dialog's choices, kept from one Array to the next.
+    pub(crate) arraying: array::Options,
     active_option: Option<String>,
     /// The Renovation palette's status of the work new elements are drawn in (existing, demolished, new); none follows
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
@@ -2217,6 +2224,7 @@ impl BimApp {
             spot_grip: None,
             image_grip: None,
             scope_box_grip: None,
+            array_grip: None,
             pdf_page_box: None,
             curtain_editor: None,
             railing_editor: None,
@@ -2391,6 +2399,7 @@ impl BimApp {
             paste_choose: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
+            arraying: array::Options::default(),
             active_option: None,
             drawn_as: None,
             new_schedule: None,
@@ -2611,6 +2620,7 @@ impl BimApp {
             | Tool::Rotate { .. }
             | Tool::RotateNorth { .. }
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::Mirror { .. }
             | Tool::Align(_)
             | Tool::Trim(_)
@@ -3450,7 +3460,7 @@ impl BimApp {
         // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
         // Scale's length is typed in its own popup, which takes its Enter.
-        if matches!(self.tool, Tool::Scale(_)) {
+        if matches!(self.tool, Tool::Scale(_) | Tool::Array(crate::array::Step::Choose)) {
             enter = false;
         }
         // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain. Modes that own Enter for
@@ -3485,6 +3495,11 @@ impl BimApp {
                 ed.views.chain_clear();
                 enter = false;
             }
+        }
+        // Array takes a length typed in any view: the next point that far toward the cursor.
+        let typing = !self.typed_length.trim().is_empty() || !self.drawing.other.trim().is_empty();
+        if enter && typing && self.array_enter() {
+            enter = false;
         }
         if enter && let Sheet::Section(view) = self.sheet {
             self.vertical_enter(view);
@@ -4067,9 +4082,20 @@ impl BimApp {
             tool = Tool::Scale(scale::Step::Choose);
             (self.scaling.error, self.scaling.focused) = (None, false);
         }
+        // Array asks how first, as Archicad's Multiply does.
+        if let Tool::Array(_) = tool {
+            if let Some(why) = self.array_refused() {
+                self.status = Status { text: why, error: true };
+                return;
+            }
+            tool = Tool::Array(array::Step::Choose);
+            self.arraying.error = None;
+        }
         // Move, Copy, Rotate, Scale and Mirror take the selection; Align, Trim, Split and Offset pick walls, Demolish anything.
-        let edits =
-            matches!(tool, Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. });
+        let edits = matches!(
+            tool,
+            Tool::PickNewHost | Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Array(_) | Tool::Mirror { .. }
+        );
         let picks = matches!(
             tool,
             Tool::Align(_)
@@ -4482,6 +4508,7 @@ impl BimApp {
             | Tool::SlopeArrow(start)
             | Tool::AddSplitLine(start) => *start,
             Tool::Scale(scale::Step::Second(a)) => Some(*a),
+            Tool::Array(step) => BimApp::array_from(*step),
             Tool::Stair(pts) | Tool::Ramp(pts) | Tool::Railing(pts) | Tool::Mass(pts) | Tool::DetailLine(pts) | Tool::SketchLine(pts) => {
                 pts.last().copied()
             }
@@ -4878,6 +4905,7 @@ impl BimApp {
             Tool::Move(_)
             | Tool::Copy(_)
             | Tool::Scale(_)
+            | Tool::Array(_)
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -6921,6 +6949,13 @@ impl BimApp {
                     some,
                 ),
                 (
+                    Icon::Array,
+                    "Array",
+                    msg!("Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"),
+                    Some(Tool::Array(array::Step::Choose)),
+                    some,
+                ),
+                (
                     Icon::Trim,
                     "Trim/Extend to Corner",
                     msg!("Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"),
@@ -8067,6 +8102,7 @@ impl BimApp {
             Tool::RotateNorth { start: Some(_), .. } => {
                 msg!("Click the end of the angle: the model turns, and true north with it, so nothing moves in the world. Esc cancels.")
             }
+            Tool::Array(step) => self.array_prompt(*step),
             Tool::Scale(scale::Step::Choose) => msg!("Scale: choose by a percentage or by a length between two points, then OK."),
             Tool::Scale(scale::Step::Base(_)) => msg!("Click the point that stays: the selection grows or shrinks about it. Esc cancels."),
             Tool::Scale(scale::Step::First) => msg!("Click the first point, the one that stays. Esc cancels."),
@@ -8672,6 +8708,7 @@ impl BimApp {
         self.ids_of_selection_window(ctx);
         self.paste_window(ctx);
         self.scale_window(ctx);
+        self.array_window(ctx);
         self.selection_filter_window(ctx);
         self.shortcuts_window(ctx);
         // The preset editor is the dialog on top: Escape closes it alone, leaving the Settings window behind it open.

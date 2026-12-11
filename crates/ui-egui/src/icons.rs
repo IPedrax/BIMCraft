@@ -69,6 +69,11 @@ icon_names! {
     CopyClipboard,
     Rotate,
     Scale,
+    Array,
+    ArrayRadial,
+    ArrayMatrix,
+    ArrayPath,
+    ArrayElevate,
     MirrorPick,
     MirrorDraw,
     Align,
@@ -702,6 +707,43 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(14.0, 20.0), (16.0, 22.0), (18.0, 20.0)]);
             g.line(&[(12.0, 14.0), (10.0, 16.0), (12.0, 18.0)]);
             g.line(&[(20.0, 14.0), (22.0, 16.0), (20.0, 18.0)]);
+        }
+        Icon::Array => {
+            // The same block three times in a row, an arrow along them.
+            for x in [3.0, 10.0, 17.0] {
+                g.closed(&[(x, 5.0), (x + 4.5, 5.0), (x + 4.5, 9.5), (x, 9.5)]);
+            }
+            g.line(&[(3.0, 18.0), (20.0, 18.0)]);
+            g.line(&[(18.0, 16.0), (20.0, 18.0), (18.0, 20.0)]);
+        }
+        Icon::ArrayRadial => {
+            // Blocks round a centre on an arc.
+            g.arc((12.0, 13.0), 8.0, 220.0, 320.0);
+            g.closed(&[(2.5, 8.3), (6.5, 8.3), (6.5, 12.3), (2.5, 12.3)]);
+            g.closed(&[(17.5, 8.3), (21.5, 8.3), (21.5, 12.3), (17.5, 12.3)]);
+            g.circle((12.0, 14.0), 1.2);
+        }
+        Icon::ArrayMatrix => {
+            // Rows and columns of the same block.
+            for (x, y) in [(3.0, 3.0), (14.0, 3.0), (3.0, 14.0), (14.0, 14.0)] {
+                g.closed(&[(x, y), (x + 7.0, y), (x + 7.0, y + 7.0), (x, y + 7.0)]);
+            }
+        }
+        Icon::ArrayPath => {
+            // Blocks along a curve, each turned with it.
+            for (x, y) in [(2.5, 16.5), (10.0, 8.5), (17.5, 2.5)] {
+                g.closed(&[(x, y), (x + 4.0, y), (x + 4.0, y + 4.0), (x, y + 4.0)]);
+            }
+            g.line(&[(6.5, 16.5), (10.0, 12.5)]);
+            g.line(&[(14.0, 8.5), (17.5, 6.0)]);
+        }
+        Icon::ArrayElevate => {
+            // Slabs stacked straight up, an arrow beside them.
+            for y in [3.5, 10.25, 17.0] {
+                g.closed(&[(3.0, y), (14.0, y), (14.0, y + 3.5), (3.0, y + 3.5)]);
+            }
+            g.line(&[(19.5, 21.0), (19.5, 3.5)]);
+            g.line(&[(17.0, 6.0), (19.5, 3.5), (22.0, 6.0)]);
         }
         Icon::RepeatingDetail => {
             // A brick course: the same block again and again along a line.

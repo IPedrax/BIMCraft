@@ -111,8 +111,9 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
                 .into())
         }
         E::Component(_) => Ok(Kind::Model),
-        E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) => Ok(Kind::Detail),
+        E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) | E::Annotation(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),
+        E::Array(_) => Err("an array is held by its groups, which no group holds".into()),
         E::Level(_) | E::Grid(_) | E::RefPlane(_) | E::ScopeBox(_) => {
             Err("a datum is no group's: groups stand on levels and among grids".into())
         }
@@ -136,7 +137,6 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
-        E::Annotation(_) => Err("an annotation symbol is placed on a sheet or a view; group its lines as a detail group if needed".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
     }
 }
@@ -342,6 +342,9 @@ pub struct ModelGroup {
     pub members: Vec<Slot>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flexible: bool,
+    /// Revit's Origin Level Offset: how far, mm, the group stands above its level; its members rise with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -354,10 +357,12 @@ pub struct Placement {
     pub at: P2,
     pub angle: f64,
     pub mirrored: bool,
+    /// How far up its members stand, mm (a model group's offset).
+    pub rise: f64,
 }
 
 impl Placement {
-    pub const NONE: Placement = Placement { at: P2(0.0, 0.0), angle: 0.0, mirrored: false };
+    pub const NONE: Placement = Placement { at: P2(0.0, 0.0), angle: 0.0, mirrored: false, rise: 0.0 };
 
     /// The group's frame to the project: mirrored, turned, then moved, to the picometre ([`nano`]). (Not to the micron: a
     /// note's angle is worked out from two points it places, a metre apart, and a micron of either would turn it by a
@@ -403,7 +408,7 @@ pub fn instance(e: &Element) -> Option<Instance<'_>> {
         Element::ModelGroup(g) => Some(Instance {
             kind: Kind::Model,
             type_name: &g.type_name,
-            placement: Placement { at: g.at, angle: g.angle, mirrored: g.mirrored },
+            placement: Placement { at: g.at, angle: g.angle, mirrored: g.mirrored, rise: g.offset },
             on: g.level,
             levels: &g.levels,
             members: &g.members,
@@ -412,7 +417,7 @@ pub fn instance(e: &Element) -> Option<Instance<'_>> {
         Element::DetailGroup(g) => Some(Instance {
             kind: Kind::Detail,
             type_name: &g.type_name,
-            placement: Placement { at: g.at, angle: g.angle, mirrored: g.mirrored },
+            placement: Placement { at: g.at, angle: g.angle, mirrored: g.mirrored, rise: 0.0 },
             on: g.view,
             levels: &[],
             members: &g.members,
@@ -807,7 +812,8 @@ pub fn place(m: &Model, t: &GroupType, x: &Member, f: &Frame) -> Result<Element,
     let e = dimension_placed(e, f);
     let fwd = p.forward();
     let e = moved(m, e, &fwd, (p.mirrored, p.angle), &|_| len)?;
-    Ok(e)
+    // Raised with the group: a door or a window of a wall of the group rises with its wall.
+    Ok(if p.rise == 0.0 || len.is_some() { e } else { crate::relevel::lifted(m, &e, p.rise).unwrap_or(e) })
 }
 
 /// Element `e` of an instance at `p`, as its type would hold it: what it names swapped by `map` (elements to members, levels
@@ -818,7 +824,10 @@ pub fn capture(m: &Model, e: &Element, p: Placement, map: &BTreeMap<Guid, Guid>,
         _ => None,
     };
     let back = p.backward();
-    let mut c = moved(m, e.clone(), &back, (p.mirrored, -p.angle), &|_| len)?;
+    // Lowered by the group's offset first: a door or a window of a wall of the group comes down with its wall.
+    let own_host = matches!(e, Element::Door(o) | Element::Window(o) if map.contains_key(&o.host));
+    let low = if p.rise == 0.0 || own_host { None } else { crate::relevel::lifted(m, e, -p.rise) };
+    let mut c = moved(m, low.unwrap_or_else(|| e.clone()), &back, (p.mirrored, -p.angle), &|_| len)?;
     // A mirrored note was turned by the group's angle as well as kept reading the right way: take the turn back.
     if let (Element::Text(n), Element::Text(was), true) = (&mut c, e, p.mirrored) {
         n.angle = (was.angle - p.angle).rem_euclid(360.0);
@@ -886,6 +895,7 @@ pub fn points_of(m: &Model, e: &Element) -> Vec<P2> {
         Element::Room(r) => vec![r.point],
         Element::Dimension(d) => vec![d.at],
         Element::Text(n) => vec![n.at],
+        Element::Annotation(a) => vec![a.at],
         Element::Door(_) | Element::Window(_) => Vec::new(),
         Element::Rebar(rb) => rb.path.iter().map(|q| P2(q[0], q[1])).collect(),
         Element::Component(c) => vec![c.at],
@@ -1292,6 +1302,7 @@ pub fn set_view(e: &mut Element, view: Guid) {
         Element::DetailLine(l) => l.view = view,
         Element::FilledRegion(r) => r.view = view,
         Element::Text(n) => n.view = view,
+        Element::Annotation(a) => a.view = view,
         _ => {}
     }
 }
@@ -1344,7 +1355,7 @@ impl RepeatingDetail {
         self.places()
             .unwrap_or_default()
             .into_iter()
-            .flat_map(|(at, angle)| placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored }))
+            .flat_map(|(at, angle)| placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored, rise: 0.0 }))
             .collect()
     }
 }
@@ -1402,6 +1413,10 @@ pub(crate) fn check_instance(m: &Model, id: Id, who: &str, e: &Element, grouped:
         }
         if inst.levels.first().is_some_and(|l| *l != inst.on) {
             return Err(format!("{who}: its first level is the level it stands on"));
+        }
+        let rise = inst.placement.rise;
+        if !rise.is_finite() || rise.abs() > crate::model::MAX_COORD {
+            return Err(format!("{who}: its offset {rise} mm isn't a height in range"));
         }
     }
     Ok(())

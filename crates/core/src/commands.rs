@@ -2919,6 +2919,37 @@ pub static ALL: &[Command] = &[
         crate::relevel::change_level,
     ),
     edit(
+        "array",
+        ui_msg!("Array"),
+        &["AR"],
+        "{ids, count, kind?: linear|radial|matrix|path|elevate, fit?: second|last|last_space, to?: [dx, dy], rows?, to2?: [dx, dy], \
+         centre?: [x, y], angle?, path?: {a line's fields} | path_of?: id, spacing?, rotate?, rise?, group?, name?} Revit's Array \
+         with Archicad's layouts: `count` items with the first (a matrix's columns, `rows` of them). `fit` says what the spacing \
+         measures to, as Revit's Move To: `second` (the default) the second item, `last` the last (the items spread between), \
+         `last_space` one space past the last (Archicad's Distribute -1). `linear`: `to` [dx, dy] from the first. `radial`: \
+         turned round `centre` by `angle` degrees counter-clockwise (a whole turn with `last` spreads round it). `matrix`: `to` \
+         along its columns and `to2` along its rows. `path`: along `path` (a line, an arc, a polyline, a spline: a curve's \
+         fields) or the line of element `path_of` (a wall, a grid, a reference plane, a detail line, a run), `spacing` mm apart \
+         along it from its start (or to its end, with `last`), each turned with it when `rotate`. `elevate`: `rise` mm up for \
+         each, the copies plain elements. With `group` (the default, Revit's Group and Associate), the selection becomes a \
+         group (`name`, or Model Group 1… / Group 1…; one group selected is used as it is) and each item a group of it, kept as \
+         an array: `edit_array` changes it, moving one item of a linear array or a matrix respaces the rest, moving all moves \
+         it, deleting one leaves its place empty. With `group: false` the copies are plain elements, `rise` mm higher each. At \
+         most 1000 items. Returns {id, groups, type} (with `group`) or {ids}",
+        crate::array::array,
+    ),
+    edit(
+        "edit_array",
+        ui_msg!("Edit Array"),
+        &[],
+        "{id, count?, rows?, fit?, to?, to2?, centre?, angle?, path? | path_of?, spacing?, rotate?, dissolve?} changes the array \
+         `id` names (the array, or any of its groups), as a click on its number on a plan does: a new `count` (or `rows`) adds \
+         items past the last or deletes those past the new end; `fit` second keeps the spacing, `last` the last item where it \
+         is; the other fields are `array`'s. `dissolve: true` takes the array away and leaves its groups as they stand. Returns \
+         {id, count, rows, groups, deleted} or {dissolved, groups}",
+        crate::array::edit_array,
+    ),
+    edit(
         "mirror",
         ui_msg!("Mirror"),
         &["MM", "DM"],
@@ -3202,11 +3233,13 @@ pub static ALL: &[Command] = &[
         "model_group",
         ui_msg!("Place Model Group"),
         &["MG"],
-        "{type, at: [x,y], angle?, mirrored?, level? | levels?: [level, …], flexible?} a model group of type `type` placed \
+        "{type, at: [x,y], angle?, mirrored?, level? | levels?: [level, …], flexible?, offset?} a model group of type `type` placed \
          with its origin at `at`, turned and mirrored as `detail_group`, on `level` (the lowest by default), or one on each of \
          `levels`, as Revit's Paste Aligned to Selected Levels. A member naming a level above the group's own names the level as \
          many storeys up from where it is placed. A group that isn't `flexible` is placed only where those storeys are as high \
-         as its type's; a flexible one anywhere, its members' tops reaching the levels there. Returns {id | ids, members}",
+         as its type's; a flexible one anywhere, its members' tops reaching the levels there. `offset` (mm, Revit's Origin Level \
+         Offset) stands it that far above its level, its members raised with it; `move` and `copy` with a dz change it. Returns \
+         {id | ids, members}",
         crate::groups::commands::model_group,
     ),
     edit(
@@ -5804,7 +5837,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .collect();
             extra.insert("followed_by".into(), json!(on));
         }
+        Element::Array(a) => {
+            extra.insert("groups".into(), json!(a.members.iter().map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+            extra.insert("items".into(), json!(a.items()));
+        }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
+            extra.insert("array".into(), json!(crate::array::of_group(m, id)));
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
             extra.insert(
                 "excluded".into(),
@@ -25685,6 +25723,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (g.at, g.angle) = turned(f, g.at, g.angle);
             g.mirrored ^= mo.mirror;
         }
+        // Its layout goes with it, and its groups follow (`array::keep`); a mirror image of it is its groups'.
+        Element::Array(_) if mo.mirror => {
+            return Err(bad(c, format!("array {id} isn't mirrored: mirror its groups after `edit_array {{id: {id}, dissolve: true}}`")));
+        }
+        // A door's or a window's array is along its wall: its items, moved, move it (`array::keep`).
+        Element::Array(a) if a.host.is_some() => {}
+        Element::Array(a) => *a = a.moved(f, 0.0),
         Element::RepeatingDetail(r) => {
             (r.start, r.end) = (f(r.start), f(r.end));
             r.mirrored ^= mo.mirror;
@@ -26590,10 +26635,13 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
 
 /// Copies of elements taken by `mo`, with the doors and windows of copied walls; the copies' ids.
 /// Copied dimensions and tags go onto the copies of what they measure and name, where there are.
-fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
+pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     let m = &s.model;
     if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
         return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
+    }
+    if let Some(id) = ids.iter().find(|id| matches!(m.elements.get(**id), Some(Element::Array(_)))) {
+        return Err(bad(c, format!("array {id} isn't copied: copy its groups, or array the first of them again")));
     }
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
     let kept: Vec<Id> =
@@ -27398,17 +27446,23 @@ fn levels_apart(m: &Model, ids: &[Id]) -> (Vec<Id>, Vec<Id>) {
 
 /// Each of `ids` raised by `dz` (`relevel::lifted`); a door or a window whose wall goes up with it stays on it as it is, and what
 /// has no height of its own stays. A group is refused: its members are its type's.
-fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
+pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
     if dz == 0.0 {
         return Ok(());
     }
     let m = &s.model;
     let raised: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    // A model group rises by its offset, its members with it as it places them.
+    let groups: Vec<Id> = ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::ModelGroup(_)))).collect();
+    let in_groups: BTreeSet<Id> = groups.iter().flat_map(|g| crate::groups::members(m, *g)).collect();
     let mut changed = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        if groups.contains(&id) || in_groups.contains(&id) {
+            continue;
+        }
         if crate::groups::instance(e).is_some() {
-            return Err(bad(c, format!("{} {id} is a group: it moves in plan; raise its members in Edit Group", e.category())));
+            return Err(bad(c, format!("{} {id} is a detail group: it moves in its view, not up or down", e.category())));
         }
         if let Element::Door(o) | Element::Window(o) = e
             && raised.contains(&o.host)
@@ -27425,7 +27479,22 @@ fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
             *slot = e;
         }
     }
+    for g in groups {
+        if let Some(Element::ModelGroup(x)) = s.model_mut().elements.get_mut(g) {
+            x.offset = micron_z(x.offset + dz);
+        }
+        let gone = crate::groups::regenerate(s.model_mut(), g).map_err(|e| bad(c, e))?;
+        let ids: Vec<Id> = gone.iter().filter_map(|g| s.model.elements.id(*g)).collect();
+        if !ids.is_empty() {
+            delete_ids(s, &ids)?;
+        }
+    }
     Ok(())
+}
+
+/// A height to the micron.
+fn micron_z(z: f64) -> f64 {
+    (z * 1e3).round() / 1e3 + 0.0
 }
 
 fn move_elements(s: &mut Session, p: &Value) -> R {
