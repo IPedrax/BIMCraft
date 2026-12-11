@@ -140,7 +140,7 @@ msgstr ""
 msgid "3. Classify: by hand, or with your AI agent."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:448
+#: crates/ui-egui/src/plugin_panels.rs:468
 msgid "30 min hang guard"
 msgstr ""
 
@@ -632,7 +632,7 @@ msgstr ""
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:506
+#: crates/ui-egui/src/plugin_panels.rs:526
 msgid "A plugin call is already running."
 msgstr ""
 
@@ -3404,7 +3404,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/opening.rs:200
 #: crates/ui-egui/src/parameters.rs:901
 #: crates/ui-egui/src/plugin_form.rs:546
-#: crates/ui-egui/src/plugin_panels.rs:440
+#: crates/ui-egui/src/plugin_panels.rs:460
 #: crates/ui-egui/src/plugins.rs:518
 #: crates/ui-egui/src/plugins.rs:744
 #: crates/ui-egui/src/presets.rs:422
@@ -4169,7 +4169,7 @@ msgstr "清除替换"
 msgid "Clear Recent Files"
 msgstr "清除最近的文件"
 
-#: crates/ui-egui/src/plugin_panels.rs:1135
+#: crates/ui-egui/src/plugin_panels.rs:1155
 msgid "Clear search"
 msgstr ""
 
@@ -15046,7 +15046,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "此网络中没有主机使用该代码：请同时输入主机的地址"
 
-#: crates/ui-egui/src/plugin_panels.rs:1188
+#: crates/ui-egui/src/plugin_panels.rs:1208
 msgid "No items"
 msgstr ""
 
@@ -15109,7 +15109,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr "暂无数据行：{}为空。"
 
-#: crates/ui-egui/src/plugin_panels.rs:1186
+#: crates/ui-egui/src/plugin_panels.rs:1206
 msgid "No script matches"
 msgstr ""
 
@@ -15546,7 +15546,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:319
 #: crates/ui-egui/src/plugin_form.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:1098
+#: crates/ui-egui/src/plugin_panels.rs:1118
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
 #: crates/ui-rune/src/status.rs:39
@@ -19173,7 +19173,7 @@ msgid "Refined draws solid plum guides and a pill badge; Classic the dashed mage
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:380
+#: crates/ui-egui/src/plugin_panels.rs:400
 #: crates/ui-egui/src/plugins.rs:886
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
@@ -20442,7 +20442,7 @@ msgstr ""
 msgid "Running {}…"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:431
+#: crates/ui-egui/src/plugin_panels.rs:451
 #: crates/ui-egui/src/pyaddins.rs:995
 msgid "Running…"
 msgstr ""
@@ -20451,7 +20451,7 @@ msgstr ""
 msgid "Runs"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:1111
+#: crates/ui-egui/src/plugin_panels.rs:1131
 #: crates/ui-egui/src/plugins.rs:554
 msgid "Runs the plugin's command"
 msgstr ""
@@ -20885,7 +20885,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:1125
+#: crates/ui-egui/src/plugin_panels.rs:1145
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr ""
@@ -24382,12 +24382,12 @@ msgstr ""
 msgid "The plugin may now use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:352
+#: crates/ui-egui/src/plugin_panels.rs:372
 #: crates/ui-rune/src/app/plugins.rs:116
 msgid "The plugin's panel couldn't be shown"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:699
+#: crates/ui-egui/src/plugin_panels.rs:719
 #: crates/ui-rune/src/discipline/pluginpanel.rs:266
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
@@ -28214,7 +28214,7 @@ msgstr ""
 msgid "automatic"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:448
+#: crates/ui-egui/src/plugin_panels.rs:468
 msgid "batch"
 msgstr ""
 
@@ -29848,7 +29848,7 @@ msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:583
-#: crates/ui-egui/src/plugin_panels.rs:1098
+#: crates/ui-egui/src/plugin_panels.rs:1118
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
 #: crates/ui-rune/src/status.rs:37
@@ -30050,7 +30050,7 @@ msgstr "{}："
 #: crates/ui-egui/src/plugin_form.rs:270
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/plugin_form.rs:288
-#: crates/ui-egui/src/plugin_panels.rs:914
+#: crates/ui-egui/src/plugin_panels.rs:934
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
 msgstr ""
@@ -30096,7 +30096,7 @@ msgid "{}: Name"
 msgstr "{}：名称"
 
 #: crates/ui-egui/src/plugin_form.rs:453
-#: crates/ui-egui/src/plugin_panels.rs:916
+#: crates/ui-egui/src/plugin_panels.rs:936
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
 msgstr ""
