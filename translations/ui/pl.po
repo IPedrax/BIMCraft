@@ -3878,112 +3878,112 @@ msgstr "Budowa"
 
 #: crates/ui-egui/src/export/mod.rs:841
 msgid "Content"
-msgstr ""
+msgstr "Zawartość"
 
 #: crates/ui-egui/src/dimtypes.rs:108
 msgid "Continuous"
-msgstr ""
+msgstr "Ciągły"
 
 #: crates/ui-egui/src/settings.rs:807
 msgid "Control port"
-msgstr ""
+msgstr "Port sterowania"
 
 #: crates/ui-egui/src/coordinates.rs:33
 msgid "Convert"
-msgstr ""
+msgstr "Konwertuj"
 
 #: crates/ui-egui/src/lib.rs:6149
 msgid "Convert Back"
-msgstr ""
+msgstr "Przywróć poprzednią postać"
 
 #: crates/ui-egui/src/lib.rs:6146
 msgid "Convert Back: make this sketched stair the stair it was before it was converted"
-msgstr ""
+msgstr "Przywróć poprzednią postać: przywróć tymczasowy szkic schodów do postaci sprzed konwersji"
 
 #: crates/ui-egui/src/lib.rs:3726
 msgid "Convert Lines"
-msgstr ""
+msgstr "Konwertuj linie"
 
 #: crates/ui-egui/src/lib.rs:3724
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
-msgstr ""
+msgstr "Konwertuj linie: zamień wybrane linie gięcia na linie podziału, aby górna część nadal zginana była wzdłuż nich"
 
 #: crates/ui-egui/src/draw.rs:1142
 msgid "Convert Spline"
-msgstr ""
+msgstr "Konwertuj krzywą składania"
 
 #: crates/ui-egui/src/draw.rs:1140
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
-msgstr ""
+msgstr "Konwertuj krzywą składania: krzywa przechodząca przez punkty zostaje zamieniona na tę samą krzywą określoną przez punkty kontrolne albo odwrotnie"
 
 #: crates/ui-egui/src/lib.rs:6142
 msgid "Convert to Sketch"
-msgstr ""
+msgstr "Konwertuj na szkic"
 
 #: crates/ui-egui/src/lib.rs:6139
 msgid "Convert to Sketch: turn every riser into a line you can drag by its ends, to match an odd shape"
-msgstr ""
+msgstr "Konwertuj na szkic: zamień każdy podstopień na linię, którą można przeciągnąć za końce, aby dopasować schody do niestandardowego kształtu"
 
 #: crates/ui-egui/src/codes.rs:1388
 msgid "Cooling design temperature"
-msgstr ""
+msgstr "Projektowa temperatura chłodzenia"
 
 #: crates/ui-egui/src/spots.rs:327
 msgid "Coordinate Origin"
-msgstr ""
+msgstr "Początek układu współrzędnych"
 
 #: crates/ui-egui/src/spots.rs:264
 msgid "Coordinates acquired from {}."
-msgstr ""
+msgstr "Pobrano współrzędne z {}."
 
 #: crates/ui-egui/src/export/mod.rs:693
 msgid "Coordinates from"
-msgstr ""
+msgstr "Współrzędne z"
 
 #: crates/ui-egui/src/coordinates.rs:1293
 msgid "Coordinates reset: shared coordinates are the file's own."
-msgstr ""
+msgstr "Zresetowano współrzędne: współrzędne współdzielone należą do pliku."
 
 #: crates/ui-egui/src/export/mod.rs:158
 msgid "Coordination"
-msgstr ""
+msgstr "Koordynacja"
 
 #: crates/ui-egui/src/plugins.rs:363
 #: crates/ui-egui/src/revit.rs:262
 msgid "Copied"
-msgstr ""
+msgstr "Skopiowano"
 
 #: crates/ui-egui/src/inquiry.rs:178
 msgid "Copied the names of {} {}."
-msgstr ""
+msgstr "Skopiowano nazwy: {} {}."
 
 #: crates/ui-egui/src/inquiry.rs:195
 msgid "Copied {} GUIDs."
-msgstr ""
+msgstr "Skopiowano {} identyfikatorów GUID."
 
 #: crates/ui-egui/src/inquiry.rs:194
 msgid "Copied {} IDs."
-msgstr ""
+msgstr "Skopiowano {} identyfikatorów."
 
 #: crates/ui-egui/src/inquiry.rs:196
 msgid "Copied {} IFC GlobalIds."
-msgstr ""
+msgstr "Skopiowano {} identyfikatorów IFC GlobalId."
 
 #: crates/ui-egui/src/clipboard.rs:308
 msgid "Copied {} elements to the clipboard."
-msgstr ""
+msgstr "Skopiowano {} elementów do schowka."
 
 #: crates/ui-egui/src/inquiry.rs:197
 msgid "Copied {} rows, tab-separated."
-msgstr ""
+msgstr "Skopiowano {} wierszy rozdzielonych znakami tabulacji."
 
 #: crates/ui-egui/src/export/mod.rs:524
 msgid "Copies"
-msgstr ""
+msgstr "Kopie"
 
 #: crates/core/src/model.rs:4537
 msgid "Copper"
-msgstr ""
+msgstr "Miedź"
 
 #: crates/core/src/commands.rs:2266
 #: crates/ui-egui/src/codes/tree.rs:318
