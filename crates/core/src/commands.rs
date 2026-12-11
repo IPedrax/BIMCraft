@@ -14516,6 +14516,18 @@ fn unsupported(name: &str, id: Id, flag: &str, flips: Flips) -> String {
     format!("{name} {id} can't flip `{flag}`: it can flip {can}")
 }
 
+/// The flags of an explicitly selected opening after its requested turn.
+fn turned_opening(o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<bool>, facing: Option<bool>) -> (bool, bool) {
+    let (h, f) = (o.flip_hand, o.flip_facing);
+    match cycle {
+        Some(Cycle::Auto) if flips.hand => (!h, f ^ (h && flips.facing)),
+        Some(Cycle::Auto) => (h, f ^ flips.facing),
+        Some(Cycle::Hand) => (!h, f ^ h),
+        Some(Cycle::Facing) => (h, !f),
+        None => (hand.unwrap_or(h), facing.unwrap_or(f)),
+    }
+}
+
 /// Walls turned round about their location lines: they run the other way, so their exterior sides
 /// go to the other side; their doors and windows stay where they are, swinging and hinged as they were.
 /// Doors and windows in `ids` are turned over as `hand`, `facing` or `cycle` say.
@@ -14564,8 +14576,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A flipped wall's doors and windows turn round with it: a pinned one stops it.
     let guids: BTreeSet<Guid> = walls.iter().map(|id| m.guid(*id)).collect();
+    let carried = hosted_openings(m, &guids);
     let mut blocked = ids.clone();
-    blocked.extend(hosted_openings(m, &guids));
+    blocked.extend(&carried);
     refuse_pinned(c, m, &blocked, "flip")?;
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
     let flipped: BTreeMap<Id, Stair> = ids
@@ -14575,7 +14588,50 @@ fn flip(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
-    let explicit: BTreeSet<Id> = openings.iter().copied().collect();
+    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
+    let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
+    let mut dimensions = Vec::new();
+    let mut sides = Vec::new();
+    if !walls.is_empty() {
+        sides = face_hosted(m, &walls).1;
+        let lookup = m.lookup();
+        let candidates: BTreeSet<_> = guids.iter().chain(&opening_guids).flat_map(|g| lookup.referrers(g)).collect();
+        // The wall's faces and its openings' jambs swap. Centre lines without a particular end stay put.
+        let turn_ref = |r: Reference| {
+            let face = if guids.contains(&r.id) {
+                r.face.flipped()
+            } else if opening_guids.contains(&r.id) {
+                r.face.mirrored()
+            } else {
+                return r;
+            };
+            Reference { face, point: r.point.map(End::other), ..r }
+        };
+        for id in candidates {
+            if let Some(Element::Dimension(d)) = m.elements.get(id)
+                && d.refs.iter().any(|&r| turn_ref(r) != r)
+            {
+                dimensions.push((id, d.refs.iter().copied().map(turn_ref).collect::<Vec<_>>()));
+            }
+        }
+    }
+    let mut states = Map::new();
+    let mut turned = Vec::new();
+    for &id in openings.iter().chain(carried.iter().filter(|id| !capable.contains_key(id))) {
+        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { continue };
+        let offset = lengths.get(&o.host).map_or(o.offset, |length| length - o.offset);
+        // Explicitly selected openings take their own turn even when their host also flips.
+        let (h, f) = if let Some(&flips) = capable.get(&id) {
+            let (h, f) = turned_opening(o, flips, cycle, hand, facing);
+            states.insert(id.to_string(), json!({"hand": h, "facing": f}));
+            (h, f)
+        } else {
+            (!o.flip_hand, !o.flip_facing)
+        };
+        if (offset.to_bits(), h, f) != (o.offset.to_bits(), o.flip_hand, o.flip_facing) {
+            turned.push((id, offset, h, f));
+        }
+    }
     let m = s.model_mut();
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
@@ -14584,92 +14640,33 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A ramp climbs the other way along what was drawn.
     for id in &ids {
-        if let Some(Element::Ramp(r)) = m.elements.get_mut(id) {
+        if let Some(Element::Ramp(r)) = m.elements.get_mut(*id) {
             r.flipped = !r.flipped;
         }
     }
-    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
-    for (id, e) in m.elements.iter_mut() {
-        match e {
-            Element::Wall(w) if walls.contains(id) => {
-                std::mem::swap(&mut w.start, &mut w.end);
-                w.arc = -w.arc + 0.0;
-            }
-            Element::Door(o) | Element::Window(o) if lengths.contains_key(&o.host) => {
-                o.offset = lengths.get(&o.host).copied().unwrap_or_default() - o.offset;
-                // One listed as well takes its own flip below: the wall moves it, but doesn't turn it.
-                if !explicit.contains(id) {
-                    (o.flip_facing, o.flip_hand) = (!o.flip_facing, !o.flip_hand);
-                }
-            }
-            // On a side of the flipped wall: the same face, which is now its other side, as far from its other end.
-            Element::Component(cp) => {
-                if let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
-                    && let Some(length) = lengths.get(element)
-                {
-                    uv[0] = length - uv[0];
-                    *face = face.other_side();
-                }
-            }
-            _ => {}
+    for id in walls {
+        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
+            std::mem::swap(&mut w.start, &mut w.end);
+            w.arc = -w.arc + 0.0;
         }
     }
-    let hosts: BTreeMap<Guid, Guid> = m
-        .elements
-        .with_guids()
-        .filter_map(|(_, id, e)| match e {
-            Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-            _ => None,
-        })
-        .collect();
-    // Dimensions keep to the same lines: a flipped wall's left and right swap, and its start and end, and its doors' jambs'.
-    for e in m.elements.values_mut() {
-        if let Element::Dimension(d) = e {
-            for r in &mut d.refs {
-                // A flipped wall runs the other way, and across it in to out is out to in: an end swaps too.
-                if lengths.contains_key(&r.id) {
-                    r.face = r.face.flipped();
-                    r.point = r.point.map(End::other);
-                } else if hosts.get(&r.id).is_some_and(|h| lengths.contains_key(h)) {
-                    r.face = r.face.mirrored();
-                    r.point = r.point.map(End::other);
-                }
-            }
+    for (id, offset, h, f) in turned {
+        if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
+            (o.offset, o.flip_hand, o.flip_facing) = (offset, h, f);
         }
     }
-    // The listed openings turn by the rule asked for, their own where `cycle` is `auto`.
-    let mut states = Map::new();
-    for &id in &openings {
-        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) else { continue };
-        let flips = capable.get(&id).copied().unwrap_or_default();
-        match cycle {
-            Some(Cycle::Auto) => {
-                if flips.hand {
-                    let was = o.flip_hand;
-                    o.flip_hand = !was;
-                    if flips.facing {
-                        o.flip_facing ^= was;
-                    }
-                } else if flips.facing {
-                    o.flip_facing = !o.flip_facing;
-                }
-            }
-            Some(Cycle::Hand) => {
-                let was = o.flip_hand;
-                o.flip_hand = !was;
-                o.flip_facing ^= was;
-            }
-            Some(Cycle::Facing) => o.flip_facing = !o.flip_facing,
-            None => {
-                if let Some(hand) = hand {
-                    o.flip_hand = hand;
-                }
-                if let Some(facing) = facing {
-                    o.flip_facing = facing;
-                }
-            }
+    for id in sides {
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id)
+            && let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
+        {
+            uv[0] = lengths[element] - uv[0];
+            *face = face.other_side();
         }
-        states.insert(id.to_string(), json!({"hand": o.flip_hand, "facing": o.flip_facing}));
+    }
+    for (id, refs) in dimensions {
+        if let Some(Element::Dimension(d)) = m.elements.get_mut(id) {
+            d.refs = refs;
+        }
     }
     Ok(json!({"flipped": ids, "states": states}))
 }
@@ -26085,11 +26082,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     let moving: BTreeSet<Id> = ids.iter().copied().collect();
     let moving_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // A wall carries its doors and windows, or shifts them when its start moves: a pinned one stops the wall too.
-    let mut blocked = ids.to_vec();
+    let mut with_openings = ids.to_vec();
     if end != Some(false) {
-        blocked.extend(hosted_openings(m, &moving_guids));
+        with_openings.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    refuse_pinned(c, m, &with_openings, "move")?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -26506,31 +26503,37 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         m.elements.insert(id, e);
     }
     for id in flipped {
-        massing::mirrored(m, id);
+        massing::mirrored_with_lookup(m, id, &lookup);
     }
-    // Dimensions keep to the same lines of mirrored walls, which run the other way: their starts
-    // and ends swap, and their doors' and windows' jambs.
+    // The moved elements and the openings they carry keep their GUIDs. Only dimensions that point at
+    // them can need a different witness after the reflection.
     if mo.mirror && end.is_none() {
-        let hosts: BTreeMap<Guid, Guid> = m
-            .elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-                _ => None,
-            })
-            .collect();
-        let turned = |id: &Guid| moving_guids.contains(id) || hosts.get(id).is_some_and(|h| moving_guids.contains(h));
-        let columns: BTreeSet<Guid> = moving_guids
-            .iter()
-            .copied()
-            .filter(|g| matches!(m.elements.get(*g), Some(Element::Column(_) | Element::StructuralColumn(_))))
-            .collect();
-        for e in m.elements.values_mut() {
-            if let Element::Dimension(d) = e {
-                d.refs
-                    .iter_mut()
-                    .filter(|r| turned(&r.id))
-                    .for_each(|r| *r = if columns.contains(&r.id) { r.mirrored_column() } else { r.mirrored(hosts.contains_key(&r.id)) });
+        let turned: BTreeSet<Guid> = with_openings.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        let referrers: BTreeSet<Id> = turned.iter().flat_map(|target| lookup.referrers(target)).collect();
+        for id in referrers {
+            let Some(Element::Dimension(d)) = m.elements.get(id) else { continue };
+            let changes: Vec<_> = d
+                .refs
+                .iter()
+                .enumerate()
+                .filter_map(|(index, r)| {
+                    if !turned.contains(&r.id) {
+                        return None;
+                    }
+                    let mirrored = match m.elements.get(r.id) {
+                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
+                        _ => r.mirrored(false),
+                    };
+                    (mirrored != *r).then_some((index, mirrored))
+                })
+                .collect();
+            if !changes.is_empty()
+                && let Some(Element::Dimension(d)) = m.elements.get_mut(id)
+            {
+                for (index, mirrored) in changes {
+                    d.refs[index] = mirrored;
+                }
             }
         }
     }

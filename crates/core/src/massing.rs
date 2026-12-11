@@ -227,14 +227,25 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Face) -> Result<(), St
 /// A mass mirrored in place runs its outline round the other way, so its edge `f` of `n` is edge `n - 2 - f` (mod `n`) now:
 /// the faces its walls were made on, numbered again, so they follow the same edges.
 pub fn mirrored(m: &mut Model, mass: Id) {
+    let lookup = m.lookup();
+    mirrored_with_lookup(m, mass, &lookup);
+}
+
+// A relocation already has the referrers of every mass it moves. Renumbering edges keeps those links.
+pub(crate) fn mirrored_with_lookup(m: &mut Model, mass: Id, lookup: &crate::derived::Lookup) {
     let (Some(Element::Mass(ms)), Some(guid)) = (m.elements.get(mass), m.elements.guid(mass)) else { return };
     let n = ms.boundary.len();
-    for params in m.elements.values_mut().filter_map(Element::params_mut) {
-        if let Some(o) = params.get_mut(FACE).and_then(Value::as_object_mut)
-            && mark(o, "mass") == Some(guid)
-            && let Some(f) = o.get("face").and_then(Value::as_u64).and_then(|f| usize::try_from(f).ok()).filter(|f| *f < n)
+    for id in lookup.referrers(&guid) {
+        let Some((owner, Face::Edge(face))) = m.elements.get(id).and_then(face_of) else { continue };
+        if owner != guid || face >= n {
+            continue;
+        }
+        let mirrored = (2 * n - 2 - face) % n;
+        if mirrored != face
+            && let Some(mark) =
+                m.elements.get_mut(id).and_then(Element::params_mut).and_then(|p| p.get_mut(FACE)).and_then(Value::as_object_mut)
         {
-            o.insert("face".into(), Value::from((2 * n - 2 - f) % n));
+            mark.insert("face".into(), Value::from(mirrored));
         }
     }
 }

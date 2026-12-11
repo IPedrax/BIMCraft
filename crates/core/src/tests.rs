@@ -6571,6 +6571,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
 }
 
 #[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
+    }
+}
+
+#[test]
 fn a_schedule_of_mass_floors_gives_each_masses_floor_area_and_volume_on_each_level() {
     let mut s = Session::new();
     let (_, _) = tower(&mut s);
