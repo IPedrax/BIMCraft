@@ -5354,11 +5354,11 @@ msgstr "Renderuj widok 3D na karcie graficznej"
 
 #: crates/ui-egui/src/editor/sketch.rs:1295
 msgid "Draw the path: lines and arcs end to end, open or closed; then Edit Profile."
-msgstr ""
+msgstr "Narysuj ścieżkę: linie i łuki, od końca do końca, zamknięte lub otwarte; następnie wybierz Edytuj profil."
 
 #: crates/ui-egui/src/export/mod.rs:372
 msgid "Draw the region first"
-msgstr ""
+msgstr "Najpierw narysuj region"
 
 #: crates/ui-egui/src/properties.rs:470
 msgid "Drawing"
@@ -5366,32 +5366,32 @@ msgstr "Rysunek"
 
 #: crates/ui-egui/src/export/mod.rs:1126
 msgid "Drawing the preview…"
-msgstr ""
+msgstr "Tworzenie podglądu…"
 
 #: crates/ui-egui/src/start.rs:433
 msgid "Drawing…"
-msgstr ""
+msgstr "Rysowanie…"
 
 #: crates/core/src/title_starters.rs:64
 #: crates/core/src/title_starters.rs:84
 msgid "Drawn by"
-msgstr ""
+msgstr "Narysował"
 
 #: crates/core/src/commands.rs:1073
 msgid "Duct"
-msgstr ""
+msgstr "Kanał"
 
 #: crates/core/src/codes.rs:422
 msgid "Ducts and Piping"
-msgstr ""
+msgstr "Kanały i rury"
 
 #: crates/core/src/curtain.rs:721
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
-msgstr ""
+msgstr "Ze względu na zdefiniowaną długość ściany ostatni segment siatki rysuje nieprawidłowy panel"
 
 #: crates/ui-egui/src/pyaddins.rs:171
 msgid "Dummy Script"
-msgstr ""
+msgstr "Skrypt próbny"
 
 #: crates/ui-egui/src/browser.rs:588
 #: crates/ui-egui/src/publisher.rs:617
@@ -5402,40 +5402,40 @@ msgstr "Duplikuj"
 #: crates/ui-egui/src/parameters.rs:944
 #: crates/ui-egui/src/parameters.rs:1261
 msgid "Duplicate Checked"
-msgstr ""
+msgstr "Duplikat zaznaczony"
 
 #: crates/ui-egui/src/lib.rs:5524
 msgid "Duplicate View"
-msgstr ""
+msgstr "Duplikuj widok"
 
 #: crates/ui-egui/src/lib.rs:5522
 msgid "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
-msgstr ""
+msgstr "Duplikuj widok (DP): nowy rzut tego poziomu z własnymi opisami; z detalami zaczyna od tego rzutu; jako widok zależny zachowuje zasięg i grafikę tego rzutu"
 
 #: crates/ui-egui/src/lib.rs:5450
 msgid "Duplicate View: open a plan first"
-msgstr ""
+msgstr "Duplikuj widok: najpierw otwórz rzut"
 
 #: crates/ui-egui/src/browser.rs:590
 msgid "Duplicate as Dependent"
-msgstr ""
+msgstr "Duplikuj jako zależny"
 
 #: crates/ui-egui/src/browser.rs:589
 msgid "Duplicate with Detailing"
-msgstr ""
+msgstr "Duplikuj z detalami"
 
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:93
 msgid "Duplicate…"
-msgstr ""
+msgstr "Duplikuj…"
 
 #: crates/core/src/codes.rs:318
 msgid "Dwelling Lighting and Outlets"
-msgstr ""
+msgstr "Oświetlenie i gniazdka w mieszkaniu"
 
 #: crates/ui-egui/src/coordinates.rs:1508
 msgid "E/W"
-msgstr ""
+msgstr "W/Z"
 
 #: crates/ui-egui/src/editor/dimensions.rs:300
 #: crates/ui-egui/src/editor/dimensions.rs:393
