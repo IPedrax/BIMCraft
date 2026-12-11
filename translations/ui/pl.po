@@ -6336,16 +6336,16 @@ msgstr "Stopy i cale"
 
 #: crates/ui-egui/src/titleblocks.rs:210
 msgid "Field"
-msgstr ""
+msgstr "Pole"
 
 #: crates/ui-egui/src/titleblocks.rs:513
 msgid "Field key"
-msgstr ""
+msgstr "Klucz pola"
 
 #: crates/ui-egui/src/properties.rs:4259
 #: crates/ui-egui/src/titleblocks.rs:22
 msgid "Fields"
-msgstr ""
+msgstr "Pola"
 
 #: crates/ui-egui/src/export/mod.rs:501
 #: crates/ui-egui/src/export/mod.rs:505
@@ -6356,81 +6356,81 @@ msgstr "Plik"
 
 #: crates/ui-egui/src/publisher.rs:854
 msgid "File Names"
-msgstr ""
+msgstr "Nazwy plików"
 
 #: crates/ui-egui/src/publisher.rs:793
 msgid "File Names…"
-msgstr ""
+msgstr "Nazwy plików…"
 
 #: crates/ui-egui/src/plugins.rs:526
 msgid "File access"
-msgstr ""
+msgstr "Dostęp do plików"
 
 #: crates/ui-egui/src/publisher.rs:863
 msgid "File name"
-msgstr ""
+msgstr "Nazwa pliku"
 
 #: crates/ui-egui/src/settings.rs:347
 msgid "Files"
-msgstr ""
+msgstr "Pliki"
 
 #: crates/ui-egui/src/fillpatterns.rs:706
 msgid "Fill Patterns"
-msgstr ""
+msgstr "Wzory wypełnienia"
 
 #: crates/ui-egui/src/lib.rs:5738
 msgid "Fill Patterns: the patterns filled regions and materials fill with, simple or made from lines drawn"
-msgstr ""
+msgstr "Wzory wypełnienia: wzory, którymi wypełniane są regiony i materiały — proste lub z narysowanych linii"
 
 #: crates/ui-egui/src/graphics.rs:1482
 msgid "Fill color"
-msgstr ""
+msgstr "Kolor wypełnienia"
 
 #: crates/ui-egui/src/stairtype.rs:382
 msgid "Fill of the Visible Part"
-msgstr ""
+msgstr "Wypełnienie widocznej części"
 
 #: crates/ui-egui/src/fillpatterns.rs:764
 #: crates/ui-egui/src/fillpatterns.rs:768
 msgid "Fill patterns"
-msgstr ""
+msgstr "Wzory wypełnienia"
 
 #: crates/ui-egui/src/fillpatterns.rs:923
 msgid "Fill patterns exported to {}"
-msgstr ""
+msgstr "Wyeksportowano wzory wypełnienia do {}"
 
 #: crates/ui-egui/src/settings.rs:708
 msgid "Fill what the section box cuts"
-msgstr ""
+msgstr "Wypełnij elementy przecinane przez pola przekroju"
 
 #: crates/ui-egui/src/standards.rs:219
 msgid "Filled Arrowhead"
-msgstr ""
+msgstr "Wypełniona grot strzałki"
 
 #: crates/ui-egui/src/sketch.rs:1604
 msgid "Filled Region"
-msgstr ""
+msgstr "Wypełniony region"
 
 #: crates/ui-egui/src/sketch.rs:1605
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
-msgstr ""
+msgstr "Wypełniony region (FR): narysuj obszar wypełniony wzorem na tym widoku"
 
 #: crates/ui-egui/src/fillpatterns.rs:431
 msgid "Filled region"
-msgstr ""
+msgstr "Wypełniony region"
 
 #: crates/core/src/commands.rs:2371
 msgid "Fillet Arc"
-msgstr ""
+msgstr "Łuk zaokrąglający"
 
 #: crates/ui-egui/src/draw.rs:173
 msgid "Fillet Arc: pick two lines, then click to size the arc (or set its Radius); the lines are cut back to it"
-msgstr ""
+msgstr "Łuk zaokrąglający: wybierz dwie linie, a następnie kliknij, aby ustawić rozmiar łuku (lub wpisz promień); linie zostaną skrócone do łuku"
 
 #: crates/ui-egui/src/titleblocks.rs:377
 #: crates/ui-egui/src/underlay.rs:417
 msgid "Fills"
-msgstr ""
+msgstr "Wypełnienia"
 
 #: crates/ui-egui/src/editor/document.rs:1746
 #: crates/ui-egui/src/filter.rs:68
@@ -6442,31 +6442,31 @@ msgstr "Filtr"
 
 #: crates/ui-egui/src/graphics.rs:484
 msgid "Filter Rules"
-msgstr ""
+msgstr "Reguły filtra"
 
 #: crates/ui-egui/src/lib.rs:7114
 #: crates/ui-egui/src/lib.rs:7115
 msgid "Filter Selection"
-msgstr ""
+msgstr "Filtruj zaznaczenie"
 
 #: crates/ui-egui/src/filter.rs:72
 #: crates/ui-egui/src/properties.rs:4165
 msgid "Filter by:"
-msgstr ""
+msgstr "Filtruj według:"
 
 #: crates/ui-egui/src/graphics.rs:444
 #: crates/ui-egui/src/parameters.rs:1852
 msgid "Filter:"
-msgstr ""
+msgstr "Filtr:"
 
 #: crates/ui-egui/src/lib.rs:5110
 msgid "Filter: keep some of the selection, by category or by the values of a parameter they all have"
-msgstr ""
+msgstr "Filtr: pozostaw część zaznaczenia według kategorii lub wartości wspólnego parametru"
 
 #: crates/ui-egui/src/graphics.rs:440
 #: crates/ui-egui/src/lib.rs:5480
 msgid "Filters"
-msgstr ""
+msgstr "Filtry"
 
 #: crates/ui-egui/src/lib.rs:5479
 msgid "Filters (FT): rules that pick out elements for a view to hide or draw another way"
