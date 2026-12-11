@@ -4681,91 +4681,91 @@ msgstr "Usuń (DE): zaznaczony obiekt wraz z elementami zależnymi"
 #: crates/ui-egui/src/parameters.rs:952
 #: crates/ui-egui/src/parameters.rs:1277
 msgid "Delete Checked"
-msgstr ""
+msgstr "Usuń zaznaczone"
 
 #: crates/core/src/commands.rs:1333
 msgid "Delete Dimension Segment"
-msgstr ""
+msgstr "Usuń segment wymiaru"
 
 #: crates/ui-egui/src/editor/exists.rs:529
 msgid "Delete Dimension(s)"
-msgstr ""
+msgstr "Usuń wymiary"
 
 #: crates/ui-egui/src/publisher.rs:712
 msgid "Delete Folder"
-msgstr ""
+msgstr "Usuń folder"
 
 #: crates/ui-egui/src/phasing.rs:389
 msgid "Delete Option"
-msgstr ""
+msgstr "Usuń opcję"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:441
 msgid "Delete Parameter"
-msgstr ""
+msgstr "Usuń parametr"
 
 #: crates/ui-egui/src/reinforce.rs:482
 msgid "Delete Preset"
-msgstr ""
+msgstr "Usuń ustawienie"
 
 #: crates/ui-egui/src/finishes.rs:141
 msgid "Delete Rooms"
-msgstr ""
+msgstr "Usuń pomieszczenia"
 
 #: crates/ui-egui/src/pyaddins.rs:769
 msgid "Delete Script"
-msgstr ""
+msgstr "Usuń skrypt"
 
 #: crates/ui-egui/src/phasing.rs:367
 msgid "Delete Set"
-msgstr ""
+msgstr "Usuń zestaw"
 
 #: crates/ui-egui/src/phasing.rs:366
 msgid "Delete Set: the set goes, and every element in its options"
-msgstr ""
+msgstr "Usuń zestaw: usuwa się zestaw wraz ze wszystkimi elementami jego opcji"
 
 #: crates/ui-egui/src/finishes.rs:149
 msgid "Delete Them Too"
-msgstr ""
+msgstr "Usuń je również"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:244
 msgid "Delete Type"
-msgstr ""
+msgstr "Usuń typ"
 
 #: crates/ui-egui/src/draw.rs:1121
 msgid "Delete Vertex"
-msgstr ""
+msgstr "Usuń wierzchołek"
 
 #: crates/ui-egui/src/draw.rs:1122
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
-msgstr ""
+msgstr "Usuń wierzchołek: kliknij narożnik polilinii lub punkt krzywej, aby go usunąć"
 
 #: crates/ui-egui/src/electrical.rs:413
 msgid "Delete Wire Type"
-msgstr ""
+msgstr "Usuń typ przewodu"
 
 #: crates/ui-egui/src/coordinates.rs:649
 msgid "Delete location {}"
-msgstr ""
+msgstr "Usuń lokalizację {}"
 
 #: crates/ui-egui/src/electrical.rs:455
 msgid "Delete size {}"
-msgstr ""
+msgstr "Usuń rozmiar {}"
 
 #: crates/ui-egui/src/electrical.rs:380
 msgid "Delete system {}"
-msgstr ""
+msgstr "Usuń system {}"
 
 #: crates/ui-egui/src/parameters.rs:967
 msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
-msgstr ""
+msgstr "Usuń parametry, których nie używa żadna wartość, zestawienie, filtr, opis ani formuła."
 
 #: crates/ui-egui/src/assistant.rs:521
 msgid "Delete the saved chats"
-msgstr ""
+msgstr "Usuń zapisane rozmowy"
 
 #: crates/ui-egui/src/codes.rs:1035
 msgid "Delete this code from the project. If the project uses it, its rules are kept."
-msgstr ""
+msgstr "Usuń ten kod z projektu. Jeśli projekt go używa, jego reguły zostaną zachowane."
 
 #: crates/ui-egui/src/codes/tree.rs:285
 #: crates/ui-egui/src/codes/tree.rs:369
