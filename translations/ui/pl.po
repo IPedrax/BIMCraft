@@ -4773,47 +4773,47 @@ msgstr "Usuń ten kod z projektu. Jeśli projekt go używa, jego reguły zostan�
 #: crates/ui-egui/src/codes/tree.rs:462
 #: crates/ui-egui/src/codes.rs:818
 msgid "Delete this row"
-msgstr ""
+msgstr "Usuń ten wiersz"
 
 #: crates/ui-egui/src/electrical.rs:308
 msgid "Delete voltage {}"
-msgstr ""
+msgstr "Usuń napięcie {}"
 
 #: crates/ui-egui/src/lib.rs:1585
 #: crates/ui-egui/src/lineweights.rs:56
 msgid "Delete {}"
-msgstr ""
+msgstr "Usuń {}"
 
 #: crates/core/src/panel_schedule.rs:273
 #: crates/core/src/panel_schedule.rs:380
 #: crates/ui-egui/src/properties.rs:3115
 #: crates/ui-egui/src/properties.rs:3119
 msgid "Demand Factor"
-msgstr ""
+msgstr "Współczynnik obciążenia"
 
 #: crates/ui-egui/src/lib.rs:6281
 msgid "Demolish"
-msgstr ""
+msgstr "Rozbiórka"
 
 #: crates/ui-egui/src/lib.rs:6279
 msgid "Demolish (DW): click an element to take it down in the view's phase; click it again to take it back"
-msgstr ""
+msgstr "Rozbiórka (DW): kliknij element, aby usunąć go na fazie widoku; kliknij ponownie, aby go przywrócić"
 
 #: crates/ui-egui/src/phasing.rs:60
 msgid "Demolished"
-msgstr ""
+msgstr "Rozebrane"
 
 #: crates/ui-egui/src/phasing.rs:75
 msgid "Demolition"
-msgstr ""
+msgstr "Rozbiórka"
 
 #: crates/core/src/commands.rs:15391
 msgid "Dependent"
-msgstr ""
+msgstr "Zależny"
 
 #: crates/ui-egui/src/adaptive_editor.rs:241
 msgid "Depends on: {}"
-msgstr ""
+msgstr "Zależy od: {}"
 
 #: crates/core/src/family.rs:3207
 #: crates/ui-egui/src/editor/extrusion.rs:324
@@ -4827,32 +4827,32 @@ msgstr "Głębokość"
 
 #: crates/ui-egui/src/editor/document.rs:1367
 msgid "Depth (mm)"
-msgstr ""
+msgstr "Głębokość (mm)"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:462
 #: crates/ui-egui/src/properties.rs:4599
 msgid "Descending"
-msgstr ""
+msgstr "Malejąco"
 
 #: crates/core/src/panel_schedule.rs:267
 #: crates/core/src/panel_schedule.rs:276
 #: crates/ui-egui/src/parameters.rs:851
 #: crates/ui-egui/src/parameters.rs:1724
 msgid "Description"
-msgstr ""
+msgstr "Opis"
 
 #: crates/ui-egui/src/parameters.rs:904
 #: crates/ui-egui/src/parameters.rs:1775
 msgid "Description of {}"
-msgstr ""
+msgstr "Opis {}"
 
 #: crates/core/src/codes.rs:430
 msgid "Design Conditions"
-msgstr ""
+msgstr "Warunki projektowe"
 
 #: crates/ui-egui/src/phasing.rs:509
 msgid "Design Option"
-msgstr ""
+msgstr "Wariant projektowy"
 
 #: crates/ui-egui/src/lib.rs:5870
 #: crates/ui-egui/src/phasing.rs:318
@@ -4862,11 +4862,11 @@ msgstr "Opcje projektu"
 
 #: crates/ui-egui/src/lib.rs:5869
 msgid "Design Options (DO): sets of options for a part of the design, and the one new elements are made in"
-msgstr ""
+msgstr "Opcje projektu (DO): zestawy wariantów części projektu oraz wariant, w którym tworzone są nowe elementy"
 
 #: crates/core/src/family.rs:3316
 msgid "Desk"
-msgstr ""
+msgstr "Biurko"
 
 #: crates/ui-egui/src/export/mod.rs:498
 #: crates/ui-egui/src/publisher.rs:407
