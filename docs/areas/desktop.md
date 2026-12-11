@@ -495,7 +495,10 @@ triangles, so where the machine has no graphics card the window doesn't use wgpu
 (Automatic, Graphics card, Processor: `drawing` in `settings.json`, read at the next start); else the processor when the graphics
 ladder reached its last rung, `software` (`startup.rs`: every backend died; a 0.12.0 mark that ended on OpenGL moves on to it);
 else wgpu lists the adapters (`software::adapters`, no device made) and the processor draws when every one is a software one or
-there is none. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
+there is none, and also when every one that is not software is on wgpu's OpenGL backend: on an NVIDIA card under Mesa that backend
+drew the interface's letters as others altogether (the menus and panels in the wrong glyphs while the drawing stayed right), and
+egui's atlas goes to the card whole and then a glyph at a time, which is what it got wrong. A card on Vulkan, DirectX 12 or Metal
+is drawn on. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
 `software::window::run` then opens a winit window as eframe would (egui-winit's `create_window`, `State`, `update_viewport_info`,
 `process_viewport_commands`: input, IME, the clipboard, the cursor, the app's own title bar's drag and resize, CancelClose for the
 unsaved-changes prompt), runs the same frame (`BimApp::logic_on` and `show`, through the `Host` trait that `eframe::Frame` also
