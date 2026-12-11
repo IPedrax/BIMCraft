@@ -4250,109 +4250,109 @@ msgstr "Utwórz grupę (GP): zaznaczone linie szczegółowe, wypełnione obszary
 
 #: crates/ui-egui/src/groups.rs:367
 msgid "Create Group (GP): the selected lines, regions, notes and dimensions made one detail group"
-msgstr ""
+msgstr "Utwórz grupę (GP): zaznaczone linie, obszary, notatki i wymiary zostaną połączone w jedną grupę szczegółową"
 
 #: crates/ui-egui/src/groups.rs:366
 msgid "Create Group (GP): the selected model elements made one model group"
-msgstr ""
+msgstr "Utwórz grupę (GP): zaznaczone elementy modelu zostaną połączone w jedną grupę modelu"
 
 #: crates/ui-egui/src/sketch.rs:160
 msgid "Create Masking Region Boundary"
-msgstr ""
+msgstr "Utwórz obrys zasłaniającego obszaru"
 
 #: crates/ui-egui/src/lib.rs:2185
 msgid "Create Mass"
-msgstr ""
+msgstr "Utwórz bryłę konceptualną"
 
 #: crates/ui-egui/src/groups.rs:553
 msgid "Create New Type"
-msgstr ""
+msgstr "Utwórz nowy typ"
 
 #: crates/ui-egui/src/editor/dimensions.rs:27
 msgid "Create Parameter…"
-msgstr ""
+msgstr "Utwórz parametr…"
 
 #: crates/ui-egui/src/printsets.rs:286
 msgid "Create Print Set"
-msgstr ""
+msgstr "Utwórz zestaw wydruków"
 
 #: crates/ui-egui/src/browser.rs:444
 msgid "Create Print Set of {}…"
-msgstr ""
+msgstr "Utwórz zestaw wydruków {}…"
 
 #: crates/ui-egui/src/browser.rs:446
 msgid "Create Print Set…"
-msgstr ""
+msgstr "Utwórz zestaw wydruków…"
 
 #: crates/ui-egui/src/lib.rs:2178
 msgid "Create Railing Path"
-msgstr ""
+msgstr "Utwórz ścieżkę balustrady"
 
 #: crates/ui-egui/src/lib.rs:2177
 msgid "Create Ramp"
-msgstr ""
+msgstr "Utwórz pochylnię"
 
 #: crates/ui-egui/src/lib.rs:2179
 msgid "Create Roof Footprint"
-msgstr ""
+msgstr "Utwórz obrys dachowy"
 
 #: crates/ui-egui/src/steel.rs:465
 #: crates/ui-egui/src/steel.rs:471
 msgid "Create Schedules"
-msgstr ""
+msgstr "Utwórz zestawienia"
 
 #: crates/ui-egui/src/lib.rs:2184
 msgid "Create Shaft Opening"
-msgstr ""
+msgstr "Utwórz otwór szybu"
 
 #: crates/ui-egui/src/sketch.rs:158
 msgid "Create Shaft Opening Sketch"
-msgstr ""
+msgstr "Utwórz szkic otworu szybu"
 
 #: crates/ui-egui/src/lib.rs:463
 msgid "Create Similar"
-msgstr ""
+msgstr "Utwórz podobne"
 
 #: crates/ui-egui/src/lib.rs:2176
 msgid "Create Stair"
-msgstr ""
+msgstr "Utwórz schody"
 
 #: crates/ui-egui/src/adaptive_editor.rs:168
 msgid "Create four-point adaptive panel"
-msgstr ""
+msgstr "Utwórz czteropunktowy panel adaptacyjny"
 
 #: crates/ui-egui/src/lib.rs:1584
 msgid "Create {}"
-msgstr ""
+msgstr "Utwórz {}"
 
 #: crates/core/src/title_starters.rs:44
 msgid "Created by"
-msgstr ""
+msgstr "Utworzył"
 
 #: crates/ui-egui/src/export/mod.rs:947
 msgid "Creator"
-msgstr ""
+msgstr "Twórca"
 
 #: crates/ui-egui/src/lib.rs:5511
 msgid "Crop View"
-msgstr ""
+msgstr "Kadrowanie widoku"
 
 #: crates/ui-egui/src/lib.rs:5510
 msgid "Crop View: show only the crop region; drag its edges by their grips"
-msgstr ""
+msgstr "Kadrowanie widoku: pokaż tylko obszar kadru; przeciągnij jego krawędzie za uchwyty"
 
 #: crates/ui-egui/src/spots.rs:284
 msgid "Cross"
-msgstr ""
+msgstr "Krzyżyk"
 
 #: crates/ui-egui/src/electrical.rs:447
 msgid "Cross-Section"
-msgstr ""
+msgstr "Przekrój"
 
 #: crates/core/src/fills.rs:409
 #: crates/ui-egui/src/properties.rs:903
 msgid "Crosshatch"
-msgstr ""
+msgstr "Kreskowanie"
 
 #: crates/ui-egui/src/properties.rs:3126
 msgid "Current"
