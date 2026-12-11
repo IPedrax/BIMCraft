@@ -644,6 +644,10 @@ impl BimApp {
                                 params.extend(next);
                             }
                             let batch = job.batch + 1;
+                            // The next batch starts from the project the last one was accepted into, not from the
+                            // model the run began with: a batch that only read the old model would overwrite what the
+                            // batches before it made (every elevation but the last).
+                            job.model = Arc::clone(&self.session.model);
                             self.plugin_job = Some(job.next(params, batch));
                             ctx.request_repaint_after(Duration::from_millis(100));
                             return;
