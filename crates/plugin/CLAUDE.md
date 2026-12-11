@@ -23,10 +23,10 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
 - **The host trusts nothing.** A manifest, a module and every byte a guest returns are hostile: sizes capped, imports
   limited to `bimcraft`, replies capped, fuel, memory, wall-clock and command budgets, permissions checked here before
   `execute`, and every refusal logged. A trap, a limit or bad JSON is a `Result::Err`, never a panic.
-- **The default budget is not weakened.** `runtime::Limits::STANDARD` (20 M fuel, 5 s, 1000 commands, 64 MiB, 16 MiB reply)
-  is what every call gets; `Limits::EXTENDED` (500 M, 30 s, 5000) is the user's choice for one trusted plugin in
-  `state.json` (`BIMCRAFT_PLUGIN_LIMITS` supplies it only where the file has no entry). A plugin cannot ask for one: the
-  manifest has no `limits`. Raise a default only with a measurement in `docs/areas/plugins.md`, never to fix one plugin.
+- **The budget is one, and it is not weakened.** `runtime::Limits::DEFAULT` (500 M fuel, 5000 commands, 64 MiB, 16 MiB
+  reply) is what every call gets; there is no profile to switch. `runtime::MAX_BATCH` (30 min) is only a hang guard for
+  one batch, checked before each host function and after a command returns — a host command itself may take as long as
+  it needs and spends no fuel. Raise a default only with a measurement in `docs/areas/plugins.md`.
 - **A call is a transaction.** `Plugins::register` wraps the runtime in `Session::transaction`, so a successful change is
   one undo step and a failed one leaves model, history, phase and path as they were. A read creates no step.
 - **The module is compiled once and instantiated per call.** A guest gets no state between calls; the compiled `Engine`

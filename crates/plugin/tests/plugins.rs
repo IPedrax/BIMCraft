@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bimcraft_core::engine::{Session, catalog};
 use bimcraft_core::geo::{Bbox, GeoSource, Reply};
 use bimcraft_plugin::runtime::{Call, Limits, ScriptsAccess};
-use bimcraft_plugin::{Level, LimitProfile, Log, Plugins, Status, runtime::Runtime};
+use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
 fn wat(name: &str) -> Vec<u8> {
@@ -71,8 +71,10 @@ fn a_command_a_plugin_runs_finds_no_fetcher() {
 fn a_hang_is_stopped_by_the_fuel_limit_and_the_session_stays_up() {
     let rt = runtime("loop.wat");
     let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = level("Roof");
     let started = std::time::Instant::now();
-    let e = invoke(&rt, &mut s, false, level("Roof")).unwrap_err();
+    let e = rt.invoke_call(&mut s, "test", "run", call(&params, &log, small_limits())).unwrap_err();
     assert!(e.contains("failed") || e.contains("fuel"), "{e}");
     assert!(started.elapsed() < std::time::Duration::from_secs(30), "the limit stopped it");
     // The session is untouched and still works.
@@ -86,7 +88,8 @@ fn a_call_stopped_by_the_fuel_says_which_command_it_was_running() {
     let rt = runtime("guzzler.wat");
     let mut s = Session::new();
     let log = Arc::new(Log::new());
-    let e = rt.invoke(&mut s, "test", "run", false, &level("Roof"), &log).unwrap_err();
+    let params = level("Roof");
+    let e = rt.invoke_call(&mut s, "test", "run", call(&params, &log, small_limits())).unwrap_err();
     assert!(e.contains("fuel"), "{e}");
     assert!(e.contains("it stopped at `level "), "the last command is named: {e}");
     // The log keeps the steps and the fuel left when each ran, which is what says where the fuel went.
@@ -471,20 +474,6 @@ fn without_a_declared_tab_functions_go_in_the_common_section() {
 }
 
 #[test]
-fn the_profile_is_the_users_and_survives_a_restart_and_a_switch_off() {
-    let root = folder();
-    let mut plugins = Plugins::load_from(Some(root.path()));
-    assert_eq!(plugins.limit_profile("good"), LimitProfile::Standard, "Standard is the default");
-    plugins.set_limit_profile("good", LimitProfile::Extended).unwrap();
-    let mut again = Plugins::load_from(Some(root.path()));
-    assert_eq!(again.limit_profile("good"), LimitProfile::Extended, "the state file keeps it");
-    again.set_enabled("good", false).unwrap();
-    assert_eq!(again.limit_profile("good"), LimitProfile::Extended, "switching off doesn't clear it");
-    again.set_limit_profile("good", LimitProfile::Standard).unwrap();
-    assert_eq!(Plugins::load_from(Some(root.path())).limit_profile("good"), LimitProfile::Standard);
-}
-
-#[test]
 fn a_settings_only_plugin_gets_a_tab_for_its_settings_button() {
     let root = tempfile::tempdir().unwrap();
     let write = |id: &str, name: &str, functions: Value| {
@@ -551,21 +540,27 @@ fn a_plugin_log_is_kept_for_the_window() {
 }
 
 fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
-    Call { files: false, update: None, params, log, limits, settings: json!({}), scripts: None }
+    Call { files: false, update: None, params, log, limits, settings: json!({}), scripts: None, progress: None }
+}
+
+/// A budget small enough that a hang is stopped in a moment: the tests that exercise the fuel must not pay for the
+/// real 500 M every time.
+fn small_limits() -> Limits {
+    Limits { fuel: 50_000, commands: 10, profile: "test" }
 }
 
 #[test]
-fn info_names_the_extended_profile_and_its_limits() {
+fn info_names_the_default_budget_and_its_limits() {
     let rt = runtime("info.wat");
     let mut s = Session::new();
     let log = Arc::new(Log::new());
     let params = json!({});
-    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::EXTENDED)).unwrap();
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
     assert_eq!(reply["abi"], json!(3));
-    assert_eq!(reply["limits"]["profile"], json!("extended"));
+    assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
-    assert_eq!(reply["limits"]["seconds"], json!(30));
     assert_eq!(reply["limits"]["commands"], json!(5000));
+    assert!(reply["limits"].get("seconds").is_none(), "no wall clock is part of the budget: {reply}");
 }
 
 #[test]
@@ -575,7 +570,7 @@ fn settings_answers_what_the_user_saved() {
     let log = Arc::new(Log::new());
     let params = json!({});
     let settings = json!({"folder": "/tmp/scripts", "mode": "debug"});
-    let mut request = call(&params, &log, Limits::STANDARD);
+    let mut request = call(&params, &log, Limits::DEFAULT);
     request.settings = settings.clone();
     let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
     assert_eq!(reply, settings);
@@ -593,7 +588,7 @@ fn the_scripts_folder_lists_only_its_allowed_files() {
     let mut s = Session::new();
     let log = Arc::new(Log::new());
     let params = json!({});
-    let mut request = call(&params, &log, Limits::STANDARD);
+    let mut request = call(&params, &log, Limits::DEFAULT);
     request.files = true;
     request.scripts = Some(Arc::new(ScriptsAccess {
         folder: dir.path().to_path_buf(),
@@ -614,7 +609,7 @@ fn without_a_granted_folder_the_scripts_are_refused() {
     let mut s = Session::new();
     let log = Arc::new(Log::new());
     let params = json!({});
-    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::STANDARD)).unwrap();
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
     assert_eq!(reply["ok"], json!(false));
     assert!(reply["error"].as_str().is_some_and(|e| e.contains("PermissionError")), "{reply}");
 }

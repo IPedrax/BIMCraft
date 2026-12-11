@@ -51,61 +51,6 @@ pub const DEFAULT_BACKUPS: usize = 3;
 const MAX_STATE: u64 = 64 << 10;
 /// The most plugin settings one plugin may keep: a window's fields and no more.
 const MAX_SETTINGS: usize = 64;
-/// The environment variable that gives plugins without an entry in `state.json` their profile. The user's file wins.
-pub const LIMITS_ENV: &str = "BIMCRAFT_PLUGIN_LIMITS";
-
-/// The execution budget the user chose for one plugin. It is a policy of the host, never a request of the manifest: a
-/// plugin can't give itself one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LimitProfile {
-    /// The limits every call has: about a second of work, five seconds, a thousand commands.
-    #[default]
-    Standard,
-    /// More fuel, thirty seconds and five thousand commands, for a trusted plugin that compiles its scripts in the guest.
-    Extended,
-}
-
-impl LimitProfile {
-    /// The budget of the profile.
-    pub fn limits(self) -> runtime::Limits {
-        match self {
-            LimitProfile::Standard => runtime::Limits::STANDARD,
-            LimitProfile::Extended => runtime::Limits::EXTENDED,
-        }
-    }
-
-    /// Its name in `state.json` and in the window.
-    pub fn name(self) -> &'static str {
-        match self {
-            LimitProfile::Standard => "standard",
-            LimitProfile::Extended => "extended",
-        }
-    }
-
-    /// The profile a name from a file or the environment means; none for a name this build doesn't know.
-    pub fn named(name: &str) -> Option<LimitProfile> {
-        match name {
-            "standard" => Some(LimitProfile::Standard),
-            "extended" => Some(LimitProfile::Extended),
-            _ => None,
-        }
-    }
-}
-
-impl Serialize for LimitProfile {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.name())
-    }
-}
-
-impl<'de> Deserialize<'de> for LimitProfile {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<LimitProfile, D::Error> {
-        // An unknown or malformed value is Standard and one line in the log, which `read_state` writes: it is no
-        // reason to refuse the whole file when a newer version wrote a profile this one doesn't know.
-        let value = Value::deserialize(deserializer)?;
-        Ok(value.as_str().and_then(LimitProfile::named).unwrap_or_default())
-    }
-}
 
 /// How important a log line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +131,7 @@ pub struct Broken {
 }
 
 /// A plugin in the folder.
+#[derive(Clone)]
 pub struct Plugin {
     pub manifest: Manifest,
     /// The folder its manifest and module are in.
@@ -317,10 +263,10 @@ pub(crate) struct StateFile {
     /// What the user chose about updating plugins.
     #[serde(default)]
     pub(crate) settings: UpdateSettings,
-    /// The execution profile of each plugin the user changed: `{"bimcraft-scripts": "extended"}`. Absent: Standard,
-    /// or the profile `BIMCRAFT_PLUGIN_LIMITS` names when it is set.
-    #[serde(default)]
-    pub(crate) limits: BTreeMap<String, LimitProfile>,
+    /// An older `state.json` kept a per-plugin execution profile here. There is one budget now: the field is read and
+    /// dropped, so an old file loads, and it is never written back.
+    #[serde(default, rename = "limits", skip_serializing)]
+    pub(crate) _limits: Option<Value>,
     /// The values the user saved in each plugin's Settings window, by plugin id and field id.
     #[serde(default)]
     pub(crate) plugin_settings: BTreeMap<String, BTreeMap<String, Value>>,
@@ -386,6 +332,7 @@ impl Default for UpdateSettings {
 }
 
 /// The plugins of one folder, with what became of each and the log of the last read.
+#[derive(Clone)]
 pub struct Plugins {
     pub folder: Option<PathBuf>,
     pub plugins: Vec<Plugin>,
@@ -712,35 +659,6 @@ impl Plugins {
         Ok(())
     }
 
-    /// The execution profile of a plugin: the user's entry in `state.json`, else `BIMCRAFT_PLUGIN_LIMITS`, else Standard.
-    /// A plugin can't choose one.
-    pub fn limit_profile(&self, id: &str) -> LimitProfile {
-        if let Some(profile) = lock(&self.state).limits.get(id) {
-            return *profile;
-        }
-        env_profile()
-    }
-
-    /// Keeps a plugin's execution profile, read again by its next call, and reads the folder again so the registration
-    /// carries it. Switching the plugin off doesn't clear it.
-    pub fn set_limit_profile(&mut self, id: &str, profile: LimitProfile) -> Result<(), String> {
-        if !self.plugins.iter().any(|p| p.manifest.id == id) {
-            return Err(format!("there is no plugin `{id}`"));
-        }
-        {
-            let mut state = lock(&self.state);
-            if profile == LimitProfile::Standard {
-                state.limits.remove(id);
-            } else {
-                state.limits.insert(id.to_string(), profile);
-            }
-        }
-        self.save_state()?;
-        self.log.note(id, Level::Info, format!("execution limits: {}", profile.name()));
-        self.refresh();
-        Ok(())
-    }
-
     /// The Settings window a plugin declares, for the window to draw. None: no button.
     pub fn settings_of(&self, id: &str) -> Option<Settings> {
         self.plugins.iter().find(|p| p.manifest.id == id && p.status.is_loaded()).and_then(|p| p.manifest.settings.clone())
@@ -785,12 +703,13 @@ impl Plugins {
                 // The manifest asks for the permission; only the user's grant lets the call through.
                 let files = plugin.manifest.asks_for_files() && self.permission_granted(&plugin.manifest.id, "files");
                 let update = self.update_call(plugin);
-                let limits = self.limit_profile(&plugin.manifest.id).limits();
+                let limits = runtime::Limits::DEFAULT;
                 let settings = self.plugin_settings(&plugin.manifest.id);
                 let scripts = self.scripts_access(plugin);
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
                 let rt = Arc::clone(rt);
                 let run = move |session: &mut Session, params: &Value| {
+                    let progress = session.progress.clone();
                     let call = runtime::Call {
                         files,
                         update: update.clone(),
@@ -799,6 +718,7 @@ impl Plugins {
                         limits,
                         settings: settings.clone(),
                         scripts: scripts.clone(),
+                        progress,
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };
@@ -1103,12 +1023,6 @@ fn push_command(panels: &mut Vec<RibbonPanel>, panel: String, command: RibbonCom
     }
 }
 
-/// The profile the environment names for plugins without an entry in `state.json`: `extended`, or Standard for an
-/// unset, empty or unknown value. The user's file wins over it.
-fn env_profile() -> LimitProfile {
-    std::env::var(LIMITS_ENV).ok().and_then(|name| LimitProfile::named(name.trim())).unwrap_or_default()
-}
-
 fn load_runtime(manifest: &Manifest, manifest_path: &Path) -> Result<runtime::Runtime, String> {
     let module = manifest.module_path(manifest_path);
     let size = std::fs::metadata(&module).map_err(|e| format!("{}: {e}", module.display()))?.len();
@@ -1174,18 +1088,6 @@ fn read_state(folder: &Path, log: &Log) -> StateFile {
     };
     match serde_json::from_str::<Value>(&text) {
         Ok(value) => {
-            // A profile this build doesn't know is Standard, with one line: a newer version may have written one.
-            if let Some(limits) = value.get("limits").and_then(Value::as_object) {
-                for (id, name) in limits {
-                    if name.as_str().and_then(LimitProfile::named).is_none() {
-                        log.note(
-                            "plugins",
-                            Level::Warning,
-                            format!("`{id}` has the execution profile {name}, which this version doesn't know: Standard is used"),
-                        );
-                    }
-                }
-            }
             match serde_json::from_value::<StateFile>(value) {
                 Ok(file) => limited(file),
                 // An older file had the disabled list alone; it is still one.
@@ -1223,7 +1125,6 @@ fn limited(mut file: StateFile) -> StateFile {
         })
         .collect();
     file.update = file.update.into_iter().take(MAX_DISABLED).collect();
-    file.limits = file.limits.into_iter().take(MAX_DISABLED).filter(|(_, p)| *p == LimitProfile::Extended).collect();
     file.plugin_settings.retain(|_, values| !values.is_empty());
     file.plugin_settings = file
         .plugin_settings
@@ -1271,36 +1172,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_profile_is_named_and_an_unknown_one_is_standard() {
-        assert_eq!(LimitProfile::named("extended"), Some(LimitProfile::Extended));
-        assert_eq!(LimitProfile::named("future").unwrap_or_default(), LimitProfile::Standard);
-        assert_eq!(LimitProfile::Extended.limits(), runtime::Limits::EXTENDED);
-        assert!(LimitProfile::Extended.limits().fuel > LimitProfile::Standard.limits().fuel);
-    }
-
-    #[test]
-    fn a_state_file_keeps_the_profile_and_the_plugin_settings() {
+    fn a_state_file_keeps_the_plugin_settings() {
         let folder = tempfile::tempdir().unwrap();
         let mut state = StateFile::default();
-        state.limits.insert("bimcraft-scripts".into(), LimitProfile::Extended);
         state
             .plugin_settings
             .insert("bimcraft-scripts".into(), BTreeMap::from([("folder".to_string(), Value::String("/tmp/scripts".into()))]));
         write_state(folder.path(), &state).unwrap();
         let log = Log::new();
         let read = read_state(folder.path(), &log);
-        assert_eq!(read.limits.get("bimcraft-scripts"), Some(&LimitProfile::Extended));
         assert_eq!(read.plugin_settings["bimcraft-scripts"]["folder"], Value::String("/tmp/scripts".into()));
         assert!(log.entries().is_empty(), "{:?}", log.entries());
     }
 
     #[test]
-    fn an_unknown_profile_is_standard_with_a_line_in_the_log() {
+    fn an_old_state_file_with_profiles_loads_and_writes_none_back() {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join(STATE), r#"{"limits": {"x": "unlimited"}}"#).unwrap();
+        std::fs::write(folder.path().join(STATE), r#"{"limits": {"bimcraft-scripts": "extended"}}"#).unwrap();
         let log = Log::new();
         let read = read_state(folder.path(), &log);
-        assert!(!read.limits.contains_key("x"), "an unknown profile keeps no entry");
-        assert!(log.entries().iter().any(|e| e.text.contains("unlimited") && e.text.contains("Standard")), "{:?}", log.entries());
+        assert!(read._limits.is_some(), "the old field is accepted");
+        assert!(log.entries().is_empty(), "an old profile is no warning: there is one budget now");
+        write_state(folder.path(), &read).unwrap();
+        let text = std::fs::read_to_string(folder.path().join(STATE)).unwrap();
+        assert!(!text.contains("limits"), "the field is not written back: {text}");
     }
 }

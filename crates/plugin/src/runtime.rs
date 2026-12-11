@@ -17,14 +17,15 @@ use serde_json::{Value, json};
 use wasmi::{Caller, Config, Engine, Error, Extern, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
 use bimcraft_core::engine::{self, Session};
+use bimcraft_core::progress::Progress;
 
 use crate::Log;
 use crate::manifest::ABI;
 use crate::update::{NOT_ALLOWED, UpdateCall};
 
-/// Fuel of one call of the standard profile: wasmi counts an instruction as about one, so this is a second or so of
-/// interpreted work. [`Limits::STANDARD`] names it, and an extended call gets more.
-pub const FUEL: u64 = 20_000_000;
+/// Fuel of one call: wasmi counts an instruction as about one. It is the only mechanism that stops a guest's code; a host
+/// command runs as long as it needs and spends no fuel.
+pub const DEFAULT_FUEL: u64 = 500_000_000;
 /// The most memory a guest may have, bytes.
 pub const MEMORY: usize = 64 << 20;
 /// The most elements a guest's tables may hold, in all: a host keeps room for a call's own tables, and no plugin
@@ -34,41 +35,29 @@ pub const TABLE_ELEMENTS: usize = 16_384;
 pub const TABLES: usize = 4;
 pub const INSTANCES: usize = 8;
 pub const MEMORIES: usize = 1;
-/// The most commands one plugin call may run in the standard profile. [`Limits::STANDARD`] names it.
-pub const MAX_COMMANDS: usize = 1000;
+/// The most commands one plugin call may run.
+pub const DEFAULT_COMMANDS: usize = 5_000;
 /// The most a plugin's reply may be, bytes (the bridge's line limit).
 pub const MAX_REPLY: usize = 16 << 20;
 /// The most one log line may be, characters.
 pub const MAX_LOG: usize = 4096;
-/// The most real time one call of the standard profile may take, checked at each host command and after the call.
-pub const WALL: Duration = Duration::from_secs(5);
+/// How long one batch may really take before it is stopped: a hang guard, not a work limit. Thirty minutes is far
+/// above a normal call; a host command that runs longer is reported after it returns.
+pub const MAX_BATCH: Duration = Duration::from_secs(30 * 60);
 
-/// The budget of one plugin call: how much interpreted work, how long it may really take, and how many model commands
-/// it may run. A profile is the user's choice for one plugin (`state.json`), never the plugin's own.
+/// The budget of one plugin call: how much interpreted work and how many model commands it may use. There is one budget
+/// for every plugin and every call; the wall clock is not a limit — a host command may take as long as it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub fuel: u64,
-    pub wall: Duration,
     pub commands: usize,
-    /// The profile's name in an error: `standard` or `extended`.
+    /// The budget's name in an error: `default`.
     pub profile: &'static str,
 }
 
 impl Limits {
-    /// What every call gets unless the user chose otherwise: about a second of work, five seconds, a thousand commands.
-    pub const STANDARD: Limits = Limits { fuel: FUEL, wall: WALL, commands: MAX_COMMANDS, profile: "standard" };
-    /// The profile a trusted plugin may be given: more fuel for a long source compiled inside the guest, thirty seconds,
-    /// five thousand commands. Memory, the reply and the log are unchanged.
-    pub const EXTENDED: Limits = Limits { fuel: 500_000_000, wall: Duration::from_secs(30), commands: 5_000, profile: "extended" };
-
-    /// The limits of a profile's name; none for a name this build doesn't know.
-    pub fn named(name: &str) -> Option<Limits> {
-        match name {
-            "standard" => Some(Limits::STANDARD),
-            "extended" => Some(Limits::EXTENDED),
-            _ => None,
-        }
-    }
+    /// What every call gets: 500 M fuel and 5000 commands.
+    pub const DEFAULT: Limits = Limits { fuel: DEFAULT_FUEL, commands: DEFAULT_COMMANDS, profile: "default" };
 }
 /// The most steps of a call the trace keeps: the last ones are the ones an error is about.
 const MAX_TRACE: usize = 8;
@@ -102,12 +91,14 @@ pub struct Call<'a> {
     pub update: Option<Arc<UpdateCall>>,
     pub params: &'a Value,
     pub log: &'a std::sync::Arc<Log>,
-    /// The budget of this call: the user's profile for the plugin, or [`Limits::STANDARD`].
+    /// The budget of this call: [`Limits::DEFAULT`].
     pub limits: Limits,
     /// The values the user saved in the plugin's Settings window: `{}` when it has none.
     pub settings: Value,
     /// The folder the user chose for the plugin's debug scripts, when it may read them.
     pub scripts: Option<Arc<ScriptsAccess>>,
+    /// How far a script says it has got, and its Cancel: shared with the panel that started the call.
+    pub progress: Option<Arc<Progress>>,
 }
 
 /// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
@@ -136,15 +127,18 @@ struct HostState {
     /// The plugin's update channel, when the user let it update itself: the host does the network and the disk.
     update: Option<Arc<UpdateCall>>,
     calls: usize,
+    /// When this batch began: its hang guard counts from here.
     started: Instant,
     log: std::sync::Arc<Log>,
     limits: StoreLimits,
-    /// The budget of this call: fuel, wall clock and commands.
+    /// The budget of this call: fuel and commands.
     budget: Limits,
     /// The user's settings for the plugin, as `bimcraft.settings` answers them.
     settings: Value,
     /// The script folder the plugin may read, when the user granted `files` and chose one.
     scripts: Option<Arc<ScriptsAccess>>,
+    /// Where a script reports its progress, and its Cancel.
+    progress: Option<Arc<Progress>>,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -173,7 +167,7 @@ impl Failed {
         Failed { why: why.into(), stopped: false }
     }
 
-    /// The sandbox's: a trap, the fuel, the memory or the wall clock. The plugin never got to say where it was.
+    /// The sandbox's: a trap, the fuel or the memory. The plugin never got to say where it was.
     fn halted(why: impl Into<String>) -> Failed {
         Failed { why: why.into(), stopped: true }
     }
@@ -264,14 +258,14 @@ impl Runtime {
             session,
             plugin,
             function,
-            Call { files, update: None, params, log, limits: Limits::STANDARD, settings: json!({}), scripts: None },
+            Call { files, update: None, params, log, limits: Limits::DEFAULT, settings: json!({}), scripts: None, progress: None },
         )
     }
 
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
     /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
     pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log, limits: budget, settings, scripts } = call;
+        let Call { files, update, params, log, limits: budget, settings, scripts, progress } = call;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -292,6 +286,7 @@ impl Runtime {
             budget,
             settings,
             scripts,
+            progress,
             trace: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
@@ -308,10 +303,15 @@ impl Runtime {
         // session back, with its path and the registry of the plugins' commands, whatever ended the call.
         let mut guard = SessionGuard { slot: session, store: &mut store };
         guard.take_in();
-        let mut outcome = self.run(guard.store, &linker, function, params);
-        if outcome.is_ok() && guard.store.data().started.elapsed() > budget.wall {
-            outcome = Err(Failed::halted(format!("the call took more than {} s ({} profile)", budget.wall.as_secs(), budget.profile)));
-        }
+        let outcome = self.run(guard.store, &linker, function, params);
+        // A batch that stayed past the hang guard is stopped even if the guest came back: a host command may block for
+        // minutes without spending fuel, and the buffer here is when it returns.
+        let outcome = match outcome {
+            Ok(_) if guard.store.data().started.elapsed() > MAX_BATCH => {
+                Err(Failed::halted(format!("the batch took more than {} min and was stopped", MAX_BATCH.as_secs() / 60)))
+            }
+            other => other,
+        };
         let left = guard.store.get_fuel().unwrap_or(0);
         let (trace, calls, call_log) = {
             let HostState { trace, calls, log, .. } = guard.store.data();
@@ -464,20 +464,52 @@ fn update_reply(caller: &mut Caller<'_, HostState>, apply: bool) -> Result<i64, 
         }
         None => json!({"ok": false, "error": NOT_ALLOWED}),
     };
-    // A feed's network wait is not the plugin's real-time budget: the call's wall clock starts again here.
-    caller.data_mut().started = Instant::now();
+    // A feed's network wait is not the plugin's budget: no fuel is spent on it.
     let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(caller, &text)
 }
 
 fn host_execute(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
     let text = read_guest_caller(&mut caller, ptr, len, MAX_REPLY)?;
+    if let Some(why) = stopped(&caller, "before a command") {
+        caller.data().log.note(&caller.data().plugin, crate::Level::Error, why.clone());
+        return Err(Error::new(why));
+    }
     let reply = match request(&mut caller, &text) {
         Ok(value) => json!({"ok": true, "result": value}),
         Err(e) => json!({"ok": false, "error": e}),
     };
+    // A command that ran past the guard: the call ends here, and its transaction rolls the command back.
+    if let Some(why) = stopped(&caller, "after a command") {
+        caller.data().log.note(&caller.data().plugin, crate::Level::Error, why.clone());
+        return Err(Error::new(why));
+    }
     let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
+}
+
+/// Why a host call must not go on: the user's Cancel, or a batch past [`MAX_BATCH`]. `at` says where it was stopped.
+fn stopped(caller: &Caller<'_, HostState>, at: &str) -> Option<String> {
+    let state = caller.data();
+    if let Some(progress) = &state.progress
+        && progress.cancelled()
+    {
+        return Some(progress.why());
+    }
+    (state.started.elapsed() > MAX_BATCH).then(|| format!("the batch took more than {} min and was stopped {at}", MAX_BATCH.as_secs() / 60))
+}
+
+/// `@progress <done>/<total>[ <stage>]`: a valid line of a script's log, with a stage of at most 80 characters and no
+/// control characters. An invalid one is an ordinary log line.
+fn progress_line(text: &str) -> Option<(u64, u64, &str)> {
+    let rest = text.strip_prefix("@progress ")?;
+    let (counts, stage) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (done, total) = counts.split_once('/')?;
+    let (done, total) = (done.parse::<u64>().ok()?, total.parse::<u64>().ok()?);
+    if total == 0 || done > total || stage.chars().count() > 80 || stage.chars().any(char::is_control) {
+        return None;
+    }
+    Some((done, total, stage))
 }
 
 /// The request a plugin makes of `bimcraft.execute`: `{"command": "...", "params": {...}}`.
@@ -492,14 +524,6 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
     remember(state, format!("{command} {params}"), fuel);
-    if state.started.elapsed() > state.budget.wall {
-        state.log.note(
-            &state.plugin,
-            crate::Level::Error,
-            format!("`{command}` refused: the call is over {} s ({} profile)", state.budget.wall.as_secs(), state.budget.profile),
-        );
-        return Err(format!("the call may take {} s of real time ({} profile)", state.budget.wall.as_secs(), state.budget.profile));
-    }
     if state.calls >= state.budget.commands {
         state.log.note(
             &state.plugin,
@@ -540,6 +564,15 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
 
 fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -> Result<(), Error> {
     let text = read_guest_caller(&mut caller, ptr, len, MAX_LOG)?;
+    if let Some(why) = stopped(&caller, "at a log line") {
+        return Err(Error::new(why));
+    }
+    if let Some((done, total, stage)) = progress_line(&text) {
+        if let Some(progress) = &caller.data().progress {
+            progress.reported(done, total, stage);
+        }
+        return Ok(());
+    }
     let text = text.chars().take(MAX_LOG).collect::<String>();
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
@@ -554,6 +587,9 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -
 }
 
 fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at info") {
+        return Err(Error::new(why));
+    }
     let fuel = caller.get_fuel().unwrap_or(0);
     remember(caller.data_mut(), "info".to_string(), fuel);
     let info = {
@@ -570,8 +606,8 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "limits": {
                 "profile": state.budget.profile,
                 "fuel": state.budget.fuel,
-                "seconds": state.budget.wall.as_secs(),
                 "commands": state.budget.commands,
+                "batch_seconds": MAX_BATCH.as_secs(),
             },
         })
     };
@@ -581,6 +617,9 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
 
 /// `bimcraft.settings`: the values the user saved in the plugin's Settings window, or `{}`.
 fn host_settings(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at settings") {
+        return Err(Error::new(why));
+    }
     let fuel = caller.get_fuel().unwrap_or(0);
     remember(caller.data_mut(), "settings".to_string(), fuel);
     let settings = caller.data().settings.clone();
@@ -590,6 +629,9 @@ fn host_settings(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
 
 /// `bimcraft.scripts_list`: the files of the folder the user chose, one level, the allowed extensions and the catalog.
 fn host_scripts_list(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at scripts_list") {
+        return Err(Error::new(why));
+    }
     let fuel = caller.get_fuel().unwrap_or(0);
     remember(caller.data_mut(), "scripts_list".to_string(), fuel);
     let reply = match scripts_list(&caller) {
@@ -638,6 +680,9 @@ fn scripts_list(caller: &Caller<'_, HostState>) -> Result<Value, String> {
 /// `bimcraft.scripts_read`: the text of one allowed file of the selected folder.
 fn host_scripts_read(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
     let name = read_guest_caller(&mut caller, ptr, len, MAX_SCRIPT_NAME)?;
+    if let Some(why) = stopped(&caller, "at scripts_read") {
+        return Err(Error::new(why));
+    }
     let fuel = caller.get_fuel().unwrap_or(0);
     remember(caller.data_mut(), format!("scripts_read {name}"), fuel);
     let reply = match scripts_read(&caller, &name) {
@@ -852,6 +897,18 @@ mod tests {
         for bad in ["../01.py", "sub/01.py", "/etc/passwd", "..", ".", "01.txt", "01.py/../x.py", "a\\b.py"] {
             assert!(script_path(&access.folder, bad, &access).is_err(), "`{bad}` was taken");
         }
+    }
+
+    /// A script's `@progress` line: absolute counts and an optional stage, refused when out of range.
+    #[test]
+    fn a_progress_line_is_read_and_held_to_its_numbers() {
+        assert_eq!(progress_line("@progress 3/10 laying walls"), Some((3, 10, "laying walls")));
+        assert_eq!(progress_line("@progress 10/10"), Some((10, 10, "")));
+        for bad in ["progress 1/2", "@progress 0", "@progress 1/0", "@progress 2/1", "@progress a/b", "@progress 1/2\t"] {
+            assert_eq!(progress_line(bad), None, "`{bad}` was taken");
+        }
+        let long = format!("@progress 1/2 {}", "x".repeat(81));
+        assert_eq!(progress_line(&long), None, "the stage is held to 80 characters");
     }
 
     /// The commands the hand-kept list used to miss: a new command is now covered by its mark in the core.

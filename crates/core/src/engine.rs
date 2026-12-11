@@ -579,6 +579,45 @@ impl Session {
         self.redo.clear();
     }
 
+    /// Takes a worker session's finished call as the receiver's: the work a plugin did on a session of its own, in one
+    /// transaction, becomes one undo step here. A project the worker replaced (`new`/`open`) takes its place with the
+    /// history the worker began, and adds no step. A model the worker didn't change leaves the history alone. `saved`,
+    /// `verified`, the path and the phase/option follow the worker, so a file it saved is not dirty here.
+    pub fn accept_background(&mut self, mut worker: Session, label: &str) {
+        if worker.resets > 0 {
+            self.model = worker.model;
+            self.path = worker.path;
+            self.saved = worker.saved;
+            self.verified = worker.verified;
+            (self.phase, self.option, self.demolish) = (worker.phase, worker.option, worker.demolish);
+            self.undo = std::mem::take(&mut worker.undo);
+            self.redo = std::mem::take(&mut worker.redo);
+            self.resets = self.resets.saturating_add(worker.resets);
+            self.dropped = worker.dropped;
+            self.steps_made = self.steps_made.saturating_add(worker.steps_made);
+            return;
+        }
+        // A worker that changed nothing still may have saved the project, or changed the phase a command makes things in.
+        let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model));
+        self.path = worker.path;
+        self.saved = worker.saved;
+        self.verified = worker.verified;
+        (self.phase, self.option, self.demolish) = (worker.phase, worker.option, worker.demolish);
+        if Arc::ptr_eq(&self.model, &worker.model) {
+            return;
+        }
+        let before = Arc::clone(&self.model);
+        let step = self.stamped(Step { checked, ..Step::new(label, &before, &worker.model) });
+        before.derived.forget();
+        self.model = worker.model;
+        self.redo.clear();
+        self.undo.push((step, before));
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+            self.dropped += 1;
+        }
+    }
+
     /// Reads the scan `point_cloud` with `params` would bring into `model` (opened from `path`), without changing anything:
     /// on a session of its own, so a front end can do it on a thread of its own, `progress` saying how far it has got and its
     /// Cancel stopping it. What it read goes to the session that places it with [`Session::give_scan`]; a refusal is the
@@ -2307,6 +2346,28 @@ fn sync_oracle(m: &Model, before: &Model) -> Option<(Model, Model)> {
 #[cfg(test)]
 mod named_tests {
     use super::*;
+
+    #[test]
+    fn a_background_batch_is_one_undo_step_and_a_redo_brings_it_back() {
+        let mut host = Session::new();
+        let before = host.model.levels().len();
+        let mut worker = Session::new();
+        worker.reset_shared(Arc::clone(&host.model), None);
+        worker.execute("level", &json!({"elevation": 1200, "name": "From a batch"})).unwrap();
+        host.accept_background(worker, "BIMCraft Scripts: Run Script");
+        assert_eq!(host.model.levels().len(), before + 1);
+        assert_eq!(host.undo_len(), 1, "one batch, one step");
+        host.execute("undo", &json!({})).unwrap();
+        assert_eq!(host.model.levels().len(), before);
+        host.execute("redo", &json!({})).unwrap();
+        assert_eq!(host.model.levels().len(), before + 1);
+
+        // A batch that changed nothing adds no step.
+        let mut worker = Session::new();
+        worker.reset_shared(Arc::clone(&host.model), None);
+        host.accept_background(worker, "BIMCraft Scripts: Run Script");
+        assert_eq!(host.undo_len(), 1, "a batch that changed nothing is no step");
+    }
 
     #[test]
     fn a_target_or_key_stays_a_guid_for_classifications_commands_alone() {

@@ -12,10 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
 
 use bimcraft_i18n::msg;
-use bimcraft_plugin::{
-    Broken, Entry, Level, LimitProfile, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings, update,
-};
-use egui::{Align, ComboBox, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
+use bimcraft_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings, update};
+use egui::{Align, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
 
 use crate::markdown::{self, Document};
 use crate::plugin_form::PluginForm;
@@ -48,8 +46,6 @@ enum Asked {
     Set(String, bool),
     /// Grant or take back a permission of a plugin, by its id and the permission's name.
     Permit(String, &'static str, bool),
-    /// Set a plugin's execution profile.
-    Limits(String, LimitProfile),
     /// Open a plugin's Settings window.
     Settings(String),
     /// Read a plugin's channel now.
@@ -754,7 +750,6 @@ impl BimApp {
                         manual_ready: self.plugins.manual_check_ready(&p.manifest.id),
                         backup: !self.plugins.backups(&p.manifest.id).is_empty(),
                         last_update: self.plugins.update_history(&p.manifest.id).last().cloned(),
-                        profile: self.plugins.limit_profile(&p.manifest.id),
                         saved_folder: self.plugins.plugin_settings(&p.manifest.id)["folder"].as_str().map(str::to_string),
                         saved_mode: self.plugins.plugin_settings(&p.manifest.id)["mode"].as_str().map(str::to_string),
                     },
@@ -851,10 +846,6 @@ impl BimApp {
             Some(Asked::Refresh) => self.refresh_plugins(),
             Some(Asked::Set(id, on)) => self.switch_plugin(&id, on),
             Some(Asked::Permit(id, permission, on)) => self.permit_plugin(&id, permission, on),
-            Some(Asked::Limits(id, profile)) => match self.plugins.set_limit_profile(&id, profile) {
-                Ok(()) => self.place_plugins(),
-                Err(e) => self.status = crate::Status { text: e, error: true },
-            },
             Some(Asked::Settings(id)) => {
                 self.plugin_settings_open = PluginSettingsDialog::open(&self.plugins, &id, &self.session.model);
             }
@@ -901,8 +892,6 @@ struct PluginView {
     /// What the user just answered, before the folder's state has been written: the row says it at once.
     shown: Option<bool>,
     shown_update: Option<bool>,
-    /// The execution profile the user chose.
-    profile: LimitProfile,
     /// Whether the plugin declares a Settings window.
     has_settings: bool,
     /// The folder and mode the user saved in Settings, for the row.
@@ -919,7 +908,6 @@ struct ViewFacts {
     manual_ready: bool,
     backup: bool,
     last_update: Option<UpdateRecord>,
-    profile: LimitProfile,
     saved_folder: Option<String>,
     saved_mode: Option<String>,
 }
@@ -950,7 +938,6 @@ impl PluginView {
             last_update: facts.last_update,
             shown: None,
             shown_update: None,
-            profile: facts.profile,
             has_settings: p.manifest.settings.is_some(),
             saved_folder: facts.saved_folder,
             saved_mode: facts.saved_mode,
@@ -1036,36 +1023,6 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
             if let Some(mode) = &p.saved_mode {
                 ui.label(RichText::new(mode.clone()).color(pal().muted).size(12.0));
             }
-        });
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.label(RichText::new(t("Execution limits")).strong().size(12.0));
-        let mut profile = p.profile;
-        ComboBox::from_id_salt(("plugin-limits", &p.id))
-            .selected_text(match profile {
-                LimitProfile::Standard => t("Standard"),
-                LimitProfile::Extended => t("Extended"),
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut profile, LimitProfile::Standard, t("Standard"));
-                ui.selectable_value(&mut profile, LimitProfile::Extended, t("Extended"));
-            });
-        if profile != p.profile {
-            *asked = Some(Asked::Limits(p.id.clone(), profile));
-        }
-        ui.label(RichText::new(t("A plugin cannot ask for extended limits itself.")).color(pal().muted).size(12.0));
-    });
-    if p.profile == LimitProfile::Extended {
-        ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(t(
-                    "Extended lets a plugin use more CPU and may block the window for up to 30 s. Allow only plugins you trust.",
-                ))
-                .color(pal().error)
-                .size(12.0),
-            );
         });
     }
     if !p.panels.is_empty() {

@@ -13,9 +13,13 @@ pub const CANCELLED: &str = "cancelled";
 #[derive(Debug, Default)]
 pub struct Progress {
     stage: Mutex<&'static str>,
+    /// A script's own stage, which is text at runtime rather than a `&'static str`: `@progress … <stage>`.
+    label: Mutex<String>,
     done: AtomicU64,
     total: AtomicU64,
     cancel: AtomicBool,
+    /// Why it was cancelled: a person's Cancel or the batch's hang guard.
+    why: Mutex<String>,
 }
 
 impl Progress {
@@ -44,8 +48,35 @@ impl Progress {
         (stage, (total > 0).then(|| (done.min(total) as f64 / total as f64) as f32))
     }
 
+    /// What a script reports: absolute `done` of `total`, and its own stage. The end of a batch does not reset it.
+    pub fn reported(&self, done: u64, total: u64, stage: &str) {
+        self.done.store(done, Ordering::Relaxed);
+        self.total.store(total, Ordering::Relaxed);
+        if let Ok(mut label) = self.label.lock() {
+            *label = stage.to_string();
+        }
+    }
+
+    /// `done` and `total` as a script last reported them (0, 0 when it has not).
+    pub fn counts(&self) -> (u64, u64) {
+        (self.done.load(Ordering::Relaxed), self.total.load(Ordering::Relaxed))
+    }
+
+    /// The stage a script last reported.
+    pub fn label(&self) -> String {
+        self.label.lock().map(|label| label.clone()).unwrap_or_default()
+    }
+
     /// Asks the command to stop at the next place it looks.
     pub fn cancel(&self) {
+        self.cancel_with(CANCELLED);
+    }
+
+    /// Asks it to stop with a reason the guest and the window read: a person's Cancel or the batch's hang guard.
+    pub fn cancel_with(&self, why: &str) {
+        if let Ok(mut reason) = self.why.lock() {
+            *reason = why.to_string();
+        }
         self.cancel.store(true, Ordering::Relaxed);
     }
 
@@ -53,9 +84,14 @@ impl Progress {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    /// Why it was cancelled, or `cancelled`.
+    pub fn why(&self) -> String {
+        self.why.lock().map(|why| why.clone()).unwrap_or_else(|_| CANCELLED.to_string())
+    }
+
     /// An error once cancelled.
     pub fn check(&self) -> Result<(), String> {
-        if self.cancelled() { Err(CANCELLED.into()) } else { Ok(()) }
+        if self.cancelled() { Err(self.why()) } else { Ok(()) }
     }
 }
 

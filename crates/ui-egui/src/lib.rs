@@ -1325,6 +1325,8 @@ pub struct BimApp {
     pub(crate) plugin_form_open: Option<String>,
     /// A plugin's Settings window, while it is open.
     pub(crate) plugin_settings_open: Option<plugins::PluginSettingsDialog>,
+    /// The plugin call running on a worker thread, if one is: its panel, its progress and its reply.
+    pub(crate) plugin_job: Option<crate::plugin_panels::PanelJob>,
     /// The folder being read on a thread of its own, so the first frame isn't kept waiting by it.
     plugins_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
     /// Manage > Coordinates, while it is open.
@@ -2374,6 +2376,7 @@ impl BimApp {
             plugin_forms: std::collections::BTreeMap::new(),
             plugin_form_open: None,
             plugin_settings_open: None,
+            plugin_job: None,
             plugins_job: None,
             coordinates_dialog: None,
             survey_moves: bimcraft_core::coordinates::Move::Point,
@@ -2850,6 +2853,7 @@ impl BimApp {
         self.poll_export(&ctx);
         self.poll_plugins(&ctx);
         self.poll_site(&ctx);
+        self.poll_plugin_job(&ctx);
         self.poll_autosave(&ctx);
         self.fly_frame(&ctx);
         // Technical Standards closes on Escape before any field or list can take the key: the panel never saves on it.
@@ -5214,6 +5218,7 @@ impl BimApp {
         fresh.plugin_forms = std::mem::take(&mut self.plugin_forms);
         fresh.plugin_form_open = self.plugin_form_open.take();
         fresh.plugin_settings_open = self.plugin_settings_open.take();
+        fresh.plugin_job = self.plugin_job.take();
         fresh.plugins.register(&mut fresh.session);
         fresh.plugin_tabs = fresh.plugins.tabs();
         // A new window starts with no plugin palettes, but this one keeps them: they are the user's folder, as the tabs are.
