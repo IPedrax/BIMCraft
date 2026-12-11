@@ -4452,21 +4452,21 @@ msgstr "Wzór cięcia"
 
 #: crates/ui-egui/src/graphics.rs:798
 msgid "Cut Patterns"
-msgstr ""
+msgstr "Wzory cięcia"
 
 #: crates/ui-egui/src/standards.rs:195
 msgid "Cut Pen"
-msgstr ""
+msgstr "Pióro cięcia"
 
 #: crates/core/src/commands.rs:804
 #: crates/ui-egui/src/steel.rs:394
 #: crates/ui-egui/src/structure.rs:123
 msgid "Cut Plan"
-msgstr ""
+msgstr "Plan cięcia"
 
 #: crates/ui-egui/src/structure.rs:122
 msgid "Cut Plan (CU): how many stock bars of the length you type to buy for the bars, and which pieces go in each"
-msgstr ""
+msgstr "Plan cięcia (CU): ile prętów magazynowych o podanej długości kupić na wykonanie prętów oraz jakie odcinki umieścić w każdym"
 
 #: crates/ui-egui/src/properties.rs:504
 #: crates/ui-egui/src/templates.rs:742
@@ -4475,71 +4475,71 @@ msgstr "Płaszczyzna cięcia"
 
 #: crates/ui-egui/src/codes.rs:1551
 msgid "Cut an opening in the floor above the stair where the headroom is too low"
-msgstr ""
+msgstr "Wytnij otwór w stropie nad schodami w miejscu, gdzie prześwit jest zbyt mały"
 
 #: crates/core/src/commands.rs:2283
 #: crates/ui-egui/src/clipboard.rs:219
 #: crates/ui-egui/src/context.rs:128
 msgid "Cut to Clipboard"
-msgstr ""
+msgstr "Wytnij do schowka"
 
 #: crates/ui-egui/src/clipboard.rs:217
 msgid "Cut to Clipboard (Ctrl+X): the selection, taken away to paste elsewhere"
-msgstr ""
+msgstr "Wytnij do schowka (Ctrl+X): usuń zaznaczenie, aby móc wkleić je w innym miejscu"
 
 #: crates/ui-egui/src/editor/options.rs:18
 msgid "Cut with Voids When Loaded"
-msgstr ""
+msgstr "Wytnij pustki podczas ładowania"
 
 #: crates/ui-egui/src/clipboard.rs:309
 msgid "Cut {} elements to the clipboard."
-msgstr ""
+msgstr "Wycięto {} elementów do schowka."
 
 #: crates/ui-egui/src/editor/extrusion.rs:266
 msgid "Cuts"
-msgstr ""
+msgstr "Cięcia"
 
 #: crates/ui-egui/src/editor.rs:211
 msgid "Cylinder"
-msgstr ""
+msgstr "Walec"
 
 #: crates/core/src/render.rs:4902
 #: crates/core/src/render.rs:5247
 msgid "DN"
-msgstr ""
+msgstr "DN"
 
 #: crates/ui-egui/src/sketch.rs:1402
 #: crates/ui-egui/src/sketch.rs:1403
 msgid "DRAW"
-msgstr ""
+msgstr "RYSUJ"
 
 #: crates/ui-egui/src/sketch.rs:1402
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
-msgstr ""
+msgstr "RYSUJ: ponownie narysuj obrys wzdłuż wskazanych ścian lub wszystkich ścian"
 
 #: crates/ui-egui/src/settings.rs:523
 msgid "Dark"
-msgstr ""
+msgstr "Ciemny"
 
 #: crates/ui-egui/src/lib.rs:5492
 msgid "Dark Mode"
-msgstr ""
+msgstr "Tryb ciemny"
 
 #: crates/ui-egui/src/settings.rs:524
 msgid "Dark UI, Light Canvas"
-msgstr ""
+msgstr "Ciemny interfejs, jasne płótno"
 
 #: crates/core/src/lines.rs:177
 msgid "Dash"
-msgstr ""
+msgstr "Linia kreskowa"
 
 #: crates/core/src/lines.rs:180
 msgid "Dash Dot"
-msgstr ""
+msgstr "Linia kreska-kropka"
 
 #: crates/ui-egui/src/graphics.rs:1535
 msgid "Dashed"
-msgstr ""
+msgstr "Kreskowany"
 
 #: crates/core/src/family.rs:363
 #: crates/ui-egui/src/lib.rs:1632
