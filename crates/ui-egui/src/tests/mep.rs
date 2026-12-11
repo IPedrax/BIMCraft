@@ -957,6 +957,8 @@ fn a_panel_schedule_is_in_the_browser_and_place_view_puts_it_on_a_sheet() {
     assert!(h.query_by_label("Panel Schedules").is_some());
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press(&mut h, "Place View");
     press(&mut h, "Panel Schedule: QD-1");

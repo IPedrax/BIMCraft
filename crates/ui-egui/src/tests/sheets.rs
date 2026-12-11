@@ -4,7 +4,13 @@ use super::*;
 
 #[test]
 fn a_sheets_size_and_orientation_are_chosen_from_dropdowns_and_custom_takes_numbers() {
+    // A sheet with a title block is on its type's paper: Size and Orientation are a sheet's of none, as Revit's.
     let mut h = harness("sheet {\"size\": \"A4\"}", 0.25, crate::style::Profile::BimCraft);
+    let titled = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(titled));
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Size").is_none(), "its title block type's paper");
+    let mut h = harness("sheet {\"size\": \"A4\", \"title_block\": \"none\"}", 0.25, crate::style::Profile::BimCraft);
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -79,17 +85,16 @@ fn a_sheets_title_block_is_shown_and_set_to_none_in_properties_in_both_profiles_
             h.ctx.set_theme(theme);
             h.state_mut().light_canvas = light_canvas;
             h.run();
-            assert_eq!(field(&h, sheet, "title_block"), json!(""));
+            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"));
             h.get_by_role_and_label(Role::ComboBox, "Title Block").scroll_to_me();
             h.run();
-            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("Built-in"));
+            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("Default Title Block: A3"));
             choose(&mut h, "Title Block", "None");
-            assert_eq!(field(&h, sheet, "title_block"), json!("none"), "{profile:?}");
-            assert_eq!(h.state().session.model.sheet(sheet).unwrap().title_block, "none");
+            assert_eq!(field(&h, sheet, "title_block"), Value::Null, "{profile:?}");
+            assert!(h.state().session.model.title_block_on(sheet).is_none());
             assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("None"));
-            choose(&mut h, "Title Block", "Built-in");
-            assert_eq!(field(&h, sheet, "title_block"), json!(""), "{profile:?}");
-            assert_eq!(h.state().session.model.sheet(sheet).unwrap().title_block, "");
+            choose(&mut h, "Title Block", "Default Title Block: A3");
+            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"), "{profile:?}");
         }
     }
 }
@@ -192,7 +197,13 @@ fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
     h.run();
     let (title, half) = {
         let m = &h.state().session.model;
-        let [lo, _] = bimcraft_core::sheet::title_frame(m, sheet).expect("a title block");
+        // The title box's top left corner: of the ends of the title block's lines in the paper's bottom right, the leftmost
+        // of the highest.
+        let paper = m.sheet_paper(sheet).unwrap();
+        let ends = bimcraft_core::sheet::title_corners(m, sheet);
+        let in_box = ends.iter().filter(|p| p.0 > paper.0 * 0.4 && p.1 < paper.1 * 0.5);
+        let top = in_box.clone().map(|p| p.1).fold(f64::MIN, f64::max);
+        let lo = *in_box.filter(|p| p.1 == top).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a title box");
         let sc = bimcraft_core::schedule::standard(m, "room").1;
         let size = bimcraft_core::sheet::schedule_size(m, &sc);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))
@@ -215,7 +226,9 @@ fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
     h.run();
     let (border, half) = {
         let m = &h.state().session.model;
-        let [lo, _] = bimcraft_core::sheet::border_frame(m, sheet).expect("a border");
+        // The border's bottom left corner: the lowest, leftmost end of the title block's lines.
+        let lo =
+            bimcraft_core::sheet::title_corners(m, sheet).into_iter().min_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1))).expect("a border");
         let sc = bimcraft_core::schedule::standard(m, "door").1;
         let size = bimcraft_core::sheet::schedule_size(m, &sc);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))

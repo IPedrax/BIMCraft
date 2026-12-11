@@ -53,7 +53,9 @@ pub struct Favorites {
     pub materials: BTreeMap<String, MaterialEntry>,
     #[serde(default)]
     pub families: BTreeMap<String, FamilyEntry>,
-    /// Left out of a file that has none, so a file of materials and families is still one an older version reads.
+    /// Title blocks an older version kept, from before title blocks were families: each loads as a title block family, and
+    /// one saved again is kept as a family. Left out of a file that has none, so a file of materials and families is still one
+    /// an older version reads.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub title_blocks: BTreeMap<String, TitleBlockEntry>,
 }
@@ -181,22 +183,6 @@ fn bring_pictures(images: &BTreeMap<String, Picture>, m: &mut Model) -> Result<(
         m.images.insert(id.clone(), picture.clone());
     }
     Ok(())
-}
-
-impl TitleBlockEntry {
-    /// Title block `name` of `m`, with the pictures its logos are.
-    pub fn of(m: &Model, name: &str) -> Option<TitleBlockEntry> {
-        let title_block = m.title_blocks.get(name)?.clone();
-        let images = title_block.logos.iter().filter_map(|l| Some((l.image.clone(), m.images.get(&l.image)?.clone()))).collect();
-        Some(TitleBlockEntry { title_block, images })
-    }
-
-    /// Put into `m` as `name`: its pictures first, where there's room.
-    pub fn bring_into(&self, m: &mut Model, name: &str) -> Result<(), String> {
-        bring_pictures(&self.images, m)?;
-        m.title_blocks.insert(name.to_string(), self.title_block.clone());
-        Ok(())
-    }
 }
 
 impl FamilyEntry {
