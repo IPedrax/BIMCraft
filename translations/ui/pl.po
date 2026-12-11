@@ -5811,11 +5811,11 @@ msgstr "Ustawienia elektryczne: napięcia, systemy dystrybucji i typy przewodów
 
 #: crates/core/src/commands.rs:3575
 msgid "Elements"
-msgstr ""
+msgstr "Elementy"
 
 #: crates/ui-egui/src/coordinates.rs:1508
 msgid "Elev"
-msgstr ""
+msgstr "Wys."
 
 #: crates/ui-egui/src/canvas.rs:5876
 #: crates/ui-egui/src/coordinates.rs:576
@@ -5830,58 +5830,58 @@ msgstr "Wysokość"
 #: crates/ui-egui/src/coordinates.rs:624
 #: crates/ui-egui/src/coordinates.rs:687
 msgid "Elevation ({})"
-msgstr ""
+msgstr "Wysokość ({})"
 
 #: crates/ui-egui/src/properties.rs:311
 msgid "Elevation (°)"
-msgstr ""
+msgstr "Wysokość (°)"
 
 #: crates/ui-egui/src/lib.rs:3747
 msgid "Elevation Base:"
-msgstr ""
+msgstr "Podstawa wysokości:"
 
 #: crates/ui-egui/src/spots.rs:337
 msgid "Elevation Indicator"
-msgstr ""
+msgstr "Wskaźnik wysokości"
 
 #: crates/ui-egui/src/properties.rs:335
 msgid "Elevation from Level"
-msgstr ""
+msgstr "Wysokość względem poziomu"
 
 #: crates/ui-egui/src/templates.rs:46
 msgid "Elevation/Section"
-msgstr ""
+msgstr "Elewacja/przekrój"
 
 #: crates/ui-egui/src/lib.rs:6437
 #: crates/ui-egui/src/lib.rs:6443
 msgid "Elevation:"
-msgstr ""
+msgstr "Elewacja:"
 
 #: crates/ui-egui/src/lib.rs:5538
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
-msgstr ""
+msgstr "Elewacja: kliknij ścianę, linię lub krawędź płyty, którą chcesz zobaczyć, w projekcie lub w elemencie połączonym"
 
 #: crates/ui-egui/src/editor/views.rs:137
 #: crates/ui-egui/src/lib.rs:4292
 msgid "Elevation: {}"
-msgstr ""
+msgstr "Elewacja: {}"
 
 #: crates/ui-egui/src/editor/document.rs:1102
 #: crates/ui-egui/src/properties.rs:1757
 msgid "Elevations"
-msgstr ""
+msgstr "Elewacje"
 
 #: crates/ui-egui/src/browser.rs:624
 msgid "Elevations (Building Elevation)"
-msgstr ""
+msgstr "Elewacje (elewacja budynku)"
 
 #: crates/core/src/draw.rs:114
 msgid "Ellipse"
-msgstr ""
+msgstr "Elipsa"
 
 #: crates/ui-egui/src/draw.rs:176
 msgid "Ellipse: click its centre, the end of one axis, then how far the other reaches"
-msgstr ""
+msgstr "Elipsa: kliknij jej środek, koniec jednej osi, a następnie miejsce osiągnięcia drugiej osi"
 
 #: crates/ui-egui/src/project_templates.rs:219
 msgid "Empty Project"
@@ -5894,7 +5894,7 @@ msgstr "Włącz"
 
 #: crates/ui-egui/src/editor/options.rs:21
 msgid "Enable Cutting in Views"
-msgstr ""
+msgstr "Włącz przecinanie w widokach"
 
 #: crates/ui-egui/src/curtain.rs:357
 #: crates/ui-egui/src/properties.rs:155
@@ -5905,21 +5905,21 @@ msgstr "Koniec"
 
 #: crates/ui-egui/src/properties.rs:1990
 msgid "End Along"
-msgstr ""
+msgstr "Koniec wzdłuż"
 
 #: crates/ui-egui/src/editor/extrusion.rs:186
 #: crates/ui-egui/src/editor/sketch.rs:1617
 msgid "End Angle"
-msgstr ""
+msgstr "Kąt końcowy"
 
 #: crates/ui-egui/src/properties.rs:1991
 msgid "End Height"
-msgstr ""
+msgstr "Wysokość końcowa"
 
 #: crates/ui-egui/src/properties.rs:380
 #: crates/ui-egui/src/properties.rs:394
 msgid "End Level Offset"
-msgstr ""
+msgstr "Przesunięcie końcowe względem poziomu"
 
 #: crates/ui-egui/src/cowork.rs:687
 msgid "End Session"
@@ -5935,19 +5935,19 @@ msgstr "Zakończyć sesję Co-Work?"
 
 #: crates/ui-egui/src/stairtype.rs:344
 msgid "End with Riser"
-msgstr ""
+msgstr "Zakończ podstopnicą"
 
 #: crates/ui-egui/src/reinforce.rs:68
 msgid "End zone length"
-msgstr ""
+msgstr "Długość strefy końcowej"
 
 #: crates/ui-egui/src/reinforce.rs:69
 msgid "End zone spacing"
-msgstr ""
+msgstr "Rozstaw strefy końcowej"
 
 #: crates/core/src/snap.rs:62
 msgid "Endpoint"
-msgstr ""
+msgstr "Punkt końcowy"
 
 #: crates/ui-egui/src/reinforce.rs:157
 msgid "Ends turned up"
