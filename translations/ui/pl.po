@@ -5648,46 +5648,46 @@ msgstr "Edytuj profil: narysuj profil na jego płaszczyźnie, prostopadle do śc
 #: crates/ui-egui/src/editor/extrusion.rs:347
 #: crates/ui-egui/src/editor/sketch.rs:1580
 msgid "Edit Revolve"
-msgstr ""
+msgstr "Edytuj obrót"
 
 #: crates/ui-egui/src/editor/sketch.rs:1580
 msgid "Edit Revolve: sketch its profile and its axis again"
-msgstr ""
+msgstr "Edytuj obrót: narysuj ponownie jego profil i oś"
 
 #: crates/ui-egui/src/editor/extrusion.rs:349
 #: crates/ui-egui/src/editor/sketch.rs:1582
 msgid "Edit Sweep"
-msgstr ""
+msgstr "Edytuj przesunięcie po ścieżce"
 
 #: crates/ui-egui/src/editor/sketch.rs:1582
 msgid "Edit Sweep: sketch its path and its profile again"
-msgstr ""
+msgstr "Edytuj przesunięcie po ścieżce: narysuj ponownie jego ścieżkę i profil"
 
 #: crates/ui-egui/src/editor/extrusion.rs:350
 #: crates/ui-egui/src/editor/sketch.rs:1583
 msgid "Edit Swept Blend"
-msgstr ""
+msgstr "Edytuj przesuwane przejście"
 
 #: crates/ui-egui/src/editor/sketch.rs:1583
 msgid "Edit Swept Blend: sketch its path and its profiles again"
-msgstr ""
+msgstr "Edytuj przesuwane przejście: narysuj ponownie jego ścieżkę i profile"
 
 #: crates/ui-egui/src/properties.rs:3300
 msgid "Edit Title Blocks…"
-msgstr ""
+msgstr "Edytuj bloki tytułowe…"
 
 #: crates/ui-egui/src/lib.rs:4967
 #: crates/ui-egui/src/presets.rs:176
 msgid "Edit Tools"
-msgstr ""
+msgstr "Edytuj narzędzia"
 
 #: crates/ui-egui/src/editor/sketch.rs:1397
 msgid "Edit Top"
-msgstr ""
+msgstr "Edytuj górę"
 
 #: crates/ui-egui/src/editor/sketch.rs:1397
 msgid "Edit Top: sketch the blend's top, at its Second End"
-msgstr ""
+msgstr "Edytuj górę: narysuj górę przejścia na jego drugim końcu"
 
 #: crates/ui-egui/src/properties.rs:1645
 msgid "Edit Type"
@@ -5695,64 +5695,64 @@ msgstr "Edytuj typ"
 
 #: crates/ui-egui/src/underlay.rs:322
 msgid "Edit Underlay Settings"
-msgstr ""
+msgstr "Edytuj ustawienia podkładu"
 
 #: crates/ui-egui/src/editor/sketch.rs:1446
 msgid "Edit Vertices"
-msgstr ""
+msgstr "Edytuj wierzchołki"
 
 #: crates/ui-egui/src/editor/extrusion.rs:313
 #: crates/ui-egui/src/editor/work_plane.rs:190
 #: crates/ui-egui/src/lib.rs:6228
 msgid "Edit Work Plane"
-msgstr ""
+msgstr "Edytuj płaszczyznę roboczą"
 
 #: crates/ui-egui/src/lib.rs:6226
 msgid "Edit Work Plane: the components onto a level, a reference plane or a face picked (the Work Plane dialog), keeping their Offset from Host"
-msgstr ""
+msgstr "Edytuj płaszczyznę roboczą: przenieś komponenty na poziom, płaszczyznę odniesienia lub wskazaną powierzchnię (okno dialogowe Płaszczyzna robocza), zachowując ich przesunięcie względem elementu bazowego"
 
 #: crates/ui-egui/src/editor/extrusion.rs:312
 msgid "Edit Work Plane: the form onto another of the family's planes, moving with it (the Work Plane dialog)"
-msgstr ""
+msgstr "Edytuj płaszczyznę roboczą: przenieś formę na inną płaszczyznę rodziny, która będzie się z nią poruszać (okno dialogowe Płaszczyzna robocza)"
 
 #: crates/ui-egui/src/codes.rs:557
 msgid "Edit the table below"
-msgstr ""
+msgstr "Edytuj tabelę poniżej"
 
 #: crates/ui-egui/src/lib.rs:5900
 msgid "Edit the type"
-msgstr ""
+msgstr "Edytuj typ"
 
 #: crates/ui-egui/src/graphics.rs:696
 #: crates/ui-egui/src/properties.rs:3354
 #: crates/ui-egui/src/templates.rs:655
 msgid "Edit {}"
-msgstr ""
+msgstr "Edytuj {}"
 
 #: crates/ui-egui/src/parameters.rs:852
 #: crates/ui-egui/src/parameters.rs:1725
 msgid "Editable"
-msgstr ""
+msgstr "Edytowalne"
 
 #: crates/ui-egui/src/settings.rs:838
 msgid "Editing"
-msgstr ""
+msgstr "Edytowanie"
 
 #: crates/ui-egui/src/groups.rs:246
 msgid "Editing detail group"
-msgstr ""
+msgstr "Edytowanie grupy detali"
 
 #: crates/ui-egui/src/groups.rs:246
 msgid "Editing model group"
-msgstr ""
+msgstr "Edytowanie grupy modelu"
 
 #: crates/ui-egui/src/classification.rs:358
 msgid "Edition"
-msgstr ""
+msgstr "Wydanie"
 
 #: crates/ui-egui/src/pyaddins.rs:837
 msgid "Editor"
-msgstr ""
+msgstr "Edytor"
 
 #: crates/ui-egui/src/editor/extrusion.rs:220
 #: crates/ui-egui/src/editor.rs:1170
@@ -5763,51 +5763,51 @@ msgstr ""
 #: crates/ui-egui/src/templates.rs:657
 #: crates/ui-egui/src/underlay.rs:321
 msgid "Edit…"
-msgstr ""
+msgstr "Edytuj…"
 
 #: crates/core/src/codes.rs:254
 msgid "Egress"
-msgstr ""
+msgstr "Ewakuacja"
 
 #: crates/core/src/fixtures.rs:239
 msgid "Elbow 90"
-msgstr ""
+msgstr "Kolano 90°"
 
 #: crates/core/src/codes.rs:86
 #: crates/core/src/family.rs:359
 #: crates/ui-egui/src/editor/connectors.rs:299
 #: crates/ui-egui/src/lib.rs:1630
 msgid "Electrical"
-msgstr ""
+msgstr "Elektrotechnika"
 
 #: crates/core/src/graphics.rs:1021
 msgid "Electrical Ceiling"
-msgstr ""
+msgstr "Instalacje elektryczne na suficie"
 
 #: crates/ui-egui/src/editor.rs:965
 msgid "Electrical Equipment"
-msgstr ""
+msgstr "Urządzenia elektryczne"
 
 #: crates/ui-egui/src/mep.rs:67
 msgid "Electrical Equipment (EE): a distribution board, where you click on the wall; Space turns it"
-msgstr ""
+msgstr "Urządzenia elektryczne (EE): tablica rozdzielcza umieszczana w miejscu kliknięcia na ścianie; klawisz Spacja obraca ją"
 
 #: crates/core/src/graphics.rs:1020
 msgid "Electrical Lighting"
-msgstr ""
+msgstr "Oświetlenie elektryczne"
 
 #: crates/core/src/graphics.rs:1019
 msgid "Electrical Power"
-msgstr ""
+msgstr "Zasilanie elektryczne"
 
 #: crates/ui-egui/src/codes.rs:1076
 #: crates/ui-egui/src/lib.rs:5760
 msgid "Electrical Settings"
-msgstr ""
+msgstr "Ustawienia elektryczne"
 
 #: crates/ui-egui/src/lib.rs:5756
 msgid "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
-msgstr ""
+msgstr "Ustawienia elektryczne: napięcia, systemy dystrybucji i typy przewodów, których używają obwody i tablice; przekroje w mm²"
 
 #: crates/core/src/commands.rs:3575
 msgid "Elements"
