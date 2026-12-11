@@ -24,7 +24,7 @@ use crate::rooms::Rooms;
 use crate::units::Units;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
-/// length (mm), an area (m²), or yes or no (1 or 0 to a formula).
+/// length (mm), an area (m²), a volume (m³), or yes or no (1 or 0 to a formula).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -33,6 +33,7 @@ pub enum Kind {
     Number,
     Length,
     Area,
+    Volume,
     YesNo,
 }
 
@@ -147,10 +148,26 @@ pub fn builtin(name: Option<&str>, cat: Option<&str>) -> Option<(&'static str, &
     }
 }
 
-/// The project's schedule named `name`: one every project has, whatever language or case names it;
-/// else the one of that name.
+/// The project's own schedule of category `cat` every project has, once it has been made the project's: flagged
+/// `standard`, or in a file from before the flag, named the built-in one.
+pub fn standard_id(m: &Model, cat: &str) -> Option<Id> {
+    m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
+        Some(Element::Schedule(sc)) => {
+            sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
+        }
+        _ => false,
+    })
+}
+
+/// The project's schedule named `name`: one every project has, whatever language or case names it, or that category's
+/// standard schedule once it has a name of its own; else the one of that name.
 pub fn named(m: &Model, name: &str) -> Option<Id> {
     let twin = builtin(Some(name), None);
+    if let Some((cat, _)) = twin
+        && let Some(id) = standard_id(m, cat)
+    {
+        return Some(id);
+    }
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
         Some(Element::Schedule(sc)) if twin.is_some() => builtin(Some(&sc.name), None) == twin,
         Some(Element::Schedule(sc)) => sc.name == name,
@@ -162,7 +179,7 @@ pub fn named(m: &Model, name: &str) -> Option<Id> {
 /// as every project has it, named in its language.
 pub fn standard(m: &Model, cat: &str) -> (Option<Id>, Schedule) {
     let name = VIEWS.iter().find(|(c, _)| *c == cat).map_or("", |(_, n)| *n);
-    match named(m, name).and_then(|id| Some((id, m.elements.get(id)?))) {
+    match standard_id(m, cat).and_then(|id| Some((id, m.elements.get(id)?))) {
         Some((id, Element::Schedule(sc))) => (Some(id), sc.clone()),
         _ => (None, Schedule { name: m.language.word(name).to_string(), of: cat.to_string(), ..Schedule::default() }),
     }
@@ -233,7 +250,7 @@ const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
 /// The room a component stands in (`room_number`, `room_name` in its JSON), as Revit's Room: Number and Room: Name.
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
 const ROOM_NAME: Own = (msg!("Room Name"), Kind::Text, From::Key("room_name"));
-const VOLUME: Own = (msg!("Volume"), Kind::Number, From::Key("volume_m3"));
+const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
 const REBAR_WEIGHT: Own = (msg!("Rebar Weight"), Kind::Number, From::Key("rebar_kg"));
@@ -712,6 +729,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
+    (
+        "structuralframing",
+        10,
+        &[
+            (msg!("Host"), Kind::Number, From::Ref("host")),
+            (msg!("Host Type"), Kind::Text, From::Key("host_type")),
+            SYSTEM,
+            (msg!("Role"), Kind::Text, From::Key("role")),
+            (msg!("Section"), Kind::Text, From::Key("section")),
+            LENGTH,
+            (msg!("Volume"), Kind::Number, From::Key("volume_m3")),
+            (msg!("Mass"), Kind::Number, From::Key("mass_kg")),
+            (msg!("Key"), Kind::Text, From::Key("key")),
+            LEVEL,
+            COUNT,
+        ],
+    ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
     ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
 ];
@@ -784,7 +818,8 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             n,
             match p.kind {
                 ParameterKind::Text => Kind::Text,
-                ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => Kind::Number,
+                ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
+                ParameterKind::Volume => Kind::Volume,
                 ParameterKind::Length => Kind::Length,
                 ParameterKind::Area => Kind::Area,
                 ParameterKind::YesNo => Kind::YesNo,
@@ -797,7 +832,8 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
                 &p.name,
                 match p.kind {
                     family::Kind::Length => Kind::Length,
-                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Volume => Kind::Number,
+                    family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
+                    family::Kind::Volume => Kind::Volume,
                     family::Kind::Area => Kind::Area,
                     family::Kind::YesNo => Kind::YesNo,
                     family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
@@ -856,6 +892,7 @@ pub(crate) fn holding(k: Kind) -> &'static str {
         Kind::Number => "a number",
         Kind::Length => "a length",
         Kind::Area => "an area",
+        Kind::Volume => "a volume",
         Kind::YesNo => "yes or no",
     }
 }
@@ -864,6 +901,15 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 /// or calculated from them (each once, formulas reading numbers, none coming back to itself), its
 /// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds.
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
+    if let Some(t) = &sc.takeoff {
+        if category(&sc.of) != "takeoff" {
+            return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
+        }
+        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+            return Err("a takeoff has no fields, filters or sort of its own: it groups them by its `by`".to_string());
+        }
+        return crate::takeoff::check(m, t);
+    }
     let cat = category(&sc.of);
     if own(&cat).1.is_empty() {
         return Err(format!("there's no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
@@ -938,8 +984,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     for name in formulas.keys() {
         follow(name, &formulas, &kinds, &unknown, &mut Vec::new(), &mut depths)?;
     }
-    if let Some(f) =
-        fields.iter().find(|f| f.total && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area)))
+    if let Some(f) = fields
+        .iter()
+        .find(|f| f.total && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume)))
     {
         let k = kinds.get(f.name.as_str()).copied().unwrap_or_default();
         return Err(format!("field `{}` holds {}; only numbers, lengths and areas total", f.name, holding(k)));
@@ -974,13 +1021,16 @@ fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&st
         },
         (_, Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
         (_, Kind::YesNo, Value::Bool(_)) => true,
-        (_, Kind::Number | Kind::Length | Kind::Area, v) => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
+        (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
+            v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
+        }
         _ => false,
     };
     if !fits {
         let unit = match k {
             Kind::Length => " (mm)",
             Kind::Area => " (m²)",
+            Kind::Volume => " (m³)",
             _ => "",
         };
         return Err(format!("{who}: it compares {}{unit}, not {}", holding(k), flt.value));
@@ -1332,6 +1382,11 @@ fn curtain_parts<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
 pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Table>, String> {
+    // A takeoff reads the materials' densities and the types' layers, which an edit to them doesn't reach through the
+    // elements' state the cache is kept by: it is worked out each time.
+    if let Some(t) = &sc.takeoff {
+        return crate::takeoff::table(m, t).map(Arc::new);
+    }
     let key = match view {
         Some(id) => TableKey::Element(m.guid(id)),
         None => TableKey::Builtin(sc.of.clone()),
@@ -1348,9 +1403,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
     let mut out = Vec::new();
     for (&id, e) in &m.elements {
         let (type_name, level) = match e {
-            Element::Wall(w) if w.framing.is_some() => (&w.type_name, w.level),
-            Element::Floor(f) if f.framing.is_some() => (&f.type_name, f.level),
-            Element::Roof(r) if r.framing.is_some() => (&r.type_name, r.level),
+            Element::Wall(w) if m.wall_framing(w).is_some() => (&w.type_name, w.level),
+            Element::Floor(f) if m.floor_framing(f).is_some() => (&f.type_name, f.level),
+            Element::Roof(r) if m.roof_framing(r).is_some() => (&r.type_name, r.level),
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };
@@ -1379,6 +1434,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// sorted by its sort fields (by its first column unless it says; a phase field in the project's
 /// order of phases) or, grouped, a row for each set of their values; its totals under them.
 pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
+    if let Some(t) = &sc.takeoff {
+        return crate::takeoff::table(m, t);
+    }
     let cat = category(&sc.of);
     if own(&cat).1.is_empty() {
         return Err(format!("no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
@@ -1399,6 +1457,10 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         .collect();
     let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
+        // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
+        (true, true, Some(_)) if cat == "structuralframing" => {
+            vec![("Role", false), ("Section", false), ("Length", false)]
+        }
         (true, false, Some(first)) => vec![(first.name.as_str(), false)],
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
@@ -1518,26 +1580,77 @@ fn keeps(f: &Filter, v: &Value, kind: Option<Kind>, units: Units) -> bool {
 pub fn heading(units: Units, column: &Column) -> String {
     match column.kind {
         Kind::Area => format!(ui_msg!("{} ({})"), column.heading, units.area(0.0).1),
+        Kind::Volume => format!(ui_msg!("{} ({})"), column.heading, units.volume(0.0).1),
         _ => column.heading.clone(),
     }
 }
 
+/// A column's heading as a schedule shows it when its cells carry their units: no unit in the heading, so no unit twice.
+pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show_units: bool, column: &Column) -> String {
+    if show_units {
+        column.heading.clone()
+    } else {
+        match column.kind {
+            Kind::Area => format!(ui_msg!("{} ({})"), column.heading, display.area(units, 0.0).1),
+            Kind::Volume => format!(ui_msg!("{} ({})"), column.heading, display.volume(units, 0.0).1),
+            _ => column.heading.clone(),
+        }
+    }
+}
+
 /// A cell as a schedule shows it in `units`: lengths as drawings show them; areas to two places,
-/// so the column lines up; other numbers to the hundredth; yes or no as `Yes` or `No` (English,
-/// for the caller to say in its language); text as it is.
+/// so the column lines up; volumes to three; other numbers to the hundredth; yes or no as `Yes`
+/// or `No` (English, for the caller to say in its language); text as it is.
 pub fn shown(units: Units, kind: Kind, v: &Value) -> String {
     shown_to(units, None, kind, v)
 }
 
 /// [`shown`] with lengths to a project's `decimals` (`Model::decimals`).
 pub fn shown_to(units: Units, decimals: Option<u8>, kind: Kind, v: &Value) -> String {
+    let display = crate::units::DisplayUnits::default();
+    shown_style(Show { units, display: &display, decimals, show_units: false, signs: None, rounding: None }, kind, v)
+}
+
+/// The look a schedule's cells are shown in: the project's units and the user's settings.
+#[derive(Clone)]
+pub struct Show<'a> {
+    pub units: Units,
+    pub display: &'a crate::units::DisplayUnits,
+    pub decimals: Option<u8>,
+    pub show_units: bool,
+    pub signs: Option<crate::dims::Signs>,
+    pub rounding: Option<u8>,
+}
+
+/// [`shown_to`] as the user's setting and the project's signs have it: with the unit beside the number, and lengths signed.
+pub fn shown_style(show: Show<'_>, kind: Kind, v: &Value) -> String {
+    let Show { units, display, decimals, show_units, signs, rounding } = show;
+    let signed = |x: f64| {
+        let x = rounding.map_or(x, |digits| units.round_before(x, digits));
+        match &signs {
+            Some(signs) if show_units => crate::dims::signed(units, decimals, signs, x),
+            _ => units.length_to(x, decimals),
+        }
+    };
     match (v, kind) {
         (Value::Bool(b), _) => (if *b { msg!("Yes") } else { msg!("No") }).into(),
-        (v, Kind::Length) if v.is_number() => units.length_to(v.as_f64().unwrap_or(0.0), decimals),
-        (v, Kind::Area) if v.is_number() => format!("{:.2}", units.area(v.as_f64().unwrap_or(0.0) * 1e6).0),
+        (v, Kind::Length) if v.is_number() => signed(v.as_f64().unwrap_or(0.0)),
+        (v, Kind::Area) if v.is_number() => {
+            let (area, unit) = display.area(units, v.as_f64().unwrap_or(0.0) * 1e6);
+            with_unit(format!("{area:.2}"), unit, show_units)
+        }
+        (v, Kind::Volume) if v.is_number() => {
+            let (volume, unit) = display.volume(units, v.as_f64().unwrap_or(0.0) * 1e9);
+            with_unit(format!("{volume:.3}"), unit, show_units)
+        }
         (Value::Number(x), _) => format!("{}", (x.as_f64().unwrap_or(0.0) * 100.0).round() / 100.0 + 0.0),
         (v, _) => cell(v),
     }
+}
+
+/// `number` with its unit, when the setting shows units in values.
+fn with_unit(number: String, unit: &str, show_units: bool) -> String {
+    if show_units { format!("{number} {unit}") } else { number }
 }
 
 /// Two texts in the order `natural` puts them.

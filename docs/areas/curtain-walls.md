@@ -79,7 +79,9 @@ below, as it does at the wall's end. A level added within a wall renumbers the s
 until its row number comes back.
 
 `Justify` lays the pattern from the start, from the end, with whole modules centred (`Centre`) or with a grid line on the middle
-(`CentreLine`). What an end leaves over is the cut segment at that end.
+(`CentreLine`). What an end leaves over is the cut segment at that end. The two centres differ only where an odd number of whole
+modules fits: `Centre` puts a panel's middle on the wall's, `CentreLine` a grid line, the cut segments at the ends then unequal
+to a whole module's. Edit Pattern's justification says which does what on hover.
 
 ## Joins
 
@@ -106,7 +108,8 @@ returns. `curtain_parts` lists the parts, the edits and the walls in the cells.
 
 `curtain_panel_wall {wall, column, row, type?}` makes a real `Wall` with `panel_of` in place of a panel. `curtain::sync`, after every
 command, fits it between the mullions on the grid plane (centre location, unconnected, no room bounding), so what it's told by hand
-doesn't last. It joins nothing (`walls::arms`). `CurtainEdits.walled` repeats its cell, so a layout needn't search the model. Delete it to
+doesn't last. A merged panel (see Grids) takes one too, named by any of its cells: the wall goes in its first cell, which names
+the panel, and is fitted over all of it; while it stands, the merge can't be split or grown. It joins nothing (`walls::arms`). `CurtainEdits.walled` repeats its cell, so a layout needn't search the model. Delete it to
 have the panel back; deleting or copying its host takes it along, and its doors. It goes to IFC as an `IfcWall` beside the host.
 
 A cell that leaves the wall removes an empty wall, with a `warning` in the reply. If the wall holds anything the command is refused, by
@@ -178,7 +181,8 @@ moves it along its wall, a horizontal one in a section or the 3D view only; Dele
 A stretch of a line can go by itself, as Revit's Add/Remove Segments: `curtain_segment {wall, parts: [{part, column, row}…], restore?}`. A segment
 is named as the mullion on it, and `CurtainEdits.removed` holds those taken off. Its mullion goes and the cells either side make one panel
 (`Merged`, worked out in `build`), named and typed by its first cell; a part edited on a covered cell sleeps. A merge must be a rectangle with
-nothing left inside it: the command refuses any other shape, or a cell a wall stands in, and takes off what's left inside one. `restore` puts
+nothing left inside it: the command refuses any other shape, or a cell a wall stands in (but a merged panel's own wall, which
+holds it as it is), and takes off what's left inside one. `restore` puts
 back the whole line through the panel, so what's left is always rectangles. What a later change of pattern or grid leaves otherwise isn't
 merged at all until it's a rectangle again, and a line added through a merged panel divides it. On the desktop, the Curtain Grid panel's
 Add/Remove Segments (`Tool::CurtainSegment`) works in a section, an elevation or the 3D view: hovering lights the nearest inner edge of the
@@ -200,7 +204,11 @@ be seen. Under the cursor, what Tab would go to next is marked in the darker blu
 - **Curtain Wall tool:** the Wall tool drawing the first curtain type, in the Build panel's list and the Tools palette (the ribbon has no
   width to spare); the Wall tool's Type Selector offers the same types. The Options Bar's Location Line is kept where it is a face.
 - **Type Properties:** a curtain wall type shows Layout [Edit…] and its thickness, which can't be typed. Duplicate keeps the pattern.
-- **Edit Pattern** (`crates/ui-egui/src/curtain.rs`): segments each way, fit, justification, borders, and one module to scale, on a
+- **Edit Profile** on one straight, upright curtain wall: its face sketched as a wall's is, with straight lines only, snapping to its
+  grid lines too; Attach Top/Base and Angle From Vertical in Properties work as they do on a wall. Tab picks a border mullion of a
+  shaped wall, which Properties names Border Mullion, column its ring and row its edge.
+- **Edit Pattern** (`crates/ui-egui/src/curtain.rs`): segments each way, each with its offset, fit, justification, borders, the
+  pattern's angle, and one module to scale (unshifted), on a
   sheet of the canvas's own ground with a short hint in it. Click a
   panel or a mullion, Shift to add to the selection, and pick its type, none or how it joins. Each piece is a widget named as tests
   and screen readers find it: `Panel B1`, `Vertical B1`, `Horizontal B1`.
@@ -253,7 +261,41 @@ scene, a tilted copy on the graphics card, a tilted placement in IFC, and in a p
 
 Neither has corner mullions or mitred horizontals with its neighbour yet, nor walls in its cells (`check` refuses those).
 
+## Shaped: profile, and attached top and base
+
+A straight, upright curtain wall can have a profile as any wall can (`modify {id, profile}`, Edit Profile on the desktop), and its top
+or base attached to a roof or floor. Both make the same thing: the region of its face the grid fills (`Layout::region`, `region_of`),
+its profile (or its rectangle) less what lies over what its top is attached to or under what its base is, worked out by
+`walls::profile` as an attached wall's is, so the two combine. `curtain/shaped.rs` holds the geometry: a `Region` is an outline
+and holes in `[along, up]`.
+
+The rows are laid from the region's lowest point to its highest. Each edge of the region has a border mullion of its own,
+`Address::Edge { column: ring, row: edge }` (the outline is ring 0, each hole the next; edges counted from the ring's first point),
+its type the pattern's border on that side (left, right, bottom or top, by which way the edge faces: `border_of`), or set on its
+own with `curtain_part`, or none. The borders are mitred where edges meet, as a wall's layers are. Every other part is cut to what
+the region leaves inside the borders (`cut_to`, a planar arrangement of the part's rectangle and the region, `geom::faces`): a panel
+at a slope becomes a triangle or whatever shape is left, a hole through a cell leaves a panel with a hole, and a part the region
+misses is dropped. A part left square stays a box shared with its like; a cut one's `Shape::face` is its polygon, with `holes`, and
+its mesh is triangulated. Plans slice a cut part's mesh at the cut plane, and IFC gives each piece of a part its own GlobalId.
+
+A wall in a cell of a shaped wall takes its cell's rectangle, as it does in any curtain wall: a profile or attachment of a wall in a
+cell is refused (`Model::check`) and cleared when the panel is replaced. A shaped wall has no corner mullions with its neighbour.
+
+## Staggered and turned
+
+Each way's `offsets` (`Direction::offsets`, one for each of its segments, none past those given) shift what crosses that segment:
+a row's offset its columns along, a column's its rows up. An offset is the row's own, not added to the one below's, so the
+stagger repeats with the module: rows of two, the second offset half a module, are a brick bond; rows of three offset 0, a
+third and two thirds step. Columns' offsets are laid by transposing the pattern (`shaped::transposed`); a pattern can't have
+both ways offset. `angle` (degrees, within ±180) turns the whole pattern about the wall's start and base: 45° of a square
+module makes diamonds. Such a pattern (`CurtainLayout::is_free`) is laid in its own frame over the wall's region, turned back, and
+cut to the region with the same borders as a shaped wall (`free_layout`); each part's address is its place in the pattern's frame.
+A turned or staggered pattern can't be curved, and can't have grids added, segments removed or walls in its cells yet (`check`
+says so). On the desktop, Edit Pattern has an Offset beside each column's and each row's size, and Pattern Angle under
+Smallest Panel.
+
 ## What it can't be yet
 
-`curtain::check` refuses an attached top or base, a location line other than the exterior or interior face, a
-wall by face, a wall of over `MAX_CELLS` cells, and a door or window hosted directly in one.
+`curtain::check` refuses a location line other than the exterior or interior face (the desktop asks first which face to move
+the line to, the wall staying put, or Cancel: `curtain::modify_type` in `ui-egui`), a wall by face, a wall of over `MAX_CELLS`
+cells, a door or window hosted directly in one, and a curved or slanted one attached to a roof or floor.

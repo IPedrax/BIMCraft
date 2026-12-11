@@ -1,4 +1,6 @@
-//! Modify > Scale (RE): the selection's annotation, CAD drawings, images and PDFs made bigger or smaller, as Revit's Scale.
+//! Modify > Scale (RE): the selection's annotation, CAD drawings, images and PDFs made bigger or smaller, as Revit's Scale;
+//! in a plan or a ceiling plan its model elements too, laid out bigger or smaller in plan at the heights they have, families
+//! going where their points go at their own size.
 //! A popup asks how, by a percentage or by a length between two points; then the clicks: the point that stays, or two
 //! points on what's selected, a line drawn between them, and a field for the length they come to. The command is the
 //! core's `scale_elements`, in plans and ceiling plans and in sections and elevations; what keeps its size it leaves out,
@@ -71,13 +73,23 @@ impl BimApp {
             );
         }
         if self.selection.is_empty() {
-            return Some(t(msg!("select the annotation, CAD drawing, image or PDF to scale first")).into());
+            return Some(t(msg!("select what to scale first")).into());
         }
-        let scalable = self.selection.iter().filter_map(|id| m.elements.get(*id)).any(bimcraft_core::scale::scalable);
-        (!scalable).then(|| {
-            t(msg!("Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"))
-                .into()
+        let scalable = self.selection.iter().filter_map(|id| m.elements.get(*id)).any(|e| self.scale_takes(e));
+        (!scalable).then(|| match self.sheet {
+            Sheet::Section(_) => t(msg!(
+                "In a section or an elevation Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: model elements are scaled in plans"
+            ))
+            .into(),
+            _ => t(msg!("Scale takes model elements, detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, tags and groups keep their size"))
+                .into(),
         })
+    }
+
+    /// Whether Scale takes `e` in this view: annotation anywhere it's drawn; model elements in plans, where they're laid out.
+    fn scale_takes(&self, e: &bimcraft_core::model::Element) -> bool {
+        bimcraft_core::scale::scalable(e)
+            || (matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) && bimcraft_core::scale::in_plan(e).is_some())
     }
 
     /// The popups Scale shows: how to scale, while it asks; the length between the two points, once they're clicked.
@@ -254,7 +266,12 @@ impl BimApp {
 
     /// The selection `k` times its size about `about`: back to Modify, still selected; what kept its size said.
     fn apply_scale(&mut self, about: P2, k: f64) {
-        let Some(r) = self.run("scale_elements", json!({"ids": self.selection, "about": [about.0, about.1], "factor": k})) else {
+        // A section's points aren't a plan's: there only its annotation goes, scaled in the section's terms.
+        let ids: Vec<_> = match self.sheet {
+            Sheet::Section(_) => self.scaled_selection(),
+            _ => self.selection.clone(),
+        };
+        let Some(r) = self.run("scale_elements", json!({"ids": ids, "about": [about.0, about.1], "factor": k})) else {
             // Refused: the status says why, and Scale stays where it was, to try another point or size.
             return;
         };
@@ -286,6 +303,6 @@ impl BimApp {
     /// What of the selection Scale takes: what its preview draws.
     pub(crate) fn scaled_selection(&self) -> Vec<bimcraft_core::model::Id> {
         let m = &self.session.model;
-        self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(bimcraft_core::scale::scalable)).collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| self.scale_takes(e))).collect()
     }
 }

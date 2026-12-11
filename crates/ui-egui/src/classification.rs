@@ -304,17 +304,14 @@ impl BimApp {
         }
     }
 
-    /// Manage > Classification Manager: a window beside the views.
+    /// Manage > Classification Manager: an application dialog, as the other managers are.
     pub(crate) fn classification_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.classification.take() else { return };
         self.agent_tick(&mut d);
         let mut open = true;
-        egui::Window::new(t("Classification Manager"))
-            .id(egui::Id::new("classification-manager"))
-            .open(&mut open)
-            .resizable(true)
-            .default_size(vec2(760.0, 560.0))
-            .min_size(vec2(420.0, 300.0))
+        let shown = crate::popup::Modal::new(egui::Id::new("classification-manager"), t("Classification Manager"))
+            .width(760.0)
+            .min_height(560.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     for (tab, label) in [(Tab::Setup, msg!("System")), (Tab::ByHand, msg!("By Hand")), (Tab::Agent, msg!("AI Agent"))] {
@@ -325,16 +322,28 @@ impl BimApp {
                     }
                 });
                 ui.separator();
-                match d.tab {
-                    Tab::Setup => self.setup_tab(ui, ctx, &mut d),
-                    Tab::ByHand => self.by_hand_tab(ui, &mut d),
-                    Tab::Agent => self.agent_tab(ui, &mut d),
-                }
-                if let Some((text, error)) = &d.message {
-                    ui.add_space(4.0);
-                    ui.label(if *error { RichText::new(text).color(pal().error) } else { RichText::new(text) });
-                }
+                crate::popup::body(ui, |ui| {
+                    match d.tab {
+                        Tab::Setup => self.setup_tab(ui, ctx, &mut d),
+                        Tab::ByHand => self.by_hand_tab(ui, &mut d),
+                        Tab::Agent => self.agent_tab(ui, &mut d),
+                    }
+                    if let Some((text, error)) = &d.message {
+                        ui.add_space(4.0);
+                        ui.label(if *error { RichText::new(text).color(pal().error) } else { RichText::new(text) });
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button(t("Close")).clicked() {
+                            open = false;
+                        }
+                    });
+                });
             });
+        if shown.should_close() {
+            open = false;
+        }
         if open {
             self.classification = Some(d);
         } else if let Some(r) = d.run {

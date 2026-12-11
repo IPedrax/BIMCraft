@@ -9,7 +9,7 @@ use bimcraft_core::dims::{Background, DimString, DimensionType, Read, Tick, Witn
 use bimcraft_core::model::{DimKind, Element, Id, Model};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{ComboBox, Context, DragValue, Grid, Id as UiId, TextEdit};
+use egui::{ComboBox, Context, DragValue, Grid, Id as UiId, RichText, TextEdit};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -72,7 +72,11 @@ impl BimApp {
     /// The type a new dimension of `kind` is placed in: the one the Type Selector names, while the project has it, else the
     /// one its kind starts in.
     pub(crate) fn dimension_type_for(&self, kind: DimKind) -> Option<String> {
-        let types = &self.session.model.dimension_types;
+        let m = &self.session.model;
+        if m.adopt_dimension_types {
+            return Some(m.standard_dimension_type_name());
+        }
+        let types = &m.dimension_types;
         match self.types.get("dimension") {
             Some(name) if types.contains_key(name) => Some(name.clone()),
             _ => bimcraft_core::dims::default_type(types, kind).cloned(),
@@ -85,12 +89,17 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.dimension_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
+        let locked = model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::new("dimension-type-properties"), t("Type Properties"))
             .icon(crate::icons::Icon::TypeProperties)
             .width(crate::typeprops::WIDTH)
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
+                if locked {
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
+                }
                     asked = typeprops::head(
                         ui,
                         "dimension-type",
@@ -98,9 +107,11 @@ impl BimApp {
                         &names,
                         &d.name,
                         &mut d.naming,
-                        true,
+                    !locked,
+                    !locked,
                     );
                     let below = typeprops::foot_height(ui, d.error.is_some());
+                ui.add_enabled_ui(!locked, |ui| {
                     typeprops::table(ui, "dimension-type", below, |tb| {
                         tb.group("Graphics");
                         choice(
@@ -191,6 +202,7 @@ impl BimApp {
                         tb.text(t("Diameter Symbol"), &mut d.t.diameter_symbol, "Ø");
                         tb.text(t("Equality Text"), &mut d.t.equality_text, "EQ");
                     });
+                });
                     typeprops::error(ui, d.error.as_deref());
                 });
                 crate::popup::footer(ui, |ui| {

@@ -218,6 +218,28 @@ fn a_send_with_no_key_or_a_bad_model_says_what_is_missing_and_goes_nowhere() {
 }
 
 #[test]
+fn openrouter_reads_its_model_list_from_the_router_and_offers_it() {
+    let models = json!({"data": [{"id": "openai/gpt-6.2-astra"}, {"id": "anthropic/claude-sonnet-5.5"}]}).to_string();
+    let (mut h, net) = open(app, Fake::default().reply(200, models));
+    h.state_mut().assistant.provider = bimcraft_assistant::Provider::OpenRouter;
+    settings(&mut h);
+    let until = Instant::now() + Duration::from_secs(20);
+    while h.state().assistant.catalog.is_none() {
+        assert!(Instant::now() < until, "the model list was not read: {:?}", h.state().assistant.catalog_problem);
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+    h.get_by_label_contains("2 models from OpenRouter");
+    assert_eq!(net.seen()[0].url, "https://openrouter.ai/api/v1/models");
+    assert_eq!(
+        h.state().assistant.catalog.as_deref(),
+        Some(&["anthropic/claude-sonnet-5.5".to_string(), "openai/gpt-6.2-astra".to_string()][..]),
+        "sorted, so the list is stable between fetches"
+    );
+}
+
+#[test]
 fn a_window_that_lets_agents_only_read_lets_the_assistant_only_read() {
     let (mut h, _net) = open(app, wall_then_done());
     h.state_mut().agents.edit = false;
@@ -417,6 +439,10 @@ impl Net for Gated {
             std::thread::sleep(Duration::from_millis(2));
         }
         self.inner.post(request)
+    }
+
+    fn get(&self, request: &bimcraft_assistant::net::Request) -> Result<(u16, String), String> {
+        self.inner.get(request)
     }
 }
 

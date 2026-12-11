@@ -207,7 +207,13 @@ fn revits_shortcuts_pick_the_structure_tools() {
     }
     // SB is the structural floor; CL the architectural column, but on the Structure tab the structural one, as in Revit.
     shortcut(&mut h, "SB");
-    assert!(matches!(h.state().sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::Floor(_))), "a floor's sketch");
+    assert!(
+        matches!(
+            h.state().sketch.as_ref().map(|s| s.of),
+            Some(crate::sketch::Of::Contour(crate::contour::ContourDraft { target: crate::contour::ContourTarget::Floor { .. }, .. }))
+        ),
+        "a floor's sketch"
+    );
     press(&mut h, "Walls' Outline");
     press(&mut h, "DRAW");
     press(&mut h, "Finish Edit Mode");

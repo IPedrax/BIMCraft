@@ -289,6 +289,23 @@ pub fn subtract(solid: &[[P3; 3]], void: &[[P3; 3]], meter: &mut Meter) -> Resul
     Ok(a.polygons().iter().flat_map(Poly::triangles).collect())
 }
 
+/// The common volume of two closed, outward-facing meshes, as a surface. Coordinates are translated
+/// close to the origin by the caller for stable plane arithmetic.
+pub(crate) fn intersect(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
+    if a.len().max(b.len()) > MAX_TRIANGLES {
+        return Err(TOO_MUCH.to_string());
+    }
+    let (mut a, mut b) = (Bsp::of(a, meter)?, Bsp::of(b, meter)?);
+    a.invert();
+    b.clip_to(&a, meter)?;
+    b.invert();
+    a.clip_to(&b, meter)?;
+    b.clip_to(&a, meter)?;
+    a.build(b.polygons(), meter)?;
+    a.invert();
+    Ok(a.polygons().iter().flat_map(Poly::triangles).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,5 +403,24 @@ mod tests {
         // Triangles with corners that aren't numbers, or no area, take nothing and don't crash it.
         let odd = [[[f64::NAN; 3]; 3], [[f64::INFINITY; 3]; 3], [[0.0; 3]; 3]];
         assert!(subtract(&odd, &half, &mut Meter::default()).is_ok() && subtract(&half, &odd, &mut Meter::default()).is_ok());
+    }
+
+    #[test]
+    fn a_clash_cut_discards_contact_and_overlapping_boxes_without_solid_intersection() {
+        let transform = |x: f64, y: f64| {
+            let k = std::f64::consts::FRAC_1_SQRT_2;
+            move |[a, b, z]: P3| [(a - b) * k + x, (a + b) * k + y, z]
+        };
+        let first = cuboid([0.0, 0.0, 0.0], [1000.0, 50.0, 50.0]);
+        let cut = |a: &[[P3; 3]], b: &[[P3; 3]]| super::intersect(a, b, &mut Meter::default()).unwrap();
+        let touching = cuboid([0.0, 50.0, 0.0], [1000.0, 100.0, 50.0]);
+        assert!(volume(&cut(&first, &touching)).abs() < 1e-5);
+        let a: Vec<_> = first.iter().map(|t| t.map(transform(0.0, 0.0))).collect();
+        let b: Vec<_> = first.iter().map(|t| t.map(transform(0.0, 100.0))).collect();
+        let ((lo_a, hi_a), (lo_b, hi_b)) = (bounds(&a), bounds(&b));
+        assert!((0..3).all(|i| lo_a[i] < hi_b[i] && lo_b[i] < hi_a[i]));
+        assert!(cut(&a, &b).is_empty());
+        let contained = cuboid([100.0, 10.0, 10.0], [200.0, 20.0, 20.0]);
+        assert!((volume(&cut(&first, &contained)) - 10_000.0).abs() < 1e-5);
     }
 }

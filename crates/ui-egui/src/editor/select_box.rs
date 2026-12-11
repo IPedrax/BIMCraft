@@ -27,6 +27,8 @@
 //! element is boxed by what it is drawn with on screen: a form's or a nested instance's edges as the view draws them (an L's
 //! inner corner, never the hull's chord across it, `views::outline_edges`), a plane's trace, a
 //! reference line, a dimension's line, a symbol's strokes (in the plans, where symbols are drawn), a connector's place.
+//! An annotation family's symbols are paper marks (`family::annotation::marks_indexed`), its fills included, so the scene
+//! boxes and hits those by the same paper geometry the plan draws.
 //! Select Elements by Face (FE-20, `selection.rs`) says what a face does: on, a click on a form's or a nested instance's
 //! face selects it and a crossing box takes one by its faces too, so one drawn wholly inside a face takes what the face
 //! is of; off, a crossing box wholly inside a face, meeting none of its edges, doesn't take it, and a
@@ -208,6 +210,7 @@ impl FamilyEditor {
 impl FamilyEditor {
     /// `p` alone selected, whatever was selected let go: as a click or the Project Browser selects one.
     pub(crate) fn select_only(&mut self, p: Picked) {
+        self.views.chain_clear();
         self.selection.apply(&[p], How::Replace);
     }
 
@@ -259,6 +262,7 @@ impl FamilyEditor {
     /// A click on `hit` in a plan or an elevation (none: on nothing), with the keys `mods` held: Ctrl adds it, Shift takes
     /// it away, else it alone is selected; a click on nothing lets the selection go, unless Ctrl or Shift is held.
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
+        self.views.chain_clear();
         match (hit, How::of(mods)) {
             (Some(p), how) => self.selection.apply(&[p], how),
             (None, How::Replace) => self.let_everything_go(),
@@ -434,6 +438,38 @@ impl Scene<'_> {
                 if !matches!(self.which, Which::Plan | Which::Ceiling) {
                     return Vec::new();
                 }
+                // An annotation family draws paper marks, its fills included; the plan marks serve the other families.
+                if self.family.is_annotation()
+                    && let Ok(marks) = bimcraft_core::family::annotation::marks_indexed(self.family, self.values)
+                    && let Some((_, mark)) = marks.into_iter().find(|(j, _)| *j == i)
+                {
+                    use bimcraft_core::family::annotation::PaperMark;
+                    return match mark {
+                        PaperMark::Line { pts, .. } => open(&pts),
+                        PaperMark::Fill { rings, .. } => rings
+                            .iter()
+                            .flat_map(|ring| {
+                                let mut pts = ring.clone();
+                                if let Some(first) = pts.first().copied() {
+                                    pts.push(first);
+                                }
+                                open(&pts)
+                            })
+                            .collect(),
+                        PaperMark::Dot { centre, radius } => {
+                            let ring: Vec<P2> = (0..=12)
+                                .map(|k| {
+                                    let (s, c) = (std::f64::consts::TAU * f64::from(k) / 12.0).sin_cos();
+                                    P2(centre.0 + radius * c, centre.1 + radius * s)
+                                })
+                                .collect();
+                            open(&ring)
+                        }
+                        PaperMark::Label { at, height, text, align, .. } => {
+                            bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
+                        }
+                    };
+                }
                 use bimcraft_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
                     Ok(Some(Mark::Line(pts))) => open(&pts),
@@ -449,6 +485,15 @@ impl Scene<'_> {
                     Ok(Some(Mark::Label { at, height, text, align })) => {
                         bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
+                    // A fill's rings, each closed: picked and boxed by its outline, as its lines would be.
+                    Ok(Some(Mark::Fill { rings, .. })) => rings
+                        .iter()
+                        .flat_map(|ring| {
+                            let mut closed = ring.clone();
+                            closed.extend(ring.first().copied());
+                            open(&closed)
+                        })
+                        .collect(),
                     _ => Vec::new(),
                 }
             }

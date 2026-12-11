@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Move</title>
+<g transform="translate(0.12 0.12) scale(0.6569)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2.8v18.4 M2.8 12h18.4 M8.7 6.1 12 2.8l3.3 3.3 M8.7 17.9l3.3 3.3 3.3-3.3 M6.1 8.7 2.8 12l3.3 3.3 M17.9 8.7l3.3 3.3-3.3 3.3" fill="none"/>
+</g>
+</g>
+</svg>

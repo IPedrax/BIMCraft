@@ -6,6 +6,11 @@ use bimcraft_core::import::Imported;
 use bimcraft_core::model::{Element, Id, Opening};
 
 const DOORS: i64 = -2_000_023;
+
+/// A placement's axes, rows first.
+type Turn = [[f64; 3]; 3];
+/// A door's placement, its origin and its record box, in feet.
+type Placed = (Turn, [f64; 3], [f64; 6]);
 const WINDOWS: i64 = -2_000_014;
 
 fn openings(i: &Imported) -> Vec<(Id, bool, &Opening)> {
@@ -484,4 +489,116 @@ fn only_a_family_symbol_a_record_names_gives_its_type_and_one_type_serves_every_
     let mut names: Vec<&str> = openings(&i).iter().map(|(_, _, o)| o.type_name.as_str()).collect();
     names.sort_unstable();
     assert_eq!(names, ["Single-Flush", "Single-Flush", "Single-Flush (2)"], "{:?}", i.skipped);
+}
+
+#[test]
+fn an_infill_revit_makes_in_a_doors_opening_comes_in_as_wide_as_the_opening_not_as_its_host() {
+    // Revit fills the hole of a door newer than its wall with a wall of its own for the earlier phase: its location line is
+    // the host's whole line, its box the hole, and its first list names the host and the door before its own id.
+    for release in [2019, 2023, 2024, 2026] {
+        let mut p = project(release);
+        door(&mut p, 200, 5.0, &[100]);
+        let word = !(2015..=2020).contains(&release);
+        p.recs.push(Rec::new(300, WALLS).at([3.6, -0.375, 0.0, 6.4, 0.375, 6.8], &[10, 500, 100, 200, 300]));
+        let mut payload = line_bytes(0.0, 20.0, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        payload.extend(orientation_bytes(0, 1, false, word));
+        p.data.push(Block { id: 300, payload });
+        let i = import(&p);
+        let ws = walls(&i);
+        assert_eq!(ws.len(), 2, "Revit {release}: {:?}", i.skipped);
+        let mut lines: Vec<(f64, f64, f64)> = ws.iter().map(|(_, w)| (w.start.0, w.end.0, w.height)).collect();
+        lines.sort_by(|a, b| a.2.total_cmp(&b.2));
+        assert_eq!(lines, [(1097.28, 1950.72, 2072.64), (0.0, 6096.0, 3048.0)], "Revit {release}");
+        let host = ws.iter().find(|(_, w)| w.height == 3048.0).map(|(id, _)| i.model.guid(*id));
+        let [(_, _, d)] = openings(&i)[..] else { panic!("Revit {release}: {:?}", i.skipped) };
+        assert_eq!(Some(d.host), host, "Revit {release}: the door stays in its wall, not in the infill");
+    }
+}
+
+#[test]
+fn a_flipped_doors_shape_is_its_familys_and_the_flip_is_the_doors() {
+    // One door symbol (a box 3 ft along the wall, 1.2 ft across it from 0.4 ft behind the wall's middle: a swing to one side),
+    // drawn by three doors: as placed, flipped to face the other side (its y mirrored) and flipped to the other hand (its x
+    // mirrored). Revit's graphics place each with its flip in its axes; BIMCraft keeps one shape and puts the flip on the door.
+    use crate::project_fixture::{box_tree, graphics_block, instance_tree, tree_bytes};
+    let mut p = project(2024);
+    p.graphics.extend(graphics_block(650, &tree_bytes(&box_tree(650, [3.0, 1.2, 7.0], None))));
+    p.extra_ids.push(650);
+    let doors: [(u32, Turn, [f64; 3], [f64; 6]); 3] = [
+        (200, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [3.0, -0.4, 0.0], [3.0, -0.4, 0.0, 6.0, 0.8, 7.0]),
+        (201, [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], [9.0, 0.4, 0.0], [9.0, -0.8, 0.0, 12.0, 0.4, 7.0]),
+        (202, [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [18.0, -0.4, 0.0], [15.0, -0.4, 0.0, 18.0, 0.8, 7.0]),
+    ];
+    for (id, axes, origin, whole) in doors {
+        p.recs.push(Rec::new(id, DOORS).at(whole, &[100, 600, u64::from(id)]));
+        p.graphics.extend(graphics_block(id, &tree_bytes(&instance_tree(id, 650, axes, origin, whole))));
+    }
+    let i = import(&p);
+    assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+    let mut ops: Vec<(Id, bool, &Opening)> = openings(&i);
+    ops.sort_by(|a, b| a.2.offset.total_cmp(&b.2.offset));
+    assert_eq!(ops.len(), 3, "{:?}", i.skipped);
+    let flips: Vec<(bool, bool)> = ops.iter().map(|(_, _, o)| (o.flip_facing, o.flip_hand)).collect();
+    assert_eq!(flips, [(false, false), (true, false), (false, true)]);
+    let kinds: std::collections::BTreeSet<(Option<&str>, &str)> =
+        ops.iter().map(|(_, _, o)| (o.family.as_deref(), o.type_name.as_str())).collect();
+    assert_eq!(kinds.len(), 1, "one family type for the three: {kinds:?}");
+    // Each stands where Revit draws it: its box the record's to a millimetre.
+    for ((id, _, _), (_, _, _, whole)) in ops.iter().zip(doors) {
+        let ids: std::collections::HashSet<Id> = [*id].into();
+        let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+        let [(lo, hi)] = boxes.values().copied().collect::<Vec<_>>()[..] else { panic!("{boxes:?}") };
+        let want = whole.map(|v| v * 304.8);
+        let got = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];
+        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1.0), "{got:?} against {want:?}");
+    }
+}
+
+/// A door's data as Revit 2024 writes it round its placement: 11 zero bytes and `01`, the flag of the hand and the flag of
+/// facing (`01` as placed, `00` flipped), 52 bytes more, then the rotation (rows) and the origin in feet.
+fn door_data(hand: bool, facing: bool, rows: [[f64; 3]; 3], origin: [f64; 3]) -> Vec<u8> {
+    let mut b = vec![0u8; 11];
+    b.push(1);
+    b.extend([u8::from(!hand), u8::from(!facing)]);
+    b.extend([0u8; 52]);
+    b.extend(rows.iter().flatten().chain(origin.iter()).flat_map(|v| v.to_le_bytes()));
+    b
+}
+
+#[test]
+fn a_door_flipped_as_revit_writes_it_takes_the_flip_from_its_flags_and_keeps_its_familys_shape() {
+    // Revit draws a flipped door's symbol mirrored by a transform that keeps a turn (facing: as placed; the hand: turned half
+    // round), and says which in the door's data. The three doors' boxes are those of the first test.
+    use crate::project_fixture::{box_tree, graphics_block, instance_tree, tree_bytes};
+    let mut p = project(2024);
+    p.graphics.extend(graphics_block(650, &tree_bytes(&box_tree(650, [3.0, 1.2, 7.0], None))));
+    p.extra_ids.push(650);
+    let square = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let half = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
+    let doors: [(u32, bool, bool, Placed); 3] = [
+        (200, false, false, (square, [3.0, -0.4, 0.0], [3.0, -0.4, 0.0, 6.0, 0.8, 7.0])),
+        (201, false, true, (square, [9.0, -0.8, 0.0], [9.0, -0.8, 0.0, 12.0, 0.4, 7.0])),
+        (202, true, false, (half, [18.0, 0.8, 0.0], [15.0, -0.4, 0.0, 18.0, 0.8, 7.0])),
+    ];
+    for (id, hand, facing, (axes, origin, whole)) in doors {
+        p.recs.push(Rec::new(id, DOORS).at(whole, &[100, 600, u64::from(id)]));
+        p.graphics.extend(graphics_block(id, &tree_bytes(&instance_tree(id, 650, axes, origin, whole))));
+        p.data.push(Block { id, payload: door_data(hand, facing, axes, origin) });
+    }
+    let i = import(&p);
+    assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+    let mut ops: Vec<(Id, bool, &Opening)> = openings(&i);
+    ops.sort_by(|a, b| a.2.offset.total_cmp(&b.2.offset));
+    let flips: Vec<(bool, bool)> = ops.iter().map(|(_, _, o)| (o.flip_facing, o.flip_hand)).collect();
+    assert_eq!(flips, [(false, false), (true, false), (false, true)], "{:?}", i.skipped);
+    // The fixture draws a flipped door's mirrored symbol as the box moved, not mirrored triangle for triangle, so that the three
+    // share a type is the first test's; here each stands where Revit draws it.
+    for ((id, _, _), (_, _, _, (_, _, whole))) in ops.iter().zip(doors) {
+        let ids: std::collections::HashSet<Id> = [*id].into();
+        let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+        let [(lo, hi)] = boxes.values().copied().collect::<Vec<_>>()[..] else { panic!("{boxes:?}") };
+        let want = whole.map(|v| v * 304.8);
+        let got = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];
+        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1.0), "{got:?} against {want:?}");
+    }
 }

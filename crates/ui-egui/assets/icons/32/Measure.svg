@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Measure</title>
+<g transform="translate(-0.39 0.36) scale(1.3542)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 14.6 17 4l4.2 5.4-14 10.7Z" fill="#dededc"/>
+<path d="M6.8 12.1l2.1 2.6 M10.5 9.5l1.5 1.8 M14.3 6.7l2.2 2.7" fill="none" stroke-width="1.1"/>
+<path d="M3 6.6V3h4" fill="none"/>
+</g>
+</g>
+</svg>

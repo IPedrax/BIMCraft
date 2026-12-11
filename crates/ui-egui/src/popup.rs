@@ -3,8 +3,8 @@
 use std::hash::Hash;
 
 use egui::{
-    Align2, Area, Context, CursorIcon, Id, Label, ModalResponse, Order, Pos2, RichText, ScrollArea, Sense, Stroke, Ui, UiKind, WidgetInfo,
-    WidgetType, vec2,
+    Align2, Area, Context, CursorIcon, Frame, Id, Label, ModalResponse, Order, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui,
+    UiBuilder, UiKind, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WidgetInfo, WidgetType, vec2,
 };
 
 use crate::icons::Icon;
@@ -17,7 +17,7 @@ const FOOTER_HEIGHT: f32 = 61.0;
 
 /// A window this short (the least a window can be is 560) keeps its dialogs' bars lower, so the form still has room.
 fn short(ctx: &Context) -> bool {
-    ctx.content_rect().height() < 700.0
+    room(ctx).y < 700.0
 }
 
 /// How much taller the dialog's bars are than the 30 and 42 they were before the Studio frame: what a form that sizes itself to
@@ -56,6 +56,8 @@ pub(crate) fn title_line(ctx: &Context) -> Option<f32> {
 
 /// The side of the square an icon sits in, beside a dialog's title.
 const TILE: f32 = 30.0;
+/// Where a dialog in a window of its own finds the room the main window gives it, under its viewport.
+const ROOM: &str = "popup-room";
 
 pub(crate) struct Modal {
     id: Id,
@@ -93,7 +95,10 @@ impl Modal {
         self
     }
 
-    pub(crate) fn show<R>(self, ctx: &Context, content: impl FnOnce(&mut Ui) -> R) -> Response<R> {
+    pub(crate) fn show<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
+        if crate::own_window::native(ctx) {
+            return self.show_own(ctx, content);
+        }
         let previous = ctx.memory(|m| m.area_rect(self.id));
         let position_id = self.id.with("position");
         let position = ctx.data(|d| d.get_temp::<Pos2>(position_id));
@@ -108,69 +113,14 @@ impl Modal {
             area = area.current_pos(position);
         }
         let (mut close, mut delta) = (false, egui::Vec2::ZERO);
-        // The dialog's own frame (the popup's margin, as before) in the surface's colour, as the Studio dialogs are: the footer's band is the panel's.
-        let frame = egui::Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(egui::Margin {
-            left: PAD as i8,
-            right: PAD as i8,
-            top: 0,
-            bottom: 0,
-        });
-        let response = egui::Modal::new(self.id).area(area).frame(frame).show(ctx, |ui| {
-            ui.set_width(self.width.min((ctx.content_rect().width() - FRAME_MARGIN).max(120.0)));
-            // The Studio dialogs' buttons are white with a hairline on the white window, not the grey of the ribbon's.
-            ui.visuals_mut().widgets.inactive.weak_bg_fill = pal().surface;
-            // Their buttons are 32 high with 11 of padding, and their fields as tall.
-            ui.spacing_mut().interact_size.y = 32.0;
-            ui.spacing_mut().button_padding = vec2(11.0, 6.0);
-            // At most the window less a margin; above that the body scrolls (`body`). At least the dialog's own minimum,
-            // which `body` fills, so its buttons stay at the bottom: never what the area measured last frame, or a dialog
-            // that was once tall would stay tall.
-            let most = (ctx.content_rect().height() - FRAME_MARGIN).max(80.0);
-            ui.set_max_height(most);
-            let least = self.min_height.min((ctx.content_rect().height() - FRAME_MARGIN).max(0.0));
-            ui.set_min_height(least);
-            ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
-            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(ctx)), Sense::hover());
-            let close_rect = egui::Rect::from_min_max(egui::pos2(bar.right() - title_height(ctx), bar.top()), bar.right_bottom());
-            let title_rect = egui::Rect::from_min_max(bar.left_top(), close_rect.left_bottom());
-            let drag = ui.interact(title_rect, self.id.with("title"), Sense::drag()).on_hover_cursor(CursorIcon::Grab);
+        let room = room(ctx);
+        let response = egui::Modal::new(self.id).area(area).frame(studio_frame(ctx)).show(ctx, |ui| {
+            self.fit(ui, room);
+            let (shut, drag) = self.title_bar(ui);
+            close = shut;
             if drag.dragged() {
                 delta = drag.drag_delta();
             }
-            let mut text = title_rect.shrink2(vec2(6.0, 0.0));
-            if let Some(icon) = self.icon {
-                let tile = egui::Rect::from_min_size(egui::pos2(bar.left(), bar.center().y - TILE / 2.0), vec2(TILE, TILE));
-                ui.painter().rect_filled(tile, 5.0, pal().select_fill);
-                crate::icons::paint(ui.painter(), icon, tile.shrink(6.0), pal().accent);
-                text.min.x = tile.right() + 11.0;
-            }
-            // From the left, beside the icon, as the Studio dialogs set it.
-            ui.scope_builder(egui::UiBuilder::new().max_rect(text).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                ui.add(Label::new(RichText::new(&self.title).font(crate::style::semibold(TITLE_SIZE))).truncate().selectable(false))
-            });
-            // The × drawn as two strokes across most of its square, as big as a window's own close button.
-            let sense = if self.closable { Sense::click() } else { Sense::hover() };
-            let r = ui.interact(close_rect.shrink(3.0), self.id.with("close"), sense);
-            let ink = match (self.closable, r.hovered()) {
-                (false, _) => pal().muted.gamma_multiply(0.5),
-                (true, true) => pal().text,
-                (true, false) => pal().muted,
-            };
-            if self.closable && r.hovered() {
-                ui.painter().rect_filled(r.rect, 4.0, pal().hover_fill);
-            }
-            let (c, arm) = (r.rect.center(), 6.5);
-            for (a, b) in [(vec2(-arm, -arm), vec2(arm, arm)), (vec2(-arm, arm), vec2(arm, -arm))] {
-                ui.painter().line_segment([c + a, c + b], Stroke::new(1.8, ink));
-            }
-            let label = t("Close dialog");
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
-            close = r.on_hover_text(t("Close")).clicked();
-            // A hairline under the title, out to the window's edges, as the Studio dialogs set their header apart.
-            let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
-            ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
-            ui.add_space(gap(ctx));
             content(ui)
         });
         if previous.is_some_and(|rect| (rect.size() - response.response.rect.size()).length() > 0.5) {
@@ -180,12 +130,209 @@ impl Modal {
             ctx.data_mut(|d| d.insert_temp(position_id, response.response.rect.center() + delta));
             ctx.request_repaint();
         }
-        Response { response, close, closable: self.closable }
+        Response { embedded: Some(response), close, closable: self.closable }
+    }
+
+    /// The dialog's width, and its height between its own least and the room it has, the body scrolling past that.
+    fn fit(&self, ui: &mut Ui, room: Vec2) {
+        ui.set_width(self.width.min((room.x - FRAME_MARGIN).max(120.0)));
+        // The Studio dialogs' buttons are white with a hairline on the white window, not the grey of the ribbon's.
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = pal().surface;
+        // Their buttons are 32 high with 11 of padding, and their fields as tall.
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.spacing_mut().button_padding = vec2(11.0, 6.0);
+        // At most the window less a margin; above that the body scrolls (`body`). At least the dialog's own minimum,
+        // which `body` fills, so its buttons stay at the bottom: never what the area measured last frame, or a dialog
+        // that was once tall would stay tall.
+        let most = (room.y - FRAME_MARGIN).max(80.0);
+        ui.set_max_height(most);
+        let least = self.min_height.min((room.y - FRAME_MARGIN).max(0.0));
+        ui.set_min_height(least);
+        ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
+    }
+
+    /// The title bar, as the Studio dialogs set it: the icon in its tinted square, the title from the left, the corner's close
+    /// button and a hairline under them out to the window's edges. Whether the button was clicked, and the title's response.
+    fn title_bar(&self, ui: &mut Ui) -> (bool, egui::Response) {
+        let ctx = ui.ctx().clone();
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(&ctx)), Sense::hover());
+        let close_rect = Rect::from_min_max(egui::pos2(bar.right() - title_height(&ctx), bar.top()), bar.right_bottom());
+        let title_rect = Rect::from_min_max(bar.left_top(), close_rect.left_bottom());
+        let drag = ui.interact(title_rect, self.id.with("title"), Sense::drag()).on_hover_cursor(CursorIcon::Grab);
+        crate::own_window::drag_by(ui, &drag);
+        let mut text = title_rect.shrink2(vec2(6.0, 0.0));
+        if let Some(icon) = self.icon {
+            let tile = Rect::from_min_size(egui::pos2(bar.left(), bar.center().y - TILE / 2.0), vec2(TILE, TILE));
+            ui.painter().rect_filled(tile, 5.0, pal().select_fill);
+            crate::icons::paint(ui.painter(), icon, tile.shrink(6.0), pal().accent);
+            text.min.x = tile.right() + 11.0;
+        }
+        // From the left, beside the icon, as the Studio dialogs set it.
+        ui.scope_builder(UiBuilder::new().max_rect(text).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.add(Label::new(RichText::new(&self.title).font(crate::style::semibold(TITLE_SIZE))).truncate().selectable(false))
+        });
+        // The × drawn as two strokes across most of its square, as big as a window's own close button.
+        let sense = if self.closable { Sense::click() } else { Sense::hover() };
+        let r = ui.interact(close_rect, self.id.with("close"), sense);
+        let ink = match (self.closable, r.hovered()) {
+            (false, _) => pal().muted.gamma_multiply(0.5),
+            (true, true) => pal().text,
+            (true, false) => pal().muted,
+        };
+        if self.closable && r.hovered() {
+            ui.painter().rect_filled(r.rect, 4.0, pal().hover_fill);
+        }
+        let (c, arm) = (r.rect.center(), 6.5);
+        for (a, b) in [(vec2(-arm, -arm), vec2(arm, arm)), (vec2(-arm, arm), vec2(arm, -arm))] {
+            ui.painter().line_segment([c + a, c + b], Stroke::new(1.8, ink));
+        }
+        let label = t("Close dialog");
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
+        let close = r.on_hover_text(t("Close")).clicked();
+        // A hairline under the title, out to the window's edges, as the Studio dialogs set their header apart.
+        let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
+        ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
+        ui.add_space(gap(&ctx));
+        (close, drag)
+    }
+
+    /// The dialog laid out in a window of its own, from its top left corner: its frame, title and content. Whether its × was
+    /// clicked, and the rectangle it took.
+    fn framed<R>(&self, ui: &mut Ui, room: Vec2, mut content: impl FnMut(&mut Ui) -> R) -> (bool, Rect) {
+        let width = self.width.min((room.x - FRAME_MARGIN).max(120.0)) + 2.0 * PAD;
+        let open = Rect::from_min_size(ui.max_rect().min, vec2(width, room.y));
+        let mut close = false;
+        let shown = ui.scope_builder(UiBuilder::new().max_rect(open), |ui| {
+            studio_frame(ui.ctx()).show(ui, |ui| {
+                self.fit(ui, room);
+                let (shut, _) = self.title_bar(ui);
+                close = shut;
+                content(ui);
+            })
+        });
+        (close, shown.inner.response.rect)
+    }
+
+    /// The dialog in a window of the app's own on the desktop, which its title drags to any screen: as big as what it holds,
+    /// first centred on the main window, which stays dimmed and takes no clicks behind it (a click there brings the dialog
+    /// forward).
+    fn show_own<R>(self, ctx: &Context, mut content: impl FnMut(&mut Ui) -> R) -> Response<R> {
+        let id = ViewportId::from_hash_of(("dialog", self.id));
+        let room = room(ctx);
+        let backdrop = egui::Modal::new(self.id.with("backdrop")).frame(Frame::NONE).show(ctx, |_| {});
+        if backdrop.backdrop_response.clicked() || backdrop.backdrop_response.drag_started() {
+            ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
+        }
+        let size_id = self.id.with("own-size");
+        let width = self.width.min((room.x - FRAME_MARGIN).max(120.0)) + 2.0 * PAD;
+        let pos_id = self.id.with("own-position");
+        // A dialog just asked for is laid out once unseen, in the main window, before its window opens: opened at a guess and
+        // grown to what it measured, a window came up small and filled in over the next frames.
+        let shown_id = self.id.with("own-shown");
+        let frame = ctx.cumulative_frame_nr();
+        let last = ctx.data_mut(|d| {
+            let last = d.get_temp::<u64>(shown_id);
+            d.insert_temp(shown_id, frame);
+            last
+        });
+        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
+        if fresh {
+            let open = Rect::from_min_size(Pos2::ZERO, vec2(width, room.y));
+            let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));
+            let mut ui = Ui::new(ctx.clone(), self.id.with("measure"), UiBuilder::new().layer_id(layer).max_rect(open).invisible());
+            let (_, dialog) = self.framed(&mut ui, room, &mut content);
+            let size = dialog.size().min(room + vec2(2.0 * PAD, 0.0));
+            let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
+            ctx.data_mut(|d| {
+                d.insert_temp(size_id, size);
+                // Where it stood when it last closed, or centred on the main window.
+                d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0);
+            });
+            ctx.request_repaint();
+            return Response { embedded: None, close: false, closable: self.closable };
+        }
+        let size = ctx.data(|d| d.get_temp::<Vec2>(size_id)).unwrap_or(vec2(width, self.min_height.max(160.0)));
+        let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
+        let pos = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0));
+        let builder = crate::own_window::borderless(ViewportBuilder::default())
+            .with_title(&self.title)
+            .with_position(pos)
+            .with_inner_size(size)
+            .with_resizable(false)
+            .with_minimize_button(false)
+            .with_window_level(crate::own_window::level(crate::own_window::app_focused(ctx)));
+        let (close, measured) = ctx.show_viewport_immediate(id, builder, |ui, _| {
+            let ctx = ui.ctx().clone();
+            // The viewport asked outside `data_mut`: the context's lock is held there, and asking for it again never returns.
+            let here = ctx.viewport_id();
+            ctx.data_mut(|d| d.insert_temp(Id::new((ROOM, here)), room));
+            let all = ui.max_rect();
+            ui.painter().rect_filled(all, 0.0, ctx.global_style().visuals.window_fill);
+            ui.painter().rect_stroke(all, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
+            // Every pass of the window draws the dialog: egui runs a pass again when it meets something new (a grid), and
+            // that pass is the one shown, so a dialog drawn only in the first came up empty and shrank to its title.
+            let (close, dialog) = self.framed(ui, room, &mut content);
+            let escape = self.closable
+                && !egui::Popup::is_any_open(&ctx)
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+            let asked = ctx.input(|i| i.viewport().close_requested());
+            // What opened in it (a colour picker, a list) is drawn in the same window and cut at its edge, so the window
+            // holds it too.
+            let popups: Vec<Rect> = ctx.memory(|m| {
+                let layers = m.areas().visible_layer_ids();
+                layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
+            });
+            (close || escape || asked, holding(all, dialog, &popups))
+        });
+        let measured = measured.min(room + vec2(2.0 * PAD, 0.0));
+        if (measured - size).length() > 0.5 {
+            ctx.data_mut(|d| d.insert_temp(size_id, measured));
+            ctx.request_repaint();
+        }
+        Response { embedded: None, close, closable: self.closable }
     }
 }
 
+/// How big a dialog's window of its own must be to hold the dialog (`dialog`) and each popup open in it whole: egui keeps a
+/// popup inside the window (`window`), pushing it against an edge and cutting it there when the window is too small, so a
+/// popup against an edge asks for its own size more, below and to the right, where it would stand by what opened it; once
+/// it stands there, clear of the edge, the window holds it with a margin for its shadow and no more.
+fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
+    const SHADOW: f32 = 12.0;
+    let mut need = dialog;
+    for p in popups {
+        need = need.union(p.expand(SHADOW));
+        let inside = window.shrink(1.0);
+        let pushed = p.min.x <= inside.min.x || p.min.y <= inside.min.y || p.max.x >= inside.max.x || p.max.y >= inside.max.y;
+        if pushed {
+            need = need.union(Rect::from_min_size(window.min, dialog.size() + p.size() + Vec2::splat(SHADOW)));
+        }
+    }
+    need.max - window.min
+}
+
+/// The dialog's own frame in the surface's colour, as the Studio dialogs are: its sides padded and its bars set to its edges.
+fn studio_frame(ctx: &Context) -> Frame {
+    Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(egui::Margin {
+        left: PAD as i8,
+        right: PAD as i8,
+        top: 0,
+        bottom: 0,
+    })
+}
+
+/// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it
+/// holds.
+fn room(ctx: &Context) -> Vec2 {
+    let here = ctx.viewport_id();
+    ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
+}
+
 pub(crate) struct Response<R> {
-    response: ModalResponse<R>,
+    /// The dialog inside the main window; none in a window of its own, whose closing is `close`, Escape and the system's
+    /// close included.
+    embedded: Option<ModalResponse<R>>,
     close: bool,
     closable: bool,
 }
@@ -194,9 +341,15 @@ impl<R> Response<R> {
     /// The corner's × or Escape (when this is the dialog on top and no list of it is open). A click beside the dialog, on the
     /// dimmed window behind it, does nothing: a draft is dropped only by asking.
     pub(crate) fn should_close(&self) -> bool {
-        let r = &self.response;
+        let Some(r) = &self.embedded else { return self.closable && self.close };
         let escape = || r.response.ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         self.closable && (self.close || r.response.should_close() || (r.is_top_modal && !r.any_popup_open && escape()))
+    }
+
+    /// Escape on the dialog on top, even with a list or a field open: the panel closes and its draft is dropped, as Cancel does.
+    pub(crate) fn escape_anywhere(&self) -> bool {
+        let Some(r) = &self.embedded else { return self.closable && self.close };
+        self.closable && r.is_top_modal && r.response.ctx.input(|i| i.key_pressed(egui::Key::Escape))
     }
 }
 
@@ -232,7 +385,7 @@ pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add
 /// dialog that fills the window, as Materials does, lays its columns out this tall.
 pub(crate) fn body_room(ui: &Ui) -> f32 {
     let footer = footer_height(ui.ctx()) + gap(ui.ctx());
-    (ui.ctx().content_rect().height() - FRAME_MARGIN - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
+    (room(ui.ctx()).y - FRAME_MARGIN - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
 }
 
 /// The hairlines that set a dialog's header and footer apart: lighter than a field's border.

@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::FRAC_PI_2;
 
 use egui::{
-    Align, Align2, Context, CornerRadius, FontId, Frame, Id as UiId, Layout, Order, Panel, Popup, Pos2, Rect, Sense, Stroke, StrokeKind,
-    Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Context, CornerRadius, FontId, Frame, Id as UiId, Layout, Order, Panel, Popup, PopupCloseBehavior, Pos2, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -36,6 +36,8 @@ pub enum Palette {
     Assistant,
     /// PyAddins > Player: the user's Python scripts, each to run with a form of its inputs.
     Scripts,
+    /// The status of the work what is drawn is in, the selection's, and what the view shows (`phasing.rs`).
+    Renovation,
     /// A palette a plugin declared, by its place in [`plugin_palettes`]. The registry is the plugins' and is rebuilt
     /// when they are read: the index is stable within a session, and the settings file keeps the name alone.
     Plugin(usize),
@@ -143,20 +145,28 @@ impl Palette {
     /// Every palette the window knows, the one place that lists them: the settings' switches and a preset's editor ask here, and
     /// the layout reads and writes its names through this list. A plugin's palettes come here with the plugin registry.
     pub fn known() -> Vec<Palette> {
-        let mut all = vec![Palette::Properties, Palette::Browser, Palette::Tools, Palette::Assistant, Palette::Scripts];
+        let mut all =
+            vec![Palette::Properties, Palette::Browser, Palette::Tools, Palette::Assistant, Palette::Scripts, Palette::Renovation];
         all.extend((0..plugin_palettes().len()).map(Palette::Plugin));
         all
     }
 
+    /// The palettes the user switches: every known one but the Tools palette. Tools is the tools' surface in another dress — the
+    /// ribbon's place in Rev, the left column in BIMCraft — not a palette, so Settings, the Palettes menu, View > User Interface and the
+    /// preset editor leave it out, as they leave the ribbon out. `known` stays the layout's list, Tools included.
+    pub fn switchable() -> Vec<Palette> {
+        Self::known().into_iter().filter(|p| *p != Palette::Tools).collect()
+    }
+
     /// Whether it is open in a window that starts afresh (and in one whose settings are from before it came).
     fn opens_at_start(self) -> bool {
-        !matches!(self, Palette::Scripts | Palette::Plugin(_))
+        !matches!(self, Palette::Scripts | Palette::Renovation | Palette::Plugin(_))
     }
 
     /// The side it docks on when it is first opened.
     fn first_side(self) -> Side {
         match self {
-            Palette::Scripts => Side::Right,
+            Palette::Scripts | Palette::Renovation => Side::Right,
             Palette::Plugin(i) => plugin_palette(i).map_or(Side::Right, |p| p.dock),
             _ => Side::Left,
         }
@@ -171,6 +181,7 @@ impl Palette {
             Palette::Tools => msg!("Tools"),
             Palette::Assistant => msg!("Assistant"),
             Palette::Scripts => msg!("Script Automation"),
+            Palette::Renovation => msg!("Renovation"),
             Palette::Plugin(i) => plugin_palette(i).map_or("plugin:unknown", |p| p.name),
         }
     }
@@ -704,6 +715,11 @@ pub struct FloatView {
     pub size: Vec2,
     /// The edge it is snapped to in `Arrange::Split`: none floats freely, over the columns and rows.
     pub edge: Option<Edge>,
+    /// Minimized: in a window of its own, the system's; drawn inside the main window, its title alone.
+    pub minimized: bool,
+    /// Full screen: in a window of its own, the system's full screen on the screen it stands on; drawn inside the main
+    /// window, the main window's whole inside. `at` and `size` stay where it goes back to.
+    pub fullscreen: bool,
 }
 
 /// What is being dragged: a palette (by its tab or its title), the window a palette floats in, a view's tab, or the
@@ -746,6 +762,12 @@ impl BimApp {
 
     /// The docked palettes, round the views; call between the bars and the views.
     pub(crate) fn docks(&mut self, ui: &mut Ui) {
+        // BIMCraft's tools are its ribbon in another dress, so they are part of its layout whatever a file or a preset said: a layout
+        // that closed them has them back. Rev draws the ribbon instead and keeps them in the layout as the user's intent. The window's
+        // own profile, not the frame's look: a preset switches it as it is applied, before `style` catches up.
+        if self.profile != crate::style::Profile::Rev {
+            self.docking.show(Palette::Tools, true);
+        }
         self.drop_headers.clear();
         // The side holds the stacks' cards; between them and round them, the view's ground.
         let frame = Frame::NONE;
@@ -826,6 +848,26 @@ impl BimApp {
             // In Rev the Tools palette is left out of the drawing, but its window (with others in it) stays as it is in the layout.
             let Some(stack) = self.drawn_stack(&f.stack) else { continue };
             let Some(first) = stack.tabs.first().copied() else { continue };
+            // Where the system lets the app open windows, one of its own, which goes to any screen.
+            if crate::own_window::native(ctx) {
+                let key = UiId::new(("palette-window", first));
+                let placed = crate::own_window::OwnWindow::new(key, first.title(), f.at, f.size).show(ctx, |ui| {
+                    let all = ui.max_rect();
+                    ui.painter().rect_filled(all, 0.0, pal().panel);
+                    ui.scope_builder(UiBuilder::new().max_rect(all), |ui| {
+                        ui.set_min_size(all.size());
+                        self.stack_ui(ui, &stack, true);
+                    });
+                });
+                if placed.close {
+                    for p in &f.stack.tabs {
+                        self.docking.take(*p);
+                    }
+                } else if let Some(now) = self.docking.float_of_mut(origin) {
+                    (now.at, now.size) = (placed.at, placed.size);
+                }
+                continue;
+            }
             let frame = Frame::window(&ctx.global_style()).fill(pal().panel).inner_margin(0.0);
             let shown = egui::Window::new(first.title())
                 .id(UiId::new(("palette-window", first)))
@@ -870,12 +912,15 @@ impl BimApp {
         } else {
             back
         };
-        if back.drag_started() {
+        // In a window of its own the title moves the window, by the system's move, to any screen; the Dock menu docks it.
+        crate::own_window::drag_by(ui, &back);
+        if back.drag_started() && !crate::own_window::inside(ui) {
             self.dragging = Some(if floating { Drag::Window(shown) } else { Drag::Palette(shown) });
             let corner = self.docking.float_of(shown).map_or(rect.min, |f| f.at);
             self.grab = ui.input(|i| i.pointer.press_origin()).unwrap_or(corner) - corner;
         }
         if floating
+            && !crate::own_window::inside(ui)
             && back.dragged()
             && let Some(at) = ui.input(|i| i.pointer.latest_pos())
             && let Some(f) = self.docking.float_of_mut(shown)
@@ -890,25 +935,61 @@ impl BimApp {
                     if r.clicked() {
                         self.docking.activate(*tab);
                     }
-                    if r.drag_started() {
+                    if r.drag_started() && !crate::own_window::inside(ui) {
                         self.dragging = Some(Drag::Palette(*tab));
                     }
+                    self.palette_menu_popup(&r, *tab);
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let name = shown.title();
-                if icon_button(ui, Icon::Close, &tf("Close {}", &[&name])).clicked() {
+                // The Tools palette is BIMCraft's ribbon in another dress: like the ribbon, no box closes it.
+                if shown != Palette::Tools && icon_button(ui, Icon::Close, &tf("Close {}", &[&name])).clicked() {
                     self.docking.take(shown);
                 }
                 let r = icon_button(ui, Icon::Dock, &tf("Dock {}", &[&name]));
                 Popup::menu(&r).show(|ui| self.dock_menu(ui, shown, rect));
             });
         });
+        self.palette_menu_popup(&back, shown);
         let body = Frame::NONE;
         body.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             self.palette_body(ui, shown);
         });
+    }
+
+    /// The menu of the palettes, hung from the header of the stack showing `own`: every palette the window switches
+    /// ([`Palette::switchable`], the Tools palette left out), ticked while it is open. A tick closes or opens it at once, through the same
+    /// `Docking::show` as the View > User Interface boxes; the menu stays open to change several, and closes when the palette it hangs
+    /// from is taken out (ТЗ-019.2).
+    fn palette_menu(&mut self, ui: &mut Ui, own: Palette) {
+        ui.set_min_width(200.0);
+        ui.label(RichText::new(t("Palettes")).strong());
+        ui.indent("dock-palette-menu-rows", |ui| {
+            for p in Palette::switchable() {
+                let mut on = self.docking.shown(p);
+                if ui.checkbox(&mut on, t(p.label())).changed() {
+                    self.show_palette(p, on);
+                    if p == own && !on {
+                        Popup::close_id(ui.ctx(), palette_menu_id(own));
+                    }
+                }
+            }
+        });
+    }
+
+    /// Hangs the palettes menu from `r`, a palette's header or tab: a popup of its own, so it never mixes with another menu; a second
+    /// right click on the same header closes it, and a click inside it leaves it open for another palette's box.
+    fn palette_menu_popup(&mut self, r: &Response, own: Palette) {
+        let id = palette_menu_id(own);
+        let open = Popup::is_id_open(&r.ctx, id);
+        let set = r.secondary_clicked().then_some(egui::SetOpenCommand::Bool(!open));
+        Popup::context_menu(r)
+            .id(id)
+            .open_memory(set)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.palette_menu(ui, own));
     }
 
     /// The Dock menu: where else the palette can go.
@@ -931,7 +1012,7 @@ impl BimApp {
     /// A palette's title: the Project Browser's names the project, as Revit's does.
     fn palette_title(&self, p: Palette) -> String {
         match p {
-            Palette::Properties | Palette::Tools | Palette::Assistant | Palette::Scripts => t(p.label()).to_string(),
+            Palette::Properties | Palette::Tools | Palette::Assistant | Palette::Scripts | Palette::Renovation => t(p.label()).to_string(),
             Palette::Plugin(_) => p.title(),
             Palette::Browser => match self.active_family() {
                 Some(ed) => format!("{} · {}", t(p.label()), ed.title()),
@@ -956,6 +1037,7 @@ impl BimApp {
             Palette::Tools => self.tool_column(ui),
             Palette::Assistant => self.assistant_palette(ui),
             Palette::Scripts => self.scripts_palette(ui),
+            Palette::Renovation => self.renovation_palette(ui),
             Palette::Plugin(i) => {
                 scroll.id_salt(("plugin-panel", i)).show(ui, |ui| self.plugin_panel_body(ui, i));
             }
@@ -975,7 +1057,7 @@ impl BimApp {
             return;
         }
         self.views.retain(|v| *v != sheet);
-        self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None });
+        self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None, minimized: false, fullscreen: false });
         if self.front == sheet {
             self.front = self.views.last().copied().unwrap_or(sheet);
         }
@@ -1244,26 +1326,126 @@ impl BimApp {
     }
 
     /// A view floating freely, its corner and size its own: it follows the pointer by its title, and resizes by its edges.
+    /// Where the system lets the app open windows, it is one of its own, which goes to any screen.
     fn free_view_window(&mut self, ctx: &Context, f: FloatView) {
+        if crate::own_window::native(ctx) {
+            self.own_view_window(ctx, f);
+            return;
+        }
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(f.sheet);
-        let shown = egui::Window::new(&name)
-            .id(UiId::new(("view-window", f.sheet)))
+        let full = f.fullscreen && !f.minimized;
+        let screen = ctx.content_rect();
+        let mut window = egui::Window::new(&name)
+            .id(UiId::new(("view-window", f.sheet, f.minimized, full)))
             .title_bar(false)
-            .resizable(true)
-            .current_pos(f.at)
-            .default_size(f.size)
-            .min_size(vec2(240.0, 160.0))
-            .frame(frame)
-            .show(ctx, |ui| {
+            .resizable(!f.minimized && !full)
+            .current_pos(if full { screen.min } else { f.at })
+            .min_size(vec2(240.0, if f.minimized { 26.0 } else { 160.0 }))
+            .frame(frame);
+        window = if f.minimized {
+            window.fixed_size(vec2(240.0, 26.0))
+        } else if full {
+            window.fixed_rect(screen).movable(false)
+        } else {
+            window.default_size(f.size)
+        };
+        let shown = window.show(ctx, |ui| {
+            if !f.minimized {
                 ui.set_min_size(ui.available_size());
-                self.view_window_title(ui, f.sheet, f.at, true, true);
+            }
+            self.view_window_title(ui, f.sheet, f.at, true, true);
+            if !f.minimized {
+                self.wake_floating(ui, f.sheet);
                 self.view_pane(ui, f.sheet);
-            });
+            }
+        });
         if let Some(r) = shown
+            && !full
             && let Some(now) = self.floating.iter_mut().find(|w| w.sheet == f.sheet)
         {
-            (now.at, now.size) = (r.response.rect.min + (now.at - f.at), r.response.rect.size());
+            now.at = r.response.rect.min + (now.at - f.at);
+            if !f.minimized {
+                now.size = r.response.rect.size();
+            }
+        }
+    }
+
+    /// A floating view in a window of the app's own on the desktop: its title moves it to any screen, and the keys typed in
+    /// it go to the app, as typed in the main window.
+    fn own_view_window(&mut self, ctx: &Context, f: FloatView) {
+        let title = self.view_title(f.sheet);
+        let key = UiId::new(("view-window", f.sheet));
+        let window = crate::own_window::OwnWindow::new(key, title, f.at, f.size).min_size(vec2(240.0, 160.0));
+        let placed = window.fullscreen(f.fullscreen).show(ctx, |ui| {
+            let all = ui.max_rect();
+            ui.scope_builder(UiBuilder::new().max_rect(all), |ui| {
+                ui.set_min_size(all.size());
+                self.view_window_title(ui, f.sheet, f.at, true, false);
+                self.wake_floating(ui, f.sheet);
+                self.view_pane(ui, f.sheet);
+            });
+            self.forward_keys(ui);
+        });
+        if placed.close {
+            self.close_view(f.sheet);
+            return;
+        }
+        if let Some(now) = self.floating.iter_mut().find(|w| w.sheet == f.sheet) {
+            // Full screen, it keeps where it stood, to go back to.
+            if !placed.fullscreen {
+                (now.at, now.size) = (placed.at, placed.size);
+            }
+            (now.minimized, now.fullscreen) = (false, placed.fullscreen);
+        }
+    }
+
+    /// A floating view that isn't the active one becomes it at a press, a wheel or a pinch over its drawing, which then act in
+    /// it as in the active view: one on another screen is seldom the active view when the hand comes to it, and the first click
+    /// or notch there was spent on making it so. The pointer only passing over it leaves the active view as it is, and so the
+    /// tool in hand. Call between the window's title and its drawing.
+    fn wake_floating(&mut self, ui: &Ui, sheet: Sheet) {
+        if sheet == self.sheet {
+            return;
+        }
+        let rect = ui.available_rect_before_wrap();
+        if !ui.rect_contains_pointer(rect) {
+            return;
+        }
+        let asked = ui.input(|i| {
+            i.events.iter().any(|e| match e {
+                egui::Event::PointerButton { pos, pressed: true, .. } => rect.contains(*pos),
+                egui::Event::MouseWheel { .. } | egui::Event::Zoom(_) => true,
+                _ => false,
+            })
+        });
+        if asked {
+            self.open_sheet(sheet);
+            self.canvas.wake(ui);
+        }
+    }
+
+    /// The keys typed in a window of the app's own that nothing in it took, for the main window's next frame: shortcuts,
+    /// Escape and Delete work in a floating view as they do in the main window.
+    fn forward_keys(&mut self, ui: &Ui) {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return;
+        }
+        let events: Vec<egui::Event> = ui.input(|i| {
+            i.events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)
+                    )
+                })
+                .cloned()
+                .collect()
+        });
+        if !events.is_empty() {
+            self.forwarded.extend(events);
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
         }
     }
 
@@ -1288,7 +1470,7 @@ impl BimApp {
     /// The 26 pt strip at a view window's top: its name, Close and (where it may float free) Dock; dragging it moves the
     /// window, and lets go of it onto a zone.
     fn view_window_title(&mut self, ui: &mut Ui, sheet: Sheet, origin: Pos2, dock: bool, drag: bool) {
-        let sense = if drag { Sense::click_and_drag() } else { Sense::click() };
+        let sense = if drag || crate::own_window::inside(ui) { Sense::click_and_drag() } else { Sense::click() };
         let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), sense);
         let title = self.view_title(sheet);
         back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
@@ -1298,6 +1480,7 @@ impl BimApp {
         p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
         let ink = if active { pal().accent_ink } else { pal().text };
         p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, &title, FontId::proportional(13.0), ink);
+        crate::own_window::drag_by(ui, &back);
         if drag && back.drag_started() {
             self.dragging = Some(Drag::ViewWindow(sheet));
             self.grab = ui.input(|i| i.pointer.press_origin()).unwrap_or(origin) - origin;
@@ -1321,6 +1504,32 @@ impl BimApp {
             }
             if dock && icon_button(ui, Icon::Dock, &tf("Dock {}", &[&name])).clicked() {
                 self.dock_view(sheet, usize::MAX);
+            }
+            // A free window minimizes: the system's minimize for a window of its own, its title alone inside the main one.
+            let free = self.floating.iter().find(|w| w.sheet == sheet && w.edge.is_none()).map(|w| (w.minimized, w.fullscreen));
+            // A free window goes full screen, and back: the screen it stands on for a window of its own, the main window
+            // for one drawn inside it. Panels and dialogs have none.
+            if let Some((false, full)) = free {
+                let (icon, label) = if full {
+                    (Icon::ExitFullScreen, tf("Exit Full Screen {}", &[&name]))
+                } else {
+                    (Icon::FullScreen, tf("Full Screen {}", &[&name]))
+                };
+                if icon_button(ui, icon, &label).clicked()
+                    && let Some(w) = self.floating.iter_mut().find(|w| w.sheet == sheet)
+                {
+                    w.fullscreen = !full;
+                }
+            }
+            if let Some((minimized, _)) = free {
+                let label = if minimized { tf("Restore {}", &[&name]) } else { tf("Minimize {}", &[&name]) };
+                if icon_button(ui, Icon::Minimize, &label).clicked() {
+                    if crate::own_window::inside(ui) {
+                        crate::own_window::minimize(ui);
+                    } else if let Some(w) = self.floating.iter_mut().find(|w| w.sheet == sheet) {
+                        w.minimized = !minimized;
+                    }
+                }
             }
         });
     }
@@ -1347,8 +1556,21 @@ impl BimApp {
             });
             self.passive = false;
             (self.sheet, self.canvas, self.view_rect) = (active, canvas, view_rect);
-            if ui.interact(rect, ui.id().with("activate"), Sense::click()).clicked() {
+            let activate = ui.interact(rect, ui.id().with("activate"), Sense::click());
+            if activate.clicked() {
+                // A schedule row under the first click both makes the view active and picks what the row lists; a click
+                // anywhere else only activates it, as before. The rows are this frame's, in screen coordinates.
+                let pick = activate.interact_pointer_pos().and_then(|at| {
+                    self.schedule_rows
+                        .iter()
+                        .rev()
+                        .find(|(s, r, ids)| *s == sheet && rect.contains(at) && !ids.is_empty() && r.contains(at))
+                        .map(|(_, _, ids)| ids.clone())
+                });
                 self.open_sheet(sheet);
+                if let Some(ids) = pick {
+                    self.pending_pick = Some((ids, crate::canvas::click_modifiers(ui)));
+                }
             }
         });
     }
@@ -1531,6 +1753,11 @@ fn zone_label(p: &egui::Painter, r: Rect, label: &str, angle: f32, on: bool) {
 }
 
 /// A palette's tab, in a stack of several: click shows it, a drag takes it elsewhere.
+/// The palettes menu's id of the palette whose header it hangs from: one per palette, apart from every other popup in the window.
+fn palette_menu_id(own: Palette) -> UiId {
+    UiId::new(("dock-palette-menu", own.name()))
+}
+
 fn palette_tab(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
     let font = FontId::proportional(12.5);
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();

@@ -67,6 +67,12 @@ pub fn known(category: &str) -> Result<(), String> {
     }
 }
 
+/// Whether `category` is one a technical standard may own: a model category Object Styles has, or an annotation category a
+/// standard's title block and heads draw. The Object Styles command still takes model categories only.
+pub fn known_standard(category: &str) -> Result<(), String> {
+    if crate::graphics::ANNOTATION.contains(&category) { Ok(()) } else { known(category) }
+}
+
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all
 /// (a project from before the rows were split holds only that), else what a category starts with.
 pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> ObjectStyle {
@@ -81,8 +87,8 @@ pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> Obje
 }
 
 /// The categories whose subcategories Object Styles has rows for, each drawing in its category's pens until it has its own:
-/// a door's and a window's (Doors > Opening). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
-const STYLED_SUBS: [&str; 2] = ["door", "window"];
+/// a door's and a window's (Doors > Opening), a railing's parts (Railings > Posts). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
+const STYLED_SUBS: [&str; 3] = ["door", "window", "railing"];
 
 /// The subcategory `key` is, when Object Styles has a row for it ([`STYLED_SUBS`]).
 pub fn model_sub(key: &str) -> Option<&'static crate::graphics::Sub> {

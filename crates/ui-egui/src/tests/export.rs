@@ -6,7 +6,9 @@ use egui_kittest::kittest::NodeT;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Frames until `done` says so, a few seconds at most: the preview and the export are made on threads of their own.
+/// Frames until `done` says so, a few seconds at most: the preview and the export are made on threads of their own. While
+/// an export or a print is written the window asks for a frame every frame, so `Harness::run`, which stops only when it asks
+/// for none and gives up after 32, would fail on a slow machine: wait for one with this.
 fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
     for _ in 0..2000 {
         if done(h.state()) {
@@ -21,7 +23,8 @@ fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
 fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a file dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
-    h.run();
+    // One frame takes the answer and starts the export; `until` waits for it.
+    h.step();
 }
 
 #[test]
@@ -183,7 +186,9 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
     h.state_mut().export_dialog.as_mut().unwrap().copies = 2;
     h.state_mut().export_dialog.as_mut().unwrap().options.page.paper = Some("A4".into());
     h.state_mut().export_dialog.as_mut().unwrap().options.page.scale = bimcraft_core::export::page::Scale::Fit;
-    press(&mut h, "Print");
+    // One frame takes the click and starts the print; `until` waits for it.
+    h.get_by_label("Print").click();
+    h.step();
     assert!(h.state().export_dialog.is_none(), "Print asks for no file");
     until(&mut h, |app| !app.exporting());
     let jobs = spooler.jobs.lock().unwrap().clone();

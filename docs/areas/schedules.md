@@ -14,6 +14,16 @@ m²), a field with no value leaving it with none (an unset yes or no is no). Fil
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws.
+New Schedule lists Multi-Category first, then the categories alphabetically by the name the interface shows; category labels are Title Case (`Cable Trays`, `Property Lines`), while the model's own order (`schedule::categories`) and lower-case keys are unchanged.
+Once one of the seven is made the project's own — renamed, or given fields, filters or a sort — its `Schedule.standard` is set
+(`#[serde(default)]`, so a file from before reads as it is), and `schedule::standard_id` finds it by its category and that flag,
+whatever it is called; a file from before the flag keeps finding it by the built-in name. `schedule::named` with a built-in
+name (in any language or case) answers that category's standard schedule first, so an open `Sheet::Schedule(cat)` shows the
+same table after the rename, and `BimApp::schedules` leaves the standard out so the browser lists the category once, under its
+new name. The `rename` command with `schedule: <category>` makes the built-in an element when it isn't one yet
+(`Schedule { name: new, standard: true, .. }`, answered `created: true`) and renames it when it is; a built-in schedule may not
+take another built-in's name, and `Model::check` allows one standard schedule a category. `rename` also takes a schedule by its
+name or id, and a sheet's name by `sheet` (its number stays).
 A component's Room Number and Room Name (as Revit's Room: Number and Room: Name) are the room it is in, found where it is
 read and never stored (`Rooms::component`, the one rule `elements`, schedules, `load_points` and IFC share): the room on its
 level whose boundary at the walls' centre lines holds its family's room calculation point (else its insertion point) in plan,
@@ -35,9 +45,25 @@ each framed wall, floor and roof, worked out as it is read and pointing at its h
 sawn, `38 x 89`; plies before it, `2 x 38 x 184`), Length (the cut length to the mm), Stock Length (0 where it is longer than
 every stock length of its framing type), Level, Key and Count. Grouped by Role, Section and Length with Count, it is the cut list
 ([structure and MEP](structure-and-mep.md#wood-framing)).
+
+`structuralframing` schedules the members a plugin materialized (`framing_members`), apart from the computed `framingmember`
+category above: a row for each `Element::FramingMember` with Host, Host Type, System (the system's GUID), Role, Section,
+Length, Volume, Mass, Key, Level and Count. Grouped by Role, Section and Length it is the cut list of what is in the model;
+on the computed framing it says nothing. `mass_kg` is empty where the member has no density. CSV and XLSX go through
+the same `path` as every other schedule.
 A table goes to a file as CSV (`schedule::to_csv`, text a spreadsheet would read as a formula guarded with `'`) or, for a path
 ending `.xlsx`, as a workbook of one sheet (`schedule::to_xlsx` over `xlsx.rs`, which writes the parts and the zip by hand on
 `flate2`): headings in bold, numbers as numbers so they sum, text as inline strings, which a spreadsheet never takes for a formula.
+A **material takeoff** is a schedule of `of: "takeoff"` with its own `Takeoff` spec (`takeoff.rs`): it lists not elements but
+the layers of their types, as materials with an area, a volume and a mass, with waste, grouped by material, layer or type
+([quantities](quantities.md#material-takeoff)). It is no schedule's fields, filters or sort (`schedule::check` refuses them),
+and it is worked out from the model each time it is drawn, never kept.
+
+A click anywhere on a row picks every element the row lists (a grouped row lists several); the selection is the model's, so
+every open view — plan, section, elevation, 3D, in tabs, split, tile or floating — shows it, and in tile one click both
+activates the schedule and picks the row. Ctrl adds, Shift removes, as on the canvas. A click on the schedule's empty
+ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
+placed on a sheet is a picture and is opened by a double click, as before.
 
 ## The same numbers as Revit
 
@@ -107,3 +133,53 @@ documents, and an empty field map copies the set and updates its links. Existing
 destinations are refused and the source documents stay intact. The set accepts up to
 32 documents, 256 MiB of archives in each direction, and 128 MiB of content XML.
 Co-Work guest sessions and dry runs refuse the export.
+
+## Tables, legends and note blocks
+
+A schedule lists the elements of a category. A TextTable on a sheet lists anything
+else: a fastener schedule, the project's data, a list of requirements. On the
+desktop, **Annotate → Text → TextTable** places one: click the sheet, then edit
+its Markdown table in the dialog. The first line is each column's width in mm
+(`| 10 | 80 | 30 |`; `0` is as wide as the cells need), then the headings, a
+`---` line and a line for each row; Apply keeps it, Esc closes the dialog.
+`table` makes the same table on a sheet (paper millimetres) or in a view, with
+columns, rows, merged cells and a title:
+
+```json
+table {"sheet": "A101", "at": [20, 200],
+       "columns": [{"heading": "№", "width": 10},
+                   {"heading": "Item", "width": 110},
+                   {"heading": "Quantity", "width": 30, "align": "right"}],
+       "rows": [["1", "Screw 8×220", "900"],
+                ["2", "Nail 3.1×90", "4500"]],
+       "merges": [{"row": 0, "col": 1, "span": 2}], "style": "KD"}
+```
+
+A cell is literal text or `{value, source}`. A source is one of:
+
+- `{"parameter": "Mark"}`: the project information's parameter, or one of its
+  built-in fields (`Project Name`, `Client Name`, `Project Number`, …).
+- `{"schedule": "Wall Schedule", "field": "Area", "total": true}`: the sum of a
+  schedule column, or its first row's value without `total`.
+- `{"formula": "{Quantity} * 1.05"}`: numbers, `+ - * /` and parentheses, with
+  `{Heading}` replaced by that column's total.
+
+Sources are read whenever the table is drawn, so a table never keeps a stale
+number. `refresh_table {id}` returns the table as it now reads and makes a
+legend's or a note block's rows again from its category or items.
+
+Its style may give the title row, the heading row and every data row their own
+least height in mm (`title_row_height`, `heading_height`, `row_height`; `0` is
+as tall as the row's text needs). The TextTable dialog has the three fields under
+Width.
+
+`legend {sheet, at, category: "wall", columns: ["Type", "Thickness"]}` lists a
+category's types, a sample beside each name. `note_block {sheet, at, width: 90,
+items: ["Fire protection", "Install as drawn"]}` numbers its items and wraps
+them at `width` mm. Both are tables in the file and in `elements`, with
+`kind: "legend"` or `kind: "notes"`.
+
+`table {id, …}` edits an existing table, legend or note block; `modify` still
+changes `at`, `columns`, `rows`, `title` and `width` as it does for any element.
+All three are annotation: they move with Move, copy with Copy/Paste, print with
+their sheet, and are drawn in the element's own layer in exports.

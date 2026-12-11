@@ -357,7 +357,7 @@ fn rows(m: &Material, cut: bool) -> [Row; 2] {
 fn colour_button(ui: &mut Ui, d: &mut MaterialsDialog, asked: &mut Asked, (key, name): (&'static str, &str), now: [u8; 3], released: bool) {
     let picked = d.picked.clone();
     let colour = d.pending.entry(key).or_insert(now);
-    let r = ui.color_edit_button_srgb(colour);
+    let r = crate::colour::srgb(ui, colour);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name));
     if released && *colour != now {
         asked.run = Some(json!({"name": picked, key: *colour}));
@@ -841,14 +841,14 @@ fn preview(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material) {
 }
 
 /// The right column's rest: what the material holds of the parameters every material has, and of the project's.
-fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked) {
+fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked, show_units: bool) {
     let units = model.units;
     let own: Vec<(&String, ParameterKind)> =
         model.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == CATEGORY)).map(|(n, p)| (n, p.kind)).collect();
     let kinds = BUILT_IN.iter().map(|(n, k, _)| ((*n).to_string(), *k)).chain(own.iter().map(|(n, k)| ((*n).clone(), *k)));
     if !d.values.as_ref().is_some_and(|(n, v, _)| *n == d.picked && *v == m.parameters) {
         let typed = kinds.map(|(n, k)| {
-            let text = m.parameters.get(&n).map_or_else(String::new, |v| parameter_text(k, v, units));
+            let text = m.parameters.get(&n).map_or_else(String::new, |v| parameter_text(k, v, model, show_units));
             (n, text)
         });
         d.values = Some((d.picked.clone(), m.parameters.clone(), typed.collect()));
@@ -864,7 +864,7 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
             }
         } else if let Some(text) = typed.get_mut(name) {
             let r = ui.add(TextEdit::singleline(text).desired_width(150.0)).labelled_by(l.id);
-            let was = m.parameters.get(name).map_or_else(String::new, |v| parameter_text(kind, v, units));
+            let was = m.parameters.get(name).map_or_else(String::new, |v| parameter_text(kind, v, model, show_units));
             if r.lost_focus() && *text != was {
                 match parameter_value(kind, text, units) {
                     Ok(v) => asked.run = Some(json!({"name": picked, "parameters": {name: v}})),
@@ -1162,7 +1162,7 @@ impl BimApp {
                     preview(&mut right, &mut d, &model, m);
                     heading(&mut right, t("Parameters"));
                     ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(&mut right, |ui| {
-                        parameters(ui, &mut d, &model, m, &mut asked);
+                        parameters(ui, &mut d, &model, m, &mut asked, self.show_units);
                     });
                 }
             }

@@ -171,7 +171,7 @@ pub(crate) fn roof_of(s: &Session, id: Id) -> Roof {
     let m = &s.model;
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!("{id} isn't a roof") };
     let (_, [f0, f1]) = crate::framing::roof::structure(m, r).expect("a structure layer");
-    let t = m.types.framing.get(r.framing.as_deref().unwrap_or("")).cloned().expect("a framing type");
+    let t = m.roof_framing(r).and_then(|n| m.types.framing.get(n)).cloned().expect("a framing type");
     let faces = crate::framing::roof::faces(m, r).expect("its slopes");
     let bands = faces
         .iter()
@@ -257,6 +257,10 @@ pub(crate) fn check_with(s: &mut Session, id: Id, walls: &[Id], allow: Allow) ->
         let all = m.s.iter().chain(&m.across).chain(&m.z).chain([&m.length]);
         assert!(all.clone().all(|v| v.is_finite()), "{what}: not a number");
         assert!(m.s[1] - m.s[0] > 0.01 && m.across[1] - m.across[0] > 0.01, "{what}: no size");
+        // A hip or valley rafter lies between two slopes' layers, not in one alone.
+        if m.key.contains("/hip/") || m.key.contains("/valley/") {
+            continue;
+        }
         let q = m.quad(0.01);
         let i = m.face().unwrap_or_else(|| panic!("{what}: no slope in its key"));
         let f = face(i).unwrap_or_else(|| panic!("{what}: slope {i} isn't framed"));
@@ -330,11 +334,15 @@ pub(crate) fn check_with(s: &mut Session, id: Id, walls: &[Id], allow: Allow) ->
                 continue;
             }
             let (a, b) = (all[*i], all[*j]);
+            // A hip or valley rafter is the line the jacks butt on; their plan rectangles may meet it in this simplified frame.
+            if a.key.contains("/hip/") || a.key.contains("/valley/") || b.key.contains("/hip/") || b.key.contains("/valley/") {
+                continue;
+            }
             assert!(!overlap(a, b), "{} and {} overlap: {a:?} {b:?}; {}", a.key, b.key, ctx());
         }
     }
     // Each rafter's and trimmer's ends on something: another member, past the roof's edge, a warned line or hole.
-    for m in r.members.iter().filter(|m| m.grain == "along" && m.role != "rim") {
+    for m in r.members.iter().filter(|m| m.grain == "along" && m.role != "rim" && !m.key.contains("/hip/") && !m.key.contains("/valley/")) {
         for (end, dir) in [(m.s[0], -1.0), (m.s[1], 1.0)] {
             let [a0, a1] = m.across;
             let face = [
@@ -555,7 +563,7 @@ fn shed_gable_hip_and_l_roofs_hold_at_every_orientation_slope_and_winding() {
                     let (id, ws) = roof(&mut s, &ring, slope, &g, &turned(&walls, angle), &[]);
                     let r = check(&mut s, id, &ws);
                     assert!(!r.role("rafter").is_empty(), "{what}: no rafters");
-                    let hips = r.warnings.iter().filter(|w| w.contains("hip from") || w.contains("valley from")).count();
+                    let hips = r.role("rafter").iter().filter(|m| m.key.contains("/hip/") || m.key.contains("/valley/")).count();
                     match what {
                         "shed" => {
                             assert_eq!(hips, 0, "{:?}", r.warnings);
@@ -568,7 +576,7 @@ fn shed_gable_hip_and_l_roofs_hold_at_every_orientation_slope_and_winding() {
                                 r.role("ridge").iter().map(|m| m.key.split('/').take(4).collect::<Vec<_>>().join("/")).collect();
                             assert_eq!(boards.len(), 1, "one ridge board: {:?}", r.warnings);
                         }
-                        "hip" => assert_eq!(hips, 4, "one warning a hip: {:?}", r.warnings),
+                        "hip" => assert_eq!(hips, 4, "one hip rafter each: {:?}", r.warnings),
                         _ => assert!(hips >= 5, "the L's hips and its valley: {:?}", r.warnings),
                     }
                 }

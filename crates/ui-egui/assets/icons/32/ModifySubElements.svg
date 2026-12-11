@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ModifySubElements</title>
+<g transform="translate(0.4 1.24) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 11.6 12 7l9.5 4.6v3L12 19.2l-9.5-4.6Z" fill="#b3b3b1"/>
+<path d="M2.5 11.6 12 7l9.5 4.6-9.5 4.7Z" fill="#f4f4f2"/>
+<path d="M12 16.3v2.8" fill="none" stroke-width="1"/>
+<path d="M3.1 11.6l8.8 1.5 8.7-1.2 M11.9 13.1l.2 2.9" fill="none" stroke-width="1"/>
+<path d="M12 3.5l.5 8.4 2.6-2.6 3.3-.8Z" fill="#dededc"/>
+</g>
+</g>
+</svg>

@@ -7,7 +7,7 @@ use bimcraft_i18n::msg;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use bimcraft_core::model::Model;
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION, Scene};
@@ -48,18 +48,47 @@ pub struct Home {
     pub over: bool,
     thumbs: HashMap<PathBuf, Thumb>,
     drawn: Option<Receiver<(PathBuf, Option<ColorImage>)>>,
+    /// Whether each recent file is there and when it last changed, asked of the disk on a thread every [`FACTS_EVERY`]: a
+    /// tile that asked as it was drawn held the window still while a network share was busy.
+    facts: HashMap<PathBuf, Fact>,
+    looking: Option<Receiver<Vec<(PathBuf, Fact)>>>,
+    looked: Option<Instant>,
 }
+
+/// What the start page says of a recent file: whether it is there, and when it last changed.
+#[derive(Clone, Copy, Debug)]
+struct Fact {
+    found: bool,
+    changed: Option<SystemTime>,
+}
+
+/// How often the start page asks again whether its files are there.
+const FACTS_EVERY: Duration = Duration::from_secs(5);
 
 impl Home {
     /// Whether every tile's picture has been drawn, or found not to be (tests wait for it).
     #[cfg(test)]
     pub fn settled(&self) -> bool {
-        self.drawn.is_none()
+        self.drawn.is_none() && self.looked.is_some() && self.looking.is_none()
+    }
+
+    /// Whether the start page has found `path` there; none before it has asked.
+    #[cfg(test)]
+    pub fn found(&self, path: &Path) -> Option<bool> {
+        self.facts.get(path).map(|f| f.found)
     }
 
     /// The page put away, keeping its pictures for when it comes back.
     pub(crate) fn put_away(&mut self) -> Home {
-        Home { shown: false, over: false, thumbs: std::mem::take(&mut self.thumbs), drawn: self.drawn.take() }
+        Home {
+            shown: false,
+            over: false,
+            thumbs: std::mem::take(&mut self.thumbs),
+            drawn: self.drawn.take(),
+            facts: std::mem::take(&mut self.facts),
+            looking: self.looking.take(),
+            looked: self.looked.take(),
+        }
     }
 
     /// Whether `path`'s tile has a picture.
@@ -160,6 +189,46 @@ impl BimApp {
         }
     }
 
+    /// Asks on a thread whether the recent files are there and when they changed, every [`FACTS_EVERY`]; takes the answer.
+    fn look_at_files(&mut self, ctx: &Context) {
+        if let Some(rx) = &self.home.looking {
+            match rx.try_recv() {
+                Ok(facts) => {
+                    self.home.facts.extend(facts);
+                    self.home.looking = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.home.looking = None,
+            }
+        }
+        // A file new to the list is asked of at once; the rest again after a while.
+        let unknown = self.recent.paths().iter().any(|p| !self.home.facts.contains_key(p));
+        if !unknown && self.home.looked.is_some_and(|t| t.elapsed() < FACTS_EVERY) {
+            ctx.request_repaint_after(FACTS_EVERY);
+            return;
+        }
+        let paths: Vec<PathBuf> = self.recent.paths().to_vec();
+        let (tx, rx) = channel();
+        let wake = ctx.clone();
+        let spawned = std::thread::Builder::new().name("start-page-files".into()).spawn(move || {
+            let facts = paths
+                .into_iter()
+                .map(|p| {
+                    let meta = std::fs::metadata(&p).ok();
+                    let fact = Fact { found: meta.is_some(), changed: meta.and_then(|m| m.modified().ok()) };
+                    (p, fact)
+                })
+                .collect();
+            if tx.send(facts).is_ok() {
+                wake.request_repaint();
+            }
+        });
+        self.home.looked = Some(Instant::now());
+        if spawned.is_ok() {
+            self.home.looking = Some(rx);
+        }
+    }
+
     /// Draws the pictures not drawn yet on a thread, one file after another; takes what it has finished.
     fn draw_pictures(&mut self, ctx: &Context) {
         if self.home.drawn.is_none() {
@@ -216,6 +285,7 @@ impl BimApp {
     pub(crate) fn start_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.draw_pictures(&ctx);
+        self.look_at_files(&ctx);
         let mut click = None;
         let bar = Frame::new().fill(pal().bar).inner_margin(egui::Margin::symmetric(20, 8)).stroke(Stroke::new(1.0, pal().border));
         Panel::bottom("start-footer").frame(bar).show(ui, |ui| self.start_footer(ui, &mut click));
@@ -395,7 +465,8 @@ impl BimApp {
     fn tile(&self, ui: &mut Ui, label: &str, path: &Path) -> Response {
         let thumb_h = THUMB[1] as f32;
         let (rect, r) = ui.allocate_exact_size(vec2(TILE, thumb_h + 62.0), Sense::click());
-        let missing = !path.exists();
+        let fact = self.home.facts.get(path).copied();
+        let missing = fact.is_some_and(|f| !f.found);
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
         let r = r.on_hover_text(path.to_string_lossy());
         let hot = r.hovered() || r.has_focus();
@@ -445,7 +516,7 @@ impl BimApp {
         let clip = Rect::from_min_max(text_at, pos2(rect.right() - 12.0, rect.bottom()));
         let p = p.with_clip_rect(clip);
         p.text(text_at, Align2::LEFT_TOP, name, FontId::proportional(14.5), ink);
-        let when = std::fs::metadata(path).and_then(|m| m.modified()).ok().map(ago);
+        let when = fact.and_then(|f| f.changed).map(ago);
         let folder = path.parent().and_then(Path::file_name).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         let detail = match when {
             Some(w) if !folder.is_empty() => format!("{folder} · {w}"),

@@ -311,7 +311,7 @@ fn named_button(ui: &mut Ui, text: &str, name: String) -> bool {
 
 /// A colour button named `name`: red, green and blue only, since the alpha slider of an RGBA button premultiplies them.
 fn colour_field(ui: &mut Ui, rgb: &mut [u8; 3], name: String) {
-    let r = ui.color_edit_button_srgb(rgb);
+    let r = crate::colour::srgb(ui, rgb);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name.clone()));
 }
 
@@ -429,7 +429,7 @@ fn edit_type(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) {
     let names: Vec<String> = d.types.iter().map(|r| r.name.clone()).collect();
     let current = names.get(picked).cloned().unwrap_or_default();
     let family = tf("System Family: {}", &[t("Filled region")]);
-    match typeprops::head(ui, "region-type", &family, &names, &current, &mut d.naming, true) {
+    match typeprops::head(ui, "region-type", &family, &names, &current, &mut d.naming, true, true) {
         Some(Head::Switch(n)) => picked = names.iter().position(|x| *x == n).unwrap_or(picked),
         // A name another type has is refused at once, the name left to change.
         Some(Head::Duplicate(n) | Head::Rename(n)) if names.iter().enumerate().any(|(i, x)| *x == n && i != picked) => {

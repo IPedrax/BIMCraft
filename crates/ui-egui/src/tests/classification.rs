@@ -269,3 +269,15 @@ fn ci_opens_the_classification_manager_and_ks_lists_it() {
     assert!(h.state().classification.is_some(), "CI opens Manage > Classification Manager, as its tooltip says");
     assert!(crate::shortcuts().contains(&("CI", "Classification Manager")), "and Keyboard Shortcuts (KS) lists it");
 }
+
+#[test]
+fn the_classification_manager_is_an_application_dialog() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "CI");
+    assert!(h.query_by_label("Close dialog").is_some(), "the dialogs' own frame, with its corner close button");
+    key(&mut h, egui::Key::Escape);
+    assert!(h.state().classification.is_none(), "Escape closes it, as every dialog");
+    shortcut(&mut h, "CI");
+    press(&mut h, "Close");
+    assert!(h.state().classification.is_none(), "and so does its Close");
+}

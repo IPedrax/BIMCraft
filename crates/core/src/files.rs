@@ -14,6 +14,8 @@ pub const FAMILY: &str = "bimf";
 /// A project's assets taken out to share: materials, fill types and patterns, line patterns and styles, and pictures
 /// (`bima.rs`).
 pub const ASSETS: &str = "bima";
+/// A technical standard of the project's, taken out to share or brought back (`standards.rs`).
+pub const STANDARD: &str = "bimstd";
 
 /// A project before the short names, and before that.
 pub const OLD_PROJECT: &str = "bimcraft";

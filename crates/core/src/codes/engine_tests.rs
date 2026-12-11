@@ -1652,3 +1652,373 @@ fn deleting_a_held_code_keeps_chosen_the_amendments_that_stood_or_stand_on_neith
     assert!(!now.contains(&"F1".to_string()), "F1 would stand over generic");
     assert!(now.contains(&"G1".to_string()), "G1 stands on neither, and stays chosen");
 }
+
+#[test]
+fn a_setting_taken_away_stays_away_over_an_amendment_chosen_before_it_that_was_made_over_it() {
+    // `Child` was made over `Target` and chosen before it: it stands under `Target`. Both give `Mine`, each its own; taken
+    // away in `Target`, `Child`'s must not come back.
+    let e = Discipline::Electrical;
+    for key in ["voltages", "distribution_systems", "wire_types"] {
+        let mut s = Session::new();
+        run(&mut s, "building_code", json!({"discipline": "electrical", "create": "Target", "amendments": ["Target"]}));
+        run(
+            &mut s,
+            "building_code",
+            json!({"discipline": "electrical", "create": "Child", "over": "Target", "amendments": ["Child", "Target"]}),
+        );
+        let some = s.model.resolve_code(e, key).value.values().find(|v| !v.is_null()).cloned().unwrap();
+        for code in ["Child", "Target"] {
+            run(&mut s, "building_code", json!({"discipline": "electrical", "amend": code, "rules": {key: {"Mine": some.clone()}}}));
+        }
+        run(&mut s, "building_code", json!({"discipline": "electrical", "amend": "Target", "rules": {key: {"Mine": null}}}));
+        assert!(s.model.resolve_code(e, key).value.get("Mine").is_none_or(Value::is_null), "{key}: Child's came back");
+    }
+}
+
+#[test]
+fn every_column_of_every_utility_s_entrance_tables_has_its_kind_and_every_cell_fits_it() {
+    // What the window takes a cell typed in as, against every value BIMCraft's codes hold there.
+    let def = section_def(Discipline::Electrical, "entrance").unwrap();
+    let mut cells = 0;
+    let mut by_code = std::collections::BTreeMap::new();
+    fn walk(at: &mut Vec<String>, v: &Value, out: &mut Vec<(Vec<String>, Value)>) {
+        match v {
+            Value::Object(o) => {
+                for (k, x) in o {
+                    at.push(k.clone());
+                    walk(at, x, out);
+                    at.pop();
+                }
+            }
+            other => out.push((at.clone(), other.clone())),
+        }
+    }
+    for code in of(Discipline::Electrical) {
+        let Some(e) = code.sections.get("entrance") else { continue };
+        for table in e["tables"].as_array().into_iter().flatten() {
+            for row in table["rows"].as_array().into_iter().flatten() {
+                let mut out = Vec::new();
+                walk(&mut Vec::new(), row, &mut out);
+                for (col, v) in out {
+                    let mut at: Vec<String> = ["tables", "[]", "rows", "[]"].map(String::from).to_vec();
+                    at.extend(col.iter().cloned());
+                    let kind = (def.columns)(&at);
+                    // The kind `entrance::Row` gives each field, written out here, not asked of the registry.
+                    let want = match col.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+                        ["name"] | ["measurement"] => ColumnKind::Text,
+                        ["phases"] | ["demand_kva" | "installed_kw", "over" | "up_to"] => ColumnKind::Number,
+                        ["breaker_a"] => ColumnKind::Numbers,
+                        ["columns", ..] => ColumnKind::Printed,
+                        other => panic!("{} {other:?}: a field `entrance::Row` doesn't have", code.code),
+                    };
+                    assert_eq!(kind, Some(want), "{} {}", code.code, col.join("."));
+                    *by_code.entry(code.code.clone()).or_insert(0) += 1;
+                    let fits = match kind {
+                        Some(ColumnKind::Number) => v.is_number(),
+                        Some(ColumnKind::Numbers) => v.as_array().is_some_and(|a| a.iter().all(Value::is_number)),
+                        Some(ColumnKind::Text) => v.is_string(),
+                        Some(ColumnKind::Printed) => !v.is_object(),
+                        None => false,
+                    };
+                    assert!(fits, "{} {}: {v} is no {kind:?}", code.code, col.join("."));
+                    cells += 1;
+                }
+            }
+        }
+    }
+    assert!(cells > 500, "cells asked ({cells})");
+    // Every utility BIMCraft has an entrance for is asked.
+    let with_entrance = of(Discipline::Electrical).filter(|c| c.sections.get("entrance").is_some_and(|e| e["tables"].is_array())).count();
+    assert_eq!(by_code.len(), with_entrance, "{by_code:?}");
+}
+
+#[test]
+fn every_column_of_every_building_demand_method_s_tables_has_its_kind_and_every_cell_fits_it() {
+    // The kinds `building_demand::Method` gives its tables' fields, written out here, against every value BIMCraft holds.
+    let def = section_def(Discipline::Electrical, "building_demand").unwrap();
+    let want = |at: &[&str]| -> Option<ColumnKind> {
+        match at {
+            ["diversity", "errata", "[]", "why"]
+            | ["dwelling", "grades", "[]", "name" | "source"]
+            | ["common", "[]", "class" | "source"]
+            | ["premises", "[]", "use" | "source"]
+            | ["entrance", "rows", "[]", "columns", _] => Some(ColumnKind::Text),
+            ["diversity", "errata", "[]", _]
+            | ["dwelling", "grades", "[]", _]
+            | ["common", "[]", "power_factor"]
+            | ["common", "[]", "bands", "[]", _]
+            | ["premises", "[]", _]
+            | ["entrance", "rows", "[]", _] => Some(ColumnKind::Number),
+            _ => None,
+        }
+    };
+    // Every leaf of every list of objects, by its keys from the section down.
+    fn walk(at: &mut Vec<String>, v: &Value, in_table: bool, out: &mut Vec<(Vec<String>, Value)>) {
+        match v {
+            Value::Object(o) => {
+                for (k, x) in o {
+                    at.push(k.clone());
+                    walk(at, x, in_table, out);
+                    at.pop();
+                }
+            }
+            Value::Array(a) if a.iter().all(Value::is_object) && !a.is_empty() => {
+                at.push("[]".into());
+                for x in a {
+                    walk(at, x, true, out);
+                }
+                at.pop();
+            }
+            other if in_table => out.push((at.clone(), other.clone())),
+            _ => {}
+        }
+    }
+    let (mut cells, mut methods) = (0, 0);
+    for code in of(Discipline::Electrical) {
+        let Some(m) = code.sections.get("building_demand") else { continue };
+        methods += 1;
+        let mut out = Vec::new();
+        walk(&mut Vec::new(), m, false, &mut out);
+        for (at, v) in out {
+            let keys: Vec<&str> = at.iter().map(String::as_str).collect();
+            let kind = (def.columns)(&at);
+            assert_eq!(kind, want(&keys), "{} {}", code.code, at.join("."));
+            let fits = match kind {
+                Some(ColumnKind::Number) => v.is_number() || v.is_null(),
+                Some(ColumnKind::Text) => v.is_string() || v.is_null(),
+                _ => true,
+            };
+            assert!(fits, "{} {}: {v} is no {kind:?}", code.code, at.join("."));
+            cells += usize::from(kind.is_some());
+        }
+    }
+    assert!(methods >= 5 && cells > 100, "methods {methods}, cells {cells}");
+}
+
+#[test]
+fn every_column_of_every_unit_demand_method_s_tables_has_its_kind_and_every_cell_fits_it() {
+    // The kinds `demand::Method`'s tables give their fields, written out here, against every value BIMCraft holds.
+    let def = section_def(Discipline::Electrical, "unit_demand").unwrap();
+    let texts = ["name", "measurement", "junction_box", "system", "kind", "use", "network", "annex", "beyond"];
+    let want = |at: &[&str]| -> Option<ColumnKind> {
+        let leaf = *at.last()?;
+        match at {
+            ["method", "annexes", "by_current", "rows", "[]", "names"] => None,
+            ["method", "annexes", "by_current", "rows", "[]", "phases"] => Some(ColumnKind::Numbers),
+            ["method", "terms", "special", "[]", "factors", "beyond"] => Some(ColumnKind::Number),
+            _ if texts.contains(&leaf) => Some(ColumnKind::Text),
+            ["method", ..] => Some(ColumnKind::Number),
+            _ => None,
+        }
+    };
+    fn walk(at: &mut Vec<String>, v: &Value, in_table: bool, out: &mut Vec<(Vec<String>, Value)>) {
+        match v {
+            Value::Object(o) => {
+                for (k, x) in o {
+                    at.push(k.clone());
+                    walk(at, x, in_table, out);
+                    at.pop();
+                }
+            }
+            Value::Array(a) if a.iter().all(Value::is_object) && !a.is_empty() => {
+                at.push("[]".into());
+                for x in a {
+                    walk(at, x, true, out);
+                }
+                at.pop();
+            }
+            other if in_table => out.push((at.clone(), other.clone())),
+            _ => {}
+        }
+    }
+    let (mut cells, mut methods) = (0, 0);
+    for code in of(Discipline::Electrical) {
+        let Some(m) = code.sections.get("unit_demand") else { continue };
+        methods += 1;
+        let mut out = Vec::new();
+        walk(&mut Vec::new(), m, false, &mut out);
+        for (at, v) in out {
+            let keys: Vec<&str> = at.iter().map(String::as_str).collect();
+            // A list that isn't numbers (a list of pairs, the by-current rows' names) has no kind: the window reads it as
+            // before.
+            if v.is_array() && !v.as_array().is_some_and(|a| a.iter().all(Value::is_number)) {
+                assert_eq!((def.columns)(&at), None, "{} {}", code.code, at.join("."));
+                continue;
+            }
+            let kind = (def.columns)(&at);
+            assert_eq!(kind, want(&keys), "{} {}", code.code, at.join("."));
+            let fits = match kind {
+                Some(ColumnKind::Number) => v.is_number() || v.is_null(),
+                Some(ColumnKind::Numbers) => v.as_array().is_some_and(|a| a.iter().all(Value::is_number)),
+                Some(ColumnKind::Text) => v.is_string() || v.is_null(),
+                _ => true,
+            };
+            assert!(fits, "{} {}: {v} is no {kind:?}", code.code, at.join("."));
+            cells += usize::from(kind.is_some());
+        }
+    }
+    assert!(methods >= 3 && cells > 300, "methods {methods}, cells {cells}");
+}
+
+#[test]
+fn the_other_sections_say_of_every_field_of_their_tables_the_kind_its_values_have() {
+    // Every field of every row and card of these sections, in every library code, has the kind its values have there: a
+    // text a text, a number a number, a list of numbers a list; a truth or a list of texts has none (the window reads it as
+    // before).
+    fn walk(at: &mut Vec<String>, v: &Value, in_rows: bool, out: &mut Vec<(Vec<String>, Value)>) {
+        match v {
+            Value::Object(o) => {
+                for (k, x) in o {
+                    at.push(k.clone());
+                    walk(at, x, in_rows, out);
+                    at.pop();
+                }
+            }
+            Value::Array(a) if !a.is_empty() && a.iter().all(Value::is_object) => {
+                at.push("[]".into());
+                for x in a {
+                    walk(at, x, true, out);
+                }
+                at.pop();
+            }
+            other if in_rows => out.push((at.clone(), other.clone())),
+            _ => {}
+        }
+    }
+    let mut asked = std::collections::BTreeMap::new();
+    let sections = [
+        (Discipline::Electrical, "rcd"),
+        (Discipline::Electrical, "bath_volumes"),
+        (Discipline::Electrical, "load_points"),
+        (Discipline::Electrical, "circuits"),
+        (Discipline::Electrical, "conduit_fill"),
+        (Discipline::Electrical, "surge"),
+        (Discipline::Electrical, "wire_types"),
+        (Discipline::Plumbing, "drainage"),
+        (Discipline::Plumbing, "fixtures"),
+        (Discipline::Plumbing, "hydrants"),
+        (Discipline::Plumbing, "storm"),
+    ];
+    for (d, key) in sections {
+        let def = section_def(d, key).unwrap();
+        for code in of(d) {
+            let Some(section) = code.sections.get(key) else { continue };
+            // A wire type is its own card, by its name: its fields are a row's.
+            let mut out = Vec::new();
+            if key == "wire_types" {
+                for (name, w) in section.as_object().into_iter().flatten() {
+                    walk(&mut vec![name.clone()], w, true, &mut out);
+                }
+            } else {
+                walk(&mut Vec::new(), section, false, &mut out);
+            }
+            for (at, v) in out {
+                let want = match &v {
+                    Value::String(_) => Some(ColumnKind::Text),
+                    Value::Number(_) => Some(ColumnKind::Number),
+                    Value::Array(a) if !a.is_empty() && a.iter().all(Value::is_number) => Some(ColumnKind::Numbers),
+                    Value::Null => continue,
+                    _ => None,
+                };
+                // A list of pairs (a conduit family's sizes) is shown by place: it has no kind.
+                if v.as_array().is_some_and(|a| a.iter().any(Value::is_array)) {
+                    assert_eq!((def.columns)(&at), None, "{} {key} {}", code.code, at.join("."));
+                    continue;
+                }
+                assert_eq!((def.columns)(&at), want, "{} {key} {}", code.code, at.join("."));
+                *asked.entry(key).or_insert(0) += 1;
+            }
+        }
+    }
+    assert_eq!(asked.len(), sections.len(), "{asked:?}");
+    // Fields the library leaves empty everywhere, so its values can't say their kind: written out here.
+    let path = |p: &[&str]| p.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+    for (d, key, at, want) in [
+        (Discipline::Plumbing, "fixtures", path(&["fixtures", "[]", "hot_flow"]), ColumnKind::Number),
+        (Discipline::Electrical, "bath_volumes", path(&["volumes", "[]", "selv_max_v"]), ColumnKind::Number),
+        (Discipline::Electrical, "rcd", path(&["rules", "[]", "lights_from_mm"]), ColumnKind::Number),
+    ] {
+        assert_eq!((section_def(d, key).unwrap().columns)(&at), Some(want), "{key} {}", at.join("."));
+    }
+}
+
+#[test]
+fn a_method_is_found_for_a_standard_as_written_and_for_a_utility_whatever_the_case_unless_one_over_it_cant_be_read() {
+    use crate::building_demand::Method;
+    let e = Discipline::Electrical;
+    let (celesc, hidropan) = ("CELESC N-321.0003", "HIDROPAN RIC BT 2014");
+    let held = |broken: Option<&str>| {
+        let mut s = Session::new();
+        run(&mut s, "building_code", json!({"discipline": "electrical", "set": "nbr-5410", "amendments": ["celesc", "hidropan"]}));
+        if let Some(code) = broken {
+            let mut v = find(e, code).unwrap().sections["building_demand"].clone();
+            v["factor"] = json!(2.0);
+            run(&mut s, "building_code", json!({"discipline": "electrical", "amend": code, "rules": {"building_demand": v}}));
+            *s.model_mut().codes.own.iter_mut().find(|c| c.code == code).unwrap().sections.get_mut("building_demand").unwrap() =
+                json!("oops");
+        }
+        s
+    };
+    let found = |s: &Session, who: Option<Identity>| {
+        s.model.method_for::<Method>(e, "building_demand", "standard", who.as_slice()).map(|f| f.map(|(m, _, _, at)| (m.standard, at)))
+    };
+    let at = |standard: &str, place: usize| Ok(Some((standard.to_string(), place)));
+    let s = held(None);
+    assert_eq!(found(&s, None), at(hidropan, 0), "naming none, the one on top");
+    assert_eq!(found(&s, Some(Identity::Utility("celesc"))), at(celesc, 1), "a utility under another, whatever the case");
+    assert_eq!(found(&s, Some(Identity::Standard(celesc))), at(celesc, 1), "a standard as written");
+    assert_eq!(found(&s, Some(Identity::Standard("celesc n-321.0003"))), Ok(None), "a standard in another case is none");
+    assert_eq!(found(&s, Some(Identity::Utility("Nope"))), Ok(None));
+    assert_eq!(found(&s, Some(Identity::Utility(celesc))), Ok(None), "a standard's name is no utility");
+    assert_eq!(found(&s, Some(Identity::Standard("CELESC"))), Ok(None), "a utility's name is no standard");
+    // Hidropan's own can't be read: it refuses what is asked of it, or of none, never what is asked of Celesc under it.
+    let s = held(Some("hidropan"));
+    assert_eq!(found(&s, Some(Identity::Utility("HIDROPAN"))), Err(("hidropan".to_string(), 0)));
+    assert_eq!(found(&s, None), Err(("hidropan".to_string(), 0)));
+    assert_eq!(found(&s, Some(Identity::Utility("celesc"))), at(celesc, 1));
+    assert_eq!(found(&s, Some(Identity::Standard(hidropan))), Err(("hidropan".to_string(), 0)), "a standard, by the text's own");
+    assert_eq!(found(&s, Some(Identity::Standard("hidropan ric bt 2014"))), Ok(None), "and as written");
+    // Celesc's can't be read, under Hidropan's: refused where nothing else answers for it.
+    let s = held(Some("celesc"));
+    assert_eq!(found(&s, Some(Identity::Utility("Celesc"))), Err(("celesc".to_string(), 1)));
+    assert_eq!(found(&s, Some(Identity::Standard(hidropan))), at(hidropan, 0));
+    // The project's own says so, and BIMCraft's does not.
+    let mut s = held(None);
+    let mut v = find(e, "celesc").unwrap().sections["building_demand"].clone();
+    v["factor"] = json!(2.0);
+    run(&mut s, "building_code", json!({"discipline": "electrical", "amend": "celesc", "rules": {"building_demand": v}}));
+    let own = |who: Identity| s.model.method_for::<Method>(e, "building_demand", "standard", &[who]).unwrap().map(|(.., own, _)| own);
+    assert_eq!((own(Identity::Utility("celesc")), own(Identity::Utility("hidropan"))), (Some(true), Some(false)));
+}
+
+#[test]
+fn a_utility_s_entrance_is_found_by_its_id_or_a_member_s_and_its_unit_demand_by_its_utility_whatever_the_case() {
+    let e = Discipline::Electrical;
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"discipline": "electrical", "set": "nbr-5410", "amendments": ["energisa", "cpfl"]}));
+    let entrance = |s: &Session, n: &str| {
+        s.model
+            .method_for::<crate::entrance::Utility>(e, "entrance", "rule", &[Identity::Utility(n)])
+            .map(|f| f.map(|(u, .., at)| (u.id, at)))
+    };
+    let unit = |s: &Session, who: &[Identity]| {
+        s.model.method_for::<crate::demand::Standard>(e, "unit_demand", "method", who).map(|f| f.map(|(u, .., at)| (u.utility, at)))
+    };
+    let member = find(e, "energisa").unwrap().sections["entrance"]["members"][0]["id"].as_str().unwrap().to_lowercase();
+    assert_eq!(entrance(&s, "Energisa"), Ok(Some(("ENERGISA".to_string(), 1))), "by its id");
+    assert_eq!(entrance(&s, &member), Ok(Some(("ENERGISA".to_string(), 1))), "by a member's");
+    assert_eq!(entrance(&s, "cpfl"), Ok(None), "a unit demand's utility is no entrance");
+    assert_eq!(unit(&s, &[Identity::Utility("Cpfl")]), Ok(Some(("CPFL".to_string(), 0))));
+    assert_eq!(unit(&s, &[Identity::Utility("ENERGISA")]), Ok(None), "an entrance's id is no unit demand");
+    assert_eq!(unit(&s, &[Identity::Utility("Nope"), Identity::Utility("cpfl")]), Ok(Some(("CPFL".to_string(), 0))), "any of them");
+    assert_eq!(unit(&s, &[]), Ok(Some(("CPFL".to_string(), 0))), "none: the one on top");
+    // Over CPFL's, Energisa's own can't be read: asked by a member's id, it is refused, never passed over.
+    let mut v = find(e, "energisa").unwrap().sections["entrance"].clone();
+    v["rule"] = json!("own");
+    run(&mut s, "building_code", json!({"discipline": "electrical", "amendments": ["cpfl", "energisa"]}));
+    run(&mut s, "building_code", json!({"discipline": "electrical", "amend": "energisa", "rules": {"entrance": v}}));
+    let own = s.model_mut().codes.own.iter_mut().find(|c| c.code == "energisa").unwrap();
+    own.sections.get_mut("entrance").unwrap()["source"] = json!(7);
+    assert_eq!(entrance(&s, &member), Err(("energisa".to_string(), 0)));
+    assert_eq!(unit(&s, &[Identity::Utility(&member)]), Ok(None), "and names no unit demand under it");
+}

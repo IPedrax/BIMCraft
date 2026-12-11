@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Lighting Fixture</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0130) translate(-32 -30.33)">
+<path d="M32 6v11" fill="none" stroke-width="2.2"/>
+<path d="M28.5 20v-1.6 Q28.5 16.8 30.5 16.8h3 Q35.5 16.8 35.5 18.4V20" fill="#b3b3b1" stroke-width="2"/>
+<path d="M10 40 Q10.8 37.4 13 34.8 L25.8 21.3 Q28.1 19 32 19 Q35.9 19 38.2 21.3 L51 34.8 Q53.2 37.4 54 40 Q54 45.7 32 45.7 Q10 45.7 10 40Z" fill="#dededc" stroke-width="2"/>
+<ellipse cx="32" cy="40" rx="21.6" ry="5.2" fill="#f4f4f2" stroke-width="1.65"/>
+<path d="M32 50v5 M19.7 48.8l-2.2 3.7 M44.3 48.8l2.2 3.7" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</svg>

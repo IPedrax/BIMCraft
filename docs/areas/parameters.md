@@ -18,8 +18,8 @@ A parameter's `scope` says whose value it is. An instance parameter's value is e
 parameter's is each type's, read by every element of the type: `ProjectParameter::type_values`, keyed by the GUID of the type's library
 entry, so a rename can't lose it, and set with `type_parameter`. `parameters::value_of` is the one read: schedules, tags, view filters
 and IFC go through it (IFC writes a type's value on each element, in `Project Parameters`). A `sync_library` drops the values of a type
-that's gone. `modify` refuses a value on an element for a type parameter. Rooms, stairs, ramps and masses have no types (`TYPELESS`), so
-a parameter for them can't be a type's.
+that's gone. `modify` refuses a value on an element for a type parameter. A room's type is its room type, so a type parameter for rooms is set
+in the room type's Type Properties. Stairs, ramps and masses have no types (`TYPELESS`), so a parameter for them can't be a type's.
 
 Switching: instance to type wipes the elements' values; type to instance copies each type's value onto its elements (the owner's
 decision, 2026-11-03). The window says which before Apply, and undo brings them back. Values are edited in the Type Properties of a type
@@ -44,7 +44,7 @@ A dictionary is a plain JSON file (`.bimparams`: `format`, `guid`, `name`, `vers
 reads it from a local path and never fetches one (the network rule in the root `CLAUDE.md`), so a team keeps it on a shared drive
 or in a Git repository, whose history and review are the governance a parameter list needs. A project embeds the definitions it
 uses and records where each dictionary was and at which version (`Model::dictionaries`), so it opens without the file, and a newer
-file changes nothing until it's imported: Dictionaries > Check shows what it would change, as a dry run. The `dictionary` command
+file changes nothing until it's imported: Add Checked to Project shows what it would change, as a dry run. The `dictionary` command
 edits a file; the project isn't touched. `revision` counts up with each real change to the file and `changed` dates it; a project keeps the
 revision it took (`DictionaryRef::revision`), which is how it can say it's behind. `version` is only a label of the team's own: nothing
 compares it, and what would change is always worked out from the definitions. A definition holds a default `scope`, and
@@ -55,9 +55,9 @@ file's `format` stays 1. A file of a newer `format` is refused.
 
 A project keeps the dictionaries it has loaded (`dictionary_mount`, `Model::dictionaries`), any number, in its own file: they are there when the
 window opens again and when the project does. Loading takes nothing in. A moved file is the same dictionary by its GUID and takes the new path, a
-different one of a loaded name is refused, and one is taken off only when no parameter comes from it. A file that has gone says so, and Open
-Dictionary finds it again. The window's dropdown says which is in use; the rest of the tab and the Families tab's Add Parameter read the files
-(`ParameterManager::loaded`) when the tab opens.
+different one of a loaded name is refused, and one is taken off only when no parameter comes from it. A file that has gone says so, and Load
+Dictionary finds it again. A radio button in the tab's top card says which is active; the rest of the tab and the Families tab's New Parameter
+read the files (`ParameterManager::loaded`) when the tab opens.
 
 ## Import and export
 
@@ -138,11 +138,20 @@ region, country). Manage > Project Information (`crates/ui-egui/src/projectinfo.
 
 ## The window
 
-Edits are staged in `ParameterManager::rows` and go in one `parameter_batch` on Apply; the footer counts them. Import is a dry
-run shown as a table with the mapping, instance or type, and decisions, run again after each choice. A dictionary's table is staged too, and
-Save Dictionary writes it as one revision; Update Project is an import of the definitions the project has, with `replace_categories` on, so a
-category taken off the dictionary comes off the project after the preview says so. The Families tab's table is staged until its Apply.
-Text in a table's narrow column goes through `wrapped`, which knows its height first: a cell that grew later would run over the next row.
+Edits are staged in `ParameterManager::rows` and go in one `parameter_batch` on Apply; the footer counts them. Every tab is
+`TAB_HEIGHT` tall and the message under it has a line of its own, so the window keeps one size from tab to tab and on the import page.
+Add Checked to Dictionary, on the Parameters tab, writes the checked parameters into a loaded dictionary (`dictionary` with `names`).
+
+The Dictionaries tab is in two parts, as the Location window is: a card at the top lists the dictionaries the project has loaded, with
+New, Load and Remove, and a radio button for the active one; the white part under it is the active dictionary's parameters, staged until
+Save Dictionary writes them as one revision. Its Edit menu only edits the dictionary (New Parameter, Merge File, Delete Checked, Categories
+of Checked). Add Checked to Project opens the import page for those parameters.
+
+Import is a dry run shown as a comparison (`review_view`): what the project has on the left, what the file has on the right, and a mark
+between them, a blue arrow for what comes in (new or updated), a green tick for what the project has already, a red exclamation mark for a
+decision, which is made in the row; the file's categories are mapped and instance or type is picked there too, and it runs again after each
+choice. Remove categories the file doesn't list is `replace_categories`. The Families tab's table is staged until its Apply. Text in a
+table's narrow column goes through `wrapped`, which knows its height first: a cell that grew later would run over the next row.
 
 ## Not yet
 

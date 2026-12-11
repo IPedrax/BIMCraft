@@ -14,7 +14,7 @@ use bimcraft_i18n::ui_msg;
 pub mod classes;
 mod v2x3;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::family::ConnectorKind;
@@ -116,6 +116,10 @@ const CODES_CLASSIFIED: u64 = 101;
 /// A framed wall's, floor's or roof's members, and their material.
 const FRAMING_MEMBER: u64 = 102;
 const FRAMING_MATERIALS: u64 = 103;
+/// A railing's parts, each a product of its own; the railing made of them; and each one's material.
+const RAILING_PART: u64 = 104;
+const RAILING_PARTS: u64 = 105;
+const RAILING_PART_MATERIALS: u64 = 106;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -411,6 +415,8 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
     let mut parts = Vec::with_capacity(l.parts.len());
     let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     let guid_of_wall = w.own.get(&id).map_or(u128::from(id), |g| g.as_u128());
+    // A place a shaped wall's region cuts in two has a part for each piece, each its own GlobalId.
+    let mut seen: HashMap<crate::curtain::Address, u32> = HashMap::new();
     for p in &l.parts {
         let Some(shape) = l.shapes.get(p.shape as usize) else { continue };
         let material = shape.material_in(m).unwrap_or_default().to_string();
@@ -447,7 +453,8 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             let turned = (p.turn != 0.0).then(|| P2(p.turn.cos(), p.turn.sin()));
             w.place(Some(at), (along, plane + across, up), turned)
         };
-        let global = s(&part_global(w.uid, guid_of_wall, p.address));
+        let piece = seen.entry(p.address).and_modify(|n| *n += 1).or_insert(0);
+        let global = s(&part_global(w.uid, guid_of_wall, p.address, *piece));
         let name = s(&shape.type_name);
         let part = match shape.kind {
             PartKind::Panel => {
@@ -483,7 +490,7 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
 /// A curtain wall part's GlobalId, from a hash of the wall's GUID and the part's address (its kind, column and row), so it
 /// lasts while both do. Each is hashed whole: two addresses share one only by a 64-bit hash's chance, never as numbers packed
 /// into one's bits did.
-fn part_global(uid: u64, wall: u128, address: crate::curtain::Address) -> String {
+fn part_global(uid: u64, wall: u128, address: crate::curtain::Address, piece: u32) -> String {
     use crate::curtain::Address;
     let (kind, column, row) = match address {
         Address::Cell { column, row } => (0, column, row),
@@ -492,8 +499,11 @@ fn part_global(uid: u64, wall: u128, address: crate::curtain::Address) -> String
         Address::Corner { column, row } => (3, column, row),
         Address::VerticalGrid { column, row } => (4, column, row),
         Address::HorizontalGrid { column, row } => (5, column, row),
+        Address::Edge { column, row } => (6, column, row),
     };
-    guid(uid, CURTAIN_PART, key_of(&format!("{wall:032x}/{kind}/{column}/{row}")))
+    // The first piece's is what a part whole always had.
+    let more = if piece == 0 { String::new() } else { format!("/{piece}") };
+    guid(uid, CURTAIN_PART, key_of(&format!("{wall:032x}/{kind}/{column}/{row}{more}")))
 }
 
 /// A 22-character IFC GlobalId, the same for the same model, role and element on every export.
@@ -1316,22 +1326,61 @@ impl Step {
             .collect()
     }
 
-    /// A railing, placed in `at`: its rail and balusters as closed shells, its rail's top line
-    /// as its axis (in the `axis` context); heights from `base`.
+    /// A railing, placed in `at`: made of its parts, each a product of its own as IFC has it (a rail an `IfcRailing` of kind
+    /// HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL), its
+    /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
+    /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
-        let parts = stairs::railing_parts(m, rl);
-        let breps: Vec<u64> = parts.iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
         let pts: Vec<u64> = stairs::railing(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
         let line = self.add(format!("IFCPOLYLINE(({}))", refs(&pts)));
         let axis_rep = self.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve3D',(#{line}))"));
-        let shape = self.solid(&breps, &[axis_rep]);
+        let shape = self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{axis_rep}))"));
         let rat = self.place(Some(at), (0.0, 0.0, 0.0), None);
         let name = s(&rl.type_name);
-        self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)))
+        let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
+        // Its parts, the pieces of one part (a panel's along a bend) one product.
+        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>)> = Vec::new();
+        for part in crate::railings::parts(m, rl) {
+            let breps: Vec<u64> = part.piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
+            match parts.iter_mut().find(|(a, ..)| *a == part.at) {
+                Some((_, _, all)) => all.extend(breps),
+                None => parts.push((part.at, part.material, breps)),
+            }
+        }
+        let mut made = Vec::new();
+        let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for (k, (part, material, breps)) in parts.into_iter().enumerate() {
+            let shape = self.solid(&breps, &[]);
+            let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
+            let (class, kind, user) = crate::railings::ifc_class(part.kind);
+            let label = s(&crate::railings::named(&part));
+            let object = user.map_or_else(|| "$".to_string(), s);
+            let tag = s(&format!("{id}/{k}"));
+            let ent = self.add(format!(
+                "{class}({},$,{label},$,{object},#{place},#{shape},{tag},.{kind}.)",
+                self.guid(RAILING_PART, mix(id ^ ((k as u64 + 1) << 40)))
+            ));
+            if !material.is_empty() {
+                by_material.entry(material).or_default().push(ent);
+            }
+            made.push(ent);
+        }
+        for (k, (material, ents)) in by_material.into_iter().enumerate() {
+            let mat = self.material(m, &material);
+            self.add(format!(
+                "IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{mat})",
+                self.guid(RAILING_PART_MATERIALS, mix(id ^ ((k as u64 + 1) << 40))),
+                refs(&ents)
+            ));
+        }
+        if !made.is_empty() {
+            self.add(format!("IFCRELAGGREGATES({},$,$,$,#{whole},({}))", self.guid(RAILING_PARTS, id), refs(&made)));
+        }
+        whole
     }
 
     /// A closed shell around the flat counter-clockwise `face` and its copy `rise` above, its
@@ -1897,7 +1946,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let values = wall_quantities(m, id, wl);
                 w.quantities(ent, "Qto_WallBaseQuantities", &values, id);
                 // Framed, its members are its parts; it keeps its own body, the whole wall, as an assembly's does.
-                if wl.framing.is_some()
+                if m.wall_framing(wl).is_some()
                     && let Ok(Some(f)) = crate::framing::wall(m, id)
                 {
                     framed.push((id, w.members(m, id, &f, at, base)));
@@ -1963,7 +2012,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
                 // Framed, its members are its parts, placed in its own placement; it keeps its own body, the whole slab.
-                if f.framing.is_some()
+                if m.floor_framing(f).is_some()
                     && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
                 {
                     framed.push((id, w.members(m, id, &framing, at, m.elevation(f.level))));
@@ -2135,6 +2184,64 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
                     let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
+                }
+            }
+            // A framing member: its box swept from its start along its axis, its section's x along its width and y along its
+            // depth. A stud is an IfcMember, a joist an IfcBeam, a rafter or a ridge an IfcBeam whose object type says which.
+            Element::FramingMember(mb) => {
+                use crate::framing::Role;
+                let (Some(level), Some((axis, _))) = (m.level_of(e), crate::commands::unit3(mb.axis())) else { continue };
+                let Some(&(_, storey)) = storeys.get(&level) else { continue };
+                let elevation = m.elevation(level);
+                let at = w.place(Some(storey), (mb.start[0], mb.start[1], mb.start[2] - elevation), None);
+                let (wide, deep) = (mb.full_width(), mb.full_depth());
+                let profile = w.rectangle(P2(-wide / 2.0, -deep / 2.0), P2(wide, deep));
+                let along = w.aim(axis, mb.width_axis);
+                let shape = w.body_along(profile, along, mb.length());
+                let (class, kind, object) = match mb.role {
+                    Role::Joist | Role::Rim | Role::Trimmer => ("IFCBEAM", ".JOIST.", None),
+                    Role::Rafter => ("IFCBEAM", ".BEAM.", Some("Rafter")),
+                    Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
+                    Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
+                    Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
+                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                };
+                let role = s(mb.role.name());
+                let object = s(object.unwrap_or(mb.role.name()));
+                // Its GlobalId comes from its host's or its system's GUID and its key, so it stays while the member does.
+                let owner = mb
+                    .host
+                    .or_else(|| {
+                        mb.system.and_then(|g| m.elements.get(g)).and_then(|e| match e {
+                            Element::FramingSystem(sys) => sys.host,
+                            _ => None,
+                        })
+                    })
+                    .or(mb.system);
+                let key = mb.key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+                let base =
+                    owner.and_then(|g| m.elements.id(g)).map_or_else(|| fold(m.guid(id)), |hid| w.own.get(&hid).map_or(hid, |g| fold(*g)));
+                let ent = w.add(format!(
+                    "{class}({},$,{role},$,{object},#{at},#{shape},{},{kind})",
+                    w.guid(FRAMING_MEMBER, mix(base ^ key)),
+                    s(&mb.key)
+                ));
+                contained.entry(level).or_default().push(ent);
+                products.insert(id, ent);
+                let mut values = vec![
+                    ("Length", "LENGTH", mb.length()),
+                    ("Width", "LENGTH", wide),
+                    ("Depth", "LENGTH", deep),
+                    ("Volume", "VOLUME", mb.volume() / 1e9),
+                ];
+                if let Some(mass) = mb.mass() {
+                    values.push(("GrossWeight", "WEIGHT", mass));
+                }
+                let quantities = if matches!(class, "IFCBEAM") { "Qto_BeamBaseQuantities" } else { "Qto_MemberBaseQuantities" };
+                w.quantities(ent, quantities, &values, id);
+                if !mb.material.trim().is_empty() {
+                    let material = w.material(m, &mb.material);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(FRAMING_MATERIALS, id)));
                 }
             }
             // A run: its section swept along its axis, in its material, a member of the system it is in.
@@ -2624,7 +2731,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it
                 // keeps its own body, the whole roof. IFC2x3's IfcRoof may be decomposed only when it has no body of its own,
                 // so there they stand in its storey instead.
-                if r.framing.is_some()
+                if m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
                     let members = w.members(m, id, &framing, at, m.elevation(r.level));
@@ -2680,6 +2787,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
     // wall's, floor's or roof's members are its parts with them.
     let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    // A materialized framing member is part of what it frames, where that host is written.
+    for (id, e) in &m.elements {
+        let Element::FramingMember(mb) = e else { continue };
+        let (Some(host), Some(&ent)) = (mb.host.and_then(|h| m.elements.id(h)), products.get(id)) else { continue };
+        if products.contains_key(&host) {
+            reinforced.entry(host).or_default().push(ent);
+        }
+    }
     for (level, host, ent) in bars {
         match host.filter(|h| products.contains_key(h)) {
             Some(h) => reinforced.entry(h).or_default().push(ent),
@@ -3247,7 +3362,7 @@ mod tests {
     fn curtain_parts_at_two_addresses_never_share_a_global_id() {
         use crate::curtain::Address::{Cell, HorizontalGrid, Vertical, VerticalGrid};
         let wall: u128 = 0x1234_5678_9abc_def0_0fed_cba9_8765_4321;
-        let g = |a| part_global(7, wall, a);
+        let g = |a| part_global(7, wall, a, 0);
         // Packed into one number, a column ran into the row's bits: these two shared a GlobalId.
         assert_ne!(g(Cell { column: 0, row: 1 << 30 }), g(Cell { column: 1, row: 0 }));
         // And a row past 32 bits lost its top ones.
@@ -3256,7 +3371,7 @@ mod tests {
         assert_ne!(g(VerticalGrid { column: 2, row: 0 }), g(HorizontalGrid { column: 2, row: 0 }));
         // The same place on the same wall keeps its GlobalId; another wall's is another.
         assert_eq!(g(Cell { column: 2, row: 3 }), g(Cell { column: 2, row: 3 }));
-        assert_ne!(g(Cell { column: 2, row: 3 }), part_global(7, wall + 1, Cell { column: 2, row: 3 }));
+        assert_ne!(g(Cell { column: 2, row: 3 }), part_global(7, wall + 1, Cell { column: 2, row: 3 }, 0));
     }
 
     #[test]

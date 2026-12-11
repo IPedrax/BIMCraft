@@ -16,6 +16,9 @@ use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
+mod raster;
+pub use raster::{features_for, points_drawn_by};
+
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The plane a pixel shows and its element.
 const IDS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
@@ -23,8 +26,17 @@ const IDS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 const CLEAR_IDS: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// A vertex (see [`Vertex`]) as the card takes it: its position as three floats, its two normals as four 16-bit signed fractions
-/// each (the fourth 0), and its four words. 44 bytes, not the 52 of floats.
-const STRIDE: u64 = 44;
+/// each (the fourth 0), and three words: its colour or its texture ([`look`]), its owner and its plane. 40 bytes, not the 52
+/// of floats.
+const STRIDE: u64 = 40;
+/// The bit of a vertex's look that says the rest is its texture, not its colour.
+const TEXTURED: u32 = 1 << 31;
+
+/// A vertex's colour and texture as one word: a textured face shows its texture and never its colour, so the word holds the
+/// texture (with [`TEXTURED`]) where there is one, else the colour.
+fn look(color: u32, tex: u32) -> u32 {
+    if tex == 0 { color & !TEXTURED } else { TEXTURED | tex }
+}
 /// The view's 11 vec4s, and its two marks' 7 each.
 const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
@@ -80,6 +92,13 @@ impl Card {
         self.canvas.clone()
     }
 
+    /// The card a section's or an elevation's worker draws its pictures on, where the user wants the card and it hasn't failed:
+    /// the window's device, which the worker makes a card of its own on.
+    pub(crate) fn section_device(&self) -> Option<crate::section_worker::Device> {
+        let state = self.state.as_ref().filter(|s| self.wanted && !self.failed && s.adapter.get_info().backend != wgpu::Backend::Gl)?;
+        Some(crate::section_worker::Device { device: state.device.clone(), queue: state.queue.clone() })
+    }
+
     /// Whether there is a card the user can ask for.
     pub fn available(&self) -> bool {
         self.gpu.is_some() || (self.state.is_some() && !self.failed)
@@ -107,6 +126,15 @@ impl Card {
     }
 }
 
+/// A picture read back from the card ([`Gpu::read_back`]): its pixels, and at each the plane and the element it shows (each one
+/// more than its number; 0 for none), which [`Image::from_card`](bimcraft_core::view3d::Image::from_card) makes a picture of.
+pub(crate) struct ReadBack {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub ids: Vec<[u32; 2]>,
+}
+
 /// The opaque surfaces' three targets, those seen through's three, and the picture they are put together in.
 struct Targets {
     size: (u32, u32),
@@ -114,12 +142,13 @@ struct Targets {
     /// The colour target itself, which a wireframe drawn in parts is copied from.
     color_texture: wgpu::Texture,
     ids: wgpu::TextureView,
+    /// The ids target itself, which a section's picture is read back from.
+    ids_texture: wgpu::Texture,
     depth: wgpu::TextureView,
     clear_color: wgpu::TextureView,
     clear_ids: wgpu::TextureView,
     clear_depth: wgpu::TextureView,
-    // Kept for a test to read back.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The picture itself, which a section's is read back from.
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
     /// The opaque targets, as the later passes read them; and those seen through, as the picture's pass does.
@@ -172,6 +201,7 @@ struct UploadJob {
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex_bytes: u64,
+    share_corners: bool,
     room: Room,
     mesh: Arc<Mesh>,
 }
@@ -183,7 +213,8 @@ struct UploadDone {
 
 fn build_upload(job: UploadJob, cancel: &crate::view_worker::Cancel) -> Option<UploadDone> {
     let guard = scopes(&job.device);
-    let uploaded = Gpu::make_uploaded(&job.device, &job.queue, job.vertex_bytes, job.room, &job.mesh, &|| cancel.cancelled());
+    let uploaded =
+        Gpu::make_uploaded(&job.device, &job.queue, (job.vertex_bytes, job.share_corners), job.room, &job.mesh, &|| cancel.cancelled());
     let caught = caught(guard);
     if cancel.cancelled() {
         return None;
@@ -219,14 +250,65 @@ const KINDS: [Kind; 3] = [Kind::Own, Kind::Wires, Kind::Dots];
 /// One kind of it, in as many buffers as it takes, each but the last holding `per` items of `stride` bytes.
 struct Store {
     buffers: Vec<Option<wgpu::Buffer>>,
+    /// Where a buffer's corners are shared ([`share_corners`]), each corner's index into it, in its place.
+    indices: Vec<Option<wgpu::Buffer>>,
+    /// What each buffer takes on the card, once it has been made (0 before): no more than [`Store::bytes_of`] says before.
+    sizes: Vec<u64>,
     per: u64,
     count: u64,
     stride: u64,
+    /// Whether the corners its triangles share are held once.
+    share: bool,
 }
 
 impl Store {
+    fn new(per: u64, count: u64, stride: u64, share: bool) -> Store {
+        Store { buffers: Vec::new(), indices: Vec::new(), sizes: Vec::new(), per, count, stride, share }
+    }
+
+    /// What buffer `k` takes on the card: as made, or before it is, the most it may.
     fn bytes_of(&self, k: usize) -> u64 {
-        self.count.saturating_sub(k as u64 * self.per).min(self.per) * self.stride
+        match self.sizes.get(k) {
+            Some(&size) if size > 0 => size,
+            _ => self.count.saturating_sub(k as u64 * self.per).min(self.per) * self.stride,
+        }
+    }
+
+    /// That buffer `k` takes `size` on the card, made.
+    fn sized(&mut self, k: usize, size: u64) {
+        if self.sizes.len() <= k {
+            self.sizes.resize(k + 1, 0);
+        }
+        if let Some(slot) = self.sizes.get_mut(k) {
+            *slot = size;
+        }
+    }
+
+    /// Buffer `k` put in its place (none where it isn't held), and what it takes.
+    fn set(&mut self, k: usize, held: Option<Held>) {
+        for list in [&mut self.buffers, &mut self.indices] {
+            if list.len() <= k {
+                list.resize_with(k + 1, || None);
+            }
+        }
+        if self.sizes.len() <= k {
+            self.sizes.resize(k + 1, 0);
+        }
+        let (buffer, indices) = match held {
+            Some(Held { buffer, indices, size }) => {
+                if let Some(slot) = self.sizes.get_mut(k) {
+                    *slot = size;
+                }
+                (Some(buffer), indices)
+            }
+            None => (None, None),
+        };
+        if let Some(slot) = self.buffers.get_mut(k) {
+            *slot = buffer;
+        }
+        if let Some(slot) = self.indices.get_mut(k) {
+            *slot = indices;
+        }
     }
 
     /// The buffers items `r` lie in.
@@ -247,29 +329,49 @@ impl Store {
 
 /// A wireframe's picture drawn in parts because the card can't hold all its lines at once: what it is of, and how many parts
 /// are done (a part being one buffer's lines, once for all of them and again for what is tinted).
+/// What a streamed wireframe was drawn for: the camera, the box, the tints, whether ink is swapped and the ground left clear,
+/// and the marks.
+type WireKey = (Camera, Cut, Vec<(Id, Rgb)>, (bool, bool), Vec<PlaneMark>);
+
 struct WireStream {
-    key: (Camera, Cut, Vec<(Id, Rgb)>, bool, Vec<PlaneMark>),
+    key: WireKey,
     done: usize,
 }
 
-/// The bytes of buffer `k` of a kind held `per` to a buffer, as the card reads them.
-fn store_bytes(mesh: &Mesh, kind: Kind, k: usize, per: usize, cancelled: &dyn Fn() -> bool) -> Result<Words, Hold> {
+/// A buffer's bytes as the card reads them, and where its corners are shared, each corner's index into them.
+struct Packed {
+    bytes: Words,
+    indices: Option<Words>,
+}
+
+impl Packed {
+    /// What it takes on the card.
+    fn size(&self) -> u64 {
+        (self.bytes.len() + self.indices.as_ref().map_or(0, Vec::len)) as u64
+    }
+}
+
+/// Buffer `k` of a kind held `per` to a buffer, as the card reads it: the triangles drawn of their own with the corners they
+/// share held once where `share` says.
+fn store_bytes(
+    mesh: &Mesh,
+    kind: Kind,
+    (k, per): (usize, usize),
+    share: bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Packed, Hold> {
     let stop = "3D upload was cancelled";
     let mut bytes = Words::new();
     let range = |len: usize| (k * per).min(len)..((k + 1) * per).min(len);
     match kind {
         Kind::Own => {
             let part = mesh.vertices.get(range(mesh.vertices.len())).unwrap_or_default();
-            bytes.reserve(part.len() * STRIDE as usize);
-            for (n, Vertex { position, normal, face, color, owner, plane, tex }) in part.iter().enumerate() {
-                if n % 8192 == 0 && cancelled() {
-                    return Err(Hold::Failed(stop.into()));
-                }
-                put(&mut bytes, position);
-                put_unit(&mut bytes, normal);
-                put_unit(&mut bytes, face);
-                put_words(&mut bytes, &[*color, *owner, *plane, *tex]);
-            }
+            let bytes = pack_vertices(part, cancelled).ok_or_else(|| Hold::Failed(stop.into()))?;
+            return if share {
+                share_corners(bytes, cancelled).ok_or_else(|| Hold::Failed(stop.into()))
+            } else {
+                Ok(Packed { bytes, indices: None })
+            };
         }
         // From the origin so that f32 holds them.
         Kind::Wires => {
@@ -298,26 +400,127 @@ fn store_bytes(mesh: &Mesh, kind: Kind, k: usize, per: usize, cancelled: &dyn Fn
             }
         }
     }
-    Ok(bytes)
+    Ok(Packed { bytes, indices: None })
 }
 
-/// `bytes`, on the card in a buffer of its own, with `held` bytes there already.
-fn hold(device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8], held: u64, full_at: Option<u64>) -> Result<wgpu::Buffer, Hold> {
-    let size = bytes.len() as u64;
+/// `bytes`, corners of [`STRIDE`] bytes, with each that repeats within a run of [`SHARED_RUN`] held once, and each corner's
+/// index (a word) into them; as they are where that takes no less. None when `cancelled`. A corner is shared only with one
+/// equal to it to the byte, so each triangle the card draws is drawn from the bytes it was, flat values (taken from a
+/// triangle's first corner) and all. The runs are gone through on several threads, each put in its place.
+fn share_corners(bytes: Words, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Packed> {
+    let stride = STRIDE as usize;
+    // A word indexes no more corners than this.
+    if bytes.len() / stride > u32::MAX as usize {
+        return Some(Packed { bytes, indices: None });
+    }
+    let run = |part: &[u8]| -> Option<(Words, Vec<u32>)> {
+        if cancelled() {
+            return None;
+        }
+        let mut seen: std::collections::HashMap<&[u8], u32> = std::collections::HashMap::with_capacity(part.len() / stride);
+        let (mut once, mut indices) = (Words::new(), Vec::with_capacity(part.len() / stride));
+        for corner in part.chunks_exact(stride) {
+            let next = (once.len() / stride) as u32;
+            let i = *seen.entry(corner).or_insert(next);
+            if i == next {
+                once.extend_from_slice(corner);
+            }
+            indices.push(i);
+        }
+        Some((once, indices))
+    };
+    let parts: Vec<(Words, Vec<u32>)> = if bytes.len() >= 4 * SHARED_RUN * stride {
+        use rayon::prelude::*;
+        bytes.par_chunks(SHARED_RUN * stride).map(run).collect::<Option<_>>()?
+    } else {
+        bytes.chunks(SHARED_RUN * stride).map(run).collect::<Option<_>>()?
+    };
+    let corners = bytes.len() / stride;
+    let held: usize = parts.iter().map(|(once, _)| once.len()).sum();
+    if held + corners * 4 >= bytes.len() {
+        return Some(Packed { bytes, indices: None });
+    }
+    let (mut once, mut indices) = (Words::with_capacity(held), Words::with_capacity(corners * 4));
+    for (part, local) in parts {
+        let first = u32::try_from(once.len() / stride).ok()?;
+        once.extend_from_slice(&part);
+        indices.extend(local.iter().flat_map(|i| first.saturating_add(*i).to_ne_bytes()));
+    }
+    Some(Packed { bytes: once, indices: Some(indices) })
+}
+
+/// How many corners in a row [`share_corners`] looks for repeats among: a triangle's are next to those it shares them with,
+/// so a longer run finds hardly more (40.5% of the 10-storey tower's corners held either way).
+const SHARED_RUN: usize = 3 * 4096;
+
+/// Vertices as the card reads them, [`STRIDE`] bytes each; none when `cancelled`. Many are packed a run at a time on several
+/// threads, each run into its own place, so the bytes are those packed one after another.
+fn pack_vertices(part: &[Vertex], cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Words> {
+    const RUN: usize = 8192;
+    let stride = STRIDE as usize;
+    let mut bytes = vec![0u8; part.len() * stride];
+    let pack = |(out, vertices): (&mut [u8], &[Vertex])| {
+        if cancelled() {
+            return None;
+        }
+        let mut one = Words::with_capacity(stride);
+        for (slot, Vertex { position, normal, face, color, owner, plane, tex }) in out.chunks_exact_mut(stride).zip(vertices) {
+            one.clear();
+            put(&mut one, position);
+            put_unit(&mut one, normal);
+            put_unit(&mut one, face);
+            put_words(&mut one, &[look(*color, *tex), *owner, *plane]);
+            slot.copy_from_slice(&one);
+        }
+        Some(())
+    };
+    if part.len() >= 4 * RUN {
+        use rayon::prelude::*;
+        bytes.par_chunks_mut(RUN * stride).zip(part.par_chunks(RUN)).map(pack).collect::<Option<()>>()?;
+    } else {
+        bytes.chunks_mut(RUN * stride).zip(part.chunks(RUN)).map(pack).collect::<Option<()>>()?;
+    }
+    Some(bytes)
+}
+
+/// A buffer of a [`Store`] on the card: its bytes, the indices of its corners where they are shared, and what both take.
+struct Held {
+    buffer: wgpu::Buffer,
+    indices: Option<wgpu::Buffer>,
+    size: u64,
+}
+
+/// `packed`, a buffer of `kind`, on the card in a buffer of its own (and its indices in another), with `held` bytes there
+/// already.
+fn hold(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    (packed, kind): (&Packed, Kind),
+    held: u64,
+    full_at: Option<u64>,
+) -> Result<Held, Hold> {
+    let size = packed.size();
     if full_at.is_some_and(|at| held + size > at) {
         return Err(Hold::Full);
     }
     let guard = scopes(device);
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("bimcraft-3d-held"),
-        size,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&buffer, 0, bytes);
+    let made = |bytes: &[u8], usage: wgpu::BufferUsages| {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bimcraft-3d-held"),
+            size: bytes.len() as u64,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buffer, 0, bytes);
+        buffer
+    };
+    // A scan's points are read by the compute pass too, on a card that draws them so (`raster.rs`).
+    let read = if kind == Kind::Dots { wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() };
+    let buffer = made(&packed.bytes, wgpu::BufferUsages::VERTEX | read);
+    let indices = packed.indices.as_ref().map(|i| made(i, wgpu::BufferUsages::INDEX));
     queue.submit([]);
     match out_of_memory(guard) {
-        Ok(false) => Ok(buffer),
+        Ok(false) => Ok(Held { buffer, indices, size }),
         Ok(true) => Err(Hold::Full),
         Err(e) => Err(Hold::Failed(e)),
     }
@@ -366,9 +569,7 @@ impl Uploaded {
                 continue;
             };
             let size = store.bytes_of(k);
-            if let Some(slot) = self.store_mut(kind).buffers.get_mut(k) {
-                *slot = None;
-            }
+            self.store_mut(kind).set(k, None);
             self.held -= size;
             return true;
         }
@@ -389,24 +590,25 @@ impl Uploaded {
         if !matches!(store.buffers.get(k), Some(None)) {
             return Ok(true);
         }
-        let (size, per) = (store.bytes_of(k), store.per as usize);
+        let (per, share) = (store.per as usize, store.share);
+        // Made first, so the room it is given is what it takes.
+        let packed = store_bytes(mesh, kind, (k, per), share, &|| false).map_err(|e| match e {
+            Hold::Failed(e) => e,
+            Hold::Full => TOO_LITTLE.to_string(),
+        })?;
+        let size = packed.size();
+        self.store_mut(kind).sized(k, size);
         let keeping = |n: Kind, m: usize| (n, m) == (kind, k) || keep(n, m);
         while self.held + size > self.room {
             if !self.let_go(&keeping) {
                 return Ok(false);
             }
         }
-        let bytes = store_bytes(mesh, kind, k, per, &|| false).map_err(|e| match e {
-            Hold::Failed(e) => e,
-            Hold::Full => TOO_LITTLE.to_string(),
-        })?;
         loop {
-            match hold(device, queue, &bytes, self.held, full_at) {
-                Ok(buffer) => {
-                    if let Some(slot) = self.store_mut(kind).buffers.get_mut(k) {
-                        *slot = Some(buffer);
-                    }
-                    self.held += size;
+            match hold(device, queue, (&packed, kind), self.held, full_at) {
+                Ok(held) => {
+                    self.held += held.size;
+                    self.store_mut(kind).set(k, Some(held));
                     return Ok(true);
                 }
                 Err(Hold::Full) => {
@@ -442,6 +644,8 @@ pub struct Gpu {
     wires_tinted: wgpu::RenderPipeline,
     /// A scan's points, in the opaque surfaces' targets.
     dots: wgpu::RenderPipeline,
+    dots_clear: wgpu::RenderPipeline,
+    node_clear_pipeline: wgpu::RenderPipeline,
     group0: wgpu::BindGroupLayout,
     group1: wgpu::BindGroupLayout,
     group2: wgpu::BindGroupLayout,
@@ -449,6 +653,16 @@ pub struct Gpu {
     segments: (wgpu::Buffer, u64),
     /// The section box's caps drawn last, over the surfaces it cuts.
     caps: Option<CapsUp>,
+    /// The nodes of scans' indexes, drawn beside the mesh's own points, and how.
+    nodes: Nodes,
+    node_pipeline: wgpu::RenderPipeline,
+    node_layout: wgpu::BindGroupLayout,
+    /// The points (the mesh's and the nodes') drawn by a compute pass, on a card with 64-bit atomics; none draws them as quads.
+    raster: Option<raster::Raster>,
+    /// Eye-dome lighting in a parallel view: the nearest depth of the picture, found on the card, and how.
+    near: wgpu::Buffer,
+    near_pipeline: wgpu::ComputePipeline,
+    near_bind: wgpu::BindGroup,
     mesh: Option<Uploaded>,
     /// A second mesh kept on the card beside the one drawn: what [`park`](Self::park) set aside, so that a view showing it again
     /// (another document's tab gone back to) draws it without uploading it again. The two share [`card_bytes`](Self::card_bytes).
@@ -463,6 +677,9 @@ pub struct Gpu {
     adapter: String,
     /// The most bytes of vertices in one buffer.
     pub(crate) vertex_bytes: u64,
+    /// Whether the corners triangles share are held once ([`share_corners`]); off only to test that the picture is the same,
+    /// and to measure what it saves.
+    pub(crate) share_corners: bool,
     /// Whether what a view can't see is left out ([`Mesh::visible`]); off only to test that the picture is the same, and to
     /// measure what it saves.
     pub(crate) cull: bool,
@@ -474,6 +691,9 @@ pub struct Gpu {
     pub(crate) full_at: Option<u64>,
     /// Hidden line is drawn as a section is, paper and ink swapped on a dark canvas (`canvas::color`).
     pub(crate) swapped_ink: bool,
+    /// The view has a background of its own (`view3d::background`): where nothing is drawn the picture is left clear, for the
+    /// window to paint it under.
+    pub(crate) see_through: bool,
     /// The work plane and its patch, drawn over the picture where nothing opaque is nearer (the first [`MARKS`]).
     pub(crate) marks: Vec<PlaneMark>,
     /// Pass 5: the marks, blended over the picture.
@@ -512,6 +732,104 @@ type Words = Vec<u8>;
 /// point's (`DOT_PLANE` in `gpu.wgsl`).
 const CAP_PLANE: u32 = 0x8000_0000;
 
+/// A point of a scan's index's node on the card (see `view3d::NodeDots`): its place in the node as three 16-bit numbers in two
+/// words, and its colour.
+const NODE: u64 = 12;
+/// A node's own numbers, as `gpu.wgsl`'s `Node`: its least corner, its step and its owner, a vec4 each.
+const NODE_PARAMS: u64 = 48;
+/// Where in the view's numbers the nearest depth goes (the section box's greatest corner's w): 11th vec4, last float.
+const NEAREST_AT: u64 = 10 * 16 + 12;
+/// The most bytes of nodes the card keeps, unless it says it holds less: those wanted now, and those wanted lately.
+pub(crate) const NODE_BYTES: u64 = 1 << 30;
+
+/// A node of a scan's index on the card: its points, and where they are (from the mesh's origin, mm), and its owner as the
+/// mesh numbers them.
+struct NodeUp {
+    buffer: wgpu::Buffer,
+    min: [f32; 3],
+    step: [f32; 3],
+    owner: u32,
+    count: u32,
+    /// Its points bound for the compute pass, on a card that draws them so.
+    points: Option<wgpu::BindGroup>,
+}
+
+/// The nodes of scans' indexes the card keeps (`stream.rs`), by node, within a budget, those used longest ago let go first.
+struct Nodes {
+    held: crate::stream::Resident<crate::stream::Key, NodeUp>,
+    /// How they were packed (`stream::Packing`): another packing lets them all go.
+    packing: Option<u64>,
+    budget: u64,
+    /// The nodes the picture draws, in the order wanted, as a set too; and how often that has changed.
+    drawn: Vec<crate::stream::Key>,
+    drawn_set: std::collections::HashSet<crate::stream::Key>,
+    version: u64,
+    /// The nodes drawn in the targets now, which a frame that only adds nodes draws over.
+    in_targets: std::collections::HashSet<crate::stream::Key>,
+    /// Each node's numbers drawn, a slot each `stride` bytes apart, bound at its slot; and how many slots it has room for.
+    params: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
+    stride: u64,
+}
+
+impl Nodes {
+    fn new(budget: u64, stride: u64) -> Nodes {
+        Nodes {
+            held: crate::stream::Resident::default(),
+            packing: None,
+            budget,
+            drawn: Vec::new(),
+            drawn_set: std::collections::HashSet::new(),
+            version: 0,
+            in_targets: std::collections::HashSet::new(),
+            params: None,
+            stride,
+        }
+    }
+
+    /// The numbers of nodes `keys`, a slot each in that order, for a pass to bind each at its own.
+    fn write_params(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layout: &wgpu::BindGroupLayout, keys: &[crate::stream::Key]) {
+        if keys.is_empty() {
+            return;
+        }
+        let slots = keys.len() as u64;
+        if self.params.as_ref().is_none_or(|(_, room, _)| *room < slots) {
+            let room = slots.next_power_of_two().max(64);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("bimcraft-3d-nodes"),
+                size: room * self.stride,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("bimcraft-3d-nodes"),
+                layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &buffer,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(NODE_PARAMS),
+                    }),
+                }],
+            });
+            self.params = Some((buffer, room, bind));
+        }
+        let Some((buffer, _, _)) = &self.params else { return };
+        let stride = self.stride as usize;
+        let mut bytes = vec![0u8; keys.len() * stride];
+        for (slot, key) in keys.iter().enumerate() {
+            let Some(n) = self.held.get(key) else { continue };
+            let mut one = Words::with_capacity(NODE_PARAMS as usize);
+            put(&mut one, &[n.min[0], n.min[1], n.min[2], 0.0, n.step[0], n.step[1], n.step[2], 0.0]);
+            put_words(&mut one, &[n.owner, 0, 0, 0]);
+            if let Some(at) = bytes.get_mut(slot * stride..slot * stride + one.len()) {
+                at.copy_from_slice(&one);
+            }
+        }
+        queue.write_buffer(buffer, 0, &bytes);
+    }
+}
+
 /// A section box's caps on the card: what they are of (the caps, and the mesh whose elements they name), and their vertices.
 struct CapsUp {
     caps: Arc<Caps>,
@@ -535,7 +853,7 @@ fn cap_bytes(mesh: &Mesh, caps: &Caps) -> Words {
             put(&mut bytes, &at);
             put_unit(&mut bytes, &normal);
             put_unit(&mut bytes, &normal);
-            put_words(&mut bytes, &[color, owner, plane, 0]);
+            put_words(&mut bytes, &[look(color, 0), owner, plane]);
         }
     }
     bytes
@@ -712,8 +1030,11 @@ fn surfaces(
             let corners = mesh.cube.start as u32..mesh.cube.end as u32;
             draws.push((false, Draw::Copies { corners, from: From::StandIns, copies: 0..boxes }));
         }
-        if !clear && !mesh.dots.is_empty() {
-            draws.push((false, Draw::Dots(0..mesh.dots.len())));
+        // The scans' points: those seen through with the surfaces seen through.
+        let from = mesh.clear_dots_from.min(mesh.dots.len());
+        let dots = if clear { from..mesh.dots.len() } else { 0..from };
+        if !dots.is_empty() {
+            draws.push((clear, Draw::Dots(dots)));
         }
     }
     draws
@@ -736,6 +1057,34 @@ fn within(seen: &[std::ops::Range<usize>], span: std::ops::Range<usize>) -> Vec<
         .map(|r| r.start.max(span.start)..r.end.min(span.end))
         .filter(|r| !r.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn vertices_packed_on_many_threads_are_the_bytes_packed_one_after_another() {
+    let vertices: Vec<Vertex> = (0..100_003u32)
+        .map(|i| {
+            let f = i as f32;
+            Vertex {
+                position: [f, -f * 0.5, f * 1e-3],
+                normal: [(f * 0.01).sin(), (f * 0.01).cos(), 0.0],
+                face: [0.0, (f * 0.02).sin(), (f * 0.02).cos()],
+                color: i.wrapping_mul(2_654_435_761),
+                owner: i % 977,
+                plane: i / 3,
+                tex: i % 5,
+            }
+        })
+        .collect();
+    let mut one = Words::new();
+    for Vertex { position, normal, face, color, owner, plane, tex } in &vertices {
+        put(&mut one, position);
+        put_unit(&mut one, normal);
+        put_unit(&mut one, face);
+        put_words(&mut one, &[look(*color, *tex), *owner, *plane]);
+    }
+    assert!(pack_vertices(&vertices, &|| false) == Some(one));
+    assert!(pack_vertices(&vertices, &|| true).is_none());
 }
 
 fn put(into: &mut Words, floats: &[f32]) {
@@ -825,7 +1174,8 @@ impl Gpu {
         let group0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bimcraft-3d-buffers"),
             entries: &[
-                buffer(wgpu::BufferBindingType::Uniform, 0, vertex | fragment),
+                // The view's numbers are read by the compute pass that draws points too (`raster.rs`).
+                buffer(wgpu::BufferBindingType::Uniform, 0, vertex | fragment | wgpu::ShaderStages::COMPUTE),
                 buffer(storage, 1, vertex | fragment),
                 buffer(storage, 2, vertex),
                 buffer(storage, 3, fragment),
@@ -835,7 +1185,8 @@ impl Gpu {
         });
         let texture = |binding: u32, sample_type| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: fragment,
+            // The opaque depth is read by eye-dome lighting's measure of the nearest too.
+            visibility: fragment | wgpu::ShaderStages::COMPUTE,
             ty: wgpu::BindingType::Texture { sample_type, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
             count: None,
         };
@@ -858,8 +1209,7 @@ impl Gpu {
         let surface_layout = layout("bimcraft-3d-scene", &[Some(&group0)]);
         let targets_layout = layout("bimcraft-3d-over", &[Some(&group0), Some(&group1)]);
         let picture_layout = layout("bimcraft-3d-picture", &[Some(&group0), Some(&group1), Some(&group2)]);
-        let attributes =
-            wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32, 6 => Uint32];
+        let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32];
         let target = |format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL });
         let pipeline = |label,
                         layout: &wgpu::PipelineLayout,
@@ -996,8 +1346,97 @@ impl Gpu {
         let dot_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
         let dot_layout =
             wgpu::VertexBufferLayout { array_stride: DOT, step_mode: wgpu::VertexStepMode::Instance, attributes: &dot_attributes };
-        let dots =
-            pipeline("bimcraft-3d-dots", &surface_layout, "vs_dot", "fs_dot", &[Some(dot_layout)], &[target(COLOR), target(IDS)], true);
+        let dots = pipeline(
+            "bimcraft-3d-dots",
+            &surface_layout,
+            "vs_dot",
+            "fs_dot",
+            &[Some(dot_layout.clone())],
+            &[target(COLOR), target(IDS)],
+            true,
+        );
+        // A scan's points the view sees through, with the surfaces seen through: reading the opaque depth.
+        let dots_clear = pipeline(
+            "bimcraft-3d-dots-clear",
+            &targets_layout,
+            "vs_dot",
+            "fs_dot_clear",
+            &[Some(dot_layout)],
+            &[target(COLOR), target(CLEAR_IDS)],
+            true,
+        );
+        // The nodes of scans' indexes: a point in 12 bytes, and the node's numbers bound at its slot for each draw.
+        let node_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bimcraft-3d-node"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: vertex | wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(NODE_PARAMS),
+                },
+                count: None,
+            }],
+        });
+        let nodes_layout = layout("bimcraft-3d-nodes", &[Some(&group0), Some(&node_layout)]);
+        let node_attributes = wgpu::vertex_attr_array![0 => Uint32, 1 => Uint32, 2 => Uint32];
+        let node_vertices =
+            wgpu::VertexBufferLayout { array_stride: NODE, step_mode: wgpu::VertexStepMode::Instance, attributes: &node_attributes };
+        let node_pipeline = pipeline(
+            "bimcraft-3d-nodes",
+            &nodes_layout,
+            "vs_node",
+            "fs_dot",
+            &[Some(node_vertices.clone())],
+            &[target(COLOR), target(IDS)],
+            true,
+        );
+        let nodes_clear_layout = layout("bimcraft-3d-nodes-clear", &[Some(&group0), Some(&group1), Some(&node_layout)]);
+        let node_clear_pipeline = pipeline(
+            "bimcraft-3d-nodes-clear",
+            &nodes_clear_layout,
+            "vs_node_clear",
+            "fs_dot_clear",
+            &[Some(node_vertices)],
+            &[target(COLOR), target(CLEAR_IDS)],
+            true,
+        );
+        let align = u64::from(limits.min_uniform_buffer_offset_alignment.max(1));
+        let stride = NODE_PARAMS.div_ceil(align) * align;
+        // Eye-dome lighting's nearest depth, found over the opaque depth.
+        let near_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bimcraft-3d-near"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let near = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bimcraft-3d-near"),
+            size: 4,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let near_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bimcraft-3d-near"),
+            layout: &near_layout,
+            entries: &[entry(2, &near)],
+        });
+        let near_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("bimcraft-3d-near"),
+            layout: Some(&layout("bimcraft-3d-near", &[Some(&group0), Some(&group1), Some(&near_layout)])),
+            module: &module,
+            entry_point: Some("cs_near"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("bimcraft-3d-globals"),
             size: GLOBALS,
@@ -1006,6 +1445,10 @@ impl Gpu {
         });
         let segments = (Gpu::storage(&device, SEGMENT), SEGMENT);
         caught(guard)?;
+        // Points by a compute pass where the device has 64-bit atomics; a card whose compiler refuses it draws quads.
+        let guard = scopes(&device);
+        let raster = raster::Raster::new(&device, &group0, &node_layout, stride);
+        let raster = caught(guard).ok().and(raster);
         Ok(Gpu {
             device,
             queue,
@@ -1021,12 +1464,21 @@ impl Gpu {
             wires,
             wires_tinted,
             dots,
+            dots_clear,
             group0,
             group1,
             group2,
             globals,
             segments,
             caps: None,
+            nodes: Nodes::new(NODE_BYTES.min(limits.max_buffer_size.saturating_mul(4)), stride),
+            node_pipeline,
+            node_clear_pipeline,
+            node_layout,
+            raster,
+            near,
+            near_pipeline,
+            near_bind,
             mesh: None,
             parked: None,
             owner: None,
@@ -1037,11 +1489,13 @@ impl Gpu {
             texture: None,
             adapter: String::new(),
             vertex_bytes: VERTEX_BUFFER,
+            share_corners: true,
             cull: true,
             budget: FRAME_TRIANGLES,
             card_bytes: u64::MAX,
             full_at: None,
             swapped_ink: false,
+            see_through: false,
             marks: Vec::new(),
             marking,
         })
@@ -1059,6 +1513,49 @@ impl Gpu {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
+    }
+
+    /// The picture last drawn, read back from the card: what a section's picture is made of on its worker.
+    pub(crate) fn read_back(&self) -> Result<ReadBack, String> {
+        let targets = self.targets.as_ref().ok_or("nothing has been drawn")?;
+        let (w, h) = targets.size;
+        let guard = scopes(&self.device);
+        // Each target into a buffer, its rows as wide as a copy must be.
+        let buffer = |texture: &wgpu::Texture, bytes: usize, encoder: &mut wgpu::CommandEncoder| {
+            let row = (w as usize * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("bimcraft-section-read-back"),
+                size: (row * h as usize) as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row as u32), rows_per_image: None },
+                },
+                texture.size(),
+            );
+            (buffer, row)
+        };
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("bimcraft-section-read-back") });
+        let (colors, color_row) = buffer(&targets.picture, 4, &mut encoder);
+        let (ids, ids_row) = buffer(&targets.ids_texture, 8, &mut encoder);
+        self.queue.submit([encoder.finish()]);
+        for b in [&colors, &ids] {
+            b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        }
+        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+        caught(guard)?;
+        let rows = |b: &wgpu::Buffer, row: usize, bytes: usize| -> Result<Vec<u8>, String> {
+            let mapped = b.slice(..).get_mapped_range().map_err(|e| e.to_string())?;
+            Ok(mapped.chunks_exact(row).flat_map(|r| r.get(..w as usize * bytes).unwrap_or_default().to_vec()).collect())
+        };
+        let rgba = rows(&colors, color_row, 4)?;
+        let words: Vec<u32> = rows(&ids, ids_row, 8)?.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        let ids = words.as_chunks::<2>().0.to_vec();
+        Ok(ReadBack { width: w, height: h, rgba, ids })
     }
 
     /// Where egui finds the last picture drawn.
@@ -1161,6 +1658,7 @@ impl Gpu {
                 device: self.device.clone(),
                 queue: self.queue.clone(),
                 vertex_bytes: self.vertex_bytes,
+                share_corners: self.share_corners,
                 room: self.room(),
                 mesh: Arc::clone(mesh),
             };
@@ -1243,6 +1741,129 @@ impl Gpu {
         std::mem::swap(&mut self.owner, &mut self.parked_owner);
         self.forget_progress();
         true
+    }
+
+    /// The nodes of scans' indexes from now on packed as `packing` says (`stream::Packing`; none where no scan's index is
+    /// open): those packed otherwise are let go, and the picture drawn again. Whether any packing was let go of: another
+    /// view's, which this one's was before it.
+    pub(crate) fn node_packing(&mut self, packing: Option<u64>) -> bool {
+        if self.nodes.packing == packing {
+            return false;
+        }
+        let n = &mut self.nodes;
+        (n.packing, n.drawn, n.version) = (packing, Vec::new(), n.version + 1);
+        n.held.clear();
+        n.drawn_set.clear();
+        self.forget_progress();
+        true
+    }
+
+    /// Whether the card holds node `key`.
+    pub(crate) fn has_node(&self, key: &crate::stream::Key) -> bool {
+        self.nodes.held.contains(key)
+    }
+
+    /// Sends the nodes waiting in `ready` to the card, first come first, till `most` bytes are sent this frame: those `wanted`
+    /// still, for which there is room once the nodes used longest ago and not wanted are let go. What there's no room for is
+    /// dropped (the view asks for it again when it moves); where the card runs out, it keeps no more than it holds. How many
+    /// went.
+    pub(crate) fn upload_nodes(
+        &mut self,
+        ready: &mut std::collections::VecDeque<crate::stream::Ready>,
+        wanted: &std::collections::HashSet<crate::stream::Key>,
+        most: u64,
+    ) -> usize {
+        if ready.is_empty() {
+            return 0;
+        }
+        let guard = scopes(&self.device);
+        let (mut sent, mut fresh) = (0, Vec::new());
+        let before = self.nodes.held.bytes();
+        while sent < most {
+            let Some(crate::stream::Ready { key, owner, dots }) = ready.pop_front() else { break };
+            let bytes = dots.words.len() as u64 * 4;
+            if bytes == 0 || dots.count == 0 || !wanted.contains(&key) || self.nodes.held.contains(&key) {
+                continue;
+            }
+            if u64::from(dots.count) * NODE != bytes || !self.nodes.held.make_room(bytes, self.nodes.budget, &|k| wanted.contains(k)) {
+                continue;
+            }
+            if self.full_at.is_some_and(|at| self.nodes.held.bytes() + bytes > at) {
+                self.nodes.budget = self.nodes.held.bytes();
+                continue;
+            }
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("bimcraft-3d-node"),
+                size: bytes,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            });
+            let mut words = Words::with_capacity(bytes as usize);
+            put_words(&mut words, &dots.words);
+            self.queue.write_buffer(&buffer, 0, &words);
+            let points = self.raster.as_ref().and_then(|r| r.bind_points(&self.device, &buffer));
+            let node = NodeUp { buffer, min: dots.min, step: dots.step, owner, count: dots.count, points };
+            self.nodes.held.insert(key, node, bytes);
+            fresh.push(key);
+            sent += bytes;
+        }
+        self.queue.submit([]);
+        match out_of_memory(guard) {
+            Ok(false) => fresh.len(),
+            // The card holds no more than it did: from here on, no more than that is asked of it.
+            Ok(true) | Err(_) => {
+                for key in &fresh {
+                    self.nodes.held.remove(key);
+                }
+                self.nodes.budget = self.nodes.budget.min(before.max(self.nodes.held.bytes()));
+                0
+            }
+        }
+    }
+
+    /// The nodes the picture draws from now on: those of `wanted` the card holds, in that order. The version of what it draws,
+    /// which changes when that does.
+    pub(crate) fn draw_nodes(&mut self, wanted: &[crate::stream::Key]) -> u64 {
+        let n = &mut self.nodes;
+        let drawn: Vec<crate::stream::Key> = wanted.iter().filter(|k| n.held.contains(k)).copied().collect();
+        for k in &drawn {
+            n.held.touch(k);
+        }
+        if drawn != n.drawn {
+            n.drawn_set = drawn.iter().copied().collect();
+            n.drawn = drawn;
+            n.version += 1;
+        }
+        // Past the budget (lowered, or a view before this one's nodes): what this picture doesn't draw goes, longest unused first;
+        // then, still past it, what it draws least needs, from the end of its ranking.
+        n.held.make_room(0, n.budget, &|k| n.drawn_set.contains(k));
+        while n.held.bytes() > n.budget {
+            let Some(k) = n.drawn.pop() else { break };
+            n.held.remove(&k);
+            n.drawn_set.remove(&k);
+            n.version += 1;
+        }
+        n.version
+    }
+
+    /// What the card holds of nodes, bytes, and how many.
+    #[cfg(test)]
+    pub(crate) fn node_bytes(&self) -> (u64, usize) {
+        (self.nodes.held.bytes(), self.nodes.held.len())
+    }
+
+    /// The most bytes of nodes the card keeps, for a test.
+    #[cfg(test)]
+    pub(crate) fn set_node_budget(&mut self, bytes: u64) {
+        self.nodes.budget = bytes;
+        let n = &mut self.nodes;
+        n.held.make_room(0, n.budget, &|k| n.drawn_set.contains(k));
+        while n.held.bytes() > n.budget {
+            let Some(k) = n.drawn.pop() else { break };
+            n.held.remove(&k);
+            n.drawn_set.remove(&k);
+            n.version += 1;
+        }
     }
 
     /// The targets hold another mesh's surfaces: the one drawn starts its picture again.
@@ -1393,7 +2014,10 @@ impl Gpu {
         // The view: scaled so that a mm is as many pixels in clip space as in the picture, and the mesh's depth is 0 to 1.
         let view = mesh.view(cam);
         let (width, height) = (w as f32, h as f32);
-        let through = up.clear_from < up.count || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty());
+        // A scan seen through is too: its points, and its nodes.
+        let through = up.clear_from < up.count
+            || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
+            || !mesh.clear_owners.is_empty();
         let mut globals = Words::new();
         // In perspective, a mm a mm in front of the eye: the focal length.
         let across = view.perspective.map_or(view.scale, |p| p.focal);
@@ -1412,12 +2036,15 @@ impl Gpu {
         // The view's edges, silhouettes and ambient shadows, as the processor draws them.
         let d = mesh.display;
         let silhouette = d.silhouette.min(bimcraft_core::view3d::MAX_SILHOUETTE) as f32;
-        put(&mut globals, &[if d.edges { 1.0 } else { 0.0 }, silhouette, if d.ambient_shadows { 1.0 } else { 0.0 }, 0.0]);
+        // The fourth: 1 for a background of the view's own, 2 for eye-dome lighting, 3 for both.
+        let flags = if self.see_through { 1.0 } else { 0.0 } + if d.eye_dome { 2.0 } else { 0.0 };
+        put(&mut globals, &[if d.edges { 1.0 } else { 0.0 }, silhouette, if d.ambient_shadows { 1.0 } else { 0.0 }, flags]);
         // The section box from the mesh's origin, as a surface's point is.
         let (lo, hi) = cut.unwrap_or_default();
         let from = |p: [f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
         let (lo, hi) = (from(lo), from(hi));
         put(&mut globals, &[lo[0], lo[1], lo[2], if cut.is_some() { 1.0 } else { 0.0 }]);
+        // The nearest depth in the picture, which eye-dome lighting in a parallel view finds on the card (`cs_near`).
         put(&mut globals, &[hi[0], hi[1], hi[2], 0.0]);
         // The marks, from the mesh's origin; a mark not there is drawn nowhere.
         for k in 0..MARKS {
@@ -1440,6 +2067,14 @@ impl Gpu {
         }
         let marked = !self.marks.is_empty();
         write(&self.globals, &globals);
+        // Nodes of scans' indexes the picture draws and the targets don't hold yet are drawn over them; but the picture is drawn
+        // again where the view sees through something (what is seen through lies over what is opaque in front of it), and
+        // where it no longer draws a node the targets hold.
+        let nodes_shown = !mesh.wireframe;
+        let fresh = nodes_shown && self.nodes.drawn.iter().any(|k| !self.nodes.in_targets.contains(k));
+        if (fresh && through) || self.nodes.in_targets.iter().any(|k| !self.nodes.drawn_set.contains(k)) {
+            up.progress = None;
+        }
         // What this frame draws of the surfaces: nothing where they are drawn already for this camera (a tint changes only the
         // picture); the next part of the exact drawing while the camera stays; else, the camera moved, all it sees if that fits
         // in a frame, or the nearest of it and a box for each of the rest, finished exactly once the camera stays.
@@ -1508,6 +2143,56 @@ impl Gpu {
                 (surfaces(mesh, up, queue, device, &near.seen, &near.stand_ins, limit), true)
             }
         };
+        let node_draws: Vec<crate::stream::Key> = match (nodes_shown, first) {
+            (false, _) => Vec::new(),
+            (true, true) => self.nodes.drawn.clone(),
+            (true, false) => self.nodes.drawn.iter().filter(|k| !self.nodes.in_targets.contains(k)).copied().collect(),
+        };
+        if first {
+            self.nodes.in_targets.clear();
+        }
+        self.nodes.in_targets.extend(node_draws.iter().copied());
+        // Each node at its slot of the nodes' numbers, those of scans seen through apart: drawn with the surfaces seen through.
+        let seen_through = |key: &crate::stream::Key| self.nodes.held.get(key).is_some_and(|n| mesh.clear_owners.contains(&n.owner));
+        type Slotted = Vec<(usize, crate::stream::Key)>;
+        let (clear_nodes, opaque_nodes): (Slotted, Slotted) = node_draws.iter().copied().enumerate().partition(|(_, k)| seen_through(k));
+        // The points by a compute pass where the card has it and this frame can (`raster.rs`): no more owners than it has slots,
+        // and every buffer one a shader may read; else as quads.
+        let mut owners: Vec<u32> = Vec::new();
+        let dot_draws: Vec<std::ops::Range<usize>> = draws
+            .iter()
+            .filter_map(|(clear, d)| match d {
+                Draw::Dots(range) if !clear => Some(range.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut by_compute = false;
+        let mut point_binds: Vec<(std::ops::Range<u32>, wgpu::BindGroup)> = Vec::new();
+        if let Some(raster) = self.raster.as_mut().filter(|_| raster::Raster::fits(device, (w, h)))
+            && let Some(mesh_owners) = if dot_draws.is_empty() { Some(Vec::new()) } else { raster.dot_owners(mesh).map(<[u32]>::to_vec) }
+        {
+            owners = mesh_owners;
+            for (_, key) in &opaque_nodes {
+                if let Some(n) = self.nodes.held.get(key)
+                    && !owners.contains(&n.owner)
+                {
+                    owners.push(n.owner);
+                }
+            }
+            by_compute = owners.len() <= raster::SLOTS
+                && opaque_nodes.iter().all(|(_, k)| self.nodes.held.get(k).is_none_or(|n| n.points.is_some()));
+            for range in if by_compute { &dot_draws[..] } else { &[] } {
+                for (k, part) in spans(up.dots.per, range.start as u64..range.end as u64) {
+                    match up.dots.buffers.get(k).and_then(Option::as_ref).and_then(|b| raster.bind_points(device, b)) {
+                        Some(bound) => point_binds.push((part, bound)),
+                        None => by_compute = false,
+                    }
+                }
+            }
+        }
+        if !by_compute || !clear_nodes.is_empty() {
+            self.nodes.write_params(device, queue, &self.node_layout, &node_draws);
+        }
         let complete = matches!(up.progress, Some((_, _, Stage::Exact { done, total })) if done >= total);
         // The picture is made again when the surfaces are whole, exact or standing in; while the exact ones are on their way it
         // stays what the camera last showed.
@@ -1537,7 +2222,8 @@ impl Gpu {
         for (clear, color, ids, z) in
             [(false, &targets.color, &targets.ids, &targets.depth), (true, &targets.clear_color, &targets.clear_ids, &targets.clear_depth)]
         {
-            if (clear && !through) || (!first && !draws.iter().any(|(c, _)| *c == clear)) {
+            let nodes_here = if clear { &clear_nodes } else { &opaque_nodes };
+            if (clear && !through) || (!first && !draws.iter().any(|(c, _)| *c == clear) && nodes_here.is_empty()) {
                 continue;
             }
             let attachment = |view| wgpu::RenderPassColorAttachment {
@@ -1568,6 +2254,7 @@ impl Gpu {
                 let pipeline = match draw {
                     Draw::Own(_) => own,
                     Draw::Copies { .. } => copies,
+                    Draw::Dots(_) if clear => &self.dots_clear,
                     Draw::Dots(_) => &self.dots,
                 };
                 if set != Some(pipeline as *const wgpu::RenderPipeline) {
@@ -1584,7 +2271,14 @@ impl Gpu {
                         for (k, part) in spans(up.vertices.per, range.start as u64..range.end as u64) {
                             if let Some(Some(buffer)) = up.vertices.buffers.get(k) {
                                 pass.set_vertex_buffer(0, buffer.slice(..));
-                                pass.draw(part, 0..1);
+                                // Where its corners are shared, the same corners through their indices.
+                                match up.vertices.indices.get(k) {
+                                    Some(Some(indices)) => {
+                                        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                                        pass.draw_indexed(part, 0, 0..1);
+                                    }
+                                    _ => pass.draw(part, 0..1),
+                                }
                             }
                         }
                     }
@@ -1612,6 +2306,8 @@ impl Gpu {
                             (_, None) => {}
                         }
                     }
+                    // Drawn by the compute pass after this one.
+                    Draw::Dots(_) if by_compute && !clear => {}
                     Draw::Dots(range) => {
                         for (k, part) in spans(up.dots.per, range.start as u64..range.end as u64) {
                             if let Some(Some(buffer)) = up.dots.buffers.get(k) {
@@ -1632,6 +2328,52 @@ impl Gpu {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
             }
+            // The nodes of scans' indexes, after the mesh's own points and cut as theirs are: all of them in a picture's first
+            // part, else those not in the targets yet, drawn over what is there.
+            // Those of scans seen through, with what is seen through: reading the opaque depth, their numbers bound third.
+            if (clear || !by_compute)
+                && let Some((_, _, params)) = self.nodes.params.as_ref().filter(|_| !nodes_here.is_empty())
+            {
+                pass.set_pipeline(if clear { &self.node_clear_pipeline } else { &self.node_pipeline });
+                pass.set_bind_group(0, &bind, &[]);
+                if clear {
+                    pass.set_bind_group(1, &targets.bind, &[]);
+                }
+                for &(slot, key) in nodes_here {
+                    let Some(node) = self.nodes.held.get(&key) else { continue };
+                    pass.set_bind_group(if clear { 2 } else { 1 }, params, &[(slot as u64 * self.nodes.stride) as u32]);
+                    pass.set_vertex_buffer(0, node.buffer.slice(..));
+                    pass.draw(0..6, 0..node.count);
+                }
+            }
+            drop(pass);
+            // The points by a compute pass, the mesh's and the nodes', into the opaque targets where nearer than what they hold:
+            // before what is seen through, which reads their depth.
+            if !clear
+                && by_compute
+                && let Some(raster) = self.raster.as_mut()
+            {
+                let mut jobs: Vec<raster::Job<'_>> = point_binds
+                    .iter()
+                    .map(|(part, bound)| raster::Job {
+                        points: bound,
+                        min: [0.0; 3],
+                        step: [0.0; 3],
+                        owner: 0,
+                        first: part.start,
+                        count: part.end.saturating_sub(part.start),
+                        mesh: true,
+                    })
+                    .collect();
+                for (_, key) in &opaque_nodes {
+                    if let Some(n) = self.nodes.held.get(key)
+                        && let Some(points) = &n.points
+                    {
+                        jobs.push(raster::Job { points, min: n.min, step: n.step, owner: n.owner, first: 0, count: n.count, mesh: false });
+                    }
+                }
+                raster.draw((device, queue), &mut encoder, &bind, &self.node_layout, (color, ids, z), (w, h), &jobs, &owners);
+            }
         }
         if !picture {
             self.queue.submit([encoder.finish()]);
@@ -1643,7 +2385,7 @@ impl Gpu {
         let streams = mesh.wireframe && lines > 0 && up.wires.count * WIRE > up.room;
         let mut stands_in = false;
         if streams {
-            let key = (*cam, cut, tints.to_vec(), self.swapped_ink, self.marks.clone());
+            let key = (*cam, cut, tints.to_vec(), (self.swapped_ink, self.see_through), self.marks.clone());
             let passes: &[&wgpu::RenderPipeline] = if tints.is_empty() { &[&self.wires] } else { &[&self.wires, &self.wires_tinted] };
             let buffers = up.wires.buffers.len();
             let total = buffers * passes.len();
@@ -1679,7 +2421,9 @@ impl Gpu {
                         }
                     }
                     let paper = if swapped > 0.5 { 26.0 / 255.0 } else { 1.0 };
-                    let load = if done == 0 {
+                    let load = if done == 0 && self.see_through {
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                    } else if done == 0 {
                         wgpu::LoadOp::Clear(wgpu::Color { r: paper, g: paper, b: paper, a: 1.0 })
                     } else {
                         wgpu::LoadOp::Load
@@ -1731,6 +2475,21 @@ impl Gpu {
             for k in 0..up.wires.buffers.len() {
                 up.bring_in((device, queue), mesh, (Kind::Wires, k), &keep, full_at)?;
             }
+        }
+        // Eye-dome lighting in a parallel view measures the distance of each point from the nearest thing in the picture: found
+        // here, and put in the view's numbers for the edges' pass to read.
+        let points = !mesh.dots.is_empty() || !self.nodes.drawn.is_empty();
+        if d.eye_dome && points && view.perspective.is_none() {
+            encoder.clear_buffer(&self.near, 0, None);
+            {
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("nearest"), timestamp_writes: None });
+                pass.set_pipeline(&self.near_pipeline);
+                pass.set_bind_group(0, &bind, &[]);
+                pass.set_bind_group(1, &targets.bind, &[]);
+                pass.set_bind_group(2, &self.near_bind, &[]);
+                pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+            }
+            encoder.copy_buffer_to_buffer(&self.near, 0, &self.globals, NEAREST_AT, 4);
         }
         for (name, pipeline, load, instances) in
             [("edges", &self.post, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), 1), ("levels", &self.lines, wgpu::LoadOp::Load, count)]
@@ -1824,17 +2583,17 @@ impl Gpu {
         }
         self.mesh = None;
         let room = self.room();
-        self.mesh = Some(Self::make_uploaded(&self.device, &self.queue, self.vertex_bytes, room, mesh, &|| false)?);
+        self.mesh = Some(Self::make_uploaded(&self.device, &self.queue, (self.vertex_bytes, self.share_corners), room, mesh, &|| false)?);
         Ok(())
     }
 
     fn make_uploaded(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        vertex_bytes: u64,
+        (vertex_bytes, share_corners): (u64, bool),
         room: Room,
         mesh: &Arc<Mesh>,
-        cancelled: &dyn Fn() -> bool,
+        cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Result<Uploaded, String> {
         let binding = device.limits().max_storage_buffer_binding_size;
         if mesh.texels.len() as u64 * 4 > binding
@@ -1852,26 +2611,31 @@ impl Gpu {
         let (mut held, mut most) = (0u64, room.bytes);
         let limit = vertex_bytes.min(device.limits().max_buffer_size);
         let mut fill = |kind: Kind, count: usize, per: u64, stride: u64| -> Result<Store, String> {
-            let mut store = Store { buffers: Vec::new(), per, count: count as u64, stride };
+            let mut store = Store::new(per, count as u64, stride, share_corners && kind == Kind::Own);
             for k in 0..count.div_ceil(per as usize) {
                 if cancelled() {
                     return Err("3D upload was cancelled".into());
                 }
-                let size = store.bytes_of(k);
-                if held + size > most {
-                    store.buffers.push(None);
+                // Made first, so what it takes is known, held or not.
+                let packed = match store_bytes(mesh, kind, (k, per as usize), store.share, cancelled) {
+                    Ok(packed) => packed,
+                    Err(Hold::Failed(e)) => return Err(e),
+                    Err(Hold::Full) => return Err(TOO_LITTLE.into()),
+                };
+                store.sized(k, packed.size());
+                if held + packed.size() > most {
+                    store.set(k, None);
                     continue;
                 }
-                let made =
-                    store_bytes(mesh, kind, k, per as usize, cancelled).and_then(|bytes| hold(device, queue, &bytes, held, room.full_at));
+                let made = hold(device, queue, (&packed, kind), held, room.full_at);
                 match made {
-                    Ok(buffer) => {
-                        store.buffers.push(Some(buffer));
-                        held += size;
+                    Ok(one) => {
+                        held += one.size;
+                        store.set(k, Some(one));
                     }
                     Err(Hold::Full) => {
                         most = held;
-                        store.buffers.push(None);
+                        store.set(k, None);
                     }
                     Err(Hold::Failed(e)) => return Err(e),
                 }
@@ -1899,16 +2663,11 @@ impl Gpu {
             buffer
         };
         // The shapes, each vertex in its family's axes.
-        let shape_vertices = (!mesh.shape_vertices.is_empty()).then(|| {
-            bytes.clear();
-            for Vertex { position, normal, face, color, owner, plane, tex } in &mesh.shape_vertices {
-                put(&mut bytes, position);
-                put_unit(&mut bytes, normal);
-                put_unit(&mut bytes, face);
-                put_words(&mut bytes, &[*color, *owner, *plane, *tex]);
-            }
-            vertex_buffer("bimcraft-3d-shapes", &bytes)
-        });
+        let shape_vertices = match (!mesh.shape_vertices.is_empty()).then(|| pack_vertices(&mesh.shape_vertices, cancelled)) {
+            Some(Some(bytes)) => Some(vertex_buffer("bimcraft-3d-shapes", &bytes)),
+            Some(None) => return Err("3D upload was cancelled".into()),
+            None => None,
+        };
         // The copies, each knowing where its shape's vertices start, so that a vertex's index finds its triangle's plane.
         let instances_per = (vertex_bytes.min(device.limits().max_buffer_size) / INSTANCE).max(3);
         let mut instances = Vec::new();
@@ -1991,11 +2750,8 @@ impl Gpu {
         let (render, sampled) = (wgpu::TextureUsages::RENDER_ATTACHMENT, wgpu::TextureUsages::TEXTURE_BINDING);
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let color_texture = texture("bimcraft-3d-color", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC);
-        let (color, ids, depth) = (
-            view(&color_texture),
-            view(&texture("bimcraft-3d-ids", IDS, render | sampled)),
-            view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)),
-        );
+        let ids_texture = texture("bimcraft-3d-ids", IDS, render | sampled | wgpu::TextureUsages::COPY_SRC);
+        let (color, ids, depth) = (view(&color_texture), view(&ids_texture), view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)));
         let (clear_color, clear_ids, clear_depth) = (
             view(&texture("bimcraft-3d-clear-color", COLOR, render | sampled)),
             view(&texture("bimcraft-3d-clear-ids", CLEAR_IDS, render | sampled)),
@@ -2033,6 +2789,7 @@ impl Gpu {
             color,
             color_texture,
             ids,
+            ids_texture,
             depth,
             clear_color,
             clear_ids,
@@ -2097,18 +2854,25 @@ pub(crate) fn headless() -> Option<Gpu> {
         return None;
     }
     alone_on(adapter.get_info().device_type);
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_limits: limits_for(&adapter, wgpu::Limits::default()),
-            ..Default::default()
-        }))
-        .ok()?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: limits_for(&adapter, wgpu::Limits::default()),
+        required_features: features_for(&adapter, wgpu::Features::empty()),
+        ..Default::default()
+    }))
+    .ok()?;
     match Gpu::from_device(device, queue) {
         Ok(gpu) => Some(gpu),
         // A software adapter may lack what the card needs; a real one that can't draw is a bug to hear about.
         Err(_) if adapter.get_info().device_type == wgpu::DeviceType::Cpu => None,
         Err(e) => panic!("{} can't draw the 3D view: {e}", adapter.get_info().name),
     }
+}
+
+/// A card for tests, as a section's worker is given the window's: its device and queue.
+#[cfg(test)]
+pub(crate) fn headless_device() -> Option<crate::section_worker::Device> {
+    let gpu = headless()?;
+    Some(crate::section_worker::Device { device: gpu.device.clone(), queue: gpu.queue.clone() })
 }
 
 #[cfg(test)]
@@ -2165,6 +2929,79 @@ mod tests {
             .map(|(line, _)| line + 1)
             .collect();
         assert!(ends.is_empty(), "gpu.wgsl: a function ends in a discard at line {ends:?}");
+    }
+
+    /// The shader is whole and valid WGSL, as the card's compiler would find it: checked here without a card.
+    #[test]
+    fn the_shader_parses_and_validates_without_a_card() {
+        use wgpu::naga;
+        let module = naga::front::wgsl::parse_str(include_str!("gpu.wgsl"))
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(include_str!("gpu.wgsl"))));
+        let mut validator = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default());
+        validator.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+        for entry in ["vs_node", "vs_dot", "fs_dot", "fs_post", "cs_near"] {
+            assert!(module.entry_points.iter().any(|e| e.name == entry), "{entry}");
+        }
+    }
+
+    /// The compute path's shader (`gpu.wgsl` and `points.wgsl` after it) is valid WGSL on a card with 64-bit integers and their
+    /// atomic least and greatest, and on no less: it is compiled only on a card that has them.
+    #[test]
+    fn the_points_shader_validates_with_64_bit_atomics_and_only_with_them() {
+        use wgpu::naga;
+        use wgpu::naga::valid::Capabilities;
+        let source = concat!(include_str!("gpu.wgsl"), "\n", include_str!("gpu/points.wgsl"));
+        let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        let atomics = Capabilities::SHADER_INT64 | Capabilities::SHADER_INT64_ATOMIC_MIN_MAX;
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), atomics).validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+        for entry in ["cs_points", "fs_points", "vs_full"] {
+            assert!(module.entry_points.iter().any(|e| e.name == entry), "{entry}");
+        }
+        for less in [Capabilities::default(), Capabilities::SHADER_INT64, Capabilities::SHADER_INT64_ATOMIC_MIN_MAX] {
+            let refused = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), less).validate(&module);
+            assert!(refused.is_err(), "validated with {less:?}");
+        }
+        // The features a device is asked for are those the capabilities stand for.
+        assert_eq!(raster::point_features(), wgpu::Features::SHADER_INT64 | wgpu::Features::SHADER_INT64_ATOMIC_MIN_MAX);
+        assert_eq!(points_drawn_by(wgpu::Features::empty()), "quads");
+        assert_eq!(points_drawn_by(raster::point_features()), "a compute pass with 64-bit atomics");
+    }
+
+    /// The last picture's ids: each pixel's plane and owner.
+    fn read_ids(gpu: &Gpu) -> Vec<[u32; 2]> {
+        let texture = &gpu.targets.as_ref().expect("a picture drawn").ids_texture;
+        let (w, h) = (texture.width() as usize, texture.height() as usize);
+        let row = (w * 8).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (row * h) as u64,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row as u32), rows_per_image: None },
+            },
+            texture.size(),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).expect("the card finishes");
+        let mapped = buffer.slice(..).get_mapped_range().expect("a mapped buffer");
+        mapped
+            .chunks_exact(row)
+            .flat_map(|r| {
+                r[..w * 8]
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|c| [u32::from_le_bytes([c[0], c[1], c[2], c[3]]), u32::from_le_bytes([c[4], c[5], c[6], c[7]])])
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// The picture's pixels as rows of red, green, blue and alpha.
@@ -2225,10 +3062,227 @@ mod tests {
         assert!(wrong.len() * 200 < pixels.len() / 4, "{} of {} pixels differ from the processor's picture", wrong.len(), pixels.len() / 4);
     }
 
+    /// A vertex takes 40 bytes on the card: its colour and its texture are one word, as a textured face shows its texture and
+    /// never its colour.
+    #[test]
+    fn a_vertex_holds_its_colour_or_its_texture_in_one_word() {
+        let v = |color: u32, tex: u32| Vertex {
+            position: [1.0, 2.0, 3.0],
+            normal: [0.0, 0.0, 1.0],
+            face: [0.0, 0.0, 1.0],
+            color,
+            owner: 7,
+            plane: 9,
+            tex,
+        };
+        let bytes = pack_vertices(&[v(0x00ab_cdef, 0), v(0x0012_3456, 5)], &|| false).unwrap();
+        assert_eq!(STRIDE, 40);
+        assert_eq!(bytes.len(), 2 * 40);
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        assert_eq!([word(28), word(32), word(36)], [0x00ab_cdef, 7, 9], "a colour, its owner and its plane");
+        assert_eq!(word(40 + 28), TEXTURED | 5, "a texture, its colour left out");
+    }
+
+    /// Corners that repeat within a run are held once, and each corner's index finds its own bytes: where none repeat, the
+    /// corners stay as they are, as indices would only add to them.
+    #[test]
+    fn corners_that_repeat_are_held_once_and_each_index_finds_its_own() {
+        let v = |x: f32, plane: u32| Vertex {
+            position: [x, 0.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            face: [0.0, 0.0, 1.0],
+            color: 0x0080_8080,
+            owner: 1,
+            plane,
+            tex: 0,
+        };
+        // Quads of two triangles, each sharing two corners; the third quad's on another plane, so nothing of it is shared
+        // with the first.
+        let mut corners = Vec::new();
+        for (x, plane) in [(0.0, 1), (10.0, 1), (0.0, 2)] {
+            let [a, b, c, d] = [v(x, plane), v(x + 1.0, plane), v(x + 2.0, plane), v(x + 3.0, plane)];
+            corners.extend([a, b, c, a, c, d]);
+        }
+        let bytes = pack_vertices(&corners, &|| false).unwrap();
+        let shared = share_corners(bytes.clone(), &|| false).unwrap();
+        let indices = shared.indices.as_ref().expect("shared");
+        assert_eq!(shared.bytes.len(), 12 * STRIDE as usize, "each corner once");
+        assert_eq!(indices.len(), corners.len() * 4);
+        let stride = STRIDE as usize;
+        for (k, i) in indices.as_chunks::<4>().0.iter().enumerate() {
+            let i = u32::from_ne_bytes(*i) as usize;
+            assert_eq!(shared.bytes[i * stride..(i + 1) * stride], bytes[k * stride..(k + 1) * stride], "corner {k}");
+        }
+        assert!(shared.size() < bytes.len() as u64);
+        // Nothing repeats: as it was.
+        let lone: Vec<Vertex> = (0..9).map(|k| v(k as f32, 1)).collect();
+        let bytes = pack_vertices(&lone, &|| false).unwrap();
+        let kept = share_corners(bytes.clone(), &|| false).unwrap();
+        assert!(kept.indices.is_none() && kept.bytes == bytes);
+        assert!(share_corners(bytes, &|| true).is_none(), "abandoned");
+    }
+
+    /// The card draws from corners held once exactly the bytes it draws from each triangle's own, in less: whole and split
+    /// across buffers, seen through and in hidden line.
+    #[test]
+    fn corners_held_once_draw_the_bytes_of_each_triangle_s_own_in_less() {
+        let Some(mut own) = headless() else { return };
+        let Some(mut shared) = headless() else { return };
+        let Some(mut split) = headless() else { return };
+        own.share_corners = false;
+        split.vertex_bytes = STRIDE * 3 * 25;
+        let mut s = with_copies();
+        for step in ["shaded", "seen through", "hidden line"] {
+            match step {
+                "seen through" => {
+                    s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 50}}})).unwrap();
+                }
+                "hidden line" => {
+                    s.execute("visual_style", &serde_json::json!({"style": "hidden_line"})).unwrap();
+                }
+                _ => {}
+            }
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+            let tints = [(mesh.owners[0].id, Rgb(0, 120, 215))];
+            for gpu in [&mut own, &mut shared, &mut split] {
+                gpu.draw(&mesh, &cam, &tints, PAPER).unwrap();
+                gpu.wait();
+            }
+            assert_eq!(read(&own), read(&shared), "{step}");
+            assert_eq!(read(&own), read(&split), "{step}, split");
+            assert!(split.mesh.as_ref().unwrap().vertices.buffers.len() > 3, "{step}: split");
+            assert_eq!(own.holding(), mesh.vertices.len() as u64 * STRIDE, "{step}: each corner its own");
+            assert!(shared.holding() * 4 < own.holding() * 3, "{step}: {} against {}", shared.holding(), own.holding());
+        }
+    }
+
     fn sample() -> Session {
         let mut s = Session::new();
         s.script(bimcraft_core::sample::SAMPLE).unwrap();
         s
+    }
+
+    /// A section's and an elevation's pictures drawn on the card, from one scene each through its fitted view, turned to look
+    /// along the model's x axis and cut to a box for each framing, are the processor's at every framing: no more than one pixel
+    /// in 200 further than six levels of a channel from it, the same elements picked from all but one pixel in 100, and tinted
+    /// alike.
+    #[test]
+    fn the_card_draws_a_section_and_an_elevation_as_the_processor_does() {
+        use bimcraft_core::render;
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = sample();
+        // One of its own, across the house with a far clip; and the sample's section and elevations.
+        s.execute("section", &serde_json::json!({"start": [4000, -1500], "end": [6000, 8500], "depth": 3000})).unwrap();
+        let m = Arc::clone(&s.model);
+        let views: Vec<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.section_geometry(*id).is_some()).collect();
+        assert!(views.len() >= 6, "the sample's four elevations and its section, and the one made here");
+        let work = render::SectionWork::new(&m);
+        let wall = *m.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
+        let mut compared = 0;
+        for id in views {
+            let card = render::section_card_cancellable(&m, &work, id, &|| false).unwrap();
+            let fit = render::section_fit(&m, id, 480, 320);
+            let views = [
+                fit,
+                render::View { scale: fit.scale * 2.0, cx: fit.cx + 1500.0, ..fit },
+                render::View { scale: fit.scale * 6.0, cx: fit.cx - 2000.0, cy: fit.cy + 800.0, width: 300, ..fit },
+            ];
+            for view in views {
+                let cpu = render::section_picture(&m, id, view, &[]).unwrap();
+                let (cam, cut) = card.through(&m, id, view).unwrap();
+                while !gpu.draw_capped(&card.mesh, &cam, &[], PAPER, Some(cut), None).unwrap() {}
+                let crate::gpu::ReadBack { width: w, height: h, rgba, ids } = gpu.read_back().unwrap();
+                assert_eq!((w, h), (cpu.width, cpu.height));
+                let far = |a: &[u8], b: &[u8]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+                let n = (w * h) as usize;
+                let wrong = (0..n).filter(|&k| far(&rgba[4 * k..4 * k + 4], &cpu.rgba[4 * k..4 * k + 4])).count();
+                assert!(wrong * 200 <= n, "{id}: {wrong} pixels of {n} differ from the processor's");
+                let mut image = bimcraft_core::view3d::Image::from_card(w, h, rgba, &ids, &card.mesh, &card.faces);
+                let picked = |i: &bimcraft_core::view3d::Image, k: usize| {
+                    let (x, y) = ((k % w as usize) as f64 + 0.5, (k / w as usize) as f64 + 0.5);
+                    (i.pick(x, y), i.face(x, y))
+                };
+                let other = (0..n).filter(|&k| picked(&image, k) != picked(&cpu, k)).count();
+                assert!(other * 100 <= n, "{id}: {other} pixels of {n} pick otherwise");
+                // Tinted as the processor's picture is.
+                let mut tinted = cpu.clone();
+                let tints = [(wall, Rgb(255, 160, 0))];
+                assert!(image.retint_section(&tints) && tinted.retint_section(&tints));
+                let wrong = (0..n).filter(|&k| far(&image.rgba[4 * k..4 * k + 4], &tinted.rgba[4 * k..4 * k + 4])).count();
+                assert!(wrong * 100 <= n, "{id}: {wrong} pixels of {n} tinted otherwise");
+                compared += 1;
+            }
+        }
+        assert!(compared >= 18);
+    }
+
+    /// The time a section's and an elevation's picture takes on the card and on the processor, of the project at
+    /// `BIMCRAFT_TIMING` (a big one, the 100-storey tower's): run in release, with `--ignored --nocapture`.
+    #[test]
+    #[ignore = "times a big project: release, by hand"]
+    fn a_section_s_picture_on_the_card_and_on_the_processor_timed() {
+        use bimcraft_core::render;
+        use std::time::Instant;
+        let Ok(path) = std::env::var("BIMCRAFT_TIMING") else { return };
+        let Some(mut gpu) = headless() else { return };
+        let mut s = Session::new();
+        s.execute("open", &serde_json::json!({"path": path})).unwrap();
+        // The north elevation and a section through the middle, as the performance probe makes them.
+        let [lo, hi] = s.model.model_extent();
+        let y = (lo.1 + hi.1) / 2.0 + 1500.0;
+        s.execute("elevation", &serde_json::json!({"facing": "north", "name": "Timed Elevation"})).unwrap();
+        s.execute("section", &serde_json::json!({"start": [lo.0, y], "end": [hi.0, y], "name": "Timed Section"})).unwrap();
+        let m = Arc::clone(&s.model);
+        let work = render::SectionWork::new(&m);
+        let named = |name: &str| {
+            m.elements.iter().find_map(|(id, e)| match e {
+                bimcraft_core::model::Element::Section(v) | bimcraft_core::model::Element::Elevation(v) if v.name == name => Some(*id),
+                _ => None,
+            })
+        };
+        for (id, elevation) in [(named("Timed Section").unwrap(), false), (named("Timed Elevation").unwrap(), true)] {
+            let view = render::section_fit(&m, id, 1600, 1000);
+            let ms = |t: Instant| t.elapsed().as_secs_f64() * 1e3;
+            let t = Instant::now();
+            let (_, kept) = render::section_picture_kept_cancellable(&m, &work, (id, view), &[], None, &|| false).unwrap();
+            let cpu_first = ms(t);
+            let t = Instant::now();
+            let _ = render::section_picture_kept_cancellable(&m, &work, (id, view), &[], Some(kept), &|| false).unwrap();
+            let cpu_again = ms(t);
+            let t = Instant::now();
+            let card = render::section_card_cancellable(&m, &work, id, &|| false).unwrap();
+            let made = ms(t);
+            let t = Instant::now();
+            let (cam, cut) = card.through(&m, id, view).unwrap();
+            let mut calls = 1;
+            while !gpu.draw_capped(&card.mesh, &cam, &[], PAPER, Some(cut), None).unwrap() {
+                calls += 1;
+            }
+            let drawn = ms(t);
+            // A pan and a zoom: the processor's picture made again, and the card's drawn again.
+            let moved = render::View { scale: view.scale * 1.5, cx: view.cx + 3000.0, ..view };
+            let t = Instant::now();
+            let _ = render::section_picture_kept_cancellable(&m, &work, (id, moved), &[], None, &|| false).unwrap();
+            let cpu_moved = ms(t);
+            let t = Instant::now();
+            let (cam, cut) = card.through(&m, id, moved).unwrap();
+            while !gpu.draw_capped(&card.mesh, &cam, &[], PAPER, Some(cut), None).unwrap() {}
+            let back = gpu.read_back().unwrap();
+            let image = bimcraft_core::view3d::Image::from_card(back.width, back.height, back.rgba, &back.ids, &card.mesh, &card.faces);
+            let card_moved = ms(t);
+            eprintln!(
+                "{} {id}: processor {cpu_first:.0} ms (after an edit {cpu_again:.0}, a pan and zoom {cpu_moved:.0}); card: made \
+                 {made:.0} ms, first drawn {drawn:.0} ms in {calls} calls, a pan and zoom {card_moved:.0} ms; {}x{}",
+                if elevation { "elevation" } else { "section" },
+                image.width,
+                image.height
+            );
+        }
     }
 
     #[test]
@@ -2833,6 +3887,8 @@ floor {}"#,
             .collect();
         std::fs::write(&path, text).unwrap();
         s.execute("point_cloud", &serde_json::json!({"path": path, "at": [4000, 3000]})).unwrap();
+        // The points' own colours, to the pixel: eye-dome lighting, which shades them, off (its test has it on).
+        s.execute("graphic_display_options", &serde_json::json!({"eye_dome": false})).unwrap();
         s.model.elements.iter().rev().find(|(_, e)| e.category() == "pointcloud").map(|(id, _)| *id).unwrap()
     }
 
@@ -2886,6 +3942,339 @@ floor {}"#,
         // What the view hides.
         s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"pointcloud": {"hidden": true}}})).unwrap();
         dots_as_the_processor(&mut gpu, &s, &[], flat, false);
+    }
+
+    /// The card's picture of `mesh` through `cam` with `tints`, drawn afresh, and its ids: the points by the compute pass, or by
+    /// quads where `quads`.
+    fn points_drawn(gpu: &mut Gpu, mesh: &Arc<Mesh>, cam: &Camera, tints: &[(Id, Rgb)], quads: bool) -> (Vec<u8>, Vec<[u32; 2]>) {
+        let raster = if quads { gpu.raster.take() } else { None };
+        gpu.forget_progress();
+        let mut drawn = None;
+        for _ in 0..1000 {
+            if gpu.draw(mesh, cam, tints, PAPER).unwrap() {
+                drawn = Some((read(gpu), read_ids(gpu)));
+                break;
+            }
+        }
+        if raster.is_some() {
+            gpu.raster = raster;
+        }
+        drawn.expect("the picture settles")
+    }
+
+    /// The pixels where two pictures differ, and where their ids do.
+    fn differ((a, a_ids): &(Vec<u8>, Vec<[u32; 2]>), (b, b_ids): &(Vec<u8>, Vec<[u32; 2]>)) -> (usize, usize) {
+        let pixels = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0).filter(|(x, y)| x != y).count();
+        (pixels, a_ids.iter().zip(b_ids).filter(|(x, y)| x != y).count())
+    }
+
+    /// How many pixels show a point of the mesh's owner `owner`, as the ids name it.
+    fn points_of(ids: &[[u32; 2]], owner: u32) -> usize {
+        ids.iter().filter(|[plane, o]| *plane == u32::MAX && *o == owner).count()
+    }
+
+    #[test]
+    fn the_compute_pass_draws_a_scan_s_points_as_the_quads_do_and_names_the_scan_for_picking() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        if gpu.raster.is_none() {
+            eprintln!("this card has no 64-bit atomics: its points are drawn as quads alone");
+            return;
+        }
+        let mut s = sample();
+        let scan = scanned(&mut s);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let may = pixels_that_may_differ();
+        for cut in [false, true] {
+            if cut {
+                cut_through(&mut s, [0.6, 0.7, 0.45]);
+            }
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let owner = mesh.owners.iter().position(|o| o.id == scan).unwrap() as u32 + 1;
+            let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+            let lens = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+            for (cam, tints) in [(flat, vec![]), (lens, vec![]), (flat, vec![(scan, Rgb(0, 120, 215))])] {
+                // The same picture as the processor's, as the quads draw it.
+                dots_as_the_processor(&mut gpu, &s, &tints, cam, true);
+                let compute = points_drawn(&mut gpu, &mesh, &cam, &tints, false);
+                let quads = points_drawn(&mut gpu, &mesh, &cam, &tints, true);
+                let (pixels, ids) = differ(&compute, &quads);
+                assert!(pixels <= may && ids <= may, "cut {cut}, {cam:?}: {pixels} pixels and {ids} ids differ from the quads'");
+                // Picking and the edges read the scan off the points' pixels.
+                let shown = points_of(&compute.1, owner);
+                assert!(shown > 200, "{shown} pixels name the scan");
+                assert_eq!(shown, points_of(&quads.1, owner));
+            }
+        }
+    }
+
+    #[test]
+    fn a_card_drawing_quads_draws_a_scan_s_points_as_it_always_has() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        // As a card without 64-bit atomics: none of the compute path.
+        gpu.raster = None;
+        let mut s = sample();
+        scanned(&mut s);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        dots_as_the_processor(&mut gpu, &s, &[], flat, true);
+        dots_as_the_processor(&mut gpu, &s, &[], cam, true);
+        cut_through(&mut s, [0.6, 0.7, 0.45]);
+        dots_as_the_processor(&mut gpu, &s, &[], flat, true);
+        assert!(gpu.raster.is_none());
+    }
+
+    #[test]
+    fn the_compute_pass_draws_a_scan_s_index_nodes_as_the_quads_do() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        if gpu.raster.is_none() {
+            eprintln!("this card has no 64-bit atomics: its points are drawn as quads alone");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = sample();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [4000.0, 3000.0]);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let model = Arc::clone(&s.model);
+        let (scene, look) = (Scene::new(&model), Look::of_3d(&model));
+        let far = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let may = pixels_that_may_differ();
+        for cam in [
+            Camera { scale: far.scale * 3.0, target: [6000.0, 3000.0, 1500.0], ..far },
+            Camera { lens: Some(bimcraft_core::view3d::LENS), ..far },
+        ] {
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let mut stream = crate::stream::Stream::default();
+            settled(&mut gpu, &mesh, &cam);
+            stream_all(&mut gpu, &mut stream, &model, &mesh, cam);
+            let compute = points_drawn(&mut gpu, &mesh, &cam, &[], false);
+            let quads = points_drawn(&mut gpu, &mesh, &cam, &[], true);
+            let (pixels, ids) = differ(&compute, &quads);
+            assert!(pixels <= may && ids <= may, "{cam:?}: {pixels} pixels and {ids} ids differ from the quads'");
+            let points = compute.1.iter().filter(|[plane, _]| *plane == u32::MAX).count();
+            assert!(points > 500, "{points} pixels show the nodes' points");
+        }
+    }
+
+    /// Streams the nodes `cam` wants of `model`'s indexes to the card, packed for `mesh`, until none is left to come.
+    fn stream_all(
+        gpu: &mut Gpu,
+        stream: &mut crate::stream::Stream,
+        model: &Arc<bimcraft_core::model::Model>,
+        mesh: &Arc<Mesh>,
+        cam: Camera,
+    ) {
+        let ctx = egui::Context::default();
+        for _ in 0..1000 {
+            let on = crate::stream::On::Card(mesh);
+            stream.frame(&ctx, model, None, &cam, None, 10_000_000, on, &|k| gpu.has_node(k));
+            gpu.node_packing(stream.pack());
+            let (ready, wanted) = stream.waiting();
+            gpu.upload_nodes(ready, wanted, crate::stream::FRAME_BYTES);
+            gpu.draw_nodes(stream.wanted());
+            if !stream.busy() {
+                return;
+            }
+        }
+        panic!("the nodes never all came");
+    }
+
+    /// Draws `mesh` through `cam` until the picture is the exact one, and reads it.
+    fn settled(gpu: &mut Gpu, mesh: &Arc<Mesh>, cam: &Camera) -> Vec<u8> {
+        for _ in 0..1000 {
+            if gpu.draw(mesh, cam, &[], PAPER).unwrap() {
+                return read(gpu);
+            }
+        }
+        panic!("the picture never settled");
+    }
+
+    #[test]
+    fn the_card_draws_the_nodes_of_a_scan_s_index_it_streams_as_the_processor_draws_them_read() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = sample();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [4000.0, 3000.0]);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let model = Arc::clone(&s.model);
+        let (scene, look) = (Scene::new(&model), Look::of_3d(&model));
+        let far = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let red = |c: &[u8; 4]| c[0] > 200 && c[1] < 60 && c[2] < 60;
+        for cam in [
+            Camera { scale: far.scale * 3.0, target: [6000.0, 3000.0, 1500.0], ..far },
+            Camera { lens: Some(bimcraft_core::view3d::LENS), ..far },
+        ] {
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let mut stream = crate::stream::Stream::default();
+            let top = settled(&mut gpu, &mesh, &cam);
+            stream_all(&mut gpu, &mut stream, &model, &mesh, cam);
+            // Every node wanted is on the card (those of a view before it may stay there too, within the budget).
+            assert!(stream.wanted().iter().all(|k| gpu.has_node(k)), "every node wanted is on the card");
+            let card = settled(&mut gpu, &mesh, &cam);
+            let detail = bimcraft_core::view3d::scan_detail(&model, &cam, &look, 10_000_000, true);
+            let cpu = scene.render_detailed(&cam, &[], &look, &detail);
+            let count = |p: &[u8]| p.as_chunks::<4>().0.iter().filter(|c| red(c)).count();
+            // Near, the nodes add many points; far, in perspective, a node or so, much of it where the top's are.
+            if cam.lens.is_none() {
+                assert!(count(&card) > count(&top) + 500, "the nodes add points: {} {}", count(&top), count(&card));
+            }
+            let (card, cpu) = (card.as_chunks::<4>().0, cpu.rgba.as_chunks::<4>().0);
+            let both = card.iter().zip(cpu).filter(|(a, b)| red(a) && red(b)).count();
+            let one = card.iter().zip(cpu).filter(|(a, b)| red(a) != red(b)).count();
+            // A node's points are 16-bit places in its box: a pixel here and there lands on its neighbour.
+            assert!(one * 50 <= both, "{one} red pixels in one picture only, {both} in both");
+        }
+    }
+
+    #[test]
+    fn the_card_draws_a_scan_the_view_sees_through_as_the_processor_does_its_points_and_its_nodes() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = sample();
+        let scan = scanned(&mut s);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        for clear in [50, 100] {
+            s.execute("modify", &serde_json::json!({"id": scan, "transparency": clear})).unwrap();
+            draws_through(&mut gpu, &s, &[], flat);
+            draws_through(&mut gpu, &s, &[], cam);
+            draws_through(&mut gpu, &s, &[(scan, Rgb(0, 120, 215))], flat);
+        }
+        // With a wall seen through too, the nearer of the two over what is opaque.
+        s.execute("modify", &serde_json::json!({"id": scan, "transparency": 50})).unwrap();
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 60}}})).unwrap();
+        draws_through(&mut gpu, &s, &[], flat);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 0}}})).unwrap();
+        // A click on a point of it picks it, where the processor's picture does.
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Mesh::new(&scene, &look).unwrap();
+        let cpu = scene.render_in(&flat, &[], &look);
+        let mut on = 0;
+        for y in (0..480).step_by(3) {
+            for x in (0..640).step_by(3) {
+                let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                if cpu.pick(x, y) == Some(scan) {
+                    on += 1;
+                    assert_eq!(mesh.pick(&flat, &[], x, y).map(|h| h.id), Some(scan), "({x}, {y})");
+                }
+            }
+        }
+        assert!(on > 20, "{on}");
+        // The nodes of an index seen through, drawn with what is seen through.
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = sample();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [4000.0, 3000.0]);
+        let id = s.model.elements.iter().rev().find(|(_, e)| e.category() == "pointcloud").map(|(id, _)| *id).unwrap();
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        s.execute("graphic_display_options", &serde_json::json!({"eye_dome": false})).unwrap();
+        s.execute("modify", &serde_json::json!({"id": id, "transparency": 50})).unwrap();
+        let model = Arc::clone(&s.model);
+        let (scene, look) = (Scene::new(&model), Look::of_3d(&model));
+        let far = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let near = Camera { scale: far.scale * 3.0, target: [6000.0, 3000.0, 1500.0], ..far };
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let mut stream = crate::stream::Stream::default();
+        let top = settled(&mut gpu, &mesh, &near);
+        stream_all(&mut gpu, &mut stream, &model, &mesh, near);
+        assert!(stream.wanted().iter().all(|k| gpu.has_node(k)));
+        let card = settled(&mut gpu, &mesh, &near);
+        let detail = bimcraft_core::view3d::scan_detail(&model, &near, &look, 10_000_000, true);
+        let cpu = scene.render_detailed(&near, &[], &look, &detail);
+        let far_apart = |a: &[u8; 4], b: &[u8; 4]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+        let (card, cpu, top) = (card.as_chunks::<4>().0, cpu.rgba.as_chunks::<4>().0, top.as_chunks::<4>().0);
+        // The nodes change many pixels of the top's picture, and the card's are the processor's but for a 16-bit place here and there.
+        let added = card.iter().zip(top).filter(|(a, b)| far_apart(a, b)).count();
+        let wrong = card.iter().zip(cpu).filter(|(a, b)| far_apart(a, b)).count();
+        assert!(added > 500, "the nodes add points: {added}");
+        assert!(wrong * 20 <= added, "{wrong} pixels differ from the processor's, {added} the nodes changed");
+    }
+
+    #[test]
+    fn the_card_keeps_no_more_nodes_than_its_budget_letting_go_of_those_used_longest_ago() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Session::new();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [0.0, 0.0]);
+        let model = Arc::clone(&s.model);
+        let (scene, look) = (Scene::new(&model), Look::of_3d(&model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let far = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let near = Camera { scale: far.scale * 4.0, ..far };
+        let mut stream = crate::stream::Stream::default();
+        stream_all(&mut gpu, &mut stream, &model, &mesh, near);
+        let (all, nodes) = gpu.node_bytes();
+        assert!(nodes > 2, "{nodes} nodes");
+        // Half as much room: the nodes of another view take the place of those wanted no longer, never past it.
+        gpu.set_node_budget(all / 2);
+        let mut fresh = crate::stream::Stream::default();
+        for cam in [far, Camera { target: [1500.0, 0.0, 2500.0], ..near }, near] {
+            stream_all(&mut gpu, &mut fresh, &model, &mesh, cam);
+            assert!(gpu.node_bytes().0 <= all / 2, "{} bytes of {}", gpu.node_bytes().0, all / 2);
+            assert!(gpu.node_bytes().1 > 0);
+        }
+    }
+
+    #[test]
+    fn eye_dome_lighting_on_the_card_darkens_a_scan_s_edges_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two.xyz");
+        // Two red sheets 2 m square, one a metre in front of the other and half over it.
+        let mut text = String::new();
+        for i in 0..=100 {
+            for k in 0..=100 {
+                let (x, z) = (f64::from(i) * 0.02, f64::from(k) * 0.02);
+                text += &format!("{x} 0 {z} 255 0 0\n{} -1 {} 255 0 0\n", x + 1.0, z + 1.0);
+            }
+        }
+        std::fs::write(&path, text).unwrap();
+        let mut s = Session::new();
+        s.execute("point_cloud", &serde_json::json!({"path": path})).unwrap();
+        let dark = |p: &[[u8; 4]]| p.iter().filter(|c| c[0] < 120 && c[1] < 40 && c[2] < 40).count();
+        let pictures = |s: &Session, gpu: &mut Gpu, perspective: bool| {
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let flat = scene.fit_in(AZIMUTH, ELEVATION, 320, 240, &look);
+            let cam = if perspective { scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look) } else { flat };
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let card = settled(gpu, &mesh, &cam);
+            let cpu = scene.render_in(&cam, &[], &look);
+            (dark(card.as_chunks::<4>().0), dark(cpu.rgba.as_chunks::<4>().0))
+        };
+        for perspective in [false, true] {
+            s.execute("graphic_display_options", &serde_json::json!({"eye_dome": false})).unwrap();
+            let (card_before, cpu_before) = pictures(&s, &mut gpu, perspective);
+            s.execute("graphic_display_options", &serde_json::json!({"eye_dome": true})).unwrap();
+            let (card, cpu) = pictures(&s, &mut gpu, perspective);
+            s.execute("graphic_display_options", &serde_json::json!({"eye_dome": false})).unwrap();
+            assert!(cpu > cpu_before + 50, "the processor darkens: {cpu_before} {cpu}");
+            assert!(card > card_before + 50, "the card darkens: {card_before} {card}");
+            assert!(card.abs_diff(cpu) * 5 <= cpu, "as much: {card} on the card, {cpu} on the processor");
+            assert_eq!(pictures(&s, &mut gpu, perspective).0, card_before, "off again, as it was");
+        }
     }
 
     #[test]
@@ -3195,7 +4584,10 @@ floor {}"#,
         let seen = chunks(&mesh.visible(&near));
         let all = (mesh.vertices.len() as u64 * STRIDE).div_ceil(CHUNK);
         assert!((seen.len() as u64) < all, "{} of {all} buffers seen", seen.len());
-        let room = seen.len() as u64 * CHUNK;
+        // What those buffers take on the card, their corners shared.
+        let per = (CHUNK / STRIDE) as usize;
+        let room: u64 = seen.iter().map(|k| store_bytes(&mesh, Kind::Own, (*k as usize, per), true, &|| false).ok().unwrap().size()).sum();
+        assert!(room < seen.len() as u64 * CHUNK, "shared, they take less");
         small.card_bytes = room;
         // Past what it holds, standing in, at first; moving a little each frame, and the card bringing in what the view wants.
         let moved = |i: u32| Camera { azimuth: near.azimuth + f64::from(i) * 1e-6, ..near };

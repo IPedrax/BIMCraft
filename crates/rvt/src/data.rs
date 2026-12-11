@@ -68,10 +68,14 @@ pub(crate) fn element_placements(
     wanted: &BTreeSet<u32>,
     partition: u32,
     out: &mut Latest<crate::placement::Transform>,
+    mirrors: &mut Latest<bool>,
 ) {
     each_data(buf, tags, wide, wanted, crate::placement::WINDOW, |id, bytes| {
         if let Some(t) = crate::placement::transform(bytes) {
             out.offer(id, partition, t);
+        }
+        if let Some(m) = crate::placement::mirrored(bytes) {
+            mirrors.offer(id, partition, m);
         }
     });
 }

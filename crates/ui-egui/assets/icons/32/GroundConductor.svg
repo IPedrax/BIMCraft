@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>GroundConductor</title>
+<g transform="translate(0.55 -1.18) scale(1.2871)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 7l6 2 6-2 6 2" fill="none" stroke-width="1.15"/>
+<path d="M3 15.7q4-6.2 8.7-1.3t9.3-1.2" fill="none" stroke-width="2.2"/>
+<path d="M4 19h2 M10.5 19.7h2 M17.5 18.7h2" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

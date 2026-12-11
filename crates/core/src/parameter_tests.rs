@@ -639,10 +639,28 @@ fn instance_to_type_wipes_the_values_and_type_to_instance_copies_them_down() {
 #[test]
 fn a_category_with_no_types_can_t_hold_a_type_parameter() {
     let (mut s, ..) = two_types();
-    run(&mut s, "parameter", json!({"name": "Rating", "categories": ["wall", "room"]}));
+    run(&mut s, "parameter", json!({"name": "Rating", "categories": ["wall", "mass"]}));
     let e = s.execute("parameter", &json!({"name": "Rating", "scope": "type"})).unwrap_err();
-    assert!(e.contains("room") && e.contains("types"), "{e}");
+    assert!(e.contains("mass") && e.contains("types"), "{e}");
     assert_eq!(s.model.parameters["Rating"].scope, crate::model::Scope::Instance, "refused whole");
+}
+
+#[test]
+fn a_room_type_holds_a_type_parameter_that_its_rooms_read() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 3000], [0, 3000], [0, 0]]}));
+    run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 3000]]}));
+    run(&mut s, "type", json!({"category": "room", "name": "Office"}));
+    run(&mut s, "type", json!({"category": "room", "name": "Store"}));
+    let office = run(&mut s, "room", json!({"point": [2000, 1500], "type": "Office"}))["id"].as_u64().unwrap();
+    let store = run(&mut s, "room", json!({"point": [6000, 1500], "type": "Store"}))["id"].as_u64().unwrap();
+    run(&mut s, "parameter", json!({"name": "Cleaning", "categories": ["room"], "scope": "type"}));
+    run(&mut s, "type_parameter", json!({"category": "room", "type": "Office", "values": {"Cleaning": "Daily"}}));
+    run(&mut s, "type_parameter", json!({"category": "room", "type": "Store", "values": {"Cleaning": "Weekly"}}));
+    assert_eq!(field(&s, office, "Cleaning").as_deref(), Some("Daily"));
+    assert_eq!(field(&s, store, "Cleaning").as_deref(), Some("Weekly"));
+    let e = s.execute("modify", &json!({"id": office, "params": {"Cleaning": "x"}})).unwrap_err();
+    assert!(e.contains("type parameter"), "a type's, set on the type: {e}");
 }
 
 #[test]
@@ -757,11 +775,15 @@ fn an_import_says_instance_or_type_a_person_can_change_it_and_a_table_that_doesn
     assert!(r["rows"][0]["notes"].to_string().contains("copied"), "{r}");
     run(&mut s, "parameter_import", json!({"path": other}));
     assert_eq!(params_of(&s, a)["Made"], "x");
-    // A room can't take a type parameter.
+    // A mass can't take a type parameter; a room can, its room type's.
+    let mass = file("mass.csv");
+    std::fs::write(&mass, "Name,Kind,Categories,Instance/Type\nArea Code,text,mass,type\n").unwrap();
+    let r = run(&mut s, "parameter_import", json!({"path": mass, "dry_run": true}));
+    assert_eq!(r["rows"][0]["status"], "conflict", "{r}");
     let room = file("room.csv");
     std::fs::write(&room, "Name,Kind,Categories,Instance/Type\nArea Code,text,room,type\n").unwrap();
     let r = run(&mut s, "parameter_import", json!({"path": room, "dry_run": true}));
-    assert_eq!(r["rows"][0]["status"], "conflict", "{r}");
+    assert_eq!(r["rows"][0]["status"], "create", "{r}");
 }
 
 #[test]

@@ -8,6 +8,7 @@
 //! as they come. The write-up is [PyAddins](../../docs/areas/pyaddins.md).
 
 pub mod editor;
+pub mod folder;
 pub mod inputs;
 pub mod python;
 pub mod run;

@@ -93,9 +93,12 @@ settled picture, byte for byte, with the card's picture before the piece, on a m
 8. **What only the processor draws now.** On the card: a section box (clip planes; the processor draws no cut faces, so nor does the card), then
    hidden line and wireframe (from the edge pass), then point clouds (as points, with the same budget as piece 6). Each one held to
    the processor's picture, as the card's shaded view was. Until each lands, say in the view why it is on the processor.
-9. **When the card runs out.** Nothing is refused here either. A budget that starts from what the card lets us allocate, and shrinks when an
-   allocation fails: groups not in view let go first and uploaded again when wanted, then stand-ins for the farthest. The most a card can
-   hold then decides how sharp a far storey is while moving, never whether the model draws.
+9. **When the card runs out.** Nothing is refused here either, and nothing is left out or stood in for because the card is short. A
+   budget that starts from what the card lets us allocate, and shrinks when an allocation fails: groups not in view are let go and
+   uploaded again when wanted, and the settled picture is drawn whole, in parts if it must be. What a card holds less of is each triangle:
+   a vertex in 40 bytes, its colour or its texture one word, as a textured face never shows its colour; and each corner that repeats
+   to the byte, in a run of 12,288, held once, the triangles drawn through a word's index each (59.5% of the 10-storey tower's corners
+   repeat: its own vertices 306 MB on the card, not 337 at 44 bytes; 155 MB with their indices).
 
 ## What must stay the same
 
@@ -514,30 +517,84 @@ minutes into `Scene::new` and was on its way out of memory, which the system ans
 triangle of every copy in full for the processor, picking and sections: about 93 million at 100 storeys, and with them their
 planes, normals and faces, then the card's mesh.
 
-What a game does with a world bigger than memory is hold what is near and let the rest go. A 3D view of a model whose scene is
-estimated past a quarter of the memory that's free (at most 8 GB) (`view3d::stream`, at `BYTES_PER_TRIANGLE`, 600 bytes a triangle all told)
-holds:
+A 3D view first held only part of such a model (the building's fabric, and the components, runs and bars of the storeys
+round where it looked, from 2026-11-14). That was withdrawn on 2026-11-28: **a 3D view never leaves an element out**. An
+engineer checking routing or clashes must be able to trust that what isn't drawn isn't there; Revit and Archicad keep every
+element and stay light by holding each family's shape once, simplifying only the picture while the view moves.
 
-- **the building's fabric, always**: walls, floors, roofs, ceilings, columns, stairs, doors and windows, everything but the
-  detail: a twentieth of the tower's triangles, so the whole building is there to orbit;
-- **the detail of the storeys round where it looks**: components, runs and bars, the storey the camera's target is on first,
-  then the next above and below in turn, as many as fit.
+Now (`orbit.rs`, `Heavy`): before a whole scene is made afresh, the worker estimates what it needs (`view3d::estimate`:
+`BYTES_PER_TRIANGLE`, 500 bytes a triangle of an element's own, and `BYTES_PER_COPIED_TRIANGLE`, 120 for a component or a run
+whose type has others, all told):
 
-Each element is made against the whole model (`Scene::new_among_cancellable`, `solids_among_cancellable`), so what is held is
-exactly what the whole scene would have (`stream_tests.rs` holds the two to the same boxes). When the camera's target leaves
-the storeys held, the view asks its worker for the part round where it looks now and keeps the last picture until it comes,
-as an edit does. The view says in its corner from which storey to which the detail is shown and how many elements are left
-out. A model that fits is held whole, exactly as before; with no meter (the tests, the CLI) nothing is streamed.
+- **it fits what's free**: made as always, nothing said;
+- **more than is free, less than the machine has beside the open project**: made whole all the same, and a framed note over
+  the view says how much it needs against what's free, so a slow machine is explained;
+- **more than the machine has beside the open project** (its memory less what the app holds): not made, since running out of
+  memory is a crash nothing catches, and the view says why instead of drawing part of it.
 
-Next: a streamed scene is made afresh on an edit, not brought up to date (`Scene::update_cancellable` assumes the whole model);
-the copies of components could be held as placements on the processor's side too, which would let far more of a model fit.
+With no meter (the tests, the CLI) nothing is estimated.
+
+**Each copy held once (2026-11-28).** Most of a big model's triangles are copies: on the annotated 10-storey tower 7.4 of its
+9.9 million are copies of 21 shapes (components, round runs, curtain wall parts). The card drew them from their shapes already;
+the scene now holds them so too (`view3d/tris.rs`, `Tris`): a copy is its shape's points, a table of what each of its triangles
+is (colour, skin, surface, face, part) shared by every copy alike, and where it stands. A triangle of a copy is worked out
+when asked for, by the very `ComponentInstance::place` that found it a copy, so it is to the bit the one made; a copy that
+differs in anything is held as its triangles. Every triangle keeps its place, so planes, smooth normals, faces and the card's
+picking are numbered as before, and an edit carries the copies it keeps over as they are. The scene is made an element at a
+time (`Making`), each element's triangles numbered, painted and its copies found before the next, so a whole scene's
+triangles are never all made at once. A slot a triangle (4 bytes) finds any at once; passes over every triangle run on the
+render threads, a run each (`Tris::par_map`), and those that never ask where a triangle is (who owns it, whether it is seen
+through) don't place copies' points at all.
+
+| Annotated 10-storey tower, M4 Pro | Before | After |
+|---|---:|---:|
+| Triangles the scene keeps | 1.27 GB | 0.33 GB (plus 40 MB of slots) |
+| Peak memory, the scene made | 3.74 GB | 2.97 GB |
+| Peak memory, the scene, card mesh and picture made three times | 10.0 GB | 7.7 GB |
+| Making the scene | 3.15 s | 2.85 s |
+| Card mesh and pick hierarchy | 0.26 s | 0.31 s |
+| Software picture (camera already fitted) | 0.70 s | 0.81 s |
+
+Still held a triangle each: its plane's number, its face's name, and a curved one's corner normals (0.31 GB on the tower);
+and every solid of the model is made before its triangles. Those are next. The card mesh and the software picture are a
+sixth and a seventh slower, the price of placing a copy's points when they are asked for; the card draws every frame from its
+mesh, so turning the view is as fast as before.
+
+**The 100-storey tower fits (2026-11-28).** Measured with a counting allocator (what `ps` says on macOS is less, as the system
+compresses memory), the annotated 100-storey tower (1.2 million elements, 99 million triangles) took 12.8 GB for its scene
+alone after the step above: the scene's lists had a triangle's worth each, and more was made than kept. Now:
+
+- What equal copies and curves share is held once across the whole scene (`tris::Shared`): a shape's points and the table of
+  what its copies' triangles are (before, once an element: 64,900 of each on the 10-storey tower, now 21 and 18), and a curved
+  triangle's corner normals (3.5 million, of which 32,764 differ), each the very values found, so equal to the bit.
+- A face is a byte (`Faces`, of the six names paint has), a plane's number four bytes.
+- The solids are made a batch of elements at a time (`solids_by_batch`), each batch's triangles made before the next, never
+  all of the model's at once; the scene's lists grow by an eighth (`tris::room_for`) and are held at their lengths once made.
+- The card's mesh asks what it needs of a triangle a run at a time, and holds the triangles shown by four-byte places; its
+  picking triangles hold their face as a byte.
+- The software picture projects a million triangles at a time, in their order (a pixel keeps the first of those as near, so the
+  picture is the same), works out a triangle's light where a pixel shows it, and the camera is fitted to the points as they
+  come, never gathered (7 GB on the tower).
+- The estimate counts copies at what they take now, so the tower is no longer said to need 62 GB.
+
+| Annotated tower, M4 Pro, counting allocator | 10 storeys, before (8/x) | 10 storeys, now | 100 storeys, now |
+|---|---:|---:|---:|
+| The scene kept | 2.82 GB | 0.56 GB | 5.45 GB |
+| Making the scene, at the peak | 3.10 GB | 0.63 GB | 6.00 GB |
+| Scene, card mesh and picking, kept | 3.70 GB | 1.37 GB | 13.31 GB |
+| The same, at the peak | 4.07 GB | 1.50 GB | 14.56 GB |
+| The software picture, at the peak over what is kept | 2.66 GB | 0.25 GB | 1.60 GB |
+| What the 3D view is estimated to need | 6.19 GB | 1.56 GB | 15.57 GB |
+
+All but the model; the 100-storey model itself is 1.95 GB. The 100-storey tower's 3D view so fits a machine of 24 GB, the
+card's vertices (3.4 GB) included where its memory is the machine's.
 
 ## What isn't decided yet
 
 - **How far a card gets.** Piece 1's measurement decides how much of piece 5 is on the processor's side, and whether piece 6 needs coarser
   shapes or only boxes. Piece 6 has boxes, and a fixed budget, not one measured from the card's frames. Occlusion culling is left out until a measurement after piece 6 asks for it.
-- **The rest of the scene's memory.** `Scene::tris` holds each copy in full for the processor and for sections. Piece 3 stops the card
-  needing it; sections and exports may still build it, which [the sections' plan](section-views-plan.md) follows.
+- **The rest of the scene's memory.** The scene holds each copy once; sections and exports may still build every triangle,
+  which [the sections' plan](section-views-plan.md) follows. Making the 100-storey tower's scene took 31 to 42 s on one core; each batch's triangles, faces, paint and normals are now made on every core while the batch before is numbered and put in order on one, to the bit what one core makes: 7.1 s on an M4 Pro (37.4 s before), 0.72 s at 10 storeys (3.12 s), the memory at the peak 0.19 GB more (8.15 GB against 7.96, counted by the allocator), as two batches are in hand.
 - **`--tower`.** Done in piece 1, as a window can't be told to build the tower and its file is past the size a project may open at.
 
 ## Status
@@ -559,4 +616,6 @@ the copies of components could be held as placements on the processor's side too
   - [x] The triangles drawn of their own: let go and brought back, and an allocation that fails holds less
   - [x] A wireframe's lines and a scan's points, the same way
   - [ ] The copies, their planes and the rest, still all or nothing (`What's left` below says why they wait)
+  - [x] A vertex in 40 bytes (44 before): its colour or its texture in one word
+  - [x] Corners equal to the byte held once, drawn through indices: the tower's own vertices on the card 306 -> 155 MB
   - [ ] Seen once on a card really out of memory (`a_card_really_out_of_memory_still_settles_on_the_picture`, by hand)

@@ -139,6 +139,7 @@ fn build(spec: &Spec, language: Language) -> TitleBlock {
         align: Align::Left,
         color: None,
         width_factor,
+        wrap: None,
     };
     let (mut lines, mut texts) = (Vec::new(), Vec::new());
     let mut top = h;

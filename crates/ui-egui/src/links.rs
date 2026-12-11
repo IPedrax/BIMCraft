@@ -7,7 +7,7 @@ use egui::{Align, Context, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::json;
 
 use crate::BimApp;
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
 
@@ -115,7 +115,13 @@ impl BimApp {
             });
         });
         if ok {
-            if self.link_path_by(&b.path, b.by, &b.location) {
+            // A big file is read on a thread of its own, with the box, and linked when it has come.
+            if crate::opening::big(&b.path) && !matches!(self.cowork, Some(crate::cowork::Live::Guest(_))) {
+                let then = crate::opening::Then::Link { by: b.by, location: b.location.clone() };
+                if self.read_in_background(&b.path.clone(), then) {
+                    return;
+                }
+            } else if self.link_path_by(&b.path, b.by, &b.location) {
                 return;
             }
             b.error = Some(self.status.text.clone());
@@ -123,5 +129,33 @@ impl BimApp {
             return;
         }
         self.link_box = Some(b);
+    }
+
+    /// Insert > Import IFC: the file the user picks, its elements brought into the project.
+    pub(crate) fn import_ifc_dialog(&mut self, ctx: &Context) {
+        let dialog = rfd::AsyncFileDialog::new().add_filter(t("IFC"), &["ifc"]);
+        self.ask_file(ctx, dialog, false, |app, path| {
+            if crate::opening::big(&path) && !matches!(app.cowork, Some(crate::cowork::Live::Guest(_))) {
+                app.read_in_background(&path, crate::opening::Then::Import);
+            } else {
+                app.import_ifc_path(&path);
+            }
+        });
+    }
+
+    /// Brings the elements of the IFC file at `path` into the project (`insert`), one undo step; the status bar says how many
+    /// came in and how many of their values were left out.
+    pub(crate) fn import_ifc_path(&mut self, path: &Path) -> bool {
+        let Some(reply) = self.run("insert", json!({"path": path.to_string_lossy()})) else { return false };
+        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let count = reply["ids"].as_object().map_or(0, |ids| ids.len());
+        let left = reply["left_out"].as_array().map_or(0, Vec::len);
+        let text = if left == 0 {
+            tf("{}: {} elements imported.", &[&name, &count.to_string()])
+        } else {
+            tf("{}: {} elements imported; {} values left out.", &[&name, &count.to_string(), &left.to_string()])
+        };
+        self.status = crate::Status { text, error: false };
+        true
     }
 }

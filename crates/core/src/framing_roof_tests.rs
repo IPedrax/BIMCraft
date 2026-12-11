@@ -276,7 +276,7 @@ fn where_the_walls_and_beams_stop_at_the_walls_faces_the_lines_over_the_rakes_ar
 }
 
 #[test]
-fn a_gable_roof_meets_its_ridge_board_a_hipped_one_warns_of_each_hip_and_an_extruded_one_is_refused() {
+fn a_gable_roof_meets_its_ridge_board_a_hipped_one_lays_a_hip_rafter_and_an_extruded_one_is_refused() {
     let mut s = Session::new();
     let (_, _) = cabin(&mut s, json!({}));
     let gable = first(&run(
@@ -317,7 +317,7 @@ fn a_gable_roof_meets_its_ridge_board_a_hipped_one_warns_of_each_hip_and_an_extr
         let [y0, y1] = ys_of(m);
         assert!((y1 - (2500.0 - 19.0)).abs() < 0.02 || (y0 - (2500.0 + 19.0)).abs() < 0.02 || y1 < 2400.0 || y0 > 2600.0, "{}", m.key);
     }
-    // A hipped roof: jacks to the hips, and a warning for each of its four.
+    // A hipped roof: jacks to the hips, and a hip rafter along each of its four.
     let hip = first(&run(
         &mut s,
         "roof",
@@ -326,8 +326,9 @@ fn a_gable_roof_meets_its_ridge_board_a_hipped_one_warns_of_each_hip_and_an_extr
     ));
     let reply = run(&mut s, "frame", json!({"id": hip, "type": "Cabin Roof"}));
     let warnings: Vec<&str> = reply["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    assert_eq!(warnings.iter().filter(|w| w.contains("the hip from")).count(), 4, "{warnings:?}");
-    check(&mut s, hip, &[]);
+    assert!(!warnings.iter().any(|w| w.contains("the hip from")), "{warnings:?}");
+    let r = check(&mut s, hip, &[]);
+    assert_eq!(r.role("rafter").iter().filter(|m| m.key.contains("/hip/")).count(), 4, "one hip rafter each");
     // A roof by extrusion is refused, saying why.
     let x = first(&run(
         &mut s,
@@ -380,7 +381,7 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     let mut s = Session::new();
     let (id, _) = cabin(&mut s, json!({}));
     let framed = |s: &Session| match s.model.elements.get(id) {
-        Some(crate::model::Element::Roof(r)) => r.framing.clone(),
+        Some(crate::model::Element::Roof(r)) => s.model.roof_framing(r).cloned(),
         _ => None,
     };
     let text = s.model.to_json().unwrap();
@@ -394,7 +395,7 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin Roof", "name": "Roof 2x10"}));
     assert_eq!(framed(&s).as_deref(), Some("Roof 2x10"));
     assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Roof 2x10"})).unwrap_err().contains("used 1 time"));
-    run(&mut s, "modify", json!({"id": id, "framing": null}));
+    run(&mut s, "unframe", json!({"id": id}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Roof 2x10"}));
     let path = std::env::temp_dir().join(format!("bimcraft-roof-framing-insert-{}.bimc", std::process::id()));

@@ -2,7 +2,7 @@
 //! through it, the beams and walls under it, the walls standing on it and its framing type whenever they are asked for, and
 //! never stored, as a framed wall's studs are ([`super::wall`]).
 //!
-//! The members stand in the floor type's structure layer (the thickest, where it has several): as deep as that layer is
+//! The members stand in the floor type's structure layer (the one marked `framed`, else the thickest): as deep as that layer is
 //! thick, so a 2x8 floor is one with a 184 mm structure layer, from its underside to its top; the layers over it (a subfloor,
 //! a finish) stay drawn as layers. The frame: `s` runs the way the joists run ([`angle`]), `across` to its left, both from
 //! the floor's outline's first corner, so each member is a plumb-sided box from `s[0]` to `s[1]` and `across[0]` to
@@ -42,7 +42,7 @@
 use super::{EPS, Framing, Grain, Layout, MAX_STATIONS, Member, Role, spliced};
 use crate::derived::Group;
 use crate::geom::{self, P2};
-use crate::model::{Element, Floor, Function, Guid, Id, Model, TOL};
+use crate::model::{Element, Floor, Guid, Id, Model, TOL};
 use crate::walls::{self, Axis};
 
 /// How near the joists' underside the top of a beam or a wall must lie to bear them, mm.
@@ -54,15 +54,11 @@ pub(super) const MAX_BLOCKS: f64 = 65536.0;
 /// How far inside a joist's sides its ends are found, so a side along an edge isn't taken as on it.
 const NUDGE: f64 = 1e-4;
 
-/// The thickest structure layer of floor `f`'s type (the first of the thickest): its index, and its underside and top,
+/// The structure layer floor `f`'s members stand in ([`super::framed_layer`]): its index, and its underside and top,
 /// absolute.
 pub(crate) fn structure(m: &Model, f: &Floor) -> Option<(usize, [f64; 2])> {
     let layers = m.type_layers("floor", &f.type_name);
-    let (k, _) = layers
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.function == Function::Structure)
-        .max_by(|(i, a), (j, b)| a.thickness.total_cmp(&b.thickness).then(j.cmp(i)))?;
+    let k = super::framed_layer(layers)?;
     let z = heights(m, f);
     Some((k, [*z.get(k + 1)?, *z.get(k)?]))
 }
@@ -88,14 +84,14 @@ pub(crate) fn heights(m: &Model, f: &Floor) -> Vec<f64> {
 /// Floor `f`'s structure layer, where it is framed and can be: its members stand in it, and its own solid there is drawn
 /// only where a view hides Floors > Framing.
 pub(crate) fn framed(m: &Model, f: &Floor) -> Option<(usize, [f64; 2])> {
-    f.framing.as_ref()?;
+    m.floor_framing(f)?;
     check(m, f).ok()?;
     structure(m, f)
 }
 
 /// The material framed floor `f`'s framing type names for its members, if it names one: else they're its structure layer's.
 pub(crate) fn material<'a>(m: &'a Model, f: &Floor) -> Option<&'a str> {
-    m.types.framing.get(f.framing.as_ref()?)?.material.as_deref()
+    m.types.framing.get(m.floor_framing(f)?)?.material.as_deref()
 }
 
 /// The way floor `f`'s joists run, degrees from +x: its own `framing_angle`, else square to its outline's longest edge (the
@@ -128,7 +124,7 @@ pub(super) fn ccw(r: Vec<P2>) -> Vec<P2> {
 /// a structure layer, and no wider across its joists than [`MAX_STATIONS`] spacings, its rows of blocking no more than
 /// [`MAX_BLOCKS`] blocks. Nothing an opening, a support or a wall does is refused: what can't be framed is warned of.
 pub(crate) fn check(m: &Model, f: &Floor) -> Result<(), String> {
-    let Some(name) = &f.framing else { return Ok(()) };
+    let Some(name) = m.floor_framing(f) else { return Ok(()) };
     let t = m.types.framing.get(name).ok_or_else(|| {
         let names: Vec<&str> = m.types.framing.keys().map(String::as_str).collect();
         format!("framing type `{name}` doesn't exist (there are: {}); make it with `type` {{category: framing, name}}", names.join(", "))
@@ -461,7 +457,7 @@ impl Line {
 /// Floor `id`'s framing: none when it isn't a framed floor; an error when it can't be framed, as `Model::check` says.
 pub fn floor(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let Some(Element::Floor(f)) = m.elements.get(id) else { return Ok(None) };
-    let Some(name) = &f.framing else { return Ok(None) };
+    let Some(name) = m.floor_framing(f) else { return Ok(None) };
     check(m, f)?;
     let (Some(t), Some((k, [z0, z1]))) = (m.types.framing.get(name), structure(m, f)) else { return Ok(None) };
     let layer = m.type_layers("floor", &f.type_name).get(k);

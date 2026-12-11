@@ -101,6 +101,10 @@ fn recent_files_are_tiles_with_a_picture_that_open_with_a_click() {
     settle(&mut h);
     assert!(h.state().home.has_picture(&std::path::absolute(&a).unwrap()));
     assert!(!h.state().home.has_picture(&std::path::absolute(&gone).unwrap()));
+    // Whether each is there, and when it changed, is found off the window's thread: a file on a busy network share held the
+    // window still for over half a second a frame when the tiles asked the disk as they were drawn.
+    assert_eq!(h.state().home.found(&std::path::absolute(&a).unwrap()), Some(true));
+    assert_eq!(h.state().home.found(&std::path::absolute(&gone).unwrap()), Some(false));
     // A file that's gone can be taken off the list.
     h.get_by_label("gone.bimcraft").click_secondary();
     h.run();

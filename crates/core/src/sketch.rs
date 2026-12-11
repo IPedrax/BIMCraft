@@ -61,6 +61,47 @@ pub fn extrusion_profile(lines: &[SketchLine]) -> Result<Vec<P2>, String> {
     Ok(profile)
 }
 
+/// A railing's path: the lines (an arc or a curve as the points it is drawn through) joined end to end into one open line,
+/// in the order and the direction they meet from the first line's start; drawn in any direction and order, a closed
+/// shape on its own, or lines closing a loop, too.
+pub fn open_path(lines: &[SketchLine]) -> Result<Vec<P2>, String> {
+    let mut pieces: Vec<Vec<P2>> = lines.iter().map(SketchLine::points).filter(|p| p.len() >= 2).collect();
+    if pieces.is_empty() {
+        return Err("Draw the railing's path: one or more lines, joined end to end".into());
+    }
+    let mut path = pieces.remove(0);
+    while !pieces.is_empty() {
+        let (Some(&first), Some(&last)) = (path.first(), path.last()) else { break };
+        let next = pieces.iter().position(|p| {
+            let (a, b) = (p.first().copied().unwrap_or(first), p.last().copied().unwrap_or(first));
+            a.dist(last) <= TOL || b.dist(last) <= TOL || a.dist(first) <= TOL || b.dist(first) <= TOL
+        });
+        let Some(k) = next else {
+            return Err("The path's lines must join end to end, in one line, with no gaps and no branches".into());
+        };
+        let mut piece = pieces.remove(k);
+        let (a, b) = (piece.first().copied().unwrap_or(first), piece.last().copied().unwrap_or(first));
+        if a.dist(last) <= TOL {
+            path.extend(piece.into_iter().skip(1));
+        } else if b.dist(last) <= TOL {
+            piece.reverse();
+            path.extend(piece.into_iter().skip(1));
+        } else {
+            if a.dist(first) <= TOL {
+                piece.reverse();
+            }
+            piece.pop();
+            piece.extend(path);
+            path = piece;
+        }
+    }
+    path.dedup_by(|b, a| a.dist(*b) <= TOL);
+    if path.len() < 2 || path.len() > MAX_POINTS {
+        return Err(format!("A railing's path has 2 to {MAX_POINTS} points"));
+    }
+    Ok(path)
+}
+
 /// A sketch line: any [`Curve`], a line, an arc, a polyline, a circle, an ellipse or a spline. Its id and GUID are its
 /// own, given when what it draws is made or edited and kept while it stays in the sketch. In a file and a command it is
 /// one flat object: its `id` and `guid` and its curve's fields.
@@ -78,6 +119,8 @@ pub struct SketchLine {
     /// and a window carry it; the roof keeps it as `slopes`, and no sketch it keeps holds one (`check`). None: not said, so an
     /// edit leaves its edges the slope they had.
     pub slope: Option<f64>,
+    /// Command/draft only: false makes the edges along this line upright. Stored on the roof as `gables`.
+    pub defines_slope: Option<bool>,
 }
 
 crate::curve_struct! {
@@ -93,20 +136,37 @@ crate::curve_struct! {
         invisible: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slope: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        defines_slope: Option<bool>,
     }
 }
 
 impl TryFrom<RawSketchLine> for SketchLine {
     type Error = String;
     fn try_from(r: RawSketchLine) -> Result<SketchLine, String> {
-        Ok(SketchLine { id: r.id, guid: r.guid, curve: r.fields().curve()?, style: r.style, invisible: r.invisible, slope: r.slope })
+        Ok(SketchLine {
+            id: r.id,
+            guid: r.guid,
+            curve: r.fields().curve()?,
+            style: r.style,
+            invisible: r.invisible,
+            slope: r.slope,
+            defines_slope: r.defines_slope,
+        })
     }
 }
 
 impl From<SketchLine> for RawSketchLine {
     fn from(l: SketchLine) -> RawSketchLine {
-        let mut r =
-            RawSketchLine { id: l.id, guid: l.guid, style: l.style, invisible: l.invisible, slope: l.slope, ..RawSketchLine::default() };
+        let mut r = RawSketchLine {
+            id: l.id,
+            guid: l.guid,
+            style: l.style,
+            invisible: l.invisible,
+            slope: l.slope,
+            defines_slope: l.defines_slope,
+            ..RawSketchLine::default()
+        };
         r.set(&l.curve);
         r
     }
@@ -120,7 +180,7 @@ impl From<Line> for SketchLine {
 
 impl From<Curve> for SketchLine {
     fn from(curve: Curve) -> SketchLine {
-        SketchLine { id: 0, guid: Guid::default(), curve, style: None, invisible: false, slope: None }
+        SketchLine { id: 0, guid: Guid::default(), curve, style: None, invisible: false, slope: None, defines_slope: None }
     }
 }
 
@@ -617,6 +677,9 @@ pub fn check(who: &str, lines: &[SketchLine]) -> Result<(), String> {
     }
     if let Some(i) = lines.iter().position(|l| l.slope.is_some()) {
         return Err(format!("{who}: sketch line {i} has a `slope`, which a roof keeps as its `slopes`, never in its sketch"));
+    }
+    if let Some(i) = lines.iter().position(|l| l.defines_slope.is_some()) {
+        return Err(format!("{who}: sketch line {i} has `defines_slope`, which a roof keeps as its `gables`, never in its sketch"));
     }
     let pieces: usize = lines.iter().map(|l| l.curve.drawn_len().saturating_sub(1)).sum();
     if pieces > MAX_PIECES {
@@ -1489,8 +1552,9 @@ mod command_tests {
         let Some(Element::Roof(rf)) = s.model.elements.get(r["id"].as_u64().unwrap()) else { panic!() };
         assert_eq!(rf.courtyards.len(), 1, "a roof's holes are its courtyards");
         run(&mut s, "shaft", json!({"sketch": square(0.0, 0.0, 1000.0)}));
-        let e = s.execute("shaft", &json!({"sketch": with_hole()})).unwrap_err();
-        assert!(e.contains("no holes"), "{e}");
+        let sh = run(&mut s, "shaft", json!({"sketch": with_hole()}));
+        let Some(Element::Shaft(shaft)) = s.model.elements.get(sh["id"].as_u64().unwrap()).cloned() else { panic!() };
+        assert_eq!((shaft.boundary.len(), shaft.openings.len()), (4, 1), "a shaft keeps the holes in its sketch");
         // One outline: two apart, or a sketch with a boundary too, is refused.
         let mut two = square(0.0, 0.0, 1000.0);
         two.extend(square(5000.0, 0.0, 1000.0));

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>PointCloud</title>
+<g transform="translate(-0.77 -3.43) scale(1.3978)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="4" cy="11.64" r="0.75" fill="#353535"/>
+<circle cx="4" cy="15.84" r="0.75" fill="#353535"/>
+<circle cx="4" cy="20.04" r="0.75" fill="#353535"/>
+<circle cx="8" cy="9.72" r="0.75" fill="#353535"/>
+<circle cx="8" cy="13.92" r="0.75" fill="#353535"/>
+<circle cx="8" cy="18.12" r="0.75" fill="#353535"/>
+<circle cx="12" cy="7.8" r="0.75" fill="#353535"/>
+<circle cx="12" cy="12" r="0.75" fill="#353535"/>
+<circle cx="12" cy="16.2" r="0.75" fill="#353535"/>
+<circle cx="16" cy="9.72" r="0.75" fill="#353535"/>
+<circle cx="16" cy="13.92" r="0.75" fill="#353535"/>
+<circle cx="16" cy="18.12" r="0.75" fill="#353535"/>
+<circle cx="20" cy="11.64" r="0.75" fill="#353535"/>
+<circle cx="20" cy="15.84" r="0.75" fill="#353535"/>
+<circle cx="20" cy="20.04" r="0.75" fill="#353535"/>
+</g>
+</g>
+</svg>

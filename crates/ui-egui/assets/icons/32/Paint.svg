@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Paint</title>
+<g transform="translate(-0.75 0.12) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.3 9a5.9 5.9 0 0 1 11.8 0" fill="none"/>
+<path d="M3.3 9h11.8v9c0 3.4-11.8 3.4-11.8 0Z" fill="#dededc"/>
+<ellipse cx="9.2" cy="9" rx="5.9" ry="1.7" fill="#f4f4f2"/>
+<path d="M19.2 11.5q-5 7.9 0 7.9t0-7.9Z" fill="#b3b3b1"/>
+</g>
+</g>
+</svg>

@@ -218,6 +218,13 @@ impl BimApp {
             };
             return;
         }
+        if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
+            self.status = crate::Status {
+                text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
+                error: true,
+            };
+            return;
+        }
         // A Draw tool is a tool of its own: Walls' Outline's Options Bar closes and the shape takes over.
         self.leave_walls_outline();
         let slot = match target {
@@ -280,7 +287,7 @@ impl BimApp {
         if offsets && !d.offset.trim().is_empty() && units.parse(&d.offset).is_none_or(|o| !o.is_finite()) {
             return Some((Field::Offset, &d.offset));
         }
-        if self.target() == Some(Target::Detail) {
+        if d.insulation.is_some() || d.cloud.is_some() {
             match (&d.insulation, &d.cloud) {
                 (Some(w), _) if length(w) => return Some((Field::Width, w)),
                 (_, Some((arc, _))) if length(arc) => return Some((Field::ArcLength, arc)),
@@ -318,9 +325,12 @@ impl BimApp {
     /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are.
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
+        // A curtain wall's profile: straight lines only, as its grid is cut along them.
+        let curtain = target == Target::Sketch && self.editing_curtain_profile();
         let shapes: Vec<Shape> = Shape::ALL
             .into_iter()
             .filter(|s| !profile || matches!(s, Shape::Line | Shape::Polyline))
+            .filter(|s| !curtain || crate::profile::straight(*s))
             .filter(|s| match target {
                 Target::Wall => s.for_walls(),
                 Target::Detail | Target::Sketch => s.for_lines(),
@@ -338,7 +348,8 @@ impl BimApp {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let half = shapes.len().div_ceil(2).max(1);
                 for (k, row) in shapes.chunks(half).enumerate() {
-                    ui.horizontal(|ui| {
+                    // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
+                    crate::clipboard::row(ui, |ui| {
                         ui.spacing_mut().item_spacing.x = 1.0;
                         for &s in row {
                             let on = s == now && !picking_walls && drawing;
@@ -346,7 +357,7 @@ impl BimApp {
                                 self.set_shape(target, s);
                             }
                         }
-                        if target == Target::Sketch && k == 1 && !profile {
+                        if target == Target::Sketch && k == 1 && !profile && !curtain {
                             let tip = msg!("Pick Walls: a boundary line along each wall clicked");
                             if small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked() {
                                 // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
@@ -494,8 +505,8 @@ impl BimApp {
     pub(crate) fn finish_open_shape(&mut self) {
         match self.tool {
             Tool::DetailLine(_) => {
-                if let Some(level) = self.plan_level() {
-                    self.finish_detail_line(level);
+                if let Some(key) = self.plan_key() {
+                    self.finish_detail_line(key);
                 }
             }
             Tool::SketchLine(_) => {
@@ -711,6 +722,9 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, Some(("500".into(), String::new())));
                 self.drawing.detail = Shape::Rectangle;
+                if let Some(view) = self.plan_key() {
+                    self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
+                }
             }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {

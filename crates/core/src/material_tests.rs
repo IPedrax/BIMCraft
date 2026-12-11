@@ -207,6 +207,7 @@ fn scratch(test: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 fn standard_colours_are_found_by_code_or_by_name() {
     let (kept, _) = scratch("find");
     let mut s = Session::new();
+    let had: Vec<String> = s.model.materials.keys().cloned().collect();
     let mut list = |p: Value| {
         let mut p = p;
         p["path"] = json!(kept);
@@ -226,7 +227,8 @@ fn standard_colours_are_found_by_code_or_by_name() {
     assert!(reply["source"].as_str().unwrap().contains("Color library"));
     assert_eq!(reply["collections"].as_array().unwrap().len(), 2);
     assert!(list(json!({"collection": "css"}))["source"].as_str().unwrap().contains("W3C"));
-    assert!(s.model.materials.keys().all(|n| !n.starts_with("RAL")));
+    // Looking adds no material.
+    assert_eq!(s.model.materials.keys().cloned().collect::<Vec<_>>(), had);
 }
 
 #[test]
@@ -622,7 +624,7 @@ fn a_material_with_image_fills_saved_and_read_keeps_them() {
 #[test]
 fn the_starter_library_has_ground_and_finishes_shown_by_a_picture() {
     let s = Session::new();
-    for name in ["Grass", "Gravel", "Wood", "Paving", "Water"] {
+    for name in ["Grass", "Gravel", "Wood", "Paving", "Water", "Pine", "OSB", "MDF", "Marble", "Siding"] {
         let m = &s.model.materials[name];
         let fill = m.surface_image.as_ref().unwrap_or_else(|| panic!("{name} has an image fill"));
         let (w, h) = s.model.images[&fill.image].size();
@@ -631,9 +633,9 @@ fn the_starter_library_has_ground_and_finishes_shown_by_a_picture() {
     }
     assert_eq!(s.model.materials["Water"].transparency, 50, "water is half see-through");
     assert_eq!(s.model.materials["Grass"].transparency, 0);
-    // Held as the JPEGs they ship as: a new project stays small.
+    // Held as the JPEGs they ship as: a new project stays small, its ten pictures under 48 kB.
     let text = serde_json::to_string(&s.model.images).unwrap();
-    assert!(text.len() < 32_000, "{} bytes", text.len());
+    assert!(text.len() < 48_000, "{} bytes", text.len());
     let back = crate::model::Model::read(&serde_json::to_string(&s.model).unwrap()).unwrap().0;
     assert_eq!(back.images, s.model.images);
 }

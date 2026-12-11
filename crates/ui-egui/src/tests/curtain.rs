@@ -160,7 +160,8 @@ fn cancel_leaves_the_pattern_as_it_was() {
 #[test]
 fn type_properties_of_a_curtain_wall_opens_edit_pattern_and_shows_a_thickness_it_cant_type() {
     let mut h = app(LOOSE);
-    h.state_mut().type_dialog = Some(crate::properties::TypeDialog::new(&h.state().session.model, "wall", "Loose CW".into(), Vec::new()));
+    h.state_mut().type_dialog =
+        Some(crate::properties::TypeDialog::new(&h.state().session.model, "wall", "Loose CW".into(), Vec::new(), true));
     h.run();
     assert!(h.query_by_label("Up").is_none());
     press(&mut h, "Edit…");
@@ -180,7 +181,7 @@ fn type_properties_of_a_curtain_wall_opens_edit_pattern_and_shows_a_thickness_it
 #[test]
 fn the_browser_edits_a_panel_and_a_mullions_type() {
     let mut h = app("");
-    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new());
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
     h.state_mut().type_dialog = Some(mullion);
     h.run();
     type_into(&mut h, "Y Offset", "20");
@@ -307,6 +308,23 @@ fn properties_replaces_the_picked_panel_with_a_wall_that_takes_a_door() {
             .iter()
             .any(|p| p.address == bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })
     );
+}
+
+#[test]
+fn a_merged_panel_picked_is_replaced_with_one_wall_over_all_of_it() {
+    let mut h = app(TALL);
+    let id = tall_wall(&h);
+    let gone = serde_json::json!({"part": "vertical", "column": 1, "row": 0});
+    h.state_mut().run("curtain_segment", serde_json::json!({"wall": id, "parts": [gone]}));
+    // Over the second cell, Tab picks the merged panel, named by its first.
+    tab_to(&mut h, 3000.0, 1);
+    assert_eq!(h.state().curtain_part, Some((id, bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })));
+    press(&mut h, "Replace with Wall");
+    let w = walls(&h);
+    let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the merged panel");
+    assert_eq!(h.state().selection, [*made]);
+    let long = wall.start.dist(wall.end);
+    assert!(long > 3800.0, "over both cells: {long} mm");
 }
 
 #[test]
@@ -615,6 +633,7 @@ fn the_browser_lists_the_corner_mullion_family_and_its_rotation_is_typed_in_degr
         "cornermullion",
         bimcraft_core::curtain::RECTANGULAR_CORNER.to_string(),
         Vec::new(),
+        true,
     );
     let rotation = d.field_text("rotation").unwrap();
     assert_eq!(rotation.trim_end_matches('°').trim(), "45");
@@ -676,6 +695,7 @@ fn type_properties_of_a_corner_mullion_has_an_auto_rotation_box() {
         "cornermullion",
         bimcraft_core::curtain::SQUARE_CORNER.to_string(),
         Vec::new(),
+        true,
     );
     h.state_mut().type_dialog = Some(d);
     h.run();
@@ -772,4 +792,33 @@ fn add_remove_segments_clicked_in_a_section_merges_the_panels_and_a_second_click
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, crate::Tool::Modify);
     assert_eq!(h.state().selection, [id]);
+}
+
+#[test]
+fn a_wall_on_its_centre_line_made_a_curtain_wall_asks_which_face_its_line_goes_to() {
+    let mut h = app(r#"wall {"points": [[0, 0], [6000, 0]]}"#);
+    let wall = walls(&h)[0].0;
+    h.state_mut().selection = vec![wall];
+    h.run();
+    // Cancel: nothing changes, and no error.
+    press(&mut h, "Type Selector");
+    press(&mut h, "Curtain Wall");
+    assert!(h.query_by_label("Curtain Wall Location Line").is_some(), "asked, not refused: {}", h.state().status.text);
+    assert_eq!(walls(&h)[0].1.type_name, "Generic - 200mm");
+    press(&mut h, "Cancel");
+    assert!(h.state().curtain_location.is_none());
+    assert_eq!(walls(&h)[0].1.type_name, "Generic - 200mm");
+    // The exterior face: a curtain wall on it, its line moved there, the wall where it was, in one step.
+    press(&mut h, "Type Selector");
+    press(&mut h, "Curtain Wall");
+    press(&mut h, "Finish Face: Exterior");
+    let w = walls(&h)[0].1.clone();
+    assert_eq!(
+        (w.type_name.as_str(), w.location),
+        ("Curtain Wall", bimcraft_core::model::Location::ExteriorFinish),
+        "{}",
+        h.state().status.text
+    );
+    h.state_mut().session.execute("undo", &json!({})).unwrap();
+    assert_eq!(walls(&h)[0].1.type_name, "Generic - 200mm", "one step");
 }

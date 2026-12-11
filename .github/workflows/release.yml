@@ -80,7 +80,7 @@ jobs:
           # The desktop app's updater takes this exact name from the release (`Target::asset_name` in crates/update), and installs it
           # only if it matches the SHA-256 digest GitHub gives the uploaded asset: rename it there too, or updates stop installing.
           $msi = "bimcraft-$version-windows-x64.msi"
-          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
+          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$($version.Split('-')[0]) -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "MSI=$msi"
 
@@ -91,7 +91,7 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $rebuilt = "$env:RUNNER_TEMP\rebuilt.msi"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$($version.Split('-')[0]) -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           packaging/windows/check-install.ps1 -Msi $env:MSI -Upgrade $rebuilt
 
@@ -122,6 +122,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The workspace's debug builds and test binaries filled the runner's disk on 2026-12-08 ("No space left on device").
+      # These preinstalled SDKs are not used here.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+
       # The X11, Wayland and GL headers egui's window builds against; the tools that check the
       # desktop entry and the AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
       # Ubuntu's archive can hang a download for the job's six hours; a slow mirror has taken 17 minutes.
@@ -143,7 +148,11 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --manifest-path crates/plugin/tests/sample-plugin/Cargo.toml --target wasm32-unknown-unknown --release
 
+      # No debug info: the arm64 runner stopped answering in the middle of this build (2026-12-08), which debug info makes large.
       - name: Test
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
         run: cargo test --workspace
 
       - name: Build and package
@@ -256,8 +265,10 @@ jobs:
             echo "deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports $suite main universe restricted multiverse"
           done | sudo tee /etc/apt/sources.list.d/riscv64.list
           sudo apt-get update
+          # Multi-Arch wants one libc6 version on both, and the ports archive can be an update ahead of the runner's amd64 mirror.
+          libc="$(dpkg-query -W -f='${Version}' libc6:amd64)"
           sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-            libc6-dev-riscv64-cross libc6-dev:riscv64 qemu-user pkg-config desktop-file-utils appstream \
+            libc6-dev-riscv64-cross libc6:riscv64="$libc" libc6-dev:riscv64="$libc" qemu-user pkg-config desktop-file-utils appstream \
             libxkbcommon-dev:riscv64 libwayland-dev:riscv64 libx11-dev:riscv64 libxrandr-dev:riscv64 \
             libxi-dev:riscv64 libgl1-mesa-dev:riscv64
           packaging/linux/install-nfpm.sh amd64
@@ -355,7 +366,12 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "BIMCraft ${{ github.ref_name }}" --generate-notes
+        # A tag with a suffix (v1.0.0-pre.1) is marked as a pre-release, so the updater, which asks for the latest release, does
+        # not offer it to people on a stable one.
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags=(--prerelease); fi
+          gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "BIMCraft ${{ github.ref_name }}" --generate-notes "${flags[@]}"
 
   # The APT repository. It runs once the release exists and only for a stable tag, inside this workflow and not on `release: published`,
   # because an event that the workflow's GITHUB_TOKEN causes starts no other workflow run. The environment `apt` holds the signing key

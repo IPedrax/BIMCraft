@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ZoomIn</title>
+<g transform="translate(-0.26 -0.26) scale(0.6802)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="10.3" cy="10.3" r="7" fill="none"/>
+<path d="M15.3 15.3 21 21 M7.3 10.3h6 M10.3 7.3v6" fill="none"/>
+</g>
+</g>
+</svg>

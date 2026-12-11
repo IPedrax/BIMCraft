@@ -86,6 +86,11 @@ pub fn system_title_bar_in(path: &Path) -> bool {
     read(path).and_then(|v| v["system_title_bar"].as_bool()).unwrap_or(false)
 }
 
+/// What the settings file at `path` asks the window to be drawn on: `main` reads it before the window opens.
+pub fn drawing_in(path: &Path) -> crate::software::Drawing {
+    read(path).and_then(|v| v["drawing"].as_str().and_then(crate::software::Drawing::from_code)).unwrap_or_default()
+}
+
 /// The window the settings file at `path` keeps, if it keeps one: the app starts at its size.
 pub fn window_in(path: &Path) -> Option<Window> {
     Some(Window::from_json(&read(path)?["window"], Window::default()))
@@ -121,11 +126,18 @@ pub struct Settings {
     pub gpu_3d: bool,
     /// The most frames a second the window draws (`pacing::Limit`).
     pub frame_limit: crate::pacing::Limit,
+    /// What the window is drawn on, from the next start (`software::Drawing`).
+    pub drawing: crate::software::Drawing,
     /// Fill what the 3D view's section box cuts.
     pub cut_fills_3d: bool,
     pub window: Window,
     /// What High Contrast Point Clouds fills a view's scans with.
     pub high_contrast: [u8; 3],
+    /// What the caches of scans' indexes may take, MB, and how many of their points the 3D view draws: none for Auto.
+    pub cloud_memory_mb: Option<u32>,
+    pub cloud_points_3d: Option<u32>,
+    /// The folder scans' indexes are kept in, and looked for in: none for beside each project.
+    pub cloud_index_dir: Option<String>,
     /// Grid snapping applies to every view, using the active view's enabled lattice.
     pub grid_snapping: bool,
     /// Select Elements by Face, in a family document's plans and elevations: a face selects what it is of.
@@ -140,6 +152,10 @@ pub struct Settings {
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
     pub origin_marker: bool,
     pub view_name: bool,
+    /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
+    pub orbit_modifier: crate::orbit::OrbitModifier,
+    /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
+    pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
     pub shortcuts: crate::shortcuts::Config,
     /// The system's title bar rather than the window's own, where the window can draw its own.
@@ -195,9 +211,11 @@ impl Settings {
             "autosave_minutes": self.autosave_minutes,
             "gpu_3d": self.gpu_3d,
             "frame_limit": self.frame_limit.to_json(),
+            "drawing": self.drawing.code(),
             "cut_fills_3d": self.cut_fills_3d,
             "window": self.window.to_json(),
             "high_contrast": self.high_contrast,
+            "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
             "grid_snapping": self.grid_snapping,
             "guide_style": self.guide_style.code(),
             "compressed_save": self.compressed_save,
@@ -205,6 +223,8 @@ impl Settings {
             "drag_on_selection": self.drag_on_selection,
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
+            "orbit_modifier": self.orbit_modifier.key(),
+            "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
             "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit},
@@ -253,9 +273,17 @@ impl Settings {
             autosave_minutes: v["autosave_minutes"].as_u64().filter(|n| *n <= 120).map_or(base.autosave_minutes, |n| n as u32),
             gpu_3d: v["gpu_3d"].as_bool().unwrap_or(base.gpu_3d),
             frame_limit: crate::pacing::Limit::from_json(&v["frame_limit"]).unwrap_or(base.frame_limit),
+            drawing: v["drawing"].as_str().and_then(crate::software::Drawing::from_code).unwrap_or(base.drawing),
             cut_fills_3d: v["cut_fills_3d"].as_bool().unwrap_or(base.cut_fills_3d),
             window: Window::from_json(&v["window"], base.window),
             high_contrast: colour(&v["high_contrast"]).unwrap_or(base.high_contrast),
+            cloud_memory_mb: auto_or(&v["point_clouds"], "memory_mb", MEMORY_MB, base.cloud_memory_mb),
+            cloud_points_3d: auto_or(&v["point_clouds"], "points_3d", POINTS_3D, base.cloud_points_3d),
+            cloud_index_dir: match &v["point_clouds"]["index_dir"] {
+                serde_json::Value::Null => None,
+                serde_json::Value::String(d) if !d.trim().is_empty() && d.len() <= 4096 => Some(d.clone()),
+                _ => base.cloud_index_dir.clone(),
+            },
             grid_snapping: v["grid_snapping"].as_bool().unwrap_or(base.grid_snapping),
             guide_style: v["guide_style"].as_str().and_then(GuideStyle::from_code).unwrap_or(base.guide_style),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
@@ -263,6 +291,8 @@ impl Settings {
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
+            orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
+            show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: shortcuts_from(&v["shortcuts"], base.shortcuts),
             system_title_bar: v["system_title_bar"].as_bool().unwrap_or(base.system_title_bar),
             agents_listen: v["agents"]["listen"].as_bool().unwrap_or(base.agents_listen),
@@ -296,6 +326,19 @@ fn usage_from(v: &Value, base: BTreeMap<String, Usage>) -> BTreeMap<String, Usag
 /// action is migrated over the base profile.
 fn shortcuts_from(v: &Value, base: crate::shortcuts::Config) -> crate::shortcuts::Config {
     if v.is_object() { crate::shortcuts::Config::from_json(v, &base) } else { base }
+}
+
+/// What the Point cloud memory setting may be, MB, and the Points drawn in 3D.
+pub(crate) const MEMORY_MB: std::ops::RangeInclusive<u32> = 64..=262_144;
+pub(crate) const POINTS_3D: std::ops::RangeInclusive<u32> = 100_000..=200_000_000;
+
+/// A setting of `v[key]` that is Auto (null) or a number in `range`: what is missing or out of range keeps `base`'s.
+fn auto_or(v: &Value, key: &str, range: std::ops::RangeInclusive<u32>, base: Option<u32>) -> Option<u32> {
+    match v.get(key) {
+        Some(Value::Null) => None,
+        Some(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| range.contains(n)).map_or(base, Some),
+        None => base,
+    }
 }
 
 /// `[r, g, b]`, each 0 to 255: a colour; anything else, none.
@@ -373,6 +416,83 @@ impl Page {
     }
 }
 
+/// A precision a project's lengths are shown at: rounded before the point (`Before`: 1 is 10, 2 is 100, 3 is 1000), whole
+/// (`Whole`), or so many places after it (`After`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Precision {
+    Before(u8),
+    Whole,
+    After(u8),
+}
+
+/// The choices the Decimal Places list offers in `units`: rounding to 10, 100 and 1000, whole ones, then each count of
+/// places after the point it allows.
+pub(crate) fn precision_choices(units: bimcraft_core::units::Units) -> Vec<Precision> {
+    use bimcraft_core::units::Units;
+    if matches!(units, Units::Inches | Units::FeetInches) {
+        // Fractions of an inch, from a whole inch to a sixteenth.
+        return (0..=4).map(Precision::After).collect();
+    }
+    let Some(range) = units.decimals() else { return Vec::new() };
+    let mut out = vec![Precision::Before(1), Precision::Before(2), Precision::Before(3), Precision::Whole];
+    out.extend((1..=*range.end()).map(Precision::After));
+    out
+}
+
+/// What a model holds now, as a [`Precision`]: its rounding before the point, whole ones, or its places after it.
+pub(crate) fn precision_of(m: &bimcraft_core::model::Model) -> Precision {
+    use bimcraft_core::units::Units;
+    if matches!(m.units, Units::Inches | Units::FeetInches) {
+        return Precision::After(m.decimals.unwrap_or(4).min(4));
+    }
+    if let Some(digits) = m.rounding {
+        Precision::Before(digits)
+    } else if m.decimals == Some(0) || (m.decimals.is_none() && m.units.fewest() == Some(0)) {
+        Precision::Whole
+    } else {
+        // A unit whose fewest places is 0 (millimetres) is whole; any other has at least one.
+        Precision::After(m.decimals.or_else(|| m.units.fewest()).unwrap_or(1).max(1))
+    }
+}
+
+/// A precision as the list writes it: `1000`, `100`, `10`, `1`, `0.0`, `0.00`, with the unit only when the user's setting
+/// shows units in values.
+pub(crate) fn precision_label(units: bimcraft_core::units::Units, show_units: bool, precision: Precision) -> String {
+    use bimcraft_core::units::Units;
+    if matches!(units, Units::Inches | Units::FeetInches)
+        && let Precision::After(digits) = precision
+    {
+        let number = if digits == 0 { "1".to_string() } else { format!("1/{}", 1u32 << digits.min(10)) };
+        return if show_units { format!("{number}\"") } else { number };
+    }
+    let number = match precision {
+        Precision::Before(digits) => format!("{}", 10u64.pow(u32::from(digits))),
+        Precision::Whole => "1".to_string(),
+        Precision::After(0) => "1".to_string(),
+        Precision::After(digits) => format!("0.{}", "0".repeat(usize::from(digits))),
+    };
+    if !show_units {
+        return number;
+    }
+    match units {
+        bimcraft_core::units::Units::Millimetres | bimcraft_core::units::Units::Centimetres | bimcraft_core::units::Units::Metres => {
+            format!("{number} {}", units.name())
+        }
+        bimcraft_core::units::Units::Feet => format!("{number}'"),
+        bimcraft_core::units::Units::Inches => format!("{number}\""),
+        bimcraft_core::units::Units::FeetInches => number,
+    }
+}
+
+/// The `units` command's parameters for a precision.
+pub(crate) fn precision_params(precision: Precision) -> Value {
+    match precision {
+        Precision::Before(digits) => json!({"rounding": digits, "decimals": 0}),
+        Precision::Whole => json!({"rounding": null, "decimals": 0}),
+        Precision::After(digits) => json!({"rounding": null, "decimals": digits}),
+    }
+}
+
 impl BimApp {
     /// Puts the interface in `lang`. The fonts with the hanzi and the Hangul are already behind the window's own, whatever it
     /// speaks. Chinese needs its glyphs: where the system has none the language stays as it was, and the status says why.
@@ -410,14 +530,20 @@ impl BimApp {
         self.autosave.interval_minutes = kept.autosave_minutes;
         self.card.wanted = kept.gpu_3d;
         self.frame_limit = kept.frame_limit;
+        self.draw_on = kept.drawing;
         self.cut_fills_3d = kept.cut_fills_3d;
         self.window.kept = kept.window;
         self.scan_contrast = kept.high_contrast;
+        (self.scan_memory_mb, self.scan_points) = (kept.cloud_memory_mb, kept.cloud_points_3d);
+        self.use_scan_memory();
+        self.session.index_dir = kept.cloud_index_dir.as_ref().map(std::path::PathBuf::from);
         self.grid_snapping = kept.grid_snapping;
         self.guide_style = kept.guide_style;
         self.compressed_save = kept.compressed_save;
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
+        self.orbit_modifier = kept.orbit_modifier;
+        self.show_units = kept.show_units;
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
         self.shortcut_presets = kept.shortcuts.presets.clone();
         self.active_shortcut_preset = kept.shortcuts.active_preset.clone();
@@ -478,9 +604,13 @@ impl BimApp {
             autosave_minutes: self.autosave.interval_minutes,
             gpu_3d: self.card.wanted,
             frame_limit: self.frame_limit,
+            drawing: self.draw_on,
             cut_fills_3d: self.cut_fills_3d,
             window: self.window.kept,
             high_contrast: self.scan_contrast,
+            cloud_memory_mb: self.scan_memory_mb,
+            cloud_points_3d: self.scan_points,
+            cloud_index_dir: self.session.index_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
             grid_snapping: self.grid_snapping,
             guide_style: self.guide_style,
             compressed_save: self.compressed_save,
@@ -488,6 +618,8 @@ impl BimApp {
             drag_on_selection: self.drag_on_selection,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
+            orbit_modifier: self.orbit_modifier,
+            show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
             agents_listen: self.agents.listen,
@@ -612,9 +744,10 @@ impl BimApp {
     }
 
     /// A box for each palette, shown or closed, and the layout the profile starts in: Settings > User Interface's, and the
-    /// app bar's Palettes menu, which is the way back for the Tools palette, as it has no shortcut.
+    /// app bar's Palettes menu. The Tools palette is no palette but the tools' surface, so it is left out here as the ribbon is; a
+    /// layout that closed it (a preset, an older file) comes back with **Reset Palette Layout**.
     pub(crate) fn palette_switches(&mut self, ui: &mut Ui) {
-        for p in Palette::known() {
+        for p in Palette::switchable() {
             let mut on = self.docking.shown(p);
             if ui.checkbox(&mut on, p.title()).changed() {
                 self.show_palette(p, on);
@@ -689,7 +822,7 @@ impl BimApp {
             ui.horizontal(|ui| {
                 let label = ui.label(t(label));
                 let mut picked = kept.unwrap_or(rgb(shown));
-                if ui.color_edit_button_srgb(&mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
+                if crate::colour::srgb(ui, &mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
                     *kept = Some(picked);
                 }
                 if kept.is_some() && ui.button(t(reset)).clicked() {
@@ -795,6 +928,30 @@ impl BimApp {
         if let Some(adapter) = &self.software_adapter {
             muted(ui, crate::lang::tf("No graphics card found: the window is drawn in software, on the processor ({})", &[adapter]));
         }
+        let drawing_name = |d: crate::software::Drawing| match d {
+            crate::software::Drawing::Auto => t("Automatic"),
+            crate::software::Drawing::Card => t("Graphics card"),
+            crate::software::Drawing::Processor => t("Processor"),
+        };
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Drawing"));
+            ComboBox::from_id_salt("settings-drawing")
+                .selected_text(drawing_name(self.draw_on))
+                .show_ui(ui, |ui| {
+                    for d in crate::software::Drawing::ALL {
+                        ui.selectable_value(&mut self.draw_on, d, drawing_name(d));
+                    }
+                })
+                .response
+                .labelled_by(l.id)
+                .on_hover_text(t(
+                    "What draws the window. Automatic draws on the processor where the machine has no graphics card, which is much \
+                 faster there than drawing through a software graphics driver. Takes effect when BIMCraft starts again",
+                ));
+        });
+        if let Some(why) = &self.drawn_on_processor {
+            muted(ui, crate::lang::tf("This window is drawn on the processor: {}", &[why]));
+        }
         heading(ui, msg!("3D view"));
         ui.checkbox(&mut self.cut_fills_3d, t("Fill what the section box cuts")).on_hover_text(t(
             "Each face of the box shows what it cuts in its cut pattern. Off, the faces are left hollow and moving the box is faster",
@@ -819,18 +976,102 @@ impl BimApp {
 
 impl BimApp {
     fn graphics_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("3D view"));
+        let names: Vec<String> = crate::orbit::OrbitModifier::ALL.iter().map(|m| m.name().to_string()).collect();
+        ui.horizontal(|ui| {
+            let label = ui.label(t("Orbit with the primary button and"));
+            if let Some(name) = crate::properties::combo(ui, (0, "settings-orbit-modifier"), label.id, self.orbit_modifier.name(), &names)
+                && let Some(m) = crate::orbit::OrbitModifier::ALL.into_iter().find(|m| m.name() == name)
+            {
+                self.orbit_modifier = m;
+            }
+        });
+        ui.label(
+            RichText::new(t(
+                "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a \
+                 trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools.",
+            ))
+            .small()
+            .color(pal().muted),
+        );
         heading(ui, "Point clouds");
         ui.horizontal(|ui| {
             let l = ui.label(t("High contrast colour"));
-            ui.color_edit_button_srgb(&mut self.scan_contrast)
+            crate::colour::srgb(ui, &mut self.scan_contrast)
                 .labelled_by(l.id)
                 .on_hover_text(t("What High Contrast Point Clouds, on the view control bar, draws a view's scans in"));
             if ui.button(t("Reset Colour")).clicked() {
                 self.scan_contrast = crate::footer::HIGH_CONTRAST;
             }
         });
+        let memory = auto_row(
+            ui,
+            "settings-cloud-memory",
+            msg!("Point cloud memory"),
+            &mut self.scan_memory_mb,
+            (MEMORY_MB, 4096, " MB"),
+            msg!("What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"),
+        );
+        if memory {
+            self.use_scan_memory();
+        }
+        auto_row(
+            ui,
+            "settings-cloud-points",
+            msg!("Points drawn in 3D"),
+            &mut self.scan_points,
+            (POINTS_3D, 10_000_000, ""),
+            msg!(
+                "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million, on the graphics card or the processor"
+            ),
+        );
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Point cloud index folder"));
+            let at = self.session.index_dir.as_ref().map_or_else(|| t("Beside each project").to_string(), |d| d.display().to_string());
+            ui.label(at).labelled_by(l.id).on_hover_text(t(
+                "Where a scan's index (every point of it) is kept, and where a project copied without its indexes looks for them",
+            ));
+            if ui.button(t("Choose…")).clicked() {
+                let dialog = rfd::AsyncFileDialog::new();
+                self.ask_folder(ui.ctx(), dialog, |app, dir| app.session.index_dir = Some(dir));
+            }
+            if self.session.index_dir.is_some() && ui.button(t("Beside Each Project")).clicked() {
+                self.session.index_dir = None;
+            }
+        });
         later(ui, graphics_later);
     }
+
+    /// Sets what the caches of scans' indexes may take, as the user's setting says.
+    pub(crate) fn use_scan_memory(&self) {
+        bimcraft_core::cloud::lod::set_memory(self.scan_memory_mb.map(|mb| u64::from(mb) << 20));
+    }
+}
+
+/// A setting that is Auto or a number: its label, an Auto check box and, unless Auto, the number (`range`; `first` when Auto is
+/// turned off). Whether it changed.
+fn auto_row(
+    ui: &mut Ui,
+    salt: &str,
+    label: &'static str,
+    value: &mut Option<u32>,
+    (range, first, suffix): (std::ops::RangeInclusive<u32>, u32, &str),
+    tip: &'static str,
+) -> bool {
+    let before = *value;
+    ui.push_id(salt, |ui| {
+        ui.horizontal(|ui| {
+            let l = ui.label(t(label)).on_hover_text(t(tip));
+            let mut auto = value.is_none();
+            if ui.checkbox(&mut auto, t("Auto")).labelled_by(l.id).changed() {
+                *value = if auto { None } else { Some(first) };
+            }
+            if let Some(n) = value {
+                ui.add(egui::DragValue::new(n).range(range).suffix(suffix)).labelled_by(l.id).on_hover_text(t(tip));
+            }
+        })
+    });
+    *value != before
 }
 
 /// The Graphics page's settings still to come.
@@ -838,7 +1079,7 @@ fn graphics_later(ui: &mut Ui) {
     let (mut color, mut hover, mut ground) = (pal().accent, true, 0);
     ui.horizontal(|ui| {
         ui.label(t("Selection colour"));
-        ui.color_edit_button_srgba(&mut color);
+        crate::colour::srgba(ui, &mut color);
     });
     ui.checkbox(&mut hover, t("Highlight what's under the cursor"));
     ui.horizontal(|ui| {
