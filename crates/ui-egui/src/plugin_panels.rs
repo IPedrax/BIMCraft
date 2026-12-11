@@ -436,19 +436,21 @@ impl BimApp {
         let stage = progress.label();
         ui.add_sized([ui.available_width(), 14.0], egui::Label::new(RichText::new(stage).color(pal().muted).size(12.0)).truncate());
         ui.horizontal(|ui| {
-            let height = ui.spacing().interact_size.y;
-            let cancel = 64.0;
-            let width = (ui.available_width() - cancel - ui.spacing().item_spacing.x).max(40.0);
-            ui.add_sized(
-                [width, height],
-                egui::Label::new(
-                    RichText::new(format!("{} {} · {}", t("batch"), batch, t("30 min hang guard"))).color(pal().muted).size(11.0),
-                )
-                .truncate(),
-            );
-            if ui.button(t("Cancel")).clicked() {
-                progress.cancel();
-            }
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t("Cancel")).clicked() {
+                    progress.cancel();
+                }
+                ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
+                    let height = ui.spacing().interact_size.y;
+                    ui.add_sized(
+                        [ui.available_width(), height],
+                        egui::Label::new(
+                            RichText::new(format!("{} {} · {}", t("batch"), batch, t("30 min hang guard"))).color(pal().muted).size(11.0),
+                        )
+                        .truncate(),
+                    );
+                });
+            });
         });
         self.plugin_panel_states.insert(panel.name.to_string(), state);
     }
