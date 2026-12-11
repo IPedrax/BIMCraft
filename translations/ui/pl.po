@@ -4548,55 +4548,55 @@ msgstr "Dane"
 
 #: crates/ui-egui/src/editor/connectors.rs:33
 msgid "Data Connector"
-msgstr ""
+msgstr "Złączka danych"
 
 #: crates/ui-egui/src/editor/connectors.rs:33
 msgid "Data Connector: where a data cable meets the family"
-msgstr ""
+msgstr "Złączka danych: miejsce, w którym kabel danych przyłącza się do rodziny"
 
 #: crates/core/src/fixtures.rs:468
 msgid "Data Outlet"
-msgstr ""
+msgstr "Gniazdo danych"
 
 #: crates/ui-egui/src/mep.rs:121
 msgid "Data Outlet (DT): a data point, where you click on the wall; Space turns it"
-msgstr ""
+msgstr "Gniazdo danych (DT): punkt danych, w którym wskażesz ścianę; klawisz Spacja obraca obiekt"
 
 #: crates/ui-egui/src/editor.rs:971
 msgid "Data Outlets"
-msgstr ""
+msgstr "Gniazda danych"
 
 #: crates/core/src/title_starters.rs:42
 #: crates/core/src/title_starters.rs:60
 #: crates/core/src/title_starters.rs:82
 msgid "Date"
-msgstr ""
+msgstr "Data"
 
 #: crates/ui-egui/src/editor/document.rs:473
 #: crates/ui-egui/src/lib.rs:5307
 msgid "Datum"
-msgstr ""
+msgstr "Punkt odniesienia"
 
 #: crates/core/src/codes.rs:457
 msgid "Days of water stored, refill time, compartments and pumps."
-msgstr ""
+msgstr "Liczba dni magazynowania wody, czas napełniania, komory i pompy."
 
 #: crates/ui-egui/src/dimtypes.rs:183
 #: crates/ui-egui/src/spots.rs:350
 msgid "Decimal Places"
-msgstr ""
+msgstr "Miejsca dziesiętne"
 
 #: crates/ui-egui/src/lib.rs:5789
 msgid "Decimal places"
-msgstr ""
+msgstr "Miejsca dziesiętne"
 
 #: crates/ui-egui/src/parameters.rs:1090
 msgid "Decision"
-msgstr ""
+msgstr "Decyzja"
 
 #: crates/ui-egui/src/parameters.rs:1131
 msgid "Decision for {}"
-msgstr ""
+msgstr "Decyzja dla {}"
 
 #: crates/ui-egui/src/editor/visibility.rs:110
 #: crates/ui-egui/src/titleblocks.rs:153
@@ -4605,40 +4605,40 @@ msgstr "Domyślne"
 
 #: crates/ui-egui/src/lib.rs:4697
 msgid "Default 3D View"
-msgstr ""
+msgstr "Domyślny widok 3D"
 
 #: crates/ui-egui/src/export/mod.rs:947
 msgid "Default Creator"
-msgstr ""
+msgstr "Domyślny twórca"
 
 #: crates/ui-egui/src/editor/options.rs:25
 msgid "Default Elevation"
-msgstr ""
+msgstr "Domyślna elewacja"
 
 #: crates/ui-egui/src/export/mod.rs:951
 msgid "Default Producer"
-msgstr ""
+msgstr "Domyślny producent"
 
 #: crates/ui-egui/src/standards.rs:55
 msgid "Default Sheet Size:"
-msgstr ""
+msgstr "Domyślny format arkusza:"
 
 #: crates/ui-egui/src/properties.rs:611
 msgid "Default Sill Height"
-msgstr ""
+msgstr "Domyślna wysokość parapetu"
 
 #: crates/ui-egui/src/properties.rs:609
 msgid "Default Thickness"
-msgstr ""
+msgstr "Domyślna grubość"
 
 #: crates/ui-egui/src/editor/document.rs:922
 #: crates/ui-egui/src/editor/document.rs:925
 msgid "Defines Origin"
-msgstr ""
+msgstr "Definiuje początek"
 
 #: crates/ui-egui/src/properties.rs:2730
 msgid "Degrees, 5 to 135: to the left, or with a minus to the right"
-msgstr ""
+msgstr "Stopnie, od 5 do 135: w lewo, a po podaniu wartości ujemnej w prawo"
 
 #: crates/ui-egui/src/adaptive_editor.rs:806
 #: crates/ui-egui/src/codes.rs:1034
@@ -4668,15 +4668,15 @@ msgstr "Usuń"
 
 #: crates/ui-egui/src/lib.rs:6045
 msgid "Delete (DE) the selection"
-msgstr ""
+msgstr "Usuń zaznaczenie (DE)"
 
 #: crates/ui-egui/src/editor/sketch.rs:1529
 msgid "Delete (DE): the lines picked"
-msgstr ""
+msgstr "Usuń (DE): zaznaczone linie"
 
 #: crates/ui-egui/src/editor/document.rs:679
 msgid "Delete (DE): what is selected, with what depends on it"
-msgstr ""
+msgstr "Usuń (DE): zaznaczony obiekt wraz z elementami zależnymi"
 
 #: crates/ui-egui/src/parameters.rs:952
 #: crates/ui-egui/src/parameters.rs:1277
