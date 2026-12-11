@@ -5440,87 +5440,87 @@ msgstr "W/Z"
 #: crates/ui-egui/src/editor/dimensions.rs:300
 #: crates/ui-egui/src/editor/dimensions.rs:393
 msgid "EQ"
-msgstr ""
+msgstr "RW"
 
 #: crates/ui-egui/src/classification.rs:237
 msgid "Each element"
-msgstr ""
+msgstr "Każdy element"
 
 #: crates/ui-egui/src/settings.rs:709
 msgid "Each face of the box shows what it cuts in its cut pattern. Off, the faces are left hollow and moving the box is faster"
-msgstr ""
+msgstr "Każda ściana pola pokazuje to, co przecina, we wzorze przekroju. Po wyłączeniu ściany pozostają puste, a przesuwanie pola jest szybsze"
 
 #: crates/core/src/codes.rs:439
 msgid "Each fixture's design flows, weight, fixture units and minimum drain."
-msgstr ""
+msgstr "Przepływy projektowe, masa, jednostki armatury i minimalna średnica odpływu dla każdego urządzenia."
 
 #: crates/ui-egui/src/templates.rs:775
 msgid "Each is a length, and Top may be left empty for the level above."
-msgstr ""
+msgstr "Każda wartość jest długością; górna wartość może pozostać pusta dla poziomu znajdującego się powyżej."
 
 #: crates/ui-egui/src/fillpatterns.rs:574
 msgid "Each line's angle, origin and spacing"
-msgstr ""
+msgstr "Kąt, punkt początkowy i odstęp każdej linii"
 
 #: crates/ui-egui/src/coordinates.rs:608
 msgid "Each location gives the Survey Point's shared coordinates and the angle to true north, so one building can stand on several sites. Type any value; the model never moves."
-msgstr ""
+msgstr "Każda lokalizacja określa współrzędne współdzielone punktu pomiarowego i kąt do północy rzeczywistej, dzięki czemu jeden budynek może znajdować się na różnych działkach. Wpisz dowolną wartość; model nie zmieni położenia."
 
 #: crates/ui-egui/src/lineweights.rs:107
 msgid "Each pen's width on paper, mm, for dimensions, tags, text, grids, levels and marks, at any scale. Pen 0 is always a hairline."
-msgstr ""
+msgstr "Szerokość każdej końcówki na papierze w mm dla wymiarów, opisów, tekstu, siatek, poziomów i znaków, w dowolnej skali. Pióro 0 ma zawsze grubość włosową."
 
 #: crates/ui-egui/src/lineweights.rs:43
 msgid "Each pen's width on paper, mm, in views at each scale: a view between two takes the nearer one's. Pen 0 is always a hairline."
-msgstr ""
+msgstr "Szerokość każdej końcówki na papierze w mm dla widoków w każdej skali: dla widoku między dwoma skalami obowiązuje bliższa skala. Pióro 0 ma zawsze grubość włosową."
 
 #: crates/ui-egui/src/classification.rs:238
 msgid "Each type"
-msgstr ""
+msgstr "Każdy typ"
 
 #: crates/ui-egui/src/electrical.rs:353
 #: crates/ui-egui/src/mep.rs:290
 msgid "Earthing"
-msgstr ""
+msgstr "Uziemienie"
 
 #: crates/core/src/commands.rs:1117
 msgid "Earthing Conductor"
-msgstr ""
+msgstr "Przewód uziemiający"
 
 #: crates/ui-egui/src/mep.rs:294
 msgid "Earthing Conductor (GC): click its start and its end; a chain of clicks makes the ring or the mesh, under the level"
-msgstr ""
+msgstr "Przewód uziemiający (GC): kliknij jego początek i koniec; ciąg kliknięć tworzy pierścień lub siatkę poniżej poziomu"
 
 #: crates/ui-egui/src/editor/connectors.rs:34
 msgid "Earthing Connector"
-msgstr ""
+msgstr "Złącze uziemiające"
 
 #: crates/ui-egui/src/editor/connectors.rs:34
 msgid "Earthing Connector: where an earthing conductor meets the family"
-msgstr ""
+msgstr "Złącze uziemiające: miejsce, w którym przewód uziemiający spotyka rodzinę"
 
 #: crates/core/src/fixtures.rs:423
 msgid "Earthing Electrode"
-msgstr ""
+msgstr "Uziom"
 
 #: crates/ui-egui/src/mep.rs:103
 msgid "Earthing Electrode (EG): a rod driven down from the level, where you click; Space turns it"
-msgstr ""
+msgstr "Uziom (EG): pręt wbity w dół z poziomu, w miejscu kliknięcia; klawisz Spacja obraca go"
 
 #: crates/ui-egui/src/editor.rs:969
 msgid "Earthing Electrodes"
-msgstr ""
+msgstr "Uziomy"
 
 #: crates/core/src/model.rs:2495
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 msgid "East"
-msgstr ""
+msgstr "Wschód"
 
 #: crates/ui-egui/src/coordinates.rs:622
 #: crates/ui-egui/src/coordinates.rs:685
 msgid "East ({})"
-msgstr ""
+msgstr "Wschód ({})"
 
 #: crates/ui-egui/src/properties.rs:265
 #: crates/ui-egui/src/spots.rs:331
