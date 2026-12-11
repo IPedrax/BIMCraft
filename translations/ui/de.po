@@ -1296,7 +1296,7 @@ msgid "Adds the landings the building code asks where a flight is too long; the 
 msgstr ""
 
 #: crates/ui-egui/src/manage_links.rs:178
-#: crates/ui-egui/src/project_templates.rs:302
+#: crates/ui-egui/src/project_templates.rs:309
 msgid "Add…"
 msgstr "Hinzufügen…"
 
@@ -1745,7 +1745,7 @@ msgstr ""
 msgid "An empty binding"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:222
+#: crates/ui-egui/src/project_templates.rs:225
 #: crates/ui-egui/src/start.rs:384
 msgid "An empty project to model in."
 msgstr "Ein leeres Projekt zum Modellieren."
@@ -1933,7 +1933,7 @@ msgstr ""
 msgid "Another colour"
 msgstr "Andere Farbe"
 
-#: crates/ui-egui/src/project_templates.rs:229
+#: crates/ui-egui/src/project_templates.rs:233
 msgid "Another template, which New lists from then on."
 msgstr "Eine andere Vorlage, die Neu von da an listet."
 
@@ -2508,8 +2508,8 @@ msgid "BIMCraft standard"
 msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:184
-#: crates/ui-egui/src/project_templates.rs:257
-#: crates/ui-egui/src/project_templates.rs:303
+#: crates/ui-egui/src/project_templates.rs:264
+#: crates/ui-egui/src/project_templates.rs:310
 msgid "BIMCraft template"
 msgstr "BIMCraft-Vorlage"
 
@@ -3045,7 +3045,7 @@ msgid "Browse"
 msgstr ""
 
 #: crates/ui-egui/src/background.rs:286
-#: crates/ui-egui/src/project_templates.rs:229
+#: crates/ui-egui/src/project_templates.rs:233
 #: crates/ui-egui/src/publisher.rs:413
 msgid "Browse…"
 msgstr "Durchsuchen…"
@@ -3401,7 +3401,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/printsets.rs:244
 #: crates/ui-egui/src/printsets.rs:302
 #: crates/ui-egui/src/profile.rs:150
-#: crates/ui-egui/src/project_templates.rs:236
+#: crates/ui-egui/src/project_templates.rs:240
 #: crates/ui-egui/src/project_units.rs:462
 #: crates/ui-egui/src/projectinfo.rs:157
 #: crates/ui-egui/src/properties.rs:3921
@@ -8552,7 +8552,7 @@ msgstr "Ellipse"
 msgid "Ellipse: click its centre, the end of one axis, then how far the other reaches"
 msgstr "Ellipse: Mittelpunkt, Ende einer Achse und dann die Reichweite der anderen anklicken"
 
-#: crates/ui-egui/src/project_templates.rs:222
+#: crates/ui-egui/src/project_templates.rs:225
 msgid "Empty Project"
 msgstr "Leeres Projekt"
 
@@ -14427,7 +14427,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1554
 #: crates/ui-egui/src/editor/types_dialog.rs:487
-#: crates/ui-egui/src/project_templates.rs:321
+#: crates/ui-egui/src/project_templates.rs:328
 #: crates/ui-egui/src/properties.rs:6142
 #: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
@@ -14444,7 +14444,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1551
 #: crates/ui-egui/src/editor/types_dialog.rs:484
-#: crates/ui-egui/src/project_templates.rs:321
+#: crates/ui-egui/src/project_templates.rs:328
 #: crates/ui-egui/src/properties.rs:6135
 #: crates/ui-rune/src/family/dialogs/types.rs:292
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
@@ -14796,7 +14796,7 @@ msgstr "Neues Muster"
 msgid "New Print Set…"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:200
+#: crates/ui-egui/src/project_templates.rs:202
 #: crates/ui-egui/src/start.rs:384
 msgid "New Project"
 msgstr "Neues Projekt"
@@ -14889,7 +14889,7 @@ msgstr ""
 msgid "New line {}"
 msgstr "Neue Linie {}"
 
-#: crates/ui-egui/src/project_templates.rs:270
+#: crates/ui-egui/src/project_templates.rs:277
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "Neu listet die ersten {} davon; eine nach oben schieben, um sie zu listen. Eine Vorlage ist eine .bimt-Datei: Speichern unter > Vorlage… erstellt eine."
 
@@ -15112,11 +15112,11 @@ msgstr ""
 msgid "No template picked."
 msgstr "Keine Vorlage gewählt."
 
-#: crates/ui-egui/src/project_templates.rs:280
+#: crates/ui-egui/src/project_templates.rs:287
 msgid "No templates yet."
 msgstr "Noch keine Vorlagen."
 
-#: crates/ui-egui/src/project_templates.rs:205
+#: crates/ui-egui/src/project_templates.rs:208
 msgid "No templates yet: Browse… picks one, and New lists it from then on."
 msgstr "Noch keine Vorlagen: Durchsuchen… wählt eine, und Neu listet sie von da an."
 
@@ -15378,7 +15378,7 @@ msgstr ""
 msgid "Not in {}"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:289
+#: crates/ui-egui/src/project_templates.rs:296
 msgid "Not listed by New:"
 msgstr "Von Neu nicht gelistet:"
 
@@ -18385,7 +18385,7 @@ msgstr "Projektphasen"
 msgid "Project Status"
 msgstr "Projektstatus"
 
-#: crates/ui-egui/src/project_templates.rs:267
+#: crates/ui-egui/src/project_templates.rs:274
 msgid "Project Templates"
 msgstr "Projektvorlagen"
 
@@ -19314,7 +19314,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1391
 #: crates/ui-egui/src/groups.rs:334
 #: crates/ui-egui/src/materials.rs:905
-#: crates/ui-egui/src/project_templates.rs:312
+#: crates/ui-egui/src/project_templates.rs:319
 #: crates/ui-egui/src/properties.rs:4190
 #: crates/ui-egui/src/properties.rs:5874
 #: crates/ui-egui/src/properties.rs:6107
@@ -22666,7 +22666,7 @@ msgstr ""
 msgid "Start a project or open one"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:202
+#: crates/ui-egui/src/project_templates.rs:205
 msgid "Start from a template"
 msgstr "Mit einer Vorlage beginnen"
 
@@ -29107,7 +29107,7 @@ msgstr ""
 msgid "{} (linked model)"
 msgstr ""
 
-#: crates/ui-egui/src/project_templates.rs:292
+#: crates/ui-egui/src/project_templates.rs:299
 msgid "{} (not found)"
 msgstr "{} (nicht gefunden)"
 
@@ -29654,7 +29654,7 @@ msgstr ""
 msgid "{} months ago"
 msgstr "vor {} Monaten"
 
-#: crates/ui-egui/src/project_templates.rs:216
+#: crates/ui-egui/src/project_templates.rs:219
 msgid "{} more in Settings > Templates; move one up to list it here."
 msgstr "{} weitere unter Einstellungen > Vorlagen; eine nach oben schieben, um sie hier zu listen."
 
