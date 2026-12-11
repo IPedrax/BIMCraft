@@ -4001,47 +4001,47 @@ msgstr "Kopiuj"
 
 #: crates/ui-egui/src/lib.rs:6021
 msgid "Copy (CO): click a base point, then where the copy goes"
-msgstr ""
+msgstr "Kopiuj (CO): wskaż punkt bazowy, a następnie miejsce, w którym ma znajdować się kopia"
 
 #: crates/ui-egui/src/editor/document.rs:655
 msgid "Copy (CO): copies of what is selected, from a point clicked to another"
-msgstr ""
+msgstr "Kopiuj (CO): kopiuje zaznaczone obiekty z jednego wskazanego punktu do drugiego"
 
 #: crates/ui-egui/src/inquiry.rs:197
 msgid "Copy All"
-msgstr ""
+msgstr "Kopiuj wszystko"
 
 #: crates/ui-egui/src/classification.rs:695
 msgid "Copy Brief"
-msgstr ""
+msgstr "Kopiuj opis"
 
 #: crates/ui-egui/src/parameters.rs:1865
 msgid "Copy Categories From"
-msgstr ""
+msgstr "Kopiuj kategorie z"
 
 #: crates/ui-egui/src/inquiry.rs:195
 msgid "Copy GUIDs"
-msgstr ""
+msgstr "Kopiuj identyfikatory GUID"
 
 #: crates/ui-egui/src/inquiry.rs:194
 msgid "Copy IDs"
-msgstr ""
+msgstr "Kopiuj identyfikatory"
 
 #: crates/ui-egui/src/inquiry.rs:196
 msgid "Copy IFC GlobalIds"
-msgstr ""
+msgstr "Kopiuj identyfikatory IFC GlobalId"
 
 #: crates/ui-egui/src/revit.rs:262
 msgid "Copy Report"
-msgstr ""
+msgstr "Kopiuj raport"
 
 #: crates/ui-egui/src/inquiry.rs:176
 msgid "Copy its ID, GUID and IFC GlobalId"
-msgstr ""
+msgstr "Skopiuj jego identyfikator, GUID i identyfikator IFC GlobalId"
 
 #: crates/ui-egui/src/codes/tree.rs:318
 msgid "Copy the table to paste it into a spreadsheet"
-msgstr ""
+msgstr "Skopiuj tabelę, aby wkleić ją do arkusza kalkulacyjnego"
 
 #: crates/core/src/commands.rs:2273
 #: crates/ui-egui/src/clipboard.rs:225
@@ -4051,21 +4051,21 @@ msgstr "Kopiuj do schowka"
 
 #: crates/ui-egui/src/clipboard.rs:223
 msgid "Copy to Clipboard (Ctrl+C): the selection, to paste in any view, or in another BIMCraft"
-msgstr ""
+msgstr "Kopiuj do schowka (Ctrl+C): zaznaczenie, które można wkleić w dowolnym widoku lub w innym projekcie BIMCraft"
 
 #: crates/ui-egui/src/adaptive_view.rs:242
 msgid "Copy: click the point to copy from."
-msgstr ""
+msgstr "Kopiowanie: wskaż punkt, z którego chcesz skopiować."
 
 #: crates/ui-egui/src/sketch.rs:517
 #: crates/ui-egui/src/sketch.rs:1382
 #: crates/ui-egui/src/sketch.rs:1386
 msgid "Core"
-msgstr ""
+msgstr "Rdzeń"
 
 #: crates/core/src/model.rs:570
 msgid "Core Centreline"
-msgstr ""
+msgstr "Oś rdzenia"
 
 #: crates/core/src/model.rs:573
 msgid "Core Face: Exterior"
