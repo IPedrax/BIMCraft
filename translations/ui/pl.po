@@ -3683,11 +3683,11 @@ msgstr "Polecenia - jedno na wiersz (id {json params}; # rozpoczyna komentarz):"
 
 #: crates/ui-egui/src/settings.rs:642
 msgid "Compact"
-msgstr ""
+msgstr "Zwarty"
 
 #: crates/ui-egui/src/properties.rs:4192
 msgid "Comparison"
-msgstr ""
+msgstr "Porównanie"
 
 #: crates/core/src/commands.rs:2141
 #: crates/ui-egui/src/editor/document.rs:467
@@ -3696,161 +3696,161 @@ msgstr "Komponent"
 
 #: crates/ui-egui/src/lib.rs:5233
 msgid "Component (CM): a family's type, where you click; Space turns it"
-msgstr ""
+msgstr "Komponent (CM): typ rodziny, wskazywany kliknięciem; klawisz Spacja obraca go"
 
 #: crates/ui-egui/src/editor/document.rs:465
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
-msgstr ""
+msgstr "Komponent (CM): egzemplarz rodziny załadowanej do bieżącego projektu, umieszczany kliknięciem na rzucie lub elewacji"
 
 #: crates/ui-egui/src/lib.rs:5065
 #: crates/ui-egui/src/settings.rs:794
 msgid "Compressed save"
-msgstr ""
+msgstr "Zapis skompresowany"
 
 #: crates/ui-egui/src/properties.rs:228
 msgid "Computation Height"
-msgstr ""
+msgstr "Wysokość obliczeniowa"
 
 #: crates/ui-egui/src/lib.rs:5154
 msgid "Conceptual Mass"
-msgstr ""
+msgstr "Masa konceptualna"
 
 #: crates/core/src/codes.rs:294
 #: crates/core/src/family.rs:3209
 msgid "Concrete"
-msgstr ""
+msgstr "Beton"
 
 #: crates/core/src/model.rs:4523
 msgid "Concrete block"
-msgstr ""
+msgstr "Bloczek betonowy"
 
 #: crates/core/src/codes.rs:295
 msgid "Concrete cover by exposure class, steel ratios, bars, stirrups and skin bars, used by the reinforcement check."
-msgstr ""
+msgstr "Otulina betonu według klasy ekspozycji, wskaźniki zbrojenia, pręty, strzemiona i pręty powierzchniowe używane przez kontrolę zbrojenia."
 
 #: crates/core/src/commands.rs:1084
 msgid "Conduit"
-msgstr ""
+msgstr "Rura instalacyjna"
 
 #: crates/ui-egui/src/mep.rs:223
 msgid "Conduit & Wire"
-msgstr ""
+msgstr "Rury i przewody"
 
 #: crates/ui-egui/src/mep.rs:227
 msgid "Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"
-msgstr ""
+msgstr "Rura instalacyjna (CN): wskaż początek i koniec; ciąg kliknięć tworzy rurę dla każdego odcinka"
 
 #: crates/core/src/codes.rs:382
 msgid "Conduit Fill"
-msgstr ""
+msgstr "Wypełnienie rury"
 
 #: crates/ui-egui/src/classification.rs:789
 msgid "Confidence"
-msgstr ""
+msgstr "Pewność"
 
 #: crates/ui-egui/src/standards.rs:275
 msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
-msgstr ""
+msgstr "Konfiguruj krajowe i międzynarodowe normy rysunku technicznego (NBR, ISO, ANSI, UE). Dostosowanie programu stosuje standardowe grubości linii, formaty arkuszy, style obiektów i zasady wymiarowania."
 
 #: crates/ui-egui/src/parameters.rs:1101
 msgid "Conflict"
-msgstr ""
+msgstr "Konflikt"
 
 #: crates/ui-egui/src/lib.rs:6165
 msgid "Connect Levels"
-msgstr ""
+msgstr "Połącz poziomy"
 
 #: crates/ui-egui/src/lib.rs:6164
 msgid "Connect Levels: carry the stair on up to a level you pick, repeating it on every level on the way"
-msgstr ""
+msgstr "Połącz poziomy: przedłuż schody aż do wybranego poziomu, powtarzając je na każdym poziomie po drodze"
 
 #: crates/ui-egui/src/finishes.rs:16
 msgid "Connected Floor and Ceiling"
-msgstr ""
+msgstr "Połączona podłoga i sufit"
 
 #: crates/core/src/panel_schedule.rs:380
 #: crates/core/src/panel_schedule.rs:391
 msgid "Connected Load (VA)"
-msgstr ""
+msgstr "Moc przyłączona (VA)"
 
 #: crates/ui-egui/src/finishes.rs:17
 msgid "Connected Room"
-msgstr ""
+msgstr "Połączony pomieszczenie"
 
 #: crates/ui-egui/src/finishes.rs:88
 msgid "Connected to"
-msgstr ""
+msgstr "Połączono z"
 
 #: crates/ui-egui/src/editor/connectors.rs:161
 #: crates/ui-egui/src/editor/document.rs:1859
 msgid "Connector"
-msgstr ""
+msgstr "Złączka"
 
 #: crates/ui-egui/src/editor/connectors.rs:318
 msgid "Connector Classification"
-msgstr ""
+msgstr "Klasyfikacja złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:294
 msgid "Connector Direction"
-msgstr ""
+msgstr "Kierunek złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:257
 msgid "Connector Domain"
-msgstr ""
+msgstr "Dziedzina złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:275
 msgid "Connector Flow"
-msgstr ""
+msgstr "Przepływ złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:311
 msgid "Connector Load"
-msgstr ""
+msgstr "Obciążenie złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:289
 msgid "Connector Location"
-msgstr ""
+msgstr "Położenie złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:225
 msgid "Connector Name"
-msgstr ""
+msgstr "Nazwa złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:303
 msgid "Connector Poles"
-msgstr ""
+msgstr "Bieguny złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:314
 msgid "Connector Power Factor"
-msgstr ""
+msgstr "Współczynnik mocy złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:281
 msgid "Connector Size"
-msgstr ""
+msgstr "Wymiary złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:239
 msgid "Connector System"
-msgstr ""
+msgstr "System złączki"
 
 #: crates/ui-egui/src/editor/connectors.rs:307
 msgid "Connector Voltage"
-msgstr ""
+msgstr "Napięcie złączki"
 
 #: crates/ui-egui/src/editor/document.rs:1858
 msgid "Connector: a pipe, power, switch, data or earthing connector, where the family joins a system"
-msgstr ""
+msgstr "Złączka: złączka rurowa, zasilająca, przełącznikowa, teleinformatyczna lub ochronna, w miejscu przyłączenia rodziny do systemu"
 
 #: crates/ui-egui/src/editor/document.rs:1168
 #: crates/ui-egui/src/editor/document.rs:1857
 msgid "Connectors"
-msgstr ""
+msgstr "Złączki"
 
 #: crates/ui-egui/src/lib.rs:6551
 #: crates/ui-egui/src/lib.rs:6554
 msgid "Constrain"
-msgstr ""
+msgstr "Ogranicz"
 
 #: crates/ui-egui/src/adaptive_editor.rs:646
 msgid "Constrained"
-msgstr ""
+msgstr "Ograniczony"
 
 #: crates/core/src/family.rs:351
 #: crates/ui-egui/src/adaptive_editor.rs:585
@@ -3863,18 +3863,18 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1093
 #: crates/ui-egui/src/properties.rs:143
 msgid "Constraints"
-msgstr ""
+msgstr "Ograniczenia"
 
 #: crates/ui-egui/src/editor/dimensions.rs:29
 msgid "Constraints are not satisfied"
-msgstr ""
+msgstr "Ograniczenia nie są spełnione"
 
 #: crates/core/src/family.rs:352
 #: crates/ui-egui/src/properties.rs:604
 #: crates/ui-egui/src/stairtype.rs:293
 #: crates/ui-egui/src/stairtype.rs:398
 msgid "Construction"
-msgstr ""
+msgstr "Budowa"
 
 #: crates/ui-egui/src/export/mod.rs:841
 msgid "Content"
