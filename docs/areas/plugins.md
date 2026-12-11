@@ -815,9 +815,9 @@ than one update runs at a time (the `.update.lock` file). The service folders `.
 skipped when the plugins folder is read: a backup holds the same `plugin.json` but is not a second plugin with the
 same `id`. `state.json` is not rewritten by the `id` key, so the disabled state and permissions survive an update. Up
 to 3 backups are kept (a setting); the window has "Check for update", "Update now" and "Roll back", and a version
-history. Modules are loaded at start: after an install the window says "Update installed; restart BIMCraft to run it",
-and the old version works until the restart. If the new one didn't load, the reason is in the log, and the backup
-stays.
+history. After an install the running app reads the folder again and loads the new module, so the new version runs on
+the next call without a restart; its commands and palettes are registered anew. If it didn't load, the reason is in
+the log, and the backup stays.
 
 `state.json` gains `update` (the pinned key and `update_confirmed`), `updates` (up to 50 records of `id`, `from`,
 `to`, `at`, `sha256`, `host`, `by`) and `settings` (ask before every install, unsigned feeds, local addresses, the

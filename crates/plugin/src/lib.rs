@@ -344,7 +344,7 @@ pub struct Plugins {
     state: Arc<Mutex<StateFile>>,
     /// The channels, the network and the checks of this reading of the folder.
     updater: Arc<update::Updater>,
-    /// The plugins whose new version is on disk and waits for a restart.
+    /// The plugins whose new version is on disk and waits to be loaded by the running app.
     restart: Arc<Mutex<BTreeSet<String>>>,
     /// Where the updater's requests go, kept across a re-read of the folder.
     link: Link,
@@ -557,14 +557,12 @@ impl Plugins {
         self.plugins.push(plugin);
     }
 
-    /// Reads the folder again, keeping the log.
+    /// Reads the folder again, keeping the log. The modules are read anew, so a version installed a moment ago runs
+    /// now: no restart is needed, and the marks of a version waiting to be loaded are dropped.
     pub fn refresh(&mut self) {
         let log = Arc::clone(&self.log);
         let folder = self.folder.clone();
-        // A version installed earlier still waits for the restart: reading the folder again doesn't undo that.
-        let restart = lock(&self.restart).clone();
         *self = Plugins::load_into_with_net(folder.as_deref(), log, None, self.link.clone());
-        *lock(&self.restart) = restart;
     }
 
     /// Switches a plugin on or off, keeps it in the folder's state file, and reads the folder again.
@@ -788,12 +786,12 @@ impl Plugins {
         &self.updater
     }
 
-    /// Whether the plugin's new version is installed on disk and waits for a restart.
+    /// Whether the plugin's new version is installed on disk and waits to be loaded.
     pub fn restart_required(&self, id: &str) -> bool {
         lock(&self.restart).iter().any(|p| p == id)
     }
 
-    /// The plugins whose installed version takes effect at the next start.
+    /// The plugins whose installed version waits to be loaded by the running app.
     pub fn restarts(&self) -> Vec<String> {
         lock(&self.restart).iter().cloned().collect()
     }
@@ -835,7 +833,7 @@ impl Plugins {
         self.updater.apply_reviewed(&target, shown)
     }
 
-    /// Swaps a plugin's folder with its newest backup (or `backup`, when given) and marks the restart.
+    /// Swaps a plugin's folder with its newest backup (or `backup`, when given) and marks it for a reload.
     pub fn rollback_update(&self, id: &str, backup: Option<&Path>) -> Result<update::Installed, String> {
         let target = self.update_target(id)?;
         self.updater.rollback(&target, backup)
@@ -889,11 +887,11 @@ impl Plugins {
             let Ok(target) = self.update_target(&id) else { continue };
             match self.updater.check(&target, false, false) {
                 Ok(check) if check.available != check.current => {
-                    // No button is pressed at start: the permission is the answer, and the version is installed
-                    // for the next launch. Only a changed key, new permissions, an unsigned feed or "ask every
+                    // No button is pressed at start: the permission is the answer, and the version is installed and loaded
+                    // before the window comes up. Only a changed key, new permissions, an unsigned feed or "ask every
                     // time" can still refuse, and then the automatic install stops with one log line.
                     match self.updater.apply(&target, false, update::By::Auto) {
-                        Ok(installed) => done.push(format!("{id}: {} installed, restart required", installed.installed)),
+                        Ok(installed) => done.push(format!("{id}: {} installed", installed.installed)),
                         Err(e) => self.log.note(&id, Level::Info, format!("update: {e}")),
                     }
                 }

@@ -304,6 +304,15 @@ impl BimApp {
 
     /// Takes the folder's read when the thread is done, keeping frames coming while it runs.
     pub(crate) fn poll_plugins(&mut self, ctx: &Context) {
+        // A plugin that installed a new version (from this window or its own update call) is read again here, so the new
+        // module runs now instead of at the next start. A running call keeps its own runtime; the folder is read once it
+        // has finished.
+        let pending = self.plugins.restarts();
+        if self.plugin_job.is_none() && !pending.is_empty() {
+            self.plugins.refresh();
+            self.place_plugins();
+            self.status = crate::Status { text: tf("{} plugin update(s) installed.", &[&pending.len().to_string()]), error: false };
+        }
         if self.plugins_job.is_some() {
             ctx.request_repaint();
         }
@@ -327,16 +336,13 @@ impl BimApp {
         }
     }
 
-    fn install_plugins(&mut self, plugins: Plugins) {
-        let restarts = plugins.restarts();
+    fn install_plugins(&mut self, mut plugins: Plugins) {
+        // A version installed before the window took the folder is loaded now, so this launch runs it.
+        if !plugins.restarts().is_empty() {
+            plugins.refresh();
+        }
         self.plugins = plugins;
         self.place_plugins();
-        if !restarts.is_empty() {
-            self.status = crate::Status {
-                text: tf("{} plugin update(s) installed; restart BIMCraft to run them.", &[&restarts.len().to_string()]),
-                error: false,
-            };
-        }
     }
 
     /// Puts the plugins' commands, ribbon tabs and palettes in place after the folder was read or a plugin was switched.
@@ -452,8 +458,9 @@ impl BimApp {
     fn install_plugin_update(&mut self, shown: &update::ConsentPrompt) {
         match self.plugins.apply_reviewed(shown) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} installed. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.plugins.refresh();
+                self.place_plugins();
+                self.status = crate::Status { text: format!("{} installed.", installed.installed), error: false };
             }
             Err(e) => self.status = crate::Status { text: e, error: true },
         }
@@ -462,8 +469,9 @@ impl BimApp {
     fn rollback_plugin(&mut self, id: &str) {
         match self.plugins.rollback_update(id, None) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} restored. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.plugins.refresh();
+                self.place_plugins();
+                self.status = crate::Status { text: format!("{} restored.", installed.installed), error: false };
             }
             Err(e) => self.status = crate::Status { text: e, error: true },
         }
@@ -502,10 +510,7 @@ impl BimApp {
                     ui.label(&prompt.notes);
                 }
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(t("The new version takes effect at the next start. The old folder is kept as a backup."))
-                        .color(pal().muted),
-                );
+                ui.label(RichText::new(t("The new version starts at once. The old folder is kept as a backup.")).color(pal().muted));
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -791,7 +796,6 @@ impl BimApp {
                     ViewFacts {
                         files_granted: self.plugins.permission_granted(&p.manifest.id, "files"),
                         update_granted: self.plugins.permission_granted(&p.manifest.id, "update"),
-                        restart: self.plugins.restart_required(&p.manifest.id),
                         check: self.plugins.updater().cached(&p.manifest.id),
                         manual_ready: self.plugins.manual_check_ready(&p.manifest.id),
                         backup: !self.plugins.backups(&p.manifest.id).is_empty(),
@@ -931,8 +935,7 @@ struct PluginView {
     /// The channel's host and the key of the first install: what the row says before any check.
     host: String,
     key: String,
-    /// The new version is on disk and waits for a restart; there is a backup to go back to; the last event.
-    restart: bool,
+    /// There is a backup to go back to; the last event.
     backup: bool,
     last_update: Option<UpdateRecord>,
     /// What the user just answered, before the folder's state has been written: the row says it at once.
@@ -945,11 +948,10 @@ struct PluginView {
     saved_mode: Option<String>,
 }
 
-/// What the window already knows of a plugin: its grants, its last check, its restart and its backup.
+/// What the window already knows of a plugin: its grants, its last check and its backup.
 struct ViewFacts {
     files_granted: bool,
     update_granted: bool,
-    restart: bool,
     check: Option<update::Check>,
     manual_ready: bool,
     backup: bool,
@@ -979,7 +981,6 @@ impl PluginView {
             check: facts.check,
             host,
             key,
-            restart: facts.restart,
             backup: facts.backup,
             last_update: facts.last_update,
             shown: None,
@@ -1005,19 +1006,12 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            // A manual install in a running session keeps the old module until the restart; the header says which
-            // version will run then instead of looking as if nothing changed.
-            let version = match (&p.last_update, p.restart) {
-                (Some(record), true) => format!("{} → {}", p.version, record.to),
-                _ => p.version.clone(),
-            };
+            // The new version is loaded by the running app, so the row shows the version now in place.
+            let version = p.version.clone();
             ui.label(RichText::new(format!("{} {version}", p.name)).strong().size(14.0));
             let author = if p.author.is_empty() { String::new() } else { format!(" · {}", p.author) };
             let count = if p.functions == 1 { t("1 function").to_string() } else { tf("{} functions", &[&p.functions.to_string()]) };
             ui.label(RichText::new(format!("{}{author} · {count}", p.id)).color(pal().muted));
-            if p.restart {
-                ui.label(RichText::new(t("Update installed; restart BIMCraft to run it.")).color(pal().muted).size(12.0));
-            }
             if let Some(check) = &p.check
                 && check.available != check.current
             {
