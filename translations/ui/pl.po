@@ -3679,7 +3679,7 @@ msgstr ""
 
 #: crates/ui-egui/src/script.rs:73
 msgid "Commands, one a line (id {json params}; # starts a comment):"
-msgstr "Polecenia, jedno w wierszu (id {parametry json}; # zaczyna komentarz):"
+msgstr "Polecenia - jedno na wiersz (id {json params}; # rozpoczyna komentarz):"
 
 #: crates/ui-egui/src/settings.rs:642
 msgid "Compact"
