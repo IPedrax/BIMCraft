@@ -193,7 +193,7 @@ fn an_abi_two_module_cannot_import_abi_three_functions() {
         Ok(_) => panic!("an ABI 2 module imported an ABI 3 function"),
         Err(e) => e,
     };
-    assert!(e.contains("bimcraft.settings"), "{e}");
+    assert!(e.contains("`settings`") && e.contains("host ABI 2"), "{e}");
     // The same module is the ABI 3 one's, and 3 may import it.
     assert!(Runtime::new_for(3, &wat("settings.wat")).is_ok());
 }

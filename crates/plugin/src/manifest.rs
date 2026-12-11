@@ -1278,7 +1278,7 @@ mod tests {
             "abi": 3,
             "name": "BIMCraft Scripts",
             "icon": "script",
-            "permissions": ["update", "files"],
+            "permissions": ["files"],
             "panels": [{
                 "id": "scripts",
                 "title": "Scripts",
