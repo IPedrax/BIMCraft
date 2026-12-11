@@ -6595,8 +6595,8 @@ msgstr "Cilindro"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7467
-#: crates/core/src/render.rs:7983
+#: crates/core/src/render.rs:7471
+#: crates/core/src/render.rs:7987
 msgid "DN"
 msgstr "BAJA"
 
@@ -26028,8 +26028,8 @@ msgstr "Tipo:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7467
-#: crates/core/src/render.rs:7983
+#: crates/core/src/render.rs:7471
+#: crates/core/src/render.rs:7987
 msgid "UP"
 msgstr "SUBE"
 
