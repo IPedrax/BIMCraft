@@ -5148,7 +5148,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:541
 #: crates/ui-egui/src/plugins.rs:692
 #: crates/ui-egui/src/plugins.rs:881
-#: crates/ui-egui/src/popup.rs:132
+#: crates/ui-egui/src/popup.rs:143
 #: crates/ui-egui/src/properties.rs:5779
 #: crates/ui-egui/src/properties.rs:6288
 #: crates/ui-egui/src/publisher.rs:476
@@ -5216,7 +5216,7 @@ msgstr ""
 msgid "Close Without Loading"
 msgstr "Sluiten zonder laden"
 
-#: crates/ui-egui/src/popup.rs:130
+#: crates/ui-egui/src/popup.rs:141
 msgid "Close dialog"
 msgstr "Dialoogvenster sluiten"
 
