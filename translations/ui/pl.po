@@ -6198,18 +6198,18 @@ msgstr "Powierzchnia = indeks trójkąta + współrzędne barycentryczne; krawę
 #: crates/ui-egui/src/shortcuts.rs:232
 #: crates/ui-egui/src/shortcuts.rs:235
 msgid "Failed to read file: {}"
-msgstr ""
+msgstr "Nie udało się odczytać pliku: {}"
 
 #: crates/ui-egui/src/browser.rs:755
 #: crates/ui-egui/src/editor/nested.rs:381
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
 msgid "Families"
-msgstr ""
+msgstr "Rodziny"
 
 #: crates/ui-egui/src/fillpatterns.rs:520
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
-msgstr ""
+msgstr "Rodziny równoległych linii: linie rysunkowe — mm na papierze, takie same w każdej skali; linie modelowe — mm w budynku."
 
 #: crates/core/src/schedule.rs:203
 #: crates/ui-egui/src/editor/document.rs:569
@@ -6220,119 +6220,119 @@ msgstr "Rodzina"
 
 #: crates/ui-egui/src/editor/exists.rs:521
 msgid "Family Already Exists"
-msgstr ""
+msgstr "Rodzina już istnieje"
 
 #: crates/ui-egui/src/editor/document.rs:1744
 msgid "Family Category"
-msgstr ""
+msgstr "Kategoria rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:798
 #: crates/ui-egui/src/editor/document.rs:1667
 msgid "Family Category and Parameters"
-msgstr ""
+msgstr "Kategoria i parametry rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:797
 msgid "Family Category and Parameters: the family's name and category"
-msgstr ""
+msgstr "Kategoria i parametry rodziny: nazwa i kategoria rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:747
 msgid "Family Editor"
-msgstr ""
+msgstr "Edytor rodziny"
 
 #: crates/ui-egui/src/editor/visibility.rs:72
 msgid "Family Element Visibility Settings"
-msgstr ""
+msgstr "Ustawienia widoczności elementów rodziny"
 
 #: crates/ui-egui/src/editor/extrusion.rs:219
 msgid "Family Element Visibility Settings: the views and detail levels it is drawn in"
-msgstr ""
+msgstr "Ustawienia widoczności elementów rodziny: widoki i poziomy szczegółowości, w których są rysowane"
 
 #: crates/ui-egui/src/parameters.rs:1304
 #: crates/ui-egui/src/parameters.rs:1454
 msgid "Family Name"
-msgstr ""
+msgstr "Nazwa rodziny"
 
 #: crates/ui-egui/src/parameters.rs:1205
 msgid "Family Parameter"
-msgstr ""
+msgstr "Parametr rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:1759
 msgid "Family Parameters"
-msgstr ""
+msgstr "Parametry rodziny"
 
 #: crates/ui-egui/src/editor.rs:273
 msgid "Family Type"
-msgstr ""
+msgstr "Typ rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:804
 #: crates/ui-egui/src/editor/document.rs:1666
 msgid "Family Types"
-msgstr ""
+msgstr "Typy rodziny"
 
 #: crates/ui-egui/src/editor/document.rs:803
 msgid "Family Types: the family's parameters, their formulas, and its types"
-msgstr ""
+msgstr "Typy rodziny: parametry rodziny, ich formuły i typy"
 
 #: crates/ui-egui/src/lib.rs:7213
 msgid "Family document: {}"
-msgstr ""
+msgstr "Dokument rodziny: {}"
 
 #: crates/ui-egui/src/editor/document.rs:1739
 #: crates/ui-egui/src/editor/document.rs:1953
 msgid "Family name"
-msgstr ""
+msgstr "Nazwa rodziny"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:538
 msgid "Family parameter"
-msgstr ""
+msgstr "Parametr rodziny"
 
 #: crates/ui-egui/src/adaptive_editor.rs:737
 msgid "Family parameter: {}"
-msgstr ""
+msgstr "Parametr rodziny: {}"
 
 #: crates/ui-egui/src/parameters.rs:1416
 #: crates/ui-egui/src/typeprops.rs:69
 msgid "Family:"
-msgstr ""
+msgstr "Rodzina:"
 
 #: crates/ui-egui/src/editor/document.rs:973
 #: crates/ui-egui/src/editor/document.rs:984
 msgid "Family: {}"
-msgstr ""
+msgstr "Rodzina: {}"
 
 #: crates/ui-egui/src/lib.rs:5029
 #: crates/ui-egui/src/lib.rs:5037
 msgid "Family…"
-msgstr ""
+msgstr "Rodzina…"
 
 #: crates/ui-egui/src/properties.rs:455
 msgid "Far Clip Offset"
-msgstr ""
+msgstr "Przesunięcie dalszej płaszczyzny cięcia"
 
 #: crates/ui-egui/src/settings.rs:699
 msgid "Faster for large models. If the card fails, the 3D view is drawn on the processor"
-msgstr ""
+msgstr "Szybsze dla dużych modeli. Jeśli karta zawiedzie, widok 3D będzie renderowany przez procesor"
 
 #: crates/ui-egui/src/favorites.rs:112
 #: crates/ui-egui/src/lib.rs:5690
 msgid "Favorites"
-msgstr ""
+msgstr "Ulubione"
 
 #: crates/ui-egui/src/lib.rs:5689
 msgid "Favorites: the materials and families you keep for every project; add one to this project with a click"
-msgstr ""
+msgstr "Ulubione: materiały i rodziny przechowywane dla każdego projektu; dodaj je do tego projektu jednym kliknięciem"
 
 #: crates/ui-egui/src/properties.rs:3751
 msgid "Favorites…"
-msgstr ""
+msgstr "Ulubione…"
 
 #: crates/core/src/units.rs:54
 msgid "Feet"
-msgstr ""
+msgstr "Stopy"
 
 #: crates/core/src/units.rs:55
 msgid "Feet and inches"
-msgstr ""
+msgstr "Stopy i cale"
 
 #: crates/ui-egui/src/titleblocks.rs:210
 msgid "Field"
