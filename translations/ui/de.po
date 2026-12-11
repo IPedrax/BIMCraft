@@ -139,7 +139,7 @@ msgstr ""
 msgid "3. Classify: by hand, or with your AI agent."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:308
+#: crates/ui-egui/src/plugin_panels.rs:445
 msgid "30 min hang guard"
 msgstr ""
 
@@ -631,7 +631,7 @@ msgstr ""
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:377
+#: crates/ui-egui/src/plugin_panels.rs:504
 msgid "A plugin call is already running."
 msgstr ""
 
@@ -845,7 +845,7 @@ msgstr "Oben"
 msgid "Above Leader"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1635
+#: crates/ui-egui/src/dock.rs:1643
 msgid "Above {}"
 msgstr ""
 
@@ -3403,7 +3403,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/opening.rs:200
 #: crates/ui-egui/src/parameters.rs:901
 #: crates/ui-egui/src/plugin_form.rs:546
-#: crates/ui-egui/src/plugin_panels.rs:309
+#: crates/ui-egui/src/plugin_panels.rs:449
 #: crates/ui-egui/src/plugins.rs:518
 #: crates/ui-egui/src/plugins.rs:744
 #: crates/ui-egui/src/presets.rs:422
@@ -4168,7 +4168,7 @@ msgstr "Überschreibungen löschen"
 msgid "Clear Recent Files"
 msgstr "Zuletzt verwendete Dateien löschen"
 
-#: crates/ui-egui/src/plugin_panels.rs:1000
+#: crates/ui-egui/src/plugin_panels.rs:1133
 msgid "Clear search"
 msgstr ""
 
@@ -5228,7 +5228,7 @@ msgid "Close the table and draw a member from its start to its end in the plan"
 msgstr ""
 
 #: crates/ui-egui/src/dock.rs:964
-#: crates/ui-egui/src/dock.rs:1519
+#: crates/ui-egui/src/dock.rs:1527
 #: crates/ui-egui/src/lib.rs:8402
 msgid "Close {}"
 msgstr "{} schließen"
@@ -7531,24 +7531,24 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1617
+#: crates/ui-egui/src/dock.rs:1625
 msgid "Dock Bottom"
 msgstr "Unten andocken"
 
-#: crates/ui-egui/src/dock.rs:1607
+#: crates/ui-egui/src/dock.rs:1615
 msgid "Dock Left"
 msgstr "Links andocken"
 
-#: crates/ui-egui/src/dock.rs:1612
+#: crates/ui-egui/src/dock.rs:1620
 msgid "Dock Right"
 msgstr "Rechts andocken"
 
-#: crates/ui-egui/src/dock.rs:1650
+#: crates/ui-egui/src/dock.rs:1658
 msgid "Dock in the Views"
 msgstr "In den Ansichten andocken"
 
 #: crates/ui-egui/src/dock.rs:967
-#: crates/ui-egui/src/dock.rs:1522
+#: crates/ui-egui/src/dock.rs:1530
 msgid "Dock {}"
 msgstr "Andocken {}"
 
@@ -8860,7 +8860,7 @@ msgstr ""
 msgid "Exit"
 msgstr "Beenden"
 
-#: crates/ui-egui/src/dock.rs:1531
+#: crates/ui-egui/src/dock.rs:1539
 msgid "Exit Full Screen {}"
 msgstr ""
 
@@ -9860,7 +9860,7 @@ msgid "Flipped hand"
 msgstr "Anschlag umgedreht"
 
 #: crates/ui-egui/src/dock.rs:1024
-#: crates/ui-egui/src/dock.rs:1707
+#: crates/ui-egui/src/dock.rs:1715
 #: crates/ui-egui/src/lib.rs:8424
 msgid "Float"
 msgstr "Schweben"
@@ -10359,7 +10359,7 @@ msgstr "Eingefroren"
 msgid "Full"
 msgstr "Voll"
 
-#: crates/ui-egui/src/dock.rs:1533
+#: crates/ui-egui/src/dock.rs:1541
 msgid "Full Screen {}"
 msgstr ""
 
@@ -12503,7 +12503,7 @@ msgstr ""
 msgid "Left"
 msgstr "Links"
 
-#: crates/ui-egui/src/dock.rs:1631
+#: crates/ui-egui/src/dock.rs:1639
 msgid "Left of {}"
 msgstr ""
 
@@ -13948,7 +13948,7 @@ msgstr "Menüband minimieren"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Menüband auf seine Registerkarten minimieren"
 
-#: crates/ui-egui/src/dock.rs:1542
+#: crates/ui-egui/src/dock.rs:1550
 msgid "Minimize {}"
 msgstr ""
 
@@ -15045,7 +15045,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Kein Host in diesem Netzwerk hat diesen Code: Geben Sie auch die Adresse des Hosts ein"
 
-#: crates/ui-egui/src/plugin_panels.rs:1053
+#: crates/ui-egui/src/plugin_panels.rs:1186
 msgid "No items"
 msgstr ""
 
@@ -15108,7 +15108,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr "Noch keine Zeilen: {} ist leer."
 
-#: crates/ui-egui/src/plugin_panels.rs:1051
+#: crates/ui-egui/src/plugin_panels.rs:1184
 msgid "No script matches"
 msgstr ""
 
@@ -15545,7 +15545,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:319
 #: crates/ui-egui/src/plugin_form.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:963
+#: crates/ui-egui/src/plugin_panels.rs:1096
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
 #: crates/ui-rune/src/status.rs:39
@@ -19172,7 +19172,7 @@ msgid "Refined draws solid plum guides and a pill badge; Classic the dashed mage
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:585
-#: crates/ui-egui/src/plugin_panels.rs:286
+#: crates/ui-egui/src/plugin_panels.rs:380
 #: crates/ui-egui/src/plugins.rs:886
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
@@ -19865,7 +19865,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "Verkleinern"
 
-#: crates/ui-egui/src/dock.rs:1542
+#: crates/ui-egui/src/dock.rs:1550
 msgid "Restore {}"
 msgstr ""
 
@@ -20441,8 +20441,7 @@ msgstr ""
 msgid "Running {}…"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:302
-#: crates/ui-egui/src/plugin_panels.rs:314
+#: crates/ui-egui/src/plugin_panels.rs:431
 #: crates/ui-egui/src/pyaddins.rs:995
 msgid "Running…"
 msgstr ""
@@ -20451,7 +20450,7 @@ msgstr ""
 msgid "Runs"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:976
+#: crates/ui-egui/src/plugin_panels.rs:1109
 #: crates/ui-egui/src/plugins.rs:554
 msgid "Runs the plugin's command"
 msgstr ""
@@ -20885,7 +20884,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:990
+#: crates/ui-egui/src/plugin_panels.rs:1123
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr ""
@@ -22129,15 +22128,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Weiche Linien (Anti-Aliasing)"
 
-#: crates/ui-egui/src/dock.rs:1660
+#: crates/ui-egui/src/dock.rs:1668
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1651
+#: crates/ui-egui/src/dock.rs:1659
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1655
+#: crates/ui-egui/src/dock.rs:1663
 msgid "Snap Right"
 msgstr ""
 
@@ -23373,7 +23372,7 @@ msgstr ""
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1625
+#: crates/ui-egui/src/dock.rs:1633
 msgid "Tab with {}"
 msgstr "Registerkarte mit {}"
 
@@ -24382,12 +24381,12 @@ msgstr ""
 msgid "The plugin may now use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:258
+#: crates/ui-egui/src/plugin_panels.rs:352
 #: crates/ui-rune/src/app/plugins.rs:116
 msgid "The plugin's panel couldn't be shown"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:564
+#: crates/ui-egui/src/plugin_panels.rs:697
 #: crates/ui-rune/src/discipline/pluginpanel.rs:266
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
@@ -28214,7 +28213,7 @@ msgstr ""
 msgid "automatic"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:308
+#: crates/ui-egui/src/plugin_panels.rs:445
 msgid "batch"
 msgstr ""
 
@@ -29848,7 +29847,7 @@ msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:583
-#: crates/ui-egui/src/plugin_panels.rs:963
+#: crates/ui-egui/src/plugin_panels.rs:1096
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
 #: crates/ui-rune/src/status.rs:37
@@ -30050,7 +30049,7 @@ msgstr "{}:"
 #: crates/ui-egui/src/plugin_form.rs:270
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/plugin_form.rs:288
-#: crates/ui-egui/src/plugin_panels.rs:779
+#: crates/ui-egui/src/plugin_panels.rs:912
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
 msgstr ""
@@ -30096,7 +30095,7 @@ msgid "{}: Name"
 msgstr "{}: Name"
 
 #: crates/ui-egui/src/plugin_form.rs:453
-#: crates/ui-egui/src/plugin_panels.rs:781
+#: crates/ui-egui/src/plugin_panels.rs:914
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
 msgstr ""
