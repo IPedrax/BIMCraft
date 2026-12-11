@@ -453,9 +453,9 @@ mod tests {
         let mut s = Session::new();
         s.script(
             r#"text_type {"name": "2.5mm", "font": "IBM Plex Sans"}
-            title_block {"name": "Carrier", "font": "IBM Plex Sans", "texts": [{"at": [4,20], "text": "TITLE {SHEET_NUMBER}", "size": 3.5}]}
-            sheet {"name": "Lettering", "title_block": "Carrier"}
-            text {"view": "A101", "text": "Review note AV 123", "at": [30,40], "angle": 17}"#,
+            sheet {"name": "Lettering", "title_block": "none"}
+            text {"view": "A101", "text": "Review note AV 123", "at": [30,40], "angle": 17}
+            text {"view": "A101", "text": "TITLE A101", "at": [300,20]}"#,
         )
         .unwrap();
         let id = s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Sheet(_))).unwrap().0;

@@ -261,11 +261,31 @@ every later stage needs first.
    done with it. Changed in review: no size dialog and no Sheet Size or Orientation; a type's paper is its Sheet Width and
    Sheet Height, length type parameters edited in Family Types (Revit's own), a new family one type of the standard's
    paper; the paper's edges reference planes held by labelled dimensions, snapped and dimensioned to.*
-2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper is the type's;
-   `sheet::draw` draws the family; the Default Title Block made from the standard; New Sheet asks for a type; Properties'
-   Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
-   selecting the title block on the paper. The old `TitleBlock` and a sheet's own size still work beside it until stage
-   7, so `main` keeps opening every project.
+2. **Sheets use a title block family, and the old title block goes** (changed in review, 2026-12-10: stages 2 and 7
+   together, the old title block dropped entirely rather than kept beside the new one).
+   - A sheet's title block is a title block family placed on it (an `Annotation` element, as Revit's is a family instance
+     on the sheet), at the paper's origin, one a sheet at most; it can't be moved, turned or mirrored. The sheet's paper is
+     its type's Sheet Width and Sheet Height; a sheet with none keeps its own `size` and `orientation`.
+   - View > Title Block (TB) opens **Select Title Block**: the project's title block types, and None; OK places the one
+     picked on the open sheet, in place of the one it has. New Sheet asks the same. Properties' Type Selector changes it.
+   - `title_block {sheet, type}` places it (`"Family: Type"`, or `none` to take it off); `sheet {title_block, size,
+     orientation}` places one as it makes the sheet, the type with that paper, made (Revit's New Size) when the family has
+     none. A project with no title block family gets the **Default Title Block**, made from the standard (stage 1's
+     starter) with labels in its box.
+   - Labels read the sheet: a title block family's built-in parameters (Revit's category parameters: Sheet Number, Sheet
+     Name, Scale, Project Name, Client Name, Current Revision, …) are worked out from the sheet and the project's
+     information where it is drawn.
+   - **Project parameters for Sheets and Title Blocks.** Two new categories, `sheet` and `titleblock`. A title block
+     family's parameter of the same name as one of them is that parameter: for Title Blocks, its value is the placed title
+     block's, for Sheets the sheet's (Properties of the sheet), and for Project Information the project's; its label
+     shows it.
+   - **Gone:** `Model::title_blocks` and `title_values`, a sheet's `title_block` name and `fields`, `titleblock.rs`'s
+     drawing, the built-in title box drawn by `sheet.rs`, View > Title Blocks' dialog, the `title_values` command, and
+     favorites of the old kind. FORMAT 22: `Model::migrate` turns each old title block into a family of that name (lines,
+     fills and texts as symbols, `{KEY}` as labels, sheet fields as instance parameters, project fields as parameters with
+     the project's value; logos wait for pictures in families, stage 4), and each sheet's title block into one placed on it.
+     A DXF read by `title_block {path}` and the starters (`title_starters.rs`, the Ukrainian standard's) become families the
+     same way.
 3. **Labels.** In two parts:
    - **3a, in its own PR:** a label's parts, Edit Label, New Parameter, and `{…}` texts opened as labels in annotation
      families. This fixes problems 1 to 3 under *Labels today*.
@@ -276,10 +296,7 @@ every later stage needs first.
    editor, parameter bindings.
 6. **CAD into a title block family.** `from_dxf` makes symbols and labels; Insert > Import CAD in the Family Editor; Make
    Label; `title_block {path}` makes a family.
-7. **Replace the old title block.** The FORMAT bump and migration (title blocks to families, a sheet's size and
-   orientation to a type, both fields gone), starters, the Ukrainian standard, favorites, the `title_block` command on
-   families, the View > Title Blocks dialog retired, docs moved into
-   [views and graphics](areas/views-and-graphics.md) and [annotation families](areas/annotation-families.md).
+7. **Replace the old title block:** done in stage 2, by review.
 
 **Done in stage 1, found along the way:** the Family Editor's canvas for an annotation family is framed and lettered as a building
 plan. It shows the four elevation marks, and `family::views::Staged::fitted` zooms out until they fit, down to 5% of the

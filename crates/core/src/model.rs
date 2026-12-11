@@ -271,7 +271,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
-pub const FORMAT: u32 = 21;
+/// 22: a sheet's title block is a title block family placed on it (an `annotation` of a family of the `title_block`
+/// category, at the paper's origin), and its paper that family type's; a sheet may hold values of project parameters
+/// (`params`), which may be for sheets and title blocks. The project's own title blocks (`title_blocks`), their project
+/// values (`title_values`) and a sheet's `title_block` and `fields` are gone: a file of 21 holding them has each title
+/// block turned into a family of that name and placed on the sheets that named it, the built-in one into the Default Title
+/// Block (`Model::migrate`). A build that reads up to 21 would draw its built-in title box over the family's.
+pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3135,12 +3141,18 @@ pub struct Sheet {
     /// Whether it lies landscape (the default) or portrait on that paper.
     #[serde(default, skip_serializing_if = "is_landscape")]
     pub orientation: SheetOrientation,
-    /// The project's title block it's drawn with (`Model::title_blocks`), by name; empty, the built-in title box; `none`
-    /// ([`crate::titleblock::NONE`]), no title block at all: no border, title box or folding marks.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub title_block: String,
-    /// Its values of its title block's sheet fields (and of an automatic field it gives one to), by uppercase key.
+    /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
+    /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
+    /// Read from a file of FORMAT 21 or older only, and never written: the project's title block it was drawn with, by
+    /// name; empty, the built-in title box; `none` ([`crate::titleblock::NONE`]), none at all. `Model::migrate` places the
+    /// title block family it becomes on the sheet.
+    #[serde(default, skip_serializing)]
+    pub title_block: String,
+    /// Read from a file of FORMAT 21 or older only, and never written: its values of its title block's sheet fields, by
+    /// uppercase key, which `Model::migrate` gives the title block placed on it.
+    #[serde(default, skip_serializing)]
     pub fields: BTreeMap<String, String>,
 }
 
@@ -3908,6 +3920,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -3935,6 +3948,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -5469,7 +5483,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 32] = [
+pub const PARAMETER_CATEGORIES: [&str; 34] = [
     "wall",
     "floor",
     "ceiling",
@@ -5502,6 +5516,8 @@ pub const PARAMETER_CATEGORIES: [&str; 32] = [
     "cable",
     "project",
     "material",
+    "sheet",
+    "titleblock",
 ];
 
 impl ProjectParameter {
@@ -5839,12 +5855,13 @@ pub struct Model {
     /// Its model group types, by name: the members each one placed holds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub model_groups: BTreeMap<String, crate::groups::GroupType>,
-    /// Its title blocks, by name: what a sheet that names one draws in its bottom right corner, and the fields it fills in.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// Read from a file of FORMAT 21 or older only, and never written: its own title blocks, by name, which
+    /// `Model::migrate` turns into title block families.
+    #[serde(default, skip_serializing)]
     pub title_blocks: BTreeMap<String, crate::titleblock::TitleBlock>,
-    /// Its values of its title blocks' project fields (and of an automatic field it gives one to), by uppercase key: what
-    /// every sheet's title block says for them.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// Read from a file of FORMAT 21 or older only, and never written: its values of its title blocks' project fields, by
+    /// uppercase key, which `Model::migrate` makes the values of the families' parameters they become.
+    #[serde(default, skip_serializing)]
     pub title_values: BTreeMap<String, String>,
     /// Its reinforcement presets, by name: the parameters `reinforce` takes for a kind of host, kept to arm others alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -7666,6 +7683,11 @@ impl Model {
                     self.set_info(field, v);
                 }
             }
+        }
+        // 21 to 22: title blocks are families placed on sheets (`title_block::migrate`).
+        if self.format < 22 {
+            // A title block that won't be a family (rare: one a file holds broken) leaves its sheets with none.
+            let _ = crate::family::title_block::migrate(self);
         }
         // 20 to 21: a detail group's members are elements of its own. Its type names what its members are made of by name,
         // so they are made once the names are names again, after this (`Model::place_old_groups`, in `after_read`). Model
@@ -10109,6 +10131,37 @@ impl Model {
         }
     }
 
+    /// The title block on sheet `sheet`, as Revit's is a family instance on it: its id and the annotation of a title block
+    /// family it is. None for a sheet with none, or no sheet.
+    pub fn title_block_on(&self, sheet: impl Key) -> Option<(Id, &Annotation)> {
+        let g = self.guid(sheet);
+        self.sheet(g)?;
+        self.on_sheet(g).into_iter().find_map(|id| match self.elements.get(id) {
+            Some(Element::Annotation(a)) if a.view == g && self.families.get(&a.family).is_some_and(|f| f.is_title_block()) => {
+                Some((id, a))
+            }
+            _ => None,
+        })
+    }
+
+    /// The paper sheet `sheet` is on, width and height in mm: its title block type's Sheet Width and Sheet Height, as
+    /// Revit's; a sheet with none, its own size and orientation ([`Sheet::paper`]).
+    pub fn sheet_paper(&self, sheet: impl Key) -> Option<P2> {
+        let sh = self.sheet(self.guid(sheet))?;
+        match self.title_block_on(self.guid(sheet)) {
+            Some((_, a)) => self.families.get(&a.family).and_then(|f| f.paper(&a.type_name)).or_else(|| sh.paper()),
+            None => sh.paper(),
+        }
+    }
+
+    /// The category of project parameters element `e` takes: its own, but `titleblock` for a title block placed on a sheet.
+    pub fn parameter_category(&self, e: &Element) -> &'static str {
+        match e {
+            Element::Annotation(a) if self.families.get(&a.family).is_some_and(|f| f.is_title_block()) => "titleblock",
+            _ => e.category(),
+        }
+    }
+
     /// The box 3D view `view` is cut to, its min and max corners: none when it has none, or it's turned off.
     pub fn section_box(&self, view: impl Key) -> Option<([f64; 3], [f64; 3])> {
         match self.elements.get(view) {
@@ -11595,13 +11648,26 @@ impl Model {
                     let names: Vec<&str> = self.families.keys().map(String::as_str).collect();
                     format!("{who}: family `{}` doesn't exist (there are: {})", a.family, names.join(", "))
                 })?;
-                if !f.is_annotation() {
+                if f.is_title_block() {
+                    // As Revit's: on a sheet, at its paper's origin, one a sheet.
+                    if self.sheet(a.view).is_none() {
+                        return Err(format!("{who}: family `{}` is a title block's, which goes on a sheet", a.family));
+                    }
+                    if a.at != P2(0.0, 0.0) || a.angle != 0.0 || a.mirrored {
+                        return Err(format!(
+                            "{who}: a title block stands at its sheet's origin, unturned: it can't be moved, rotated or mirrored"
+                        ));
+                    }
+                } else if !f.is_annotation() {
                     return Err(format!(
                         "{who}: family `{}` is a component's, not an annotation family (its category is not `annotation`)",
                         a.family
                     ));
                 }
-                if let Some(k) = a.params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k)) {
+                // A title block may hold a value of a project parameter for title blocks it hasn't of its own.
+                let project_own =
+                    |k: &str| f.is_title_block() && self.parameters.get(k).is_some_and(|p| p.categories.iter().any(|c| c == "titleblock"));
+                if let Some(k) = a.params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k) && !project_own(k)) {
                     let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
                     return Err(format!("{who}: `{k}` isn't a parameter of `{}` (there are: {})", a.family, names.join(", ")));
                 }
@@ -11997,13 +12063,6 @@ impl Model {
             t.check(n, &self.line_patterns)?;
             self.check_heading_family(&t.heading, &format!("grid type `{n}`"))?;
         }
-        for (n, t) in &self.title_blocks {
-            t.check(n)?;
-            if let Some((i, l)) = t.logos.iter().enumerate().find(|(_, l)| !self.images.contains_key(&l.image)) {
-                return Err(format!("title block `{n}`: logo {i} is of picture `{}`, which the project doesn't hold", l.image));
-            }
-        }
-        crate::titleblock::check_values("the project's title fields", &self.title_values)?;
         if self.spot_coordinate_types.len() > crate::spots::MAX_TYPES {
             return Err(format!(
                 "the project has {} spot coordinate types; it holds up to {}",
@@ -12719,6 +12778,7 @@ impl Model {
             primary_plans,
             primary_names,
             sheet_numbers,
+            title_blocks,
             placed,
             detail_numbers,
             spans,
@@ -12773,14 +12833,19 @@ impl Model {
                 checked?;
                 continue;
             }
+            // A title block's parameter for sheets or the project is theirs: the sheet's or the project's value is lettered.
+            if let Some(whose) = crate::family::title_block::read_from(self, e, k) {
+                return Err(format!("{who}: `{k}` is a parameter of {whose}: its value is the {whose}'s, set there"));
+            }
             if e.family().and_then(|(f, _)| self.families.get(f)).is_some_and(|f| f.parameters.iter().any(|p| p.name == *k)) {
                 continue;
             }
+            let category = self.parameter_category(e);
             let p = self
                 .parameters
                 .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == e.category()))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {}s; add it with `parameter`", e.category()))?;
+                .filter(|p| p.categories.iter().any(|c| c == category))
+                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
             if p.scope == Scope::Type {
                 return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
             }
@@ -13394,6 +13459,16 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                // One title block a sheet.
+                if let Element::Annotation(a) = e
+                    && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
+                    && !title_blocks.insert(a.view)
+                {
+                    return Err(format!(
+                        "{who}: sheet {} has a title block already; change its type with `title_block`",
+                        self.sheet(a.view).map_or("", |s| s.number.as_str())
+                    ));
+                }
             }
             Element::DetailGroup(g) => {
                 view_ok(g.view, true)?;
@@ -14258,55 +14333,12 @@ impl Model {
                 if !sheet_numbers.insert(sh.number.as_str()) {
                     return Err(format!("{who}: another sheet is already numbered `{}`", sh.number));
                 }
-                let Some(P2(width, height)) = sh.paper() else {
+                let Some(P2(_, _)) = sh.paper() else {
                     return Err(format!(
                         "{who}: size `{}` isn't a paper size: ISO A0–A4 or B1–B4, ARCH A–E or E1–E3, ANSI A–E, SUPER B, or width x height in mm, {MIN_PAPER} to {MAX_PAPER} a side",
                         sh.size
                     ));
                 };
-                if let Some((tb_name, [_, hi])) = self.title_block_of(sh).and_then(|(n, tb)| tb.drawing_area.map(|a| (n, a)))
-                    && (hi.0 > width || hi.1 > height)
-                {
-                    return Err(format!(
-                        "{who}: title block `{}` drawing area extends outside {width} × {height} mm paper on sheet {}",
-                        tb_name, sh.number
-                    ));
-                }
-                // The title block is drawn its standard's size in the bottom right corner, inside the border: paper
-                // smaller than that would squeeze it until the sheet's name runs over its number. A sheet with none has
-                // nothing there to squeeze.
-                let definition = self.standard_definition();
-                let m = self.standard_margins(&sh.size);
-                let (least_width, least_height) = m.least_paper();
-                if !sh.has_no_title_block() && (width < least_width - 1e-6 || height < least_height - 1e-6) {
-                    let mm = |x: f64| (x * 100.0).round() / 100.0;
-                    return Err(format!(
-                        "{who} `{}`: paper {} x {} mm is too small for {}'s title block, {} x {} mm inside margins of {} mm left, {} mm \
-                         right, {} mm top and {} mm bottom: make it at least {} mm wide and {} mm tall, or pick a named size",
-                        sh.number,
-                        mm(width),
-                        mm(height),
-                        definition.name,
-                        mm(m.title_width),
-                        mm(m.title_height),
-                        mm(m.left),
-                        mm(m.right),
-                        mm(m.top),
-                        mm(m.bottom),
-                        mm(least_width),
-                        mm(least_height),
-                    ));
-                }
-                if !sh.title_block.is_empty() && !sh.has_no_title_block() && !self.title_blocks.contains_key(&sh.title_block) {
-                    let there: Vec<&str> = self.title_blocks.keys().map(String::as_str).collect();
-                    return Err(format!(
-                        "{who}: there's no title block `{}` (the project has {}); `title_block` makes one, \"\" is the built-in one \
-                         and `none` none at all",
-                        sh.title_block,
-                        if there.is_empty() { "none of its own".to_string() } else { there.join(", ") }
-                    ));
-                }
-                crate::titleblock::check_values(&who, &sh.fields)?;
             }
             Element::Viewport(v) => {
                 let Some(sheet) = self.sheet(v.sheet) else {
@@ -14774,6 +14806,8 @@ struct Tally<'a> {
     /// A primary plan's name, and the name of its level: the one name a view may share with a level is its own.
     primary_names: BTreeMap<&'a str, &'a str>,
     sheet_numbers: BTreeSet<&'a str>,
+    /// The sheets a title block stands on: one each.
+    title_blocks: BTreeSet<Guid>,
     /// Each view on a sheet: the sheet.
     placed: BTreeMap<Guid, Guid>,
     detail_numbers: BTreeSet<(Guid, u64)>,
@@ -14828,6 +14862,9 @@ impl<'a> Tally<'a> {
         }
         self.primary_names.extend(other.primary_names);
         once(&mut self.sheet_numbers, other.sheet_numbers)?;
+        for sheet in other.title_blocks {
+            self.title_blocks.insert(sheet).then_some(())?;
+        }
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
         }

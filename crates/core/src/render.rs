@@ -8551,7 +8551,9 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
     if !f.is_paper() {
         return;
     }
-    let values = match f.values(&a.type_name, &a.params) {
+    // A title block's labels read its sheet and the project ([`crate::family::title_block::values_on`]).
+    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.params) };
+    let values = match values {
         Ok(v) => v,
         Err(e) => {
             note_once(d, format!("annotation {}: {e}", a.family));

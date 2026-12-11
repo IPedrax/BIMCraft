@@ -2163,6 +2163,18 @@ impl BimApp {
                             .add_filter(t("BIMCraft family"), &[bimcraft_core::files::FAMILY])
                             .set_file_name(bimcraft_core::files::file_name(&name, bimcraft_core::files::FAMILY));
                         self.ask_file(ctx, dialog, true, move |app, path| {
+                            // Named after the file it's saved as, as Revit's: the file holds that name, which loading it gives.
+                            let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).filter(|s| !s.is_empty());
+                            let name = match stem {
+                                Some(stem) if stem != name => match draft.execute("family", &json!({"name": name, "rename": stem})) {
+                                    Ok(_) => stem,
+                                    Err(text) => {
+                                        app.status = Status { text, error: true };
+                                        return;
+                                    }
+                                },
+                                _ => name,
+                            };
                             match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
                                 // tab is active, and Save writes to this file from now on; closed, the file is all there is.

@@ -103,6 +103,12 @@ pub(super) struct Draft {
 }
 
 impl Draft {
+    /// The same draft under name `name`: what a family saved to a file is, named after it.
+    pub(super) fn renamed(mut self, name: &str) -> Draft {
+        self.name = name.to_string();
+        self
+    }
+
     fn of(ed: &FamilyEditor) -> Draft {
         Draft {
             name: ed.name.clone(),

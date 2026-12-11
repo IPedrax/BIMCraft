@@ -188,6 +188,16 @@ impl FamilyEditor {
             .iter()
             .filter(|p| !p.derived && !p.name.trim().is_empty())
             .map(|p| Row { name: p.name.trim().to_string(), kind: p.kind, shared: None, of: None, instance: Some(p.instance) })
+            // A title block's labels may show what every sheet has, as Revit's Title Blocks category does: its number, name and
+            // scale, and the project's information, filled in where it is placed.
+            .chain(
+                (self.category == Category::TitleBlock)
+                    .then_some(bimcraft_core::family::title_block::BUILT_IN)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(n, _)| !self.params.iter().any(|p| p.name.trim() == *n))
+                    .map(|(n, _)| Row { name: (*n).to_string(), kind: Holds::Text, shared: None, of: None, instance: None }),
+            )
             .collect();
         let rows = d.rows(&own, base);
         let dictionaries: Vec<(String, String)> = base.dictionaries.iter().map(|(n, r)| (n.clone(), r.path.clone())).collect();

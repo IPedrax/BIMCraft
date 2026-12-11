@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
-use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry, TitleBlockEntry};
+use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
 use crate::geom::{self, P2};
 use crate::graphics::{self, Graphics, Group, Look, Override, ViewTemplate};
@@ -1964,57 +1964,38 @@ pub static ALL: &[Command] = &[
         ui_msg!("Sheet"),
         &[],
         "{number?, name?, size?: ISO A0–A4|ISO B1–B4|ARCH A–E|ARCH E1–E3|ANSI A–E|SUPER B|width x height in mm, \
-         orientation?: landscape|portrait, title_block?, fields?: {KEY: text}} a sheet of paper (A3 landscape by default), \
-         with a title block: the built-in one, or the project's `title_block` of that name (see `title_block`), its sheet \
-         fields filled in from `fields`, or with `title_block` \"none\" (or false) none at all: no border, title box or \
-         folding marks, for one drawn on the sheet itself; named sizes landscape, custom ones as given, 100 to 1219.2 mm a \
-         side and, with a title block, wide enough for the standard's title block and margins (210 mm, 211.75 under ANSI); \
-         `portrait` swaps the paper's width and height and keeps the views where they are; numbers run A101, A102…. \
-         `modify` changes them later: `orientation` (landscape or portrait), `title_block` (\"\" or true for the built-in, \
-         \"none\" or false for none), `fields` (a key's value null to clear it)",
+         orientation?: landscape|portrait, title_block?, params?} a sheet, with a title block family placed on it at its \
+         paper's origin, as Revit's: `title_block` \"Family: Type\" (or the family's name), the project's first title block \
+         family without one (the Default Title Block, made from the standard, when it has none), or \"none\" (or false) for \
+         none at all. Its paper is the title block type's Sheet Width and Sheet Height: `size` and `orientation` pick the \
+         family's type of that paper (the standard's by default), and make one (Revit's New Size) when it has none. A sheet \
+         with no title block is on paper of its own `size` and `orientation` (A3 landscape by default): named sizes \
+         landscape, custom ones as given, 100 to 1219.2 mm a side; `portrait` swaps the paper's width and height and keeps \
+         the views where they are. `params` are its values of the project parameters for sheets, which its title block's \
+         labels of them letter (`modify` changes them later). Numbers run A101, A102…. Returns {id, number, title_block: \
+         \"Family: Type\" or null}",
         new_sheet,
     ),
     edit_files(
         "title_block",
-        ui_msg!("Title Blocks"),
-        &[],
-        "{name?, like?, starter?, rename?, delete?: true, path?, units?: auto|mm|cm|m|in|ft, width?, height?, font?, drawing_area?, template_border?, sizes?, \
-         lines?, fills?, texts?, fields?} a title block of the project's own, as Revit's title block families with labels, which a sheet names to be \
-         drawn with it in its bottom right corner, inside the border, in place of the built-in title box. Without `name`, the \
-         project's title blocks, its title fields' values and the automatic fields. drawing_area [[left,bottom],[right,top]] is in sheet mm for automatic placement; template_border:true omits the standard frame and keeps fold marks. Other lengths are mm on paper from the title \
-         block's bottom left corner: `width` and `height` its box; `font` what letters its texts (Arial unless told; any the system has); `lines` [{points: [[x, y], …], closed?, pen?: 0 to 16 (1)}]; \
-         `fills` [{rings: [[[x, y], …], …]}], filled through (a logo); `texts` [{at: [x, y] on the baseline, text, size?: \
-         capitals mm (2.5), angle?: degrees, align?: left|center|right, width_factor?: 0.1 to 10 (1), color?: [r, g, b], \
-         wrap?: [width, height] mm, which wraps its words and shrinks it until it fits that box}]. A text may name fields as `{KEY}`: the automatic ones \
-         (PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE, DATE, SHEET_INDEX, SHEET_COUNT, REVISION) or the title block's `fields` \
-         [{key, label?, scope?: sheet|project, default?}]: a project field has one value for every sheet (`title_values`), a \
-         sheet field each sheet's own (`sheet`'s and `modify`'s `fields`). `path` reads a DXF (or a DWG, which the desktop and the \
-         command line read as DXF) drawn at full size on paper, in `units` (auto: the file's own, else mm): its lines, arcs, \
-         circles and polylines as lines, its solid hatches as fills, its texts as texts, moved to its extents' corner, which \
-         become its box; each key its texts name becomes a sheet field, or keeps the field it was. A new one starts as the \
-         built-in title box drawn as one (`like` another, or a `starter`: a ready-made one with the project's information in it, which the \
-         listing names: ISO 7200, ASME Y14.1 and NBR 16752 each for small papers and large ones, original layouts with their labels in the \
-         project's language), and what's given goes over it. `sizes` [\"A3\", \"ANSI D\", …] are the papers it is for: a sheet that names no \
-         title block is drawn with the first of the project's, by name, that lists its paper, else the built-in one; a sheet's `elements` \
-         say it as `title_block_by_size`. A starter lists its papers, so loading one changes how the sheets of those papers are drawn \
-         (`sizes: []` leaves it for sheets that name it). `logos` [{path | image, at: [x, y], width?, height?}] places pictures in it, under its \
-         lines and lettering: a `path` is a PNG or a JPEG file (kept in the project once, as a texture's picture is; a transparent PNG \
-         is over white), an `image` a picture of the project's; `at` is its bottom left corner and `width` or `height` its size in mm \
-         from the title block's bottom left corner (one alone keeps its proportions; up to 250 mm a side, 8 to a title block); the \
-         list replaces the block's, `[]` or null takes them all away",
+        ui_msg!("Title Block"),
+        &["TB"],
+        "{sheet?, type?, name?, starter?, path?, units?: auto|mm|cm|m|in|ft, sizes?} title blocks, as Revit's: families of the \
+         `title_block` category (`family` makes and edits one in full). With `sheet` (an id or a number), puts the title block \
+         `type` (\"Family: Type\", or a family's name for its type of the standard's paper, else its first) on that sheet at \
+         its paper's origin, in place of the one it has, or with `type` \"none\" takes it off; the sheet's paper is the \
+         type's. With `name`, makes a title block family of that name from a `starter` (a ready-made one: ISO 7200, ASME \
+         Y14.1 and NBR 16752 each for small papers and large ones, its labels in the project's language), from a DXF `path` \
+         (or a DWG, which the desktop and the command line read as DXF) drawn at full size on paper, in `units` (auto: the \
+         file's own, else mm): its lines, arcs, circles and polylines as lines, its solid hatches as fills and its texts as \
+         labels, or the built-in box; what it draws stands in the bottom right corner inside the standard's border, and a \
+         `{KEY}` its texts name becomes a label of a parameter of that name, or of the built-in one it is (SHEET_NUMBER is \
+         Sheet Number). `sizes` [\"A3\", \"A1\", …] are its types' papers (A3 without). Without either, the project's title \
+         block families and their types' papers, the built-in parameters every title block's labels read (Sheet Number, Sheet \
+         Name, Scale, Project Name, Client Name, …), which a sheet and the project's information fill in, and the starters",
         title_block,
         // The DXF or DWG `path` names, when it names one.
         Files::Conditional,
-    ),
-    edit(
-        "title_values",
-        ui_msg!("Title Block Values"),
-        &[],
-        "{values?: {KEY: text or null}} the project's values of its title blocks' project fields (and of an automatic field, \
-         DATE say, to give every sheet that instead): a key's null clears it. A key of the project's information (CLIENT, \
-         PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR, ORGANIZATION, ORGANIZATION_DESCRIPTION, BUILDING) \
-         sets that field of it, as `project_info` does. Without `values`, what they are, the information's among them",
-        title_values,
     ),
     edit(
         "place",
@@ -2258,11 +2239,12 @@ pub static ALL: &[Command] = &[
         "favorite",
         ui_msg!("Favorites"),
         &[],
-        "{action?: list|save|load|delete, kind?: material|family|title_block, name?, as?, replace?, path?} the user's favorites, \
-         kept in a file of their own (`path`; by default in their configuration folder) for every project to use: `save` the \
-         project's material, family or title block `name` (a material with the picture its texture is made of, a family with \
-         the materials it is made of, a title block with the pictures of its logos), under another name with `as`; `load` a favorite into the project, under another name with `as`, or over \
-         one it has already with `replace`; `delete` one from the favorites; `list` them (the default)",
+        "{action?: list|save|load|delete, kind?: material|family, name?, as?, replace?, path?} the user's favorites, kept in a \
+         file of their own (`path`; by default in their configuration folder) for every project to use: `save` the project's \
+         material or family `name` (a material with the picture its texture is made of, a family with the materials it is \
+         made of; a title block is a family), under another name with `as`; `load` a favorite into the project, under another \
+         name with `as`, or over one it has already with `replace` (a title block an older version kept comes in as a title \
+         block family); `delete` one from the favorites; `list` them (the default)",
         favorite,
         Files::Conditional,
     )
@@ -5652,21 +5634,21 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
         }
         Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("orientation".into(), json!(sh.orientation));
-            extra.insert("paper".into(), json!(sh.paper()));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some((name, tb)) = m.title_block_of(sh) {
-                // Named by none, drawn with the one that lists its paper.
-                if sh.title_block.is_empty() {
-                    extra.insert("title_block_by_size".into(), json!(name));
+            // The title block family placed on it, `Family: Type`, and its id; none, null. Its paper is the type's.
+            match m.title_block_on(id) {
+                Some((tb, a)) => {
+                    extra.insert("title_block".into(), json!(format!("{}: {}", a.family, a.type_name)));
+                    extra.insert("title_block_id".into(), json!(tb));
+                    if let Ok(said) = crate::family::title_block::lettered(m, id) {
+                        extra.insert("lettered".into(), json!(said));
+                    }
                 }
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
+                None => {
+                    extra.insert("title_block".into(), Value::Null);
+                }
             }
+            extra.insert("orientation".into(), json!(sh.orientation));
+            extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));
@@ -14292,7 +14274,9 @@ fn rotate_project_north(s: &mut Session, p: &Value) -> R {
     // What has a place in plan turns; what hasn't (levels, sheets, links worked out from the points) stays.
     let m = &s.model;
     let all: BTreeSet<Id> = m.elements.keys().copied().collect();
-    let ids: Vec<Id> = all.iter().copied().filter(|id| transformed(c, m, *id, &mo, &all).is_ok()).collect();
+    // A title block stands at its sheet's origin, as paper does.
+    let paper = |id: &Id| m.elements.get(*id).is_some_and(|e| m.parameter_category(e) == "titleblock");
+    let ids: Vec<Id> = all.iter().copied().filter(|id| !paper(id) && transformed(c, m, *id, &mo, &all).is_ok()).collect();
     relocate(c, s, &ids, &mo, None)?;
     let m = s.model_mut();
     let co = &mut m.coordinates;
@@ -16975,6 +16959,9 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
     })?;
+    if f.is_title_block() {
+        return Err(bad(c, format!("family `{family}` is a title block's: put it on a sheet with `title_block {{sheet, type}}`")));
+    }
     if !f.is_annotation() {
         return Err(bad(
             c,
@@ -21537,39 +21524,164 @@ fn view_title(m: &Model, id: impl Key) -> String {
 
 fn new_sheet(s: &mut Session, p: &Value) -> R {
     let c = "sheet";
+    only(c, p, &["number", "name", "size", "orientation", "title_block", "params"])?;
     let m = &s.model;
     let number = match string(c, p, "number")? {
         Some(n) => n,
         None => {
-            let taken: BTreeSet<&str> = m
-                .elements
-                .values()
-                .filter_map(|e| match e {
-                    Element::Sheet(sh) => Some(sh.number.as_str()),
-                    _ => None,
-                })
-                .collect();
+            let taken: BTreeSet<&str> = m.rare("sheet").into_iter().filter_map(|id| m.sheet(id).map(|sh| sh.number.as_str())).collect();
             (101..).map(|n| format!("A{n}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
         }
     };
     let name = string(c, p, "name")?.unwrap_or_else(|| m.language.word(msg!("Unnamed")).into());
+    let sized = p.get("size").is_some_and(|v| !v.is_null()) || p.get("orientation").is_some_and(|v| !v.is_null());
     let size = string(c, p, "size")?.map_or_else(|| "A3".into(), |z| z.trim().to_ascii_uppercase());
     let orientation = match p.get("orientation") {
         Some(v) if !matches!(v, Value::Null) => sheet_orientation(c, v)?,
         _ => SheetOrientation::Landscape,
     };
-    let title_block = match p.get("title_block") {
-        v if absent(v) => String::new(),
-        Some(v) => sheet_title_block(c, v)?,
-        None => String::new(),
+    let params: BTreeMap<String, Value> = match p.get("params") {
+        None | Some(Value::Null) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`params` is {{parameter: value}}, not {v}"))),
     };
-    let fields = match p.get("fields") {
-        v if absent(v) => BTreeMap::new(),
-        Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
-        None => BTreeMap::new(),
+    let which = TitleChoice::of(c, p.get("title_block"))?;
+    let sheet = Sheet { number: number.clone(), name, size, orientation, params, ..Sheet::default() };
+    let paper = sheet.paper().filter(|_| sized);
+    let id = s.model_mut().insert(Element::Sheet(sheet));
+    let placed = put_title_block(s.model_mut(), id, which, paper).map_err(|e| bad(c, e))?;
+    Ok(json!({"id": id, "number": number, "title_block": placed}))
+}
+
+/// What `sheet`'s `title_block` and `title_block`'s `type` say: the project's first title block family (left out, "" or
+/// true), none (`none`, or false), or a family by name, and a type of it (`Family: Type`).
+enum TitleChoice {
+    First,
+    None,
+    Named(String, Option<String>),
+}
+
+impl TitleChoice {
+    fn of(c: &str, v: Option<&Value>) -> Result<TitleChoice, String> {
+        match v {
+            None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(TitleChoice::First),
+            Some(Value::Bool(false)) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if crate::titleblock::means_none(n) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if n.trim().is_empty() => Ok(TitleChoice::First),
+            Some(Value::String(n)) => Ok(match n.split_once(':') {
+                Some((f, t)) if !t.trim().is_empty() => TitleChoice::Named(f.trim().to_string(), Some(t.trim().to_string())),
+                _ => TitleChoice::Named(n.trim().trim_end_matches(':').trim().to_string(), None),
+            }),
+            Some(v) => Err(bad(c, format!("a title block is \"Family: Type\", a family's name, or \"none\" (or false), not {v}"))),
+        }
+    }
+}
+
+/// Sheet `sheet` given the title block `which` says at its paper's origin, in place of the one it has (keeping its values
+/// the new one has a parameter for), or none: of `paper` where that's given, the family's type of that paper, made where it
+/// has none. A project with no title block family gets the Default Title Block for [`TitleChoice::First`]. What it has now,
+/// `Family: Type`, or null.
+fn put_title_block(m: &mut Model, sheet: Id, which: TitleChoice, paper: Option<P2>) -> Result<Value, String> {
+    use crate::family::title_block as tb;
+    let had = m.title_block_on(sheet).map(|(id, a)| (id, a.params.clone()));
+    let (family, ty) = match which {
+        TitleChoice::None => {
+            if let Some((id, _)) = had {
+                m.elements.remove(id);
+            }
+            return Ok(Value::Null);
+        }
+        TitleChoice::Named(family, ty) => {
+            let f = m.families.get(&family).ok_or_else(|| {
+                let there: Vec<&str> = m.families.iter().filter(|(_, f)| f.is_title_block()).map(|(n, _)| n.as_str()).collect();
+                format!("there's no title block family `{family}` (there are: {})", there.join(", "))
+            })?;
+            if !f.is_title_block() {
+                return Err(format!("family `{family}` isn't a title block's"));
+            }
+            if let Some(t) = &ty
+                && !f.types.contains_key(t)
+            {
+                let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+                return Err(format!("title block `{family}` has no type `{t}` (there are: {})", names.join(", ")));
+            }
+            (family, ty)
+        }
+        TitleChoice::First => {
+            let default = m.language.word(tb::DEFAULT).to_string();
+            let first = m
+                .families
+                .get_key_value(&default)
+                .filter(|(_, f)| f.is_title_block())
+                .map(|(n, _)| n.clone())
+                .or_else(|| m.families.iter().find(|(_, f)| f.is_title_block()).map(|(n, _)| n.clone()));
+            match first {
+                Some(n) => (n, None),
+                None => {
+                    let (name, f) = tb::default_family(m)?;
+                    let mut named = name.clone();
+                    let mut k = 2;
+                    while m.families.contains_key(&named) {
+                        named = format!("{name} {k}");
+                        k += 1;
+                    }
+                    m.families.insert(named.clone(), f);
+                    (named, None)
+                }
+            }
+        }
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
-    Ok(json!({"id": id, "number": number}))
+    let ty = match (ty, paper) {
+        (Some(t), _) => t,
+        (None, Some(paper)) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            match tb::type_of_paper(f, paper) {
+                Some(t) => t,
+                None => {
+                    let size = m.sheet(sheet).map(|sh| sh.size.clone()).unwrap_or_default();
+                    let mut f = f.clone();
+                    let t = tb::add_paper_type(&mut f, paper, &tb::type_name(&size, paper));
+                    f.check(&|_| true)?;
+                    m.families.insert(family.clone(), f);
+                    t
+                }
+            }
+        }
+        (None, None) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            // The type of the standard's paper, else the first.
+            let size = m.standard().default_sheet_size();
+            crate::model::paper(size)
+                .and_then(|p| tb::type_of_paper(f, p))
+                .or_else(|| f.types.keys().next().cloned())
+                .ok_or_else(|| format!("title block `{family}` has no type"))?
+        }
+    };
+    let f = m.families.get(&family).ok_or("the title block family went")?;
+    let params: BTreeMap<String, Value> = had
+        .as_ref()
+        .map(|(_, p)| p.iter().filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+    let a = crate::model::Annotation {
+        view: m.guid(sheet),
+        family: family.clone(),
+        type_name: ty.clone(),
+        at: P2(0.0, 0.0),
+        angle: 0.0,
+        mirrored: false,
+        params,
+    };
+    match had {
+        Some((id, _)) => {
+            if let Some(e) = m.elements.get_mut(id) {
+                *e = Element::Annotation(a);
+            }
+        }
+        None => {
+            m.insert(Element::Annotation(a));
+        }
+    }
+    Ok(json!(format!("{family}: {ty}")))
 }
 
 /// A sheet's `orientation` as `sheet` and `modify` take it: `landscape` (the default) or `portrait`.
@@ -21585,265 +21697,103 @@ fn sheet_orientation(c: &str, v: &Value) -> Result<SheetOrientation, String> {
     }
 }
 
-/// A sheet's `title_block` as `sheet` and `modify` take it: `""` or true the built-in one, `none` in any case or false none
-/// at all ([`crate::titleblock::NONE`]), else the name of a title block of the project's (`Model::check` sees it's there).
-fn sheet_title_block(c: &str, v: &Value) -> Result<String, String> {
-    use crate::titleblock::{NONE, means_none};
-    match v {
-        Value::Bool(true) => Ok(String::new()),
-        Value::Bool(false) => Ok(NONE.into()),
-        Value::String(n) if means_none(n) => Ok(NONE.into()),
-        Value::String(n) => Ok(n.trim().to_string()),
-        _ => Err(bad(
-            c,
-            format!("`title_block` is a title block's name, \"\" (or true) for the built-in one or \"{NONE}\" (or false), not {v}"),
-        )),
-    }
-}
-
-/// `v`, fields' values by key (`{KEY: text or null}`), over `old`: each key uppercase, a null taking the key's value away.
-fn field_values(c: &str, key: &str, v: &Value, old: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
-    let o = v.as_object().ok_or_else(|| bad(c, format!("`{key}` is {{KEY: text or null}}, not {v}")))?;
-    let mut out = old.clone();
-    for (k, x) in o {
-        if !crate::titleblock::valid_key(k) {
-            return Err(bad(c, format!("`{k}` isn't a field's key: letters, digits and `_`, starting with a letter")));
-        }
-        let k = k.to_ascii_uppercase();
-        match x {
-            Value::Null => {
-                out.remove(&k);
-            }
-            Value::String(t) => {
-                out.insert(k, t.clone());
-            }
-            Value::Number(n) => {
-                out.insert(k, n.to_string());
-            }
-            _ => return Err(bad(c, format!("`{key}`'s `{k}` is text, or null to clear it, not {x}"))),
-        }
-    }
-    Ok(out)
-}
-
-fn title_values(s: &mut Session, p: &Value) -> R {
-    let c = "title_values";
-    only(c, p, &["values"])?;
-    match p.get("values") {
-        v if absent(v) => {}
-        Some(Value::Object(given)) => {
-            // A field of the project's information (CLIENT, PROJECT_NUMBER, …) goes to it, where title blocks read it; any other
-            // key is a title value.
-            let (mut info, mut rest) = (Vec::new(), Map::new());
-            for (k, v) in given {
-                match (crate::project_info::field_of_key(k), v) {
-                    (Some(f), Value::Null) => info.push((f, String::new())),
-                    (Some(f), Value::String(t)) => info.push((f, t.trim().to_string())),
-                    (Some(_), v) => return Err(bad(c, format!("`values`: `{k}` is text or null, not {v}"))),
-                    (None, v) => {
-                        rest.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            let values = field_values(c, "values", &Value::Object(rest), &s.model.title_values)?;
-            if values != s.model.title_values {
-                s.model_mut().title_values = values;
-            }
-            for (f, v) in info {
-                if s.model.project_info().and_then(|(_, i)| i.get(f)).unwrap_or("") != v {
-                    s.model_mut().set_info(f, v);
-                }
-            }
-        }
-        Some(v) => {
-            field_values(c, "values", v, &s.model.title_values)?;
-        }
-        None => {}
-    }
-    let mut all = s.model.title_values.clone();
-    all.extend(s.model.info_title_values().into_iter().filter(|(_, v)| !v.is_empty()));
-    Ok(json!({"values": all}))
-}
-
 fn title_block(s: &mut Session, p: &Value) -> R {
-    use crate::titleblock::{self, TitleBlock};
+    use crate::family::title_block as tb;
     let c = "title_block";
-    only(
-        c,
-        p,
-        &[
-            "name",
-            "like",
-            "starter",
-            "rename",
-            "delete",
-            "path",
-            "units",
-            "width",
-            "height",
-            "font",
-            "drawing_area",
-            "template_border",
-            "sizes",
-            "lines",
-            "fills",
-            "logos",
-            "texts",
-            "fields",
-        ],
-    )?;
-    // A starter, by name: a ready-made title block, its labels in the project's language, to start from.
-    let starter = match string(c, p, "starter")? {
-        None => None,
-        Some(n) => {
-            let made = crate::title_starters::make(&n, s.model.language).ok_or_else(|| {
-                bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", ")))
-            })?;
-            Some((n.trim().to_string(), made))
-        }
-    };
-    let name = match (name_param(c, p, "name")?, &starter) {
-        (Some(name), _) => name,
-        (None, Some((n, _))) => {
-            crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n)).map_or_else(|| n.clone(), str::to_string)
-        }
-        (None, None) => {
-            let auto: Map<String, Value> = titleblock::AUTO.iter().map(|(k, what)| ((*k).to_string(), json!(what))).collect();
-            return Ok(json!({
-                "title_blocks": s.model.title_blocks,
-                "values": s.model.title_values,
-                "auto": auto,
-                "starters": crate::title_starters::names(),
-            }));
-        }
-    };
-    if flag(c, p, "delete")? {
+    only(c, p, &["sheet", "type", "name", "starter", "path", "units", "sizes"])?;
+    // On a sheet: put one there, change it, or take it off.
+    if let Some(v) = p.get("sheet").filter(|v| !v.is_null()) {
         let m = &s.model;
-        if !m.title_blocks.contains_key(&name) {
-            return Err(bad(c, format!("there's no title block `{name}`")));
+        let sheet = match v {
+            Value::String(n) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
+            v => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
+        };
+        if p.get("type").is_none_or(Value::is_null) {
+            return Err(bad(c, "`type` is the title block to put on the sheet, \"Family: Type\", or \"none\" to take it off"));
         }
-        if let Some(sh) = m.elements.values().find_map(|e| match e {
-            Element::Sheet(sh) if sh.title_block == name => Some(sh),
-            _ => None,
-        }) {
-            return Err(bad(c, format!("sheet {} is drawn with `{name}`; give it another title block first", sh.number)));
-        }
-        s.model_mut().title_blocks.remove(&name);
-        prune_images(s.model_mut());
-        return Ok(json!({"deleted": name}));
+        let which = TitleChoice::of(c, p.get("type"))?;
+        let placed = put_title_block(s.model_mut(), sheet, which, None).map_err(|e| bad(c, e))?;
+        let id = s.model.title_block_on(sheet).map(|(id, _)| id);
+        return Ok(json!({"sheet": sheet, "title_block": placed, "id": id}));
     }
-    let m = &s.model;
-    let like = name_param(c, p, "like")?;
-    if starter.is_some() && like.is_some() {
-        return Err(bad(c, "`starter` and `like` both say what to start from; give one"));
-    }
-    let mut t = match (m.title_blocks.get(&name), like, starter) {
-        (Some(_), _, Some(_)) => {
-            return Err(bad(
-                c,
-                format!("there's already a title block `{name}`; give the starter another `name`, or change that one without `starter`"),
-            ));
-        }
-        (Some(t), ..) => t.clone(),
-        (None, Some(like), _) => {
-            m.title_blocks.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no title block `{like}` to start from")))?
-        }
-        (None, None, Some((_, made))) => made,
-        (None, None, None) => TitleBlock::default(),
+    // A starter's family is named for it unless told otherwise.
+    let starter = string(c, p, "starter")?
+        .map(|n| crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n.trim())).map_or(n.clone(), str::to_string));
+    let Some(name) = name_param(c, p, "name")?.or_else(|| starter.clone()) else {
+        let m = &s.model;
+        let families: Map<String, Value> = m
+            .families
+            .iter()
+            .filter(|(_, f)| f.is_title_block())
+            .map(|(n, f)| {
+                let types: Map<String, Value> = f.types.keys().map(|t| (t.clone(), json!(f.paper(t)))).collect();
+                (n.clone(), json!({"types": types}))
+            })
+            .collect();
+        return Ok(json!({
+            "title_blocks": families,
+            "built_in": tb::BUILT_IN.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            "starters": crate::title_starters::names(),
+        }));
     };
+    if s.model.families.contains_key(&name) {
+        return Err(bad(c, format!("there's a family `{name}` already; give another `name`, or change it with `family`")));
+    }
+    // Its papers: each a type; a starter's, those it is for.
+    let listed = starter.as_deref().and_then(|n| crate::title_starters::make(n, s.model.language)).map(|t| t.sizes);
+    let sizes: Vec<String> = match p.get("sizes") {
+        None | Some(Value::Null) => listed.filter(|l| !l.is_empty()).unwrap_or_else(|| vec!["A3".into()]),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(c, format!("`sizes` are papers' names, not {v}"))))
+            .collect::<Result<_, _>>()?,
+        Some(v) => return Err(bad(c, format!("`sizes` is [\"A3\", …], not {v}"))),
+    };
+    let mut papers: Vec<(String, P2)> = Vec::new();
+    for z in sizes.iter().take(crate::titleblock::MAX_SIZES) {
+        let paper = crate::model::paper(z).ok_or_else(|| bad(c, format!("`{z}` isn't a paper size")))?;
+        let n = tb::type_name(z, paper);
+        if !papers.iter().any(|(m, _)| *m == n) {
+            papers.push((n, paper));
+        }
+    }
     let mut notes = Vec::new();
     let mut left_out = BTreeMap::new();
-    if let Some(path) = string(c, p, "path")? {
-        let units = match string(c, p, "units")? {
-            None => None,
-            Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
-            Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
-        };
-        let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
-        notes = read_notes;
-        let titleblock::Read { title_block: read, left_out: out, note } =
-            titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
-        notes.extend(note);
-        if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
-            return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
-        }
-        // The fields it had keep their labels, whose and defaults where the drawing still names them.
-        let fields = read.fields.iter().map(|f| t.field(&f.key).cloned().unwrap_or_else(|| f.clone())).collect();
-        t = TitleBlock {
-            fields,
-            drawing_area: t.drawing_area,
-            template_border: t.template_border,
-            sizes: t.sizes.clone(),
-            logos: t.logos.clone(),
-            ..read
-        };
-        left_out = out;
-    } else if p.get("units").is_some() {
-        return Err(bad(c, "`units` is the unit of the DXF `path` names"));
-    }
-    // What's given goes over it, read as a file reads one: a key it hasn't is an error.
-    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e))?;
-    if let Some(o) = v.as_object_mut() {
-        for key in ["width", "height", "font", "drawing_area", "template_border", "sizes", "lines", "fills", "texts", "fields"] {
-            match p.get(key) {
-                None => {}
-                Some(Value::Null) => {
-                    o.remove(key);
-                }
-                Some(x) => {
-                    o.insert(key.into(), x.clone());
-                }
+    let old = match (starter, string(c, p, "path")?) {
+        (Some(_), Some(_)) => return Err(bad(c, "`starter` or `path`: what the title block is made from, not both")),
+        (Some(n), None) => crate::title_starters::make(&n, s.model.language)
+            .ok_or_else(|| bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", "))))?,
+        (None, Some(path)) => {
+            let units = match string(c, p, "units")? {
+                None => None,
+                Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
+                Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
+            };
+            let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
+            notes = read_notes;
+            let crate::titleblock::Read { title_block: read, left_out: out, note } =
+                crate::titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
+            notes.extend(note);
+            if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
+                return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
             }
+            left_out = out;
+            read
         }
-    }
-    let mut t: TitleBlock = serde_json::from_value(v).map_err(|e| bad(c, e))?;
-    for f in &mut t.fields {
-        f.key = f.key.trim().to_ascii_uppercase();
-    }
-    // Each paper once, as the sheets name it.
-    let mut papers: Vec<String> = Vec::new();
-    for z in &t.sizes {
-        let z = crate::model::paper_name(z);
-        if !papers.contains(&z) {
-            papers.push(z);
-        }
-    }
-    t.sizes = papers;
-    let m = s.model_mut();
-    // Its logos: the project's pictures by id, or files read in; each a picture, a place and a size.
-    if let Some(v) = p.get("logos") {
-        t.logos = logos_param(c, m, v)?;
-    }
-    let name = match name_param(c, p, "rename")? {
-        Some(to) if to != name => {
-            if m.title_blocks.contains_key(&to) {
-                return Err(bad(c, format!("there's already a title block `{to}`")));
+        (None, None) => {
+            if p.get("units").is_some_and(|v| !v.is_null()) {
+                return Err(bad(c, "`units` is the unit of the DXF `path` names"));
             }
-            m.title_blocks.remove(&name);
-            rename_entry(m, &LibKind::TitleBlock, &name, &to);
-            to
+            crate::titleblock::TitleBlock::default()
         }
-        _ => name,
     };
-    t.check(&name).map_err(|e| bad(c, e))?;
-    let undefined = t.undefined();
-    if m.title_blocks.get(&name) != Some(&t) {
-        m.title_blocks.insert(name.clone(), t.clone());
-    }
-    // A paper another title block lists too: of the two, the one named first is drawn on sheets that name none.
-    for z in &t.sizes {
-        if let Some((other, _)) =
-            m.title_blocks.iter().find(|(n, o)| **n != name && o.sizes.iter().any(|x| crate::model::paper_name(x) == *z))
-        {
-            notes.push(format!(
-                "paper {z} is also listed by title block `{other}`; of the two, the one named first is drawn on sheets that name none"
-            ));
-        }
-    }
-    let mut out = json!({"name": name, "title_block": t});
-    prune_images(m);
-    if !undefined.is_empty() {
-        out["undefined"] = json!(undefined);
+    old.check(&name).map_err(|e| bad(c, e))?;
+    let f = tb::from_old(&s.model, &old, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+    let types: Vec<String> = f.types.keys().cloned().collect();
+    s.model_mut().families.insert(name.clone(), f);
+    let mut out = json!({"name": name, "types": types});
+    if !old.logos.is_empty() {
+        notes.push("its pictures are left out: a title block family holds none yet".into());
     }
     if !left_out.is_empty() {
         out["left_out"] = json!(left_out);
@@ -22112,75 +22062,6 @@ fn prune_images(m: &mut Model) {
     let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
     used.extend(m.title_blocks.values().flat_map(|t| t.logos.iter().map(|l| l.image.clone())));
     m.images.retain(|id, _| used.contains(id));
-}
-
-/// A title block's `logos` as `title_block` takes them: `[{path | image, at, width?, height?}, …]`, null for none. A `path`
-/// is a PNG or a JPEG file, read into the project's pictures; an `image` is one the project holds. `at` is its bottom left
-/// corner and `width` and `height` its size in mm, from the title block's bottom left corner; one of them alone keeps the
-/// picture's proportions.
-fn logos_param(c: &str, m: &mut Model, v: &Value) -> Result<Vec<crate::titleblock::Logo>, String> {
-    use crate::titleblock::{Logo, MAX_LOGOS};
-    let list = match v {
-        Value::Null => return Ok(Vec::new()),
-        Value::Array(a) => a,
-        _ => return Err(bad(c, format!("`logos` is [{{path or image, at, width?, height?}}, …], not {v}"))),
-    };
-    if list.len() > MAX_LOGOS {
-        return Err(bad(c, format!("a title block holds up to {MAX_LOGOS} logos, not {}", list.len())));
-    }
-    let mut out = Vec::new();
-    for (i, e) in list.iter().enumerate() {
-        let o = e.as_object().ok_or_else(|| bad(c, format!("logo {i} is {{path or image, at, width?, height?}}, not {e}")))?;
-        if let Some(k) = o.keys().find(|k| !["path", "image", "at", "width", "height"].contains(&k.as_str())) {
-            return Err(bad(c, format!("logo {i}: `{k}` isn't one of path, image, at, width, height")));
-        }
-        let (path, image) = (o.get("path").filter(|v| !v.is_null()), o.get("image").filter(|v| !v.is_null()));
-        let (id, (pw, ph)) = match (path, image) {
-            (Some(_), Some(_)) => {
-                return Err(bad(
-                    c,
-                    format!("logo {i} names its picture by `path` (a file) or by `image` (one the project holds): give one"),
-                ));
-            }
-            (None, None) => return Err(bad(c, format!("logo {i} needs its file, `path`, or a picture of the project's, `image`"))),
-            (Some(path), None) => {
-                let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, format!("logo {i}: `path` is a file's path, not {path}")))?);
-                let len = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-                if len > texture::MAX_BYTES as u64 {
-                    return Err(bad(c, format!("{} is too large ({len} bytes)", path.display())));
-                }
-                let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let stem = path.file_stem().map_or_else(|| "logo".into(), |s| s.to_string_lossy().into_owned());
-                let picture = Picture::import(&stem, &bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let (id, size) = (picture.id(), picture.size());
-                if !m.images.contains_key(&id) && m.images.len() >= texture::MAX_IMAGES {
-                    return Err(bad(
-                        c,
-                        format!("the project holds {} pictures already; take a texture or a logo away first", m.images.len()),
-                    ));
-                }
-                m.images.insert(id.clone(), picture);
-                (id, size)
-            }
-            (None, Some(image)) => {
-                let id = image.as_str().ok_or_else(|| bad(c, format!("logo {i}: `image` is a picture's id, not {image}")))?.to_string();
-                let size =
-                    m.images.get(&id).map(Picture::size).ok_or_else(|| bad(c, format!("logo {i}: the project holds no picture `{id}`")))?;
-                (id, size)
-            }
-        };
-        let at = point_opt(c, e, "at")?
-            .ok_or_else(|| bad(c, format!("logo {i} needs `at`: [x, y] mm from the title block's bottom left corner")))?;
-        let aspect = ph as f64 / pw.max(1) as f64;
-        let (width, height) = match (num(c, e, "width")?, num(c, e, "height")?) {
-            (Some(w), Some(h)) => (w, h),
-            (Some(w), None) => (w, w * aspect),
-            (None, Some(h)) => (h / aspect.max(f64::MIN_POSITIVE), h),
-            (None, None) => return Err(bad(c, format!("logo {i} needs a `width` or a `height`, mm"))),
-        };
-        out.push(Logo { image: id, at, width, height });
-    }
-    Ok(out)
 }
 
 /// Two numbers, `[a, b]`, or one for both.
@@ -24220,8 +24101,11 @@ fn favorite(s: &mut Session, p: &Value) -> R {
     let c = "favorite";
     let action = string(c, p, "action")?.unwrap_or_else(|| "list".into());
     let kind = string(c, p, "kind")?.unwrap_or_else(|| "material".into());
-    if !matches!(kind.as_str(), "material" | "family" | "title_block") {
-        return Err(bad(c, format!("`kind` is material, family or title_block, not `{kind}`")));
+    if kind == "title_block" {
+        return Err(bad(c, "a title block is a family: its `kind` is family"));
+    }
+    if !matches!(kind.as_str(), "material" | "family") {
+        return Err(bad(c, format!("`kind` is material or family, not `{kind}`")));
     }
     let path = match string(c, p, "path")? {
         Some(path) => PathBuf::from(path),
@@ -24244,15 +24128,17 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 .iter()
                 .map(|(n, e)| json!({"name": n, "category": e.family.category, "types": e.family.types.keys().collect::<Vec<_>>()}))
                 .collect();
-            let title_blocks: Vec<Value> = kept
-                .title_blocks
-                .iter()
-                .map(|(n, e)| {
-                    let t = &e.title_block;
-                    json!({"name": n, "width": t.width, "height": t.height, "sizes": t.sizes, "logos": t.logos.len()})
-                })
+            // A title block an older version kept is listed with the families, as it loads.
+            let families: Vec<Value> = families
+                .into_iter()
+                .chain(
+                    kept.title_blocks
+                        .iter()
+                        .filter(|(n, _)| !kept.families.contains_key(*n))
+                        .map(|(n, e)| json!({"name": n, "category": "title_block", "types": e.title_block.sizes})),
+                )
                 .collect();
-            Ok(json!({"path": path, "materials": materials, "families": families, "title_blocks": title_blocks}))
+            Ok(json!({"path": path, "materials": materials, "families": families}))
         }
         "save" => {
             let name = need()?;
@@ -24262,14 +24148,10 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                     let entry = MaterialEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the library has no `{name}`")))?;
                     kept.materials.insert(kept_as.clone(), entry);
                 }
-                "family" => {
-                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
-                    kept.families.insert(kept_as.clone(), entry);
-                }
                 _ => {
-                    let entry =
-                        TitleBlockEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no title block `{name}`")))?;
-                    kept.title_blocks.insert(kept_as.clone(), entry);
+                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
+                    kept.title_blocks.remove(&kept_as);
+                    kept.families.insert(kept_as.clone(), entry);
                 }
             }
             kept.version = 1;
@@ -24280,8 +24162,7 @@ fn favorite(s: &mut Session, p: &Value) -> R {
             let name = need()?;
             let gone = match kind.as_str() {
                 "material" => kept.materials.remove(&name).is_some(),
-                "family" => kept.families.remove(&name).is_some(),
-                _ => kept.title_blocks.remove(&name).is_some(),
+                _ => kept.families.remove(&name).is_some() | kept.title_blocks.remove(&name).is_some(),
             };
             if !gone {
                 return Err(bad(c, format!("there's no favorite {} `{name}`", kind.replace('_', " "))));
@@ -24301,16 +24182,25 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 }
                 entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
                 prune_images(m);
-            } else if kind == "title_block" {
-                let entry = kept.title_blocks.get(&name).ok_or_else(|| bad(c, format!("there's no favorite title block `{name}`")))?;
-                if m.title_blocks.contains_key(&as_name) && !replace {
-                    return Err(bad(
-                        c,
-                        format!("the project has title block `{as_name}` already: load it `as` another name, or `replace` it"),
-                    ));
+            } else if !kept.families.contains_key(&name)
+                && let Some(entry) = kept.title_blocks.get(&name)
+            {
+                // A title block an older version kept, made a title block family as it comes in, a type for each of its papers.
+                if m.families.contains_key(&as_name) && !replace {
+                    return Err(bad(c, format!("the project has family `{as_name}` already: load it `as` another name, or `replace` it")));
                 }
-                entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
-                prune_images(m);
+                let sizes = &entry.title_block.sizes;
+                let sizes: Vec<&str> = if sizes.is_empty() { vec!["A3"] } else { sizes.iter().map(String::as_str).collect() };
+                let mut papers: Vec<(String, P2)> = Vec::new();
+                for z in sizes.into_iter().take(crate::titleblock::MAX_SIZES) {
+                    if let Some(paper) = crate::model::paper(z)
+                        && papers.iter().all(|(_, p)| *p != paper)
+                    {
+                        papers.push((crate::family::title_block::type_name(z, paper), paper));
+                    }
+                }
+                let f = crate::family::title_block::from_old(m, &entry.title_block, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+                m.families.insert(as_name.clone(), f);
             } else {
                 let entry = kept.families.get(&name).ok_or_else(|| bad(c, format!("there's no favorite family `{name}`")))?;
                 if m.families.contains_key(&as_name) && !replace {
@@ -25356,14 +25246,15 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
-                // A sheet's title block as `sheet` takes it: none as `none` or false, the built-in one as "" or true.
-                "title_block" if matches!(e, Element::Sheet(_)) => json!(sheet_title_block(c, val)?),
+                // A sheet's title block is a family placed on it, and its values of parameters its `params`.
+                "title_block" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's title block is a family placed on it: change it with `title_block {sheet, type}`"));
+                }
+                "fields" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's values are its `params`, of the project parameters for sheets"));
+                }
                 // A sheet's orientation as `sheet` takes it: landscape (the default) or portrait.
                 "orientation" if matches!(e, Element::Sheet(_)) => json!(sheet_orientation(c, val)?),
-                // A sheet's fields by their keys in capitals, as its title block names them, whatever case they're given in.
-                "fields" if matches!(e, Element::Sheet(_)) && val.is_object() => {
-                    Value::Object(val.as_object().into_iter().flatten().map(|(k, v)| (k.to_ascii_uppercase(), v.clone())).collect())
-                }
                 _ => val.clone(),
             };
             match obj.get_mut(k) {

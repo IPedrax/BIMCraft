@@ -208,8 +208,11 @@ special: it is a family with types, as Revit's.
 - **The canvas** is the paper: no elevations, the view fitted to it, its edge outlined and the drawing area dashed, neither
   printed, both drawn whatever tool is on and snapped to (`Family::outlines`); the family's dimensions stay drawn while a
   symbol is drawn; the reference planes' names stay one size on screen at any zoom, for every paper family.
-- A preview (`render {family}`) draws the type on a sheet of its own paper. Sheets don't use title block families yet
-  (stage 2 of the [plan](../titleblock-families-plan.md)).
+- A preview (`render {family}`) draws the type on a sheet of its own paper.
+- **On a sheet** it is placed at the paper's origin, one to a sheet, and the sheet's paper is its type's; its labels read the
+  sheet, the project's information and the project parameters for Sheets and Title Blocks
+  ([views and graphics](views-and-graphics.md#title-blocks)). Saved as a file of another name in the Family Editor (Save As),
+  a family takes the file's name, as Revit's, and the file holds it: `Office.bimf` loads as `Office`.
 
 ## Limitations
 

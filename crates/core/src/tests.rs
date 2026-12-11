@@ -6357,7 +6357,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
         (json!({"action": "save", "path": file}), "`name` is required"),
         (json!({"action": "delete", "name": "Nothing", "path": file}), "no favorite"),
         (json!({"action": "keep", "path": file}), "list, save, load or delete"),
-        (json!({"kind": "texture", "path": file}), "material, family or title_block"),
+        (json!({"kind": "texture", "path": file}), "material or family"),
     ] {
         let e = b.execute("favorite", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
@@ -7267,7 +7267,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
     // the next release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    // 22 is title block families' (a sheet's title block a family placed on it).
+    assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7844,27 +7845,19 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
     let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
-    assert_eq!(block_name, "UA – Title Block");
-    assert_eq!((block.width, block.height), (185.0, 55.0));
-    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
-    run(
-        &mut s,
-        "modify",
-        json!({"id": sheet, "fields": {
-            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
-            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
-            "ORGANIZATION": "Проектний інститут"
-        }}),
-    );
-    let values = crate::sheet::title_values(&s.model, sheet);
-    assert_eq!(values["STAGE"], "П");
-    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
-    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
-    assert_eq!(values["BUILDING"], "Житловий будинок");
-    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
+    assert_eq!(placed, "UA – Title Block");
+    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
+    // Its fields are the title block's parameters, the information's the project's.
+    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
+    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
+    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
+    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
+    {
+        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
+    }
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");

@@ -2160,9 +2160,9 @@ impl Family {
     }
 
     /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
-    /// Wall Thickness.
+    /// Wall Thickness, and a title block's sheet and project parameters ([`title_block::BUILT_IN`]).
     pub fn built_in(&self, name: &str) -> bool {
-        self.category.hosted() && name == WALL
+        (self.category.hosted() && name == WALL) || (self.is_title_block() && title_block::is_built_in(name))
     }
 
     /// Whether its formulas and labels may say `name`: one of its parameters, or one it works out ([`Family::built_in`]).
@@ -2538,7 +2538,8 @@ impl Family {
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
-            ("symbols", self.symbols.len(), MAX_SYMBOLS),
+            // A title block draws a whole sheet's stamp: as many as an old title block held.
+            ("symbols", self.symbols.len(), if self.is_title_block() { crate::titleblock::MAX_ITEMS } else { MAX_SYMBOLS }),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {
