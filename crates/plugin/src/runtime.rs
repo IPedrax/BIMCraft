@@ -670,10 +670,23 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
                 "commands": state.budget.commands,
                 "batch_seconds": MAX_BATCH.as_secs(),
             },
+            // The clock, as an extension of ABI 4: a guest has none, and a report that says when its run
+            // started and ended takes both times here. `text` is local time as the tables write it.
+            "now": now_json(),
         })
     };
     let text = serde_json::to_string(&info).map_err(|e| Error::new(format!("the host info isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
+}
+
+/// The host's clock for a plugin: local time as a report writes it, and the same moment in seconds since 1970, so a
+/// guest can subtract two of them. A guest has no clock of its own, and `bimcraft.info` is where it asks.
+fn now_json() -> Value {
+    let now = jiff::ZonedDateTime::now();
+    json!({
+        "unix": now.timestamp().as_second(),
+        "text": now.strftime("%Y-%m-%d %H:%M:%S").to_string(),
+    })
 }
 
 /// `bimcraft.settings`: the values the user saved in the plugin's Settings window, or `{}`.

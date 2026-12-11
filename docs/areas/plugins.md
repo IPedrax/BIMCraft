@@ -113,11 +113,14 @@ or random numbers fail with "the module imports ..."):
 BIMCraft commands, but not the commands of other plugins.
 
 `info` returns `{"app":"bimcraft","version":"…","abi":4,"units":"mm","project":"…","markdown_reports":true,
-"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800}}`. The `limits` field is an
+"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
+"now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3 or 4 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
-field understands only a string `report`, so a plugin may keep plain text for it.
+field understands only a string `report`, so a plugin may keep plain text for it. `now` is a third extension: the
+guest has no clock, so a plugin that times its run reads local time here as `text` and the same moment as `unix`
+seconds since 1970, which two calls can subtract.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
