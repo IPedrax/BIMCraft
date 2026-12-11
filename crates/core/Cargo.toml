@@ -37,7 +37,7 @@ ttf-parser = { workspace = true }
 proj4rs = { workspace = true }
 crs-definitions = { workspace = true }
 
-zip = { version = "9.2.0", default-features = false, features = ["deflate-flate2"] }
+zip = { workspace = true }
 quick-xml = { version = "0.41", features = ["serialize"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
