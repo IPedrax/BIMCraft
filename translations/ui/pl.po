@@ -4872,15 +4872,15 @@ msgstr "Biurko"
 #: crates/ui-egui/src/publisher.rs:407
 #: crates/ui-egui/src/publisher.rs:514
 msgid "Destination"
-msgstr ""
+msgstr "Miejsce docelowe"
 
 #: crates/ui-egui/src/lib.rs:6216
 msgid "Detach Top/Base"
-msgstr ""
+msgstr "Odłącz górę/podstawę"
 
 #: crates/ui-egui/src/lib.rs:6215
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
-msgstr ""
+msgstr "Odłącz górę/podstawę: przywróć górne i dolne końce ścian oraz słupów do samodzielnego stanu"
 
 #: crates/ui-egui/src/draw.rs:686
 #: crates/ui-egui/src/editor/document.rs:546
@@ -4889,80 +4889,80 @@ msgstr "Szczegół"
 
 #: crates/ui-egui/src/draw.rs:711
 msgid "Detail Group"
-msgstr ""
+msgstr "Grupa szczegółowa"
 
 #: crates/ui-egui/src/draw.rs:710
 msgid "Detail Group: click to place the group on the Options Bar"
-msgstr ""
+msgstr "Grupa szczegółowa: kliknij, aby umieścić grupę na pasku opcji"
 
 #: crates/ui-egui/src/graphics.rs:576
 #: crates/ui-egui/src/graphics.rs:621
 #: crates/ui-egui/src/graphics.rs:902
 #: crates/ui-egui/src/templates.rs:680
 msgid "Detail Level"
-msgstr ""
+msgstr "Poziom szczegółowości"
 
 #: crates/ui-egui/src/footer.rs:319
 msgid "Detail Level: Coarse draws what is cut in one poché, Medium adds the layers and the symbols of openings, Fine the patterns"
-msgstr ""
+msgstr "Poziom szczegółowości: uproszczony rysuje przekroje w jednolitym odcieniu, średni dodaje warstwy i symbole otworów, szczegółowy — wzory"
 
 #: crates/ui-egui/src/footer.rs:385
 msgid "Detail Level: the family forms the 3D view draws, as their Visibility Settings say"
-msgstr ""
+msgstr "Poziom szczegółowości: określa, które formy rodziny są rysowane w widoku 3D zgodnie z ustawieniami widoczności"
 
 #: crates/ui-egui/src/editor/document.rs:1256
 msgid "Detail Level: the forms and symbols each view of the family draws, as their Visibility Settings say"
-msgstr ""
+msgstr "Poziom szczegółowości: określa formy i symbole rysowane przez każdy widok rodziny zgodnie z ustawieniami widoczności"
 
 #: crates/ui-egui/src/editor/visibility.rs:96
 #: crates/ui-egui/src/editor.rs:1169
 msgid "Detail Levels"
-msgstr ""
+msgstr "Poziomy szczegółowości"
 
 #: crates/ui-egui/src/draw.rs:691
 msgid "Detail Line"
-msgstr ""
+msgstr "Linia szczegółowa"
 
 #: crates/ui-egui/src/draw.rs:688
 msgid "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
-msgstr ""
+msgstr "Linia szczegółowa (DL): każde kliknięcie tworzy linię od poprzedniego punktu w stylu liniowym wybranym na pasku opcji; pozostałe kształty znajdują się w panelu Rysowanie"
 
 #: crates/ui-egui/src/groups.rs:147
 msgid "Detail elements only ({})"
-msgstr ""
+msgstr "Tylko elementy szczegółowe ({})"
 
 #: crates/ui-egui/src/orbit.rs:1788
 msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
-msgstr ""
+msgstr "Pokazano szczegóły od {} do {}; pominięto {} dalszych elementów, aby zmieścić się w dostępnej pamięci."
 
 #: crates/ui-egui/src/mep.rs:74
 msgid "Device"
-msgstr ""
+msgstr "Urządzenie"
 
 #: crates/ui-egui/src/mep.rs:76
 msgid "Device (DV): an outlet or a switch, where you click on the wall; Space turns it"
-msgstr ""
+msgstr "Urządzenie (DV): gniazdo lub przełącznik, umieszczane w punkcie wskazanym na ścianie; klawisz Spacja obraca obiekt"
 
 #: crates/ui-egui/src/properties.rs:3127
 msgid "Devices"
-msgstr ""
+msgstr "Urządzenia"
 
 #: crates/ui-egui/src/dimtypes.rs:118
 #: crates/ui-egui/src/properties.rs:902
 msgid "Diagonal"
-msgstr ""
+msgstr "Ukośny"
 
 #: crates/core/src/fills.rs:408
 msgid "Diagonal Crosshatch"
-msgstr ""
+msgstr "Ukośne kreskowanie"
 
 #: crates/core/src/fills.rs:407
 msgid "Diagonal Down"
-msgstr ""
+msgstr "Ukośny w dół"
 
 #: crates/core/src/fills.rs:406
 msgid "Diagonal Up"
-msgstr ""
+msgstr "Ukośny w górę"
 
 #: crates/core/src/fixtures.rs:216
 #: crates/ui-egui/src/editor/document.rs:520
