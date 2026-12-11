@@ -279,7 +279,7 @@ A script's answer may carry the next step:
 - The next call uses the same `row` and form fields plus the keys from `next` (for example `cursor`).
 - The script decides what the cursor means (an element number, an offset, the id of the last processed one). The host
   does not interpret it.
-- If there is no `next`, the work is done. If there is, the panel in "Run all" mode starts the next batch.
+- If there is no `next`, the work is done. If there is, the panel starts the next batch itself (see C3).
 - How the plugin combines the form values and `next` is in SPEC-078.2.
 
 ### C3. Automatic batch run
