@@ -4157,30 +4157,30 @@ msgstr "Liczba"
 
 #: crates/ui-egui/src/assistant.rs:286
 msgid "Counted from what each reply reports, on this computer. The provider's own page is the bill."
-msgstr ""
+msgstr "Liczone na podstawie danych raportowanych przez każdą odpowiedź na tym komputerze. Rozliczenie określa strona dostawcy."
 
 #: crates/ui-egui/src/coordinates.rs:935
 msgid "Country"
-msgstr ""
+msgstr "Kraj"
 
 #: crates/ui-egui/src/parameters.rs:1628
 msgid "Counts up by itself each time the file is saved, so a project can tell it is behind."
-msgstr ""
+msgstr "Zwiększa się automatycznie przy każdym zapisaniu pliku, dzięki czemu projekt może wykryć, że jest nieaktualny."
 
 #: crates/ui-egui/src/reinforce.rs:186
 #: crates/ui-egui/src/reinforce.rs:343
 #: crates/ui-egui/src/reinforce.rs:345
 #: crates/ui-egui/src/reinforce.rs:490
 msgid "Cover"
-msgstr ""
+msgstr "Otulina"
 
 #: crates/ui-egui/src/properties.rs:629
 msgid "Cover Nosing"
-msgstr ""
+msgstr "Noski pokrycia"
 
 #: crates/ui-egui/src/properties.rs:630
 msgid "Cover Side Overhang"
-msgstr ""
+msgstr "Boczne wysunięcie pokrycia"
 
 #: crates/ui-egui/src/editor/document.rs:354
 #: crates/ui-egui/src/groups.rs:364
@@ -4196,57 +4196,57 @@ msgstr "Utwórz"
 
 #: crates/ui-egui/src/codes.rs:972
 msgid "Create Amendment"
-msgstr ""
+msgstr "Utwórz zmianę"
 
 #: crates/ui-egui/src/sketch.rs:156
 msgid "Create Ceiling Boundary"
-msgstr ""
+msgstr "Utwórz obrys sufitu"
 
 #: crates/ui-egui/src/mep.rs:207
 msgid "Create Circuit"
-msgstr ""
+msgstr "Utwórz obwód"
 
 #: crates/ui-egui/src/mep.rs:206
 msgid "Create Circuit: the selected devices on the selected distribution board, behind one breaker"
-msgstr ""
+msgstr "Utwórz obwód: wybrane urządzenia na wybranej tablicy dystrybucyjnej za jednym wyłącznikiem"
 
 #: crates/ui-egui/src/lib.rs:2180
 msgid "Create Extrusion Roof"
-msgstr ""
+msgstr "Utwórz dach przez wyciągnięcie"
 
 #: crates/ui-egui/src/sketch.rs:159
 msgid "Create Filled Region Boundary"
-msgstr ""
+msgstr "Utwórz obrys wypełnionego obszaru"
 
 #: crates/ui-egui/src/lib.rs:2182
 msgid "Create Floor"
-msgstr ""
+msgstr "Utwórz podłogę"
 
 #: crates/ui-egui/src/sketch.rs:155
 msgid "Create Floor Boundary"
-msgstr ""
+msgstr "Utwórz obrys podłogi"
 
 #: crates/ui-egui/src/editor/document.rs:849
 msgid "Create Form"
-msgstr ""
+msgstr "Utwórz formę"
 
 #: crates/ui-egui/src/editor/document.rs:848
 msgid "Create Form: a solid or a void of the lines selected: one closed profile extruded, two or more lofted"
-msgstr ""
+msgstr "Utwórz formę: bryłę lub otwór z zaznaczonych linii: jeden zamknięty profil wyciągany lub co najmniej dwa łączone"
 
 #: crates/ui-egui/src/context.rs:113
 #: crates/ui-egui/src/groups.rs:132
 #: crates/ui-egui/src/groups.rs:374
 msgid "Create Group"
-msgstr ""
+msgstr "Utwórz grupę"
 
 #: crates/ui-egui/src/groups.rs:369
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
-msgstr ""
+msgstr "Utwórz grupę (GP): zaznacz elementy modelu albo linie szczegółowe, obszary, notatki i wymiary widoku; dla zróżnicowanego zaznaczenia program spyta, jaki typ pogrupować"
 
 #: crates/ui-egui/src/draw.rs:719
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
-msgstr ""
+msgstr "Utwórz grupę (GP): zaznaczone linie szczegółowe, wypełnione obszary, notatki i wymiary zostaną połączone w jedną grupę szczegółową"
 
 #: crates/ui-egui/src/groups.rs:367
 msgid "Create Group (GP): the selected lines, regions, notes and dimensions made one detail group"
