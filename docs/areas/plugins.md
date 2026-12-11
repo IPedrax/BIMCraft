@@ -518,6 +518,9 @@ A function's answer fills the list:
 - `fields` — the same subset of the schema as `params` (`boolean`, `integer`, `number`, `string`, `enum`, `level`,
   `library`, `selection`, `length`, `area`, `volume`, `angle`, `path`) with `default`, `minimum`, `maximum`, `title`,
   `description`, `required`. The host draws a form when the row is expanded; the values live in the window's memory.
+  `fields` may differ from one answer to the next (a plugin may declare them in the script it just re-read): a row whose
+  array changed gets a new form, the values of the fields whose `id` is still there are carried over, and a new field
+  starts at its `default`. A row whose array is the same keeps its form and the values typed into it.
 - An action calls a function of **this** plugin with `{"row": "<id>", ...the field values}`; one call is one undo
   step. A foreign function is dropped with one line in the log. During the call the panel shows "Running…" and
   disables the buttons; an error or a limit works as with any function.
@@ -527,7 +530,8 @@ A function's answer fills the list:
 - An action's `icon` is optional: without it (or with an unknown name) the button is drawn **without an icon**, words
   only. Scripts' actions carry no icons.
 - Rows are refreshed by `on_open`, the Refresh button and after an action; typing and expanding don't call the
-  plugin.
+  plugin. Each of those reads the rows' `fields` afresh, so a field added to or removed from a row appears or goes
+  without reopening the panel, and the values typed into the fields that remain are kept.
 - `list` is interactive; `table` remains read-only.
 
 ### Icons

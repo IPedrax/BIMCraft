@@ -650,3 +650,57 @@ fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
     assert!(!h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
     assert!(h.query_by_label("3 / 3").is_none(), "the bar left with the run");
 }
+
+#[test]
+fn a_row_whose_fields_change_gets_a_new_form_and_keeps_the_values_of_the_fields_that_remain() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let name = "plugin:sample:areas";
+    let row = |fields: serde_json::Value| json!([{"id": "01", "title": "01. Project report", "fields": fields}]);
+    // The panel's first answer: one row with one field.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    let model = h.state().session.model.clone();
+    {
+        let state = h.state_mut().plugin_panel_states.get_mut(name).expect("the panel has a state");
+        assert!(state.open_row("01"), "the row opens");
+        assert_eq!(state.row_form("01").expect("the row has a form").field_names(), ["level"]);
+        state.row_form_mut("01").expect("the row has a form").set_text("level", "Level 2");
+    }
+    // The plugin adds a field: the form is rebuilt, the level typed into it is carried over, and the new field starts at
+    // its default.
+    h.state_mut()
+        .apply_panel_list_for_test(
+            name,
+            row(json!([
+                {"id": "level", "type": "string", "title": "Level"},
+                {"id": "start", "type": "string", "title": "Start", "default": "start"}
+            ])),
+        )
+        .unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level", "start"], "the new field is there");
+        let values = form.resolve_values(&model).expect("the form resolves");
+        assert_eq!(values["level"], json!("Level 2"), "the value typed is carried over");
+        assert_eq!(values["start"], json!("start"), "the new field starts at its default");
+        assert!(state.row_open("01"), "the row stays open");
+    }
+    // The field goes: it leaves the form, and the level is still there.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level"], "the field that went left the form");
+        assert_eq!(form.resolve_values(&model).expect("the form resolves")["level"], json!("Level 2"));
+        assert!(state.row_open("01"), "the row is still open");
+    }
+}

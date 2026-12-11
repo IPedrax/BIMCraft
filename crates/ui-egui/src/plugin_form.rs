@@ -62,6 +62,10 @@ pub struct PluginForm {
     pub label: String,
     fields: Vec<PluginField>,
     pub error: Option<String>,
+    /// The `fields` the form was built from, as the answer gave them: a list row's schema may change between answers,
+    /// and the window compares it with this to know whether the form still fits. Empty for a function's and a Settings
+    /// window's form, whose schema doesn't change while the window is open.
+    schema: Vec<Value>,
 }
 
 impl PluginForm {
@@ -74,7 +78,7 @@ impl PluginForm {
     /// The form of `function`, its fields as they start: their defaults, the project's first level or library entry, or
     /// what the schema says.
     pub fn from_schema(function: &Function, model: &Model) -> PluginForm {
-        let mut form = PluginForm { label: function.label.clone(), fields: Vec::new(), error: None };
+        let mut form = PluginForm { label: function.label.clone(), fields: Vec::new(), error: None, schema: Vec::new() };
         let Some(properties) = function.params.get("properties").and_then(Value::as_object) else { return form };
         let required: Vec<&str> = function
             .params
@@ -105,7 +109,7 @@ impl PluginForm {
     }
 
     fn from_fields(fields: &[Value], model: &Model, settings: bool) -> PluginForm {
-        let mut form = PluginForm { label: String::new(), fields: Vec::new(), error: None };
+        let mut form = PluginForm { label: String::new(), fields: Vec::new(), error: None, schema: fields.to_vec() };
         let units = model.units;
         let levels: Vec<String> = model.levels().iter().map(|(_, level)| level.name.clone()).collect();
         for entry in fields {
@@ -149,6 +153,12 @@ impl PluginForm {
         self.resolve(model)
     }
 
+    /// The `fields` the form was built from: a list row's answer is compared with them, and a changed schema rebuilds the
+    /// form, keeping the values of the fields that remain.
+    pub(crate) fn schema(&self) -> &[Value] {
+        &self.schema
+    }
+
     /// The fields' ids top to bottom: the test of a settings window's order, which follows the manifest's array.
     #[cfg(test)]
     pub(crate) fn field_names(&self) -> Vec<&str> {
@@ -179,36 +189,49 @@ impl PluginForm {
         }
     }
 
-    /// Puts saved values into the fields: a Settings window's `state.json`, or what a row kept while it was open.
+    /// Puts saved values into the fields: a Settings window's `state.json`, or what a row kept while its `fields` changed.
+    /// A value is read as the field's kind says, and a number that arrives as text is kept as it was typed.
     pub(crate) fn apply_values(&mut self, values: &Map<String, Value>, model: &Model) {
         let units = model.units;
         for field in &mut self.fields {
             let Some(value) = values.get(&field.name) else { continue };
             match &field.kind {
                 Kind::Bool => field.on = value.as_bool().unwrap_or_default(),
+                // A value carried from a field that was text in the old schema is kept as it was typed, and the new field
+                // reads it: a row whose schema changed has no other value for that id.
                 Kind::Integer | Kind::Number => {
                     if let Some(n) = value.as_f64() {
                         field.text = n.to_string();
+                    } else if let Some(text) = value.as_str() {
+                        field.text = text.to_string();
                     }
                 }
                 Kind::Length => {
                     if let Some(mm) = value.as_f64() {
                         field.text = units.field(mm);
+                    } else if let Some(text) = value.as_str() {
+                        field.text = text.to_string();
                     }
                 }
                 Kind::Area => {
                     if let Some(mm) = value.as_f64() {
                         field.text = show_area(units, mm);
+                    } else if let Some(text) = value.as_str() {
+                        field.text = text.to_string();
                     }
                 }
                 Kind::Volume => {
                     if let Some(mm) = value.as_f64() {
                         field.text = show_volume(units, mm);
+                    } else if let Some(text) = value.as_str() {
+                        field.text = text.to_string();
                     }
                 }
                 Kind::Angle => {
                     if let Some(degrees) = value.as_f64() {
                         field.text = degrees.to_string();
+                    } else if let Some(text) = value.as_str() {
+                        field.text = text.to_string();
                     }
                 }
                 Kind::Choice(options) => {

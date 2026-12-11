@@ -91,6 +91,27 @@ impl PluginPanelState {
     pub(crate) fn running(&self) -> bool {
         self.running
     }
+
+    /// The form the window keeps for the row `id`: the test of a row whose `fields` changed.
+    pub(crate) fn row_form(&self, id: &str) -> Option<&PluginForm> {
+        self.rows.get(id)
+    }
+
+    /// The row's form, to type into it as a user does.
+    pub(crate) fn row_form_mut(&mut self, id: &str) -> Option<&mut PluginForm> {
+        self.rows.get_mut(id)
+    }
+
+    /// Opens the row `id`, as a click does, and answers whether it is open: the test of a form that stays open while
+    /// its `fields` change.
+    pub(crate) fn open_row(&mut self, id: &str) -> bool {
+        self.open_rows.insert(id.to_string())
+    }
+
+    /// Whether the row `id` is open.
+    pub(crate) fn row_open(&self, id: &str) -> bool {
+        self.open_rows.contains(id)
+    }
 }
 
 /// A button pressed: the function it calls, whether the panel's refresh runs after it, and, for a row of a list, its id
@@ -363,6 +384,17 @@ impl BimApp {
         let job = self.plugin_job.as_mut()?;
         let tx = job.test_sender.take()?;
         Some(TestJob { tx, progress: Arc::clone(&job.progress) })
+    }
+
+    /// Puts the `rows` of a `panel_catalog` answer into the panel, as a call's answer does: the test of a row's form
+    /// being rebuilt when its `fields` change.
+    pub(crate) fn apply_panel_list_for_test(&mut self, name: &str, rows: Value) -> Result<(), String> {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else {
+            return Err(format!("no plugin panel is called {name}"));
+        };
+        let answer = PanelAnswer::from_json(&json!({ "list": { "rows": rows } }))?;
+        self.apply_panel_answer(name, &panel.widgets, answer);
+        Ok(())
     }
 }
 
@@ -808,11 +840,23 @@ impl BimApp {
                 row.actions.retain(|action| functions.contains(&action.function));
             }
             // A row that hid keeps its form until it is back; a row that is gone loses it, and a new one starts at defaults.
+            // A row keeps its form while its `fields` are the same; when they change the form is rebuilt, and the values of
+            // the fields that remain are carried over by their `id` (a value the new schema can't read is left at default).
             let ids: Vec<String> = list.rows.iter().map(|row| row.id.clone()).collect();
             state.open_rows.retain(|id| ids.contains(id));
             let mut rows = BTreeMap::new();
             for row in &list.rows {
-                let form = state.rows.remove(&row.id).unwrap_or_else(|| PluginForm::from_field_list(&row.fields, &self.session.model));
+                let form = match state.rows.remove(&row.id) {
+                    Some(form) if form.schema() == row.fields.as_slice() => form,
+                    Some(old) => {
+                        let mut rebuilt = PluginForm::from_field_list(&row.fields, &self.session.model);
+                        if let Ok(values) = old.resolve_values(&self.session.model) {
+                            rebuilt.apply_values(&values, &self.session.model);
+                        }
+                        rebuilt
+                    }
+                    None => PluginForm::from_field_list(&row.fields, &self.session.model),
+                };
                 rows.insert(row.id.clone(), form);
             }
             state.rows = rows;
