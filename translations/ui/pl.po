@@ -5075,7 +5075,7 @@ msgstr "Wymiary"
 
 #: crates/ui-egui/src/editor/exists.rs:424
 msgid "Dimensions of the family you are loading can't be kept: {}"
-msgstr ""
+msgstr "Nie można zachować wymiarów rodziny, którą ładowasz: {}"
 
 #: crates/ui-egui/src/editor/connectors.rs:293
 msgid "Direction"
@@ -5083,84 +5083,84 @@ msgstr "Kierunek"
 
 #: crates/ui-egui/src/plugins.rs:503
 msgid "Disable"
-msgstr ""
+msgstr "Wyłącz"
 
 #: crates/ui-egui/src/plugins.rs:512
 msgid "Disabled"
-msgstr ""
+msgstr "Wyłączono"
 
 #: crates/ui-egui/src/context.rs:122
 msgid "Disallow Join"
-msgstr ""
+msgstr "Zablokuj połączenie"
 
 #: crates/ui-egui/src/autosave.rs:307
 #: crates/ui-egui/src/classification.rs:766
 msgid "Discard"
-msgstr ""
+msgstr "Odrzuć"
 
 #: crates/ui-egui/src/parameters.rs:754
 msgid "Discard Changes"
-msgstr ""
+msgstr "Odrzuć zmiany"
 
 #: crates/ui-egui/src/finishes.rs:60
 #: crates/ui-egui/src/finishes.rs:96
 msgid "Disconnect"
-msgstr ""
+msgstr "Odłącz"
 
 #: crates/ui-egui/src/finishes.rs:47
 msgid "Disconnect Ceiling"
-msgstr ""
+msgstr "Odłącz sufit"
 
 #: crates/ui-egui/src/finishes.rs:46
 msgid "Disconnect Floor"
-msgstr ""
+msgstr "Odłącz podłogę"
 
 #: crates/ui-egui/src/lib.rs:6176
 msgid "Disconnect Levels"
-msgstr ""
+msgstr "Odłącz poziomy"
 
 #: crates/ui-egui/src/finishes.rs:65
 msgid "Disconnected"
-msgstr ""
+msgstr "Odłączono"
 
 #: crates/ui-egui/src/lib.rs:7154
 #: crates/ui-egui/src/swap.rs:62
 msgid "Dismiss"
-msgstr ""
+msgstr "Zamknij"
 
 #: crates/ui-egui/src/editor/visibility.rs:79
 msgid "Display in 3D views and:"
-msgstr ""
+msgstr "Wyświetlaj w widokach 3D i:"
 
 #: crates/ui-egui/src/editor/work_plane.rs:205
 #: crates/ui-egui/src/workplane.rs:285
 msgid "Dissociate"
-msgstr ""
+msgstr "Rozłącz"
 
 #: crates/ui-egui/src/workplane.rs:282
 msgid "Dissociate: a component stays on its host, which it moves with"
-msgstr ""
+msgstr "Rozłącz: komponent pozostaje na elemencie bazowym i porusza się wraz z nim"
 
 #: crates/ui-egui/src/editor/work_plane.rs:204
 msgid "Dissociate: a family's work plane is always one of its planes or lines, which forms are drawn on"
-msgstr ""
+msgstr "Rozłącz: płaszczyzna robocza rodziny staje się jedną z jej płaszczyzn lub linii, na której rysowane są formy"
 
 #: crates/ui-egui/src/workplane.rs:280
 msgid "Dissociate: only a work plane on a reference plane follows it; this one follows nothing"
-msgstr ""
+msgstr "Rozłącz: tylko płaszczyzna robocza oparta na płaszczyźnie odniesienia podąża za nią; ta płaszczyzna niczego nie śledzi"
 
 #: crates/ui-egui/src/workplane.rs:278
 msgid "Dissociate: the work plane left where its reference plane is now, no longer following it"
-msgstr ""
+msgstr "Rozłącz: płaszczyzna robocza pozostaje w bieżącym położeniu płaszczyzny odniesienia i przestaje ją śledzić"
 
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
-msgstr ""
+msgstr "Tablica rozdzielcza"
 
 #: crates/core/src/panel_schedule.rs:352
 #: crates/ui-egui/src/properties.rs:2988
 msgid "Distribution System"
-msgstr ""
+msgstr "System dystrybucji"
 
 #: crates/core/src/codes.rs:350
 #: crates/ui-egui/src/electrical.rs:21
