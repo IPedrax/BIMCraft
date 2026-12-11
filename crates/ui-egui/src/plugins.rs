@@ -713,7 +713,7 @@ impl BimApp {
         let Some(mut dialog) = self.plugin_settings_open.clone() else { return };
         let model = self.session.model.clone();
         let (mut save, mut close, mut choose) = (false, false, None);
-        let r = Modal::new(UiId::new("plugin-settings"), dialog.title.clone()).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if !dialog.description.is_empty() {
                     ui.label(RichText::new(&dialog.description).color(pal().muted));
