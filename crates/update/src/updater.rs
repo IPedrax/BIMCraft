@@ -131,8 +131,7 @@ impl Updater {
     /// none keeps nothing). None when the environment variable `BIMCRAFT_NO_UPDATE_CHECK` is set, for a machine that must not phone
     /// home, and in a Flatpak, which has no network.
     pub fn desktop(prefs_path: Option<PathBuf>, wake: impl Fn() + Send + Sync + 'static) -> Option<Updater> {
-        let flatpak = detect::in_flatpak(std::env::var_os("FLATPAK_ID"), Path::new("/.flatpak-info").exists());
-        if !phones_home(std::env::var_os(NO_CHECK), flatpak) {
+        if !may_phone_home() {
             return None;
         }
         let current = Version::parse(env!("CARGO_PKG_VERSION")).ok()?;
@@ -360,6 +359,12 @@ fn fit(release: Release, install: Option<&Install>) -> Release {
         return Release { installer: None, ..release };
     }
     release
+}
+
+/// [`phones_home`] for this process: asked by the updater and by the plugins' update channels.
+pub fn may_phone_home() -> bool {
+    let flatpak = detect::in_flatpak(std::env::var_os("FLATPAK_ID"), Path::new("/.flatpak-info").exists());
+    phones_home(std::env::var_os(NO_CHECK), flatpak)
 }
 
 /// Whether the desktop app may make requests: not with `no_check` (what `BIMCRAFT_NO_UPDATE_CHECK` holds) set to anything but

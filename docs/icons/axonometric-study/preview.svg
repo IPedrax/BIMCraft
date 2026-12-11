@@ -1,0 +1,533 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="830" viewBox="0 0 1120 830">
+<title>BIMCraft modeling tools — 15 icon pairs</title>
+<defs>
+<g id="wall-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0000) translate(-31.17 -31)">
+<g transform="translate(15 56) scale(1.16)">
+<defs><clipPath id="clip1"><path d="M35 -38.75 Q35 -39.8 34.05 -40.25 L28.95 -42.71 Q28 -43.16 27.05 -42.71 L-6.05 -26.81 Q-7 -26.36 -7 -25.31 L-7 -4.41 Q-7 -3.36 -6.05 -2.91 L-0.95 -0.45 Q0 0 0.95 -0.45 L34.05 -16.35 Q35 -16.8 35 -17.85 Z"/></clipPath></defs>
+<g clip-path="url(#clip1)">
+<path d="M0 -23 L35 -39.8 L28 -43.16 L-7 -26.36 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-7 -3.36 L-7 -26.36 L0 -23 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L35 -16.8 L35 -39.8 L0 -23 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M35 -38.75 Q35 -39.8 34.05 -40.25 L28.95 -42.71 Q28 -43.16 27.05 -42.71 L-6.05 -26.81 Q-7 -26.36 -7 -25.31 L-7 -4.41 Q-7 -3.36 -6.05 -2.91 L-0.95 -0.45 Q0 0 0.95 -0.45 L34.05 -16.35 Q35 -16.8 35 -17.85 Z" fill="none" stroke-width="1.8"/>
+<path d="M-2.5 -24.2 L32.5 -41" fill="none" stroke-width="0.8"/>
+<path d="M-2.5 -24.2 L-2.5 -1.2" fill="none" stroke-width="0.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="wall-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="1.75" y="4.75" width="12.5" height="6.5" rx="1.2" fill="none"/>
+<path d="M4.6 11.1 7 4.9 M9 11.1 11.4 4.9" fill="none" stroke-width="1.25"/>
+</g>
+</g>
+<g id="door-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.8525) translate(-31.83 -26.83)">
+<g transform="translate(20 53) scale(1.15)">
+<defs><clipPath id="clip2"><path d="M-2.85 -37.28 Q-3.8 -36.82 -3.8 -35.77 L-3.8 -2.87 Q-3.8 -1.82 -2.85 -1.37 L-0.95 -0.45 Q0 0 0.92 -0.44 L2.38 -1.14 Q3.3 -1.58 3.3 -2.63 L3.3 -31.53 Q3.3 -32.58 4.25 -33.04 L16.25 -38.8 Q17.2 -39.26 17.2 -38.21 L17.2 -12.95 Q17.2 -11.9 18.15 -11.45 L20.05 -10.53 Q21 -10.08 21.95 -10.53 L23.55 -11.31 Q24.5 -11.76 24.5 -12.81 L24.5 -45.71 Q24.5 -46.76 23.55 -47.21 L21.65 -48.13 Q20.7 -48.58 19.75 -48.13 Z"/></clipPath></defs>
+<g clip-path="url(#clip2)">
+<path d="M21 -41.08 L17.2 -42.9 L17.2 -11.9 L21 -10.08 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 -35 L-3.8 -36.82 L-3.8 -1.82 L0 0 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M24.5 -46.76 L20.7 -48.58 L-3.8 -36.82 L0 -35 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L3.3 -1.58 L3.3 -32.58 L21 -41.08 L21 -10.08 L24.5 -11.76 L24.5 -46.76 L0 -35 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M-2.85 -37.28 Q-3.8 -36.82 -3.8 -35.77 L-3.8 -2.87 Q-3.8 -1.82 -2.85 -1.37 L-0.95 -0.45 Q0 0 0.92 -0.44 L2.38 -1.14 Q3.3 -1.58 3.3 -2.63 L3.3 -31.53 Q3.3 -32.58 4.25 -33.04 L16.25 -38.8 Q17.2 -39.26 17.2 -38.21 L17.2 -12.95 Q17.2 -11.9 18.15 -11.45 L20.05 -10.53 Q21 -10.08 21.95 -10.53 L23.55 -11.31 Q24.5 -11.76 24.5 -12.81 L24.5 -45.71 Q24.5 -46.76 23.55 -47.21 L21.65 -48.13 Q20.7 -48.58 19.75 -48.13 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip3"><path d="M3.3 -3.03 Q3.3 -1.98 4.3 -1.67 L18 2.64 Q19 2.96 19 1.91 L19 -26.09 Q19 -27.14 18 -27.46 L4.3 -31.77 Q3.3 -32.08 3.3 -31.03 Z"/></clipPath></defs>
+<g clip-path="url(#clip3)">
+<path d="M3.3 -1.98 L19 2.96 L19 -27.14 L3.3 -32.08 Z" fill="#b3b3b1" stroke-width="1"/>
+</g>
+<path d="M3.3 -3.03 Q3.3 -1.98 4.3 -1.67 L18 2.64 Q19 2.96 19 1.91 L19 -26.09 Q19 -27.14 18 -27.46 L4.3 -31.77 Q3.3 -32.08 3.3 -31.03 Z" fill="none" stroke-width="1.8"/>
+<ellipse cx="16.2" cy="-11.5" rx="0.95" ry="0.95" fill="#353535" stroke-width="0.45"/>
+</g>
+</g>
+</g>
+</g>
+<g id="door-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<path d="M1.45 12.8h2.65v-9 A9 9 0 0 1 13.1 12.8h1.45 M4.1 12.8v1 M13.1 12.8v1" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+</g>
+<g id="window-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9873) translate(-32.17 -30.67)">
+<g transform="translate(17 56) scale(1.23)">
+<defs><clipPath id="clip4"><path d="M29 -37.87 Q29 -38.92 28.05 -39.37 L25.45 -40.63 Q24.5 -41.08 23.55 -40.63 L-3.55 -27.61 Q-4.5 -27.16 -4.5 -26.11 L-4.5 -3.21 Q-4.5 -2.16 -3.55 -1.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z"/></clipPath></defs>
+<g clip-path="url(#clip4)">
+<path d="M0 -25 L29 -38.92 L24.5 -41.08 L-4.5 -27.16 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-4.5 -2.16 L-4.5 -27.16 L0 -25 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L29 -13.92 L29 -38.92 L0 -25 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M29 -37.87 Q29 -38.92 28.05 -39.37 L25.45 -40.63 Q24.5 -41.08 23.55 -40.63 L-3.55 -27.61 Q-4.5 -27.16 -4.5 -26.11 L-4.5 -3.21 Q-4.5 -2.16 -3.55 -1.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z" fill="none" stroke-width="1.8"/>
+<path d="M2.4 -4 Q2.4 -3.4 2.94 -3.66 L12.86 -8.42 Q13.4 -8.68 13.4 -9.28 L13.4 -16.43 Q13.4 -17.03 12.86 -16.77 L2.94 -12.01 Q2.4 -11.75 2.4 -11.15 Z" fill="#fafafa" stroke-width=".8"/>
+<path d="M2.4 -14.45 Q2.4 -13.85 2.94 -14.11 L12.86 -18.87 Q13.4 -19.13 13.4 -19.73 L13.4 -28.58 Q13.4 -29.18 12.86 -28.92 L2.94 -24.16 Q2.4 -23.9 2.4 -23.3 Z" fill="#fafafa" stroke-width=".8"/>
+<path d="M15.6 -10.34 Q15.6 -9.74 16.14 -10 L26.06 -14.76 Q26.6 -15.02 26.6 -15.62 L26.6 -22.77 Q26.6 -23.37 26.06 -23.11 L16.14 -18.35 Q15.6 -18.09 15.6 -17.49 Z" fill="#fafafa" stroke-width=".8"/>
+<path d="M15.6 -20.79 Q15.6 -20.19 16.14 -20.45 L26.06 -25.21 Q26.6 -25.47 26.6 -26.07 L26.6 -34.92 Q26.6 -35.52 26.06 -35.26 L16.14 -30.5 Q15.6 -30.24 15.6 -29.64 Z" fill="#fafafa" stroke-width=".8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="window-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.2" y="2.75" width="11.6" height="10.5" rx="1.2" fill="none"/>
+<path d="M8 3v10 M2.5 7.3h11" fill="none" stroke-width="1.2"/>
+</g>
+</g>
+<g id="roof-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9455) translate(-31.5 -32.83)">
+<g transform="translate(32 49) scale(1.03)">
+<defs><clipPath id="clip6"><path d="M20.2 -14.3 Q20.2 -15.35 19.59 -16.2 L10.81 -28.52 Q10.2 -29.38 9.24 -28.95 L1.16 -25.37 Q0.2 -24.95 -0.75 -24.49 L-20.25 -15.13 Q-21.2 -14.67 -21.2 -13.62 L-21.2 -8.15 Q-21.2 -7.1 -20.25 -6.65 L-2.15 2.04 Q-1.2 2.5 -0.25 2.04 L19.25 -7.32 Q20.2 -7.78 20.2 -8.83 Z"/></clipPath></defs>
+<g clip-path="url(#clip6)">
+<path d="M-21.2 -14.67 L0.2 -24.95 L10.2 -29.38 L-11.2 -19.1 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M-1.2 -5.07 L20.2 -15.35 L20.2 -7.78 L-1.2 2.5 Z" fill="#dededc" stroke-width="1"/>
+<path d="M-11.2 -19.1 L10.2 -29.38 L20.2 -15.35 L-1.2 -5.07 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M-1.2 2.5 L-21.2 -7.1 L-21.2 -14.67 L-11.2 -19.1 L-1.2 -5.07 Z" fill="#b3b3b1" stroke-width="1"/>
+</g>
+<path d="M20.2 -14.3 Q20.2 -15.35 19.59 -16.2 L10.81 -28.52 Q10.2 -29.38 9.24 -28.95 L1.16 -25.37 Q0.2 -24.95 -0.75 -24.49 L-20.25 -15.13 Q-21.2 -14.67 -21.2 -13.62 L-21.2 -8.15 Q-21.2 -7.1 -20.25 -6.65 L-2.15 2.04 Q-1.2 2.5 -0.25 2.04 L19.25 -7.32 Q20.2 -7.78 20.2 -8.83 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip5"><path d="M25 -14.59 Q25 -15.6 24.39 -16.46 L12.61 -32.98 Q12 -33.84 11.04 -33.41 L-0.04 -28.51 Q-1 -28.08 -1.95 -27.63 L-25.05 -16.53 Q-26 -16.08 -26 -15.07 L-26 -13.49 Q-26 -12.48 -25.04 -12.91 L-13.96 -17.81 Q-13 -18.24 -12.39 -17.38 L-0.61 -0.86 Q0 0 0.95 -0.45 L24.05 -11.55 Q25 -12 25 -13.01 Z"/></clipPath></defs>
+<g clip-path="url(#clip5)">
+<path d="M-26 -16.08 L-1 -28.08 L12 -33.84 L-13 -21.84 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -3.6 L25 -15.6 L25 -12 L0 0 Z" fill="#dededc" stroke-width="1"/>
+<path d="M-13 -21.84 L12 -33.84 L25 -15.6 L0 -3.6 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-13 -18.24 L-26 -12.48 L-26 -16.08 L-13 -21.84 L0 -3.6 Z" fill="#b3b3b1" stroke-width="1"/>
+</g>
+<path d="M25 -14.59 Q25 -15.6 24.39 -16.46 L12.61 -32.98 Q12 -33.84 11.04 -33.41 L-0.04 -28.51 Q-1 -28.08 -1.95 -27.63 L-25.05 -16.53 Q-26 -16.08 -26 -15.07 L-26 -13.49 Q-26 -12.48 -25.04 -12.91 L-13.96 -17.81 Q-13 -18.24 -12.39 -17.38 L-0.61 -0.86 Q0 0 0.95 -0.45 L24.05 -11.55 Q25 -12 25 -13.01 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="roof-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<path d="M1.4 9.25 8 3.35l6.6 5.9 M3.5 7.55v4.95 M12.5 7.55v4.95" fill="none" stroke-width="1.45"/>
+</g>
+</g>
+</g>
+<g id="floor-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9630) translate(-32 -33.33)">
+<g transform="translate(27.8 48.5) scale(1.04)">
+<defs><clipPath id="clip7"><path d="M29 -18.17 Q29 -19.22 28.05 -19.67 L8.95 -28.85 Q8 -29.3 7.05 -28.85 L-20.05 -15.83 Q-21 -15.38 -21 -14.33 L-21 -11.13 Q-21 -10.08 -20.05 -9.63 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z"/></clipPath></defs>
+<g clip-path="url(#clip7)">
+<path d="M0 -5.3 L29 -19.22 L8 -29.3 L-21 -15.38 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-21 -10.08 L-21 -15.38 L0 -5.3 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L29 -13.92 L29 -19.22 L0 -5.3 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M29 -18.17 Q29 -19.22 28.05 -19.67 L8.95 -28.85 Q8 -29.3 7.05 -28.85 L-20.05 -15.83 Q-21 -15.38 -21 -14.33 L-21 -11.13 Q-21 -10.08 -20.05 -9.63 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="floor-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<path d="M1.55 7.3 8.6 3.8l5.85 2.9-7.05 3.55z M1.55 7.3v2.55l5.85 2.95 7.05-3.55V6.7" fill="none" stroke-width="1.22"/>
+</g>
+</g>
+</g>
+<g id="stair-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0000) translate(-31.33 -31.67)">
+<g transform="translate(26.6 56) scale(1.18)">
+<defs><clipPath id="clip8"><path d="M2.7 -38.61 Q1.75 -38.16 1.75 -37.11 L1.75 -33.96 Q1.75 -32.91 0.8 -32.46 L-3.55 -30.36 Q-4.5 -29.91 -4.5 -28.86 L-4.5 -25.71 Q-4.5 -24.66 -5.45 -24.21 L-9.8 -22.11 Q-10.75 -21.66 -10.75 -20.61 L-10.75 -17.46 Q-10.75 -16.41 -11.7 -15.96 L-16.05 -13.86 Q-17 -13.41 -17 -12.36 L-17 -9.21 Q-17 -8.16 -16.05 -7.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L24.05 -11.55 Q25 -12 25 -13.05 L25 -31.95 Q25 -33 24.05 -33.45 L8.95 -40.71 Q8 -41.16 7.05 -40.71 Z"/></clipPath></defs>
+<g clip-path="url(#clip8)">
+<path d="M25 -33 L8 -41.16 L1.75 -38.16 L18.75 -30 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M18.75 -30 L1.75 -38.16 L1.75 -32.91 L18.75 -24.75 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M18.75 -24.75 L1.75 -32.91 L-4.5 -29.91 L12.5 -21.75 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M12.5 -21.75 L-4.5 -29.91 L-4.5 -24.66 L12.5 -16.5 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M12.5 -16.5 L-4.5 -24.66 L-10.75 -21.66 L6.25 -13.5 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M6.25 -13.5 L-10.75 -21.66 L-10.75 -16.41 L6.25 -8.25 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M6.25 -8.25 L-10.75 -16.41 L-17 -13.41 L0 -5.25 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -5.25 L-17 -13.41 L-17 -8.16 L0 0 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L25 -12 L25 -33 L18.75 -30 L18.75 -24.75 L12.5 -21.75 L12.5 -16.5 L6.25 -13.5 L6.25 -8.25 L0 -5.25 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M2.7 -38.61 Q1.75 -38.16 1.75 -37.11 L1.75 -33.96 Q1.75 -32.91 0.8 -32.46 L-3.55 -30.36 Q-4.5 -29.91 -4.5 -28.86 L-4.5 -25.71 Q-4.5 -24.66 -5.45 -24.21 L-9.8 -22.11 Q-10.75 -21.66 -10.75 -20.61 L-10.75 -17.46 Q-10.75 -16.41 -11.7 -15.96 L-16.05 -13.86 Q-17 -13.41 -17 -12.36 L-17 -9.21 Q-17 -8.16 -16.05 -7.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L24.05 -11.55 Q25 -12 25 -13.05 L25 -31.95 Q25 -33 24.05 -33.45 L8.95 -40.71 Q8 -41.16 7.05 -40.71 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="stair-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<path d="M1.75 12.5H5.5V9h3.75V5.5H14" fill="none" stroke-width="1.55"/>
+</g>
+</g>
+</g>
+<g id="ramp-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9571) translate(-31.83 -32)">
+<g transform="translate(24 54) scale(1.13)">
+<defs><clipPath id="clip9"><path d="M30 -30.35 Q30 -31.4 29.05 -31.85 L14.95 -38.63 Q14 -39.08 13.25 -38.35 L-15.25 -10.81 Q-16 -10.08 -16 -9.41 L-16 -8.35 Q-16 -7.68 -15.05 -7.23 L-0.95 -0.45 Q0 0 0.95 -0.45 L29.05 -13.95 Q30 -14.4 30 -15.45 Z"/></clipPath></defs>
+<g clip-path="url(#clip9)">
+<path d="M30 -31.4 L14 -39.08 L-16 -10.08 L0 -2.4 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -2.4 L-16 -10.08 L-16 -7.68 L0 0 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L30 -14.4 L30 -31.4 L0 -2.4 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M30 -30.35 Q30 -31.4 29.05 -31.85 L14.95 -38.63 Q14 -39.08 13.25 -38.35 L-15.25 -10.81 Q-16 -10.08 -16 -9.41 L-16 -8.35 Q-16 -7.68 -15.05 -7.23 L-0.95 -0.45 Q0 0 0.95 -0.45 L29.05 -13.95 Q30 -14.4 30 -15.45 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="ramp-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.8 12.15h12.3V5.25z" fill="none" stroke-width="1.5"/>
+</g>
+</g>
+<g id="column-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9512) translate(-32 -35.33)">
+<g transform="translate(32 60) scale(1.02)">
+<defs><clipPath id="clip10"><path d="M13 -6.34 Q13 -7.12 12.05 -7.57 L0.95 -12.91 Q0 -13.36 -0.95 -12.91 L-12.05 -7.57 Q-13 -7.12 -13 -6.34 L-13 -5.1 Q-13 -4.32 -12.05 -3.87 L-0.95 1.47 Q0 1.92 0.95 1.47 L12.05 -3.87 Q13 -4.32 13 -5.1 Z"/></clipPath></defs>
+<g clip-path="url(#clip10)">
+<path d="M0 -0.88 L13 -7.12 L0 -13.36 L-13 -7.12 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 1.92 L-13 -4.32 L-13 -7.12 L0 -0.88 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 1.92 L13 -4.32 L13 -7.12 L0 -0.88 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M13 -6.34 Q13 -7.12 12.05 -7.57 L0.95 -12.91 Q0 -13.36 -0.95 -12.91 L-12.05 -7.57 Q-13 -7.12 -13 -6.34 L-13 -5.1 Q-13 -4.32 -12.05 -3.87 L-0.95 1.47 Q0 1.92 0.95 1.47 L12.05 -3.87 Q13 -4.32 13 -5.1 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip11"><path d="M9 -41.27 Q9 -42.32 8.05 -42.77 L0.95 -46.19 Q0 -46.64 -0.95 -46.19 L-8.05 -42.77 Q-9 -42.32 -9 -41.27 L-9 -8.17 Q-9 -7.12 -8.05 -6.67 L-0.95 -3.25 Q0 -2.8 0.95 -3.25 L8.05 -6.67 Q9 -7.12 9 -8.17 Z"/></clipPath></defs>
+<g clip-path="url(#clip11)">
+<path d="M0 -38 L9 -42.32 L0 -46.64 L-9 -42.32 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -2.8 L-9 -7.12 L-9 -42.32 L0 -38 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 -2.8 L9 -7.12 L9 -42.32 L0 -38 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M9 -41.27 Q9 -42.32 8.05 -42.77 L0.95 -46.19 Q0 -46.64 -0.95 -46.19 L-8.05 -42.77 Q-9 -42.32 -9 -41.27 L-9 -8.17 Q-9 -7.12 -8.05 -6.67 L-0.95 -3.25 Q0 -2.8 0.95 -3.25 L8.05 -6.67 Q9 -7.12 9 -8.17 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip12"><path d="M11 -44.12 Q11 -44.82 10.05 -45.27 L0.95 -49.65 Q0 -50.1 -0.95 -49.65 L-10.05 -45.27 Q-11 -44.82 -11 -44.12 L-11 -43.02 Q-11 -42.32 -10.05 -41.87 L-0.95 -37.49 Q0 -37.04 0.95 -37.49 L10.05 -41.87 Q11 -42.32 11 -43.02 Z"/></clipPath></defs>
+<g clip-path="url(#clip12)">
+<path d="M0 -39.54 L11 -44.82 L0 -50.1 L-11 -44.82 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -37.04 L-11 -42.32 L-11 -44.82 L0 -39.54 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 -37.04 L11 -42.32 L11 -44.82 L0 -39.54 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M11 -44.12 Q11 -44.82 10.05 -45.27 L0.95 -49.65 Q0 -50.1 -0.95 -49.65 L-10.05 -45.27 Q-11 -44.82 -11 -44.12 L-11 -43.02 Q-11 -42.32 -10.05 -41.87 L-0.95 -37.49 Q0 -37.04 0.95 -37.49 L10.05 -41.87 Q11 -42.32 11 -43.02 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="column-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.5 2.1h7 M6.15 2.3v11.4 M9.85 2.3v11.4 M4.5 13.9h7" fill="none" stroke-width="1.4"/>
+</g>
+</g>
+<g id="beam-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9811) translate(-31.83 -33.33)">
+<g transform="translate(26 56) scale(1.15)">
+<defs><clipPath id="clip13"><path d="M20.2 -23.65 Q20.2 -24.7 21.15 -25.15 L26.05 -27.51 Q27 -27.96 27 -28.88 L27 -30.34 Q27 -31.26 26.05 -31.71 L10.95 -38.97 Q10 -39.42 9.05 -38.97 L-16.05 -26.91 Q-17 -26.46 -17 -25.54 L-17 -24.08 Q-17 -23.16 -16.05 -22.71 L-11.15 -20.35 Q-10.2 -19.9 -10.2 -18.85 L-10.2 -15.77 Q-10.2 -14.72 -11.15 -14.27 L-16.05 -11.91 Q-17 -11.46 -17 -10.54 L-17 -9.08 Q-17 -8.16 -16.05 -7.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L26.05 -12.51 Q27 -12.96 27 -13.88 L27 -15.34 Q27 -16.26 26.05 -16.71 L21.15 -19.07 Q20.2 -19.52 20.2 -20.57 Z"/></clipPath></defs>
+<g clip-path="url(#clip13)">
+<path d="M-17 -11.46 L10 -24.42 L16.8 -21.16 L-10.2 -8.2 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M-6.8 -6.56 L20.2 -19.52 L27 -16.26 L0 -3.3 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -3.3 L27 -16.26 L27 -12.96 L0 0 Z" fill="#dededc" stroke-width="1"/>
+<path d="M-6.8 -18.26 L20.2 -31.22 L20.2 -19.52 L-6.8 -6.56 Z" fill="#dededc" stroke-width="1"/>
+<path d="M-17 -26.46 L10 -39.42 L27 -31.26 L0 -18.3 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -18.3 L27 -31.26 L27 -27.96 L0 -15 Z" fill="#dededc" stroke-width="1"/>
+<path d="M0 0 L-17 -8.16 L-17 -11.46 L-10.2 -8.2 L-10.2 -19.9 L-17 -23.16 L-17 -26.46 L0 -18.3 L0 -15 L-6.8 -18.26 L-6.8 -6.56 L0 -3.3 Z" fill="#b3b3b1" stroke-width="1"/>
+</g>
+<path d="M20.2 -23.65 Q20.2 -24.7 21.15 -25.15 L26.05 -27.51 Q27 -27.96 27 -28.88 L27 -30.34 Q27 -31.26 26.05 -31.71 L10.95 -38.97 Q10 -39.42 9.05 -38.97 L-16.05 -26.91 Q-17 -26.46 -17 -25.54 L-17 -24.08 Q-17 -23.16 -16.05 -22.71 L-11.15 -20.35 Q-10.2 -19.9 -10.2 -18.85 L-10.2 -15.77 Q-10.2 -14.72 -11.15 -14.27 L-16.05 -11.91 Q-17 -11.46 -17 -10.54 L-17 -9.08 Q-17 -8.16 -16.05 -7.71 L-0.95 -0.45 Q0 0 0.95 -0.45 L26.05 -12.51 Q27 -12.96 27 -13.88 L27 -15.34 Q27 -16.26 26.05 -16.71 L21.15 -19.07 Q20.2 -19.52 20.2 -20.57 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="beam-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3.25h10 M8 3.5v9 M3 12.75h10" fill="none" stroke-width="1.85"/>
+</g>
+</g>
+<g id="footing-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9630) translate(-32 -33.17)">
+<g transform="translate(32 54.2) scale(1.12)">
+<defs><clipPath id="clip14"><path d="M23 -15.49 Q23 -16.54 22.05 -16.99 L0.95 -27.13 Q0 -27.58 -0.95 -27.13 L-22.05 -16.99 Q-23 -16.54 -23 -15.49 L-23 -12.09 Q-23 -11.04 -22.05 -10.59 L-0.95 -0.45 Q0 0 0.95 -0.45 L22.05 -10.59 Q23 -11.04 23 -12.09 Z"/></clipPath></defs>
+<g clip-path="url(#clip14)">
+<path d="M0 -5.5 L23 -16.54 L0 -27.58 L-23 -16.54 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-23 -11.04 L-23 -16.54 L0 -5.5 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L23 -11.04 L23 -16.54 L0 -5.5 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M23 -15.49 Q23 -16.54 22.05 -16.99 L0.95 -27.13 Q0 -27.58 -0.95 -27.13 L-22.05 -16.99 Q-23 -16.54 -23 -15.49 L-23 -12.09 Q-23 -11.04 -22.05 -10.59 L-0.95 -0.45 Q0 0 0.95 -0.45 L22.05 -10.59 Q23 -11.04 23 -12.09 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip15"><path d="M9 -31.99 Q9 -33.04 8.05 -33.49 L0.95 -36.91 Q0 -37.36 -0.95 -36.91 L-8.05 -33.49 Q-9 -33.04 -9 -31.99 L-9 -17.59 Q-9 -16.54 -8.05 -16.09 L-0.95 -12.67 Q0 -12.22 0.95 -12.67 L8.05 -16.09 Q9 -16.54 9 -17.59 Z"/></clipPath></defs>
+<g clip-path="url(#clip15)">
+<path d="M0 -28.72 L9 -33.04 L0 -37.36 L-9 -33.04 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -12.22 L-9 -16.54 L-9 -33.04 L0 -28.72 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 -12.22 L9 -16.54 L9 -33.04 L0 -28.72 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M9 -31.99 Q9 -33.04 8.05 -33.49 L0.95 -36.91 Q0 -37.36 -0.95 -36.91 L-8.05 -33.49 Q-9 -33.04 -9 -31.99 L-9 -17.59 Q-9 -16.54 -8.05 -16.09 L-0.95 -12.67 Q0 -12.22 0.95 -12.67 L8.05 -16.09 Q9 -16.54 9 -17.59 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="footing-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5.9 2.6h4.2v6.2h3.4v4.45h-11V8.8h3.4z" fill="none" stroke-width="1.4"/>
+</g>
+</g>
+<g id="pipe-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9873) translate(-31.67 -32)">
+<g transform="translate(14 41) rotate(-27) scale(1.23)">
+<path d="M0 -9 H32 A5.4 9 0 0 1 32 9 H0 Z" fill="#dededc" />
+<ellipse cx="0" cy="0" rx="5.4" ry="9" fill="#f4f4f2" stroke-width="1.4"/>
+<ellipse cx="0" cy="0" rx="2.65" ry="5.95" fill="#858583" stroke-width="1"/>
+</g>
+</g>
+</g>
+</g>
+<g id="pipe-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(3.9 10) rotate(-26)">
+<path d="M0 -3 H8.3 A1.9 3 0 0 1 8.3 3 H0" fill="none" stroke-width="1.35"/>
+<ellipse cx="0" cy="0" rx="1.9" ry="3" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+</g>
+<g id="cable_tray-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9689) translate(-31.5 -35)">
+<g transform="translate(24 50) scale(1.07)">
+<defs><clipPath id="clip16"><path d="M16 -26.03 Q16 -27.08 15.44 -27.35 L14.56 -27.77 Q14 -28.04 13.05 -27.59 L-16.05 -13.61 Q-17 -13.16 -17 -12.11 L-17 -9.21 Q-17 -8.16 -16.44 -7.89 L-15.56 -7.47 Q-15 -7.2 -14.05 -7.65 L15.05 -21.63 Q16 -22.08 16 -23.13 Z"/></clipPath></defs>
+<g clip-path="url(#clip16)">
+<path d="M-15 -12.2 L16 -27.08 L14 -28.04 L-17 -13.16 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M-15 -7.2 L-17 -8.16 L-17 -13.16 L-15 -12.2 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M-15 -7.2 L16 -22.08 L16 -27.08 L-15 -12.2 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M16 -26.03 Q16 -27.08 15.44 -27.35 L14.56 -27.77 Q14 -28.04 13.05 -27.59 L-16.05 -13.61 Q-17 -13.16 -17 -12.11 L-17 -9.21 Q-17 -8.16 -16.44 -7.89 L-15.56 -7.47 Q-15 -7.2 -14.05 -7.65 L15.05 -21.63 Q16 -22.08 16 -23.13 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip17"><path d="M3.7 -5.43 Q3.7 -5.8 2.75 -6.25 L-8.35 -11.58 Q-9.3 -12.04 -10.06 -11.67 L-11.24 -11.1 Q-12 -10.74 -12 -10.38 L-12 -9.8 Q-12 -9.44 -11.05 -8.99 L0.05 -3.65 Q1 -3.2 1.76 -3.56 L2.94 -4.13 Q3.7 -4.5 3.7 -4.86 Z"/></clipPath></defs>
+<g clip-path="url(#clip17)">
+<path d="M1 -4.5 L3.7 -5.8 L-9.3 -12.04 L-12 -10.74 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M1 -3.2 L-12 -9.44 L-12 -10.74 L1 -4.5 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M1 -3.2 L3.7 -4.5 L3.7 -5.8 L1 -4.5 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M3.7 -5.43 Q3.7 -5.8 2.75 -6.25 L-8.35 -11.58 Q-9.3 -12.04 -10.06 -11.67 L-11.24 -11.1 Q-12 -10.74 -12 -10.38 L-12 -9.8 Q-12 -9.44 -11.05 -8.99 L0.05 -3.65 Q1 -3.2 1.76 -3.56 L2.94 -4.13 Q3.7 -4.5 3.7 -4.86 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip18"><path d="M14.5 -10.62 Q14.5 -10.98 13.55 -11.43 L2.45 -16.77 Q1.5 -17.22 0.74 -16.86 L-0.44 -16.29 Q-1.2 -15.92 -1.2 -15.56 L-1.2 -14.99 Q-1.2 -14.62 -0.25 -14.17 L10.85 -8.84 Q11.8 -8.38 12.56 -8.75 L13.74 -9.32 Q14.5 -9.68 14.5 -10.04 Z"/></clipPath></defs>
+<g clip-path="url(#clip18)">
+<path d="M11.8 -9.68 L14.5 -10.98 L1.5 -17.22 L-1.2 -15.92 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M11.8 -8.38 L-1.2 -14.62 L-1.2 -15.92 L11.8 -9.68 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M11.8 -8.38 L14.5 -9.68 L14.5 -10.98 L11.8 -9.68 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M14.5 -10.62 Q14.5 -10.98 13.55 -11.43 L2.45 -16.77 Q1.5 -17.22 0.74 -16.86 L-0.44 -16.29 Q-1.2 -15.92 -1.2 -15.56 L-1.2 -14.99 Q-1.2 -14.62 -0.25 -14.17 L10.85 -8.84 Q11.8 -8.38 12.56 -8.75 L13.74 -9.32 Q14.5 -9.68 14.5 -10.04 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip19"><path d="M25.3 -15.8 Q25.3 -16.16 24.35 -16.62 L13.25 -21.95 Q12.3 -22.4 11.54 -22.04 L10.36 -21.47 Q9.6 -21.11 9.6 -20.74 L9.6 -20.17 Q9.6 -19.81 10.55 -19.35 L21.65 -14.02 Q22.6 -13.57 23.36 -13.93 L24.54 -14.5 Q25.3 -14.86 25.3 -15.23 Z"/></clipPath></defs>
+<g clip-path="url(#clip19)">
+<path d="M22.6 -14.87 L25.3 -16.16 L12.3 -22.4 L9.6 -21.11 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M22.6 -13.57 L9.6 -19.81 L9.6 -21.11 L22.6 -14.87 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M22.6 -13.57 L25.3 -14.86 L25.3 -16.16 L22.6 -14.87 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M25.3 -15.8 Q25.3 -16.16 24.35 -16.62 L13.25 -21.95 Q12.3 -22.4 11.54 -22.04 L10.36 -21.47 Q9.6 -21.11 9.6 -20.74 L9.6 -20.17 Q9.6 -19.81 10.55 -19.35 L21.65 -14.02 Q22.6 -13.57 23.36 -13.93 L24.54 -14.5 Q25.3 -14.86 25.3 -15.23 Z" fill="none" stroke-width="1.8"/>
+<defs><clipPath id="clip20"><path d="M31 -18.83 Q31 -19.88 30.44 -20.15 L29.56 -20.57 Q29 -20.84 28.05 -20.39 L-1.05 -6.41 Q-2 -5.96 -2 -4.91 L-2 -2.01 Q-2 -0.96 -1.44 -0.69 L-0.56 -0.27 Q0 0 0.95 -0.45 L30.05 -14.43 Q31 -14.88 31 -15.93 Z"/></clipPath></defs>
+<g clip-path="url(#clip20)">
+<path d="M0 -5 L31 -19.88 L29 -20.84 L-2 -5.96 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-2 -0.96 L-2 -5.96 L0 -5 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L31 -14.88 L31 -19.88 L0 -5 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M31 -18.83 Q31 -19.88 30.44 -20.15 L29.56 -20.57 Q29 -20.84 28.05 -20.39 L-1.05 -6.41 Q-2 -5.96 -2 -4.91 L-2 -2.01 Q-2 -0.96 -1.44 -0.69 L-0.56 -0.27 Q0 0 0.95 -0.45 L30.05 -14.43 Q31 -14.88 31 -15.93 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</g>
+<g id="cable_tray-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<g transform="rotate(-18 8 8)">
+<path d="M2.1 4.8h11.8 M2.1 11.2h11.8 M4.2 5v6 M8 5v6 M11.8 5v6" fill="none" stroke-width="1.3"/>
+</g>
+</g>
+</g>
+</g>
+<g id="lighting-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0130) translate(-32 -30.33)">
+<path d="M32 6v11" fill="none" stroke-width="2.2"/>
+<path d="M28.5 20v-1.6 Q28.5 16.8 30.5 16.8h3 Q35.5 16.8 35.5 18.4V20" fill="#b3b3b1" stroke-width="2"/>
+<path d="M10 40 Q10.8 37.4 13 34.8 L25.8 21.3 Q28.1 19 32 19 Q35.9 19 38.2 21.3 L51 34.8 Q53.2 37.4 54 40 Q54 45.7 32 45.7 Q10 45.7 10 40Z" fill="#dededc" stroke-width="2"/>
+<ellipse cx="32" cy="40" rx="21.6" ry="5.2" fill="#f4f4f2" stroke-width="1.65"/>
+<path d="M32 50v5 M19.7 48.8l-2.2 3.7 M44.3 48.8l2.2 3.7" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+<g id="lighting-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1.65v3 M6.65 5h2.7l4.2 5.3H2.45z M8 12.15v2.1" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+<g id="outlet-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9630) translate(-32 -30.33)">
+<g transform="translate(21.5 56.5) scale(1.24)">
+<defs><clipPath id="clip21"><path d="M21 -39.03 Q21 -40.08 20.05 -40.53 L17.95 -41.55 Q17 -42 16.05 -41.55 L-3.05 -32.37 Q-4 -31.92 -4 -30.87 L-4 -2.97 Q-4 -1.92 -3.05 -1.47 L-0.95 -0.45 Q0 0 0.95 -0.45 L20.05 -9.63 Q21 -10.08 21 -11.13 Z"/></clipPath></defs>
+<g clip-path="url(#clip21)">
+<path d="M0 -30 L21 -40.08 L17 -42 L-4 -31.92 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-4 -1.92 L-4 -31.92 L0 -30 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L21 -10.08 L21 -40.08 L0 -30 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M21 -39.03 Q21 -40.08 20.05 -40.53 L17.95 -41.55 Q17 -42 16.05 -41.55 L-3.05 -32.37 Q-4 -31.92 -4 -30.87 L-4 -2.97 Q-4 -1.92 -3.05 -1.47 L-0.95 -0.45 Q0 0 0.95 -0.45 L20.05 -9.63 Q21 -10.08 21 -11.13 Z" fill="none" stroke-width="1.8"/>
+<path d="M7.2 -22.46 L7.2 -17.86" fill="none" stroke-width="2"/>
+<path d="M13.8 -25.62 L13.8 -21.02" fill="none" stroke-width="2"/>
+<g transform="matrix(1 -.48 0 1 9.05 -11.44)">
+<path d="M0 0v-1.3a1.45 1.45 0 0 1 2.9 0V0Z" fill="#353535" stroke-width=".5"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g id="outlet-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<rect x="3.1" y="1.65" width="9.8" height="12.7" rx="1.8" fill="none"/>
+<path d="M6.1 5.25v2.3 M9.9 5.25v2.3 M8 10.1v1.1" fill="none" stroke-width="1.4"/>
+</g>
+</g>
+</g>
+<g id="rack-32">
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0400) translate(-31.67 -33)">
+<g transform="translate(28 57) scale(1.03)">
+<defs><clipPath id="clip22"><path d="M20 -39.55 Q20 -40.6 19.05 -41.05 L7.95 -46.39 Q7 -46.84 6.05 -46.39 L-12.05 -37.69 Q-13 -37.24 -13 -36.19 L-13 -7.29 Q-13 -6.24 -12.05 -5.79 L-0.95 -0.45 Q0 0 0.95 -0.45 L19.05 -9.15 Q20 -9.6 20 -10.65 Z"/></clipPath></defs>
+<g clip-path="url(#clip22)">
+<path d="M0 -31 L20 -40.6 L7 -46.84 L-13 -37.24 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-13 -6.24 L-13 -37.24 L0 -31 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L20 -9.6 L20 -40.6 L0 -31 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M20 -39.55 Q20 -40.6 19.05 -41.05 L7.95 -46.39 Q7 -46.84 6.05 -46.39 L-12.05 -37.69 Q-13 -37.24 -13 -36.19 L-13 -7.29 Q-13 -6.24 -12.05 -5.79 L-0.95 -0.45 Q0 0 0.95 -0.45 L19.05 -9.15 Q20 -9.6 20 -10.65 Z" fill="none" stroke-width="1.8"/>
+<path d="M2 -5.16 Q2 -4.36 2.72 -4.71 L17.28 -11.69 Q18 -12.04 18 -12.84 L18 -17.84 Q18 -18.64 17.28 -18.29 L2.72 -11.31 Q2 -10.96 2 -10.16 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -8.96 L8 -10.54" fill="none" stroke-width="1.35"/>
+<path d="M2 -13.36 Q2 -12.56 2.72 -12.91 L17.28 -19.89 Q18 -20.24 18 -21.04 L18 -26.04 Q18 -26.84 17.28 -26.49 L2.72 -19.51 Q2 -19.16 2 -18.36 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -17.16 L8 -18.74" fill="none" stroke-width="1.35"/>
+<path d="M2 -21.56 Q2 -20.76 2.72 -21.11 L17.28 -28.09 Q18 -28.44 18 -29.24 L18 -34.24 Q18 -35.04 17.28 -34.69 L2.72 -27.71 Q2 -27.36 2 -26.56 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -25.36 L8 -26.94" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+</g>
+</g>
+<g id="rack-16">
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="1.8" width="10" height="12.4" rx="1.5" fill="none"/>
+<path d="M3.2 6h9.6 M3.2 10h9.6" fill="none" stroke-width="1.25"/>
+</g>
+</g>
+</defs>
+<rect x="0" y="0" width="1120" height="830" rx="0" fill="#f8f8f4"/>
+<rect x="0" y="0" width="1120" height="7" rx="0" fill="#466857"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="600" letter-spacing="1.2" fill="#446453">BIMCRAFT   /   INTERFACE DESIGN</text>
+<text x="40" y="99" text-anchor="start" font-family="Cormorant Garamond, Georgia, serif" font-size="62" font-weight="600" letter-spacing="0" fill="#24362c">Modeling tools</text>
+<text x="1080" y="78" text-anchor="end" font-family="Adwaita Sans, sans-serif" font-size="20" font-weight="550" letter-spacing="0" fill="#25392e">Ribbon and compact icons</text>
+<text x="1080" y="101" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="400" letter-spacing="0" fill="#526058">15 commands   /   32 &amp; 16 px</text>
+<path d="M40 128L1080 128" stroke="#b3c1b6" stroke-width="1"/>
+<text x="40" y="150" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="600" letter-spacing="1.3" fill="#446453">BUILDING ENVELOPE</text>
+<rect x="40" y="161" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#wall-32" transform="translate(77 167) scale(1.19)"/>
+<path d="M169 192L169 218" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#wall-16" transform="translate(185 192) scale(1.62)"/>
+<text x="139.5" y="266" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Wall</text>
+<rect x="250" y="161" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#door-32" transform="translate(287 167) scale(1.19)"/>
+<path d="M379 192L379 218" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#door-16" transform="translate(395 192) scale(1.62)"/>
+<text x="349.5" y="266" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Door</text>
+<rect x="460" y="161" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#window-32" transform="translate(497 167) scale(1.19)"/>
+<path d="M589 192L589 218" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#window-16" transform="translate(605 192) scale(1.62)"/>
+<text x="559.5" y="266" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Window</text>
+<rect x="670" y="161" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#roof-32" transform="translate(707 167) scale(1.19)"/>
+<path d="M799 192L799 218" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#roof-16" transform="translate(815 192) scale(1.62)"/>
+<text x="769.5" y="266" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Roof</text>
+<rect x="880" y="161" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#floor-32" transform="translate(917 167) scale(1.19)"/>
+<path d="M1009 192L1009 218" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#floor-16" transform="translate(1025 192) scale(1.62)"/>
+<text x="979.5" y="266" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Floor</text>
+<path d="M40 291L1080 291" stroke="#b3c1b6" stroke-width="1"/>
+<text x="40" y="313" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="600" letter-spacing="1.3" fill="#446453">CIRCULATION &amp; STRUCTURE</text>
+<rect x="40" y="324" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#stair-32" transform="translate(77 330) scale(1.19)"/>
+<path d="M169 355L169 381" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#stair-16" transform="translate(185 355) scale(1.62)"/>
+<text x="139.5" y="429" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Stair</text>
+<rect x="250" y="324" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#ramp-32" transform="translate(287 330) scale(1.19)"/>
+<path d="M379 355L379 381" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#ramp-16" transform="translate(395 355) scale(1.62)"/>
+<text x="349.5" y="429" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Ramp</text>
+<rect x="460" y="324" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#column-32" transform="translate(497 330) scale(1.19)"/>
+<path d="M589 355L589 381" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#column-16" transform="translate(605 355) scale(1.62)"/>
+<text x="559.5" y="429" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Column</text>
+<rect x="670" y="324" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#beam-32" transform="translate(707 330) scale(1.19)"/>
+<path d="M799 355L799 381" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#beam-16" transform="translate(815 355) scale(1.62)"/>
+<text x="769.5" y="429" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Beam</text>
+<rect x="880" y="324" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#footing-32" transform="translate(917 330) scale(1.19)"/>
+<path d="M1009 355L1009 381" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#footing-16" transform="translate(1025 355) scale(1.62)"/>
+<text x="979.5" y="429" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Footing</text>
+<path d="M40 454L1080 454" stroke="#b3c1b6" stroke-width="1"/>
+<text x="40" y="476" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="600" letter-spacing="1.3" fill="#446453">BUILDING SERVICES</text>
+<rect x="40" y="487" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#pipe-32" transform="translate(77 493) scale(1.19)"/>
+<path d="M169 518L169 544" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#pipe-16" transform="translate(185 518) scale(1.62)"/>
+<text x="139.5" y="592" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Pipe</text>
+<rect x="250" y="487" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#cable_tray-32" transform="translate(287 493) scale(1.19)"/>
+<path d="M379 518L379 544" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#cable_tray-16" transform="translate(395 518) scale(1.62)"/>
+<text x="349.5" y="592" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Cable Tray</text>
+<rect x="460" y="487" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#lighting-32" transform="translate(497 493) scale(1.19)"/>
+<path d="M589 518L589 544" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#lighting-16" transform="translate(605 518) scale(1.62)"/>
+<text x="559.5" y="592" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Lighting Fixture</text>
+<rect x="670" y="487" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#outlet-32" transform="translate(707 493) scale(1.19)"/>
+<path d="M799 518L799 544" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#outlet-16" transform="translate(815 518) scale(1.62)"/>
+<text x="769.5" y="592" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Outlet</text>
+<rect x="880" y="487" width="199" height="118" rx="8" fill="#ffffff"/>
+<use xlink:href="#rack-32" transform="translate(917 493) scale(1.19)"/>
+<path d="M1009 518L1009 544" stroke="#e1e4dc" stroke-width="1"/>
+<use xlink:href="#rack-16" transform="translate(1025 518) scale(1.62)"/>
+<text x="979.5" y="592" text-anchor="middle" font-family="Adwaita Sans, sans-serif" font-size="16" font-weight="550" letter-spacing="0" fill="#2a342c">Rack</text>
+<rect x="40" y="645" width="1040" height="151" rx="8" fill="#e9eee7"/>
+<text x="62" y="676" text-anchor="start" font-family="Adwaita Sans, sans-serif" font-size="21" font-weight="600" letter-spacing="0" fill="#2c4134">Actual size</text>
+<text x="1058" y="674" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" letter-spacing="0" fill="#526058">View at 100% to check pixel weight</text>
+<text x="63" y="723" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="500" letter-spacing="0" fill="#446453">32 px</text>
+<text x="63" y="767" text-anchor="start" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="500" letter-spacing="0" fill="#446453">16 px</text>
+<path d="M62 739L1057 739" stroke="#cbd4c8" stroke-width="1"/>
+<use xlink:href="#wall-32" transform="translate(130 700) scale(0.5)"/>
+<use xlink:href="#wall-16" transform="translate(138 754) scale(1)"/>
+<use xlink:href="#door-32" transform="translate(194 700) scale(0.5)"/>
+<use xlink:href="#door-16" transform="translate(202 754) scale(1)"/>
+<use xlink:href="#window-32" transform="translate(258 700) scale(0.5)"/>
+<use xlink:href="#window-16" transform="translate(266 754) scale(1)"/>
+<use xlink:href="#roof-32" transform="translate(322 700) scale(0.5)"/>
+<use xlink:href="#roof-16" transform="translate(330 754) scale(1)"/>
+<use xlink:href="#floor-32" transform="translate(386 700) scale(0.5)"/>
+<use xlink:href="#floor-16" transform="translate(394 754) scale(1)"/>
+<use xlink:href="#stair-32" transform="translate(450 700) scale(0.5)"/>
+<use xlink:href="#stair-16" transform="translate(458 754) scale(1)"/>
+<use xlink:href="#ramp-32" transform="translate(514 700) scale(0.5)"/>
+<use xlink:href="#ramp-16" transform="translate(522 754) scale(1)"/>
+<use xlink:href="#column-32" transform="translate(578 700) scale(0.5)"/>
+<use xlink:href="#column-16" transform="translate(586 754) scale(1)"/>
+<use xlink:href="#beam-32" transform="translate(642 700) scale(0.5)"/>
+<use xlink:href="#beam-16" transform="translate(650 754) scale(1)"/>
+<use xlink:href="#footing-32" transform="translate(706 700) scale(0.5)"/>
+<use xlink:href="#footing-16" transform="translate(714 754) scale(1)"/>
+<use xlink:href="#pipe-32" transform="translate(770 700) scale(0.5)"/>
+<use xlink:href="#pipe-16" transform="translate(778 754) scale(1)"/>
+<use xlink:href="#cable_tray-32" transform="translate(834 700) scale(0.5)"/>
+<use xlink:href="#cable_tray-16" transform="translate(842 754) scale(1)"/>
+<use xlink:href="#lighting-32" transform="translate(898 700) scale(0.5)"/>
+<use xlink:href="#lighting-16" transform="translate(906 754) scale(1)"/>
+<use xlink:href="#outlet-32" transform="translate(962 700) scale(0.5)"/>
+<use xlink:href="#outlet-16" transform="translate(970 754) scale(1)"/>
+<use xlink:href="#rack-32" transform="translate(1026 700) scale(0.5)"/>
+<use xlink:href="#rack-16" transform="translate(1034 754) scale(1)"/>
+</svg>

@@ -23,8 +23,36 @@ use crate::{BimApp, Sheet, Status, Tool, draw};
 /// How near a grip, in points, a press takes it.
 const GRIP: f32 = 8.0;
 
-/// The sketch's plane as the 3D view shows it: the camera, where the view is on screen and the pixels a point holds, and the
-/// plane over the plan the lines lie on.
+impl Surface {
+    /// Wall `id`'s face for Edit Profile: along it from its start, up from its base, as a roof's profile is drawn on its line.
+    pub(crate) fn of_wall(m: &Model, id: Id) -> Option<Surface> {
+        let w = m.wall(id)?;
+        let u = (w.end - w.start).unit();
+        (u.length() > 0.5).then(|| Surface::Profile(Frame { origin: [w.start.0, w.start.1, m.own_base(w)], normal: [u.1, -u.0, 0.0] }))
+    }
+
+    /// Section or elevation `view`'s drawing plane, for a filled region sketched in it: along its line from its start (a
+    /// detail's, its parent's), and up from zero, the terms the view's annotation is in.
+    pub(crate) fn of_view(m: &Model, view: Id) -> Option<Surface> {
+        if m.plan_level(view).is_some() {
+            return None;
+        }
+        let plane = bimcraft_core::drawing_plane::DrawingPlane::of(m, view)?;
+        let u = plane.right;
+        Some(Surface::Profile(Frame { origin: [plane.origin[0], plane.origin[1], 0.0], normal: [u[1], -u[0], 0.0] }))
+    }
+
+    /// The sketch's point `q` in the model.
+    pub(crate) fn world(&self, q: P2) -> [f64; 3] {
+        match self {
+            Surface::Plan(p) => [q.0, q.1, p.at(q)],
+            Surface::Profile(frame) => frame.point(q),
+        }
+    }
+}
+
+/// The sketch's plane as a view shows it (the 3D view, or a section or an elevation looking at a wall): the camera, where the
+/// view is on screen and the pixels a point holds, and the face the lines lie on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Plane {
     pub cam: Camera,
@@ -42,11 +70,7 @@ pub(crate) enum Surface {
 impl Plane {
     /// Where point `q` of the plane shows on screen.
     pub fn screen(&self, q: P2) -> Pos2 {
-        let point = match self.surface {
-            Surface::Plan(p) => [q.0, q.1, p.at(q)],
-            Surface::Profile(frame) => frame.point(q),
-        };
-        let (x, y, _) = self.cam.project(point);
+        let (x, y, _) = self.cam.project(self.surface.world(q));
         self.rect.min + vec2(x as f32 / self.ppp, y as f32 / self.ppp)
     }
 
@@ -116,9 +140,18 @@ impl BimApp {
     /// The plane the sketch lies on while it is sketched in the 3D view: an Edit Boundary begun there, of what still has a
     /// plane, or a new one on the work plane it began on.
     pub(crate) fn sketch_surface(&self) -> Option<Surface> {
-        let sk = self.sketch.as_ref().filter(|sk| sk.plan == Sheet::View3D)?;
+        self.sketch_face_in(Sheet::View3D)
+    }
+
+    /// The surface a sketch begun in `sheet` lies on: Edit Profile's, a wall's face, in a section or an elevation too.
+    pub(crate) fn sketch_face_in(&self, sheet: Sheet) -> Option<Surface> {
+        let sk = self.sketch.as_ref().filter(|sk| sk.plan == sheet)?;
         match sk.of {
+            Of::Profile(id) => Surface::of_wall(&self.session.model, id),
+            Of::Region { view, .. } if sheet == Sheet::Section(view) => Surface::of_view(&self.session.model, view),
+            _ if sheet != Sheet::View3D => None,
             Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan),
+            Of::RailingPath(id) => crate::railingtype::path_plane(&self.session.model, id).map(Surface::Plan),
             Of::RoofProfile(id) => workplane::roof_profile(&self.session.model, id).map(Surface::Profile),
             _ => sk.surface.map(Surface::Plan),
         }
@@ -130,16 +163,35 @@ impl BimApp {
     fn snap3(&self, m: &Model, plane: &Plane, raw: P2, from: &[P2], square: bool) -> P2 {
         let Some(sk) = &self.sketch else { return raw };
         let reach = Reach { point: plane.mm(SNAP), line: plane.mm(f64::from(PICK)) };
+        // A wall's profile, in its face's own axes: onto the sketch's lines (their ends, middles, crossings, the nearest point
+        // of one), the wall's base and ends and the levels across it, with the plan's switches and Shift's square step.
+        let on_lines = |traces: &[(P2, P2)]| {
+            let curves: Vec<bimcraft_core::curves::Curve> = sk.lines.iter().map(|l| l.curve.clone()).collect();
+            snap::among(traces, &[], &curves, raw, reach, from, square, &self.snaps_now()).at
+        };
+        if let Of::Profile(id) = sk.of {
+            return on_lines(&crate::profile::traces(m, id));
+        }
         if matches!(sk.of, Of::RoofProfile(_)) {
-            let curves: Vec<_> = sk.lines.iter().map(|l| l.curve.clone()).collect();
-            return snap::among(&[], &[], &curves, raw, reach, from, square, &self.snaps_now()).at;
+            return on_lines(&[]);
+        }
+        // A region in a section or an elevation: on what the view draws of its own, its levels and grids, and the sketch's
+        // own lines, in the view's terms.
+        if let Of::Region { view, .. } = sk.of
+            && m.plan_level(view).is_none()
+        {
+            let mut under = bimcraft_core::drawing_plane::snap_lines(m, view, None);
+            under.extend(sk.lines.iter().flat_map(|l| l.curve.points().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
+            return snap::snap_with(m, view, raw, reach, from, square, &self.snaps_now(), &under).at;
         }
         let (level, editing) = match sk.of {
-            Of::Edit(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
-            Of::Floor(level) | Of::Ceiling(level) | Of::Roof(level) | Of::Shaft(level) => (Some(level), None),
-            Of::Region { .. } | Of::Form { .. } | Of::RoofProfile(_) => (None, None),
+            Of::Edit(id) | Of::RailingPath(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
+            Of::Contour(draft) => (draft.target.level(), None),
+            Of::Ramp(level) | Of::PropertyLine(level) => (Some(level), None),
+            Of::RampEdit(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
+            Of::Region { .. } | Of::Form { .. } | Of::Profile(_) | Of::RoofProfile(_) => (None, None),
         };
-        let Some(level) = level else { return raw };
+        let Some(level) = level else { return on_lines(&[]) };
         let sketch = snap::Sketch { view: level, lines: &sk.lines, editing };
         snap::in_sketch(m, sketch, raw, reach, from, square, &self.snaps_now()).at
     }
@@ -171,6 +223,7 @@ impl BimApp {
     /// The sketch over the 3D view's picture, and what the hand does to it: a held grip let go moves the ends there; a click
     /// (`click`, with the element `under` it, for Pick Walls and Pick Lines) picks a line in Modify, or is the next point of
     /// the tool in hand.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn sketch3d(
         &mut self,
         ui: &Ui,
@@ -179,6 +232,7 @@ impl BimApp {
         plane: Plane,
         click: Option<Pos2>,
         under: Option<Id>,
+        tab: bool,
     ) {
         let m = std::sync::Arc::clone(&self.session.model);
         let (hover, latest, shift) =
@@ -197,6 +251,19 @@ impl BimApp {
         if let Some(at) = click {
             self.sketch3d_click(&m, &plane, at, under, click_modifiers(ui));
         }
+        // Tab's chain of sketch lines in {3D}, as in a plan; the view says whether Tab was pressed, the input hook having it.
+        if let Some(sk) = self.sketch.as_mut() {
+            let reach = plane.mm(f64::from(PICK));
+            if matches!(self.tool, Tool::Modify) {
+                if tab {
+                    sk.chain_tab(hover.and_then(|at| plane.at(at)), reach, shift);
+                } else {
+                    sk.chain_track(hover.and_then(|at| plane.at(at)), reach);
+                }
+            } else {
+                sk.chain_clear();
+            }
+        }
         let Some(sk) = &self.sketch else { return };
         let picking = matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
@@ -213,7 +280,7 @@ impl BimApp {
                 }
             }
         }
-        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit());
+        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
         // Pick Lines: the picked line beside the one under the pointer, by the Options Bar's Offset.
         if matches!(self.tool, Tool::SketchLine(_))
             && self.shape() == draw::Shape::PickLines
@@ -363,6 +430,10 @@ impl BimApp {
             Tool::Modify => {
                 let Some(sk) = &mut self.sketch else { return };
                 let hit = plane.line_at(sk, at);
+                if sk.chain_click(hit, mods) {
+                    return;
+                }
+                sk.chain_clear();
                 if !(mods.shift || mods.command || mods.ctrl) {
                     sk.picked.clear();
                 }

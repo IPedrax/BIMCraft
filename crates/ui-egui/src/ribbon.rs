@@ -1,10 +1,12 @@
 //! The ribbon's panels: each panel's tools over its name, and the name a button that lists them all. A tab too wide for the window makes room from the right: a panel hands its last tools over to its list,
 //! and when one tool isn't room enough it folds to one button that lists them; what still doesn't fit scrolls sideways.
+//! On a family document's tabs a panel with every tool in sight has no list: its name is its name and no more.
 
 use std::cell::{Cell, RefCell};
 
 use egui::{
-    Align2, FontId, Id, Popup, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    WidgetInfo, WidgetType, pos2, vec2,
 };
 
 use crate::lang::t;
@@ -66,6 +68,21 @@ thread_local! {
     static IN_TOOLS: Cell<bool> = const { Cell::new(false) };
     /// The tools whose box was ticked or cleared in Edit Tools this frame, by name.
     static TOGGLED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The tab being drawn, for the keys of its panels: `tab:<tab>/<panel>` (`ТЗ-019`). A plugin's tab is `plugin:<name>`
+    /// and a family document's `family:<DocTab>`.
+    static CURRENT_TAB: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The keys of the panels the user took out of the window, drawn in Edit Tools alone.
+    static PANELS_HIDDEN: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
+    /// Every tab the window can show and its panels, by name, in the order they are drawn: what the panels menu lists (ТЗ-019.2).
+    static PANEL_GROUPS: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// The panels whose box was ticked or cleared in Edit Tools this frame, by key.
+    static TOGGLED_PANELS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Every panel key drawn since the window started: what a preset's editor lists under its tabs.
+    static SEEN_PANELS: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
+    /// How many panels the tab being drawn has drawn: none at all says so (every panel of it is hidden).
+    static DRAWN_PANELS: Cell<usize> = const { Cell::new(0) };
+    /// How many panels of the tab being drawn the user took out: it says so only when some were, not when the scale hid them all.
+    static HIDDEN_PANELS: Cell<usize> = const { Cell::new(0) };
     /// How the panels of the tab being drawn fit, by name; one not named shows all its tools.
     static FITS: RefCell<Vec<(String, Fit)>> = const { RefCell::new(Vec::new()) };
     /// The panels of the tab being drawn, as they're drawn.
@@ -93,6 +110,11 @@ thread_local! {
 /// Whether the tools drawn now go in a panel's list.
 pub(crate) fn listing() -> bool {
     LISTING.with(Cell::get)
+}
+
+/// Whether the panels drawn now are a family document's ([`set_tab`]'s `family:<DocTab>`).
+fn family_tab() -> bool {
+    CURRENT_TAB.with(|t| t.borrow().starts_with("family:"))
 }
 
 /// Whether the rows drawn now are the Tools palette's (not a panel's list, which is narrower and in a popup).
@@ -148,6 +170,154 @@ pub(crate) fn toggle(name: &str) {
 /// The tools ticked or cleared since the last call.
 pub(crate) fn take_toggled() -> Vec<String> {
     TOGGLED.with(|t| std::mem::take(&mut *t.borrow_mut()))
+}
+
+/// The tab the panels drawn next belong to: its English name, `plugin:<name>` for a plugin's tab, `family:<DocTab>` for a family
+/// document's. A panel's key is built from it ([`panel_key`]).
+pub(crate) fn set_tab(name: &str) {
+    CURRENT_TAB.with(|t| *t.borrow_mut() = name.to_string());
+}
+
+/// The key of the panel named `title` of the tab being drawn: `tab:<tab>/<panel>`, never translated.
+pub(crate) fn panel_key(title: &str) -> String {
+    let tab = CURRENT_TAB.with(|t| t.borrow().clone());
+    format!("tab:{tab}/{title}")
+}
+
+/// What the panels drawn now leave out (the user's hidden panels, `panels_hidden` in `settings.json`), and every tab with its panels,
+/// for the panels menu (ТЗ-019.2).
+pub(crate) fn panel_rules(hidden: std::collections::BTreeSet<String>, groups: Vec<(String, Vec<String>)>) {
+    PANELS_HIDDEN.with(|h| *h.borrow_mut() = hidden);
+    PANEL_GROUPS.with(|g| *g.borrow_mut() = groups);
+}
+
+/// Whether the user took the panel whose key is `key` out of the window.
+pub(crate) fn panel_hidden(key: &str) -> bool {
+    PANELS_HIDDEN.with(|h| h.borrow().contains(key))
+}
+
+/// Ticks or clears the panel whose key is `key` in Edit Tools.
+pub(crate) fn toggle_panel(key: &str) {
+    TOGGLED_PANELS.with(|t| t.borrow_mut().push(key.to_string()));
+}
+
+/// The panels ticked or cleared since the last call.
+pub(crate) fn take_toggled_panels() -> Vec<String> {
+    TOGGLED_PANELS.with(|t| std::mem::take(&mut *t.borrow_mut()))
+}
+
+/// The menu of every panel, hung from the name of the panel whose key is `own`: its own tab's panels, ticked when they are shown, then
+/// **Other Tabs** with every other tab's. A tick hides or shows the panel through the queue Edit Tools writes ([`toggle_panel`]); the
+/// menu stays open to change several, and closes when the panel it hangs from goes (ТЗ-019.2 R2–R6).
+fn panel_menu(ui: &mut Ui, own: &str) {
+    let hidden = PANELS_HIDDEN.with(|h| h.borrow().clone());
+    let groups = PANEL_GROUPS.with(|g| g.borrow().clone());
+    let current = tab_of(own);
+    ui.set_min_width(240.0);
+    if let Some((tab, panels)) = groups.iter().find(|(tab, _)| *tab == current) {
+        ui.label(RichText::new(tab_label(tab)).strong());
+        ui.indent(("ribbon-panel-menu-rows", tab), |ui| {
+            for panel in panels {
+                panel_row(ui, tab, panel, own, &hidden);
+            }
+        });
+    }
+    ui.separator();
+    ui.menu_button(t("Other Tabs"), |ui| {
+        for (tab, panels) in groups.iter().filter(|(tab, _)| *tab != current) {
+            ui.menu_button(tab_label(tab), |ui| {
+                for panel in panels {
+                    panel_row(ui, tab, panel, own, &hidden);
+                }
+            });
+        }
+    });
+}
+
+/// One panel's row in the panels menu: a box, ticked when the panel is shown; a panel the project's scale leaves out is unticked and
+/// cannot be ticked, and says why. Ticking or clearing it writes the panel's key to the queue Edit Tools writes, and closes the menu
+/// when the panel it hangs from is the one taken out.
+fn panel_row(ui: &mut Ui, tab: &str, panel: &str, own: &str, hidden: &std::collections::BTreeSet<String>) {
+    let key = format!("tab:{tab}/{panel}");
+    let label = panel_label(tab, panel);
+    let by_scale = scale_hides(panel);
+    let mut on = !by_scale && !hidden.contains(&key);
+    if by_scale {
+        let r = ui.add_enabled(false, egui::Checkbox::new(&mut on, label));
+        r.on_disabled_hover_text(t("The project scale leaves this panel out"));
+        return;
+    }
+    if ui.checkbox(&mut on, label).changed() {
+        toggle_panel(&key);
+        if key == own {
+            Popup::close_id(ui.ctx(), panel_menu_id(own));
+        }
+    }
+}
+
+/// Hangs the panels menu from `r`, the name of the panel whose key is `key`: a popup of its own, with an id of its own, so the list of
+/// the panel's tools (a left click) and this menu (a right click) are never drawn as one. A second right click on the same name closes
+/// it, and a click inside it, a tick's or a submenu's, leaves it open.
+fn panel_menu_popup(r: &Response, key: &str) {
+    let id = panel_menu_id(key);
+    let open = Popup::is_id_open(&r.ctx, id);
+    let set = r.secondary_clicked().then_some(egui::SetOpenCommand::Bool(!open));
+    Popup::context_menu(r).id(id).open_memory(set).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| panel_menu(ui, key));
+}
+
+/// The panels menu's id of the panel whose key is `key`, apart from the list of its tools, which hangs on the same response.
+fn panel_menu_id(key: &str) -> Id {
+    Id::new(("ribbon-panel-menu", key))
+}
+
+/// The tab a panel's key is in: `tab:<tab>/<panel>` read back, a plugin's `plugin:<name>` and a family document's `family:<DocTab>`
+/// kept as they are.
+fn tab_of(key: &str) -> String {
+    key.strip_prefix("tab:").and_then(|k| k.split_once('/')).map_or_else(String::new, |(tab, _)| tab.to_string())
+}
+
+/// A tab's name as the window reads it: a plugin's as its manifest names it, a family document's or a built-in tab's translated.
+pub(crate) fn tab_label(tab: &str) -> String {
+    match tab.strip_prefix("plugin:") {
+        Some(name) => name.to_string(),
+        None => t(tab.strip_prefix("family:").unwrap_or(tab)).to_string(),
+    }
+}
+
+/// A panel's name as the window reads it: a plugin's as its manifest names it, a built-in panel's or a family document's translated.
+fn panel_label(tab: &str, panel: &str) -> String {
+    if tab.starts_with("plugin:") { panel.to_string() } else { t(panel).to_string() }
+}
+
+/// Starts counting the panels the tab drawn next has: [`drawn_panels`] says whether any was drawn.
+pub(crate) fn begin_tab() {
+    DRAWN_PANELS.with(|d| d.set(0));
+    HIDDEN_PANELS.with(|h| h.set(0));
+}
+
+/// How many panels the tab being drawn drew.
+pub(crate) fn drawn_panels() -> usize {
+    DRAWN_PANELS.with(Cell::get)
+}
+
+/// How many panels of the tab being drawn the user took out.
+pub(crate) fn hidden_panels() -> usize {
+    HIDDEN_PANELS.with(Cell::get)
+}
+
+/// Keeps a panel's key for the preset editor.
+fn note_panel(key: &str) {
+    SEEN_PANELS.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.len() < 2048 {
+            s.insert(key.to_string());
+        }
+    });
+}
+
+/// The panel keys drawn since the window started, for the preset editor: taken once a frame.
+pub(crate) fn take_seen_panels() -> Vec<String> {
+    SEEN_PANELS.with(|s| std::mem::take(&mut *s.borrow_mut()).into_iter().collect())
 }
 
 /// Leaves the tabs' Select panel out of what is drawn next, or puts it back.
@@ -272,21 +442,27 @@ pub(crate) fn fits(seen: &[Seen], whole: f32, room: f32) -> Vec<(String, Fit)> {
     }
     // A panel folded on the way may not have been needed: the ones before it, asked after, can make more room than was left
     // over (a whole tool's worth). Each fold that room still holds is given back, the first made first; a kept panel's
-    // before any other's, and none other while a kept one stays folded, so it still gives way last.
+    // before any other's, and none other while a kept one stays folded, so it still gives way last. A fold the room can't
+    // hold whole is given back in part when it holds the panel's first tools, measured: its first so many shown, the rest
+    // handed over, wider than its folded button by no more than what is spare.
     let mut spare = -over;
     for kept in [true, false] {
         let mut stays = false;
-        fits.retain(|(name, fit)| {
+        fits.retain_mut(|(name, fit)| {
             let Some(p) = seen.iter().find(|p| &p.name == name && p.kept == kept).filter(|_| *fit == Fit::Fold) else {
                 return true;
             };
             let made = p.natural - FOLDED;
-            if made > spare {
-                stays = true;
-                return true;
+            if made <= spare {
+                spare -= made;
+                return false;
             }
-            spare -= made;
-            false
+            stays = true;
+            if let Some(k) = (1..p.tools).rev().find(|&k| p.widths.get(k).is_some_and(|w| w - FOLDED <= spare)) {
+                spare -= p.widths[k] - FOLDED;
+                *fit = Fit::Show(k);
+            }
+            true
         });
         if kept && stays {
             break;
@@ -312,27 +488,61 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(false));
 }
 
-/// A ribbon panel: its tools over its name, which lists them; or, folded, one button that does.
+/// A ribbon panel: its tools over its name, which lists them (on a family's tab, only while some are handed over); or, folded,
+/// one button that does. Taken out of the window, it is drawn in Edit Tools alone, dimmed, under an empty box that brings it
+/// back.
 pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     let (kept, yields) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
     // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
     if scale_hides(title) {
         return;
     }
+    let key = panel_key(title);
+    note_panel(&key);
+    let editing = editing_tools();
+    let on = !panel_hidden(&key);
+    // Taken out, it is drawn in Edit Tools alone: there its box is, and its tools' boxes with it. Its menu can't hang from a name
+    // that is no longer drawn: left open in the popups' memory, it would come back with the panel (ТЗ-019.2 R6).
+    if !on && !editing {
+        Popup::close_id(ui.ctx(), panel_menu_id(&key));
+        HIDDEN_PANELS.with(|h| h.set(h.get() + 1));
+        return;
+    }
+    DRAWN_PANELS.with(|d| d.set(d.get() + 1));
     if listing() {
         // Inside another panel's list (a folded panel's): the tools as rows; in the Tools palette, under the panel's name.
         if in_palette() {
-            // Painted: a panel may be named as a tab is (the Structure tab's Structure panel), and its tools say the rest.
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-            let at = r.left_bottom() - vec2(0.0, 6.0);
-            ui.painter().text(at, Align2::LEFT_BOTTOM, t(title), FontId::proportional(11.5), pal().muted);
+            if editing {
+                let mut shown = on;
+                let r = ui.checkbox(&mut shown, t(title));
+                if r.changed() {
+                    toggle_panel(&key);
+                }
+                panel_menu_popup(&r, &key);
+            } else {
+                // Painted: a panel may be named as a tab is (the Structure tab's Structure panel), and its tools say the rest. Its
+                // name takes the right click that opens the panels menu, and names it for screen readers; a left click does nothing.
+                let (r, label) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+                label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, t(title)));
+                let at = r.left_bottom() - vec2(0.0, 6.0);
+                ui.painter().text(at, Align2::LEFT_BOTTOM, t(title), FontId::proportional(11.5), pal().muted);
+                panel_menu_popup(&label, &key);
+            }
         }
-        add(ui);
+        if !on {
+            ui.scope(|ui| {
+                ui.set_opacity(0.45);
+                add(ui);
+            });
+        } else {
+            add(ui);
+        }
         return;
     }
     let name = t(title);
     let id = ui.id().with(("ribbon-panel", title));
-    let fit = FITS.with(|f| f.borrow().iter().find(|(n, _)| n == title).map(|(_, fit)| *fit));
+    // Edit Tools shows every tool, its box to tick: no panel folds it to its list there.
+    let fit = if editing { None } else { FITS.with(|f| f.borrow().iter().find(|(n, _)| n == title).map(|(_, fit)| *fit)) };
     let shows = match fit {
         Some(Fit::Show(k)) => k,
         _ => usize::MAX,
@@ -352,9 +562,32 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         add(&mut counted);
         open_if_asked(ui, &r);
         list(&r, &mut add);
+        panel_menu_popup(&r, &key);
         r.rect.width()
     } else {
         let shown = ui.vertical(|ui| {
+            if editing {
+                // The panel's name is its box: ticked shows it, cleared takes it out and keeps its tools' boxes here. It stands
+                // over the tools, where a short ribbon cannot clip it.
+                let mut shown = on;
+                let r = ui.checkbox(&mut shown, t(title));
+                if r.changed() {
+                    toggle_panel(&key);
+                }
+                panel_menu_popup(&r, &key);
+                row_at.1 = r.rect.width();
+                ui.scope(|ui| {
+                    if !on {
+                        ui.set_opacity(0.45);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = GAP;
+                        row_at.0 = ui.min_rect().left();
+                        add(ui);
+                    })
+                });
+                return;
+            }
             let row = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
                 row_at.0 = ui.min_rect().left();
@@ -363,7 +596,19 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
             let font = FontId::proportional(11.5);
             let text = ui.painter().layout_no_wrap(name.to_string(), font.clone(), pal().muted).size().x;
             row_at.1 = text + 24.0;
-            let (r, title_row) = ui.allocate_exact_size(vec2(row.response.rect.width().max(text + 24.0), 16.0), Sense::click());
+            // As wide either way, so that the tab's fit doesn't shift when a panel's name gains or loses its caret.
+            let size = vec2(row.response.rect.width().max(text + 24.0), 16.0);
+            // On a family's tab, with every tool in sight a list would only say again what stands over it, so the name is
+            // painted, and is no button; with tools handed over it is the button that lists them all, as on a project's tab.
+            // It still takes the right click that opens the panels menu.
+            if family_tab() && TOOLS.with(Cell::get).0 <= shows {
+                let (r, label) = ui.allocate_exact_size(size, Sense::click());
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, name, font, pal().muted);
+                OPEN_LIST.with(Cell::take);
+                panel_menu_popup(&label, &key);
+                return;
+            }
+            let (r, title_row) = ui.allocate_exact_size(size, Sense::click());
             if title_row.hovered() {
                 ui.painter().rect_filled(Rect::from_center_size(r.center(), vec2(text + 22.0, 16.0)), 4.0, pal().hover_fill);
             }
@@ -372,7 +617,8 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
             let label = format!("{name} ▾");
             title_row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
             open_if_asked(ui, &title_row);
-            list(&title_row.on_hover_text(name), &mut add);
+            list(&title_row.clone().on_hover_text(name), &mut add);
+            panel_menu_popup(&title_row, &key);
         });
         shown.response.rect.width()
     };
@@ -548,6 +794,16 @@ mod tests {
         assert_eq!(fit(&[(300.0, 10), (82.0, 1)], 355.0), [("p0".into(), Fit::Show(8))]);
         // 95 over: the fold and three tools (100 made) do it, where the first alone would hand four over; the fold stays.
         assert_eq!(fit(&[(300.0, 10), (82.0, 1)], 305.0), [("p1".into(), Fit::Fold), ("p0".into(), Fit::Show(7))]);
+    }
+
+    #[test]
+    fn a_fold_the_room_cant_hold_whole_is_given_back_in_part() {
+        // 380 wide in 330, 50 over: the last panel (two tools, 114 wide, 83 showing its first) can't make it alone and folds
+        // (42 made); the first then hands a tool over (about 30 made), some 22 more than was left: room for the last panel's
+        // first tool (11 wider than its fold), not for both.
+        let mut seen = panels(&[(266.0, 9), (114.0, 2)]);
+        seen[1].widths = vec![83.0, 83.0];
+        assert_eq!(fits(&seen, 380.0, 330.0), [("p1".into(), Fit::Show(1)), ("p0".into(), Fit::Show(8))]);
     }
 
     #[test]

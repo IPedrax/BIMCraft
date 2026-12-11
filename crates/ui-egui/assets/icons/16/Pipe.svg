@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<title>Pipe</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(3.9 10) rotate(-26)">
+<path d="M0 -3 H8.3 A1.9 3 0 0 1 8.3 3 H0" fill="none" stroke-width="1.35"/>
+<ellipse cx="0" cy="0" rx="1.9" ry="3" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+</svg>

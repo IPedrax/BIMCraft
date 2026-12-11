@@ -26,11 +26,16 @@ fn broken(s: &mut Session, id: u64) -> Vec<String> {
 fn every_code_reads_names_its_sources_and_keeps_its_own_rules() {
     let all: Vec<&BuildingCode> = of(Discipline::Architectural).collect();
     let names: Vec<&str> = all.iter().map(|c| c.code.as_str()).collect();
-    assert_eq!(names, ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis"]);
+    assert_eq!(names, ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis", "it-dm-1975", "it-fvg"]);
     for c in all {
-        c.stairs().check().unwrap_or_else(|e| panic!("{}: {e}", c.code));
         assert!(!c.name.is_empty() && !c.note.is_empty(), "{}", c.code);
         assert!(c.code == GENERIC || !c.references.is_empty(), "{} names no source", c.code);
+        // An amendment holds only what it changes: its stairs are its base's.
+        if !c.amends.is_empty() {
+            assert!(of(Discipline::Architectural).any(|b| b.code == c.amends), "{} amends no code", c.code);
+            continue;
+        }
+        c.stairs().check().unwrap_or_else(|e| panic!("{}: {e}", c.code));
         let r = &c.stairs();
         // What a new stair starts with is inside the code it starts under.
         assert!((r.riser_min..=r.riser_max).contains(&r.riser), "{}", c.code);
@@ -44,7 +49,7 @@ fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));
     assert_eq!(r["code"], "generic");
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(6));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(8));
     assert_eq!(r["stairs"]["riser"], 180.0, "a stair as it always was");
     assert_eq!(r["stairs"]["going"], 280.0);
 
@@ -292,7 +297,7 @@ fn a_project_saves_its_rules_as_a_code_of_its_own_and_hands_it_on_as_xml() {
     );
     assert_eq!(r["changed"], json!([]), "they are the code's own rules now");
     assert_eq!(r["stairs"]["width_min"], 1100.0);
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(7));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(9));
     assert_eq!(s.model.stair_rules, None);
 
     // Another code and back; a file keeps it.
@@ -1236,6 +1241,62 @@ fn the_brazilian_standards_are_two_codes_each_number_with_its_item() {
     assert!(!broken(&mut s, id).contains(&"nosing_min".to_string()));
 }
 
+fn clad_stair(s: &mut Session, construction: &str, profile: &str) -> crate::model::Stair {
+    run(
+        s,
+        "type",
+        json!({"category": "stair", "name": "Clad stair", "construction": construction, "stringer_width": 50, "stringer_depth": 300,
+            "riser_thickness": if construction == "treads" { 0 } else { 25 }, "nosing": 30, "tread_cover": 20,
+            "riser_cover": 15, "cover_nosing": 10, "cover_side": 15, "finish_profile": profile}),
+    );
+    let id = run(s, "stair", json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Clad stair"}))["id"].as_u64().unwrap();
+    stair_of(s, id)
+}
+
+#[test]
+fn straight_stair_treads_and_risers_fit_between_side_stringers_with_square_finish() {
+    check_straight_stair_widths("square");
+}
+
+#[test]
+fn straight_stair_treads_and_risers_fit_between_side_stringers_with_rounded_finish() {
+    check_straight_stair_widths("rounded");
+}
+
+fn check_straight_stair_widths(profile: &str) {
+    use crate::stairs::{PartKind, covers, parts_tagged};
+    for (construction, width) in [("stringers", 900.0), ("carriage", 1000.0), ("treads", 1000.0), ("monolithic", 1000.0)] {
+        let mut s = Session::new();
+        let st = clad_stair(&mut s, construction, profile);
+        let check = |ring: &[crate::geom::P2], want: f64| {
+            let min = ring.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
+            let max = ring.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
+            assert!(
+                (min + want / 2.0).abs() < 1e-6 && (max - want / 2.0).abs() < 1e-6,
+                "{construction}, {profile}: {min}..{max}, expected width {want}"
+            );
+        };
+        let parts = parts_tagged(&s.model, &st).unwrap();
+        for kind in [PartKind::Runs, PartKind::Risers] {
+            let mut rings = parts.iter().filter(|(k, ..)| *k == kind).map(|(_, ring, ..)| ring);
+            if kind == PartKind::Runs || matches!(construction, "stringers" | "carriage") {
+                check(rings.next().expect("a stair part"), width);
+            }
+            for ring in rings {
+                check(ring, width);
+            }
+        }
+        let mut seen = [false; 2];
+        for (ring, lo, hi) in covers(&s.model, &st) {
+            let is_tread = hi.z - lo.z <= 20.0 + 1e-6;
+            seen[usize::from(is_tread)] = true;
+            let overhang = if is_tread && construction != "stringers" { 30.0 } else { 0.0 };
+            check(&ring, width + overhang);
+        }
+        assert_eq!(seen, [construction != "treads", true], "riser and tread finishes for {construction}, {profile}");
+    }
+}
+
 #[test]
 fn side_stringers_wider_than_the_stair_stay_inside_its_width() {
     use crate::stairs::{PartKind, parts_tagged};
@@ -1244,8 +1305,15 @@ fn side_stringers_wider_than_the_stair_stay_inside_its_width() {
     let id = run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Stringers - Closed Risers"}))["id"]
         .as_u64()
         .unwrap();
-    run(&mut s, "type", json!({"category": "stair", "name": "Stringers - Closed Risers", "stringer_width": 2000}));
-    let parts = parts_tagged(&s.model, &stair_of(&s, id)).unwrap();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "stair", "name": "Stringers - Closed Risers", "stringer_width": 2000, "tread_cover": 20, "riser_cover": 15}),
+    );
+    let st = stair_of(&s, id);
+    let parts = parts_tagged(&s.model, &st).unwrap();
+    assert!(parts.iter().all(|(k, ..)| *k == PartKind::Supports), "no room for steps");
+    assert!(crate::stairs::covers(&s.model, &st).is_empty(), "no room for finishes");
     let ys: Vec<f64> = parts.iter().filter(|(k, ..)| *k == PartKind::Supports).flat_map(|(_, ring, ..)| ring.iter().map(|q| q.1)).collect();
     assert!(!ys.is_empty() && ys.iter().all(|y| y.abs() <= 500.0 + 1e-6), "{ys:?}");
 }

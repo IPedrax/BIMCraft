@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Phasing</title>
+<g transform="translate(-0.08 -1.56) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 13h18" fill="none"/>
+<circle cx="5.2" cy="13" r="2.4" fill="#858583"/>
+<circle cx="12" cy="13" r="2.4" fill="#dededc"/>
+<circle cx="18.8" cy="13" r="2.4" fill="#f4f4f2"/>
+<path d="M5.2 7.5v2 M12 16.7v2 M18.8 7.5v2" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

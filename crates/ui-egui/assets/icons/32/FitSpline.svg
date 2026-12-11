@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FitSpline</title>
+<g transform="translate(-0.25 0.43) scale(1.3542)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 18 8 4l8 15 5-13" fill="none" stroke-width="1.1"/>
+<path d="M3 18C7 6 13 19 21 6" fill="none"/>
+<circle cx="8" cy="4" r="1.35" fill="#f4f4f2"/>
+<circle cx="16" cy="19" r="1.35" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

@@ -10,6 +10,9 @@ fn a_walls_layers_are_drawn_and_a_click_on_them_sets_its_location_line_in_both_p
         let wall = ids(&h, "wall")[0];
         h.state_mut().selection = vec![wall];
         h.run();
+        // Under it, the line it's on and that a click there moves it.
+        assert!(h.query_by_label("Location line: Wall Centreline").is_some(), "rev {rev}");
+        assert!(h.query_by_label("Click to define location line").is_some(), "rev {rev}");
         // At its exterior face, the line the face is.
         let picture = h.get_by_label("Wall layers").rect();
         click_at(&mut h, picture.left_center() + vec2(1.0, 0.0));
@@ -153,12 +156,12 @@ fn a_walls_top_offset_is_a_row_under_its_top_constraint_in_both_profiles() {
         // To Level 2, it shows 0 where the wall's JSON leaves the offset out, and sets one through `modify`.
         h.state_mut().selection = vec![connected];
         h.run();
-        assert_eq!(value(&h), "0", "rev {rev}");
+        assert_eq!(value(&h), "0 mm", "rev {rev}");
         type_into(&mut h, "Top Offset", "300");
         key(&mut h, Key::Enter);
         assert_eq!((field(&h, connected, "top_offset"), field(&h, connected, "height")), (json!(300.0), json!(3300.0)), "rev {rev}");
         assert_eq!(h.state().session.history().last(), Some(&"Modify"), "rev {rev}");
-        assert_eq!(value(&h), "300", "rev {rev}");
+        assert_eq!(value(&h), "300 mm", "rev {rev}");
         // A negative one takes the top down; one that takes it to the base is refused, the wall staying as it was.
         type_into(&mut h, "Top Offset", "-3000");
         key(&mut h, Key::Enter);
@@ -208,7 +211,7 @@ fn door_space_and_pointer_choose_the_leaf_shown_before_and_after_a_click() {
         let model = &h.state().session.model;
         let (hinge, tip) = leaf(1.0, -1.0);
         assert!(model.opening_marks(&model.elements[&door]).iter().any(|mark| matches!(mark,
-            (bimcraft_core::family::Mark::Line(p), _) if p.len() == 2 && p[0].dist(hinge) < 1.0 && p[1].dist(tip) < 1.0)));
+            (bimcraft_core::family::Mark::Line(p), ..) if p.len() == 2 && p[0].dist(hinge) < 1.0 && p[1].dist(tip) < 1.0)));
     }
 }
 

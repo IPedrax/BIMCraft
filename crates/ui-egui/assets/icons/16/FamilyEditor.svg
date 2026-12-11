@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>FamilyEditor</title>
+<g transform="translate(0.14 0.43) scale(0.6442)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.4 .2) scale(.72)">
+<path d="M3 8l9-4.5L21 8v9l-9 4.5L3 17Z M3 8l9 4.5L21 8 M12 12.5v9" fill="none"/>
+</g>
+<path d="M12.8 17.3l6.4-6.4 2.4 2.4-6.4 6.4-3 .8Z" fill="none"/>
+</g>
+</g>
+</svg>

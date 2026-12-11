@@ -1,8 +1,10 @@
 # bimcraft-pyaddins
 
-The user's Python scripts: `store.rs` (the folder: scripts, buttons, the Python set, the client written beside them),
+The user's Python scripts: `store.rs` (the folder: scripts, buttons, the Python set, the client written beside them, the
+folder chosen in the window beside the favorites, and the system's Trash a deleted script goes to),
 `python.rs` (finding the user's Python, 3.9 or newer, and running a process with a time limit and capped output),
-`editor.rs` (opening a script to edit it, never to run it), `skill.rs` (the agent skill, built in, and installing it),
+`editor.rs` (opening a script to edit it, never to run it), `folder.rs` (the scripts folder in the system's file manager),
+`skill.rs` (the agent skill, built in, and installing it),
 `inputs.rs` (what a script's `main` asks for, read by Python's `ast`, and the values given checked), `run.rs` (a run: the
 process, its JSON-lines protocol, its requests answered through `bimcraft_core::bridge::run`) and `bimcraft.py` (the module
 scripts import, and the `describe` and `run` the app starts; standard library alone, Python 3.9). The write-up is

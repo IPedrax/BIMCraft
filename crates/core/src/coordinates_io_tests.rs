@@ -151,6 +151,21 @@ fn on_map(k: [f64; 6], p: [f64; 3]) -> [f64; 3] {
 }
 
 #[test]
+fn ifc_comes_back_at_its_internal_coordinates_from_each_origin() {
+    // The site's placement is where the file's origin put the project, not part of it: taken out, the wall is where it was drawn.
+    for origin in [None, Some("internal"), Some("base"), Some("survey"), Some("shared")] {
+        let mut s = surveyed();
+        let text = ifc_of(&mut s, &format!("ifc-internal-{}", origin.unwrap_or("default")), origin);
+        let i = crate::import::ifc(text.as_bytes(), "back").unwrap();
+        let wall =
+            i.model.elements.values().find_map(|e| if let crate::model::Element::Wall(w) = e { Some(w.clone()) } else { None }).unwrap();
+        let near = |p: crate::geom::P2, q: (f64, f64)| (p.0 - q.0).abs() < 1e-3 && (p.1 - q.1).abs() < 1e-3;
+        assert!(near(wall.start, (0.0, 0.0)) && near(wall.end, (8000.0, 0.0)), "{origin:?}: {:?} to {:?}", wall.start, wall.end);
+        assert_eq!(i.moved, None, "{origin:?}");
+    }
+}
+
+#[test]
 fn ifc_map_conversion_scale_takes_the_projects_millimetres_to_the_maps_unit() {
     // In metres: 0.9996 from ground to grid, and 0.001 from millimetres to metres.
     let mut s = surveyed();

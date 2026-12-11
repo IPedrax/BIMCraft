@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Ungroup</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 3.5H3v17h4 M17 3.5h4v17h-4" fill="none"/>
+<rect x="5.5" y="8" width="4.6" height="7" rx="0.6" fill="#dededc"/>
+<rect x="14" y="9.5" width="4.6" height="7" rx="0.6" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

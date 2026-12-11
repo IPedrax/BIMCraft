@@ -231,6 +231,46 @@ fn a_host_and_two_guests_join_talk_relay_presence_leave_and_are_kicked() {
 }
 
 #[test]
+fn a_guest_sent_away_for_the_hosts_own_trouble_hears_why_and_may_come_back() {
+    // A host that couldn't send its project kicked the guest, which kept its address out for the session.
+    let host = host();
+    let (a, ida) = join(&host, "Bo");
+    host.dismiss(ida, "the host couldn't send its project");
+    assert!(matches!(guest_event(&a), GuestEvent::Ended(why) if why.contains("couldn't send its project")));
+    assert!(matches!(event(&host), HostEvent::Left { peer, .. } if peer == ida));
+    assert!(host.people().is_empty());
+    let (_b, idb) = join(&host, "Bo");
+    assert_ne!(idb, ida, "in again, as anyone joins");
+}
+
+#[test]
+fn presence_waits_as_the_latest_of_each_sender_and_never_fills_a_queue() {
+    // Each move took a place in a guest's queue: eight people moving while a big message went out filled it, and the next
+    // message of the host's dropped the guest.
+    use crate::wire::{Latest, Out, QUEUE};
+    let latest = Latest::default();
+    let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+    for n in 0..5000u32 {
+        assert!(latest.put(n % 3, json!({"op": "presence", "n": n}).to_string().into_bytes().into(), &tx));
+    }
+    let marks: Vec<u32> = rx.try_iter().map(|o| if let Out::Latest(from) = o { from } else { panic!("only marks") }).collect();
+    assert_eq!(marks, [0, 1, 2], "one mark a sender, however often it moved");
+    for from in 0..3 {
+        let last: Value = serde_json::from_slice(&latest.take(from).unwrap()).unwrap();
+        assert_eq!(last["n"], json!((0..5000u32).rfind(|n| n % 3 == from)), "the latest it said");
+        assert!(latest.take(from).is_none(), "taken once");
+    }
+    // A queue full to the brim lets presence go, and the next comes through once there is room.
+    for _ in 0..QUEUE {
+        tx.try_send(Out::End).unwrap();
+    }
+    assert!(!latest.put(0, json!({"op": "presence"}).to_string().into_bytes().into(), &tx));
+    assert_eq!(rx.try_iter().count(), QUEUE);
+    assert!(latest.put(0, json!({"op": "presence", "n": 1}).to_string().into_bytes().into(), &tx), "not stuck");
+    assert!(matches!(rx.try_recv(), Ok(Out::Latest(0))));
+}
+
+#[test]
 fn a_big_message_goes_deflated_and_a_bomb_is_refused() {
     let host = host();
     let (a, ida) = join(&host, "Bo");
@@ -577,4 +617,64 @@ fn a_guest_that_reveals_another_nonce_than_it_committed_to_is_turned_away() {
     let said = wire::read_frame(&mut s, &mut t.recv).unwrap();
     assert_eq!(said["op"], "ended", "{said}");
     assert!(host.try_event().is_none(), "the host's window never hears of it");
+}
+
+#[test]
+fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
+    let host = host();
+    let (guest, peer) = join(&host, "Bo");
+    // Letters at random, which deflate to about 60%: several MB on the wire.
+    let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+    let text: String = (0..6_000_000)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            char::from(b'a' + (x % 26) as u8)
+        })
+        .collect();
+    let big = json!({"op": "delta", "seq": 1, "delta": text});
+    assert!(host.send(peer, &big));
+    assert!(host.send(peer, &json!({"op": "presence", "n": 1})));
+    let mut seen = Vec::new();
+    let until = Instant::now() + Duration::from_secs(20);
+    while !seen.iter().any(|m: &Value| m["op"] == "delta") {
+        assert!(Instant::now() < until, "{:?}", seen.iter().map(|m| m["op"].clone()).collect::<Vec<_>>());
+        if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(50)) {
+            seen.push(m);
+        }
+    }
+    let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
+    let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
+    assert!(at("parts coming") < at("presence") && at("presence") < at("delta"), "the live one went past: {ops:?}");
+    assert!(ops.contains(&"parts progress"), "{ops:?}");
+    assert_eq!(seen[at("delta")], big);
+    // Its end is said after it.
+    assert!(matches!(guest.wait_event(Duration::from_secs(5)), Some(GuestEvent::Message(m)) if m["op"] == "parts done"));
+}
+
+#[test]
+fn a_guest_that_cant_read_the_host_says_why_not_only_that_the_line_closed() {
+    // A "host" whose first message after the hello is part of a message in the background it never began.
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let code = Code::new().unwrap();
+    let psk = code.psk();
+    let bent = std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        let msg1 = wire::read_raw(&mut s).unwrap();
+        let (_, msg2, mut t) = noise::respond(&psk, noise::PROLOGUE, &msg1, b"", &ring::rand::SystemRandom::new()).unwrap();
+        wire::write_raw(&mut s, &msg2).unwrap();
+        let _hello = wire::read_frame(&mut s, &mut t.recv).unwrap();
+        let mut plain = vec![wire::BG_PART];
+        plain.extend_from_slice(&7u32.to_be_bytes());
+        plain.extend_from_slice(b"stray");
+        let sealed = t.send.seal(&plain).unwrap();
+        s.write_all(&(sealed.len() as u32).to_be_bytes()).unwrap();
+        s.write_all(&sealed).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+    });
+    let Err(why) = Guest::join(addr, &code, hello("Bo"), quick(), Arc::new(|| {})) else { panic!("joined a host that sent nonsense") };
+    assert!(why.contains("the connection to the host closed") && why.contains("a part of no message in the background"), "{why}");
+    bent.join().unwrap();
 }

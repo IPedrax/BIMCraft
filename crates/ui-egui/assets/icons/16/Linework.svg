@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Linework</title>
+<g fill="none" stroke="#353535" stroke-linecap="butt" stroke-linejoin="round">
+<path d="M1 3.5h3 M6 3.5h2 M10 3.5h3" stroke-width="1"/>
+<path d="M1 7h12" stroke-width="2"/>
+<path d="M1 10.5h10.5" stroke-width="1"/>
+<path d="M13 14.3V10.4 M11.55 12.05 13 10.3 14.45 12.05" stroke-width="1.1" stroke-linecap="round"/>
+</g>
+</svg>

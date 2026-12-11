@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Dormer</title>
+<g fill="none" stroke="#353535" stroke-width="1.24" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.63 20.6 10.41 6.77l17.96 4.4-6.9 14.06Z" fill="#dededc"/>
+<path d="M15.5 15.3 20.5 13.7v5l-5 1.6Z" fill="#dededc"/>
+<path d="M12 10.1 17 8.5l3.5 5.2-5 1.6Z" fill="#b3b3b1"/>
+<path d="M8.5 19.1V14.1L12 10.1l3.5 5.2v5Z" fill="#f4f4f2"/>
+<path d="M11.3 19.58V16l1.55.27v3.58" fill="none"/>
+</g>
+</svg>

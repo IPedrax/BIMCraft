@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<title>Outlet</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.48 .48) scale(.94)">
+<rect x="3.1" y="1.65" width="9.8" height="12.7" rx="1.8" fill="none"/>
+<path d="M6.1 5.25v2.3 M9.9 5.25v2.3 M8 10.1v1.1" fill="none" stroke-width="1.4"/>
+</g>
+</g>
+</svg>

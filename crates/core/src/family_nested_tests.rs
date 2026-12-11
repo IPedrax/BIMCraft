@@ -254,6 +254,64 @@ fn a_shared_nested_family_the_project_has_otherwise_is_kept_or_overwritten_as_an
 }
 
 #[test]
+fn reload_of_a_shared_child_keeps_the_hosts_parameter_association() {
+    let shared = "a7224f17-112c-43b3-a5ea-991c60d8ca26";
+    let child = |name: &str| {
+        let mut definition = box_definition(50.0);
+        definition["shared"] = json!(true);
+        definition["parameters"][0]["shared"] = json!(shared);
+        definition["parameters"][0]["name"] = json!(name);
+        definition["forms"][0]["profile"] = json!([[0, 0], [name, 0], [name, "D"], [0, "D"]]);
+        definition
+    };
+    let host = cabinet();
+    let mut definition = serde_json::to_value(&host.model.families["Cabinet"]).unwrap();
+    definition["nested"][0]["family"] = child("W");
+    let mut s = Session::new();
+    run(&mut s, "family", json!({"name": "Cabinet", "definition": definition}));
+    let before = extent(&s.model, "Cabinet", "Large");
+    for from_project in [false, true] {
+        let mut reloaded = copy(&s);
+        let params = if from_project {
+            json!({"name": "Box", "definition": child("Span"), "overwrite": "version"})
+        } else {
+            json!({"name": "Cabinet", "nest": {"name": "Box", "definition": child("Span"), "overwrite": "version"},
+                   "shared_nested": {"Box": "family"}})
+        };
+        run(&mut reloaded, "family", params);
+        let bindings = &reloaded.model.families["Cabinet"].nested_instances[0].params;
+        assert_eq!(bindings.get("Span"), Some(&crate::family::Expr::Formula("Width".into())));
+        assert!(!bindings.contains_key("W"));
+        assert_eq!(extent(&reloaded.model, "Cabinet", "Large"), before);
+    }
+}
+
+#[test]
+fn reload_of_a_shared_child_refuses_a_conflicting_project_override_even_in_preview() {
+    let mut s = Session::new();
+    let guid = "a7224f17-112c-43b3-a5ea-991c60d8ca26";
+    run(&mut s, "family", json!({"name":"Host","types":{"A":{}}}));
+    run(
+        &mut s,
+        "family",
+        json!({"name":"Box","shared":true,"parameters":[
+        {"name":"W","shared":guid,"instance":true,"value":40},
+        {"name":"Span","instance":true,"value":10}],"types":{"A":{}}}),
+    );
+    run(&mut s, "component", json!({"family":"Box","type":"A","at":[0,0],"params":{"W":65,"Span":15}}));
+    let before = s.model.to_json().unwrap();
+    let mut load = json!({"name":"Host","nest":{"name":"Box","definition":{"shared":true,
+        "parameters":[{"name":"Span","shared":guid,"instance":true,"value":80}],"types":{"A":{}}},"overwrite":"version"},
+        "shared_nested":{"Box":"family"},"dry_run":true});
+    let preview = err(&mut s, "family", load.clone());
+    assert!(preview.contains("Span"), "{preview}");
+    assert_eq!(s.model.to_json().unwrap(), before);
+    load["dry_run"] = json!(false);
+    assert_eq!(err(&mut s, "family", load), preview);
+    assert_eq!(s.model.to_json().unwrap(), before);
+}
+
+#[test]
 fn a_nested_material_follows_a_rename_and_counts_as_used() {
     let mut s = cabinet();
     run(&mut s, "material", json!({"name": "Oak", "color": [180, 140, 90]}));
@@ -319,4 +377,75 @@ fn a_shared_family_nested_twice_otherwise_loads_as_one_definition_the_first_met(
     ] {
         assert_eq!(to(&f), Some(10.0), "{who}");
     }
+}
+
+/// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back.
+fn cabinet_file(file: &str, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> (Session, std::path::PathBuf) {
+    let mut s = cabinet();
+    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{file}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(file);
+    run(&mut s, "family", json!({"name": "Cabinet", "save": path.to_string_lossy()}));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    edit(v.as_object_mut().unwrap());
+    std::fs::write(&path, v.to_string()).unwrap();
+    (s, path)
+}
+
+#[test]
+fn a_key_a_family_file_holds_that_isnt_a_familys_is_left_out_with_a_warning() {
+    // `nested_instance`, the command's word for one, where the file's is `nested_instances`: the box is nested, never placed.
+    let (_, path) = cabinet_file("before.window.json", |f| {
+        let placed = f.remove("nested_instances").unwrap();
+        f.insert("nested_instance".into(), placed);
+    });
+    let mut fresh = Session::new();
+    let r = run(&mut fresh, "family", json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    let warnings: Vec<&str> = r["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(warnings.contains(&"`nested_instance` in before.window.json is not a family's and was left out"), "{warnings:?}");
+    let f = &fresh.model.families["Cabinet"];
+    assert_eq!((f.nested.len(), f.nested_instances.len()), (1, 0));
+    // A dry run of it says the same.
+    let (_, path) = cabinet_file("dry.json", |f| {
+        f.insert("rename".into(), json!("Other"));
+    });
+    let r = run(&mut Session::new(), "family", json!({"path": path.to_string_lossy(), "dry_run": true}));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert!(r["warnings"].as_array().unwrap().contains(&json!("`rename` in dry.json is not a family's and was left out")), "{r}");
+}
+
+#[test]
+fn a_clean_family_file_loads_with_no_warning_of_a_key() {
+    let (mut s, path) = cabinet_file("Cabinet.json", |_| {});
+    let read = run(&mut s, "family", json!({"name": "Cabinet"}));
+    let mut fresh = Session::new();
+    let r = run(&mut fresh, "family", json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert_eq!(r["warnings"], read["warnings"]);
+}
+
+#[test]
+fn every_key_a_family_file_may_hold_loads_with_no_warning() {
+    // Each field of a family, each of its options, its name and the origin its instances were placed against (the project's
+    // record, which a file brings but a load keeps as the project has it).
+    let (mut s, path) = cabinet_file("Cabinet.json", |f| {
+        let every = json!({
+            "kind": null, "ifc": null, "operation": null, "adaptive": null, "connectors": [], "lines": [], "dimensions": [], "symbols": [],
+            "work_plane_based": false, "always_vertical": true, "default_elevation": 0.0, "cut_with_voids_when_loaded": false,
+            "shared": false, "room_calculation_point": null, "cut_in_views": null, "omniclass": null, "placed_origin": [0.0, 0.0, 0.0]
+        });
+        for (k, v) in every.as_object().unwrap() {
+            f.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    });
+    let keys: Vec<String> =
+        serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap().as_object().unwrap().keys().cloned().collect();
+    for k in ["name", "category", "parameters", "types", "forms", "planes", "nested", "nested_instances"] {
+        assert!(keys.iter().any(|h| h == k), "{k} in {keys:?}");
+    }
+    let read = run(&mut s, "family", json!({"name": "Cabinet"}));
+    let r = run(&mut Session::new(), "family", json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert_eq!(r["warnings"], read["warnings"]);
 }

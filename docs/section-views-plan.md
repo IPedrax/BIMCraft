@@ -226,7 +226,7 @@ What is left at 100 storeys: the pass over the model's solids (1.8 s), the occlu
 - [x] 3. Only what the view's volume holds (in the culled scene: outside the picture, before the line, past the far clip)
 - [ ] 4. Occlusion culling: tiles, pixels and front-to-back occluder batches done; BVH traversal remains
 - [x] 5. A section's own scene (`Scene::section`: triangles, faces and planes of what can show)
-- [ ] 6. Fragments kept across edits
+- [x] 6. Fragments kept across edits (the work brought up to date in place, 700 -> 1.7 ms at 100 storeys; the picture from the one before, every other element's triangles kept; [performance](performance.md#edits-on-a-big-model-plans-sections-and-elevations-from-the-draw-before-2026-12-06))
 - [x] 7. Off the interface's thread (sections/elevations, including fitting, overlays and datum endpoints; cancellable latest requests)
 - [ ] 8. Sheets and PDF
 - [ ] 9. Vector hidden line

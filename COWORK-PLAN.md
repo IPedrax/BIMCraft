@@ -401,6 +401,49 @@ than pixels, which a harness without a graphics card can't give for the 3D view.
   with digits both compare, the guest's nonce committed to first.
 - Handing the host's role to a guest before the host leaves (M): built.
 
+## Next: live work that scales
+
+Slices 1 to 6 keep everyone's copy in step by sending each command's result, and the whole model whenever anything but the
+elements changed. That holds for a few people on a small project on one network. Past that it breaks: a type's colour sends the
+whole project again, point clouds, PDFs, CAD drawings and links included, to every guest; a guest's window waits for the host's
+answer to every edit; a slow guest is dropped while a big message ahead of the others' pointers keeps its queue full. Revit's
+answer is element ownership and Sync with Central, which scales but isn't live. This part keeps the work live and makes it scale,
+by sending each change in the lane its size calls for. Live and sync aren't two modes: they are the same changes in batches of
+one or of many.
+
+### Three lanes
+
+- **Live**: an edit of a few elements or settings, and presence. It goes first on the wire, always. A guest's window shows its
+  own edit at once and puts it right when the host answers (the host's model always wins). An element someone is editing is
+  theirs for the moment (a lease, from their selection and their edit, given up when they let go or fall idle), so two people
+  never edit one element at once; the others see it in that person's colour and are told who has it.
+- **Background**: what is heavy and changes seldom: point clouds, PDFs, images, CAD drawings, families, linked models. Each is
+  named by the hash of its content and travels once, in chunks between the live messages, so a 50 MB scan never holds up a moved
+  wall. A model refers to it by its hash; a window that hasn't it yet shows a placeholder with how much has come.
+- **Sync**: a change of the whole project (units, a level many things hang from, a type used thousands of times, a purge) takes
+  the project for a few seconds: the others see "Ana is changing the levels…" and may look and select meanwhile, and their
+  edits wait. Its result goes out in the background lane. Later, the same lane lets someone borrow a level or a workset, work on
+  it alone, even offline, and publish it as one batch.
+
+### Slices
+
+7. **A copy that can't keep step says so** (S): a whole model a guest can't take in, or a resync the host can't send, ends the
+   session for that guest with the reason, as "Keeping the copies in step" always said, instead of leaving it on a stale copy.
+8. **Presence is the latest, not a queue** (S): each sender's presence waits in one place that the next overwrites, so pointers
+   never fill a guest's queue, and only a guest that won't take its model's changes is dropped.
+9. **Settings travel as what changed** (M): a delta names each settings entry that changed (a type, a material, a line style,
+   …) instead of sending the whole model; heavy content goes by its hash.
+10. **Heavy content in the background** (M, built in part: by entry and in the background; by hash and placeholders not yet): content by hash, sent once in chunks between the live messages, asked for when a
+    view needs it, with progress; a guest's import read on the guest's machine.
+11. **Leases** (M, built): what someone is editing is theirs for the moment; another's edit of it is refused with who has it.
+12. **Guests don't wait** (L, built): a guest's edit shows at once on its copy and is put right by the host's answer; every edit
+    carries its number, so one sent again after a timeout isn't made twice.
+13. **The project for a moment** (M, built): a change of the whole project takes it, says so, and its result goes in the background.
+14. **Reconnect** (M, built): a guest that lost the line for a moment comes back from the last delta it had, not from the whole model.
+
+A relay, so that a session needs no forwarded port and the host's upload is one stream, comes after; it changes the transport,
+not the lanes.
+
 ## Rules and docs that change
 
 - CLAUDE.md's network rule: one sentence that Co-Work (`crates/cowork`) talks only to the peers the user chose, never to a

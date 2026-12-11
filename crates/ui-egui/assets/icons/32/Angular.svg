@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Angular</title>
+<g transform="translate(0.95 -4.25) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 20H17A14 14 0 0 0 12.9 10.1Z" fill="#f4f4f2" stroke="none"/>
+<path d="M3 20 14.67 8.33 M3 20H19" fill="none"/>
+<path d="M16.94 21.29A14 14 0 0 0 11.95 9.23" fill="none"/>
+<path d="M15.87 18.87 18.13 21.13 M11.3 10.1H14.5" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

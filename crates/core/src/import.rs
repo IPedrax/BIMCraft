@@ -10,13 +10,14 @@
 //! Phases and design options come back from the property sets BIMCraft writes them in, `ifc::PHASING`.
 
 use bimcraft_i18n::{msg, ui_msg};
+use rayon::prelude::*;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use crate::commands::{micron, next_number, tidy};
+use crate::commands::{Numbering, micron, next_number, tidy};
 use crate::family::{
     Category, Connector, ConnectorKind, ConnectorSystem, Expr, Family, Flow, Form, IfcClass, Load, MAX_TRIANGLES, Parameter,
 };
@@ -270,6 +271,18 @@ impl Frame {
     /// `local`, given in this frame's terms, in its parent's.
     fn then(&self, local: Frame) -> Frame {
         Frame { o: self.at(local.o), x: self.dir(local.x), y: self.dir(local.y), z: self.dir(local.z) }
+    }
+
+    /// The frame that takes this one's parent's points into its own terms: this one undone, its axes being square and of unit
+    /// length (as `orthonormal` makes them).
+    fn undone(&self) -> Frame {
+        let (x, y, z) = (self.x, self.y, self.z);
+        Frame {
+            o: [-dot(self.o, x), -dot(self.o, y), -dot(self.o, z)],
+            x: [x[0], y[0], z[0]],
+            y: [x[1], y[1], z[1]],
+            z: [x[2], y[2], z[2]],
+        }
     }
 }
 
@@ -626,15 +639,115 @@ struct Reader<'a> {
     /// Taken off every plan point: brings a model placed far out (a site at its map
     /// coordinates) near the origin.
     shift: P2,
+    /// The site's placement in the world where it is taken out of the geometry ([`site_placement`]), and the frame that takes
+    /// it out: every chain of placements starts from `base`, so the model comes in in the site's own terms. Both the world
+    /// itself for a file whose site stands at its origin.
+    site: Frame,
+    base: Frame,
     /// Why the representation item being read builds nothing, or less than it holds (`give_up`); and, by item, why each
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
     unread: RefCell<HashMap<u64, &'static str>>,
+    /// The products a loop is about to read the bodies of, in its order, and each one's place in it ([`Reader::ahead`]); and
+    /// the bodies read of the next [`AHEAD`] of them at once, on every core, by product (its entity's address in the file).
+    ahead: RefCell<(Vec<u64>, HashMap<usize, usize>)>,
+    bodies: RefCell<HashMap<usize, Ahead>>,
+}
+
+/// What is read of a product ahead of the loop that wants it: its body items, its frame and its axis, as the reader reads them.
+struct Ahead {
+    items: Vec<(u64, Vec<Vec<P3>>)>,
+    frame: Frame,
+    axis: Option<Vec<P3>>,
+}
+
+/// What one thread reads of a batch: each product's [`Ahead`] by its address, and what it couldn't read of each item.
+type Batch = (Vec<(usize, Ahead)>, HashMap<u64, &'static str>);
+
+/// How many products' bodies are read at once on every core: enough to keep the cores busy, few enough that their faces don't
+/// hold much memory at a time.
+const AHEAD: usize = 2048;
+
+#[cfg(test)]
+thread_local! {
+    /// The tests' switch: every body read one by one, as before anything was read ahead.
+    static ONE_BY_ONE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A product by its entity's address: the file is never changed while it is read, so each entity stays where it is.
+fn address(e: &Entity) -> usize {
+    std::ptr::from_ref(e) as usize
 }
 
 impl<'a> Reader<'a> {
     fn new(f: &'a File, mm: f64, rad: f64, shift: P2) -> Reader<'a> {
-        Reader { f, mm, rad, shift, why: Cell::new(None), unread: RefCell::new(HashMap::new()) }
+        Reader {
+            f,
+            mm,
+            rad,
+            shift,
+            site: WORLD,
+            base: WORLD,
+            why: Cell::new(None),
+            unread: RefCell::new(HashMap::new()),
+            ahead: RefCell::default(),
+            bodies: RefCell::default(),
+        }
+    }
+
+    /// Says the bodies of `products` are read next, in that order: the first that isn't read yet has it and the products
+    /// after it read on every core ([`AHEAD`] at a time), each on a reader of its own, what each found it couldn't read noted
+    /// here as reading them here would have. Whatever is read, and in whatever order, it is what reading them one by one
+    /// gives, so a loop goes on as it was written.
+    fn ahead(&self, products: &[u64]) {
+        #[cfg(test)]
+        if ONE_BY_ONE.with(Cell::get) {
+            return;
+        }
+        let at = products.iter().enumerate().filter_map(|(i, id)| self.get(*id).map(|x| (address(x), i))).collect();
+        *self.ahead.borrow_mut() = (products.to_vec(), at);
+        self.bodies.borrow_mut().clear();
+    }
+
+    /// What `take` takes of a product read ahead, reading the next batch where it is one of them not read yet; none for a
+    /// product no loop said was next.
+    fn read_ahead<T>(&self, product: &Entity, take: impl Fn(&Ahead) -> T) -> Option<T> {
+        let key = address(product);
+        if let Some(read) = self.bodies.borrow().get(&key) {
+            return Some(take(read));
+        }
+        let batch: Vec<u64> = {
+            let ahead = self.ahead.borrow();
+            let from = *ahead.1.get(&key)?;
+            ahead.0.iter().skip(from).take(AHEAD).copied().collect()
+        };
+        // Each thread a reader of the same file, placed the same, with nothing read yet.
+        let (f, mm, rad, shift, site) = (self.f, self.mm, self.rad, self.shift, self.site);
+        let read: Vec<Batch> = batch
+            .par_chunks(64)
+            .map(|chunk| {
+                let r = Reader::new(f, mm, rad, shift).within(site);
+                let items = chunk
+                    .iter()
+                    .filter_map(|id| r.get(*id))
+                    .map(|x| (address(x), Ahead { items: r.body_items(x), frame: r.frame(x), axis: r.axis(x) }))
+                    .collect();
+                (items, r.unread.into_inner())
+            })
+            .collect();
+        let mut bodies = self.bodies.borrow_mut();
+        bodies.clear();
+        let mut unread = self.unread.borrow_mut();
+        for (items, notes) in read {
+            bodies.extend(items);
+            unread.extend(notes);
+        }
+        bodies.get(&key).map(take)
+    }
+
+    /// This reader placing everything within `site`, the site's placement in the world.
+    fn within(self, site: Frame) -> Reader<'a> {
+        Reader { site, base: site.undone(), ..self }
     }
 
     fn get(&self, id: u64) -> Option<&'a Entity> {
@@ -696,7 +809,7 @@ impl<'a> Reader<'a> {
             Some(e) if e.name == "IFCLOCALPLACEMENT" && depth < 64 => {
                 self.placement(reference(e.args.first()), depth + 1).then(self.axes(reference(e.args.get(1))))
             }
-            _ => WORLD,
+            _ => self.base,
         }
     }
 
@@ -1286,6 +1399,9 @@ impl<'a> Reader<'a> {
     }
 
     fn frame(&self, product: &Entity) -> Frame {
+        if let Some(f) = self.read_ahead(product, |a| a.frame) {
+            return f;
+        }
         self.placement(reference(product.args.get(5)), 0)
     }
 
@@ -1312,6 +1428,9 @@ impl<'a> Reader<'a> {
     /// A product's body item by item, each its faces in the product's own coordinates: its Body
     /// representation's, else any but a line or a footprint's.
     fn body_items(&self, product: &Entity) -> Vec<(u64, Vec<Vec<P3>>)> {
+        if let Some(items) = self.read_ahead(product, |a| a.items.clone()) {
+            return items;
+        }
         self.chosen(product)
             .into_iter()
             .map(|item| {
@@ -1495,8 +1614,38 @@ impl<'a> Reader<'a> {
         Some(self.frame(product).dir(self.axes(reference(solid.args.get(1))).dir(along)))
     }
 
+    /// A product's footprint in plan, model coordinates, where its body is one area solid extruded straight up or down: its
+    /// profile's outline and voids where they are drawn, which the outline found from its faces only comes to while no void
+    /// touches another or the outline. Counterclockwise, its holes clockwise; none for another body.
+    fn footprint(&self, product: &Entity) -> Option<geom::Region> {
+        let items: Vec<u64> =
+            self.reps(product).into_iter().filter(|(i, _)| i.eq_ignore_ascii_case("Body")).flat_map(|(_, it)| it).collect();
+        let [item] = items.as_slice() else { return None };
+        let solid = self.get(*item).filter(|s| s.name == "IFCEXTRUDEDAREASOLID")?;
+        let f = self.frame(product).then(self.axes(reference(solid.args.get(1))));
+        let along = f.dir(self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]));
+        if along[2].abs() < 1.0 - 1e-9 || f.z[2].abs() < 1.0 - 1e-9 {
+            return None;
+        }
+        let profile = reference(solid.args.first());
+        let at = |ring: Vec<P2>, ccw: bool| {
+            let mut ring: Vec<P2> = ring.into_iter().map(|p| f.at([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect();
+            if (geom::area(&ring) > 0.0) != ccw {
+                ring.reverse();
+            }
+            ring
+        };
+        let outer = at(self.profile(profile, 0)?, true);
+        // A void drawn flat (under a square millimetre) is nothing to keep.
+        let holes = self.voids(profile, 0).into_iter().map(|h| at(h, false)).filter(|h| geom::area(h).abs() > 1.0).collect();
+        (outer.len() >= 3 && geom::area(&outer) > 1.0).then_some(geom::Region { outer, holes })
+    }
+
     /// A product's Axis representation, in model coordinates.
     fn axis(&self, product: &Entity) -> Option<Vec<P3>> {
+        if let Some(axis) = self.read_ahead(product, |a| a.axis.clone()) {
+            return axis;
+        }
         let (_, items) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Axis"))?;
         let f = self.frame(product);
         Some(self.curve(items.first().copied(), 0)?.into_iter().map(|p| f.at(p)).collect())
@@ -1562,15 +1711,16 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
             [x, y, ..] if x.hypot(*y) > 1e-12 => x.atan2(*y).to_degrees(),
             _ => 0.0,
         };
-        if rotation.abs() < 1e-9 && r.shift == P2(0.0, 0.0) {
+        if rotation.abs() < 1e-9 && r.shift == P2(0.0, 0.0) && r.site == WORLD {
             return None;
         }
         let (sin, cos) = rotation.to_radians().sin_cos();
-        let (dx, dy) = (r.shift.0, r.shift.1);
+        let (w, turn) = origin_in_world(r);
         return Some(crate::model::Georeference {
-            eastings: cos * dx - sin * dy,
-            northings: sin * dx + cos * dy,
-            rotation,
+            eastings: cos * w[0] - sin * w[1],
+            northings: sin * w[0] + cos * w[1],
+            height: w[2],
+            rotation: degrees(rotation + turn),
             ..Default::default()
         });
     };
@@ -1586,7 +1736,8 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
     let scale = real(a(7)).unwrap_or(1.0) * factor * map / r.mm;
     let label = |i: usize| text(crs.args.get(i)).map(clip);
     let (sin, cos) = rotation.to_radians().sin_cos();
-    let (dx, dy) = (r.shift.0, r.shift.1);
+    let (w, turn) = origin_in_world(r);
+    let (dx, dy) = (w[0], w[1]);
     Some(crate::model::Georeference {
         crs: clip(text(crs.args.first())?),
         description: label(1),
@@ -1596,10 +1747,40 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
         map_zone: label(5),
         eastings: real(a(2))? * map + scale * (cos * dx - sin * dy),
         northings: real(a(3))? * map + scale * (sin * dx + cos * dy),
-        height: real(a(4)).unwrap_or(0.0) * map,
-        rotation,
+        height: real(a(4)).unwrap_or(0.0) * map + w[2],
+        rotation: degrees(rotation + turn),
         scale,
     })
+}
+
+/// Where the model's origin is in the file's world, mm (the site's placement, and the shift a far model was brought near by
+/// within it), and how far its x axis is turned from the world's x, degrees counterclockwise.
+fn origin_in_world(r: &Reader) -> (P3, f64) {
+    (r.site.at([r.shift.0, r.shift.1, 0.0]), r.site.x[1].atan2(r.site.x[0]).to_degrees())
+}
+
+/// An angle in degrees, from -180 to 180.
+fn degrees(a: f64) -> f64 {
+    let a = a.rem_euclid(360.0);
+    if a > 180.0 { a - 360.0 } else { a }
+}
+
+/// The placement of the file's first site, where it is placed in the world (no placement it is relative to) and moves or turns
+/// the model there, upright: where the project stands, not part of its geometry. IFC places a site in the world (IfcSite's
+/// `ObjectPlacement` is absolute) and everything else within it; Revit's export with its coordinate base its shared
+/// coordinates writes the internal origin's eastings, northings and height there, turned by the angle from project north to
+/// true north, and no `IfcMapConversion` (buildingSMART's georeferencing levels call it LoGeoRef 30). Taken out, the model
+/// comes in square to project north at its own elevations, as it was drawn, and the import's georeference keeps the
+/// placement, so nothing moves on the map. The world itself where there is none to take out.
+fn site_placement(r: &Reader, sites: &[u64]) -> Frame {
+    let Some(site) = sites.first().and_then(|id| r.get(*id)) else { return WORLD };
+    let placed = reference(site.args.get(5));
+    let absolute = placed.and_then(|p| r.get(p)).is_some_and(|p| p.name == "IFCLOCALPLACEMENT" && reference(p.args.first()).is_none());
+    let f = r.placement(placed, 0);
+    let upright = (f.z[2] - 1.0).abs() < 1e-9;
+    let finite = [f.o, f.x].iter().flatten().all(|c| c.is_finite());
+    let moves = f.o.iter().any(|c| c.abs() > 1e-6) || (f.x[0] - 1.0).abs() > 1e-12;
+    if absolute && upright && finite && moves { orthonormal(f.o, f.x, [0.0, 0.0, 1.0]) } else { WORLD }
 }
 
 /// The project's length unit in mm, and its plane angle unit in radians.
@@ -1736,38 +1917,203 @@ struct RawWall {
 
 /// Walls that nearly meet, made to meet: an end within a wall's thickness of another wall's centre
 /// line moves onto it, so corners and T-junctions join as BIMCraft joins walls. Authored axes keep their drawn endpoints.
+///
+/// Each end looks only at the walls a grid holds near it (`Near`), in the order of the walls, so what it finds is what looking
+/// at every wall finds (`meet_every`, the tests' twin): a tower's 81,695 walls met in a fraction of a second, not a minute and a
+/// half.
 fn meet(walls: &mut [RawWall]) {
+    let Some(mut near) = Near::new(walls) else { return meet_every(walls) };
     for i in 0..walls.len() {
         for at_end in [false, true] {
             // Curved walls stay as the file has them.
             let Some(w) = walls.get(i).filter(|w| w.arc == 0.0 && w.location.is_none()) else { continue };
-            let (a, b, p, t, z) = (w.start, w.end, if at_end { w.end } else { w.start }, w.t, w.z);
-            if walls.iter().enumerate().any(|(j, o)| j != i && (o.start.dist(p) <= TOL || o.end.dist(p) <= TOL)) {
-                continue;
-            }
-            let mut best: Option<(f64, P2)> = None;
-            for o in walls.iter().enumerate().filter(|(j, o)| *j != i && o.arc == 0.0 && o.z.0 < z.1 && z.0 < o.z.1).map(|(_, o)| o) {
-                if geom::parallel(a, b, o.start, o.end) {
-                    continue;
-                }
-                let Some(x) = geom::line_intersection(a, b, o.start, o.end) else { continue };
-                let reach = t.max(o.t);
-                let along = (x - o.start).dot((o.end - o.start).unit());
-                let d = x.dist(p);
-                if d <= reach && (-reach..=o.start.dist(o.end) + reach).contains(&along) && best.is_none_or(|(bd, _)| d < bd) {
-                    best = Some((d, x));
-                }
-            }
-            // Never so far that the wall turns round or vanishes.
-            if let Some((_, x)) = best
+            let p = if at_end { w.end } else { w.start };
+            let (touching, around) = (near.touching(p), near.around(p, w.z));
+            if let Some(x) = meet_at(walls, i, at_end, touching.iter().copied(), around.iter().copied())
                 && let Some(w) = walls.get_mut(i)
             {
                 let (s, e) = if at_end { (w.start, x) } else { (x, w.end) };
-                if (e - s).dot(b - a) > TOL * (b - a).length() {
-                    (w.start, w.end) = (micron(s), micron(e));
+                (w.start, w.end) = (micron(s), micron(e));
+                near.add(i, w.start, w.end, w.z);
+            }
+        }
+    }
+}
+
+/// [`meet`], each end looking at every other wall: the way it always was, which the tests hold the grid to.
+fn meet_every(walls: &mut [RawWall]) {
+    for i in 0..walls.len() {
+        for at_end in [false, true] {
+            if let Some(x) = meet_at(walls, i, at_end, 0..walls.len(), 0..walls.len())
+                && let Some(w) = walls.get_mut(i)
+            {
+                let (s, e) = if at_end { (w.start, x) } else { (x, w.end) };
+                (w.start, w.end) = (micron(s), micron(e));
+            }
+        }
+    }
+}
+
+/// Where wall `i`'s start (its end, `at_end`) moves to meet another wall, or none when it stays: a curved or authored wall,
+/// an end another wall's end is already at (of `touching`, at any height), no line of `others` near enough at its height, or
+/// one so far that the wall would turn round or vanish. Each list holds, in increasing order, every wall it must.
+fn meet_at(
+    walls: &[RawWall],
+    i: usize,
+    at_end: bool,
+    touching: impl Iterator<Item = usize>,
+    others: impl Iterator<Item = usize>,
+) -> Option<P2> {
+    // Curved walls stay as the file has them.
+    let w = walls.get(i).filter(|w| w.arc == 0.0 && w.location.is_none())?;
+    let (a, b, p, t, z) = (w.start, w.end, if at_end { w.end } else { w.start }, w.t, w.z);
+    if touching.filter(|j| *j != i).filter_map(|j| walls.get(j)).any(|o| o.start.dist(p) <= TOL || o.end.dist(p) <= TOL) {
+        return None;
+    }
+    let mut best: Option<(f64, P2)> = None;
+    for o in others.filter(|j| *j != i).filter_map(|j| walls.get(j)).filter(|o| o.arc == 0.0 && o.z.0 < z.1 && z.0 < o.z.1) {
+        if geom::parallel(a, b, o.start, o.end) {
+            continue;
+        }
+        let Some(x) = geom::line_intersection(a, b, o.start, o.end) else { continue };
+        let reach = t.max(o.t);
+        let along = (x - o.start).dot((o.end - o.start).unit());
+        let d = x.dist(p);
+        if d <= reach && (-reach..=o.start.dist(o.end) + reach).contains(&along) && best.is_none_or(|(bd, _)| d < bd) {
+            best = Some((d, x));
+        }
+    }
+    // Never so far that the wall turns round or vanishes.
+    let (_, x) = best?;
+    let (s, e) = if at_end { (w.start, x) } else { (x, w.end) };
+    ((e - s).dot(b - a) > TOL * (b - a).length()).then_some(x)
+}
+
+/// The walls by cell of plan and height, for [`meet`]: each in every cell its box (its ends' box, its heights) overlaps, and
+/// in those of each box it has had since, so a wall moved is still found where it was; and its ends by small cells of plan, at
+/// any height. An end may meet only a wall whose line passes within twice the thickest wall of it (it moves at most a
+/// thickness, onto a line at most a thickness past the wall's end) at a height they share, so the cells round it hold every
+/// wall it may meet, and some it can't, which [`meet_at`] passes over as it always has. A tower's storeys stand over each other
+/// in plan, so the cells are of height too.
+struct Near {
+    /// How far round an end to look, mm: twice the thickest wall, and a millimetre for the sums' rounding.
+    reach: f64,
+    /// A cell's side in plan, and its height, mm.
+    cell: f64,
+    band: f64,
+    cells: HashMap<(i64, i64, i64), Vec<usize>>,
+    /// Walls found everywhere: one whose box isn't finite or covers more cells than are worth listing.
+    everywhere: Vec<usize>,
+    /// The walls by where their ends are, in cells of `END` mm; an end that isn't finite touches nothing.
+    ends: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Near {
+    /// The most cells one wall is listed in; a longer or taller one is looked at from every end.
+    const MOST_CELLS: i64 = 4096;
+    /// An end cell's side, mm: past twice [`TOL`], so the cells round an end's hold every end within it.
+    const END: f64 = 16.0;
+
+    /// None where the walls are too thick for cells to help (a reach past a kilometre): every end then looks at every wall.
+    fn new(walls: &[RawWall]) -> Option<Near> {
+        let thickest = walls.iter().map(|w| w.t).filter(|t| t.is_finite()).fold(0.0_f64, f64::max);
+        let reach = 2.0 * thickest + TOL + 1.0;
+        if reach > 1e6 {
+            return None;
+        }
+        let mut near = Near {
+            reach,
+            cell: (2.0 * reach).max(2000.0),
+            band: 4000.0,
+            cells: HashMap::new(),
+            everywhere: Vec::new(),
+            ends: HashMap::new(),
+        };
+        for (i, w) in walls.iter().enumerate() {
+            near.add(i, w.start, w.end, w.z);
+        }
+        Some(near)
+    }
+
+    /// `v` in cells of `side`, none when it isn't finite or is too far for one.
+    fn at(v: f64, side: f64) -> Option<i64> {
+        let c = (v / side).floor();
+        // Within 1e15, a whole number is an i64 exactly.
+        (c.is_finite() && c.abs() < 1e15).then_some(c as i64)
+    }
+
+    /// The cells from `lo` to `hi` in plan and from `z.0` to `z.1` up, none when they aren't finite or are too many.
+    fn span(&self, lo: P2, hi: P2, z: (f64, f64)) -> Option<[std::ops::RangeInclusive<i64>; 3]> {
+        let (x0, x1) = (Self::at(lo.0, self.cell)?, Self::at(hi.0, self.cell)?);
+        let (y0, y1) = (Self::at(lo.1, self.cell)?, Self::at(hi.1, self.cell)?);
+        let (z0, z1) = (Self::at(z.0.min(z.1), self.band)?, Self::at(z.0.max(z.1), self.band)?);
+        let count = (x1 - x0 + 1).saturating_mul(y1 - y0 + 1).saturating_mul(z1 - z0 + 1);
+        (count <= Self::MOST_CELLS).then_some([x0..=x1, y0..=y1, z0..=z1])
+    }
+
+    /// Lists wall `i`, from `a` to `b` and from `z.0` to `z.1` up, in the cells its box overlaps, and its ends.
+    fn add(&mut self, i: usize, a: P2, b: P2, z: (f64, f64)) {
+        let lo = P2(a.0.min(b.0), a.1.min(b.1));
+        let hi = P2(a.0.max(b.0), a.1.max(b.1));
+        match self.span(lo, hi, z) {
+            Some([xs, ys, zs]) => {
+                for x in xs {
+                    for y in ys.clone() {
+                        for k in zs.clone() {
+                            let list = self.cells.entry((x, y, k)).or_default();
+                            if list.last() != Some(&i) {
+                                list.push(i);
+                            }
+                        }
+                    }
+                }
+            }
+            None => self.everywhere.push(i),
+        }
+        for p in [a, b] {
+            if let (Some(x), Some(y)) = (Self::at(p.0, Self::END), Self::at(p.1, Self::END)) {
+                let list = self.ends.entry((x, y)).or_default();
+                if list.last() != Some(&i) {
+                    list.push(i);
                 }
             }
         }
+    }
+
+    /// The walls whose ends may be within [`TOL`] of `p`, at any height, and others, each once, in increasing order.
+    fn touching(&self, p: P2) -> Vec<usize> {
+        let (Some(x), Some(y)) = (Self::at(p.0, Self::END), Self::at(p.1, Self::END)) else { return Vec::new() };
+        let mut found: Vec<usize> = (x - 1..=x + 1)
+            .flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y)))
+            .filter_map(|k| self.ends.get(&k))
+            .flatten()
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// The walls an end at `p` of a wall from `z.0` to `z.1` up may meet, and others, each once, in increasing order.
+    fn around(&self, p: P2, z: (f64, f64)) -> Vec<usize> {
+        let r = self.reach;
+        let mut found = self.everywhere.clone();
+        match self.span(P2(p.0 - r, p.1 - r), P2(p.0 + r, p.1 + r), z) {
+            Some([xs, ys, zs]) => {
+                for x in xs {
+                    for y in ys.clone() {
+                        for k in zs.clone() {
+                            found.extend(self.cells.get(&(x, y, k)).into_iter().flatten());
+                        }
+                    }
+                }
+            }
+            // An end or a height that isn't finite, or a wall too tall: every wall, as before.
+            None => found.extend(self.cells.values().flatten()),
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
     }
 }
 
@@ -2151,24 +2497,64 @@ pub fn ifc(bytes: &[u8], name: &str) -> Result<Imported, String> {
 /// It stops with an error when the process has allocated past `budget` (`memory.rs`), checked at each element of the kinds a
 /// file holds many of.
 pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
+    let read = from_file(&file, name, seed, budget);
+    // A big file is millions of entities, and letting them go takes a second: on a thread of its own, the model meanwhile
+    // on its way to the window. Here where no thread can be had.
+    if let Err(e) = std::thread::Builder::new().name("ifc-let-go".into()).spawn(move || drop(file)) {
+        drop(e);
+    }
+    read
+}
+
+/// [`from_step`], the file borrowed.
+fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
     if !file.schema.starts_with("IFC") {
         let schema = if file.schema.is_empty() { "no schema" } else { &file.schema };
         return Err(format!("this STEP file is in {schema}, not IFC"));
     }
-    let (mm, rad) = units(&file)?;
+    let (mm, rad) = units(file)?;
     let mut ids: Vec<u64> = file.entities.keys().copied().collect();
     ids.sort_unstable();
-    let l = Links::read(&file, &ids);
-    // Far from the origin (a site at its map coordinates), the model comes nearer.
-    let probe = Reader::new(&file, mm, rad, P2(0.0, 0.0));
-    let origins: Vec<P3> = l.within.keys().filter_map(|id| probe.get(*id)).map(|x| probe.frame(x).o).collect();
+    // The file's entities by class, each class's in the order of their ids: a class is found in its list, not by going through
+    // the whole file again, which took a tower's six million entities half a second each of the forty times.
+    let mut by_class: HashMap<&str, Vec<u64>> = HashMap::new();
+    for &id in &ids {
+        if let Some(x) = file.entities.get(&id) {
+            by_class.entry(x.name.as_str()).or_default().push(id);
+        }
+    }
+    let named = |names: &[&str]| -> Vec<u64> {
+        let mut found: Vec<u64> = names.iter().filter_map(|n| by_class.get(n)).flatten().copied().collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    };
+    let l = Links::read(
+        file,
+        &named(&[
+            "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+            "IFCRELAGGREGATES",
+            "IFCRELVOIDSELEMENT",
+            "IFCRELFILLSELEMENT",
+            "IFCRELDEFINESBYTYPE",
+            "IFCRELASSOCIATESMATERIAL",
+            "IFCRELASSIGNSTOGROUP",
+        ]),
+    );
+    // Far from the origin (a site at its map coordinates), the model comes nearer: by where its products stand, those contained in
+    // the spatial structure and those aggregated into it or into each other, spaces among them (a room model has nothing else).
+    let site = site_placement(&Reader::new(file, mm, rad, P2(0.0, 0.0)), &named(&["IFCSITE"]));
+    let probe = Reader::new(file, mm, rad, P2(0.0, 0.0)).within(site);
+    let product = |x: &&Entity| x.name == "IFCSPACE" || !SPATIAL.contains(&x.name.as_str());
+    let origins: Vec<P3> =
+        l.within.keys().chain(l.whole.keys()).filter_map(|id| probe.get(*id)).filter(product).map(|x| probe.frame(x).o).collect();
     let shift = match (span(origins.iter().map(|p| p[0])), span(origins.iter().map(|p| p[1]))) {
         (Some((x0, x1)), Some((y0, y1))) if x0.abs().max(x1.abs()).max(y0.abs()).max(y1.abs()) > 1e8 => {
             P2((x0 / 1000.0).floor() * 1000.0, (y0 / 1000.0).floor() * 1000.0)
         }
         _ => P2(0.0, 0.0),
     };
-    let r = Reader::new(&file, mm, rad, shift);
+    let r = Reader::new(file, mm, rad, shift).within(site);
     // What an element is made of: its layers, when they add up to how thick it is, and so how thick. None when that comes to
     // no thickness at all (a body measured flat, or layers of nothing): no type can be made of it, so the element comes in as
     // a generic component of its class with the body it has (left unseen for them), never the file left unread.
@@ -2187,8 +2573,24 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         Some((t, layers))
     };
     let e = |id: u64| r.get(id);
+    // What the window's box says while the file is read: the kind being read, and how many of it are done (`step`).
+    let stage = |name: &'static str, total: usize| {
+        if let Some(p) = budget.progress() {
+            p.stage(name, total as u64);
+        }
+    };
+    let step = || {
+        if let Some(p) = budget.progress() {
+            p.step(1);
+        }
+    };
+    // A railing's parts (its rails, posts, balusters and panels) come in with it, as its type makes them: none on its own.
+    let railing_part = |id: u64| l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| w.name == "IFCRAILING");
     let named = |names: &[&str]| -> Vec<u64> {
-        ids.iter().copied().filter(|id| e(*id).is_some_and(|x| names.contains(&x.name.as_str()))).collect()
+        let mut found: Vec<u64> = names.iter().filter_map(|n| by_class.get(n)).flatten().copied().filter(|id| !railing_part(*id)).collect();
+        found.sort_unstable();
+        found.dedup();
+        found
     };
     let who = |id: u64| {
         e(id).map_or_else(
@@ -2278,7 +2680,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         }
     }
 
-    let project = ids.iter().filter_map(|id| e(*id)).find(|x| x.name == "IFCPROJECT");
+    let project = named(&["IFCPROJECT"]).first().and_then(|id| e(*id));
     let title = project.and_then(|p| text(p.args.get(2)).or_else(|| text(p.args.get(5)))).unwrap_or(name);
     let mut m = Model::new(&clip(title));
     m.elements.clear();
@@ -2345,8 +2747,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // Walls: the line the faces run along, and how thick they are across it.
     let mut raw: Vec<RawWall> = Vec::new();
-    for id in named(WALLS) {
+    let products = named(WALLS);
+    stage(ui_msg!("Reading walls"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(w) = e(id) else { continue };
         let faces = r.body(w);
         let pts: Vec<P3> = faces.iter().flatten().copied().collect();
@@ -2386,7 +2792,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 &mut m.types.wall,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                WallType { thickness: t, layers: layers.clone(), curtain: None },
+                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
             );
             let location = located(id).filter(|_| !turned);
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
@@ -2448,7 +2854,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             &mut m.types.wall,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            WallType { thickness: t, layers: layers.clone(), curtain: None },
+            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
         );
         raw.push(RawWall {
             ifc: id,
@@ -2463,11 +2869,14 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             type_name,
         });
     }
+    stage(ui_msg!("Joining walls"), 0);
     meet(&mut raw);
     // Each wall made: its id, its line, and the height of its base; and where it's highest.
     let mut walls: HashMap<u64, (Id, P2, P2, f64)> = HashMap::new();
     let mut peaks: Vec<(Id, P2, f64)> = Vec::new();
+    stage(ui_msg!("Placing walls"), raw.len());
     for w in raw {
+        step();
         let (top_level, height) = topped(w.level, w.z.0, w.z.1);
         let wall = Wall {
             params: Default::default(),
@@ -2487,6 +2896,10 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             join: true,
             curtain: None,
             panel_of: None,
+            slant: 0.0,
+            profile: Vec::new(),
+            framing_edits: Vec::new(),
+            imported: None,
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -2497,6 +2910,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         seen.insert(w.ifc);
     }
 
+    stage(ui_msg!("Reading openings"), 0);
     // The openings through floors, ceilings and roofs: what each voids, its outline in plan at its
     // top, and how high it reaches. Each comes in as a shaft, which takes the hole it cuts in what
     // it voids: a mesh carries the holes cut in it.
@@ -2553,8 +2967,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // Floors: their top outline and the holes in it, and how thick they are below it.
     let in_whole = |id: u64, names: &[&str]| l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| names.contains(&w.name.as_str()));
     let mut roofs: Vec<u64> = named(&["IFCROOF"]).into_iter().filter(|id| !l.whole.contains_key(id)).collect();
-    for id in named(SLABS) {
+    let products = named(SLABS);
+    stage(ui_msg!("Reading floors"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(s) = e(id) else { continue };
         if in_whole(id, &["IFCROOF", "IFCSTAIR", "IFCRAMP"]) {
             continue;
@@ -2586,7 +3004,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 &mut m.types.floor,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                FloorType { thickness: t, layers: layers.clone() },
+                FloorType { thickness: t, layers: layers.clone(), framing: None },
             );
             let level = level_near(high).unwrap_or_else(|| level_for(id, high));
             let shape = crate::model::Shape {
@@ -2597,9 +3015,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 lines: creases.into_iter().map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() }).collect(),
             };
             let floor = Floor {
+                imported: None,
                 params: Default::default(),
                 sketch: Vec::new(),
                 shape,
+                framing: None,
+                framing_angle: None,
                 type_name,
                 level,
                 boundary: outer.into_iter().map(flat).collect(),
@@ -2653,14 +3074,17 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             &mut m.types.floor,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            FloorType { thickness: t, layers: layers.clone() },
+            FloorType { thickness: t, layers: layers.clone(), framing: None },
         );
         let z = top.at(tail);
         let level = level_near(z).unwrap_or_else(|| level_for(id, z));
         let floor = Floor {
+            imported: None,
             params: Default::default(),
             sketch: Vec::new(),
             shape: Default::default(),
+            framing: None,
+            framing_angle: None,
             type_name,
             level,
             boundary: ring.into_iter().map(flat).collect(),
@@ -2681,8 +3105,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // Ceilings: coverings that are, their outline and the holes in it, their underside's height and
     // their thickness.
-    for id in named(&["IFCCOVERING"]) {
+    let products = named(&["IFCCOVERING"]);
+    stage(ui_msg!("Reading ceilings"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(c) = e(id).filter(|c| enumeration(c.args.get(8)) == Some("CEILING")) else { continue };
         let faces = r.body(c);
         let Some((z0, z1)) = span(faces.iter().flatten().map(|p| p[2])) else {
@@ -2709,6 +3137,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let boundary = ring.into_iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect();
         let offset = ((z0 - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         let cid = m.insert(Element::Ceiling(Ceiling {
+            imported: None,
             params: Default::default(),
             sketch: Vec::new(),
             type_name,
@@ -2724,12 +3153,18 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     }
 
     // Roofs: flat, else pitched over a rectangle, measured from the faces they turn up.
+    stage(ui_msg!("Reading roofs"), roofs.len());
     for id in roofs {
+        step();
         let Some(roof) = e(id) else { continue };
         let mut faces = r.body_out(roof);
         for part in l.parts.get(&id).into_iter().flatten() {
             if let Some(p) = e(*part) {
-                faces.extend(r.body_out(p));
+                // A member that is a part of it (a framed roof's rafter, as BIMCraft writes one) is its framing, not its shape:
+                // left out, as a framed wall's members are.
+                if !matches!(p.name.as_str(), "IFCMEMBER" | "IFCMEMBERSTANDARDCASE") {
+                    faces.extend(r.body_out(p));
+                }
                 seen.insert(*part);
             }
         }
@@ -2776,7 +3211,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let level = level_near(high - t).unwrap_or_else(|| level_for(id, high - t));
                 let tidy_ring = |h: Vec<P2>| tidy(&h.into_iter().map(flat).collect::<Vec<P2>>());
@@ -2784,6 +3219,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 let (openings, courtyards): (Vec<Vec<P2>>, Vec<Vec<P2>>) =
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
+                    imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
                     type_name,
@@ -2809,6 +3245,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                             .map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() })
                             .collect(),
                     },
+                    framing: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -2835,7 +3272,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let pitched = rd.slope > 0.0;
                 let level = if pitched { level_for(id, rd.z) } else { level_near(rd.z).unwrap_or_else(|| level_for(id, rd.z)) };
@@ -2845,6 +3282,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 let overhang = if pitched && below > 0.0 { below / rd.slope.to_radians().tan() } else { 0.0 };
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
+                    imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
                     type_name,
@@ -2861,6 +3299,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     join: None,
                     extrusion: rd.extrusion,
                     shape: Default::default(),
+                    framing: None,
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {
@@ -2931,6 +3370,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let sid = m.insert(Element::Shaft(Shaft {
             level,
             boundary,
+            openings: Vec::new(),
             top_level,
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
@@ -2960,8 +3400,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             Some((refs(rel.args.get(4)), read_json(loft).ok()?))
         })
         .collect();
-    for id in named(&["IFCBUILDINGELEMENTPROXY"]) {
+    let products = named(&["IFCBUILDINGELEMENTPROXY"]);
+    stage(ui_msg!("Reading masses"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(x) = e(id).filter(|x| text(x.args.get(4)) == Some("Mass")) else { continue };
         let faces = r.body(x);
         let Some((z0, z1)) = span(faces.iter().flatten().map(|p| p[2])) else {
@@ -3018,8 +3462,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // footing that isn't a strip is an isolated one, a column laid down.
     let strip = |id: u64| e(id).is_some_and(|x| matches!(enumeration(x.args.get(8)), Some("STRIP_FOOTING" | "FOOTING_BEAM")));
     let pads: Vec<u64> = named(&["IFCFOOTING"]).into_iter().filter(|id| !strip(*id)).collect();
-    for id in named(COLUMNS).into_iter().chain(pads) {
+    let products: Vec<u64> = named(COLUMNS).into_iter().chain(pads).collect();
+    stage(ui_msg!("Reading columns"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(c) = e(id) else { continue };
         let faces = r.body(c);
         let Some((z0, z1)) = span(faces.iter().flatten().map(|p| p[2])) else {
@@ -3088,6 +3536,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
         let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
         let column = Column {
+            imported: None,
             room_bounding: true,
             params: Default::default(),
             type_name,
@@ -3129,11 +3578,21 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     };
     let classes: Vec<&str> =
         crate::runs::IFC.iter().map(|(_, class, _)| *class).chain(["IFCBEAMSTANDARDCASE", "IFCMEMBER", "IFCMEMBERSTANDARDCASE"]).collect();
-    for id in named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)) {
+    let products: Vec<u64> =
+        named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)).collect();
+    stage(ui_msg!("Reading beams, pipes and ducts"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(b) = e(id) else { continue };
         let member = matches!(b.name.as_str(), "IFCMEMBER" | "IFCMEMBERSTANDARDCASE");
         if member && !framing(id, b) {
+            continue;
+        }
+        // A beam that is a part of a slab or a wall (a framed floor's joist, as BIMCraft writes one) is that element's
+        // framing: left out, as a framed wall's members are.
+        if l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| matches!(w.name.as_str(), "IFCSLAB" | "IFCWALL" | "IFCWALLSTANDARDCASE")) {
             continue;
         }
         let declared = run_props.get(&id).and_then(|(_, c)| c.as_deref());
@@ -3174,8 +3633,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
         };
         let types = m.types.runs.entry(category.to_string()).or_default();
-        let type_name =
-            kind(types, &base, same, RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone() });
+        let type_name = kind(
+            types,
+            &base,
+            same,
+            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None },
+        );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
@@ -3195,6 +3658,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            imported: None,
             type_name,
             level,
             start: micron(r.flat(found.start)),
@@ -3218,7 +3682,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // their bodies, each a mesh in its own axes stood upright, its faces grouped by what they're made
     // of. A family for each name the file gives them ("Family:Type", as Revit and BIMCraft name
     // them), a type for each type; the file's family over the library's of its name.
-    let looks = looks(&r, &ids);
+    let looks = looks(&r, &named(&["IFCSTYLEDITEM", "IFCINDEXEDCOLOURMAP"]));
     // Each family: its category, the IFC class a generic one remembers, its types in the order they came (each its forms and its
     // shapes' key), the types by the name the file gives them, and how many forms it has.
     #[derive(Default)]
@@ -3256,7 +3720,9 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             let find = |name: &str| sets.said(product, name);
             let value = |name: &str| find(name).and_then(|p| p.args.get(2));
             // A property with a bounded value says its own in the set point.
+            // IFC2x3 names it `NominalVoltage`.
             let voltage = find("RatedVoltage")
+                .or_else(|| find("NominalVoltage"))
                 .and_then(|p| if p.name == "IFCPROPERTYBOUNDEDVALUE" { real(p.args.get(5)) } else { real(p.args.get(2)) });
             // The systems BIMCraft writes: any other is no connector of its.
             let system = text(value("System")).and_then(|s| ["power-balanced", "power-unbalanced", "switch"].into_iter().find(|k| *k == s));
@@ -3609,8 +4075,11 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     };
     let (mut made, mut placed) = (BTreeMap::new(), Vec::new());
     let read = Category::read_classes();
+    let readable = named(&read);
+    stage(ui_msg!("Reading components"), readable.len() * Category::PLACED.len());
     for category in Category::PLACED {
-        for id in named(&read) {
+        for &id in &readable {
+            step();
             // A mass is read above.
             let Some(x) = e(id).filter(|_| !seen.contains(&id)) else { continue };
             // Its class and its type say which kind of family it is of; one of another kind is read in its turn.
@@ -3632,8 +4101,13 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     {
         use crate::electrical::{MAX_MAINS, MAX_SLOTS, Panel};
         let sets = PropertySets::read(&r, &named(&["IFCRELDEFINESBYPROPERTIES"]), &[crate::ifc::PANEL]);
-        let by_global: HashMap<&str, u64> =
-            ids.iter().filter_map(|id| Some((text(e(*id)?.args.first())?, *id))).filter(|(g, _)| g.len() == 22).collect();
+        // Every entity by its GlobalId, made only when a board or a circuit asks: a pass over the whole file.
+        let by_global_once: std::cell::OnceCell<HashMap<&str, u64>> = std::cell::OnceCell::new();
+        let by_global = || {
+            by_global_once.get_or_init(|| {
+                ids.iter().filter_map(|id| Some((text(e(*id)?.args.first())?, *id))).filter(|(g, _)| g.len() == 22).collect()
+            })
+        };
         let boards: Vec<(u64, Id)> = elements_from
             .iter()
             .flat_map(|(product, made)| made.iter().map(move |cid| (*product, *cid)))
@@ -3659,7 +4133,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 }
             }
             if let Some(gid) = text(said("SupplyFrom")) {
-                match by_global.get(gid).and_then(|step| origin.get(step)).filter(|up| crate::electrical::board(&m, **up).is_some()) {
+                match by_global().get(gid).and_then(|step| origin.get(step)).filter(|up| crate::electrical::board(&m, **up).is_some()) {
                     Some(up) => data.supply_from = Some(Guid::of_id(*up)),
                     None => skipped.push(format!("{at}: supply from {gid}: the file has no such board")),
                 }
@@ -3691,8 +4165,13 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     {
         use crate::electrical::{Circuit, Wires};
         let sets = PropertySets::read(&r, &named(&["IFCRELDEFINESBYPROPERTIES"]), &[crate::ifc::CIRCUIT_SET]);
-        let by_global: HashMap<&str, u64> =
-            ids.iter().filter_map(|id| Some((text(e(*id)?.args.first())?, *id))).filter(|(g, _)| g.len() == 22).collect();
+        // Every entity by its GlobalId, made only when a board or a circuit asks: a pass over the whole file.
+        let by_global_once: std::cell::OnceCell<HashMap<&str, u64>> = std::cell::OnceCell::new();
+        let by_global = || {
+            by_global_once.get_or_init(|| {
+                ids.iter().filter_map(|id| Some((text(e(*id)?.args.first())?, *id))).filter(|(g, _)| g.len() == 22).collect()
+            })
+        };
         // The members of each group, found once: asking every product's group for each circuit would take the circuits
         // times the products.
         let mut members: HashMap<u64, Vec<u64>> = HashMap::new();
@@ -3708,7 +4187,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             }
             let said = |name: &str| sets.said(step, name).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE").and_then(|p| p.args.get(2));
             let Some(board) = text(said("Panel"))
-                .and_then(|gid| by_global.get(gid))
+                .and_then(|gid| by_global().get(gid))
                 .and_then(|st| origin.get(st))
                 .copied()
                 .filter(|b| crate::electrical::board(&m, *b).is_some())
@@ -3802,7 +4281,10 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         }
     }
     let flights_alone = named(&["IFCSTAIRFLIGHT"]).into_iter().filter(|id| !in_whole(*id, &["IFCSTAIR"]));
-    for id in named(&["IFCSTAIR"]).into_iter().filter(|id| !l.whole.contains_key(id)).chain(flights_alone) {
+    let products: Vec<u64> = named(&["IFCSTAIR"]).into_iter().filter(|id| !l.whole.contains_key(id)).chain(flights_alone).collect();
+    stage(ui_msg!("Reading stairs"), products.len());
+    for id in products {
+        step();
         let parts: Vec<u64> = l.parts.get(&id).cloned().unwrap_or_default();
         seen.insert(id);
         seen.extend(&parts);
@@ -3976,6 +4458,11 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             width: (width * 100.0).round() / 100.0,
             slope: (slope * 1e6).round() / 1e6,
             landings,
+            path: Vec::new(),
+            sketch: Vec::new(),
+            flipped: false,
+            type_name: String::new(),
+            line: Default::default(),
         };
         let rid = m.insert(Element::Ramp(ramp));
         from.insert(rid, who(id));
@@ -3986,9 +4473,14 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // Railings: along their axis, the top of their rail; without one, a straight one along the middle
     // of its body. One among a stair's or a ramp's parts runs along the side its axis starts nearer.
-    for id in named(&["IFCRAILING"]) {
+    let products = named(&["IFCRAILING"]);
+    stage(ui_msg!("Reading railings"), products.len());
+    r.ahead(&products);
+    for id in products {
+        step();
         let Some(x) = e(id) else { continue };
         seen.insert(id);
+        seen.extend(l.parts.get(&id).into_iter().flatten().copied());
         let Some(axis) = r.axis(x).filter(|a| a.len() >= 2).or_else(|| straight(&r, x)) else {
             leave(&mut skipped, &mut seen, id, "it has no axis for BIMCraft to follow, and it isn't straight");
             continue;
@@ -4006,6 +4498,9 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     base_offset: 0.0,
                     host: Some(Guid::of_id(host)),
                     side: Some(side),
+                    hosts: Vec::new(),
+                    flip: false,
+                    parts: Vec::new(),
                 };
                 let start = |side| stairs::railing(&m, &on(side)).first().copied();
                 let side = [Side::Left, Side::Right]
@@ -4020,7 +4515,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 }
                 let base = named.clone().unwrap_or_else(|| format!("Imported - {}mm", num(h)));
                 Railing {
-                    type_name: kind(&mut m.types.railing, &base, |t| (t.height - h).abs() < 0.5, RailingType { height: h, spacing: 0.0 }),
+                    type_name: kind(
+                        &mut m.types.railing,
+                        &base,
+                        |t| (t.height - h).abs() < 0.5,
+                        RailingType { height: h, spacing: 0.0, ..RailingType::default() },
+                    ),
                     ..on(side)
                 }
             }
@@ -4033,11 +4533,27 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     continue;
                 }
                 let base = named.clone().unwrap_or_else(|| format!("Imported - {}mm", num(h)));
-                let type_name = kind(&mut m.types.railing, &base, |t| (t.height - h).abs() < 0.5, RailingType { height: h, spacing: 0.0 });
+                let type_name = kind(
+                    &mut m.types.railing,
+                    &base,
+                    |t| (t.height - h).abs() < 0.5,
+                    RailingType { height: h, spacing: 0.0, ..RailingType::default() },
+                );
                 let level = level_for(id, first[2] - h);
                 let path = axis.iter().map(|p| micron(r.flat(*p))).collect();
                 let base_offset = ((first[2] - h - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
-                Railing { params: Default::default(), type_name, level, path, base_offset, host: None, side: None }
+                Railing {
+                    params: Default::default(),
+                    type_name,
+                    level,
+                    path,
+                    base_offset,
+                    host: None,
+                    side: None,
+                    hosts: Vec::new(),
+                    flip: false,
+                    parts: Vec::new(),
+                }
             }
         };
         let rid = m.insert(Element::Railing(railing));
@@ -4138,8 +4654,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         }
     }
 
+    let mut marks = marks.map(|taken| Numbering::new(taken.iter().map(String::as_str)));
     // Doors and windows: where their openings cut their walls.
-    for id in named(OPENINGS) {
+    let products = named(OPENINGS);
+    stage(ui_msg!("Reading doors and windows"), products.len());
+    for id in products {
+        step();
         let Some(o) = e(id) else { continue };
         let is_door = o.name.starts_with("IFCDOOR");
         let opening = l.fills.get(&id).copied();
@@ -4202,12 +4722,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let new = OpeningType { width, height, sill: if is_door { 0.0 } else { sill }, operation };
         let types = if is_door { &mut m.types.door } else { &mut m.types.window };
         let type_name = kind(types, &base_name, same, new);
-        let mark = tags.remove(&id).unwrap_or_else(|| {
-            let taken = &mut marks[usize::from(is_door)];
-            let next = next_number(taken.iter().map(String::as_str));
-            taken.insert(next.clone());
-            next
-        });
+        let mark = tags.remove(&id).unwrap_or_else(|| marks[usize::from(is_door)].next());
         let flip_hand = operated.map_or_else(|| enumeration(o.args.get(11)).is_some_and(|op| op.contains("RIGHT")), |(_, right)| right);
         let op = Opening {
             params: Default::default(),
@@ -4219,6 +4734,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             mark,
             flip_facing,
             flip_hand,
+            slanted: false,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });
         from.insert(oid, who(id));
@@ -4234,15 +4750,21 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         .filter(|s| text(s.args.get(7)).is_some())
         .filter_map(|s| text(s.args.get(2)).map(String::from))
         .collect();
-    let mut numbers: BTreeSet<String> = numbers.into_iter().collect();
-    let colours = item_colours(&r, &ids);
-    for id in named(&["IFCSPACE"]) {
+    let numbers: BTreeSet<String> = numbers.into_iter().collect();
+    let mut numbers = Numbering::new(numbers.iter().map(String::as_str));
+    let colours = item_colours(&r, &named(&["IFCSTYLEDITEM"]));
+    let products = named(&["IFCSPACE"]);
+    let mut frozen_rooms: Vec<Id> = Vec::new();
+    stage(ui_msg!("Reading rooms"), products.len());
+    r.ahead(&products);
+    for id in products {
         budget.check()?;
+        step();
         let Some(s) = e(id) else { continue };
         let faces = r.body(s);
         let floor = span(faces.iter().flatten().map(|p| p[2])).map(|(z0, _)| z0);
-        let footprint =
-            floor.and_then(|z0| outline(&faces, Plane::flat(z0), false)).and_then(|g| inside(&g.outer)).map(|p| r.flat([p.0, p.1, 0.0]));
+        let outlined = r.footprint(s).or_else(|| floor.and_then(|z0| outline(&faces, Plane::flat(z0), false)));
+        let footprint = outlined.as_ref().and_then(|g| inside(&g.outer)).map(|p| r.flat([p.0, p.1, 0.0]));
         let Some(point) = footprint.or_else(|| faces.is_empty().then(|| r.flat(r.frame(s).o))) else {
             leave(&mut skipped, &mut seen, id, "its footprint isn't one BIMCraft can read");
             continue;
@@ -4251,28 +4773,69 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let (room_name, number) = match (long, short) {
             (Some(n), Some(num)) => (n.to_string(), num.to_string()),
             (Some(n), None) | (None, Some(n)) => {
-                let num = next_number(numbers.iter().map(String::as_str));
-                numbers.insert(num.clone());
+                let num = numbers.next();
                 (n.to_string(), num)
             }
             (None, None) => {
-                let num = next_number(numbers.iter().map(String::as_str));
-                numbers.insert(num.clone());
+                let num = numbers.next();
                 ("Room".to_string(), num)
             }
         };
         let level = level_for(id, floor.unwrap_or(0.0));
         let mut room = Room::new(level, micron(point), clip(&room_name), clip(&number));
+        // It keeps the space's own outline, frozen, measured either way: the file's word for where the room is, which walls
+        // round it (or none, in a room model) needn't agree with. One of more corners than a boundary holds is found as ever.
+        if let Some(g) = outlined.filter(|g| g.holes.iter().map(Vec::len).sum::<usize>().saturating_add(g.outer.len()) <= MAX_POINTS) {
+            let at = |ring: &[P2]| ring.iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect::<Vec<P2>>();
+            let kept = geom::Region { outer: at(&g.outer), holes: g.holes.iter().map(|h| at(h)).collect() };
+            room.frozen = true;
+            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept) });
+            // One the model can't keep (a ring of no area, a corner out of range) is found from the walls as ever, never left out.
+            if crate::model::kept("", &room).is_err() {
+                (room.frozen, room.kept) = (false, None);
+            }
+        }
         // Its colour on plans: the colour its body is styled in.
         // (A room type's, so a type of that colour.)
         if let Some(colour) = r.reps(s).into_iter().flat_map(|(_, items)| items).find_map(|item| colours.get(&item).copied()) {
             room.type_name = m.coloured_room_type(&room.type_name, colour);
         }
+        let frozen = room.frozen;
         let rid = m.insert(Element::Room(room));
+        if frozen {
+            frozen_rooms.push(rid);
+        }
         from.insert(rid, who(id));
         origin.entry(id).or_insert(rid);
         elements_from.entry(id).or_default().push(rid);
         seen.insert(id);
+    }
+
+    // A space the walls round it agree with (they make its outline, measured one way or the other) keeps what the walls make,
+    // both ways: the file gives one measure (BIMCraft writes the project's), the walls give both. One they don't agree with,
+    // or with none round it (a room model), keeps its own.
+    let agreed: Vec<(Id, crate::model::Kept)> = {
+        let rooms = crate::rooms::Rooms::new(&m);
+        let net = |g: &geom::Region| geom::area(&g.outer) + g.holes.iter().map(|h| geom::area(h)).sum::<f64>();
+        frozen_rooms
+            .iter()
+            .filter_map(|&rid| {
+                let Some(Element::Room(room)) = m.elements.get(rid) else { return None };
+                let own = net(room.kept.as_ref()?.centre.as_ref()?);
+                let walls = |at: crate::model::RoomArea| {
+                    let g = rooms.loop_at(room.level, at, room.point)?;
+                    (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
+                };
+                let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
+                let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
+                (near(&centre) || near(&finish)).then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish) }))
+            })
+            .collect()
+    };
+    for (rid, kept) in agreed {
+        if let Some(Element::Room(r)) = m.elements.get_mut(rid) {
+            r.kept = Some(kept);
+        }
     }
 
     // Site footprint curves: only explicitly closed, horizontal curves are property boundaries.
@@ -4376,7 +4939,15 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 (start, end) = (end, start);
             }
             let tag = text(axis.args.first()).map_or_else(|| next_number(grid_names.iter().map(String::as_str)), String::from);
-            let gid = m.insert(Element::Grid(Grid { name: fresh(&mut grid_names, &tag), type_name: grid_type.clone(), start, end }));
+            let gid = m.insert(Element::Grid(Grid {
+                name: fresh(&mut grid_names, &tag),
+                type_name: grid_type.clone(),
+                start,
+                end,
+                scope_box: None,
+                start_offset: 0.0,
+                end_offset: 0.0,
+            }));
             from.insert(gid, who(id));
             origin.entry(id).or_insert(gid);
             elements_from.entry(id).or_default().push(gid);
@@ -4393,7 +4964,15 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let (Some(p), Some(q)) = (pts.first(), pts.last()) else { continue };
         let (start, end) = (micron(r.flat(*p)), micron(r.flat(*q)));
         let tag = text(g.args.get(2)).map_or_else(|| next_number(grid_names.iter().map(String::as_str)), String::from);
-        let gid = m.insert(Element::Grid(Grid { name: fresh(&mut grid_names, &tag), type_name: grid_type.clone(), start, end }));
+        let gid = m.insert(Element::Grid(Grid {
+            name: fresh(&mut grid_names, &tag),
+            type_name: grid_type.clone(),
+            start,
+            end,
+            scope_box: None,
+            start_offset: 0.0,
+            end_offset: 0.0,
+        }));
         from.insert(gid, who(id));
         origin.insert(id, gid);
         elements_from.entry(id).or_default().push(gid);
@@ -4452,11 +5031,21 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         ];
         parts.into_iter().find(|c| c.check().is_ok())
     };
+    // The candidates, found once and on every core, in the order of their ids: the file's products with a shape.
+    let candidates: Vec<u64> = {
+        use rayon::prelude::*;
+        let shaped = |x: &Entity| {
+            !NOT_GENERIC.contains(&x.name.as_str())
+                && !x.name.starts_with("IFCSTRUCTURAL")
+                && reference(x.args.get(6)).and_then(|s| file.entities.get(&s)).is_some_and(|s| s.name == "IFCPRODUCTDEFINITIONSHAPE")
+        };
+        ids.par_iter().copied().filter(|id| file.entities.get(id).is_some_and(shaped)).collect()
+    };
     let (mut made, mut placed, mut bodied) = (BTreeMap::new(), Vec::new(), HashSet::new());
     for whole in [false, true] {
         // Once the parts are read: the assemblies with a part, or a part of a part, that has a body or came in above.
         let held = if whole { wholes_of(&mut bodied.iter().chain(elements_from.keys()).copied()) } else { HashSet::new() };
-        for &id in &ids {
+        for &id in &candidates {
             let Some(x) = e(id).filter(|x| !seen.contains(&id) && candidate(x) && l.parts.contains_key(&id) == whole) else { continue };
             if owned(id, &seen) || held.contains(&id) {
                 continue;
@@ -4476,7 +5065,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // as `MAX_VALUES`.
     // The project's information: its phase is its status, its building's name and address are its own; what BIMCraft wrote
     // in its set, all of it as it was typed. Its element stands for the project, so the project's parameters come in on it.
-    if let Some(pid) = ids.iter().copied().find(|id| e(*id).is_some_and(|x| x.name == "IFCPROJECT")) {
+    if let Some(pid) = named(&["IFCPROJECT"]).first().copied() {
         let has_sets = |pid: u64| {
             named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e).any(|rel| {
                 refs(rel.args.get(4)).contains(&pid)
@@ -4583,7 +5172,10 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             true
         };
     // Eberick names a beam V1 and a column P1, and BIMCraft names a product by its type (and says so as its object type too).
-    for &pid in &ids {
+    // Only what made an element can be marked: those, in the order of their ids, not the whole file.
+    let mut makers: Vec<u64> = elements_from.keys().copied().collect();
+    makers.sort_unstable();
+    for pid in makers {
         budget.check()?;
         let Some(x) = e(pid) else { continue };
         let mark = text(x.args.get(2)).map(clip).filter(|n| {
@@ -4597,6 +5189,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             break;
         }
     }
+    stage(ui_msg!("Reading properties"), 0);
     // The property sets: each product's own, then those its type object holds (`HasPropertySets`), for its occurrences.
     let mut occurrences: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     for (&occurrence, &ty) in &l.typed {
@@ -4768,7 +5361,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             Some((refs(rel.args.get(4)), props))
         })
         .collect();
-    let project_id = ids.iter().copied().find(|id| e(*id).is_some_and(|x| x.name == "IFCPROJECT"));
+    let project_id = named(&["IFCPROJECT"]).first().copied();
     for (_, props) in phased.iter().filter(|(on, _)| project_id.is_some_and(|p| on.contains(&p))) {
         let mut note = |what: &str, taken: Result<(), String>| {
             if let Err(why) = taken {
@@ -4835,14 +5428,14 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // The materials the layers are made of, in the library, shaded as the file shades them.
     m.adopt_materials();
-    for (name, (colour, clear)) in material_colours(&r, &ids) {
+    for (name, (colour, clear)) in material_colours(&r, &named(&["IFCSURFACESTYLE", "IFCMATERIALDEFINITIONREPRESENTATION"])) {
         if let Some(x) = m.materials.get_mut(&name) {
             x.color = colour;
             x.transparency = clear;
         }
     }
     // Where it lies on a map, where the file says and the project can keep it.
-    if let Some(g) = georeference(&r, &ids) {
+    if let Some(g) = georeference(&r, &named(&["IFCMAPCONVERSION", "IFCMAPCONVERSIONSCALED", "IFCGEOMETRICREPRESENTATIONCONTEXT"])) {
         match g.check() {
             Ok(()) => m.set_site(g),
             Err(why) => skipped.push(format!("its map conversion: {why}; the project has no georeference")),
@@ -4872,7 +5465,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // building). One an element already took, as a file that gives two things one GlobalId may, the export makes its own.
     let taken: HashSet<Guid> = m.elements.with_guids().map(|(_, g, _)| g).collect();
     let global_of = |class: &str| {
-        let first = ids.iter().copied().filter(|id| e(*id).is_some_and(|x| x.name == class)).min()?;
+        let first = named(&[class]).first().copied()?;
         let g = crate::ifc::expand(text(e(first)?.args.first())?).map(Guid::from_u128)?;
         Some(g).filter(|g| g.pending().is_none() && !taken.contains(g))
     };
@@ -4896,11 +5489,19 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     for (number, (title, _)) in known.iter().filter(|(_, (_, scope))| *scope == crate::model::Scope::Type) {
         skipped.extend(crate::classification::onto_types(&mut m, number, title.as_deref()));
     }
-    // What breaks a rule is left out, with the rule; a wall takes its doors and windows along.
-    for _ in 0..=m.elements.len() {
-        let Err(error) = m.check() else { break };
-        let id = culprit(&error).filter(|id| from.contains_key(id)).ok_or_else(|| error.clone())?;
-        let why = error.split_once(": ").map_or(error.as_str(), |(_, why)| why);
+    stage(ui_msg!("Checking the model"), 0);
+    // What breaks a rule is left out, with the rule; a wall takes its doors and windows along. What an element breaks of its own
+    // rules is found for every element at once (`Model::element_errors`) and all of it left out together; then what is wrong
+    // between them, one thing at a time, as `Model::check` says it. Checking the whole model again for each element left out
+    // took the 324 doors a tower's walls don't fit (of 97,000 elements) nearly three minutes.
+    let mut openings_of: HashMap<Guid, Vec<Id>> = HashMap::new();
+    for (k, x) in m.elements.iter() {
+        if let Element::Door(o) | Element::Window(o) = x {
+            openings_of.entry(o.host).or_default().push(*k);
+        }
+    }
+    let leave_out = |m: &mut Model, skipped: &mut Vec<String>, id: Id, error: &str| {
+        let why = error.split_once(": ").map_or(error, |(_, why)| why);
         // A door or a window whose sill is at or over its wall's top (one only rising past the top comes in, as Revit lets
         // it): said with the file's wall, not BIMCraft's id for it, and its height there.
         let why = match m.elements.get(id) {
@@ -4908,7 +5509,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 match (m.wall(o.host), m.opening_dims(e)) {
                     (Some(w), Ok(t)) => {
                         let along = [o.offset - t.width / 2.0, o.offset, o.offset + t.width / 2.0];
-                        let top = along.map(|s| crate::walls::top_at(&m, w, s)).into_iter().fold(f64::INFINITY, f64::min);
+                        let top = along.map(|s| crate::walls::top_at(m, w, s)).into_iter().fold(f64::INFINITY, f64::min);
                         let wall = m.elements.id(o.host).and_then(|k| from.get(&k)).cloned().unwrap_or_default();
                         format!(
                             "sill {} is at or over the top of its wall {wall}, {} mm high there, so nothing of it is in the wall",
@@ -4924,18 +5525,21 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         skipped.push(format!("{}: {why}", from.get(&id).cloned().unwrap_or_default()));
         let gone = m.guid(id);
         m.elements.remove(id);
-        let hosted: Vec<Id> = m
-            .elements
-            .iter()
-            .filter_map(|(k, x)| match x {
-                Element::Door(o) | Element::Window(o) if o.host == gone => Some(*k),
-                _ => None,
-            })
-            .collect();
-        for h in hosted {
-            skipped.push(format!("{}: its wall was left out", from.get(&h).cloned().unwrap_or_default()));
-            m.elements.remove(h);
+        for h in openings_of.get(&gone).into_iter().flatten().copied() {
+            if m.elements.remove(h).is_some() {
+                skipped.push(format!("{}: its wall was left out", from.get(&h).cloned().unwrap_or_default()));
+            }
         }
+    };
+    for (id, error) in m.element_errors() {
+        if m.elements.get(id).is_some() && culprit(&error) == Some(id) && from.contains_key(&id) {
+            leave_out(&mut m, &mut skipped, id, &error);
+        }
+    }
+    for _ in 0..=m.elements.len() {
+        let Err(error) = m.check() else { break };
+        let id = culprit(&error).filter(|id| from.contains_key(id)).ok_or_else(|| error.clone())?;
+        leave_out(&mut m, &mut skipped, id, &error);
     }
     m.check()?;
 
@@ -5213,8 +5817,8 @@ fn straight(r: &Reader, x: &Entity) -> Option<Vec<P3>> {
         .map(|u| u.unit())
         .max_by(|a, b| spread(*a).map_or(0.0, |(lo, hi)| hi - lo).total_cmp(&spread(*b).map_or(0.0, |(lo, hi)| hi - lo)))?;
     let ((s0, s1), (c0, c1)) = (spread(along)?, spread(along.perp())?);
-    // Thin: no wider than a rail and its balusters could be.
-    (c1 - c0 <= 300.0 && s1 - s0 > TOL).then(|| {
+    // Thin: no wider than a rail and its balusters could be, to within the tolerance (300 mm turned by a site rounds either way).
+    (c1 - c0 <= 300.0 + TOL && s1 - s0 > TOL).then(|| {
         let at = |s: f64| {
             let p = along * s + along.perp() * ((c0 + c1) / 2.0);
             [p.0, p.1, top]
@@ -5285,6 +5889,75 @@ fn stair_from(r: &Reader, s: &Entity, faces: &[Vec<P3>]) -> Result<Flight, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Walls at random, from `seed`: `n` of them over a square `side` mm across, as long as `longest` at most, some
+    /// curved, some authored, some thick, some at other heights, one whose end isn't finite, one longer and one taller than
+    /// the grid lists and one whose height isn't a number.
+    fn random_walls(seed: u64, n: usize, side: f64, longest: f64) -> Vec<RawWall> {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut walls: Vec<RawWall> = (0..n)
+            .map(|i| {
+                let start = P2((next() * side).round(), (next() * side).round());
+                // Mostly square to the axes, as buildings are, so ends meet lines often.
+                let angle = if next() < 0.7 { (next() * 4.0).floor() * PI / 2.0 } else { next() * 2.0 * PI };
+                let length = 1.0 + next() * longest;
+                let end = start + P2(angle.cos(), angle.sin()) * length;
+                let z0 = if next() < 0.8 { 0.0 } else { 3000.0 };
+                RawWall {
+                    ifc: i as u64,
+                    start,
+                    end,
+                    arc: if next() < 0.05 { 0.5 } else { 0.0 },
+                    t: [100.0, 150.0, 200.0, 300.0, 600.0][(next() * 5.0) as usize % 5],
+                    z: (z0, z0 + 3000.0),
+                    peak: start,
+                    level: Guid::default(),
+                    type_name: String::new(),
+                    location: (next() < 0.05).then_some(Location::default()),
+                }
+            })
+            .collect();
+        if let Some(w) = walls.get_mut(3) {
+            w.end = P2(f64::NAN, 0.0);
+        }
+        if let Some(w) = walls.get_mut(5) {
+            w.end = w.start + P2(side * 3.0, side * 2.0);
+        }
+        // One as tall as a cell list can't hold, and one whose height isn't a number.
+        if let Some(w) = walls.get_mut(7) {
+            w.z = (0.0, 1e9);
+        }
+        if let Some(w) = walls.get_mut(9) {
+            w.z = (f64::NAN, 3000.0);
+        }
+        walls
+    }
+
+    #[test]
+    fn walls_meet_by_the_grid_as_by_looking_at_every_wall() {
+        for (seed, n, side, longest) in [(1, 300, 20_000.0, 6000.0), (2, 3000, 150_000.0, 8000.0), (3, 2000, 10_000.0, 3000.0)] {
+            let mut grid = random_walls(seed, n, side, longest);
+            let mut every = random_walls(seed, n, side, longest);
+            meet(&mut grid);
+            meet_every(&mut every);
+            let ends = |w: &[RawWall]| w.iter().map(|w| format!("{:?} {:?}", w.start, w.end)).collect::<Vec<_>>();
+            let moved =
+                random_walls(seed, n, side, longest).iter().zip(&every).filter(|(a, b)| a.start != b.start || a.end != b.end).count();
+            assert!(moved > n / 20, "seed {seed}: only {moved} of {n} walls met another, too few to test the grid by");
+            assert_eq!(ends(&grid), ends(&every), "seed {seed}");
+            // And the grid looks at fewer walls than every one, or it would test nothing.
+            let walls = random_walls(seed, n, side, longest);
+            let near = Near::new(&walls).unwrap();
+            let few = walls.iter().filter(|w| near.around(w.start, w.z).len() < n / 2).count();
+            assert!(few > n * 9 / 10, "seed {seed}: only {few} of {n} ends looked at fewer than half the walls");
+        }
+    }
 
     /// An IFC4 file in mm whose wall is a triangle mesh with no axis, running north, and whose
     /// column takes its shape from its type through a mapped item; `site` places it all.
@@ -6064,6 +6737,23 @@ ENDSEC;END-ISO-10303-21;"
         assert!((small - 4e6).abs() < 100.0 && (big - 24e6).abs() < 100.0, "{areas:?}");
         assert!((big_left - 21.5e6).abs() < 100.0, "6 x 4 less 1.5 and 1: {areas:?}");
         assert!((small_left - 4e6).abs() < 100.0, "the roof over the opening is whole: {areas:?}");
+    }
+
+    #[test]
+    fn bodies_read_ahead_on_every_core_make_the_model_reading_them_one_by_one_makes() {
+        // Twenty storeys, several batches of walls and of rooms; and three, less than a batch of anything.
+        for m in [crate::sample::highrise(20).unwrap(), crate::sample::highrise(3).unwrap()] {
+            let text = crate::ifc::export(&m);
+            let ahead = ifc(text.as_bytes(), "t").unwrap();
+            ONE_BY_ONE.with(|c| c.set(true));
+            let mut one = ifc(text.as_bytes(), "t").unwrap();
+            ONE_BY_ONE.with(|c| c.set(false));
+            // A project's own number is drawn at random as it is made.
+            one.model.uid = ahead.model.uid;
+            assert!(ahead.model.elements.len() > AHEAD || m.elements.len() < AHEAD, "{}", ahead.model.elements.len());
+            assert_eq!(ahead.skipped, one.skipped);
+            assert!(ahead.model == one.model, "the same model either way");
+        }
     }
 
     #[test]

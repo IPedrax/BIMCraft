@@ -76,6 +76,7 @@ fn a_starter_is_made_in_the_projects_language_and_its_grid_fits_its_cells() {
                     align: crate::titleblock::Align::Left,
                     color: None,
                     width_factor: 1.0,
+                    wrap: None,
                 };
                 let wide = label.layout("Arial", cell.label).width;
                 assert!(wide <= cell.w * sx - 3.0 * k, "{}: `{}` is {wide} mm in a cell {} mm wide", spec.name, cell.label, cell.w * sx);

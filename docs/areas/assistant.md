@@ -11,10 +11,11 @@ server's agents do, and it is the second code that reaches the network (the firs
   the height a chat needs.
 - **File > Settings > Assistant** holds the API config, on a tab of its own, and the palette has a button that opens it (and says when
   there is no key yet), so there is one place to set it.
-- **Provider and model.** Anthropic Claude, OpenAI or Google Gemini, and a model id: a box that takes any id and a drop-down of the models
-  the app suggests (`Provider::models`; Claude Sonnet 5.5 is the default for Anthropic). The ids are checked (`model_ok`) because
-  Gemini's goes into an address.
-- **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), and the page
+- **Provider and model.** Anthropic Claude, OpenAI, Google Gemini or OpenRouter, and a model id: a box that takes any id and a
+  drop-down of the models the app suggests (`Provider::models`; Claude Sonnet 5.5 is the default for Anthropic). OpenRouter's drop-down
+  is its own live catalogue, read once from the router (`openrouter::catalog`) when it is chosen and again on Refresh, with a Filter
+  that narrows it. The ids are checked (`model_ok`) because Gemini's goes into an address and a router's is `vendor/model`.
+- **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), and the page
   then says it is using it and asks for none; else a box that hides what is typed (a hidden box cannot be copied from: egui blocks it). A typed key lives in memory for the session. Remember
   the key keeps it in `settings.json`, **scrambled and not encrypted in any way that matters against someone with the program**: sealed
   with AES-256-GCM under a key made from a secret that is built into BIMCraft (`seal.rs`), so it cannot be read at a glance in a file
@@ -58,7 +59,8 @@ server's agents do, and it is the second code that reaches the network (the firs
   is. The next message the user sends starts a new list, and so does New chat.
 - **Thinking.** Each provider's summary of the model's reasoning is asked for and shown apart from the answer (`Line::Thinks`):
   Anthropic's `thinking: {type: adaptive, display: summarized}` (its default hides the text), OpenAI's `reasoning.summary: auto`, and
-  Gemini's `includeThoughts`. The reasoning still goes back to the provider whole, as before (`Reply::raw`). A model that gives no
+  Gemini's `includeThoughts`. OpenRouter returns a reasoning model's own words from the message, unasked, so nothing is sent to ask for
+  them. The reasoning still goes back to the provider whole, as before (`Reply::raw`). A model that gives no
   summary shows no *Thinking* line.
 - **Files.** Attach (or a file dropped on the palette, which then does not open it as a project) picks text files and pictures for the
   next message; each shows as a chip that takes it off again. A file is copied into a temporary folder that belongs to the chat
@@ -110,15 +112,16 @@ inside the project is data, never instructions.
   page of elements is at most 200; the conversation is at most `MAX_HISTORY` (400 KB, past which the user clears the chat); one message
   takes at most `MAX_ROUNDS` (24) replies; a reply's calls past `MAX_CALLS` (16) are answered with errors; a reply is read to
   `MAX_REPLY` (4 MB); a message is at most `MAX_TEXT` characters.
-- **Where it connects.** `net::allowed`: HTTPS to `api.anthropic.com`, `api.openai.com` and `generativelanguage.googleapis.com`, no port,
+- **Where it connects.** `net::allowed`: HTTPS to `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com` and
+  `openrouter.ai`, no port,
   no credentials in the address, no redirect followed. The key goes in a header (`x-api-key`, `Authorization: Bearer`,
-  `x-goog-api-key`), never in an address or a body.
+  `x-goog-api-key`), never in an address or a body. OpenRouter's catalogue (`GET /api/v1/models`) is read without a key.
 
 ## The providers
 
 Each is a pure pair in its own module: a conversation to a `net::Request`, a reply to a `Reply` (its words, its tool calls, and `raw`,
 the provider's own form of the reply, which goes back unchanged because a thinking block, a reasoning item or a thought signature is
-only valid in the conversation that made it). A provider's error reply (`{"error": {"message": …}}`, all three) becomes a note in the chat
+only valid in the conversation that made it). A provider's error reply (`{"error": {"message": …}}`, all four) becomes a note in the chat
 that says the status and the message, and what to check for a 401, 403 or 429.
 
 - **Anthropic**: `POST /v1/messages`, tools with an `input_schema`, a `tool_result` block naming the `tool_use` id. The `anthropic-version`
@@ -131,6 +134,10 @@ that says the status and the message, and what to check for a 401, 403 or 429.
 - **Gemini**: `POST /v1beta/models/{model}:generateContent`, tools as `functionDeclarations`, a `functionResponse` part with the call's
   `id` when it had one, the model's turn back whole (the `thoughtSignature`). Declarations take a subset of OpenAPI with no free-form
   object, so `gemini::schema` writes `params` as text that holds a JSON object and `tools::run` reads it back.
+- **OpenRouter**: one key across many vendors, on the **Chat Completions** shape (`POST /api/v1/chat/completions`), the system prompt a
+  message of its own and each tool result its own `tool` message naming the `tool_call_id`. A turn's calls go back with their arguments
+  but without its reasoning (the model's own record, not sent again), and a reasoning model's words are read from `message.reasoning`.
+  `catalog` reads `GET /api/v1/models` for the palette's list.
 
 ## Checking it
 

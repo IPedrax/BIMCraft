@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Coordinates</title>
+<g transform="translate(1.14 1.14) scale(1.2381)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="12" r="6.2" fill="#f4f4f2"/>
+<path d="M12 2v5 M12 17v5 M2 12h5 M17 12h5" fill="none"/>
+<circle cx="12" cy="12" r="1.4" fill="#858583"/>
+</g>
+</g>
+</svg>

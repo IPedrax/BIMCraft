@@ -373,6 +373,9 @@ impl FilledRegionType {
 #[serde(deny_unknown_fields)]
 pub struct FilledRegion {
     pub view: Guid,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     #[serde(rename = "type")]
     pub type_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

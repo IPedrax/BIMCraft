@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>TrimSingle</title>
+<g transform="translate(1.05 0.4) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.5 3v18" fill="none" stroke-width="2"/>
+<path d="M3 12h12.8 M13 9.6l2.8 2.4-2.8 2.4" fill="none"/>
+</g>
+</g>
+</svg>

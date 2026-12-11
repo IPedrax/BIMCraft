@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>TangentArc</title>
+<g transform="translate(-0.59 -0.09) scale(1.4365)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 18h6q10 0 10-12V3" fill="none"/>
+<circle cx="9" cy="18" r="1.35" fill="#f4f4f2"/>
+<path d="M12 18h8" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

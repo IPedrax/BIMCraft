@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Floor</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9630) translate(-32 -33.33)">
+<g transform="translate(27.8 48.5) scale(1.04)">
+<defs><clipPath id="clip7"><path d="M29 -18.17 Q29 -19.22 28.05 -19.67 L8.95 -28.85 Q8 -29.3 7.05 -28.85 L-20.05 -15.83 Q-21 -15.38 -21 -14.33 L-21 -11.13 Q-21 -10.08 -20.05 -9.63 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z"/></clipPath></defs>
+<g clip-path="url(#clip7)">
+<path d="M0 -5.3 L29 -19.22 L8 -29.3 L-21 -15.38 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-21 -10.08 L-21 -15.38 L0 -5.3 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L29 -13.92 L29 -19.22 L0 -5.3 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M29 -18.17 Q29 -19.22 28.05 -19.67 L8.95 -28.85 Q8 -29.3 7.05 -28.85 L-20.05 -15.83 Q-21 -15.38 -21 -14.33 L-21 -11.13 Q-21 -10.08 -20.05 -9.63 L-0.95 -0.45 Q0 0 0.95 -0.45 L28.05 -13.47 Q29 -13.92 29 -14.97 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</svg>

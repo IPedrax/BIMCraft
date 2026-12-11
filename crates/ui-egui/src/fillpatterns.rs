@@ -165,7 +165,7 @@ impl FillPatternsDialog {
             self.live().map(|(_, r)| r.name.trim()).filter(|n| !n.is_empty()).map(|n| (n.to_string(), FillPattern::default())).collect();
         m.region_types.clear();
         for x in m.materials.values_mut() {
-            (x.cut_pattern, x.surface_pattern) = (None, None);
+            (x.cut_pattern, x.surface_pattern, x.cut_background, x.surface_background) = (None, None, None, None);
         }
         let reply = scratch.execute("import_fill_patterns", &json!({"path": path.to_string_lossy(), "replace": self.replace}))?;
         let names: Vec<&str> = reply["imported"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -311,7 +311,7 @@ fn named_button(ui: &mut Ui, text: &str, name: String) -> bool {
 
 /// A colour button named `name`: red, green and blue only, since the alpha slider of an RGBA button premultiplies them.
 fn colour_field(ui: &mut Ui, rgb: &mut [u8; 3], name: String) {
-    let r = ui.color_edit_button_srgb(rgb);
+    let r = crate::colour::srgb(ui, rgb);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name.clone()));
 }
 
@@ -429,7 +429,7 @@ fn edit_type(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) {
     let names: Vec<String> = d.types.iter().map(|r| r.name.clone()).collect();
     let current = names.get(picked).cloned().unwrap_or_default();
     let family = tf("System Family: {}", &[t("Filled region")]);
-    match typeprops::head(ui, "region-type", &family, &names, &current, &mut d.naming, true) {
+    match typeprops::head(ui, "region-type", &family, &names, &current, &mut d.naming, true, true) {
         Some(Head::Switch(n)) => picked = names.iter().position(|x| *x == n).unwrap_or(picked),
         // A name another type has is refused at once, the name left to change.
         Some(Head::Duplicate(n) | Head::Rename(n)) if names.iter().enumerate().any(|(i, x)| *x == n && i != picked) => {

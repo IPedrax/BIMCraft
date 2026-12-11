@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Rack</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0400) translate(-31.67 -33)">
+<g transform="translate(28 57) scale(1.03)">
+<defs><clipPath id="clip22"><path d="M20 -39.55 Q20 -40.6 19.05 -41.05 L7.95 -46.39 Q7 -46.84 6.05 -46.39 L-12.05 -37.69 Q-13 -37.24 -13 -36.19 L-13 -7.29 Q-13 -6.24 -12.05 -5.79 L-0.95 -0.45 Q0 0 0.95 -0.45 L19.05 -9.15 Q20 -9.6 20 -10.65 Z"/></clipPath></defs>
+<g clip-path="url(#clip22)">
+<path d="M0 -31 L20 -40.6 L7 -46.84 L-13 -37.24 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 0 L-13 -6.24 L-13 -37.24 L0 -31 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 0 L20 -9.6 L20 -40.6 L0 -31 Z" fill="#dededc" stroke-width="1"/>
+</g>
+<path d="M20 -39.55 Q20 -40.6 19.05 -41.05 L7.95 -46.39 Q7 -46.84 6.05 -46.39 L-12.05 -37.69 Q-13 -37.24 -13 -36.19 L-13 -7.29 Q-13 -6.24 -12.05 -5.79 L-0.95 -0.45 Q0 0 0.95 -0.45 L19.05 -9.15 Q20 -9.6 20 -10.65 Z" fill="none" stroke-width="1.8"/>
+<path d="M2 -5.16 Q2 -4.36 2.72 -4.71 L17.28 -11.69 Q18 -12.04 18 -12.84 L18 -17.84 Q18 -18.64 17.28 -18.29 L2.72 -11.31 Q2 -10.96 2 -10.16 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -8.96 L8 -10.54" fill="none" stroke-width="1.35"/>
+<path d="M2 -13.36 Q2 -12.56 2.72 -12.91 L17.28 -19.89 Q18 -20.24 18 -21.04 L18 -26.04 Q18 -26.84 17.28 -26.49 L2.72 -19.51 Q2 -19.16 2 -18.36 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -17.16 L8 -18.74" fill="none" stroke-width="1.35"/>
+<path d="M2 -21.56 Q2 -20.76 2.72 -21.11 L17.28 -28.09 Q18 -28.44 18 -29.24 L18 -34.24 Q18 -35.04 17.28 -34.69 L2.72 -27.71 Q2 -27.36 2 -26.56 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M4.7 -25.36 L8 -26.94" fill="none" stroke-width="1.35"/>
+</g>
+</g>
+</g>
+</svg>

@@ -39,4 +39,8 @@ impl Net for Fake {
         self.seen.lock().unwrap().push(request.clone());
         self.replies.lock().unwrap().pop_front().unwrap_or_else(|| Err("the fake network has no more replies".into()))
     }
+
+    fn get(&self, request: &Request) -> Result<(u16, String), String> {
+        self.post(request)
+    }
 }

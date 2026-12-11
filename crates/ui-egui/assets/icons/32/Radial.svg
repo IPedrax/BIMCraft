@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Radial</title>
+<g transform="translate(-0.99 -2.47) scale(1.4773)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="11.5" cy="12.5" r="8.3" fill="#f4f4f2"/>
+<path d="M11.5 12.5 17.4 6.6 M13.5 7.1l3.9-.5-.5 3.9" fill="none"/>
+<circle cx="11.5" cy="12.5" r="0.75" fill="#353535"/>
+</g>
+</g>
+</svg>

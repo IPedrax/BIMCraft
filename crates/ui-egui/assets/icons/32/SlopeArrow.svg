@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SlopeArrow</title>
+<g transform="translate(0.4 1.44) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 11.6 12 7l9.5 4.6v3L12 19.2l-9.5-4.6Z" fill="#b3b3b1"/>
+<path d="M2.5 11.6 12 7l9.5 4.6-9.5 4.7Z" fill="#f4f4f2"/>
+<path d="M12 16.3v2.8" fill="none" stroke-width="1"/>
+<path d="M5 8.7 16 3.2 M11.6 3.4l4.4-.2-.9 4.1" fill="none"/>
+</g>
+</g>
+</svg>

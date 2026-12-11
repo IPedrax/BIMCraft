@@ -3,6 +3,24 @@
 
 use super::*;
 
+#[test]
+fn the_annotate_tool_places_a_north_arrow_at_the_clicked_point_in_a_turned_plan() {
+    let mut h = app("wall {\"points\": [[0, 0], [8000, 0], [8000, 6000]]}\n\
+         location {\"name\": \"Internal\", \"angle\": 30}\n\
+         graphics {\"view\": \"Level 1\", \"orientation\": \"true_north\"}");
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Symbols", "North Arrow");
+    assert_eq!(h.state().tool, Tool::NorthArrow);
+    let at = P2(4000.0, 3000.0);
+    click(&mut h, at);
+    let arrows = ids(&h, "northarrow");
+    assert_eq!(arrows.len(), 1);
+    let m = &h.state().session.model;
+    let Some(Element::NorthArrow(arrow)) = m.elements.get(arrows[0]) else { panic!("missing north arrow") };
+    assert!(m.same(arrow.view, h.state().plan_key().unwrap()));
+    assert!(arrow.at.dist(at) < 20.0, "{:?}", arrow.at);
+}
+
 fn open(h: &mut Harness<BimApp>) {
     press(h, "Manage");
     from_list(h, "Project Location", "Location");

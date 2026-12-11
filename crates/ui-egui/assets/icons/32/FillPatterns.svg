@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FillPatterns</title>
+<g transform="translate(0.4 0.72) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.5" y="5" width="7.1" height="13.5" rx="0.6" fill="#f4f4f2"/>
+<rect x="9.6" y="5" width="6.1" height="13.5" rx="0.4" fill="#dededc"/>
+<rect x="15.7" y="5" width="5.8" height="13.5" rx="0.4" fill="#858583"/>
+<path d="M3.2 10.6l5.5-5 M3.2 15.8l5.5-5 M11.3 7v8.8 M13.5 7v8.8" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

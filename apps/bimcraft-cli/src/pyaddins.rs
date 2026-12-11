@@ -25,7 +25,7 @@ pub fn tools() -> Vec<Value> {
             bc.Selection = bc.SELECTION, Annotated[str, bc.Library(\"type:wall\")], Annotated[float, bc.Range(lo, hi)], defaults written out; `name: hint` lines in its docstring; \
             `__title__` names it. What main returns is shown. The reply says the inputs read, or what is wrong with the script. Names: letters, digits, spaces, _ and -.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "code": {"type": "string"}}, "required": ["name", "code"]}}),
-        json!({"name": "pyaddin_delete", "description": "Delete a PyAddin script, and the buttons that run it.",
+        json!({"name": "pyaddin_delete", "description": "Delete a PyAddin script: the file goes to the system's Trash, so it can be restored, and the buttons that run it are taken off the PyAddins tab (restoring the file does not bring them back).",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}),
         json!({"name": "pyaddin_button", "description": "Put a button on the PyAddins tab that runs a script with the input values it keeps (`inputs`, by name; the rest take their defaults), \
             in a ribbon panel (`panel`, Scripts by default), with a tooltip (`tip`). The same `label` replaces that button; `remove: true` takes it off.",
@@ -72,7 +72,7 @@ const READS: [&str; 2] = ["pyaddin_list", "pyaddin_read"];
 fn writes(name: &str) -> &'static str {
     match name {
         "pyaddin_save" => "write a script into the user's PyAddins folder",
-        "pyaddin_delete" => "delete a script from the user's PyAddins folder",
+        "pyaddin_delete" => "move a script to the system's Trash, out of the user's PyAddins folder",
         "pyaddin_button" => "change the buttons of the user's PyAddins tab",
         "pyaddin_run" => "run a script, which is Python that may change the project and write any file",
         _ => "change the user's PyAddins folder or run a script",

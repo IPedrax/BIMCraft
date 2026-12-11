@@ -23,12 +23,77 @@ layers from the exterior in, and a floor, roof or ceiling type from the top down
 layers over, by the way its layer set's usage stacks them). A layer's material is a name in the project's library
 (`Model::materials`): its colour shades the layer in 3D, its cut pattern is a drafting pattern (`GAP` px apart on screen and
 paper, where the layer is `PATTERN_ROOM` px wide), its surface pattern a model pattern (`MODULE` mm, its real size). A curved wall turns `arc` degrees, counter-clockwise positive (`walls::Axis`). Where walls meet,
-their faces meet in mitred caps at any angle, and a wall ending on another stops at its face (`walls::cap`); plans, 3D,
+their faces meet in mitred caps at any angle, and a wall ending on another stops at its face (`walls::cap`). Two ends meet when
+their location lines' ends do, or when the lines across their ends cross (`walls::ends_meet`). A wall put on another of its
+location lines keeps that line where it is and moves across it; with `keep: body` it stays where it is and its line moves across
+it instead (the desktop's prompt for a curtain wall). Either way it keeps its joins, its corner's mitre straight from where the
+faces cross outside to inside (through where the centre lines cross), and `move` keeps stretching what ends on it; plans, 3D,
 sections and IFC all draw that outline (`walls::outline`, `walls::prisms`). A wall's `join` (on unless turned off, written in
 a file only when it is off) says it joins at its ends, Revit's Allow Join: a wall refusing to join neither mitres against a
-neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), and a
+neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), though
+the centre lines that close rooms, separators and floor outlines still meet a plain neighbour's, and a
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
 Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
+
+Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
+top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes
+the corner over the lower wall instead of showing its mitre's 45° face. `walls::prisms` parts a wall's end prisms at those
+heights, a plan cuts its outline at its cut plane's height (`walls::outline_at`, `layer_geometry_at`), and IFC writes such a wall as
+shells of its prisms.
+
+A wall's `slant` (Revit's Cross-Section Slanted, Angle From Vertical; Properties' Angle From Vertical (°)) leans its faces that many
+degrees from upright about its location line at its base, toward its exterior positive, up to `walls::MAX_SLANT` (60°) either way.
+At each height its faces are moved across as it leans and widened by the slope (`walls::faces_at`), and everything that finds a
+wall's ends takes the height (`arms`, `end_geometry`, `cap_with`), so slanted walls mitre with each other and with upright ones at
+every height. Its solid is `walls/slant.rs`: pieces lofted between its outlines at their bottoms and tops, cut along it as an
+upright wall's prisms are (an arc's chords, its openings' jambs) and up it at its openings and its joins' heights; each corner's
+bottom and top follow what its base and top are attached to at the point it has leant to, so a curved slanted wall attached top
+and bottom is a cone between a floor and a roof. The 3D view and sections draw those meshes, a compound wall's in its layers leaning with its faces: in 3D each
+piece is cut by each layer's leaning solid (`slant::layer_slab`: between its two boundaries as they lean and widen at each height,
+run on past the wall's ends, so mitred and moving ends keep every layer; an upright wall lofted beside a slanted one too), and a
+section clips its cut between where the line crosses each boundary at its foot and its top (`render::leaning_layers`; a curved
+wall's cones in bands of height). In 3D a curved one's faces are one
+smooth surface across its pieces (`view3d::shared_faces`), shaded across them with no edge where one piece meets the next, as an
+upright curved wall's are. A plan cuts the wall where it
+has leant to at its cut plane and sees its foot below in projection (and the top of one that stops under the plane), but where the
+cut covers it, and IFC writes them as face sets. A join a slanted wall takes part in is worked out one way at every height, so it
+keeps its shape as it rises: its corner is where the walls' centre lines cross there, the same point for every wall at the node, a
+face's crossing allowed twice the thickest wall's thickness from it; a corner that moves off the node farther than three times as far as the walls lean at their
+tops and their thickness (walls nearly in line, leaning unlike, would meet in a spike metres long) is no corner, and each ends square
+at its own end there, at every height alike. A wall ending on a slanted one is found ending on it at
+their feet, and stops at its face, as far as that wall reaches, at every height. An upright wall joined at an end to a slanted one is
+lofted too (`slant::lofted`), so its end follows the slanted wall's face up the wall as Revit's does, an edited profile's included
+(each stretch between its edges' planes), and every lofted piece is held between its wall's own bottom and top corner by corner.
+`wall_shape_tests` sweeps corners from 30° to 165° and T-junctions at many leans.
+
+Doors and windows in a slanted wall cut it with upright jambs and a level sill and head, through its lean, whichever way they stand:
+an opening whose family cuts with voids of its own leaves its rectangle to them, as in an upright wall, and the voids always lean
+with the wall (`Model::host_lean`), so they cut the same hole either way (`slant::pieces`, `pieces_rect` where cutting fails); a plan
+cuts the gap where the wall has leant to; IFC deepens the opening's void by the lean and leans a family's voids with the wall. How the
+door or window itself stands is Revit's Orientation, an instance check box (`slanted`, Slanted with Wall in Properties): by default
+Vertical, upright where the wall has leant to halfway up it, so its leaf or glass and a family's forms stand plumb across the leaning
+wall; slanted, it stands where the wall has leant to at its sill and leans on with it (`Model::opening_frame`, `opening_lean`), staying
+in the wall all the way up. In an upright wall the two are the same.
+
+A straight, upright, unattached wall can have its shape in elevation edited (Revit's Edit Profile): `profile` holds loops of
+`[along, up]` mm from its start and its base, the first its outline and the others holes, which `modify {id, profile}` sets and
+`profile: []` resets. `Model::check` keeps the outline running from its start to its end and standing on its base, so it still joins
+at its ends and its doors' sills are measured as before, and not crossing itself. `walls/profile.rs` cuts the wall at each corner of
+the profile; between two cuts each stretch it covers is a prism from one edge's plane to another's, less its openings
+(`profile::stack`), so 3D, sections and IFC take it as they take any wall, and a plan cuts it only where the profile reaches the cut
+plane (`walls::plan_cut`). Its top for its openings and its height are the profile's (`walls::top_at`, `heights`). On the desktop it is Revit's
+Edit Profile: Modify | Walls has a Mode panel (Edit Profile, and Reset Profile once the wall has one) for one such wall selected; beside it
+the Modify Wall panel yields (`ribbon::yielding`), so a narrow ribbon lists Attach and Detach before it takes the Modify panel's tools. In a view that looks at the wall (a section or an elevation
+whose line runs along it, or the 3D view) Edit Profile is sketch mode on the wall's face (`sketch::Of::Profile`): its outline and holes
+are sketch lines in the wall's `[along, up]` frame on an upright `sketch3d::Surface::Profile`, which a section's camera shows as the 3D view's
+does, so they can be deleted and the outline sketched again with the Draw panel, Modify's grips and Delete, as a floor's boundary is;
+points snap as a plan's do, with Manage > Snaps' switches (`snap::among`): to the lines' ends, middles and crossings, the nearest
+point of a line, the wall's base, its ends and the levels across it (`profile::traces`), and a curtain wall's grid lines, else to 10 mm; Shift keeps a step square.
+A curtain wall's profile takes straight lines only (Line, Rectangle, the polygons and Polyline; the Draw panel hides the rest), since its
+grid is cut along them, and it may be attached as well: [curtain walls](curtain-walls.md#shaped-profile-and-attached-top-and-base).
+A floor's sketch on the 3D view's work plane snaps to its level's plan the same way. Finish Edit Mode solves the lines into one outline with holes and sets the profile (the
+wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
+the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
@@ -63,7 +128,13 @@ another program styled comes in filled in its colour; a room that isn't enclosed
 boundary it has when frozen, both ways it can be measured (`Room::kept`, given after the command that froze it by
 `Model::keep_rooms`, which the engine calls after every command, and let go when it is thawed): `room_region_at` returns it
 and the plan draws it without finding the level's lines, so the walls are never searched for it again, which saves the time
-of many rooms; moved, rotated or mirrored, its boundary goes with it, and only a bounded room can be frozen. A room has a type (`Room::type_name`, `types.room`, `RoomType`; a new
+of many rooms; moved, rotated or mirrored, its boundary goes with it, and only a bounded room can be frozen. An `IfcSpace`
+comes in frozen to its own footprint, the same both ways (`import::Reader::footprint`: the profile and voids of a body extruded
+straight up, else the outline of its body's underside; voids under a square millimetre are dropped): the file's word for
+where the room is, which the walls round it, or none in a room model, needn't agree with. Where the walls do agree (the loop
+they make round its point, at their centre lines or their faces, has the footprint's area to within 0.5%, and no room before it
+has that space), it keeps what the walls make both ways instead, since a file gives one measure (BIMCraft writes the project's)
+and the walls give both. One whose footprint the model can't keep comes in unfrozen, found from the walls. A room has a type (`Room::type_name`, `types.room`, `RoomType`; a new
 project's `Standard`, which a file from before format 20 is given by `Model::migrate`), and a room type may name a floor type and a
 ceiling type (`type {category: room, floor, floor_offset, ceiling, ceiling_offset}`): each of its rooms then has a floor and a
 ceiling of its own (`Room::floor`, `Room::ceiling`, a `Finish`: none, `Connected` to the element by its GUID, or `Disconnected`),
@@ -121,6 +192,17 @@ takes it, or what the wall is attached to): its `top_level`'s elevation plus its
 mm, negative below the level), or its base plus its `height` when it has no top level, which an offset does not touch.
 `Model::check` refuses a wall whose top does not come out above its base, saying how tall it comes out and by how much to raise it.
 The Properties palette shows Top Offset under Top Constraint for a wall that has one.
+A wall, a floor, a roof, a ceiling, a column, a structural column, a beam, a pipe, a duct or a cable tray may carry a **shape another program drew it in**
+(`imported`, `ImportedShape`: triangles in the model's axes, mm, in parts by material, at most `MAX_IMPORTED_PARTS` parts and
+`MAX_IMPORTED_TRIANGLES` triangles; the Revit import gives each its Revit geometry: a wall's corners and lean, a roof's and a
+floor's slopes, a column's and a run's section). The 3D view draws that in place of the element's own geometry (`view3d::imported_solids`, each
+part in its material's colour) while the element is the one it was drawn for: the shape holds a key (`imported::key`, FNV-1a over
+the element's JSON without the shape and its parameters' values, its type, what it points at (its levels, what it is attached
+to) and each door and window set in it, with their types), and once an edit changes any of them, the element is drawn from its
+own geometry again. A tag or a dimension on it, or a value of a project parameter, changes nothing. Sections and elevations,
+which cut the 3D scene, draw the shape too, cut in one piece (`view3d::layered_with` gives it no layers); plans and IFC draw the
+element from its own geometry always. `Model::check` holds a shape to its caps, its corners finite within `MAX_COORD`, and its
+materials to the library's (a rename carries through, and a material a shape is drawn in is in use).
 A door or a window stands in its wall from its `sill` up its type's height (issue #215): `Model::check` keeps its width within the
 wall's length, its sill at or over the wall's base and under its top all across it (`walls::top_at`, which a roof the wall is
 attached to may raise; within `TOL` of the top is at it), and the openings in one wall apart; its head may rise past the top, as
@@ -162,6 +244,16 @@ Tests: `sketch::tests::extrusion_profile_*` covers ordering, invalid topology, s
 heights and reopen/history; `tests/sketch3d.rs` covers contextual activation, Finish/Cancel and real grip/numeric editing
 of a rotated/offset roof in both desktop profiles. `BIMCRAFT_EXTRUSION_DUMP` requests optional graphics captures.
 
+The **Floor**, **Ceiling**, **Roof** and **Shaft** tools and Boundary Line open one empty contour sketch: a floor, a
+ceiling, a roof, a shaft and a Framing System are all drawn and finished by the same code
+(`crates/ui-egui/src/contour.rs`). The Roof tool no longer roofs the plan's walls on a click; `roof {level}` without a sketch
+stays a scripting command. While the contour is drawn, each tool keeps its own Options Bar: Height Offset for a ceiling,
+Slope, Overhang and Gable for a roof, Top Constraint and Height for a shaft; Finish reads them again. A courtyard or an
+opening is a loop inside the outline. Nested loops make one element for each region: the outer element keeps its holes and an
+island inside one becomes another element, as an island inside a floor's opening becomes another floor. Edit Boundary does
+the same: the largest region stays the edited element and each island becomes another element, all in one model Undo step.
+Finish makes one element for one region; Cancel changes nothing.
+
 A roof by footprint is the straight skeleton of its outline and its `courtyards` (`skeleton::faces`: the outline
 counter-clockwise, the courtyards clockwise, the roof to the left of every edge): each edge moves in at speed 1, a gable's at
 0, and its slope rises from it, reaching the roof's base `overhang` in from its eaves; a courtyard's edges number on after
@@ -175,11 +267,50 @@ shallowest moves at 1 (every edge at one slope still moves at exactly 1), so edg
 together and the slopes meet along their hips; the eaves stay level, the roof's base `overhang` in from them lowered by the roof's
 `slope`, whatever the edges' own. A gable stays upright whatever its slope, and a flat roof (`slope` 0) keeps its `slopes` as it keeps
 its `gables`, unused. `Model::check` refuses a list of the wrong length, saying how many edges there are, and a slope outside 0
-to 75°, saying which edge. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with one line of a
+to 75°, saying which edge. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with lines of a
 roof's sketch picked, sets it): the roof keeps it as the `slopes` of the edges along that line (`sketch::along`), never in its
 `sketch`, which `sketch::check` refuses to hold one. `edit_boundary` keeps the slope of an edge that stays or that a new
 line cuts in two (an edge lying along an old one), the lines' own `slope` (0 sets the roof's) winning over it, and without
 `slope` on the lines it keeps what the edges had; `edit_boundary` without a sketch gives the lines with the slope their edges share.
+A roof sketch line also takes `defines_slope`: false makes its edges upright, true slopes them. The selected line's
+Properties checkbox changes this draft until Finish; selecting several lines applies it and a common pitch together.
+The checkbox is indeterminate when definitions differ; the pitch says Varies for different stored overrides (blank/zero inherits).
+Unselected lines keep their settings; selecting alone adds no history. The shared `roof` / `edit_boundary` commands resolve it into
+the existing `gables` list and clear automatic `gable` when explicit choices are supplied. Reading the boundary returns
+the effective choice, including automatic gables. These line properties are command/draft data only, not new saved fields.
+A selected pitched footprint roof also offers **Edit roof pitches** in Properties. `roof_edges.rs` keeps a transient
+selection of source-edge indices and a draft `slopes` array. Numbered physical eaves are picked in plan or 3D;
+selected eaves and their plane perimeters are outlined, with a count and a single Selected pitch field. Ctrl/Command
+adds/removes an edge and Shift removes one. Pending edits remain listed when selection changes. Apply sends one
+existing `modify {id, slopes}`; Cancel/Escape discards the draft. Default slope and shared underside eave datum are
+unchanged, though plane thickness, intersections and attached geometry still follow their normal rules. The drawing
+updates on Apply. Undo/Redo waits until Apply/Cancel; changing tools, leaving plan/3D, external selection or a changed
+model ends the draft. This mode edits pitches only; Defines Slope and boundary geometry remain in Edit Boundary.
+`Model::roof_faces_by_edge` carries each source edge through winding normalization and joined-face clipping; dropping
+those indices produces the existing `roof_faces` geometry. Gables, flat and extrusion roofs supply no selectable sloping
+footprint face. The mode outlines source face perimeters, not opening/shaft cutouts, and overlays them through other
+geometry for explicit selection. It does not offer ridge/valley dragging or face-interior picking.
+
+The selected roof's Slope field and its sketch-line Slope field accept degrees, positive rise:run / rise/run
+(`6:12`, `6/12`, `1/2`), or positive percentages (`50%`, `12.5%`), storing and displaying degrees.
+Percentage means 100 × rise/run: `50%` equals `6:12`, and `100%` equals 45°. The existing 75° limit still applies.
+Blank (or bare zero) inherits only on an edge; bare zero on
+the roof makes it flat. A pitched roof still needs at least one slope-defining edge: Finish refuses an all-upright
+draft without changing the model. Project-wide slope formats and extrusion-profile editing are separate features.
+
+The overall inspector reports common effective pitch or Varies, excluding upright edges. An edit involving individual
+pitches opens a per-edit choice: keep those explicit pitches and change the inherited ones, or apply the new pitch to all
+defining edges. `Model::roof_with_pitch` builds both candidates; inheritance markers and upright-edge pitches are retained.
+The preview uses the same `roof_eave_height` datum as `roof_faces`, shows its before/after elevation and signed movement
+in project units, and keeps the base level/offset unchanged. Apply is one command; Cancel and a stale preview apply nothing.
+Zero still makes the roof flat with its edge settings retained but unused. This choice/warning is an intentional product
+adaptation, not a claim of the same dialog in native Revit.
+
+`modify` shares this contract with CLI/MCP: changing `slope` when individual pitches are involved requires
+`roof_slope_mode: "inherited" | "all"`. If it moves the eave, the command refuses without mutation/history and gives the
+signed delta in mm; `allow_eave_change: true` explicitly accepts it. The choice flags are command-only. `all` cannot be
+combined with a separate `slopes` array. Inherited-only roofs retain direct overall editing. No stored datum or file-format
+change is introduced; the existing eave/overhang semantics are preserved and made explicit before the edit.
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
@@ -271,7 +402,70 @@ are, and `Model::ceiling_slabs` what's left. A shaft cuts each floor,
 ceiling and roof its span reaches into over its outline, all the way through (`Model::less_shafts`). A stair or a ramp
 is runs and landings laid out from its start (`stairs::stair`, `stairs::ramp`): a landing after `at` risers (a ramp's, `at`
 mm up), as deep as the runs are wide, the next run turning by its `turn`; a railing on one follows its walk line moved out to
-its side (`stairs::railing`), so it goes wherever its host goes. A stair's `start` is on its location line
+its side (`stairs::railing`), so it goes wherever its host goes. A railing may follow more hosts (`hosts`, `railing_hosts`; the desktop's Edit
+Hosts, picked as Edit Group picks members): stairs, ramps, floors, roofs and toposolids; its line in plan stays (Edit Path
+redraws it, `sketch::open_path`), and its heights are those of the first host under each point (`railings::follow`), so one
+railing runs up a stair and on along the floor it comes to. Its line is cut where what is under it changes
+(`Ground::stretches`: each step, landing, floor or nothing, the change found by halving): over steps (a run's treads, a
+winder, a spiral's or a curved flight's) its nosing line, from each step's front edge at its top to the next's
+(`railings::nosed`), so a curved or spiral stair's line climbs as one smooth slope; a landing level; a floor at its
+slope. The line is each part's own straight line, and where a flight starts a riser above its landing (`transition` `continuous`) the higher line runs on at its slope
+over the lower part until it meets that part's line, higher there than it need be by at most the step (the type's
+`extra`, 200 mm, the most it allows) and within a going and a half; where it would not meet (an inner corner's flight
+running beside the other) a joining slope steeper than the lower line meets it instead (`railings::envelope`). A
+`gooseneck` runs level to the step and goes straight up or down there, the higher side running on over the lower by
+`extension`; `separate` ends each rail there. Past a stair's flights, landings and winders the stair is no host; over a
+floor, a roof or a toposolid it is their top as the 3D view has it (`view3d::top_solids`: slopes, shape points and survey
+points). Posts and balusters on the host stand on the tread, landing or surface under them (`railings::Ground`), or one
+moved past a stair's side on the tread the railing's line is over there; lifted by a `bottom_offset`, they stand that far
+over the railing's line, as a rail that high does, so a bottom rail and the balusters on it meet at every tread. A post
+stands at the railing's start and end (unless `skip_ends`), at corners of 30 degrees or more (less is a curve drawn in
+pieces), where each landing starts, turns and ends (unless `skip_landings`; one only on a landing too short for both, at
+its corner), on each flight's first and last step with `flight_ends`, and with `steps` on every so many steps, the count
+starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
+the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
+spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
+(`single`). A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
+is under it, as its `plan` says on the level below, its own
+and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line
+turns or changes slope (within 0.5 mm), lowers each sloped stretch so the section's top stays at its height, and rounds
+each bend by an arc tangent to both stretches, `corner` in plan and `bend` in slope (0: sharp); the sweeper makes each
+stretch a straight prism of the section, level across (unturned up an upright stretch), cut on the plane halving each bend
+(`path::stretches`), so a bend that turns in plan and in slope at once is a clean mitre, each side closed on it. A new project has three railing types (`model::starter_railings`): Railing - 1000mm, the plain one a railing takes
+when none is named; Stick Railing - 1000mm, a top rail, a rail 150 up with balusters standing on it and a post every third
+tread; and Panel Railing - 1000mm, glass between the same posts; both of RAL 7035 Light grey, a material of their own. A railing type stacks its parts (`railings.rs`, the desktop's Edit Railing):
+named rails, each a rectangle or a circle, its top `height` over the line and `offset` to its left; posts on the host at the
+ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
+underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
+railing's ends (`path::extended`). Its `height` is worked out, the top of its highest rail; a type
+without parts is the older one rail and balusters (`railings::stack`). Each part of a railing is the `index`th of its type's
+part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
+apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
+leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own
+values of parameters (`railings::edited`). Each kind is a category of its own, a subcategory of Railings in
+Visibility/Graphics and Object Styles (`railingrail`, `railingpost`, `railingbaluster`, `railingpanel`; their solids tagged
+by `graphics::railing_tag`), and project parameters may be for them: an instance's value on the railing's part, a type's on
+its type's part. IFC has the railing as an `IfcRailing` made of its parts (`railings::ifc_class`): a rail an `IfcRailing`
+HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL; an import
+takes the parts with the railing. A ramp may instead be drawn along a line (`path`, `RampSeg`:
+each stretch a flight at its own `slope` or a flat `landing`, straight or an `arc`), climbing as high as its flights rise;
+two flights meeting at a corner are mitred, and where a flight meets a landing the flight ends square at the inside corner
+and the landing takes the corner (`ramps::along`). Or it is sketched (`sketch`): its two sides, and run lines (style
+`ramp run`, `model::RAMP_RUN`) across them: its start and its end (those across the sides' ends, the first drawn its start)
+and two round each landing, its flights sharing its height as they are long (`ramps::sketched`). `flipped` makes any ramp
+climb the other way. `ramps::pieces` is every ramp's flights and landings with their sides and heights, which the plan, the 3D
+view (a strip of planes between the sides) and a railing on a drawn or sketched ramp (`ramps::side`) follow; `ramps::with_slope`
+is a drawn flight given a new slope, as long as it must be to climb what it did, what comes after moving with its end. In
+the window the Ramp tool draws Straight, Arc or Circular (round a centre until it reaches its top), Flight or Landing, each
+flight at the Options Bar's slope when it was clicked; Sketch is the ramp's sketch mode (Boundary and Run lines); a selected
+ramp's flights are picked by Tab or a click, and Properties lists them with their slopes. A drawn ramp's `line` is the line
+its path runs along (its left edge, its middle or its right edge). A ramp's type (`types.ramp`, `RampType`; none for one solid
+to its level, as ramps were) is `solid` to its level, or a slab of its `layers` (`thickness` in all) under its slope, each layer
+as thick square to it, in its material's colour; in plan it shows as a stair type says (`plan` below, same and above, line
+styles, fill, the walk line's head and foot, the break mark across a flight the cut plane passes, `Piece::split`). The window
+types and shows a slope in percent, degrees or as a grade (1:x), the Options Bar's choice, and a selected ramp's Properties
+have all three, linked (`ramps::with_all_slopes`). A stair's `start` is on its location line
 (`line`: its left edge, its middle or its right edge, and `offset` from it; `Stair::foot` is the middle of its first riser), so
 the line stays when the width changes. A turn is straight on, back beside the run, or any angle from 5 to 135 degrees (the runs then share the turn's inside
 corner). A landing has a `length` of its own (0: as deep as the stair is wide), and a turn may
@@ -374,3 +568,12 @@ Revit has default shortcuts for Trim/Extend to Corner (TR), Offset (OF), Fillet 
 `corner`, `offset`, `fillet`, `split` and `detail_line` have; it has none for Trim/Extend to a boundary, vertices, Convert
 Spline, Edit Boundary, line patterns and styles or fill patterns, which have none here. Explode Polyline is EX, ours (PX is
 the desktop's Plumbing Fixture).
+
+## Framing members
+
+A wall, floor or roof whose framing is worked out by `frame` holds no member of its own (`framing.rs`); a plugin that needs
+them as model elements calls `framing_members`, which makes `Element::FramingMember`s (category `structuralframing`) with a
+`role`, a `key`, a section, a material and a host. A `FramingSystem` (category `framingsystem`) owns them and remembers the
+rule they were generated by. The members follow their host in the model and in IFC, and the computed `framing` of the wall
+stays what it is until the plugin takes it off with `unframe`; see [structure and MEP](structure-and-mep.md#framing-members)
+for their fields, checks, views and the `delete` cascade.

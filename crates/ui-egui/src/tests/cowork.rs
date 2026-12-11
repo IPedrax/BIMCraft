@@ -140,10 +140,18 @@ fn a_window_hosts_and_a_guest_edits_its_project_even_with_no_frame_drawn() {
         copy.adopt(model);
         copy.read_only = Some("a guest's copy");
         bo.exec(&mut copy, "wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         ready.0.send(wall_count(&copy.model)).unwrap();
         // Then once more, while the window draws nothing: `pump` alone, as `logic` runs it for a minimised window.
         go.1.recv().unwrap();
         bo.exec(&mut copy, "wall", &json!({"points": [[0, 12000], [5000, 12000]]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         wall_count(&copy.model)
     });
     let seen = loop {
@@ -239,7 +247,7 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
     assert!(error.contains("Save"), "{error}");
     assert!(!h.state().guest());
     // Saved, it joins.
-    h.state_mut().saved = Arc::clone(&h.state().session.model);
+    h.state_mut().session.mark_saved();
     press(&mut h, "Join");
     frames_until(&mut h, |h| h.state().guest());
     // The title follows on the next frame.
@@ -383,6 +391,11 @@ fn the_others_show_on_the_plan_they_are_on_in_their_colours_and_in_properties() 
     frames_until(&mut h, |h| ids(h, "wall").len() > before.len());
     let made = *ids(&h, "wall").iter().find(|id| !before.contains(id)).unwrap();
     frames_until(&mut h, |h| marks(h, "plan").lit.get(&made) == Some(&1));
+    // It is his for the moment: Properties says so over it, and the host's own edit of it is refused, naming him.
+    h.state_mut().selection = vec![made];
+    frames_until(&mut h, |h| h.query_by_label("Bo is editing this: it is theirs for the moment").is_some());
+    let e = h.state_mut().exec("move", &json!({"ids": [made], "by": [0, 500]})).unwrap_err();
+    assert!(e.contains("Bo is editing"), "{e}");
     // The window's own badge for him on the view control bar.
     assert!(h.query_by_label("Bo").is_some());
     let _ = bo;
@@ -590,7 +603,12 @@ fn a_refused_undo_lights_what_the_other_changed_in_their_colour() {
     let mut h = host_window();
     let (addr, code) = hosted(&h);
     let w = h.state().session.model.next_id;
+    // Ana's wall is hers only while she edits it: here, not past her edit.
+    if let Some(Live::Host(hosting)) = &mut h.state_mut().cowork {
+        hosting.let_go = Duration::ZERO;
+    }
     h.state_mut().exec("wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+    h.step();
     // Bo moves Ana's wall, with no window, and stays in: once he has left, his colour goes with him.
     let ((moved_tx, moved), (stay, stop)) = (channel::<()>(), channel::<()>());
     let bo = std::thread::spawn(move || {
@@ -598,6 +616,10 @@ fn a_refused_undo_lights_what_the_other_changed_in_their_colour() {
         let mut copy = bimcraft_core::engine::Session::new();
         copy.adopt(model);
         bo.exec(&mut copy, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         let _ = moved_tx.send(());
         let _ = stop.recv();
     });
@@ -737,4 +759,22 @@ fn make_host_hands_the_session_to_a_guests_window_which_hosts_it_from_its_copy()
     assert_eq!(bo.state().session.model.to_json().unwrap(), theirs);
     assert_eq!(bo.state().session.author.as_deref(), Some("Bo"));
     assert!(bo.state().assistant.log().contains(&bimcraft_assistant::Line::You("hello".into())), "the chat came with the session");
+}
+
+#[test]
+fn a_dialog_that_changes_the_whole_project_takes_it_while_it_is_open() {
+    let mut h = host_window();
+    h.state_mut().cowork_dialog = None;
+    let taken = |h: &Harness<BimApp>| match &h.state().cowork {
+        Some(Live::Host(hosting)) => hosting.taken(),
+        _ => None,
+    };
+    frames_until(&mut h, |h| taken(h).is_none());
+    let model = h.state().session.model.clone();
+    h.state_mut().object_styles_dialog = Some(crate::objectstyles::ObjectStylesDialog::new(&model));
+    frames_until(&mut h, |h| taken(h) == Some((0, "Object Styles".into())));
+    // The window's own edits go on meanwhile.
+    h.state_mut().exec("wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+    h.state_mut().object_styles_dialog = None;
+    frames_until(&mut h, |h| taken(h).is_none());
 }

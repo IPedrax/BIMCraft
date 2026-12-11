@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SpotCoordinate</title>
+<g transform="translate(1.05 0.4) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 17h6 M5 14v6" fill="none"/>
+<path d="M6.8 15.5 14 8.3h7 M14 4h6 M14.6 12.2h4" fill="none"/>
+</g>
+</g>
+</svg>

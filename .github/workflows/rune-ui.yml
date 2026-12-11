@@ -1,0 +1,322 @@
+# The desktop app (crates/ui-rune, the binary `bimcraft`), a workspace of its own that the main CI's `cargo test --workspace` does not
+# reach, and the measurement of what the UI costs with no graphics card (docs/areas/rune-ui.md). The release workflow packages this app, and
+# runs the same tests of it; this one is what a push to a work branch gets.
+name: Rune UI
+
+on:
+  push:
+    # Every work branch gets the check job, as in ci.yml; the builds and the measurements below are for IPedrax-Test/Rune-GUI itself, and
+    # for a dispatch (their `if`).
+    branches: [main, 'IPedrax-Test/**']
+    paths:
+      - 'Cargo.toml'
+      - 'crates/ui-rune/**'
+      - 'crates/core/**'
+      - 'crates/i18n/**'
+      - 'translations/ui/**'
+      - 'ci/measure-ui.sh'
+      - '.github/workflows/rune-ui.yml'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'crates/ui-rune/**'
+      - '.github/workflows/rune-ui.yml'
+  workflow_dispatch:
+    # The big project the UI opens in the measurements: the annotated reference tower of this many storeys (1 to 100), and the seconds
+    # it gets to open it before the first reading (a hosted runner has 16 GB: far from the hundred, see docs/areas/rune-ui.md).
+    inputs:
+      storeys:
+        description: 'Storeys of the annotated tower (1 to 100)'
+        default: '3'
+      settle:
+        description: 'Seconds to let the tower open before measuring'
+        default: '45'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rune-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04 }
+          - { name: Windows, runner: windows-latest }
+          - { name: macOS, runner: macos-15 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/ui-rune
+    steps:
+      - uses: actions/checkout@v4
+
+      # What Rune's README lists for a Linux build: the XKB and Wayland headers (winit's X11 and Wayland, layer-shell).
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libxkbcommon-x11-0
+
+      # The toolchain Rune is built against: the one in crates/ui-rune/rust-toolchain.toml, which a bump changes in both places.
+      - name: Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/ui-rune
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      # The update gate (crates/update): an installed copy runs the new build with `--version` and refuses the update unless it prints
+      # exactly `bimcraft <the workspace's version>`, and that must come before any window. So must the refusal of a hand-over that is not
+      # one (`--finish-update` is how a Windows update installs: nothing may open a window for a junk one). `cargo test` has built the
+      # binary (the layout test is an integration test), with the features the tests use: running it from there costs no second build.
+      - name: Version line, and a junk update hand-over
+        timeout-minutes: 5
+        run: |
+          exe=target/debug/bimcraft
+          [ "$RUNNER_OS" != Windows ] || exe=$exe.exe
+          [ -x "$exe" ] || { echo "error: cargo test built no $exe" >&2; exit 1; }
+          want="bimcraft $(grep -m1 '^version' ../../Cargo.toml | cut -d'"' -f2)"
+          said="$("$exe" --version)"
+          echo "$said"
+          [ "$said" = "$want" ] || { echo "error: --version prints '$said', not '$want'" >&2; exit 1; }
+          if "$exe" --finish-update junk; then
+            echo "error: --finish-update junk succeeded" >&2
+            exit 1
+          fi
+
+  # The UI on a machine with no graphics card: GitHub's runners have none, and Mesa's lavapipe stands in for one under Xvfb.
+  # The binary and the tower project are made in jobs of their own and measured one run after another in a third, on the same machine.
+  build-rune:
+    name: Build Rune UI
+    if: github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev
+      - name: Rust
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/ui-rune
+          save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
+      - name: Build
+        working-directory: crates/ui-rune
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bimcraft
+          path: crates/ui-rune/target/release/bimcraft
+          if-no-files-found: error
+
+  # The big project the measurements open: three storeys (or the dispatch's) of the annotated reference tower, saved by the command line,
+  # which is the root workspace's and has no window.
+  tower:
+    name: Tower project
+    if: github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup update stable && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
+      - name: A tower project
+        env:
+          STOREYS: ${{ inputs.storeys || '3' }}
+        run: cargo run --release -q -p bimcraft-cli -- run --cmd "tower {\"storeys\":$STOREYS,\"annotation\":true}" --save tower.bimc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tower-project
+          path: tower.bimc
+          if-no-files-found: error
+
+  measure:
+    name: Measure (no graphics card)
+    needs: [build-rune, tower]
+    if: ${{ !cancelled() && needs.build-rune.result == 'success' && needs.tower.result != 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      TOWER_STOREYS: ${{ inputs.storeys || '3' }}
+      TOWER_SETTLE: ${{ inputs.settle || '45' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: bins
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick x11-utils libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libxcb-xinput0 libx11-xcb1 libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools fonts-dejavu-core fonts-noto-cjk
+          chmod +x bins/*/*
+      - name: Machine and driver
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          nproc
+          ls /usr/share/vulkan/icd.d/
+          lvp=""
+          for f in /usr/share/vulkan/icd.d/lvp_icd*.json; do lvp=$f; done
+          echo "VK_ICD_FILENAMES=$lvp" >> "$GITHUB_ENV"
+      - name: Headless frames of the Rune UI on lavapipe, no display
+        run: |
+          mkdir -p results
+          python3 - <<'PY'
+          import json, math
+          def save(name, events):
+              json.dump({"events": events}, open(name, "w"))
+          cx, cy = 600, 400
+          save("hover.json", [{"t": 0.2 + i / 60, "type": "move", "x": cx + 260 * math.cos(i * 0.15), "y": cy + 200 * math.sin(i * 0.15)} for i in range(180)])
+          save("zoom.json", [{"t": 0.2 + i / 30, "type": "wheel", "x": cx, "y": cy, "dx": 0, "dy": 120 if (i // 10) % 2 == 0 else -120} for i in range(120)])
+          drag = [{"t": 0.2, "type": "down", "x": cx, "y": cy}]
+          drag += [{"t": 0.25 + i / 60, "type": "move", "x": cx + 100 * math.cos(i * 0.05) - 100, "y": cy + 100 * math.sin(i * 0.05)} for i in range(120)]
+          drag += [{"t": 2.4, "type": "up", "x": cx, "y": cy}]
+          save("pan.json", drag)
+          PY
+          rune=bins/bimcraft/bimcraft
+          for scene in hover:180 zoom:120 pan:150; do
+            echo "== ${scene%%:*}" | tee -a results/rune-headless.log
+            "$rune" --script "${scene%%:*}.json" --frames "${scene##*:}" --size 1280x800 --out results/frames --every 1000 2>&1 | tee -a results/rune-headless.log
+          done
+          echo "== one frame painted on the CPU" | tee -a results/rune-headless.log
+          "$rune" --snap results/rune-cpu-snap.png --cpu-boot results/cpuboot --size 1280x800 2>&1 | tee -a results/rune-headless.log
+          "$rune" --snap results/rune-snap.png --size 1280x800 2>&1 | tail -3
+          BIMCRAFT_RUNE_PLAN=pixels "$rune" --snap results/rune-snap-pixels.png --size 1280x800 2>&1 | tail -3
+          for locale in zh_CN vi_VN pl_PL pt_BR; do
+            LC_ALL="$locale.UTF-8" "$rune" --snap "results/rune-snap-$locale.png" --size 1280x800 2>&1 | tail -3
+          done
+      - name: Start a display
+        run: |
+          Xvfb :99 -screen 0 1600x1000x24 &
+          sleep 3
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Measure the UI, twice
+        run: ci/measure-all.sh bins results
+      - name: Fonts the system has (the fallback question)
+        run: |
+          fc-list : family | sort -u | head -40 | tee results/fonts.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### UI cost with no graphics card (lavapipe, Xvfb, 4 vCPU runner)'
+            echo "The tower rows open the annotated tower of $TOWER_STOREYS storeys, settled for $TOWER_SETTLE s."
+            echo '| UI | idle cores | pointer: cores | ms per move | zoom: cores | ms per notch | pan: cores | ms per move | RSS MB |'
+            echo '|---|---|---|---|---|---|---|---|---|'
+            python3 - <<'PY'
+          import glob, json
+          for f in sorted(glob.glob("results/*.json")):
+              r = json.load(open(f))
+              if "move_cores" not in r:
+                  continue
+              print(f"| {r['name']} | {r['idle_cores']} | {r['move_cores']} | {r['ms_cpu_per_move']} | {r['zoom_cores']} | {r['ms_cpu_per_zoom']} | {r['pan_cores']} | {r['ms_cpu_per_pan']} | {r['rss_mb']} |")
+          PY
+            echo
+            echo '```'
+            grep -h '^==\|^rune:' results/rune-headless.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measurements
+          path: results
+
+  # The same on Windows, where a GitHub runner has no graphics card either (its adapter is WARP, the machine of PR 628): Rune, built on one
+  # runner and measured on another, with the pointer SetCursorPos moves.
+  build-rune-windows:
+    name: Build Rune UI (Windows)
+    if: github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/ui-rune
+          save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
+      - name: Build
+        working-directory: crates/ui-rune
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bimcraft-windows
+          path: crates/ui-rune/target/release/bimcraft.exe
+          if-no-files-found: error
+
+  measure-windows:
+    name: Measure (Windows, no graphics card)
+    needs: [build-rune-windows, tower]
+    if: ${{ !cancelled() && needs.build-rune-windows.result == 'success' && needs.tower.result != 'cancelled' }}
+    runs-on: windows-latest
+    timeout-minutes: 100
+    env:
+      TOWER_SETTLE: ${{ inputs.settle || '45' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: bins
+      - name: Machine
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object Name, AdapterCompatibility, DriverVersion | Format-List
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds | Format-List
+      - name: Measure the UI, twice
+        shell: pwsh
+        run: |
+          $rune = "bins/bimcraft-windows/bimcraft.exe"
+          $tower = "bins/tower-project/tower.bimc"
+          $settle = if ($env:TOWER_SETTLE) { [int]$env:TOWER_SETTLE } else { 45 }
+          foreach ($round in 1, 2) {
+            ./ci/measure-ui.ps1 -Name "win-rune-gpu-$round" -Out results -Exe $rune
+            $env:RUNE_CPU_FIRST = 'only'
+            ./ci/measure-ui.ps1 -Name "win-rune-cpu-rev-$round" -Out results -Exe $rune -AppArgs '--rev'
+            Remove-Item Env:RUNE_CPU_FIRST
+            $env:RUNE_CPU_FIRST = 'only'
+            ./ci/measure-ui.ps1 -Name "win-rune-cpu-$round" -Out results -Exe $rune
+            Remove-Item Env:RUNE_CPU_FIRST
+            # `--software` (CpuFirst::Only through the App's builder, no variable): it should cost what the variable's leg above costs.
+            ./ci/measure-ui.ps1 -Name "win-rune-software-$round" -Out results -Exe $rune -AppArgs '--software'
+            if (Test-Path $tower) {
+              $env:RUNE_CPU_FIRST = 'only'
+              ./ci/measure-ui.ps1 -Name "win-rune-cpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle $settle
+              Remove-Item Env:RUNE_CPU_FIRST
+              ./ci/measure-ui.ps1 -Name "win-rune-gpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle $settle
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measurements-windows
+          path: results

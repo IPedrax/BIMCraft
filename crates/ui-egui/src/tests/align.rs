@@ -35,7 +35,10 @@ fn sketch_align_turns_a_sketch_line_onto_another_sketch_line() {
     let mut h = app(BOX);
     let reference = SketchLine::new(P2(1000.0, 1000.0), P2(4000.0, 1000.0));
     let target = SketchLine::new(P2(2000.0, 3000.0), P2(4000.0, 5000.0));
-    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), vec![reference.clone(), target.clone()]);
+    h.state_mut().start_sketch(
+        crate::sketch::Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level: 100000 })),
+        vec![reference.clone(), target.clone()],
+    );
     h.run();
     let model = Arc::clone(&h.state().session.model);
     shortcut(&mut h, "AL");
@@ -57,7 +60,10 @@ fn sketch_align_turns_a_sketch_line_onto_another_sketch_line() {
 fn sketch_align_only_edits_the_active_sketch_and_escape_drops_its_reference() {
     let mut h = app(BOX);
     let line = SketchLine::new(P2(1000.0, 1000.0), P2(4000.0, 1000.0));
-    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), vec![line.clone()]);
+    h.state_mut().start_sketch(
+        crate::sketch::Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level: 100000 })),
+        vec![line.clone()],
+    );
     h.run();
     let model = Arc::clone(&h.state().session.model);
     shortcut(&mut h, "AL");
@@ -84,7 +90,10 @@ fn sketch_align_picks_a_straight_segment_of_a_polyline_and_highlights_it() {
     }
     .into();
     let target = SketchLine::new(P2(1000.0, 4000.0), P2(3000.0, 4000.0));
-    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), vec![polyline.clone(), target]);
+    h.state_mut().start_sketch(
+        crate::sketch::Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level: 100000 })),
+        vec![polyline.clone(), target],
+    );
     h.run();
     shortcut(&mut h, "AL");
     let a = h.state().screen(P2(4000.0, 1000.0));

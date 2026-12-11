@@ -2,7 +2,8 @@
 
 Every file the project is written out as, other than its own `.bimcraft`, goes through one engine: `crates/core/src/export/`.
 The `export` command, `save` to an `.ifc` or a `.pdf`, and the desktop's File > Export… all call it, so a format added there
-reaches every front end.
+reaches every front end. An export, and a `.bimt` template, is a copy: it leaves the session with its own file and its unsaved
+changes (`Session::dirty`). Only saving a project file (`.bimc`, `.bimcraft`, `.json`) sets the session's file and makes it clean.
 
 ## The engine (`bimcraft-core`)
 
@@ -51,7 +52,32 @@ reaches every front end.
 | Line | DXF (AC1018, written here), DWG (experimental: the DXF through acadrust, [CAD import](cad-import.md#dwg)) |
 | Model | IFC4, IFC4.3 (IFC4X3_ADD2), IFC2x3 (TC1), glTF, OBJ (metres, y up, vertex colours), STL (binary, mm); U3D planned |
 | Schedule | CSV, XLSX, ODS |
-| Coordination | BCF 2.1 (a 3D view's camera, a snapshot, the selected elements and the hidden ones) |
+| Coordination | BCF 2.1 and 3.0 (a 3D view's camera, a snapshot, the selected elements and the hidden ones) |
+
+## Coordination
+
+Manage > Inquiry > Coordination has a category-pair clash check and a BCF issue browser. Enter comma-separated category
+names, such as `beam` and `pipe, duct`, run the check and click a result to locate the two elements in 3D. Include linked models
+to check host against links and separate link placements against each other. A linked file's internal pairs and nested links
+are left out. Exclusions accept link names, stored paths or link GUIDs. The report lists which links took part, links that
+could not be brought in, and elements with open or otherwise unusable geometry.
+
+The check sweeps the elements' bounds, then intersects their closed tessellated solids with the core's solid cutter. Contact
+without overlap is ignored. Curves are tested at the resolution of the 3D geometry. When two elements intersect at several
+solid parts, one result records the largest overlap and its centre. Report coordinates are model millimetres and volumes
+are in cubic millimetres.
+
+- `clash {"a":["beam"],"b":["pipe","duct"],"links":true,"exclude":["Existing"]}` reads the model and reports pairs
+  and link participation. Results include GUIDs from the original project or source link.
+- `clash_export` takes the same check settings and a `path`. It writes one topic and a camera per pair without changing
+  the project. Version `"2.1"` is the default. Pass `"3.0"` for BCF 3.0.
+- `export` with format `bcf` or `bcf3` writes an existing 3D view as a topic with its snapshot and camera.
+- `bcf_read {"path":"review.bcfzip"}` lists topic details and viewpoints. `bcf_view {"path":"review.bcfzip","topic":"<GUID>"}`
+  creates a project 3D view and returns which selected components were found. Add `viewpoint` to choose a particular camera.
+
+Viewpoint positions use the IFC internal origin. On opening a viewpoint, BIMCraft applies the camera, component selection
+and host component visibility. It lists unknown or ambiguous component references. Camera roll, linked visibility overrides,
+clipping planes, colours and issue editing are outside the current viewer.
 
 The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. A DXF is read
 back with `dxf.rs`, a JPEG XL is decoded pixel for pixel, and a zip is opened. Outside the tests, the DXF was checked with
@@ -66,7 +92,11 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   take. A class only IFC4 has is its nearest IFC2x3 supertype: a pipe segment is an `IfcFlowSegment` whose
   `IfcPipeSegmentType` still says what it is, furniture an `IfcFurnishingElement`, a chimney a proxy; an element short of
   what its IFC2x3 class requires is a proxy too. A door's and a window's type are an `IfcDoorStyle` and an
-  `IfcWindowStyle`; a roof's and a footing's have no type object. What differs in kind the writer does where it asks
+  `IfcWindowStyle`; a roof's and a footing's have no type object. A distribution board is an
+  `IfcElectricDistributionPoint`, its predefined type its `DistributionPointFunction`, typed by an
+  `IfcDistributionElementType` (IFC2x3 has no board type), and `Pset_ElectricalDeviceCommon` names the current and the
+  voltage `NominalCurrent` and `NominalVoltage` there (`RatedCurrent` and `RatedVoltage` in IFC4 and IFC4.3; import reads
+  either). What differs in kind the writer does where it asks
   `Schema::Ifc2x3`: triangles are a faceted B-rep (no face sets), several materials an `IfcMaterialList`, a beam's,
   column's or footing's material its own (no profile sets), a styled item's styles in an
   `IfcPresentationStyleAssignment`, a see-through colour an `IfcSurfaceStyleRendering`, a swept disk with its ends, and
@@ -74,6 +104,9 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   buildingSMART's guide to georeferencing has them and IfcOpenShell reads them. Checked with IfcOpenShell's schema and
   rule validation, a shape built for every product and each shape's extent the same as the IFC4 file's; the file reads
   back through `import.rs`. Not yet opened in Revit or another program that reads only IFC2x3.
+- **IFC4.3** writes IFC4's entities as they are, but for the attributes 4.3 added (a point list's tags, a virtual
+  element's type) and a distribution board: IFC4.3 deprecates `IfcElectricDistributionBoard` for `IfcDistributionBoard`
+  and its type, of the same attributes, which `Step::add` writes; import reads it as a board.
 - **Where the model lies on a map** goes out once, whatever the schema: the active site's map conversion from the file's
   origin (`ifc_origin`), as [coordinates](coordinates.md#ifc-one-map-conversion) has it: an `IfcMapConversion` in IFC4 and
   IFC4.3, the `ePSet_MapConversion` and `ePSet_ProjectedCRS` property sets on the project in IFC2x3 (`Step::map_conversion`).
@@ -186,3 +219,11 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
 - DWG and DXF export setups as Revit's: layers, colours, linetypes, lineweights, real hatch patterns rather than exploded
   lines and solid fills, text, coordinates, paper space (the ROADMAP's row).
 - Project-information tokens in file names, from the project parameters.
+
+## Tables and legends on printed sheets
+
+A sheet's PDF and SVG include its tables, legends and note blocks as the sheet
+drawing does: their rules, lettering, merged cells and a legend's samples. They
+are annotation of the sheet, so they take the same line weights and print at
+paper size; a table drawn in a plan scales with that view's annotation. A table
+is one element in the export, so its lines can be put on its own layer.

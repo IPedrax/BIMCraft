@@ -30,11 +30,29 @@ const ASME_PATTERN: &str = msg!("Grid - ASME Chain");
 const ARCHITECTURAL_PATTERN: &str = msg!("Grid - Architectural Chain");
 const COMPACT_PATTERN: &str = msg!("Grid - Compact Dash Dot");
 
+/// What a grid draws at each end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GridSymbol {
+    /// A circle holding the grid's name.
+    #[default]
+    Bubble,
+    /// The grid's annotation family, in `heading.family`.
+    AnnotationFamily,
+    /// Nothing.
+    None,
+}
+
 /// How a grid line draws and how its bubble is lettered: a line pattern by name (none, solid), a pen, a colour, and the
 /// text of its name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GridType {
+    /// What each end draws: a bubble with the name, an annotation family, or nothing.
+    #[serde(default)]
+    pub symbol: GridSymbol,
+    #[serde(default)]
+    pub heading: crate::headings::Heading,
     /// The project's line pattern it draws in, mm on paper; none, a solid line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_pattern: Option<String>,
@@ -76,6 +94,8 @@ fn one() -> f64 {
 impl Default for GridType {
     fn default() -> GridType {
         GridType {
+            symbol: GridSymbol::Bubble,
+            heading: crate::headings::Heading::default(),
             line_pattern: None,
             line_pen: line_pen(),
             color: color(),
@@ -102,6 +122,7 @@ impl GridType {
         if !self.line_pen.is_valid() {
             return Err(format!("{who}: a line weight is a pen, 0 (a hairline) to {MAX_PEN}, not {}", self.line_pen.0));
         }
+        self.heading.check(&who, &["name", "type", "scale"])?;
         self.text_type().check_who(&who)
     }
 

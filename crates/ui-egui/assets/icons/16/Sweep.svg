@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Sweep</title>
+<g transform="translate(0.24 -0.28) scale(0.6900)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 13.5 C11 13.5 10 4 18.5 4"/>
+<path d="M4 20 C14.5 20 13.5 10.5 18.5 10.5"/>
+<path d="M16.9 7.25 A1.6 3.25 0 1 0 20.1 7.25 A1.6 3.25 0 1 0 16.9 7.25 Z"/>
+<path d="M4 13.5 A1.6 3.25 0 0 0 4 20"/>
+</g>
+</g>
+</svg>

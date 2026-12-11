@@ -329,7 +329,6 @@ impl BimApp {
     }
 
     pub(crate) fn recover_backup(&mut self, backup: Backup) {
-        let saved = Arc::clone(&self.saved);
         if self.run("recover", json!({"path": backup.path, "project": backup.project})).is_none() {
             self.autosave.recovery_error = Some(self.status.text.clone());
             self.autosave.show_recovery = true;
@@ -338,7 +337,7 @@ impl BimApp {
         self.retire_autosave();
         // Opening a recovered model uses the same view setup as Open, but it remains dirty.
         self.reopened();
-        self.saved = saved;
+        self.session.mark_unsaved();
         self.autosave.candidates.retain(|b| b != &backup);
         self.autosave.recovery_error = None;
         self.autosave.show_recovery = !self.autosave.candidates.is_empty();

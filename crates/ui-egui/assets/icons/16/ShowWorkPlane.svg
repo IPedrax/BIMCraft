@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ShowWorkPlane</title>
+<g transform="translate(0.55 0.55) scale(0.6207)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 17 L8 7 L22 7 L16 17 Z"/>
+<path d="M5 12 L19 12"/>
+<path d="M15 7 L9 17"/>
+</g>
+</g>
+</svg>

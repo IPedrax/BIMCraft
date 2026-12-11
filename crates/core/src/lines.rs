@@ -140,6 +140,7 @@ impl Segment {
     }
 }
 
+pub mod make;
 mod pattern;
 
 /// A line style: the pen it draws in, its colour, and its pattern by name (none, solid).
@@ -173,14 +174,26 @@ impl LineStyle {
 /// The line patterns a project starts with, named in `language`: our own lengths, mm on paper.
 pub fn patterns(language: Language) -> BTreeMap<String, LinePattern> {
     use Segment::{Dash as D, Dot, Space as S};
-    [
+    let mut patterns: BTreeMap<String, LinePattern> = [
         (msg!("Dash"), vec![D(3.0), S(1.5)]),
         (msg!("Long Dash"), vec![D(8.0), S(2.0)]),
         (msg!("Dot"), vec![Dot, S(1.0)]),
         (msg!("Dash Dot"), vec![D(5.0), S(1.5), Dot, S(1.5)]),
         (msg!("Hidden"), vec![D(1.5), S(1.0)]),
         (msg!("Centre"), vec![D(10.0), S(1.5), D(2.0), S(1.5)]),
-        // A grid's line, drawn as the standards a starter grid type follows describe it: mm on paper, one reading each.
+    ]
+    .into_iter()
+    .map(|(n, s)| (language.word(n).to_string(), LinePattern(s)))
+    .collect();
+    patterns.extend(grid_patterns(language));
+    patterns
+}
+
+/// The line patterns the starter grid types are drawn in, named in `language`: the standards they follow describe one
+/// reading each, mm on paper.
+pub fn grid_patterns(language: Language) -> BTreeMap<String, LinePattern> {
+    use Segment::{Dash as D, Dot, Space as S};
+    [
         (msg!("Grid - ISO Dash Dot"), vec![D(12.7), S(3.2), Dot, S(3.2)]),
         (msg!("Grid - DIN Dash Dot"), vec![D(20.0), S(4.0), Dot, S(4.0)]),
         (msg!("Grid - ASME Chain"), vec![D(20.0), S(3.0), D(5.0), S(3.0)]),
@@ -245,6 +258,8 @@ pub fn default_style(styles: &BTreeMap<String, LineStyle>, language: Language) -
 #[serde(try_from = "RawDetailLine", into = "RawDetailLine")]
 pub struct DetailLine {
     pub view: Guid,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    pub ceiling: bool,
     pub curve: Curve,
     pub style: String,
     /// Revit's Insulation: drawn as batt insulation this wide (mm in the view's terms) along its curve, instead of a line.
@@ -261,6 +276,8 @@ crate::curve_struct! {
     /// A detail line as a file holds it.
     RawDetailLine {
         view: Guid,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ceiling: bool,
         style: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         insulation: Option<f64>,
@@ -279,6 +296,7 @@ impl TryFrom<RawDetailLine> for DetailLine {
         Ok(DetailLine {
             curve: r.fields().curve()?,
             view: r.view,
+            ceiling: r.ceiling,
             style: r.style,
             insulation: r.insulation,
             centre_mark: r.centre_mark,
@@ -292,6 +310,7 @@ impl From<DetailLine> for RawDetailLine {
     fn from(l: DetailLine) -> RawDetailLine {
         let mut r = RawDetailLine {
             view: l.view,
+            ceiling: l.ceiling,
             style: l.style,
             insulation: l.insulation,
             centre_mark: l.centre_mark,

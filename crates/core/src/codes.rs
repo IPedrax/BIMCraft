@@ -144,6 +144,181 @@ pub struct SectionDef {
     pub about: &'static str,
     pub read_by: &'static [&'static str],
     pub read: fn(&Value) -> Result<Value, String>,
+    /// The kind of value a column of one of its tables holds, by the column's keys from the section down (`[]` for the
+    /// rows of a list): what the window takes a cell typed in as. None: the window goes by what the column holds.
+    pub columns: fn(&[String]) -> Option<ColumnKind>,
+}
+
+/// The kind of value a table's column holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnKind {
+    /// A number.
+    Number,
+    /// A list of numbers.
+    Numbers,
+    /// A text, whatever it reads as ("7" stays a text).
+    Text,
+    /// What a standard prints in that place, as printed (a number, a text, a list): the window reads it as the column's
+    /// other rows hold it.
+    Printed,
+}
+
+/// A section that says nothing of its columns.
+fn no_columns(_: &[String]) -> Option<ColumnKind> {
+    None
+}
+
+/// The columns of the plumbing sections' tables: drainage vent stacks (`drainage::DrainageRules`), fixtures
+/// (`plumbing::Fixtures`), hydrant systems and Hazen-Williams coefficients (`hydrant::HydrantRules`), storm roughness and
+/// downpipe curves (`storm::StormRules`).
+fn plumbing_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["vent_stacks", "[]", "served" | "units"] => Some(Number),
+        ["fixtures", "[]", "kind" | "name" | "unit" | "water_source" | "drain_source"] => Some(Text),
+        ["fixtures", "[]", "cold_flow" | "hot_flow" | "weight" | "uhc" | "drain_dn"] => Some(Number),
+        // A hydrant system's key is a text, "1" as much as "A".
+        ["types", "[]", "key"] | ["hazen_c", "[]", "material"] | ["roughness", "[]", "material"] => Some(Text),
+        ["types", "[]", "type" | "nozzle_dn" | "hose_dn" | "hose_length" | "jet_flow" | "nozzle_head"] => Some(Number),
+        ["hazen_c", "[]", "c"] | ["roughness", "[]", "n"] => Some(Number),
+        ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "length"] => Some(Number),
+        ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "c"] => Some(Numbers),
+        _ => None,
+    }
+}
+
+/// The columns of the residual-current device rules' table (`dr::RuleSet`).
+fn rcd_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["rules", "[]", "reason" | "says" | "building" | "source"] => Some(ColumnKind::Text),
+        ["rules", "[]", "lights_from_mm"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the bathroom volumes' tables (`bath::RuleSet`).
+fn bath_volumes_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["volumes", "[]", "name" | "source"] | ["volumes", "[]", "allows", "[]", "source"] => Some(ColumnKind::Text),
+        ["volumes", "[]", "reach_mm" | "shower_reach_mm" | "top_mm" | "ip" | "ip_public" | "selv_max_v"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the load points' rooms table (`loads::RuleSet`).
+fn load_points_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["rooms", "[]", "kind" | "source"] => Some(ColumnKind::Text),
+        ["rooms", "[]", "least" | "per_perimeter_m" | "above_m2" | "counter" | "first" | "first_va" | "va"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the circuits' systems and methods tables (`nbr5410::Rules`).
+fn circuits_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["systems", "[]", "name"] | ["methods", "[]", "method" | "reference" | "grouping"] => Some(ColumnKind::Text),
+        ["systems", "[]", "phase_v" | "line_v"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The fields of the conduits' families (`conduit::Rules`); their sizes are rows by place.
+fn conduit_fill_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["families", "[]", "key" | "label" | "material" | "maker" | "document" | "page" | "url"] => Some(ColumnKind::Text),
+        _ => None,
+    }
+}
+
+/// The columns of the surge protection's withstand table (`dps::Rules`).
+fn surge_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["withstand", "[]", "kv"] => Some(ColumnKind::Numbers),
+        _ => None,
+    }
+}
+
+/// The fields and sizes of a wire type (`electrical::WireType`), by its name.
+fn wire_types_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        [_, "material" | "insulation" | "note"] | [_, "sizes", "[]", "label"] => Some(ColumnKind::Text),
+        [_, "temperature"] | [_, "sizes", "[]", "section" | "ampacity"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of a unit's demand method's tables (`demand::Standard` and its `Method`).
+fn unit_demand_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        // By terms: the categories of supply, the special loads, the uses.
+        ["method", "terms", "categories", "[]", "system"] => Some(Text),
+        ["method", "terms", "categories", "[]", "rows", "[]", "name"] => Some(Text),
+        ["method", "terms", "categories", "[]", "rows", "[]", _] => Some(Number),
+        ["method", "terms", "special", "[]", "kind"] | ["method", "terms", "uses", "[]", "use"] => Some(Text),
+        ["method", "terms", "special", "[]", "factors", "beyond"] => Some(Number),
+        // By annexes: each network's rows, and the rows by current.
+        ["method", "annexes", "networks", "[]", "network" | "annex"] => Some(Text),
+        ["method", "annexes", "networks", "[]", "primary_above"] => Some(Number),
+        ["method", "annexes", "networks", "[]", "rows", "[]", "name" | "measurement" | "junction_box"] => Some(Text),
+        ["method", "annexes", "networks", "[]", "rows", "[]", _, ..] => Some(Number),
+        ["method", "annexes", "by_current", "rows", "[]", "measurement"] => Some(Text),
+        ["method", "annexes", "by_current", "rows", "[]", "phases"] => Some(Numbers),
+        ["method", "annexes", "by_current", "rows", "[]", "breaker" | "entry" | "earthing"] => Some(Number),
+        ["method", "annexes", "by_current", "rows", "[]", "connection", _] => Some(Number),
+        // By a table: each network's rows.
+        ["method", "table", "networks", "[]", "network" | "beyond"] => Some(Text),
+        ["method", "table", "networks", "[]", "rows", "[]", "name"] => Some(Text),
+        ["method", "table", "networks", "[]", "rows", "[]", _, ..] => Some(Number),
+        _ => None,
+    }
+}
+
+/// The columns of a building's demand method's tables (`building_demand::Method`).
+fn building_demand_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["diversity", "errata", "[]", "at" | "printed" | "value"] => Some(Number),
+        ["diversity", "errata", "[]", "why"] => Some(Text),
+        ["dwelling", "grades", "[]", "name" | "source"] => Some(Text),
+        ["dwelling", "grades", "[]", "demand"] => Some(Number),
+        ["common", "[]", "class" | "source"] => Some(Text),
+        ["common", "[]", "power_factor"] => Some(Number),
+        ["common", "[]", "bands", "[]", "up_to" | "factor"] => Some(Number),
+        ["premises", "[]", "use" | "source"] => Some(Text),
+        ["premises", "[]", "w_per_m2" | "least_w"] => Some(Number),
+        ["entrance", "rows", "[]", "over" | "up_to" | "breaker_a"] => Some(Number),
+        // The printed columns are texts here (`EntranceRow::columns`), a dash where the table prints none.
+        ["entrance", "rows", "[]", "columns", _] => Some(Text),
+        _ => None,
+    }
+}
+
+/// The columns of a service entrance's tables (`entrance::Row`).
+fn entrance_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["tables", "[]", "rows", "[]", rest @ ..] => match rest {
+            ["name"] | ["measurement"] => Some(ColumnKind::Text),
+            ["phases"] => Some(ColumnKind::Number),
+            ["breaker_a"] => Some(ColumnKind::Numbers),
+            ["demand_kva" | "installed_kw", "over" | "up_to"] => Some(ColumnKind::Number),
+            ["columns", _, ..] => Some(ColumnKind::Printed),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl SectionDef {
@@ -164,6 +339,28 @@ fn check_as<S: Section>(v: &Value) -> Result<Value, String> {
 fn valid_as<T: DeserializeOwned>(v: &Value) -> Result<Value, String> {
     serde_json::from_value::<T>(v.clone()).map_err(|e| e.to_string())?;
     Ok(v.clone())
+}
+
+/// `valid_as`, and no number below zero where the method reads one: a load, a factor, a breaker, a cable is never negative
+/// (a breaker of -1 A would be answered as one). Left as printed: a table's other `columns` (shown, never read) and a
+/// curve's `exponent` (which may fall).
+fn valid_not_negative<T: DeserializeOwned>(v: &Value) -> Result<Value, String> {
+    fn negative(v: &Value, at: &str) -> Option<String> {
+        match v {
+            Value::Number(n) if n.as_f64().is_some_and(|x| x < 0.0) => Some(format!("`{at}` is {n}")),
+            Value::Array(a) => a.iter().enumerate().find_map(|(i, x)| negative(x, &format!("{at}[{i}]"))),
+            Value::Object(o) => o
+                .iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "columns" | "exponent"))
+                .find_map(|(k, x)| negative(x, &if at.is_empty() { k.clone() } else { format!("{at}.{k}") })),
+            _ => None,
+        }
+    }
+    let v = valid_as::<T>(v)?;
+    match negative(&v, "") {
+        Some(what) => Err(format!("no number here is below zero: {what}")),
+        None => Ok(v),
+    }
 }
 
 /// A table by steps, as codes print a factor by a count or a load: the value of the first row whose bound `x` is up to, else
@@ -214,8 +411,16 @@ pub fn sections() -> &'static [SectionDef] {
     use Discipline::*;
     static ALL: OnceLock<Vec<SectionDef>> = OnceLock::new();
     ALL.get_or_init(|| {
-        let s = |discipline, key, label, about, read_by, read| SectionDef { discipline, key, label, about, read_by, read };
-        vec![
+        let s = |discipline, key, label, about, read_by, read| SectionDef {
+            discipline,
+            key,
+            label,
+            about,
+            read_by,
+            read,
+            columns: no_columns,
+        };
+        let mut all = vec![
             s(
                 Architectural,
                 "stairs",
@@ -318,7 +523,7 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Dwelling Lighting and Outlets"),
                 ui_msg!("The minimum lighting and outlets for each room of a home, and the power of each point."),
                 &["load_points"],
-                valid_as::<crate::loads::RuleSet>,
+                crate::loads::valid,
             ),
             s(
                 Electrical,
@@ -326,7 +531,7 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Building Demand"),
                 ui_msg!("How a utility or a country calculates a building's demand: the demand of one home, the factor for the number of homes, and the shared loads."),
                 &["building_demand"],
-                valid_as::<crate::building_demand::Method>,
+                valid_not_negative::<crate::building_demand::Method>,
             ),
             s(
                 Electrical,
@@ -334,7 +539,7 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Service Categories"),
                 ui_msg!("The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."),
                 &["demand"],
-                valid_as::<crate::entrance::Utility>,
+                valid_not_negative::<crate::entrance::Utility>,
             ),
             s(
                 Electrical,
@@ -490,7 +695,25 @@ pub fn sections() -> &'static [SectionDef] {
                 &[],
                 reference,
             ),
-        ]
+        ];
+        // The sections that say what their tables' columns hold.
+        for def in all.iter_mut() {
+            match (def.discipline, def.key) {
+                (Electrical, "entrance") => def.columns = entrance_columns,
+                (Electrical, "building_demand") => def.columns = building_demand_columns,
+                (Electrical, "unit_demand") => def.columns = unit_demand_columns,
+                (Electrical, "rcd") => def.columns = rcd_columns,
+                (Electrical, "bath_volumes") => def.columns = bath_volumes_columns,
+                (Electrical, "load_points") => def.columns = load_points_columns,
+                (Electrical, "circuits") => def.columns = circuits_columns,
+                (Electrical, "conduit_fill") => def.columns = conduit_fill_columns,
+                (Electrical, "surge") => def.columns = surge_columns,
+                (Electrical, "wire_types") => def.columns = wire_types_columns,
+                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm") => def.columns = plumbing_columns,
+                _ => {}
+            }
+        }
+        all
     })
 }
 
@@ -759,6 +982,11 @@ impl BuildingCode {
 
     /// Whether it can be a code: texts of a size, each of its sections the registry knows a section that can be.
     pub fn check_rules(&self) -> Result<(), String> {
+        self.check_rules_keeping(&|_, _| false)
+    }
+
+    /// `check_rules`, but a method (`WHOLE`) that can't be read is kept where `keep` says so (`Codes::check_keeping`).
+    pub fn check_rules_keeping(&self, keep: &dyn Fn(&str, &Value) -> bool) -> Result<(), String> {
         let long = |t: &str| t.chars().count() > 2000;
         if long(&self.name)
             || long(&self.region)
@@ -785,22 +1013,32 @@ impl BuildingCode {
         }
         for (key, v) in &self.sections {
             let Some(def) = section_def(self.discipline, key) else { continue };
-            def.check(v).map_err(|e| format!("the building code `{}`, its {key}: {e}", self.code))?;
+            // Only a method that can't be read at all is kept: one that reads, with a value out of range, is refused.
+            if let Err(e) = def.check(v)
+                && !(unreadable(self.discipline, key, v) && keep(key, v))
+            {
+                return Err(format!("the building code `{}`, its {key}: {e}", self.code));
+            }
         }
         Ok(())
     }
 
     /// One of a project's own: a name that can be, and rules that can be.
     pub fn check(&self) -> Result<(), String> {
+        self.check_keeping(&|_, _| false)
+    }
+
+    /// `check`, keeping a method that can't be read where `keep` says so (`Codes::check_keeping`).
+    pub fn check_keeping(&self, keep: &dyn Fn(&str, &Value) -> bool) -> Result<(), String> {
         // The project's copy of one of BIMCraft's amendments, changed for it, keeps that one's name.
         let copy = self.based_on == self.code && !self.amends.is_empty() && find(self.discipline, &self.code).is_some();
         if copy {
-            return self.check_rules();
+            return self.check_rules_keeping(keep);
         }
         if own_name(&self.code)? != self.code {
             return Err(format!("the building code `{}` has spaces round its name", self.code));
         }
-        self.check_rules()
+        self.check_rules_keeping(keep)
     }
 
     /// As a file to hand to another project: XML, a `rule` for each of its rules.
@@ -1125,6 +1363,11 @@ impl Codes {
     pub fn methods_into_layers(&mut self) {
         for (d, key) in WHOLE {
             let Some(changed) = self.choice(d).changes.get(key).cloned() else { continue };
+            // An empty change changes nothing.
+            if changed.is_empty() {
+                self.choice_mut(d).changes.remove(key);
+                continue;
+            }
             let field = match key {
                 "unit_demand" => "utility",
                 "entrance" => "id",
@@ -1141,7 +1384,10 @@ impl Codes {
                 .filter(|c| !c.amends.is_empty())
                 .find(|c| whole_section(c, key).is_some_and(|w| wanted.is_none() || named(&w) == wanted))
                 .map(|c| c.code.clone());
-            let Some(target) = target else { continue };
+            let Some(target) = target else {
+                self.method_into_own_amendment(d, key, field, changed);
+                continue;
+            };
             let Some(mut whole) = self.find(d, &target).and_then(|c| whole_section(c, key)) else { continue };
             // A code holds 10 000 sources and kinds at most (`BuildingCode::check`): one at the brim keeps the change where it is.
             let room = self.find(d, &target).is_some_and(|c| c.sources.len().max(c.kinds.len()) + changed.len() <= 10_000);
@@ -1169,6 +1415,62 @@ impl Codes {
             own.sections.insert(key.to_string(), Value::Object(whole));
             self.choice_mut(d).changes.remove(key);
         }
+    }
+
+    /// An older file's change of method `key` that no amendment holds (the base's method, or a utility none of the
+    /// project's amendments is): an amendment of the project's own over the base, on top of the others, holding the method
+    /// changed (the library's of the utility or standard it names, else the one in force, with the change over it), so it
+    /// answers as the rules in force showed it and saves, exports and resets as any amendment does.
+    fn method_into_own_amendment(&mut self, d: Discipline, key: &str, field: &str, changed: Map<String, Value>) {
+        // No room for one more of the project's codes or one more amendment: the change stays where it is, as before.
+        if self.own.len() >= MAX_OWN || self.choice(d).amendments.len() >= MAX_AMENDMENTS || changed.len() > 10_000 {
+            return;
+        }
+        let wanted = changed.get(field).and_then(Value::as_str).map(str::to_string);
+        // The library's method of the identity the change names, where it has one; else what is in force without the change.
+        let library = wanted.as_deref().and_then(|w| {
+            of(d).find(|c| {
+                whole_section(c, key).is_some_and(|m| m.get(field).and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(w)))
+            })
+        });
+        let mut whole = match library {
+            Some(c) => whole_section(c, key).unwrap_or_default(),
+            None => layered(self, d, key).value,
+        };
+        let base = self.base(d).code.clone();
+        // A name of its own, never one the project or BIMCraft has.
+        let stem = wanted.clone().unwrap_or_else(|| self.base(d).name.clone());
+        let taken = |n: &str| self.own.iter().any(|c| c.code.eq_ignore_ascii_case(n)) || own_name(n).is_err();
+        // The stem is shortened, never the mark, so a long stem still makes names of their own.
+        let Some(name) = (1..100)
+            .map(|i| if i == 1 { " (project)".to_string() } else { format!(" (project {i})") })
+            .map(|mark| {
+                let stem: String = stem.chars().take(MAX_NAME.saturating_sub(mark.chars().count())).collect();
+                format!("{}{mark}", stem.trim_end()).trim().to_string()
+            })
+            .find(|n| !taken(n))
+        else {
+            return;
+        };
+        let mut code = BuildingCode {
+            discipline: d,
+            code: name.clone(),
+            name: name.clone(),
+            amends: base,
+            based_on: library.map(|c| c.code.clone()).unwrap_or_default(),
+            note: "A change of a method from an older file, kept as the project made it.".into(),
+            ..BuildingCode::default()
+        };
+        for (rule, v) in changed {
+            code.sources.insert(format!("{key}.{rule}"), Source::Text(format!("{name}: changed in this project")));
+            code.kinds.insert(format!("{key}.{rule}"), Kind::Assumption);
+            whole.insert(rule, v);
+        }
+        code.sections.insert(key.to_string(), Value::Object(whole));
+        self.own.push(code);
+        let choice = self.choice_mut(d);
+        choice.amendments.push(name);
+        choice.changes.remove(key);
     }
 
     pub fn choice(&self, d: Discipline) -> &Choice {
@@ -1272,14 +1574,39 @@ impl Codes {
     }
 
     /// Whether everything chosen can be: own codes few and each one that can be, amendments few, each change a rule of a
-    /// section there is that leaves the section one that can be, the site's numbers in range, and all of it of a size.
+    /// section there is that leaves the section one that can be, the site's numbers in range, and all of it of a size. A
+    /// utility's or a country's method (`WHOLE`) that can't be read (a file edited by hand, or from an older version) is
+    /// let through: a command reading it refuses and names it, and it can be reset; everything else is refused.
     pub fn check(&self) -> Result<(), String> {
+        self.check_keeping(None)
+    }
+
+    /// `check` for an edit of `before`: a method that can't be read is let through only as `before` held it, so an edit
+    /// never makes one, and one already there does not stop other edits.
+    pub fn check_keeping(&self, before: Option<&Codes>) -> Result<(), String> {
+        // As `before` held it: the same code's same section (none: the method in force), never one moved to another code.
+        let kept = |d: Discipline, key: &str, code: Option<&str>, v: &Value| -> bool {
+            let Some(b) = before else { return true };
+            match code {
+                Some(code) => b.own.iter().any(|c| c.discipline == d && c.code == code && c.sections.get(key) == Some(v)),
+                None => v.as_object().is_some_and(|o| resolve_in(b, d, key).value == *o),
+            }
+        };
         if self.own.len() > MAX_OWN {
             return Err(format!("a project keeps {MAX_OWN} building codes of its own at most"));
         }
         let mut total = 0;
         for (i, c) in self.own.iter().enumerate() {
-            c.check()?;
+            c.check_keeping(&|key, v| kept(c.discipline, key, Some(&c.code), v))?;
+            // An amendment's method is not checked by itself (it is laid over what it amends): one that can't be read is
+            // let through only where it already was, so an edit never copies one into another code.
+            for (key, v) in c.sections.iter().filter(|(k, _)| is_whole(c.discipline, k)) {
+                // As it reads: a copy of one of BIMCraft's keeps that one's rules it left out.
+                let read = whole_section(c, key).map_or_else(|| v.clone(), Value::Object);
+                if !c.amends.is_empty() && unreadable(c.discipline, key, &read) && !kept(c.discipline, key, Some(&c.code), v) {
+                    return Err(format!("the building code `{}`, its {key}: it can't be read", c.code));
+                }
+            }
             if self.own.iter().take(i).any(|o| o.code == c.code && o.discipline == c.discipline) {
                 return Err(format!("two of the project's building codes are called `{}`", c.code));
             }
@@ -1306,8 +1633,14 @@ impl Codes {
             keys.dedup();
             for key in keys {
                 let Some(def) = section_def(d, key) else { continue };
-                let resolved = resolve_in(self, d, key);
-                def.check(&Value::Object(resolved.value)).map_err(|e| format!("{} {key}: {e}", d.key()))?;
+                let resolved = Value::Object(resolve_in(self, d, key).value);
+                // A method the project changed (`Choice::changes`) is the project's own text, not a layer's: never kept.
+                let layered = !choice.changes.contains_key(key);
+                if let Err(e) = def.check(&resolved)
+                    && !(layered && unreadable(d, key, &resolved) && kept(d, key, None, &resolved))
+                {
+                    return Err(format!("{} {key}: {e}", d.key()));
+                }
             }
         }
         if total > MAX_VALUES {
@@ -1370,6 +1703,17 @@ pub const WHOLE: [(Discipline, &str); 3] =
 /// Whether section `key` of discipline `d` is a method whole (`WHOLE`).
 pub fn is_whole(d: Discipline, key: &str) -> bool {
     WHOLE.iter().any(|(wd, k)| *wd == d && *k == key)
+}
+
+/// Whether `v`, as method `key` of discipline `d` (`WHOLE`), can't be read at all: not the shape of its kind (a field of
+/// another type, missing or misspelt; not even an object), as against one that reads with a value out of range.
+pub fn unreadable(d: Discipline, key: &str, v: &Value) -> bool {
+    match (d, key) {
+        (Discipline::Electrical, "unit_demand") => serde_json::from_value::<crate::demand::Standard>(v.clone()).is_err(),
+        (Discipline::Electrical, "entrance") => serde_json::from_value::<crate::entrance::Utility>(v.clone()).is_err(),
+        (Discipline::Electrical, "building_demand") => serde_json::from_value::<crate::building_demand::Method>(v.clone()).is_err(),
+        _ => false,
+    }
 }
 
 /// Section `key` of `c` as a method whole: what `c` holds, over what the code it was made from holds (a project's copy of
@@ -1546,22 +1890,209 @@ impl Model {
     /// its rule `about` and whether it is the project's (an amendment changed in it, or its own code): what a command
     /// naming a utility reads, so a utility held under another answers by its own rules.
     pub fn held_wholes<T: DeserializeOwned>(&self, d: Discipline, key: &str, about: &str) -> Vec<(T, Option<String>, bool)> {
+        self.held_wholes_at(d, key, about).into_iter().map(|(t, source, own, _)| (t, source, own)).collect()
+    }
+
+    /// `held_wholes`, each with its layer's place counted from the top (0 the last), so methods of different keys held
+    /// for one utility can be told apart by the layer, the one on top answering.
+    pub fn held_wholes_at<T: DeserializeOwned>(&self, d: Discipline, key: &str, about: &str) -> Vec<(T, Option<String>, bool, usize)> {
         self.codes
             .layers(d)
             .iter()
             .rev()
-            .filter_map(|c| {
+            .enumerate()
+            .filter_map(|(at, c)| {
                 let rules = whole_section(c, key)?;
                 let t = serde_json::from_value(Value::Object(rules)).ok()?;
                 let own = find(d, &c.code).is_none_or(|lib| !std::ptr::eq(lib, *c));
-                Some((t, c.source(key, about).or_else(|| find(d, &c.based_on).and_then(|o| o.source(key, about))), own))
+                Some((t, c.source(key, about).or_else(|| find(d, &c.based_on).and_then(|o| o.source(key, about))), own, at))
             })
             .collect()
+    }
+
+    /// The highest layer above the place `answering` (from the top, as `held_wholes_at` counts; none: anywhere) whose
+    /// method `key` can't be read (a file edited by hand, or from an older version) and whose identity `names` accepts: its
+    /// code and place, so a command refuses rather than let a version under it answer. `names` reads the identity's fields
+    /// (`id`, `utility`, `standard`, `utilities`, `members`) as the command's own selector reads them; a field the layer's
+    /// text holds in its own shape is its own, else the library code it is a copy of says it (its text may have lost it).
+    pub fn unreadable_over<T: DeserializeOwned>(
+        &self,
+        d: Discipline,
+        key: &str,
+        answering: Option<usize>,
+        names: &dyn Fn(&Map<String, Value>) -> bool,
+    ) -> Option<(String, usize)> {
+        const FIELDS: [&str; 5] = ["id", "utility", "standard", "utilities", "members"];
+        let shaped = |k: &str, v: &Value| if matches!(k, "utilities" | "members") { v.is_array() } else { v.is_string() };
+        self.codes.layers(d).into_iter().rev().enumerate().take_while(|(at, _)| answering.is_none_or(|a| *at < a)).find_map(|(at, c)| {
+            // A section that is no method at all (not even an object) can't be read either.
+            let raw = c.sections.get(key)?;
+            if raw.is_object() && whole_section(c, key).is_some_and(|w| serde_json::from_value::<T>(Value::Object(w)).is_ok()) {
+                return None;
+            }
+            let origin = [c.based_on.as_str(), c.code.as_str()].into_iter().find_map(|n| find(d, n)).filter(|o| !std::ptr::eq(*o, c));
+            let mut view = Map::new();
+            for k in FIELDS {
+                let own = raw.get(k).filter(|v| shaped(k, v));
+                if let Some(v) = own.or_else(|| origin.and_then(|o| o.section(key)).and_then(|o| o.get(k)).filter(|v| shaped(k, v))) {
+                    view.insert(k.to_string(), v.clone());
+                }
+            }
+            names(&view).then(|| (c.code.clone(), at))
+        })
+    }
+
+    /// The method `key` a command answers by for `who` (any of them; none: whichever is on top): of the project's layers
+    /// that hold one that reads (`held_wholes_at`), the one on top that is for `who`, with the source of its rule `about`,
+    /// whether it is the project's and its place from the top.
+    pub fn held_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        about: &str,
+        who: &[Identity],
+    ) -> Option<(T, Option<String>, bool, usize)> {
+        self.held_wholes_at::<T>(d, key, about).into_iter().find(|(m, ..)| who.is_empty() || who.iter().any(|w| m.is_for(w)))
+    }
+
+    /// The highest layer above the place `answering` (none: anywhere) whose method `key` for `who` (as `held_for` takes
+    /// it) can't be read (`unreadable_over`): its code and place.
+    pub fn unreadable_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        who: &[Identity],
+        answering: Option<usize>,
+    ) -> Option<(String, usize)> {
+        let names = |v: &Map<String, Value>| {
+            who.is_empty() || who.iter().any(|w| T::fields(w).iter().any(|f| view_names(v, f).into_iter().any(|n| w.is(n))))
+        };
+        self.unreadable_over::<T>(d, key, answering, &names)
+    }
+
+    /// `held_for`, refused with the code and place of a layer over it whose method for `who` can't be read
+    /// (`unreadable_for`; anywhere, when none answers), so no version under it answers.
+    #[allow(clippy::type_complexity)]
+    pub fn method_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        about: &str,
+        who: &[Identity],
+    ) -> Result<Option<(T, Option<String>, bool, usize)>, (String, usize)> {
+        let found = self.held_for::<T>(d, key, about, who);
+        match self.unreadable_for::<T>(d, key, who, found.as_ref().map(|f| f.3)) {
+            Some(broken) => Err(broken),
+            None => Ok(found),
+        }
     }
 
     /// The rules the project's stairs and railings are held to.
     pub fn stair_rules(&self) -> Arc<StairRules> {
         self.rules::<StairRules>()
+    }
+}
+
+/// The names field `field` of a method's text holds (`unreadable_over`): `utilities` lists names, `members` lists members by
+/// their ids (a name alone, in a text that lost its shape).
+fn view_names<'v>(view: &'v Map<String, Value>, field: &str) -> Vec<&'v str> {
+    match view.get(field) {
+        Some(Value::String(n)) => vec![n.as_str()],
+        Some(Value::Array(a)) => {
+            a.iter().filter_map(|v| v.as_str().or_else(|| v.get("id").and_then(Value::as_str).filter(|_| field == "members"))).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Who a command asks a method for (`Model::method_for`). How each form compares is written here only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity<'a> {
+    /// A standard, by its name as written.
+    Standard(&'a str),
+    /// A utility, by its name whatever the case.
+    Utility(&'a str),
+}
+
+impl<'a> Identity<'a> {
+    /// The name asked.
+    pub fn name(&self) -> &'a str {
+        match *self {
+            Identity::Standard(n) | Identity::Utility(n) => n,
+        }
+    }
+
+    /// Whether `n` names it.
+    pub fn is(&self, n: &str) -> bool {
+        match *self {
+            Identity::Standard(asked) => n == asked,
+            Identity::Utility(asked) => n.eq_ignore_ascii_case(asked),
+        }
+    }
+}
+
+/// A method a command answers by (`Model::method_for`), which says who it is for.
+pub trait MethodFor: DeserializeOwned {
+    /// The fields of its text that name `who`, as `unreadable_over` reads them.
+    fn fields(who: &Identity) -> &'static [&'static str];
+
+    /// The names its field `field` holds.
+    fn names(&self, field: &str) -> Vec<&str>;
+
+    /// Whether it is for `who`.
+    fn is_for(&self, who: &Identity) -> bool {
+        Self::fields(who).iter().any(|f| self.names(f).into_iter().any(|n| who.is(n)))
+    }
+}
+
+impl MethodFor for crate::demand::Standard {
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &[],
+            Identity::Utility(_) => &["utility"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "utility" => vec![self.utility.as_str()],
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl MethodFor for crate::entrance::Utility {
+    /// A utility is named by its own id or a member's.
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &[],
+            Identity::Utility(_) => &["id", "members"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "id" => vec![self.id.as_str()],
+            "members" => self.members.iter().map(|m| m.id.as_str()).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl MethodFor for crate::building_demand::Method {
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &["standard"],
+            Identity::Utility(_) => &["utilities"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "standard" => vec![self.standard.as_str()],
+            "utilities" => self.utilities.iter().map(String::as_str).collect(),
+            _ => Vec::new(),
+        }
     }
 }
 

@@ -146,9 +146,11 @@ factor; IFC4.3's FactorZ is written 1.
 This fixes #342's merge, which kept main's conversion beside #284's: main's was anchored at the internal origin whatever
 `ifc_origin` said, so it was off by the origin's offset (and twice for shared).
 
-Import (`import::georeference`) reads the first conversion to a named CRS back as the site, composed with the shift a far
-model is moved by; without one, the context's `TrueNorth` and that shift make a site with no CRS, so what went out at map
-coordinates comes back keeping them. Tests: `coordinates_io_tests.rs` (`one_map_conversion_is_placed_at_the_files_origin`,
+Import (`import::georeference`) reads the first conversion to a named CRS back as the site, composed with the site's own
+placement, which the import takes out of the geometry (`import::site_placement`; Revit's shared coordinates are written there),
+and the shift a far model is moved by; without one, the context's `TrueNorth`, the site's placement and that shift make a site
+with no CRS, so what went out at map coordinates comes back keeping them, and what went out from any origin comes back at its
+internal coordinates. Tests: `coordinates_io_tests.rs` (`one_map_conversion_is_placed_at_the_files_origin`,
 and the round trip from every origin), `georef_tests.rs`.
 
 ## Far coordinates at import and export (the bias)
@@ -231,7 +233,10 @@ go through it, and the minimap draws the plan turned too. Properties' Graphics g
 North) under Detail Level for a plan and a ceiling plan. Tests: `coordinates_tests.rs` (the angle, the fit, the sheet),
 `tests/coordinates.rs` (the dropdown, a click through the turned canvas).
 
-The north arrow annotation, and the map and the sun (the plan's stage 8), are on the [roadmap](../../ROADMAP.md) (0.9).
+Choose **Annotate > North Arrow**, then click in the plan to place the symbol. The `north_arrow` command takes `at` and
+optionally `view`. The same arrow points toward the active location's true north in either orientation. It points up in a
+True North plan and turns by the site's angle in a Project North plan. The symbol keeps its paper size and exports through
+the plan's viewport on a sheet. The map and the sun are on the [roadmap](../../ROADMAP.md) (0.9).
 
 ## The desktop: Manage > Project Location
 
@@ -313,6 +318,16 @@ Duplicate and Rename; the leader's end is a grip (`BimApp::spot_grip_drag`), whi
 Shortcuts: Location LO, Specify Coordinates at a Point CP (the window steps aside at once for the point), Rotate Project
 North TN (Revit's RN is its Reinforcement Numbers, kept for that), Spot Coordinate PC; Keyboard Shortcuts (KS) lists them.
 
+## Solar position
+
+The `sun` command calculates geometric solar azimuth clockwise from true north and altitude above the horizon, both in
+degrees. It uses [NOAA's approximation](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) offline and does not correct for
+atmospheric refraction. Azimuth is null when the sun is directly above or below the observer.
+
+`sun {"date":"2026-06-21","time":"13:00","utc_offset_minutes":480}` uses the active project's internal origin converted to
+WGS84. Without an offset, the time is UTC. For a site without a projected CRS, give both `latitude` and `longitude` in
+degrees, with east and north positive. Enter the UTC offset for that date, including any applicable daylight saving time.
+
 ## Commands
 
 - `georeference`: the active site as IFC has it, at the internal origin; any field makes one, `clear` takes it away.
@@ -334,3 +349,10 @@ North TN (Revit's RN is its Reinforcement Numbers, kept for that), Spot Coordina
 Every change is a command and so one undo step. Tests: `coordinates_tests.rs`, and the payloads in the hostile sweep.
 
 In the desktop: below and in [the desktop](desktop.md).
+
+## Searching by spatial extent
+
+`elements {"category":"wall","bounds":[[0,0,0],[4000,4000,2500]]}` finds walls whose 3D bounding boxes intersect the given
+box in internal millimetres. Contact with the query boundary counts. Filters combine before pagination, and the result's
+`without_3d_bounds` counts elements that satisfy the other filters but have no bounds from the 3D solid geometry. The same
+argument is available in MCP's `query_elements` tool.

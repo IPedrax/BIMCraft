@@ -111,15 +111,26 @@ fn section_framing_refreshes_after_cloud_data_changes_without_element_edits() {
     use bimcraft_core::geom::P2;
     use bimcraft_core::model::PointCloud;
     let cloud = |span| {
-        Cloud::new("Envelope probe", Scan { origin: [0.0; 3], points: vec![[0.0; 3], [span, 1000.0, 0.0]], colours: None, read: 2 })
-            .unwrap()
+        Cloud::new(
+            "Envelope probe",
+            Scan { origin: [0.0; 3], points: vec![[0.0; 3], [span, 1000.0, 0.0]], colours: None, intensity: None, read: 2 },
+        )
+        .unwrap()
     };
     let mut session = Session::new();
     session.script(r#"section {"start":[-2000,-2000],"end":[2000,-2000]}"#).unwrap();
     let section = session.model.elements.iter().find_map(|(&id, e)| matches!(e, Element::Section(_)).then_some(id)).unwrap();
     let mut m = (*session.model).clone();
     m.clouds.insert("Probe".into(), cloud(1000.0));
-    m.insert(Element::PointCloud(PointCloud { cloud: "Probe".into(), level: m.guid(100000), at: P2(0.0, 0.0), offset: 0.0, angle: 0.0 }));
+    m.insert(Element::PointCloud(PointCloud {
+        cloud: "Probe".into(),
+        level: m.guid(100000),
+        at: P2(0.0, 0.0),
+        offset: 0.0,
+        angle: 0.0,
+        transparency: 0,
+        visible: true,
+    }));
     let work = SectionWork::new(&m);
     let before = render::section_fit_with(&m, &work, section, 400, 300);
     let state = m.elements.state();

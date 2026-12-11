@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>TempHide</title>
+<g transform="translate(0.24 1.42) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.6" y="10.2" width="7.6" height="6.3" rx="2.4" fill="#dededc"/>
+<rect x="13.8" y="10.2" width="7.6" height="6.3" rx="2.4" fill="#dededc"/>
+<path d="M10.2 12.8q1.8-2 3.6 0 M3.1 10.8l2.4-5.1 M20.9 10.8l-2.4-5.1" fill="none"/>
+</g>
+</g>
+</svg>

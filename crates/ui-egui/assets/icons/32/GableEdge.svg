@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>GableEdge</title>
+<g transform="translate(0.73 2.56) scale(1.2621)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 10.1 9.5 4.8l5.5 7.4v7.4l-11-3.8Z" fill="#dededc"/>
+<path d="M15 12.2 21 9v7.3l-6 3.3Z" fill="#b3b3b1"/>
+<path d="M9.5 4.8l6.3-3.1 6.1 7.8-7 3.5Z" fill="#f4f4f2"/>
+<path d="m7 17.4 0-5.3 2.7.9v5.3Z" fill="#858583"/>
+<path d="M3 11 9.5 4l6.2 8.4" fill="none" stroke-width="2.35"/>
+</g>
+</g>
+</svg>

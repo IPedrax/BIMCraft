@@ -192,7 +192,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
                 name_field(ui, &mut s.name, tf("{}: Name", &[&who]));
                 pen_field(ui, &mut s.pen, tf("{}: Line Weight", &[&who]));
                 // Red, green and blue only: the alpha slider of an RGBA button premultiplies them and darkens the colour.
-                let r = ui.color_edit_button_srgb(&mut s.color);
+                let r = crate::colour::srgb(ui, &mut s.color);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, tf("{}: Colour", &[&who])));
                 let shown =
                     s.pattern.and_then(|p| names.iter().find(|(i, _)| *i == p)).map_or_else(|| t(SOLID).to_string(), |(_, n)| n.clone());
@@ -228,7 +228,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
 }
 
 /// The pattern library. New and Edit open an independent creator draft.
-fn patterns_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
+fn patterns_tab(ui: &mut Ui, d: &mut LineStylesDialog, drawn: &Result<LinePattern, String>, below: f32) {
     ui.label(t("Graphic segments in mm on paper, repeating along the centerline."));
     ui.add_space(4.0);
     let mut delete = None;
@@ -258,10 +258,25 @@ fn patterns_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
             s.pattern = None;
         }
     }
-    if ui.button(t("New Pattern")).clicked() {
+    let mut segments = None;
+    ui.horizontal(|ui| {
+        if ui.button(t("New Pattern")).clicked() {
+            segments = Some(vec![Segment::Dash(3.0), Segment::Space(1.5)]);
+        }
+        // The detail lines selected before the dialog opened, as the creator's draft.
+        let r = ui.add_enabled(drawn.is_ok(), Button::new(t("From Drawn Lines")));
+        let r = match drawn {
+            Ok(_) => r.on_hover_text(t("A pattern made of the detail lines selected, to adjust before it is saved.")),
+            Err(why) => r.on_disabled_hover_text(why),
+        };
+        if let (true, Ok(p)) = (r.clicked(), drawn) {
+            segments = Some(p.0.clone());
+        }
+    });
+    if let Some(segments) = segments {
         let taken: Vec<&str> = d.live().map(|(_, p)| p.name.as_str()).collect();
         let name = fresh(t("Pattern"), &taken);
-        d.creator = Some(creator::PatternEditor::new(None, name, vec![Segment::Dash(3.0), Segment::Space(1.5)]));
+        d.creator = Some(creator::PatternEditor::new(None, name, segments));
     }
 }
 
@@ -312,6 +327,7 @@ impl BimApp {
         let Some(mut d) = self.line_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
         let editing = d.creator.is_some();
+        let drawn = bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection);
         let r = Modal::new(UiId::new("line-styles"), t("Line Styles")).width(640.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if editing {
@@ -332,7 +348,7 @@ impl BimApp {
                 if d.tab == 0 {
                     styles_tab(ui, &mut d, below);
                 } else {
-                    patterns_tab(ui, &mut d, below);
+                    patterns_tab(ui, &mut d, &drawn, below);
                 }
                 if let Some(error) = &d.error {
                     boxed_text(ui, "line-styles-error", pal().error, error, ERROR_HEIGHT);

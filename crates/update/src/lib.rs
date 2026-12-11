@@ -32,7 +32,7 @@ mod tests;
 mod updater;
 
 pub use detect::Install;
-pub use updater::{Handover, Note, State, Updater};
+pub use updater::{Handover, Note, State, Updater, may_phone_home};
 
 /// The repository releases are read from and downloaded of.
 const REPO: &str = "IPedrax/BIMCraft";

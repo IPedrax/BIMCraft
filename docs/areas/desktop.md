@@ -4,6 +4,35 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
+A model schedule is also a drag source (`browser::DragSchedule`): dragged from Schedules/Quantities onto the open sheet it is
+dropped at the pointer (`paper.rs`, `BimApp::drop_schedule`), which previews its own table's frame and runs `place` there, so the
+built-in schedule becomes the project's, a project schedule is placed as it is, the new viewport is selected and one undo step
+undoes it. While it moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet border's, the title
+block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
+`paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
+small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
+one. Panel schedules and reinforcement details are not drag sources.
+
+It is a list too: a click picks the row and opens it, Ctrl adds or takes one, Shift takes the run from the last pick, and
+the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
+a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
+before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
+one step and a used type rolls the whole batch back. Every row that can be deleted has Delete in its right-click menu (a
+type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
+none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
+picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
+
+A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
+survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row
+over its name, for the row last clicked, whose accent bar marks it even when several are picked. Enter saves it as one undo
+step, Esc cancels, and losing the focus saves what the command takes and cancels what it refuses, saying why in the row or
+the status line. With the browser the last clicked, F2 is handled before the shortcuts, so a tool's F2 binding (Floor Plan)
+does not take it; with no row to rename it falls through, and F2 opens the Floor Plan as its Keyboard Shortcut says.
+`BimApp::browser_ren` is the row F2 renames and `browser_edit` the name being edited. The picks follow a rename, so Delete
+never acts on a name that is gone, and Delete on a renamed level plan still takes the level. The command is `rename`
+([schedules](schedules.md), [families](families.md), [views and graphics](views-and-graphics.md)); a family's type and a
+category's type go through `rename_type`, and the window follows them in `component` and `types`, so the Component tool
+never goes on placing a name that is gone.
 Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs down the left or right side or along the
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
 `Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and
@@ -13,6 +42,51 @@ ids inside a view are per view (`push_id`), so two views on screen never clash. 
 `settings.json` beside the favorites (`BimApp::use_settings`, which the desktop's `main` calls; tests never write it unless
 they hand it a file): what it keeps is `Settings`, written when it changes, between drags; a setting still to come goes on
 its page greyed out (`later`).
+
+### Windows of the app's own (more than one screen)
+
+A floating view, a floating palette and every dialog that goes through `popup::Modal` is a window of the app's own on the
+desktop (`own_window.rs`, an egui immediate viewport), so it can be dragged off the main window onto any screen. None wears
+the system's title bar, on any system (`own_window::borderless`: no decorations, and on macOS no title bar, title or traffic
+lights either): each draws its own header, whose ground moves the window by the system's own move (`StartDrag`), so the
+system's snapping works, and thin zones along its edges resize it (`BeginResize` on Windows and Linux; macOS can't be asked,
+so there the window follows the pointer, `own_window::resized`). While BIMCraft has the focus its windows lie over the main
+one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. A floating view's header has Full Screen,
+Minimize (the system's), Dock (back onto the tab bar) and Close, and the system's close (Alt+F4, Cmd+W) closes it as Close does; the
+keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
+shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
+first centred on the main window, which stays dimmed and takes no clicks behind it; a click there brings the dialog forward.
+Its content is drawn in every pass egui runs of its window (`Modal::show` takes an `FnMut`): egui runs a pass again when it
+meets something new, as a grid it hasn't measured, and shows that pass, so a dialog drawn only in the first came up empty and
+shrank to its title for a frame each time a tab or a list brought a grid in. A dialog just asked for is laid out once unseen in
+the main window before its window opens (`popup::Modal::show_own`), so the
+window comes up whole at its size: opened at a guess and grown to what it measured, it came up small and filled in over the
+next frames. A colour's swatch opens the Color dialog (`colour.rs`), a dialog of its own over the one it stands in, as Revit's:
+egui's picker with the original and the new colour, the colour set at OK, so a picker never stretches the dialog it was opened
+from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave, so the window grows to hold
+each one whole, first by the popup's own size where egui pushed it against an edge, so it can stand
+below what opened it, then to just around it, and back to the dialog when it closes (`popup::holding`).
+Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
+`Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
+to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen
+the view stands on (`OwnWindow::fullscreen`, a change of `with_fullscreen`); Exit Full Screen, or the system's own way out
+(Escape or the green button on macOS), brings it back where it stood (`FloatView::fullscreen` keeps `at` and `size` while
+it lasts). Palettes, settings and other dialogs have no Full Screen. A window of its own is dragged by the system, so it
+docks by its Dock button or menu, not by being dropped on a zone.
+
+A floating view that isn't the active one becomes it at a press, a wheel notch or a pinch over its drawing, and that press or
+notch then acts in it as in the active view (`BimApp::wake_floating`, `Canvas::wake`): a view on another screen is seldom
+the active one when the hand comes to it, and its first click or notch used to be spent on making it so. Its widget is a
+frame too new to have been hit by that press, so the canvas takes it itself in the frame it woke (`Canvas::woken`, in `track`,
+`navigate` and the 3D view's input). The pointer only passing over it leaves the active view, and the tool in hand, as they
+are. A view docked beside the active one still takes its first click to become active.
+
+Inside a window of its own the code runs in that window's pass of the one egui context: a call that takes the context's
+lock (`ctx.viewport_id()`, `ctx.input`, `ctx.content_rect()`) must never be made inside another one's closure
+(`ctx.data_mut(|d| …)`), or the window waits on itself for good. A dialog's room did that, and every dialog in a window of
+its own froze the app on its first frame. The tests reach these windows as eframe does (`tests/own_windows.rs`):
+`own_windows` turns embedding off and installs an immediate-viewport renderer that runs each window's pass inside the main
+one's, with events sent to a window by its title or viewport; a lock taken twice fails a debug build after 10 s.
 
 A working aid is drawn over a plan's or a ceiling plan's canvas, in `canvas()` right after the drawing: the view's name in the
 bottom left corner (`BimApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
@@ -64,6 +138,13 @@ block, and waited for on a thread of its own; `ask_file` is given what to do wit
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
 `opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
+An ask made while the window is drawn is queued and begun at the frame's end (`BimApp::start_dialogs`), where the frame's
+`eframe::Frame` is known: the dialog is parented with `rfd::AsyncFileDialog::set_parent`, so the window manager keeps it above
+BIMCraft and gives it the focus (issue 49). A dialog that does not answer within `DIALOG_TIMEOUT` (60 s) is let go, the status
+says so, and the next ask opens a new one; a second ask while one is still within the timeout says which dialog is open
+instead of silently doing nothing. The portal window belongs to another process and is not closed by the timeout: the user
+answers or cancels it.
+
 The window's size (`window.rs`, issue 37) is `Settings::window` (its size in points and whether it was maximized, never its place:
 Wayland tells an app none, and the window starts centred): `BimApp::watch_window` notes it once a frame, keeps it once it has held
 still for half a second, and writes nothing for a window left as it started; `main` starts the window at the size the file holds
@@ -73,9 +154,11 @@ window can be), and centred when it has taken the size.
 
 The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `bimcraft --control PORT` binds
 only 127.0.0.1, makes a token of 128 random bits and writes both to `bridge.json` beside the favorites (for the user alone; the
-window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol, and
-what an agent may not do (`bridge::REFUSED`: `new`, `open`, `recover`, `highrise`, by any name, and a script is read through before it
-runs), are `bimcraft_core::bridge`. A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
+window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol is
+`bimcraft_core::bridge`. Generic `execute` and `script` cannot replace the project (`bridge::REFUSED`: `new`, `open`, `recover`,
+`highrise`, by any name, and a script is read through before it runs), but the narrow `lifecycle` request behind the MCP tools
+`save`, `new` and `open` can: it works on a file, and `new` and `open` first save the current project to its own file when it has
+unsaved changes (one that has never been saved needs `discard_current: true`). A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
 window through a channel; `BimApp::answer_agents` runs it in the frame as `BimApp::run` runs a button's command (`made_in`, then
 `Session::execute`) and sends the reply back, up to sixteen a frame, and not while a file is being read or an update installed. A
 request wakes the window (`Context::request_repaint`, from the context the first frame left in a `OnceLock`). Eight connections at
@@ -102,8 +185,9 @@ both kept in `settings.json` (`agents`), so the window opens it again at its nex
 (`listen_as_kept`), with the same bridge file and the same rules. Unticked, the port is closed: a `Control` dropped stops listening
 (its accept thread is woken by a connection of its own and lets the port go) and hangs up on its agents, so it can be opened again.
 Allow agents to edit this project (on by default, kept too) is `bridge::Access`: off, `answer_agents` runs each request read-only
-(`Session::reading`), so an edit, an undo or a redo, a script holding one, or a save over the project's own file comes back as an
-error that names the box, and what reads (inspect, schedules, render, exports to new files, the sheets to PDF) still answers; the
+(`Session::reading`), so an edit, an undo or a redo, a script holding one, `new`, `open`, or a save over the project's own file
+comes back as an error that names the box, while a save to a new file and what reads (inspect, schedules, render, exports to new
+files, the sheets to PDF) still answers; the
 user's own commands are never read-only. An agent may ask to only read as well (`"read_only": true` in a request, which
 `mcp --connect --read-only` sends). The view control bar ends with the port's state, in both profiles (`agents_indicator`): Agents:
 off, Agents: port N, or Agents: N connected (a connection counts once it has said a request with the token), with read-only when edits
@@ -114,9 +198,17 @@ undo history are as they were. It only reads, so it answers where agents may onl
 would save, undo, redo or replace the project is refused, as is a `favorite` other than `list`: saving or deleting one writes the
 user's favorites file, outside the project, even with no `path` given.
 Manage > Macros > Run Script (`script.rs`) is the same for the user: a script typed or pasted in a dialog, one command a line as
-the command line and agents write them. Try is that dry run, said in a line (`script::summary`) with the project untouched; Run takes
-the dry run first, so it refuses what it would refuse, and then runs the script as one undo step, `Script` (`Session::script_atomic`),
-all or nothing, and the status box says what it did.
+the command line and agents write them. `Session::script_plan` cuts it at its file commands — `save`, `open` and `new` are
+barriers — and `Session::script_run_plan` tries or runs the parts. Try checks the paths and runs each part up to the first
+`open`/`new` as a cumulative dry run, and changes nothing: the project, its history and its files stay as they were. It says
+what the parts would make and where it would save, open or create a file, and says plainly that the lines after an `open`/`new`
+run on the opened project and are not tried here. Run does it in parts: each part is dry-run and then run as one undo step,
+`Script` (`Session::script_atomic`), so a part before a file command is fixed when the file is written. `save` writes the
+project (or an export) and starts a new part; `open` and `new` save the changed current project to its own file first
+(a project that has never been saved is refused unless `discard_current`), then replace it and clear the undo history, and a
+line's `@name`/`$last` never crosses a barrier. The status box says how many lines and parts ran and which files were saved,
+opened or created. A script from outside the window (MCP) has no file commands: `script_dry_run` and `script_atomic` still
+refuse them.
 
 The interface's language is `lang::Lang`: a project's language, or Simplified Chinese (issue 38), which only the window speaks
 (a drawing's lettering, `font.rs`, is drawn in code and has no hanzi, so a project is never in Chinese and `Lang::project()` gives
@@ -173,8 +265,9 @@ the draft curve, keeps its id, GUID and style, and moves joined endpoints so a c
 reference stays fixed. Changes use the sketch's Ctrl+Z history and reach the model only through Finish Edit Mode; Cancel
 leaves the model as it was. Invalid geometry leaves the draft and reference intact, and undo or Escape drops stale picks.
 
-A sketch line picked alone in Modify has a small palette over the view at its middle (`BimApp::edge_palette`, both profiles): Add
-Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
+A sketch line picked alone in Modify has a small palette over a plan at its middle (`BimApp::edge_palette`, both profiles): Add
+Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. Edit Profile
+and a sketch in the 3D view have none: the ribbon has the same tools. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
 Offset. Trim highlights sketch candidates and keeps its first pick lit; its prompt says which line to pick and to click
 the part to keep. A failed trim leaves that first pick available for another target; a successful edit clears the error.
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if
@@ -200,6 +293,19 @@ is an endpoint, and its sight line gives no nearest point. Rotate's Place Centre
 running from the centre), and the angle is the exact one between the snapped points. Digits typed over the view while Rotate
 (or Rotate Project North) waits for its angle are the angle (`BimApp::typed_angle`, a leading minus turns clockwise), shown
 on the ghost as "45° (Enter)", and Enter turns by it.
+Scale (RE, `scale.rs`) is `Tool::Scale(Step)`: `Choose` while its popup asks how (`BimApp::scaling` keeps the choice, the
+percentage and the length from one use to the next), `Base(factor)` waiting for the point that stays, `First` and `Second(a)` for
+the two points (snapped through `found`, Shift squaring the second, a line and its length following the cursor), and
+`Length(a, b)` while the popup at the second click asks the length they come to. It starts only in a plan, a ceiling plan, a
+section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`, and in a plan or a ceiling plan
+`scale::in_plan`'s model elements too: `BimApp::scale_takes`; `BimApp::scale_refused` says why not), and runs the core's
+`scale_elements` in the view's own terms, so a section's detail lines scale by its along and up; a section sends only its
+annotation, since its points aren't a plan's. In a plan the model elements are laid out bigger or smaller at their heights:
+walls, runs, grids and sketched elements scaled, families, columns, doors and windows (with their walls) going where their
+points go at their own size, stairs and ramps moved whole, section and elevation lines scaled as grids, so Scale makes a whole floor plan bigger.
+The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
+length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
+takes, so it says so there.
 Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point
 a shortcut's override: `snap_once`, `Snaps::only`, `Snaps::none`); `found` and
@@ -208,7 +314,7 @@ then its angle, both degrees counter-clockwise from east (`line_angle_field`), a
 typed angle stands as typed until the pointer is swept, then mirrors into the quadrant the pointer is in (60, -60, 120
 and -120 for 60), so a line is flipped without retyping it; while a length or angle is in hand, `Ctrl+A` selects that
 field for overwrite, its whole number replaced by the next digit or emptied by Backspace or Delete; Enter or a click places
-the point they show; an alignment
+the point they show. Backspace goes, in this order, to a whole-selected field, a digit typed, a chain's last point and a dimension's last reference; with none of them it deletes the selection as Delete does, since a Mac's keyboard has no Delete key (`backspace_deletes_the_selection_as_delete_does_for_a_mac_keyboard`); an alignment
 guide says what the point lines up by — "Horizontal", "Vertical", "Parallel" — or both at a crossing, "Intersection: Horizontal, Parallel"), and a point that moves with the cursor goes through them. A guide along an axis is anchored at a reference point of what's drawn; a
 borrowed one is anchored at the point being drawn from and runs parallel or square to a straight run near it
 (`AlignmentAxis::Inferred`, `AlignmentGuideService::inferred`), so a line drawn beside a slanted wall comes out
@@ -222,14 +328,25 @@ its interior face, as `Model::reference_lines` gives them to dimensions — and 
 which its tag names: `Exterior Face of Wall 100019`, not a bare `Nearest`. Before the first point `Tab` steps the pick
 through the three from the line it has now (`Canvas::wall_face`); once the chain has a point, `Tab` steps the reading's
 fields (length, then angle) and `Shift+Tab` steps the three, a number typed or not (`face_cycle`); for a tool that
-draws no chain (Modify, Dimension, a curtain wall's parts, a section, the 3D view) `Shift+Tab` is `Tab`. The line held is drawn
+draws no chain (Dimension, a curtain wall's parts, a section, the 3D view) `Shift+Tab` is `Tab`. The line held is drawn
 in the canvas's hover ink before a click, so a face and a centre line are told apart before they are taken. A stair outside the rules takes `Tab` before both: the nearest stair that fits gives its
-riser, tread and width. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
+riser, tread and width.
+With Modify (and in a sketch, a family document's plan or elevation, and the 3D view) `Tab` lights the tangent chain of the
+line under the pointer: every line joined to it at a shared end, corners included, the whole rectangle or closed contour at once
+(`bimcraft_core::chain::tangent_chain`, `Canvas::chain_candidates`). Where three or more lines meet, the chain takes the
+straightest continuation and does not branch; a T junction or a crossing in the middle joins nothing. A chain keeps to its
+own category, so a detail line never joins a wall or a grid, a reference line never joins a plane, and only what the view
+draws is in it. The first `Tab` lights the chain, the next the line alone and the next line's chain, `Shift+Tab` steps back,
+and the status bar says `Chain: 4 lines`, with the keys that step and take it. A door, a window or a group under a line is
+a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
+cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
+lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
+or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of
 the three — while a point marked at a corner is a reference of its own. A marked edge lends its own line (a `Collinear`
 guide, "On Line"), its direction parallel or square, and its middle; a marked point lends its X and Y and the directions
 of the walls joined there, so a rotated corner gives its walls' directions and not the world's. A chain whose first point
-the snap put on a wall draws with that line's direction and extension (`Canvas::start_edge`). `Snaps::mark_on_hover` turns
+the snap put on a wall draws with that line's direction and extension (`Canvas::start_edge`). A click on a chain's last point again ends it, as Escape does (walls and room separators) or Enter does (detail lines: a polyline is made); what was built stays and the next click starts another chain (`a_click_on_a_chain_s_last_point_ends_it_as_escape_does`). `Snaps::mark_on_hover` turns
 the ring off;
 `Q` stays. The rays are drawn only near the cursor: one enters at 8 px and leaves at 12 (`Canvas::alignments`), at most
 two run at once (`find_alignments`), and each fades out 100 px past the point it locks, so a plan is never crossed by a
@@ -265,10 +382,18 @@ that drag's start replaced comes back (`BimApp::grab`) for the click to pick fro
 a captured window or wall placement drag commits even when quick; another quick press is a click, and a camera the hand turned
 meanwhile goes back (`Orbit::before`). There, as in Revit, Shift and the middle button orbit, round the point under the pointer,
 and the middle button alone pans. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
-mouse don't have (`Orbit::navigate`, issue 459). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
+mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
+button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
+(`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
 selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
+
+On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
+`at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
+Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
+270°.
+
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
 `NUDGE_PX` pixels at the view's zoom rounded down to 1, 2 or 5 times a power of ten, at least a millimetre (`nudge_step`); Shift
@@ -342,6 +467,48 @@ sizing pass comes at once) so that frames come no closer than the monitor's refr
 driver's vsync, to compare. The tests have no pacer (`frames: None`). The core's own times on Windows matched Linux's (`docs/performance.md`), so
 a Windows-only slowness is to be looked for in presentation first: run the benchmark and compare the frames' interval with their `cpu_ms`.
 
+No graphics card (software rendering). Where the machine has no graphics card, wgpu draws on a software adapter: Direct3D's WARP
+("Microsoft Basic Render Driver") on Windows, llvmpipe or lavapipe on Linux. Measured on a two-core Windows 11 VM with only a QXL display
+(0.12.0, 2026-11-24): a frame that cost the window 4 to 7 ms took WARP 450 to 1000 ms of both cores, moving the pointer over a plan held
+the process at 1.78 of 2 cores and starved the other applications, the processor stayed busy for 2 s after the pointer stopped (two frames
+queued), and the pan's frames alternated between about 1050 ms and 50 to 90 ms, wgpu's one-second wait for the swap chain timing out. Now
+`main` reads the adapter's type when the window comes up (`pacing::software`: type `Cpu`, or a known rasterizer's name), the log's
+`window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `BimApp::software_rendering` says so once on the status bar and on
+Settings > Performance. On a software adapter the surface is Fifo with one frame in flight (`pacing::surface_for`: Mailbox renders frames
+only to throw them away), and the pacer paces frames by their cost (`Pacer::every_for`): a running average of the time from one frame's
+start to the next (a gap of over 1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is
+followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `BimApp::pace`
+still cuts it after a click, so a click lands where it was made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
+`frame_limit` in `settings.json`, `pacing::Limit`) caps the rate on any adapter; on Linux, where vsync paces a card, a limit makes the
+pacer wait too (`Pacer::active`). `BIMCRAFT_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
+lavapipe where Mesa has it), to reproduce a machine with no card, or for a user whose driver is broken; like `WGPU_BACKEND` it is never
+kept. wgpu's, egui-wgpu's and eframe's own warnings now reach `bimcraft.log` (`apps/bimcraft/src/wgpu_log.rs`: the first 20 of a start,
+then one line a minute counting the rest), and the frames whose surface wgpu couldn't give are counted (`on_surface_status`,
+`pacing::surface_failures`) and reported by the benchmark per step and in all (`surface_failures`). Not changed, for now: dithering
+(egui-wgpu's renderer is made before the adapter is known, so it would mean choosing the adapter before the window); the 3D view's CPU
+workers (already `cores − 1`, so one on a two-core machine); the process's priority (it needs Win32 calls, and so `unsafe`). The real
+fix follows.
+
+The window drawn on the processor (`ui-egui/src/software/`). WARP's cost is emulating a whole Direct3D 12 device, not egui's few
+triangles, so where the machine has no graphics card the window doesn't use wgpu at all. `main` chooses before the window opens
+(`software::choose`): `BIMCRAFT_RENDERER=software` or `gpu` (the user's, logged, never kept); else Settings > Performance > Drawing
+(Automatic, Graphics card, Processor: `drawing` in `settings.json`, read at the next start); else the processor when the graphics
+ladder reached its last rung, `software` (`startup.rs`: every backend died; a 0.12.0 mark that ended on OpenGL moves on to it);
+else wgpu lists the adapters (`software::adapters`, no device made) and the processor draws when every one is a software one or
+there is none. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
+`software::window::run` then opens a winit window as eframe would (egui-winit's `create_window`, `State`, `update_viewport_info`,
+`process_viewport_commands`: input, IME, the clipboard, the cursor, the app's own title bar's drag and resize, CancelClose for the
+unsaved-changes prompt), runs the same frame (`BimApp::logic_on` and `show`, through the `Host` trait that `eframe::Frame` also
+implements), tessellates, draws with `software::raster` and shows the pixels with `softbuffer`. The raster snaps vertices to 1/256
+of a pixel and covers pixel centres with exact integer edge functions and the top-left rule (no seam where two triangles share an
+edge), solves each row's span rather than testing pixels, fills one-coloured triangles span by span, and blends as egui-wgpu does
+into the window's non-sRGB framebuffer: gamma space, premultiplied. It draws 32-row bands on `cores − 1` threads. A frame that
+draws what the one on screen shows (same primitives, textures and size: `raster::fingerprint`) is neither drawn nor presented. It
+draws only when egui asks (its repaint callback wakes the loop), so idle takes nothing; the pacer paces it to the monitor and to
+its frames' cost as on WARP. Without wgpu the plan canvas paints through egui's shapes (`Card::canvas` is none) and the 3D view
+is the processor's, as in the tests. `tests/software.rs` draws the start page, the sample's plan, its 3D view and a sheet with
+both and compares the pixels.
+
 Tags. A `Tag` names an element at a `host` by a `label`: the name of one of the fields its category's schedule has (`schedule::field_text` reads it
 as the schedule shows it, in the project's units), or, with none, the category's usual one (`Tag::usual`: a door's or window's `Mark`, a room's `Name`, else
 the `Type`), `?` while that has no value. The host is anything `Model::anchor` finds a point for (a door or window's centre, the middle of a wall's or a run's
@@ -378,13 +545,39 @@ BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or
 are window settings in `settings.json`, never in a project, and work the same on both. The project's scale (`presets::Scale`: Sketch,
 Studio, Team, Team the default so nobody loses a tool) leaves out panels and tools a project doesn't need yet (`Scale::hides`, by English
 name: below Team design options, links and inquiry, in Sketch also sheets, phasing and view templates); a chip on the title bar of both
-profiles switches it at any time and lists the presets, Edit Tools and Manage Presets. Edit Tools turns every tool, a ribbon button or a
+profiles switches it at any time and lists the presets with the one applied ticked, Edit Tools and Manage Presets. Edit Tools turns every
+tool, a ribbon button or a
 palette row, into a box to tick (`edit_tool`): a click ticks or clears it and takes no tool, and what is cleared is `tools_hidden`, left
-out of the ribbon and the palette (Find still lists it). The ribbon and the palette read both through `ribbon::tool_rules`, set each frame;
-`ribbon::panel` leaves out a panel the scale does, `big_button`, `small_button`, `stacked_button` and `list_row` a tool. A preset
-(`presets::Preset`) keeps, by name, where the palettes are, the tools shown, the scale and the layout; Settings > User Interface > Presets
-saves the layout now under a name, uses or deletes one, and shows every tool again. A settings file's presets are read as hostile: unnamed,
-over-long or repeated ones are left out, 32 at most.
+out of the ribbon and the palette (Find still lists it). A panel's name is a box too: clearing it hides the whole panel, in either profile,
+and keeps its tools in Edit Tools and Find; what is cleared is `panels_hidden`, keyed by `tab:<tab>/<panel>` (a plugin's
+`tab:plugin:<name>/<panel>`). A right click on a panel's name — on the ribbon, on a folded panel's button, in Edit Tools or in the Tools
+palette — opens the panels menu (`ribbon::panel_menu`): the tab's panels, ticked while they are shown, then **Other Tabs** with every
+other tab's, a plugin's or a family document's. A tick hides or shows the panel at once, through the same `panels_hidden` and the same
+queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. A panel the project's
+scale leaves out is listed unticked and disabled, with a tooltip. The menu changes the window, not a preset: **Done**, **Update from
+Current Layout** or **Save Preset** keeps it. Both the menu and the preset editor list the panels from `BimApp::panel_groups`. A palette's dock
+header (or a tab of a stack of palettes, and a floating palette's title) takes the same right click: its menu lists every palette the window
+knows (`Palette::known`), ticked while it is open, and a tick closes or opens it at once through `Docking::show`, as View > User Interface's
+boxes do; the menu stays open for several and closes with the palette it hangs from. The Tools palette is left out of every palette list —
+this menu, Settings, the app bar's Palettes menu, View > User Interface and the preset editor — as the ribbon is: it is the tools' surface,
+the ribbon in Rev and the left column in BIMCraft, not a palette. `Palette::switchable` is that list. Tools has no close box either, and
+BIMCraft keeps it in the layout whatever a file or a preset said: a layout that closed it has it back on the next frame, as the ribbon is
+always there; **Reset Palette Layout** remains for the palettes that do close. A tab every panel of which is hidden says so, with a button that brings them all back. **Done** in Edit
+Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the Project scale chip); with
+no preset chosen it changes the window only and says so. The ribbon and the
+palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel the scale or
+the user does, `big_button`, `small_button`, `stacked_button` and `list_row` a tool. A preset (`presets::Preset`) keeps, by name, where the
+palettes are and which are closed, the panels and tools shown, the profile, the scale and the layout; reading a preset's palettes keeps
+exactly the set it was saved with (`Policy::Preset`), so a palette added by a later version stays closed in an old preset, while the
+window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, panels, tools and scale.
+Settings > User Interface > Presets saves the layout now under a name, uses, edits or deletes one, shows every tool and every panel again,
+and edits a preset's profile, palettes, panels and scale without touching the window until Use. A preset's **Reset to Standard View**
+resets its content (the standard layout of its profile, no hidden panels or tools, Team, floating), keeping its name, its place and its
+profile; the window's own **Reset Palette Layout** is a separate action: the standard docking of its profile, every panel and every tool
+shown again, the project's scale untouched. A settings file's presets are read as hostile: unnamed, over-long
+or repeated ones are left out, 32 at most; a preset from before profiles were kept in them leaves the window's profile alone when applied.
+Rev's ribbon never draws the Tools palette, but the palette stays in the layout as the user's intent: switching profiles no longer
+rewrites the saved palettes or the presets.
 
 Themes, the same in both profiles. The window follows the system's light or dark until the user picks (Settings > User Interface >
 Theme, or View > Dark Mode); beside the profile's own light, dark and dark-with-a-light-canvas are three presets, dark ones (`style::Scheme`:
@@ -455,6 +648,11 @@ Properties' filter. With a selection of several categories, the line under the T
 and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
+A sheet's **Size** and **Orientation** are drop-downs in Properties, not typed strings: every named paper and `Custom…`; and
+`Landscape` or `Portrait`, with the paper it gives shown beneath (`297 × 210 mm`). `Custom…` shows Width and Height, numbers in mm
+from 100 to 1219.2, and writes a `width x height` size when one is typed; `BimApp::sheet_custom` keeps the chosen sheet custom while
+its size is still a named one. Landscape is the default and is left out of the file; Portrait swaps the paper's sides and leaves the
+views at their paper coordinates. Each change is one `modify`, so one Undo.
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
 parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
@@ -626,7 +824,10 @@ bar over its bottom left, each drawn after the view in a child `Ui` that takes n
 allocate it, and an auto-sized floating view window would grow a little every frame), so they are over it for the hand too. A schedule
 keeps its tab strip, so its first rows aren't under the tabs. A plan or a section is fitted into what the two cards leave clear
 (`Canvas::room`, `FLOATING_CARD`), the Options Bar comes below the tabs (`BimApp::tabs_foot`), and a palette docks along the view only below
-them. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
+them. Views also stand side by side in Split or Tile (`dock.rs`, `Arrange`), each in a window of its own with a header; a click
+on a schedule row in an inactive window both activates that window and picks what the row lists, while any other click only
+activates it. A pick made on a schedule row is applied once, after every view has drawn (`BimApp::pending_pick`), so the plan,
+the section and the 3D view all show it in the same frame. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
 fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
@@ -643,6 +844,10 @@ app bar with File on it, the pills of the ribbon's and the view's tabs, the Opti
 palette in both, so a change to the look reaches both.
 What's left of the difference is read in the frame through `style::rev()`, never a second copy of a widget. Rev copies a layout, never another program's pictures or
 words: its icons are the ones `icons.rs` draws. `tests/profile.rs` drives it, and `tests/smallest.rs` runs the least window in both profiles and both layouts.
+
+The [icon catalog preview](../icons/egui-catalog/preview.html) and [A4 cut sheets](../icons/egui-catalog/cut-sheet.pdf) cover every
+command in `Icon::ALL`. The desktop embeds the two SVGs named for each enum variant from `crates/ui-egui/assets/icons`.
+Controls up to 19 points use the 16 px line drawing. Larger controls use the 32 px master. Both take their ink from the button.
 
 The title bar (`titlebar.rs`). On Windows and Linux the window draws its own (`BimApp::own_title_bar`, set by `main`, which opens
 the window without the system's decorations): the app bar is the title bar. Its bare ground moves the window and a double-click
@@ -679,23 +884,32 @@ popup open, so a popup of a row's own closes the panel's list that holds the row
 submenu of the row; a request to open them at once (UN) opens the panel's list when the tool has no button, and waits for a tab's second
 frame, since its first lays out every tool (`a_tool_with_choices_of_its_own_opens_them_from_a_panels_list`).
 
-Keyboard Shortcuts. Manage > Shortcuts (or KS) opens `shortcuts_window` (`shortcuts.rs`): every shortcut by what it does, from `shortcuts()`
-(`SHORTCUTS`, the fixtures' letters, the commands' aliases), with Add, Edit and Load File. A shortcut is two letters or digits, all that `typed` holds,
-typed with Ctrl held (Cmd on a Mac; `ctrl_letters` takes them out of the frame's events, in the project's `keys` and the family document's
-`family_typed` alike), and a custom one is tried before the defaults. Letters typed without Ctrl are no shortcut (digits and a unit still make a
-typed length). A letter that is a Ctrl key of its own (`ctrl_key`: S saves, O opens, N new, K Find, P prints to PDF, D the start page, Z undoes — mid-chain first a typed number, then the chain's last point and the segment built to it, `undo_chain_point` — Y
-redoes, 1 Properties) waits for a second letter (`CTRL_WAIT`, half a second): with one it is a shortcut (Ctrl held, S then A: Select All
-Instances); if the two aren't one, the first does its own job and the second waits in its place, so Ctrl held and Z, Z, Z undoes three times; with
-none, or once Ctrl is let go, it does its own job. In a text field Ctrl's keys are the field's, but S, O, N, K, P and 1, which act there at once,
-and no shortcut is typed. The user chose Ctrl, and the wait, on 2026-11-13. Each name in `ACTIONS` is a tool or command the window runs (`execute_shortcut_action`), and a key never
-carries Revit's name for a tool BIMCraft lacks (Sun Settings, Detail and Model Line, Split Face, Brace, Beam System, Reference Plane, the duct tools): it waits
-for the tool. Load File reads JSON (`{"WA": "Wall"}`), Revit's `<Shortcut CommandName=… Shortcuts="WA#W1">` lines, or `KEY - Name` lines, up to 64 KiB;
-a description is an action only by its whole name in one of the interface's languages (`resolve_action`), and a key that is not two characters, names no action or
-is another action's is skipped and counted in the message. Custom shortcuts are kept in `settings.json` (`shortcuts`: key to the action's English name, as `Settings::shortcuts`), written when one is added, edited or loaded and
-read into `BimApp::custom_shortcuts` at startup (`use_settings`), so they last past the window; Restore Defaults is kept too, as an empty object, and New and Open keep them.
-`Settings::from_json` keeps only what the dialog could have made (a key of two letters or digits, in upper case whatever its case in the file, and a name in `ACTIONS`),
-at most `MAX_SHORTCUTS`; a value that isn't an object leaves what the window had. Tests: `tests/shortcuts_kept.rs`. Match Properties (MA) is the `match_properties`
+Keyboard Shortcuts. Manage > Shortcuts (or KS, or Ctrl+Shift+K) opens `shortcuts_window` (`shortcuts.rs`): every action in the registry
+(`ui_actions` plus `engine::commands()`, and the old names kept as legacy actions), with the bindings it has. A binding is a chord
+(`Ctrl+D`, `Ctrl+Shift+D`, `F8`) or a two-key sequence (`WA`, `MV`); an action may have several, and the dialog's chips add, edit and remove them.
+Sequences are typed plainly, without Ctrl, as the user chose on 2026-11-15: `sequence_letters` takes the letters and digits out of the frame's
+events (a key held with Ctrl, Alt or Cmd is never one of them), and `BimApp::sequences` feeds them to the registry's sequences. A letter that begins
+no sequence is dropped, and one that begins one waits for the next (`SEQUENCE_WAIT`, two seconds) before it is forgotten. A combination with Ctrl runs
+only when Keyboard Shortcuts assigned it (`action_for_chord`), at once and with no wait. Digits and a unit still make a typed length while a tool takes one,
+and a letter typed after them is the length's too, so a length never becomes a sequence.
+Bindings are read from `Event::Key`'s `physical_key`, never from `Event::Text`, so `Ctrl+D` and `Ctrl+В` are the same key and the two letters work on a
+Russian layout; modifiers match exactly (`matches_exact`), so `Ctrl+Shift+D` never runs `Ctrl+D`. Ctrl+C, Ctrl+X and Ctrl+V stay the clipboard's
+everywhere, on a view too, because egui-winit turns them into Copy, Cut and Paste events rather than key events. The family document's keys come the same way,
+through `sequence_letters` (never while a text field has the keys), its two-letter actions are looked up in the same registry (`family_shortcut`), and its
+Ctrl chords (Save, Save As, Find, Undo, Redo) are the registry's too (`family_shortcut_action`). The registry's actions have stable ids
+(`cmd.move`, `ui.file.save_as`, `legacy.…`) and are saved in `settings.json` as `Settings::shortcuts` (`version`, `profile`, `bindings`), a full effective
+set, so a default the user deleted does not creep back. Controls: All, Assigned, Without keys and Changed; category and profile; Import (`bks`, `txt`, `json`, Revit XML),
+Export (`txt`/`json`), Help (Markdown) and Reset All. The text format is `action = binding`, one line per binding, `#` comments; the same parser reads the old
+`{"WA": "Wall"}` JSON, `<Shortcut … Shortcuts="WA#W1"/>` and `WA - Wall` / `WA = Wall` lines. Import has a preview with line-numbered errors and conflicts,
+replace and merge modes, and writes `shortcuts.bak` beside the settings before applying; Markdown is a read-only cheat sheet and is refused on import.
+The BIMCraft profile keeps the Revit-style sequences and adds chords; Home is `Ctrl+D`, `Ctrl+U` is free, and the guides are
+`F8` only. `F2` is the Project Browser's Rename, a fixed function key beside F8 that Keyboard Shortcuts does not configure. A text field keeps its letters but allows Save, Save As, Open, New, Find, Settings, Export PDF and Properties (Ctrl+P and Ctrl+1); dialogs and
+menus keep all global bindings away. A key never carries Revit's name for a tool BIMCraft lacks (Sun Settings, Detail and Model Line, Split Face, Brace, Beam System,
+Reference Plane, the duct tools): it waits for the tool.
+`BimApp::keys` checks bindings before the tool's contextual keys, and a binding that finds nothing to run reports it in the status bar rather than falling through.
+Tests: `tests/shortcuts_kept.rs` and the unit tests in `shortcuts.rs`. Match Properties (MA) is the `match_properties`
 command; with one element selected the window remembers its type for the next one drawn, with several it gives the others of the first's category its type.
+The user-facing format, the ЙЦУКЕН table and the migration are described in [`shortcuts.md`](shortcuts.md).
 
 Annotation dialogs and draw tools. Manage > Annotation Settings lists Line Weights, Line Styles, Line Patterns (Line Styles on its
 Patterns tab) and Fill Patterns. Fill Patterns (`fillpatterns.rs`, also Edit Type of a filled region) and Line Styles
@@ -715,6 +929,30 @@ and the row of buttons), so OK, Cancel and Apply stay in reach down to the least
 fill pattern's families are open they share the room with the list, half each. Line pattern segments scroll in their separate creator. `tests/smallest.rs` opens each with forty of everything and a long
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
+
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009) as a preset that is read-only: its
+tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
+from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
+edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
+Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
+`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
+`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
+the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
+Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
+Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
+standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
+undo step; changing the standard's fields saves into the project too. Adopt Dimensions & Annotations is kept with the project: on, the
+standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
+adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
+dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
+The Dimensions & Annotations tab edits the standard's dimension type with every setting a project dimension type has (and its
+name), its adopted level head and spot elevation (and their names), each in a collapsible list, with a preview of the numbers each
+draws. A standard owns one level head and one spot elevation: only that type is shown and edited here; other types of the project
+stay the project's. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
+without changing the open tab; Escape closes the dialog and drops its unsaved edits, as Cancel does. Delete on the active standard
+first switches to the one it is based on, then deletes it; a standard another is based on is still refused. Import… reads a
+`.bimstd` file into the project as a standard of the project's and makes it active; Export… writes the selected one out.
 
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
@@ -784,6 +1022,61 @@ filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
 (`layer_bands`), and a curtain wall's type, which writes a `curtain` pattern (`curtain_type`), goes under its own heading.
 
+**Edit roof pitches** in the selected footprint roof's Properties enters a pitch-only selection mode in plan/3D.
+`roof_edges.rs` maps numbered eaves to their source planes, draws edge/plane outlines with the canvas palette in
+both 3D painters, and shows an explicit selection count. Ctrl/Command-click toggles edges; Shift-click removes.
+The ordinary whole-element hover/selection is suppressed. Selected pitch stages changes; all pending edge numbers
+are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
+another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
+updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+
+Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
+Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show
+Varies. Edits change only those draft lines and Finish sends one `edit_boundary`; Cancel discards them. Overall roof Slope
+shows the common effective pitch or Varies, ignoring upright gables. With individual pitches involved, entering a value
+opens Roof slope change: keep individual pitches or apply to all defining edges, with actual before/after eave elevations
+and movement in project units. The core's `roof_with_pitch` and `roof_eave_height` supply the preview, and Apply sends the
+choice and explicit eave acknowledgment through `modify`. A project change invalidates the preview before it can apply.
+Overall, selected-edge and sketch pitch fields accept an optional degree suffix as well as ratios and percentages.
+They show full-precision degree text, preserving an unchanged angle through a focus/Enter cycle. Roof Area is net
+sloped surface; Plan Area is its net projection, and Openings Area is measured on the surface, as in `quantities.md`.
+Tests and capture switches: `tests/sketch.rs`, `BIMCRAFT_ROOF_MULTI_DUMP` and `BIMCRAFT_ROOF_CHOICE_DUMP`.
+
+A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
+Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
+and places, its marker (`symbol`, `symbol_size`, a triangle, none, a rectangle or an annotation family) and its lettering, and
+a level's `show_name`; a preview under them reads zero,
+`+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
+A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
+Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
+a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark (`circle_flag`, `arrow`,
+`annotation_family`, `none`), the heading's label and text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper,
+prefix, suffix, separator and skipped letters) and its lettering; a preview shows the head. **Start Marker** and **End Marker**
+each open **Heading Family (Start Marker)** and **Parameter Links (Start Marker)**, or the **End Marker** pair, when
+`Annotation Family` is picked; otherwise those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same
+for its one **Heading Family**. Every dialog puts **Heading Family** right after **Marker**, then **Parameter Links**; **Family
+Type** and **Family Offset** appear only once a family is chosen. A family puts an annotation in the head: each instance text
+parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
+horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
+Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
+when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+finished `heading_text`.
+
+## The Massing tab's site tools
+
+`site/` adds one panel, **Context**, to the Massing tab (Revit's Massing & Site), after Model by Face. Import from OpenStreetMap opens the
+area box (a distance round the site's place, or a box of degrees; its km² against the 25 km² cap, live) for `fetch_osm` (default and level
+heights; the Overpass query it
+will ask, live, with Copy), and Build Shell (`site/shell.rs`) runs `building_shell` on the selected masses (Storey height; Outer walls,
+Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. The fetch runs on a thread of its own
+and comes back through the unchanged command ([geofetch](geofetch.md#the-massing-tabs-site-tools)); while it runs the window's keys
+wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
+Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader
+threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
+or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
+marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -817,14 +1110,55 @@ constraints keep priority; grid snapping replaces the free-point fallback and au
 elevations snap annotation placement in their local horizontal/height coordinates. Model validation rejects invalid
 spacing, divisions, pens or rotation, and commands roll back the whole edit.
 
+## Placing and editing in the 3D view
+
+Door (DR) and Window (WN) work in the 3D view (`orbit/openings.rs`): the wall under the cursor takes the opening where the cursor
+is on it, the middle of its stretch of wall within the snap's reach, a door swinging into the side the cursor is on and a window
+facing out of it (Space flips them, as in a plan), a window at its type's sill. Before the click its shadow shows there: the box it
+would fill, as wide and tall as its type and as deep as the wall, drawn over the picture. Nothing is made again for it, so the view
+never waits on the cursor and a click is never lost to a picture being made. The click runs `door` or `window`, one undo step.
+
+Move (MV), Copy (CO), Rotate (RO) and Mirror (MM, DM) work there too (`orbit/tools3d.rs`), through the same handlers as a plan's
+(`shift_selection`, `turn`, `reflect`). Their points are taken as the drawing tools take theirs, on the face under the cursor and
+snapped as its level's plan snaps; on an upright face (a wall's side) the point of it at its own height. The second point stays on
+the first's plane, and while it is wanted the selection's shadow shows where a click would leave it (each element's box, a wall's
+outline, moved, turned or mirrored as the command would, drawn over the picture), with the length or the angle beside the cursor. Mirror - Pick Axis takes the line of
+the wall, line or grid clicked.
+
+Turned to a side with the triad (Front, Back, Left or Right: `tools3d::facing`), the view works on a plane facing it for now, as
+an elevation does: through the camera's target, square to the way it looks, said in the view's corner. Move and Copy then take
+their points on that plane, so what they move goes up and down as well as along (`move` and `copy` with `by: [dx, dy, dz]`), and
+Level (LL) places a level at the height clicked, its line drawn across the view until then. Away from a side, Level takes the
+height of the surface under the cursor. Orbited away, the view's own work plane is back.
+
+Right-click > Change Base Level lists the levels for what is selected when everything selected stands on a level and has an
+offset from it (`relevel::can_change_level`); the level picked runs `change_level`, which puts each on it where it stands: its
+base offset takes up the difference, a top tied to a level stays tied. Doors, windows, hosted components and group members are
+not offered it.
+
 ## Drawing tools in sections and elevations
 
-Aligned/Linear Dimension picks levels, grids perpendicular to the view line, and that view's detail-line references or endpoints. Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Wall/mesh silhouettes, oblique grids and datum display endpoints are not dimension references in this first slice.
+Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682). Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.
 
-Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. A point snaps to a reference near the cursor, else to the background grid when
-grid snapping is on, else to the nearest 10 mm, grid snapping off or not.
+Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
+Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
+detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
+their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the
+background grid when grid snapping is on; else the nearest 10 mm.
+
+Filled Region and Masking Region (FR) sketch in a section or an elevation too: the sketch lies on the view's drawing plane
+(`sketch3d::Surface::of_view`), as Edit Profile's lies on a wall's face, and Finish makes the region in the view.
+
+Each annotation tool makes what it makes in the view it is used in: a plan view's own (not its level's plan), a ceiling plan's own
+(`ceiling`), a callout's own, a section's or an elevation's. `tests/annotation_views.rs` uses every tool in each kind of view and
+checks where it landed.
 
 Commands: `dimension {view, refs, at:[along,height], ...}` and `move {view, ids, by:[along,up]}`; all other mutations retain existing commands. A vertical dimension's `level` anchor is its view GUID, also stored in `view`. Format 21 prevents older readers from resolving it as a plan dimension or dropping it. Format 20 needs no data conversion.
+
+Level (LL) places a level where the click is, its line across the view at the cursor's height until then; the Options Bar's
+elevation and Create still work. Move takes levels too, up or down only, and what stands on them goes with them. Copy copies
+what is selected as far along and up in the model as the view says (`copy` with a `dz`); a level is copied only up or down, as a
+new level named after it (`Level 2` gives `Level 3`).
 
 Other model creation/modification tools still use their supported plan/3D workflows. Copy/Paste is separate work. This does not claim arbitrary model editing, full reference snapping, dimension constraints or complete Revit parity in vertical views.
 
@@ -835,15 +1169,55 @@ offsets, a stair type's rules, Edit Pattern, a view range, Reinforce, a project 
 fills a length with `Units::field`, never `Units::length`. `length` is what drawings show, rounded (3 mm in metres is `0.00`), so
 a field left alone would be read back as 0. In mm, cm and m, `field` is `length` while that reads back as the value, else the
 value in mm with its unit (`3 mm`), which `Units::parse` reads. Inches and feet round to a sixteenth of an inch and a hundredth
-of a foot by design, so `field` is `length` there. A field that commits only when its text changes (the Properties palette)
-keeps `length`.
+of a foot by design, so `field` is `length` there. The Properties palette commits only when its text changes and shows
+lengths with `with_unit`; angles show a degree sign and accept input with or without it.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
-lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
-which show sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+lists them under the units): metres and feet 0 to 5, centimetres 0 to 4, millimetres 0 to 3; inches and feet-inches take 0 to 4 as fractions of an inch, from whole inches to sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+Rounding (`Model::rounding`, the `units` command's `rounding`) comes first: 1 rounds to the nearest 10, 2 to 100, 3 to 1000 in the
+project's units. The Units page lists both as one choice: `10`, `100`, `1000` before the point, `1` whole, and `0.0`, `0.00`, …
+after it; the unit is left out of those labels when Show units in values is off. A field whose value the rounding would change
+says the value itself in mm, so a dialog that reads every field back keeps it.
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
+
+Type Properties additionally stages the raw value, initial text and edit state of native dimension fields, layer thicknesses,
+room offsets and family type lengths (`OriginalLength` in `properties.rs`). An untouched field keeps its raw value, even when
+imperial display rounds or the value is finer than the typed-input parser's 0.001 mm precision. An actual text edit uses that
+parser, including deliberately retyping the same rounded text. The snapshot travels with a reordered layer; Apply refreshes it.
+An unchanged Apply/OK skips the type command, so one Undo reaches the real edit. Validation and history still belong to the
+existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
+paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
+
+## Units in values and signs
+
+**Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
+Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
+dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
+cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
+its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
+has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
+**Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit
+(`12.34 m²`, `3000 mm`, `30°`), and the field's name never carries the unit. A field still takes a value with or without it
+(`3000`, `3000 mm`, `3.00 m`, `12.5 m²`). `Show units` is the user's and lives in `settings.json` (`show_units`), never in the
+project, so saving and opening a project does not depend on it; signs are the project's. Each row's Format dialog has the
+format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
+`Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
+with the project; every quantity's format has its own
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
+`123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
+`Model::volume_shown`.
+
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
+command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
+labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
+label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
+Changing them is one command, so Undo is one step.
 
 ## Benchmarking the window
 
@@ -853,6 +1227,10 @@ shows on its own thread, with the card, the workers and the compositor as they a
 
 ```text
 idle 2                       two seconds of frames with nothing asked
+select wall                  every element of a category selected (`select 100003 100004`, those ids)
+keys HH                      the letters typed, as a keyboard shortcut is
+click 640 520                a primary click at that point of the window, in points (`rclick`, the secondary button)
+hover 700 500                the pointer moved there, nothing pressed
 open /path/tower.bimc        File > Open (a big file opens on a thread, with its progress box)
 wait 900                     until nothing is being made (the open, a plan, the 3D scene) for five frames, at most 900 s
 zoom in 8                    eight notches of the wheel over the middle of the view, a frame apart (`out` the other way)
@@ -860,11 +1238,15 @@ pan 300 150 30               a middle-button drag, 300 px right and 150 down, ov
 view 3d                      the default 3D view (`view plan`, the first plan)
 orbit 60                     Shift and the middle button, 6 px a frame for 60 frames
 screenshot /tmp/shot.png     the window as it shows now
+command move {"ids": [100123], "by": [0, 10]}   a command run as the window runs one (an edit); `wait` then waits
+                             for what it changed to be drawn again, the 3D view's picture of the new model included
 quit
 ```
 
 Each step prints a line on standard error (its time, its frames, the median, 95th percentile and longest frame, the memory
-allocated) and the report has every frame's interval. A benchmark sends nothing to the network. Every frame is drawn while it
+allocated) and the report has every frame's interval, and the frames whose surface wgpu couldn't give (`surface_failures`, per step
+and in all: a swap chain that timed out). To measure a machine without a graphics card on one that has it, set `BIMCRAFT_SOFTWARE=1`,
+and on Windows hold the process to two cores: `cmd /c start "" /affinity 3 bimcraft.exe --sample --bench bench.txt --bench-out out.json`. A benchmark sends nothing to the network. Every frame is drawn while it
 runs, as if the user kept moving.
 
 Run it where frames are presented: a locked or hidden window gets no frames from its compositor (Wayland withholds them), so
@@ -885,6 +1267,28 @@ File > Settings > Files has **Compressed save** (a tick in the File menu too), o
 and Save As write the project as `save {compress: true}` does, its JSON in a zip (`bimcraft_core::bimc`), several times smaller
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
 
+
+## Pick New Host
+
+With one ordinary door/window selected, the contextual Modify tools and its right-click menu offer **Pick New Host**.
+It is enabled in floor and ceiling plans for an unpinned, ungrouped opening in an ordinary straight wall, outside Edit Group.
+The user points at another drawn wall, sees the opening preview and distances, then clicks once to commit. A nearby stretch
+centre uses the existing origin-aware opening centre snap. The cursor places the family insertion point; the command's
+`offset` also permits exact millimetre placement of that point from scripts;
+after placement the existing temporary dimensions remain available. There is no new drag gesture or numeric preview editor.
+
+The target must share the source wall's level and base elevation. Sill, type, instance values, mark and interior/exterior-relative
+hand/facing settings are retained. A thicker wall reevaluates a family's Wall Thickness. Invalid fit or unsupported hosts show
+why and make no edit. Curved/slanted/profiled/curtain/grouped hosts are unsupported. Sections/elevations/3D show the action disabled; switch to
+a plan. Existing plan visibility/picking determines which wall can be targeted.
+
+`rehost.rs` keeps the source GUID, active view and model snapshot for the pending pick. Hover validation runs `pick_new_host`
+on a scratch session seeded from the checked snapshot; the live click runs it through `BimApp::exec`, so the UI, connected agents and Co-Work use the same
+operation. Escape keeps the original opening selected and changes nothing. Switching views or an intervening model edit
+cancels the pending pick. A successful click returns to Modify with the same element selected and adds one Undo step.
+`tests/rehost.rs` drives discovery, clicking, cancellation and stale previews; `tests/control.rs` exercises the connected
+command and invalidation of a pending user pick. Rehosting changes the model, not the family's definition or placement defaults.
+
 ## Project templates
 
 A project template is a `.bimt`: the same content as a `.bimc`. The core's `open` reads one (or any project given
@@ -899,6 +1303,10 @@ made) and **Browse…** (the system's dialog, `.bimt` only). A template picked g
 unsaved changes are asked about first; `open_template` opens it, and one that is gone is said and taken off the list. A template
 opened (Browse…, Open, the system's open event) or saved is put first on the list when it isn't on it already, so New shows it;
 one already listed keeps its place. Templates are not added to Open Recent.
+
+The popup takes the keyboard while it is open: Empty Project is its default button and is focused when the popup opens, so Enter
+starts an empty project; Tab and Shift+Tab move to the templates, Browse… and Cancel, and Enter activates the one focused;
+Escape cancels. No window shortcut acts behind it.
 
 The list is the user's, not a project's: `templates.json` beside `recent.json` in the configuration folder (`Templates::load`
 reads it kindly, capped at `MAX_KEPT` entries and 256 KiB; a window made in a test keeps none until `keep_templates_in`).

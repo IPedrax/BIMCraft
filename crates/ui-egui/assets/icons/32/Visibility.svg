@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Visibility</title>
+<g transform="translate(1.14 1.14) scale(1.2381)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 12Q12 -1.5 22 12Q12 25.5 2 12Z" fill="#f4f4f2"/>
+<circle cx="12" cy="12" r="3" fill="#b3b3b1"/>
+</g>
+</g>
+</svg>

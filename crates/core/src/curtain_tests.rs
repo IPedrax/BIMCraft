@@ -188,7 +188,7 @@ fn lines(d: &curtain::Direction, length: f64) -> Vec<f64> {
 
 #[test]
 fn a_pattern_repeats_from_where_its_justified() {
-    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify };
+    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify, offsets: Vec::new() };
     assert_eq!(lines(&at(Justify::Start), 3000.0), [900.0, 1550.0, 2450.0]);
     assert_eq!(lines(&at(Justify::End), 3000.0), [800.0, 1450.0, 2350.0]);
     // Whole modules in the middle, what's over shared by the two ends.
@@ -340,7 +340,12 @@ fn what_a_curtain_wall_cant_be_yet_is_refused() {
     let mut s = session();
     grid(&mut s, "CW", &[1000.0], &[3000.0], json!({}));
     let id = wall(&mut s, "CW", 2000.0, 3000.0);
-    assert!(fails(&mut s, "modify", json!({"id": id, "arc": 45})).contains("curved"));
+    // Curved, it is faceted; but a segment wider than its arc's circle is no chord of it.
+    s.execute("modify", &json!({"id": id, "arc": 45})).unwrap_or_else(|e| panic!("{e}"));
+    grid(&mut s, "Wide", &[2500.0], &[3000.0], json!({}));
+    let e = fails(&mut s, "modify", json!({"id": id, "arc": 180, "type": "Wide"}));
+    assert!(e.contains("chord"), "{e}");
+    s.execute("modify", &json!({"id": id, "arc": 0})).unwrap_or_else(|e| panic!("{e}"));
     assert!(fails(&mut s, "modify", json!({"id": id, "location": "centre"})).contains("exterior"));
     let e = fails(&mut s, "door", json!({"wall": id, "offset": 1000}));
     assert!(e.contains("panel"), "{e}");
@@ -365,13 +370,26 @@ fn a_bad_pattern_is_refused_saying_what_to_fix() {
         (json!({"panels": [["Nothing"]]}), "Nothing"),
         (json!({"panels": [["Glazed", "Glazed"]]}), "panels"),
         (json!({"vertical": [[{"type": "Nothing"}]]}), "Nothing"),
-        (json!({"panel": null, "mullion": null}), "panel or a mullion"),
         (json!({"min_panel": -1}), "min_panel"),
         (json!({"columns": {"segments": [60]}}), "too small"),
     ] {
         let e = fails(&mut s, "type", grid_of(extra.clone()));
         assert!(e.contains(says), "{extra}: {e}");
     }
+}
+
+#[test]
+fn a_pattern_of_neither_panels_nor_mullions_is_a_curtain_wall_that_draws_nothing_of_its_own() {
+    // As Revit's curtain wall of empty panels and no mullions: a wall, with nothing of its own to draw (an import brings in its
+    // panels and mullions as elements of their own).
+    let mut s = session();
+    grid(&mut s, "Empty", &[1000.0], &[1000.0], json!({"panel": null, "mullion": null}));
+    assert_eq!(s.model.types.wall["Empty"].thickness, 0.0);
+    let id = wall(&mut s, "Empty", 5000.0, 3000.0);
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+    assert!(layout_of(&s, id).parts.is_empty());
+    let ids: std::collections::HashSet<u64> = [id].into();
+    assert!(crate::view3d::Scene::new(&s.model).boxes(&ids).is_empty());
 }
 
 #[test]
@@ -705,7 +723,7 @@ fn a_mitre_cuts_both_mullions_on_the_corners_diagonal() {
     let left = m.iter().find(|p| matches!(p.address, curtain::Address::Vertical { .. }) && p.centre[0] < 100.0).unwrap();
     let bottom = m.iter().find(|p| matches!(p.address, curtain::Address::Horizontal { .. }) && p.centre[1] < 100.0).unwrap();
     for (part, way) in [(left, "left"), (bottom, "bottom")] {
-        let q = l.shapes[part.shape as usize].face.unwrap();
+        let q = l.shapes[part.shape as usize].face.clone().unwrap();
         let at: Vec<[f64; 2]> = q.iter().map(|c| [c[0] + part.centre[0], c[1] + part.centre[1]]).collect();
         for corner in [[0.0, 0.0], [50.0, 50.0]] {
             assert!(at.iter().any(|c| (c[0] - corner[0]).abs() < 1e-6 && (c[1] - corner[1]).abs() < 1e-6), "{way}: {at:?}");
@@ -796,7 +814,7 @@ fn mitred_parts_share_shapes_too_and_never_make_a_broken_shape() {
     framed(&mut s, "Tight", &[1000.0], &[1000.0], "Fat", "mitre");
     let l = built(&mut s, "Tight", 1000.0, 700.0);
     for shape in &l.shapes {
-        if let Some(q) = shape.face {
+        if let Some(q) = &shape.face {
             let area: f64 = (0..4).map(|i| q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1]).sum();
             assert!(area > 0.0, "{q:?}");
             assert!(q.iter().all(|c| c[0].abs() <= shape.size[0] / 2.0 + 1e-6 && c[1].abs() <= shape.size[1] / 2.0 + 1e-6));
@@ -1499,7 +1517,9 @@ fn panels_and_mullions_are_rows_under_walls_that_a_view_hides() {
     let sub = crate::graphics::sub("mullion").unwrap();
     assert_eq!(sub.parent, "wall");
     assert_eq!(crate::graphics::sub("curtainpanel").unwrap().parent, "wall");
-    assert!(crate::graphics::subcategories("wall").count() == 2);
+    // Framing (a wall framed by rules, #467) is a subcategory of walls too: these two are among them.
+    let subs: Vec<&str> = crate::graphics::subcategories("wall").map(|s| s.key).collect();
+    assert!(subs.contains(&"curtainpanel") && subs.contains(&"mullion"), "{subs:?}");
     let mut s = session();
     let level = s.model.levels()[0].0;
     run(&mut s, "graphics", json!({"view": level, "categories": {"mullion": {"hidden": true}}}));
@@ -1571,7 +1591,7 @@ fn a_section_and_an_elevation_hide_panels_and_mullions_apart() {
 
 #[test]
 fn fit_evenly_shares_the_length_among_whole_modules_in_their_proportions() {
-    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify };
+    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify, offsets: Vec::new() };
     // 4300 is nearest four modules of 1000: each takes 1075, and nothing is cut.
     let spans = curtain::divide(&d(vec![1000.0], Justify::Start), 4300.0);
     assert_eq!(
@@ -1716,4 +1736,32 @@ fn anchored_rows_go_through_a_file() {
     let (back, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
     let Some(Element::Wall(w)) = back.elements.get(id) else { panic!("no wall") };
     assert_eq!(curtain::layout(&back, w).rows.len(), layout_of(&s, id).rows.len());
+}
+
+/// The window asks about a wall an edit has just left malformed. It lays out again only the walls the edit touched and those
+/// meeting their ends, where they were and where they are; its twin lays out every wall and holds it to the same answer.
+#[test]
+fn the_malformed_walls_follow_an_edit_by_what_it_touched() {
+    let mut s = session();
+    grid(&mut s, "CW", &[1000.0], &[3000.0], json!({}));
+    let ids = |out: Value| out["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect::<Vec<_>>();
+    let a = ids(run(&mut s, "wall", json!({"points": [[0, 0], [3100, 0]], "type": "CW", "height": 3000})))[0];
+    let b = ids(run(&mut s, "wall", json!({"points": [[3100, 0], [3100, 3000]], "type": "CW", "height": 3000})))[0];
+    let mut seen = std::sync::Arc::clone(&s.model);
+    let mut known: std::collections::BTreeSet<u64> = curtain::malformed_walls(&seen).into_iter().collect();
+    let steps = [
+        json!(["move", {"ids": [b], "by": [0, 2000]}]),
+        json!(["move", {"ids": [b], "by": [0, -2000]}]),
+        json!(["modify", {"id": a, "curtain": {"absorb_columns": true}}]),
+        json!(["wall", {"points": [[0, 0], [0, 3100]], "type": "CW", "height": 3000}]),
+        json!(["delete", {"ids": [b]}]),
+        json!(["undo", {}]),
+        json!(["level", {"name": "Level 3", "elevation": 9000}]),
+    ];
+    for step in steps {
+        run(&mut s, step[0].as_str().unwrap(), step[1].clone());
+        known = curtain::malformed_since(&s.model, &seen, &known).into_iter().collect();
+        seen = std::sync::Arc::clone(&s.model);
+    }
+    assert_eq!(known.into_iter().collect::<Vec<_>>(), curtain::malformed_walls(&s.model));
 }

@@ -109,11 +109,6 @@ impl Mesh {
         }
         self.indices.extend([first, first + 1, first + 3, first, first + 3, first + 2]);
     }
-
-    /// This mesh's indices moved by `base`, for one made after another's vertices.
-    pub(crate) fn offset(&mut self, base: u32) {
-        self.indices.iter_mut().for_each(|i| *i += base);
-    }
 }
 
 /// Where the shader puts vertex `v` on screen at scale `k` and moved by `moved`, `ppp` pixels to a point, as `motion.wgsl` does,

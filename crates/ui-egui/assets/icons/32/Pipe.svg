@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Pipe</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(0.9873) translate(-31.67 -32)">
+<g transform="translate(14 41) rotate(-27) scale(1.23)">
+<path d="M0 -9 H32 A5.4 9 0 0 1 32 9 H0 Z" fill="#dededc" />
+<ellipse cx="0" cy="0" rx="5.4" ry="9" fill="#f4f4f2" stroke-width="1.4"/>
+<ellipse cx="0" cy="0" rx="2.65" ry="5.95" fill="#858583" stroke-width="1"/>
+</g>
+</g>
+</g>
+</svg>

@@ -73,7 +73,10 @@ fn in_3d_the_floor_tool_sketches_a_new_floor_on_the_work_plane_set_to_a_level_an
     assert_eq!(plane(&h), Plane::flat(500.0));
     tool(&mut h, "Floor");
     assert_eq!(h.state().sheet, Sheet::View3D, "it sketches where it is: {}", h.state().status.text);
-    assert!(matches!(h.state().sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::Floor(_))));
+    assert!(matches!(
+        h.state().sketch.as_ref().map(|s| s.of),
+        Some(crate::sketch::Of::Contour(crate::contour::ContourDraft { target: crate::contour::ContourTarget::Floor { .. }, .. }))
+    ));
     rectangle(&mut h, P2(2000.0, 2000.0), P2(4000.0, 3000.0));
     let floors = ids(&h, "floor");
     assert_eq!(floors.len(), 1);
@@ -167,7 +170,13 @@ fn the_work_plane_is_set_from_its_patch_in_the_view_the_right_click_menu_and_the
 fn in_a_plan_the_floor_tool_sketches_at_once_and_walls_outline_puts_the_walls_outline_in_the_sketch() {
     let mut h = app(BOX);
     tool(&mut h, "Floor");
-    assert!(matches!(h.state().sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::Floor(_))), "straight into sketch mode");
+    assert!(
+        matches!(
+            h.state().sketch.as_ref().map(|s| s.of),
+            Some(crate::sketch::Of::Contour(crate::contour::ContourDraft { target: crate::contour::ContourTarget::Floor { .. }, .. }))
+        ),
+        "straight into sketch mode"
+    );
     assert!(h.query_by_label("Modify | Create Floor Boundary").is_some());
     press(&mut h, "Walls' Outline");
     super::choose(&mut h, "Location Line:", "Wall Centre Line");

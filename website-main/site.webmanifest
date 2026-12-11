@@ -1,0 +1,13 @@
+{
+  "name": "BIMCraft",
+  "short_name": "BIMCraft",
+  "description": "Free, open-source BIM software.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#f7f6f1",
+  "theme_color": "#f7f6f1",
+  "icons": [
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/apple-touch-icon.png", "type": "image/png", "sizes": "256x256" }
+  ]
+}

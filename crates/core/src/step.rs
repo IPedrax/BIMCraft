@@ -21,7 +21,7 @@ pub enum V {
     Typed(String, Box<V>),
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Entity {
     pub name: String,
     pub args: Vec<V>,
@@ -71,9 +71,21 @@ pub fn parse_within(text: &[u8], budget: &crate::memory::Budget) -> Result<File,
         p.skip();
     }
     p.expect(b';')?;
+    if let Some(p) = budget.progress() {
+        p.stage(bimcraft_i18n::ui_msg!("Reading the IFC file"), text.len() as u64);
+    }
+    if let Some(entities) = on_every_core(text, p.i, budget)? {
+        return Ok(File { schema, entities });
+    }
+    let entities = one_by_one(&mut p)?;
+    Ok(File { schema, entities })
+}
+
+/// The entities of a DATA section, `p` at its first, read one at a time up to its ENDSEC.
+fn one_by_one(p: &mut Parser) -> Result<HashMap<u64, Entity>, String> {
     let mut entities = HashMap::new();
     loop {
-        budget.check()?;
+        p.budget.check()?;
         p.skip();
         if p.word(b"ENDSEC") {
             break;
@@ -97,7 +109,121 @@ pub fn parse_within(text: &[u8], budget: &crate::memory::Budget) -> Result<File,
             entities.insert(id, e);
         }
     }
-    Ok(File { schema, entities })
+    Ok(entities)
+}
+
+/// Past this many bytes of entities, a file is read on every core ([`on_every_core`]).
+const ON_EVERY_CORE: usize = 4 << 20;
+/// About how many bytes each core reads at a time.
+const PIECE: usize = 1 << 20;
+
+/// The entities of `text`'s DATA section, from `data` on, read on every core: the section cut into pieces at the ends of
+/// entities, each piece read on its own and the pieces put together in their order, a number written twice the later's, as
+/// one by one. None where the section is small, or where a piece doesn't read as entities ending exactly where the next piece
+/// starts (a broken file, or one this cutting misreads): [`parse_within`] then reads it one entity at a time, as it always
+/// has, and says what's wrong as it always has. An error only when the read runs out of memory or is cancelled.
+fn on_every_core(text: &[u8], data: usize, budget: &crate::memory::Budget) -> Result<Option<HashMap<u64, Entity>>, String> {
+    use rayon::prelude::*;
+    if text.len().saturating_sub(data) < ON_EVERY_CORE {
+        return Ok(None);
+    }
+    let cuts = ends(text, data, PIECE);
+    let pieces: Vec<(usize, usize)> = cuts.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect();
+    let read: Vec<Option<Piece>> = pieces
+        .par_iter()
+        .map(|&(from, to)| {
+            let piece = Piece::read(text, from, to, budget);
+            if let Some(p) = budget.progress() {
+                p.step((to - from) as u64);
+            }
+            piece
+        })
+        .collect();
+    budget.check()?;
+    let mut entities = HashMap::with_capacity(read.iter().flatten().map(|p| p.entities.len()).sum());
+    for piece in read {
+        // A piece that didn't read: the file is read one by one.
+        let Some(piece) = piece else { return Ok(None) };
+        entities.extend(piece.entities);
+        if piece.ended {
+            return Ok(Some(entities));
+        }
+    }
+    // A section with no ENDSEC: read one by one, which says so.
+    Ok(None)
+}
+
+/// Where to cut `text`'s entities, from `from` on, about every `every` bytes: `from`, then after each the first `;` that ends a
+/// line whose next starts with `#` (an entity's end, as files are written), then the text's end. A cut inside a string that
+/// looks so only makes its piece not read: the file is then read one by one ([`on_every_core`]).
+fn ends(text: &[u8], from: usize, every: usize) -> Vec<usize> {
+    let mut out = vec![from];
+    let mut at = from + every;
+    while let Some(k) = text.get(at..).and_then(|rest| find(rest, b"\n#")) {
+        let newline = at + k;
+        // Back over the line's end to what ends it.
+        let end = text.get(..newline).and_then(|before| before.iter().rposition(|c| !matches!(c, b'\r' | b' ' | b'\t')));
+        match end {
+            Some(semicolon) if text.get(semicolon) == Some(&b';') && semicolon + 1 > *out.last().unwrap_or(&from) => {
+                out.push(semicolon + 1);
+                at = semicolon + 1 + every;
+            }
+            _ => at = newline + 1,
+        }
+    }
+    if out.last() != Some(&text.len()) {
+        out.push(text.len());
+    }
+    out
+}
+
+/// The entities of one piece of a DATA section, from an entity's start to the end of an entity, in order.
+struct Piece {
+    entities: Vec<(u64, Entity)>,
+    /// Whether the section ended in it (ENDSEC), the rest of the file not read.
+    ended: bool,
+}
+
+impl Piece {
+    /// None where it doesn't read as whole entities ending exactly at `to`.
+    fn read(text: &[u8], from: usize, to: usize, budget: &crate::memory::Budget) -> Option<Piece> {
+        let mut p = Parser { s: text, i: from, budget };
+        let mut entities = Vec::new();
+        loop {
+            p.skip();
+            if p.word(b"ENDSEC") {
+                return Some(Piece { entities, ended: true });
+            }
+            if p.i >= to {
+                // Past the end only through white space: where the next piece starts reading. A comment across the cut (a
+                // cut this misread) is read one by one.
+                return (p.i == to).then_some(Piece { entities, ended: false });
+            }
+            p.expect(b'#').ok()?;
+            let id = p.uint().ok()?;
+            p.skip();
+            p.expect(b'=').ok()?;
+            p.skip();
+            let entity = if p.peek() == Some(b'(') {
+                p.complex().ok()?;
+                None
+            } else {
+                let name = p.keyword().ok()?;
+                Some(Entity { name, args: p.list(0).ok()? })
+            };
+            p.skip();
+            p.expect(b';').ok()?;
+            if let Some(e) = entity {
+                entities.push((id, e));
+            }
+            if p.i > to {
+                return None;
+            }
+            if p.i == to {
+                return Some(Piece { entities, ended: false });
+            }
+        }
+    }
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -360,6 +486,87 @@ fn decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A DATA section past [`ON_EVERY_CORE`] of entities that make cutting it hard: strings holding `;`, quotes and
+    /// comment marks, comments holding `;` and quotes, binaries, complex instances, a number written twice, and lines broken
+    /// inside entities; then `tail` after it.
+    fn hard_file(tail: &str) -> String {
+        let mut text = String::from("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n");
+        let mut n = 0;
+        while text.len() < ON_EVERY_CORE * 3 {
+            n += 1;
+            text.push_str(&match n % 9 {
+                0 => format!("#{n}=IFCWALL('a;b','it''s;'';',$,(1.5,-2.E3,#7),.T.);\n"),
+                1 => format!("/* a note; with ' and ) */ #{n} = IFCX ( '/* not a comment; */' ) ;\n"),
+                2 => format!("#{n}=IFCY(\"0FF;\",*,IFCLABEL('x'));\n"),
+                3 => format!("#{n}=(IFCA()IFCB(';'));\n"),
+                4 => format!("#{}=IFCZ('written twice, the later stays',{n});\n", n / 2),
+                5 => format!("#{n}=\nIFCQ(\n(1,\n2),\n'line;\nbroken');\n"),
+                6 => format!("#{n}=IFCR('{}');\n", ";".repeat(n % 300)),
+                7 => format!("#{n}=IFCS('''');/* ; */\n"),
+                _ => format!("#{n}=IFCT(.ENUM.,$);\n"),
+            });
+        }
+        text.push_str("ENDSEC;\n");
+        text.push_str(tail);
+        text
+    }
+
+    /// The entities read one by one, from the DATA section on.
+    fn one_by_one_of(text: &str) -> Result<HashMap<u64, Entity>, String> {
+        let data = find(text.as_bytes(), b"DATA;").unwrap() + 5;
+        let budget = crate::memory::Budget::none();
+        one_by_one(&mut Parser { s: text.as_bytes(), i: data, budget: &budget })
+    }
+
+    #[test]
+    fn a_big_file_read_on_every_core_reads_as_one_by_one() {
+        let text = hard_file("END-ISO-10303-21;\n#999999999=IFCAFTER();\n");
+        let data = find(text.as_bytes(), b"DATA;").unwrap() + 5;
+        assert!(ends(text.as_bytes(), data, PIECE).len() > 10, "the file is cut into pieces");
+        let budget = crate::memory::Budget::none();
+        let fast = on_every_core(text.as_bytes(), data, &budget).unwrap().expect("read on every core");
+        let slow = one_by_one_of(&text).unwrap();
+        assert!(slow.len() > 10_000);
+        assert!(fast == slow, "{} entities against {}", fast.len(), slow.len());
+        assert!(parse(text.as_bytes()).unwrap().entities == slow);
+    }
+
+    #[test]
+    fn a_string_that_looks_like_where_to_cut_reads_one_by_one_as_ever() {
+        // Strings holding what a cut looks for, each line of it in a piece's reach.
+        let mut text = hard_file("");
+        let half = text.len() / 2;
+        let (body, tail) = text.split_at(half + text.get(half..).unwrap().find("\n#").unwrap() + 1);
+        let trap: String = (0..200).map(|i| format!("#{}=IFCTRAP('a;\n#1=IFCX();\n#2=');\n", 9_000_000 + i)).collect();
+        text = format!("{body}{trap}{tail}");
+        let data = find(text.as_bytes(), b"DATA;").unwrap() + 5;
+        let budget = crate::memory::Budget::none();
+        let slow = one_by_one_of(&text).unwrap();
+        assert!(slow.contains_key(&9_000_000));
+        // Read on every core where the cuts missed the strings, else one by one: the same either way.
+        if let Some(fast) = on_every_core(text.as_bytes(), data, &budget).unwrap() {
+            assert!(fast == slow);
+        }
+        assert!(parse(text.as_bytes()).unwrap().entities == slow);
+    }
+
+    #[test]
+    fn a_big_broken_file_says_what_one_by_one_says() {
+        let good = hard_file("");
+        let (body, _) = good.rsplit_once("ENDSEC;\n").unwrap();
+        for broken in [
+            // An entity cut short in the middle, the file cut short, a string that doesn't end.
+            good.replacen("#5000=", "#5000=IFCX(1,2;", 1),
+            good.get(..good.len() * 7 / 10).unwrap().to_string(),
+            format!("{body}#1=IFCX('open);\n"),
+        ] {
+            let data = find(broken.as_bytes(), b"DATA;").unwrap() + 5;
+            assert!(on_every_core(broken.as_bytes(), data, &crate::memory::Budget::none()).unwrap().is_none());
+            let said = parse(broken.as_bytes()).err().expect("an error");
+            assert_eq!(Err(said), one_by_one_of(&broken).map(|_| ()));
+        }
+    }
 
     #[test]
     fn a_file_that_takes_more_memory_than_is_free_is_stopped_even_inside_one_entity() {

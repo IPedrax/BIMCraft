@@ -180,7 +180,7 @@ fn a_sheets_title_block_shows_the_projects_number_client_status_and_date() {
         let png = crate::render::png(&d).unwrap();
         let pm = tiny_skia::Pixmap::decode_png(&png).unwrap();
         let Some(Element::Sheet(sh)) = s.model.elements.get(sheet) else { panic!("a sheet") };
-        let paper = crate::model::paper(&sh.size).unwrap();
+        let paper = sh.paper().unwrap();
         let margins = s.model.standard().sheet_margins(&sh.size);
         let (x1, y0) = (paper.0 - margins.right, margins.bottom);
         let (a, b) = (d.view.px(P2(x1 - 70.0, y0 + 39.0)), d.view.px(P2(x1 - 2.0, y0 + 27.0)));

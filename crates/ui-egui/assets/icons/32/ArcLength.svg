@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ArcLength</title>
+<g transform="translate(-0.08 1.39) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 17.5Q12 4.8 20 17.5 M1.33 14.77Q12 -1.37 22.67 14.77 M3.5 10.2l2.4 4.6 M20.5 10.2l-2.4 4.6" fill="none"/>
+<path d="M2.52 11.22h3 M18.48 11.22h3" fill="none" stroke-width="1.1"/>
+<path d="M10.5 4.3h3" fill="none"/>
+</g>
+</g>
+</svg>

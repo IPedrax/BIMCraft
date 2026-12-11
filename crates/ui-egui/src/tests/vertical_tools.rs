@@ -61,14 +61,15 @@ fn vertical_tools_draw_trim_numeric_move_history_and_switch_cancel() {
     h.state_mut().selection = vec![made];
     h.state_mut().set_tool(Tool::Move(None));
     h.run();
-    click(&mut h, P2(2000.0, 1000.0));
-    let cursor = h.state().screen(P2(2500.0, 1000.0));
+    // From the line's end, which a point snaps to as in a plan.
+    click(&mut h, P2(2000.0, 2000.0));
+    let cursor = h.state().screen(P2(2500.0, 2000.0));
     h.hover_at(cursor);
     h.run();
     h.event(Event::Text("250".into()));
     h.run();
     key(&mut h, Key::Enter);
-    assert!(end(&h).dist(P2(2250.0, 2000.0)) < 0.01, "{}", h.state().status.text);
+    assert!(end(&h).dist(P2(2250.0, 2000.0)) < 0.01, "{} {:?}", h.state().status.text, end(&h));
     h.state_mut().run("undo", json!({}));
     h.run();
     assert!(end(&h).dist(P2(2000.0, 2000.0)) < 0.01);

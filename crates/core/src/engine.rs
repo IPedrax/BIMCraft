@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Element, Id, Model};
 
+pub use crate::commands::read_project;
+
 pub type Run = fn(&mut Session, &Value) -> Result<Value, String>;
 
 /// How a command from outside the binary runs: a plugin's function, which needs the instance it lives in.
@@ -162,6 +164,14 @@ pub struct Mark {
     resets: usize,
 }
 
+/// What a session makes things in ([`Session::made_in`]): its phase and design option, and the phase they come down in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MadeIn {
+    pub phase: Option<String>,
+    pub option: Option<String>,
+    pub demolish: Option<String>,
+}
+
 /// The commands that copy what stands: a copy is made in the session's phase and isn't taken down with its original.
 const COPIES: [&str; 3] = ["copy", "mirror", "rotate"];
 
@@ -170,10 +180,17 @@ pub struct Session {
     pub model: Arc<Model>,
     /// Where the model was opened from or last saved to.
     pub path: Option<PathBuf>,
+    /// The model as it was last opened, created or saved to a project file; a new project starts with its empty model here.
+    /// `None` when the model is not what any file holds (a recovered snapshot, [`Session::mark_unsaved`]), so [`Session::dirty`]
+    /// stays true.
+    saved: Option<Arc<Model>>,
     /// The phase, and the design option (`set: option`), what a command makes is made in; none: the
     /// project's first phase, and no option. Not the model's: set with `phase` and `option`.
     pub phase: Option<String>,
     pub option: Option<String>,
+    /// The phase what a command makes is taken down in (its `Phase Demolished`), a renovation palette's "to be demolished";
+    /// none: it stands on. Set with `renovation`; `phase {now}` clears it.
+    pub demolish: Option<String>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -187,6 +204,9 @@ pub struct Session {
     pub dwg: Option<crate::cad::DwgReader>,
     /// The formats it exports to (`export`): the core's, and any the app registers (the DWG writer, from the DWG bridge).
     pub exports: crate::export::Registry,
+    /// What fetches OpenStreetMap and elevation data, when the app has one (`geo::GeoSource`); none says to fetch it elsewhere and
+    /// bring it in as a file.
+    pub geo: Option<crate::geo::Fetcher>,
     /// The commands plugins registered, beside the static [`commands`]. They belong to this session, not the
     /// process, so two sessions and the tests never share them.
     external: Vec<ExternalCommand>,
@@ -201,8 +221,27 @@ pub struct Session {
     /// says who made it ([`Step::by`]), and `undo` and `redo` take back only the author's own ([`Session::undo_own`]). None outside a
     /// session.
     pub author: Option<String>,
+    /// What others are editing in a Co-Work session, by GUID, and who has each for the moment (a lease, `cowork::Leases`): a command
+    /// of anyone else's that would change one is refused, naming who has it. Empty outside a session.
+    pub held: std::collections::BTreeMap<crate::ids::Guid, String>,
+    /// Who has the whole project for a moment in a Co-Work session, and what they are changing (`cowork::take_project`): an edit of
+    /// anyone else's is refused meanwhile. None outside one.
+    pub project_held: Option<(String, String)>,
     /// How far a long command (`open`) has got, and its Cancel: a front end that runs it on a thread of its own reads it.
     pub progress: Option<Arc<crate::progress::Progress>>,
+    /// A project already read on another thread, by the path it was read from: the next `link`, `reload`, `reload_from` or
+    /// `insert` that reads that file takes it rather than reading it again. The window reads a big file so, with its box and
+    /// Cancel ([`read_project`]), then runs the command; it clears what no command took.
+    pub ready: Option<(PathBuf, Arc<Model>)>,
+    /// A scan read ahead, for the next `point_cloud` to take when it's for the same files and options ([`Session::give_scan`]).
+    pub(crate) scan_read: Option<crate::cloud::ScanRead>,
+    /// Whether `point_cloud` keeps the scan it read in `scan_read`: a session reading one ahead ([`Session::read_scan_ahead`]).
+    pub(crate) keep_scan: bool,
+    /// A scan's index built again ahead, for the next `point_cloud_index` rebuilding it to take ([`Session::give_index`]).
+    pub(crate) index_built: Option<IndexBuilt>,
+    /// The user's folder of scans' indexes (Settings > Graphics): where `point_cloud` builds a new one, and where `open` looks for
+    /// one the project's paths don't find. None: beside the project.
+    pub index_dir: Option<PathBuf>,
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
@@ -222,6 +261,8 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
+    pub views: crate::link::Views,
 }
 
 impl Default for Session {
@@ -267,18 +308,137 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
             let texture = params.get("texture").is_some_and(|t| t.get("path").is_some_and(|p| !p.is_null()));
             // The favorites are a file of their own: saving, loading or deleting one writes it, listing only reads it.
             let favorites = params.get("action").and_then(Value::as_str).is_some_and(|a| a != "list");
-            if given("path") || given("save") || texture || favorites { Some(Files::Write) } else { None }
+            if given("path") || given("save") || given("file") || texture || favorites { Some(Files::Write) } else { None }
         }
     }
 }
 
+/// A scan's index built again on a session of its own ([`Session::rebuild_index_ahead`]): the scan, its index open, and what the
+/// command said.
+#[derive(Clone)]
+pub struct IndexBuilt {
+    pub(crate) name: String,
+    pub(crate) cloud: crate::cloud::Cloud,
+    pub(crate) reply: Value,
+}
+
+/// What a file command in a script does, and a barrier: a part is fixed before it and another begins after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStep {
+    /// `save {"path": …}`: the project or an export, written.
+    Save { path: PathBuf },
+    /// `open {"path": …}`: another project in this one's place, after the current one is saved when it changed.
+    Open { path: PathBuf, discard_current: bool },
+    /// `new {…}`: an empty project, written to `path` when there is one.
+    New { path: Option<PathBuf>, name: Option<String>, overwrite: bool, discard_current: bool, language: Option<crate::language::Language> },
+}
+
+impl FileStep {
+    /// The command's id.
+    pub fn command(&self) -> &'static str {
+        match self {
+            FileStep::Save { .. } => "save",
+            FileStep::Open { .. } => "open",
+            FileStep::New { .. } => "new",
+        }
+    }
+
+    /// The file it names, if it names one.
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            FileStep::Save { path } | FileStep::Open { path, .. } => Some(path),
+            FileStep::New { path, .. } => path.as_deref(),
+        }
+    }
+
+    /// Whether it replaces the project, and so clears the history.
+    pub fn replaces_project(&self) -> bool {
+        matches!(self, FileStep::Open { .. } | FileStep::New { .. })
+    }
+}
+
+/// One part of a script: the lines between two file commands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScriptPart {
+    /// The part as text, earlier lines left blank so a line's number is the script's.
+    pub text: String,
+    /// How many commands it runs.
+    pub lines: usize,
+    /// Whether it can change the project, so `open`/`new` after it know the project is dirty.
+    pub changes: bool,
+}
+
+/// What Try checked of a file command without doing it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileCheck {
+    /// The line of the script it is on.
+    pub line: usize,
+    pub step: FileStep,
+    /// For `open`/`new`: where the changed current project would be saved first.
+    pub saved_current: Option<PathBuf>,
+}
+
+/// A step of a script's plan, in the order it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanStep {
+    Part(ScriptPart),
+    File(FileCheck),
+}
+
+/// A script cut at its file commands ([`Session::script_plan`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScriptPlan {
+    pub steps: Vec<PlanStep>,
+    /// The commands after the first `open`/`new`, which Try does not try.
+    pub untried: usize,
+}
+
+/// Whether a plan is tried (nothing done) or run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptMode {
+    Try,
+    Run,
+}
+
+/// What a plan did or would do: the status's counts and files, and what the parts would make, change and remove.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScriptReport {
+    pub lines: usize,
+    pub parts: usize,
+    /// Files written, in order: a project, a template or an export.
+    pub saved: Vec<PathBuf>,
+    /// Files opened, in order.
+    pub opened: Vec<PathBuf>,
+    /// Project files a `new` made.
+    pub made: Vec<PathBuf>,
+    /// Projects to list among the window's recent files.
+    pub recent: Vec<PathBuf>,
+    /// Whether an `open` or `new` replaced the project.
+    pub replaced: bool,
+    /// What the parts would make, change and remove (Try's, and what a Run checked).
+    pub dry: Value,
+}
+
+/// A scan whose index is another project's ([`Session::indexes_elsewhere`]): its name, where the index is, its bytes, and
+/// where `move` or `copy` would put it for this project.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexElsewhere {
+    pub cloud: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub to: PathBuf,
+}
+
 impl Session {
     pub fn new() -> Session {
+        let model = Arc::new(Model::new("Project"));
         Session {
-            model: Arc::new(Model::new("Project")),
+            saved: Some(Arc::clone(&model)),
+            model,
             path: None,
             phase: None,
             option: None,
+            demolish: None,
             undo: Vec::new(),
             redo: Vec::new(),
             #[cfg(test)]
@@ -287,10 +447,18 @@ impl Session {
             dropped: 0,
             dwg: None,
             exports: crate::export::Registry::default(),
+            geo: None,
             external: Vec::new(),
             read_only: None,
             author: None,
+            held: Default::default(),
+            project_held: None,
             progress: None,
+            ready: None,
+            scan_read: None,
+            keep_scan: false,
+            index_dir: None,
+            index_built: None,
             no_files: false,
             clipboard: None,
             steps_made: 0,
@@ -298,7 +466,14 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            views: crate::link::Views::default(),
         }
+    }
+
+    /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
+    /// before by what changed since, where it can be.
+    pub fn seen(&self) -> Arc<Model> {
+        self.views.of(&self.model)
     }
 
     /// The model to change, copied first when an undo step still shares it.
@@ -306,11 +481,31 @@ impl Session {
         Arc::make_mut(&mut self.model)
     }
 
+    /// Whether the model changed since it was last opened, created or saved to a project file. A new project is clean until it
+    /// is changed, though it has no file yet: replacing it then has nowhere to auto-save it, which a caller refuses.
+    pub fn dirty(&self) -> bool {
+        self.saved.as_ref().is_none_or(|saved| !Arc::ptr_eq(saved, &self.model))
+    }
+
+    /// Takes the model as it stands as what a project file holds: after opening, creating or saving one. Exporting to another
+    /// format does not do this, nor does saving a template.
+    pub fn mark_saved(&mut self) {
+        self.saved = Some(Arc::clone(&self.model));
+    }
+
+    /// Takes the saved baseline away: the model is not what any project file holds. A recovered snapshot is one, so a save that
+    /// follows still asks where it goes.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     /// Replace the model (new, open), forgetting the history.
     pub fn reset(&mut self, model: Model, path: Option<PathBuf>) {
-        self.model = Arc::new(model);
+        let model = Arc::new(model);
+        self.saved = Some(Arc::clone(&model));
+        self.model = model;
         self.path = path;
-        (self.phase, self.option) = (None, None);
+        (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
         self.redo.clear();
@@ -341,16 +536,26 @@ impl Session {
         self.model = model;
     }
 
+    /// Whether the model is one a check passed, so a command checks only what it changes.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> bool {
+        self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model))
+    }
+
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
+    /// checked every element of a tower again (1.2 s).
     pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
+        self.saved = Some(Arc::clone(&model));
+        self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
-        (self.phase, self.option) = (None, None);
+        (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
         self.redo.clear();
@@ -364,6 +569,84 @@ impl Session {
         self.verified = Some(Arc::clone(&self.model));
         self.undo.clear();
         self.redo.clear();
+    }
+
+    /// [`Session::adopt`] of a model already shared: a Co-Work guest's copy showing the host's model as it last had it.
+    pub fn adopt_shared(&mut self, model: Arc<Model>) {
+        self.model = model;
+        self.verified = Some(Arc::clone(&self.model));
+        self.undo.clear();
+        self.redo.clear();
+    }
+
+    /// Reads the scan `point_cloud` with `params` would bring into `model` (opened from `path`), without changing anything:
+    /// on a session of its own, so a front end can do it on a thread of its own, `progress` saying how far it has got and its
+    /// Cancel stopping it. What it read goes to the session that places it with [`Session::give_scan`]; a refusal is the
+    /// command's.
+    pub fn read_scan_ahead(
+        model: Arc<Model>,
+        path: Option<PathBuf>,
+        params: &Value,
+        progress: Option<Arc<crate::progress::Progress>>,
+    ) -> Result<crate::cloud::ScanRead, String> {
+        let mut s = Session::new();
+        s.reset_shared(model, path);
+        s.progress = progress;
+        s.keep_scan = true;
+        s.execute("point_cloud", params)?;
+        s.scan_read.take().ok_or_else(|| "point_cloud: it placed a scan the project held, so there was nothing to read".to_string())
+    }
+
+    /// Builds again, moves or copies the index `point_cloud_index` with `params` (`action: rebuild`, `move` or `copy`) would for
+    /// `model` (opened from `path`, its user's folder of indexes `index_dir`), without changing the project: on a session of its
+    /// own, so a front end can do it on a thread of its own, `progress` saying how far it has got and its Cancel stopping it. What
+    /// it made goes to the session that takes it with [`Session::give_index`]; a refusal is the command's.
+    pub fn rebuild_index_ahead(
+        model: Arc<Model>,
+        path: Option<PathBuf>,
+        index_dir: Option<PathBuf>,
+        params: &Value,
+        progress: Option<Arc<crate::progress::Progress>>,
+    ) -> Result<IndexBuilt, String> {
+        let mut s = Session::new();
+        s.reset_shared(model, path);
+        s.index_dir = index_dir;
+        s.progress = progress;
+        let r = s.execute("point_cloud_index", params)?;
+        let name = r["cloud"].as_str().unwrap_or_default().to_string();
+        let cloud = s.model.clouds.get(&name).cloned().ok_or_else(|| format!("point_cloud_index: no scan named `{name}` was built"))?;
+        Ok(IndexBuilt { name, cloud, reply: r })
+    }
+
+    /// Hands this session a scan's index built again, moved or copied ahead ([`Session::rebuild_index_ahead`]): the next
+    /// `point_cloud_index` rebuilding, moving or copying that scan's index takes it, and drops it whichever it is.
+    pub fn give_index(&mut self, built: IndexBuilt) {
+        self.index_built = Some(built);
+    }
+
+    /// The scans whose index is another project's, as after Save As saved the one that built it under another name: both use
+    /// it, and `point_cloud_index`'s `move` or `copy` gives this project its own. Each with where the index is, its bytes and where
+    /// it would go.
+    pub fn indexes_elsewhere(&self) -> Vec<IndexElsewhere> {
+        self.model
+            .clouds
+            .iter()
+            .filter_map(|(name, scan)| {
+                let r = scan.index().filter(|r| crate::cloud::lod::Indexed::is_ours(r))?;
+                let path = scan.indexed().map(|i| i.path().to_path_buf()).or_else(|| {
+                    crate::cloud::lod::places(r, self.path.as_deref(), self.index_dir.as_deref()).into_iter().find(|at| at.is_file())
+                })?;
+                let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+                let to = crate::commands::index_home(self, name, self.index_dir.as_deref(), None);
+                crate::commands::in_another_project(self, &path).then(|| IndexElsewhere { cloud: name.clone(), path, bytes, to })
+            })
+            .collect()
+    }
+
+    /// Hands this session a scan read ahead ([`Session::read_scan_ahead`]): the next `point_cloud` takes it when it's for the
+    /// same files and options, and drops it whichever it is.
+    pub fn give_scan(&mut self, read: crate::cloud::ScanRead) {
+        self.scan_read = Some(read);
     }
 
     /// Labels of the undo steps, oldest first.
@@ -490,7 +773,7 @@ impl Session {
         let params = named.as_ref().unwrap_or(params);
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
-        let (run, first_new, session) = (cmd.run, self.model.next_id, (self.phase.clone(), self.option.clone()));
+        let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
             .and_then(|v| {
@@ -609,6 +892,10 @@ impl Session {
                 if !self.model.unsettled_work_planes().is_empty() {
                     self.model_mut().settle_work_planes();
                 }
+                // Grids, levels and views on a scope box follow it, and what the command put on one or changed meets it.
+                if cmd.undoable {
+                    crate::scope_box::keep(self, &before, verified);
+                }
                 // An elevation that looks at a reference looks at it from wherever the command left its mark.
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
@@ -659,17 +946,28 @@ impl Session {
                         }
                         checked
                     })
+                    .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::curtain::warn_of_lost(v, &lost))
             });
         match result {
             Err(e) => {
                 // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
                 self.model = before;
-                (self.phase, self.option) = session;
+                self.make_in(session);
                 Err(e)
             }
             Ok(v) => {
+                // A project opened or created is saved as the session leaves it: the post-processing above may have called
+                // `model_mut` (a `resolve`, a sync), which copies the model away from the baseline `open_at`/`new_at` marked.
+                if matches!(cmd.id, "open" | "new") {
+                    self.mark_saved();
+                }
                 self.verified = Some(Arc::clone(&self.model));
+                // A command that replaces the project leaves a fresh baseline: the engine's own tidying after it
+                // (resolve, sync_library, room floors) may have copied the model since the command marked it saved.
+                if REPLACES.contains(&cmd.id) {
+                    self.mark_saved();
+                }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
@@ -692,7 +990,7 @@ impl Session {
         let params = named.as_ref().unwrap_or(params);
         let before = Arc::clone(&self.model);
         let verified = self.verified.clone();
-        let (undo, redo, session) = (self.undo.clone(), self.redo.clone(), (self.phase.clone(), self.option.clone()));
+        let (undo, redo, session) = (self.undo.clone(), self.redo.clone(), self.made_in());
         let result = catch_unwind(AssertUnwindSafe(|| (cmd.run)(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{name}`: {}", panic_text(p.as_ref()))))
             .and_then(|v| {
@@ -708,11 +1006,12 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 self.model_mut().sync_library();
-                self.model.check().map(|()| v)
+                self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
             });
         match result {
             Err(e) => {
-                (self.model, self.phase, self.option) = (before, session.0, session.1);
+                self.model = before;
+                self.make_in(session);
                 (self.undo, self.redo) = (undo, redo);
                 self.verified = verified;
                 Err(e)
@@ -802,38 +1101,566 @@ impl Session {
         // The project as it was, whatever the script did to it; what a dry run says is only what it would do.
         let _ = kept.keep(self);
         let results = result?;
-        let before = &self.model;
-        let (mut made, mut changed, mut removed) = (Vec::new(), Vec::new(), Vec::new());
-        let ids: Vec<Id> = match after.elements.changed_since(&before.elements) {
-            crate::ids::Changed::Ids(ids) => ids.into_iter().collect(),
-            crate::ids::Changed::All => {
-                let mut all: Vec<Id> = before.elements.iter().map(|(id, _)| *id).chain(after.elements.iter().map(|(id, _)| *id)).collect();
-                all.sort_unstable();
-                all.dedup();
-                all
-            }
-        };
-        for id in ids {
-            match (before.elements.get(id), after.elements.get(id)) {
-                (None, Some(e)) => made.push(json!({"id": id, "category": e.category()})),
-                (Some(a), Some(b)) if a != b || before.elements.guid(id) != after.elements.guid(id) => {
-                    changed.push(json!({"id": id, "guid": before.elements.guid(id), "category": b.category()}))
-                }
-                (Some(a), None) => removed.push(json!({"id": id, "guid": before.elements.guid(id), "category": a.category()})),
-                _ => {}
-            }
-        }
-        let other = {
-            let mut rest = (*after).clone();
-            (rest.elements, rest.next_id) = (before.elements.clone(), before.next_id);
-            rest != **before
-        };
-        Ok(json!({
-            "dry_run": true, "results": results, "made": made, "changed": changed, "removed": removed, "other_changes": other,
-            "warnings": after.warnings(),
-        }))
+        Ok(dry_diff(&self.model, &after, results))
     }
 
+    /// Cuts `text` at its file commands: each run between them is a part (one undo step), and every `save`, `open` or `new`
+    /// is a barrier the plan runs in order. With `allow_files` false (a script from outside a window) a file command is
+    /// refused; with it (Manage > Run Script) the paths are checked and the steps built, and nothing runs. A relative path
+    /// is from the project's folder, or from the process's when the session has no file.
+    pub fn script_plan(&self, text: &str, allow_files: bool) -> Result<ScriptPlan, String> {
+        let mut plan = ScriptPlan::default();
+        let mut part = ScriptPart::default();
+        // Lines in `part.text` so far, so a line's number stays the script's.
+        let mut have = 0usize;
+        // The names earlier parts gave, which no reference may cross a barrier to.
+        let mut earlier: Vec<String> = Vec::new();
+        let mut named: Vec<String> = Vec::new();
+        let mut commands = 0usize;
+        let mut after_barrier = false;
+        let mut replacing_line: Option<usize> = None;
+        // What the session's file and dirtiness will be once the steps before this one have run.
+        let mut planned_path = self.path.clone();
+        let mut planned_dirty = self.dirty();
+        for (n, line) in text.lines().enumerate() {
+            let number = n + 1;
+            let at = |e: String| format!("line {number}: {e}");
+            let Some(ScriptLine { name, command, params: rest }) = script_line(line).map_err(at)? else {
+                while have < number - 1 {
+                    part.text.push('\n');
+                    have += 1;
+                }
+                part.text.push_str(line);
+                part.text.push('\n');
+                have = number;
+                continue;
+            };
+            let id = find(command).map_or(command, |c| c.id);
+            // A file command's params must be read here to know its path; other lines are read when they run, so a bad one
+            // does not stop the parts before it, and the plan only reads them to see what they refer to.
+            let params = if rest.trim().is_empty() { Some(json!({})) } else { serde_json::from_str(rest).ok() };
+            if matches!(id, "save" | "open" | "new") {
+                let params = params.ok_or_else(|| {
+                    let e = serde_json::from_str::<Value>(rest).err().map_or_else(String::new, |e| e.to_string());
+                    at(format!("bad JSON after `{command}`: {e}"))
+                })?;
+                if !allow_files {
+                    let what = if id == "save" { "write a file" } else { "replace the project" };
+                    return Err(at(format!(
+                        "`{id}` would {what}, and a script from outside the window touches no file and keeps the history: run it \
+                         with Manage > Run Script"
+                    )));
+                }
+                let step = self.file_step(id, &params, &planned_path).map_err(at)?;
+                // What the part before it would leave, which the file command's auto-save depends on.
+                if part.changes {
+                    planned_dirty = true;
+                }
+                // Only the steps up to the first `open`/`new` are checked here: Try stops there, and a path after it is the
+                // new project's business, so an error there cannot stop the open before it.
+                let saved_current =
+                    if replacing_line.is_none() { self.check_file_step(&step, &planned_path, planned_dirty).map_err(at)? } else { None };
+                match &step {
+                    FileStep::Save { path } if save_is_clean(path) => {
+                        planned_path = Some(path.clone());
+                        planned_dirty = false;
+                    }
+                    FileStep::Open { path, .. } => {
+                        planned_path = opened_path(path);
+                        planned_dirty = false;
+                    }
+                    FileStep::New { path, .. } => {
+                        planned_path = path.clone();
+                        planned_dirty = false;
+                    }
+                    _ => {}
+                }
+                plan.steps.push(PlanStep::Part(std::mem::take(&mut part)));
+                let replaces = step.replaces_project();
+                plan.steps.push(PlanStep::File(FileCheck { line: number, step, saved_current }));
+                earlier.append(&mut named);
+                commands = 0;
+                after_barrier = true;
+                if replaces {
+                    replacing_line.get_or_insert(number);
+                }
+                // The new part starts after this line, which itself stays blank.
+                for _ in 0..number {
+                    part.text.push('\n');
+                }
+                have = number;
+                continue;
+            }
+            if after_barrier && let Some(params) = &params {
+                references_cross(params, &earlier, commands).map_err(at)?;
+            }
+            while have < number - 1 {
+                part.text.push('\n');
+                have += 1;
+            }
+            part.text.push_str(line);
+            part.text.push('\n');
+            have = number;
+            commands += 1;
+            part.lines += 1;
+            // A command that can change the model (undo and redo included) makes the project dirty for the checks after it.
+            if matches!(id, "undo" | "redo") || find(id).is_some_and(|c| c.undoable) {
+                part.changes = true;
+            }
+            if let Some(name) = name {
+                named.push(name.to_string());
+            }
+        }
+        plan.steps.push(PlanStep::Part(part));
+        plan.untried = match replacing_line {
+            Some(line) => count_after(&plan, line),
+            None => 0,
+        };
+        Ok(plan)
+    }
+
+    /// Runs a plan as [`Session::script_run_plan`] does: [`ScriptMode::Try`] checks it and changes nothing,
+    /// [`ScriptMode::Run`] does it in parts.
+    pub fn script_run_plan(&mut self, plan: &ScriptPlan, mode: ScriptMode) -> Result<ScriptReport, String> {
+        match mode {
+            ScriptMode::Try => self.try_script_plan(plan),
+            ScriptMode::Run => self.run_script_plan(plan),
+        }
+    }
+
+    /// `plan` tried: every part before the first `open`/`new` runs as a dry run, cumulatively, so a later part sees what the
+    /// earlier ones would do; the `save` steps are checked but not written, and the first `open`/`new` is checked and then the
+    /// rest is left untried. The project, its history and its file are as they were.
+    fn try_script_plan(&mut self, plan: &ScriptPlan) -> Result<ScriptReport, String> {
+        let kept = Kept::of(self);
+        let read_only = self.read_only.take();
+        let dry_run = std::mem::replace(&mut self.dry_run, true);
+        let mut results = Vec::new();
+        let mut report = ScriptReport::default();
+        let result: Result<(), String> = (|| {
+            for step in &plan.steps {
+                match step {
+                    PlanStep::Part(part) if part.lines > 0 => {
+                        results.extend(self.script(&part.text)?);
+                        report.lines += part.lines;
+                        report.parts += 1;
+                    }
+                    PlanStep::Part(_) => {}
+                    PlanStep::File(check) => {
+                        report.lines += 1;
+                        if check.step.replaces_project() {
+                            break;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })();
+        let after = Arc::clone(&self.model);
+        (self.read_only, self.dry_run) = (read_only, dry_run);
+        let _ = kept.keep(self);
+        result?;
+        report.dry = dry_diff(&self.model, &after, results);
+        Ok(report)
+    }
+
+    /// `plan` run: each part is dry-run on the project as it stands and then run as one undo step, `Script`, and each file
+    /// command is done between parts. A file command is never taken back; an error before it leaves it undone, and an error
+    /// after `open`/`new` leaves the project they opened.
+    fn run_script_plan(&mut self, plan: &ScriptPlan) -> Result<ScriptReport, String> {
+        let mut report = ScriptReport::default();
+        let mut dry = Vec::new();
+        for step in &plan.steps {
+            let result = (|| -> Result<(), String> {
+                match step {
+                    PlanStep::Part(part) if part.lines > 0 => {
+                        dry.push(self.script_dry_run(&part.text)?);
+                        self.script_atomic(&part.text)?;
+                        report.lines += part.lines;
+                        report.parts += 1;
+                    }
+                    PlanStep::Part(_) => {}
+                    PlanStep::File(check) => {
+                        self.refuse_file_step(check)?;
+                        self.run_file_step(check, &mut report)?;
+                        report.lines += 1;
+                    }
+                }
+                Ok(())
+            })();
+            if let Err(e) = result {
+                return Err(match done_before(&report) {
+                    Some(done) => format!("{e}\n{done}"),
+                    None => e,
+                });
+            }
+        }
+        report.dry = merge_dry(dry);
+        Ok(report)
+    }
+
+    /// The file command a line names, read into a [`FileStep`]; its path is absolute, and a `save` with no path uses the one
+    /// the steps before it would leave (`planned_path`).
+    fn file_step(&self, id: &str, params: &Value, planned_path: &Option<PathBuf>) -> Result<FileStep, String> {
+        let text = |key: &str| match params.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+            Some(_) => Err(format!("`{key}` must be a non-empty string")),
+        };
+        let flag = |key: &str| match params.get(key) {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(format!("`{key}` must be true or false")),
+        };
+        match id {
+            "save" => {
+                let path = match text("path")? {
+                    Some(path) => self.absolute(&path),
+                    None => {
+                        planned_path.as_ref().map(|path| cwd_path(path)).ok_or("`path` is required: this project hasn't been saved yet")?
+                    }
+                };
+                Ok(FileStep::Save { path })
+            }
+            "open" => {
+                let path = text("path")?.ok_or("`path` is required")?;
+                Ok(FileStep::Open { path: self.absolute(&path), discard_current: flag("discard_current")? })
+            }
+            "new" => {
+                let path = match (text("file")?, text("path")?) {
+                    (Some(file), Some(path)) if file != path => {
+                        return Err("give `file` or `path`, not both; they name the same file".into());
+                    }
+                    (Some(file), _) => Some(self.absolute(&file)),
+                    (None, Some(path)) => Some(self.absolute(&path)),
+                    (None, None) => None,
+                };
+                let language = match text("language")? {
+                    Some(code) => Some(crate::language::Language::from_code(&code).ok_or_else(|| {
+                        let codes = crate::language::Language::ALL.map(crate::language::Language::code).join(", ");
+                        format!("`{code}` is no language here; use one of {codes}")
+                    })?),
+                    None => None,
+                };
+                Ok(FileStep::New {
+                    path,
+                    name: text("name")?,
+                    overwrite: flag("overwrite")?,
+                    discard_current: flag("discard_current")?,
+                    language,
+                })
+            }
+            _ => Err(format!("`{id}` is no file command")),
+        }
+    }
+
+    /// What a file command's path and the project as the steps before it would leave it allow, without doing anything: the
+    /// paths it would use, and for `open`/`new` where the changed project would be saved first.
+    fn check_file_step(&self, step: &FileStep, planned_path: &Option<PathBuf>, dirty: bool) -> Result<Option<PathBuf>, String> {
+        let action = step.command();
+        match step {
+            FileStep::Save { path } => {
+                check_save_path(path)?;
+                Ok(None)
+            }
+            FileStep::Open { path, discard_current } => {
+                let saved = if *discard_current { None } else { would_auto_save(action, planned_path, dirty)? };
+                check_open_path(path)?;
+                Ok(saved)
+            }
+            FileStep::New { path: Some(path), overwrite, discard_current, .. } => {
+                check_new_path(path, *overwrite)?;
+                let saved = if *discard_current { None } else { would_auto_save(action, planned_path, dirty)? };
+                Ok(saved)
+            }
+            FileStep::New { path: None, discard_current, .. } => {
+                if *discard_current {
+                    Ok(None)
+                } else {
+                    would_auto_save(action, planned_path, dirty)
+                }
+            }
+        }
+    }
+
+    /// `path` as an absolute path: from the project's folder when it has a file, else from the process's directory.
+    fn absolute(&self, path: &str) -> PathBuf {
+        let at = PathBuf::from(path);
+        if at.is_absolute() {
+            return at;
+        }
+        if let Some(dir) = self.path.as_deref().and_then(Path::parent).filter(|dir| !dir.as_os_str().is_empty()) {
+            return cwd_path(&dir.join(&at));
+        }
+        std::env::current_dir().map_or(at.clone(), |cwd| cwd.join(&at))
+    }
+
+    /// A file command in a run: a read-only session and a Co-Work guest's never do one.
+    fn refuse_file_step(&self, check: &FileCheck) -> Result<(), String> {
+        let (line, command) = (check.line, check.step.command());
+        if let Some(how) = self.read_only {
+            return Err(format!("line {line} (`{command}`): `{command}` would use a file, {READ_ONLY}: {how}"));
+        }
+        if self.no_files {
+            return Err(format!(
+                "line {line} (`{command}`): `{command}` would read or write a file on the host's machine, which a Co-Work guest \
+                 never does: the host opens, imports and saves"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Does a file command, and says it in `report`.
+    fn run_file_step(&mut self, check: &FileCheck, report: &mut ScriptReport) -> Result<(), String> {
+        let at = |e: String| format!("line {} (`{}`): {e}", check.line, check.step.command());
+        match &check.step {
+            FileStep::Save { path } => {
+                crate::commands::save_at(self, Some(path), &json!({})).map_err(at)?;
+                report.saved.push(path.clone());
+            }
+            FileStep::Open { path, discard_current } => {
+                let reply = crate::commands::open_at(self, path, *discard_current, &json!({})).map_err(at)?;
+                if let Some(saved) = reply["saved_current"].as_str() {
+                    report.saved.push(cwd_path(Path::new(saved)));
+                }
+                report.opened.push(path.clone());
+                if reply["template"] != json!(true) {
+                    report.recent.push(path.clone());
+                }
+                report.replaced = true;
+            }
+            FileStep::New { path: Some(path), name, overwrite, discard_current, language } => {
+                let reply = crate::commands::new_at(self, path, name.as_deref(), *overwrite, *discard_current, *language).map_err(at)?;
+                if let Some(saved) = reply["saved_current"].as_str() {
+                    report.saved.push(cwd_path(Path::new(saved)));
+                }
+                report.made.push(path.clone());
+                report.recent.push(path.clone());
+                report.replaced = true;
+            }
+            FileStep::New { path: None, name, discard_current, language, .. } => {
+                if !*discard_current && let Some(saved) = self.auto_save_current("new").map_err(at)? {
+                    report.saved.push(saved);
+                }
+                let language = language.unwrap_or(self.model.language);
+                let name = name.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| language.word("Project").into());
+                self.reset(Model::new_in(&name, language), None);
+                self.mark_saved();
+                report.replaced = true;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a dry run would make, change and take away, element by element, whether it would change anything else and the
+/// warnings the model would then have.
+fn dry_diff(before: &Model, after: &Arc<Model>, results: Vec<Value>) -> Value {
+    let (mut made, mut changed, mut removed) = (Vec::new(), Vec::new(), Vec::new());
+    let ids: Vec<Id> = match after.elements.changed_since(&before.elements) {
+        crate::ids::Changed::Ids(ids) => ids.into_iter().collect(),
+        crate::ids::Changed::All => {
+            let mut all: Vec<Id> = before.elements.iter().map(|(id, _)| *id).chain(after.elements.iter().map(|(id, _)| *id)).collect();
+            all.sort_unstable();
+            all.dedup();
+            all
+        }
+    };
+    for id in ids {
+        match (before.elements.get(id), after.elements.get(id)) {
+            (None, Some(e)) => made.push(json!({"id": id, "category": e.category()})),
+            (Some(a), Some(b)) if a != b || before.elements.guid(id) != after.elements.guid(id) => {
+                changed.push(json!({"id": id, "guid": before.elements.guid(id), "category": b.category()}))
+            }
+            (Some(a), None) => removed.push(json!({"id": id, "guid": before.elements.guid(id), "category": a.category()})),
+            _ => {}
+        }
+    }
+    let other = {
+        let mut rest = (**after).clone();
+        (rest.elements, rest.next_id) = (before.elements.clone(), before.next_id);
+        rest != *before
+    };
+    json!({
+        "dry_run": true, "results": results, "made": made, "changed": changed, "removed": removed, "other_changes": other,
+        "warnings": after.warnings(),
+    })
+}
+
+/// What a run had done when it failed: the parts it fixed and the files it wrote, opened and created.
+fn done_before(report: &ScriptReport) -> Option<String> {
+    let list = |paths: &[PathBuf]| paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ");
+    let mut done = Vec::new();
+    if report.parts > 0 {
+        done.push(format!("{} parts ran", report.parts));
+    }
+    if !report.saved.is_empty() {
+        done.push(format!("saved {}", list(&report.saved)));
+    }
+    if !report.opened.is_empty() {
+        done.push(format!("opened {}", list(&report.opened)));
+    }
+    if !report.made.is_empty() {
+        done.push(format!("created {}", list(&report.made)));
+    }
+    (!done.is_empty()).then(|| format!("before the error: {}.", done.join("; ")))
+}
+
+/// The parts' dry runs as one, for a status: every part's changes, and the warnings the last would leave.
+fn merge_dry(parts: Vec<Value>) -> Value {
+    let mut out = json!({
+        "dry_run": true, "results": [], "made": [], "changed": [], "removed": [], "other_changes": false, "warnings": []
+    });
+    for dry in parts {
+        for key in ["results", "made", "changed", "removed"] {
+            if let (Some(list), Some(more)) = (out.get_mut(key).and_then(Value::as_array_mut), dry.get(key).and_then(Value::as_array)) {
+                list.extend(more.iter().cloned());
+            }
+        }
+        if dry["other_changes"] == json!(true)
+            && let Some(other) = out.get_mut("other_changes")
+        {
+            *other = json!(true);
+        }
+        if let Some(warnings) = dry.get("warnings").and_then(Value::as_array)
+            && let Some(out_warnings) = out.get_mut("warnings")
+        {
+            *out_warnings = Value::Array(warnings.clone());
+        }
+    }
+    out
+}
+
+/// Refuses a reference in a part after a file barrier to a name or a result from before it.
+fn references_cross(params: &Value, earlier: &[String], commands: usize) -> Result<(), String> {
+    fn walk(params: &Value, earlier: &[String], commands: usize) -> Result<(), String> {
+        match params {
+            Value::String(s) if !s.starts_with("@@") && !s.starts_with("$$") => {
+                let (head, _) = s.split_once('.').map_or((s.as_str(), None), |(head, path)| (head, Some(path)));
+                if let Some(name) = head.strip_prefix('@').filter(|name| earlier.iter().any(|earlier| earlier == name)) {
+                    let name = reference_text(name);
+                    return Err(format!("`@{name}` references a line before a file command: references don't cross a file barrier"));
+                }
+                let back = match head {
+                    "$last" => Some(1),
+                    _ => head.strip_prefix("$-").and_then(|n| n.parse::<usize>().ok()),
+                };
+                if back.is_some_and(|back| back > commands) {
+                    let reference = reference_text(s);
+                    return Err(format!("`{reference}` references a line before a file command: references don't cross a file barrier"));
+                }
+                Ok(())
+            }
+            Value::Array(a) => a.iter().try_for_each(|v| walk(v, earlier, commands)),
+            Value::Object(o) => o.values().try_for_each(|v| walk(v, earlier, commands)),
+            _ => Ok(()),
+        }
+    }
+    walk(params, earlier, commands)
+}
+
+/// How many commands a plan still has after `line`.
+fn count_after(plan: &ScriptPlan, line: usize) -> usize {
+    let mut after = false;
+    let mut count = 0;
+    for step in &plan.steps {
+        match step {
+            PlanStep::Part(part) => {
+                if after {
+                    count += part.lines;
+                }
+            }
+            PlanStep::File(check) => {
+                if after {
+                    count += 1;
+                }
+                if check.line == line {
+                    after = true;
+                }
+            }
+        }
+    }
+    count
+}
+
+/// Where a project-replacing step would save the project as the steps before it would leave it, or why it could not.
+fn would_auto_save(action: &str, path: &Option<PathBuf>, dirty: bool) -> Result<Option<PathBuf>, String> {
+    if !dirty {
+        return Ok(None);
+    }
+    match path {
+        Some(path) => Ok(Some(cwd_path(path))),
+        None => Err(format!("{action}: the current project has never been saved; save it first or pass discard_current: true")),
+    }
+}
+
+/// `path` made absolute from the process's directory; as it is when already absolute.
+fn cwd_path(path: &Path) -> PathBuf {
+    if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path)) }
+}
+
+/// Whether a `save` to `path` writes the project itself, making it clean and its own; a template, a backup and an export are copies.
+fn save_is_clean(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    !matches!(extension.as_str(), "bimt" | "ifc" | "glb" | "pdf" | "svg" | "png")
+}
+
+/// The file a project has after opening `path`: a template and an IFC come in as a new project without one.
+fn opened_path(path: &Path) -> Option<PathBuf> {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    (!matches!(extension.as_str(), "bimt" | "ifc")).then(|| path.to_path_buf())
+}
+
+/// Whether a `save` path is one this version writes.
+fn check_save_path(path: &Path) -> Result<(), String> {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "bimc" | "bimcraft" | "json" | "bimt" | "bimb" | "ifc" | "glb" | "pdf" | "svg" | "png") {
+        return Err(format!(
+            "save: {}: save writes a project (.bimc, .bimcraft, .json), a template (.bimt), a backup (.bimb) or an export (.ifc, \
+             .glb, .pdf, .svg, .png)",
+            path.display()
+        ));
+    }
+    check_parent("save", path)
+}
+
+/// Whether `path`'s folder is there and it is not a folder itself.
+fn check_parent(command: &str, path: &Path) -> Result<(), String> {
+    if path.is_dir() {
+        return Err(format!("{command}: {} is a folder", path.display()));
+    }
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty())
+        && !parent.is_dir()
+    {
+        return Err(format!("{command}: {}: No such file or directory", path.display()));
+    }
+    Ok(())
+}
+
+/// Whether `path` is a file this version can read.
+fn check_open_path(path: &Path) -> Result<(), String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("open: {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("open: {}: not a file", path.display()));
+    }
+    std::fs::File::open(path).map_err(|e| format!("open: {}: {e}", path.display()))?;
+    Ok(())
+}
+
+/// Whether a `new` may write `path`, before anything is auto-saved.
+fn check_new_path(path: &Path, overwrite: bool) -> Result<(), String> {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "bimc" | "bimcraft" | "json") {
+        return Err(format!("new: {}: a project is .bimc, .bimcraft or .json; a template is made with `save`", path.display()));
+    }
+    check_parent("new", path)?;
+    if path.exists() && !overwrite {
+        return Err(format!("new: {} exists; pass overwrite: true", path.display()));
+    }
+    Ok(())
+}
+
+impl Session {
     /// Run `f` as one undo step named `label`, all or nothing: when it fails, the model, the path, the session's phase
     /// and option and the undo and redo history are as they were before it. Inside, undo reaches back no further than
     /// its start. Files a command wrote meanwhile (`save`, `export`) stay written, and one that replaced the project (`new`,
@@ -841,13 +1668,14 @@ impl Session {
     pub fn transaction<T>(&mut self, label: &str, f: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T, String> {
         let before = Arc::clone(&self.model);
         let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
-        let (path, phase, option) = (self.path.clone(), self.phase.clone(), self.option.clone());
+        let (path, saved, made_in) = (self.path.clone(), self.saved.clone(), self.made_in());
         let (mut undo, redo, resets) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo), self.resets);
         let result = catch_unwind(AssertUnwindSafe(|| f(self)))
             .unwrap_or_else(|p| Err(format!("internal error in `{label}`: {}", panic_text(p.as_ref()))));
         match result {
             Err(e) => {
-                (self.model, self.path, self.phase, self.option) = (before, path, phase, option);
+                (self.model, self.path, self.saved) = (before, path, saved);
+                self.make_in(made_in);
                 (self.undo, self.redo) = (undo, redo);
                 Err(e)
             }
@@ -915,16 +1743,19 @@ impl Session {
 
     /// What elements from id `first` on, which a command just made, are made in: the session's phase
     /// (the first phase is no value at all, but for a door or window, which would follow its wall) and design
-    /// option. A name the project no longer has is left out. A copy is made in them whatever it was copied from,
+    /// option, and the phase they are taken down in (`demolish`, never one before the phase they were made in).
+    /// A name the project no longer has is left out. A copy is made in them whatever it was copied from,
     /// and isn't taken down with its original; anything else holds the phase or the option it was given.
     fn stamp(&mut self, first: Id, copies: bool) {
-        if self.phase.is_none() && self.option.is_none() || self.model.next_id <= first {
+        if self.phase.is_none() && self.option.is_none() && self.demolish.is_none() || self.model.next_id <= first {
             return;
         }
         let m = Arc::make_mut(&mut self.model);
         let phase = self.phase.clone().filter(|p| m.phases.contains(p));
         let option = self.option.clone().filter(|o| crate::phasing::option_exists(m, o));
         let is_first = phase.as_ref() == m.phases.first();
+        let phases = m.phases.clone();
+        let demolish = self.demolish.clone().and_then(|d| phases.iter().position(|x| *x == d).map(|at| (d, at)));
         for (_, e) in m.elements.range_mut(first..) {
             let follows = matches!(e, Element::Door(_) | Element::Window(_));
             let Some(params) = e.params_mut() else { continue };
@@ -945,7 +1776,26 @@ impl Session {
             {
                 params.insert(crate::phasing::OPTION.into(), json!(o));
             }
+            // Taken down in the session's phase, unless that comes before the phase it was made in.
+            if let Some((d, at)) = &demolish
+                && (copies || !params.contains_key(crate::phasing::DEMOLISHED))
+            {
+                let made = params.get(crate::phasing::CREATED).and_then(Value::as_str).and_then(|n| phases.iter().position(|x| x == n));
+                if made.unwrap_or(0) <= *at {
+                    params.insert(crate::phasing::DEMOLISHED.into(), json!(d));
+                }
+            }
         }
+    }
+
+    /// The phase and the design option what a command makes is made in, and the phase it is taken down in.
+    pub fn made_in(&self) -> MadeIn {
+        MadeIn { phase: self.phase.clone(), option: self.option.clone(), demolish: self.demolish.clone() }
+    }
+
+    /// Makes what commands make in `m`'s phase and option, taken down in its phase.
+    pub fn make_in(&mut self, m: MadeIn) {
+        (self.phase, self.option, self.demolish) = (m.phase, m.option, m.demolish);
     }
 
     /// Undo (or with `redo`, redo) `count` steps; the reply names the last of them.
@@ -1331,7 +2181,7 @@ fn expand(
 /// things in, and how many times it was replaced.
 /// What a dry run refuses `cmd` with `params` for, before it runs: replacing the project, saving it, stepping through its history,
 /// or any file read or written ([`touches_files`], and a `path` or `save` any command is given).
-fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
+pub(crate) fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
     if REPLACES.contains(&cmd.id) {
         return Some("replace the project".into());
     }
@@ -1347,19 +2197,20 @@ fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
     })
 }
 
-/// The key of `params` that names a file, whatever the command: `path` or `save`.
+/// The key of `params` that names a file, whatever the command: `path`, `save` or `file`.
 fn file_key(params: &Value) -> Option<&'static str> {
-    ["path", "save"].into_iter().find(|key| params.get(key).is_some_and(|v| !v.is_null()))
+    ["path", "save", "file"].into_iter().find(|key| params.get(key).is_some_and(|v| !v.is_null()))
 }
 
 struct Kept {
     model: Arc<Model>,
+    /// The model as last saved, so saving a copy in a read-only session leaves the project as dirty as it was.
+    saved: Option<Arc<Model>>,
     /// The model the last command left that passed the check, as it was: put back with the model, the next command checks
     /// only what it changes.
     verified: Option<Arc<Model>>,
     path: Option<PathBuf>,
-    phase: Option<String>,
-    option: Option<String>,
+    made_in: MadeIn,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     resets: usize,
@@ -1369,10 +2220,10 @@ impl Kept {
     fn of(s: &Session) -> Kept {
         Kept {
             model: Arc::clone(&s.model),
+            saved: s.saved.clone(),
             verified: s.verified.clone(),
             path: s.path.clone(),
-            phase: s.phase.clone(),
-            option: s.option.clone(),
+            made_in: s.made_in(),
             undo: s.undo.clone(),
             redo: s.redo.clone(),
             resets: s.resets,
@@ -1383,16 +2234,17 @@ impl Kept {
     /// leaves the session with its own, and is no change.
     fn keep(self, s: &mut Session) -> Result<(), ()> {
         let same = (Arc::ptr_eq(&self.model, &s.model) || *self.model == *s.model)
-            && (s.phase == self.phase && s.option == self.option && s.resets == self.resets)
+            && (s.made_in() == self.made_in && s.resets == self.resets)
             && (s.undo.len() == self.undo.len() && s.redo.len() == self.redo.len());
-        (s.model, s.verified, s.path, s.phase, s.option) = (self.model, self.verified, self.path, self.phase, self.option);
+        (s.model, s.saved, s.verified, s.path) = (self.model, self.saved, self.verified, self.path);
+        s.make_in(self.made_in);
         (s.undo, s.redo, s.resets) = (self.undo, self.redo, self.resets);
         if same { Ok(()) } else { Err(()) }
     }
 }
 
 /// Whether two paths name the same file: as the system resolves them where both are there, else as they are written.
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,

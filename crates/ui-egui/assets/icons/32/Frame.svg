@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Frame</title>
+<g transform="translate(0 1.5)">
+<g fill="none" stroke="#353535" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.1 13.8 7.9 14.7v11l-1.8-.9Z" fill="#b3b3b1"/>
+<path d="M7.9 14.7 10.1 13.78v11l-2.2.92Z" fill="#dededc"/>
+<path d="M21.7 7.25 23.5 8.15v11l-1.8-.9Z" fill="#b3b3b1"/>
+<path d="M23.5 8.15 25.7 7.22v11l-2.2.93Z" fill="#dededc"/>
+<path d="M3 12.5 4.8 13.4V16L3 15.1Z" fill="#b3b3b1"/>
+<path d="M4.8 13.4 28.8 3.3v2.6L4.8 16Z" fill="#dededc"/>
+<path d="M3 12.5 27 2.4l1.8.9-24 10.1Z" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

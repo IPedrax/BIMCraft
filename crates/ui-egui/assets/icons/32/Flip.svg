@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Flip</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.5 8h16 M16 4.5 19.5 8 16 11.5 M20.5 16h-16 M8 12.5 4.5 16 8 19.5" fill="none"/>
+<path d="M12 3v1 M12 20v1" fill="none"/>
+</g>
+</g>
+</svg>

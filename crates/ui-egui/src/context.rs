@@ -56,6 +56,7 @@ pub(crate) enum Action {
     /// The Family Editor on the family of what is selected.
     EditFamily,
     EditType,
+    PickNewHost,
     SelectAllInstances,
     SelectInstances(InstanceScope),
     HideElement,
@@ -85,6 +86,9 @@ pub(crate) enum Action {
     EditDimensionReferences,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
+    /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
+    /// list of levels; `Some` the level picked from it.
+    ChangeLevel(Option<bimcraft_core::model::Id>),
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -104,6 +108,7 @@ impl Action {
             Action::HomeView => "Home View",
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
+            Action::PickNewHost => msg!("Pick New Host"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
@@ -128,6 +133,7 @@ impl Action {
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
+            Action::ChangeLevel(_) => msg!("Change Base Level"),
         }
     }
 
@@ -169,9 +175,12 @@ impl Item {
     }
 }
 
+/// The levels Change Base Level offers: each level's id, what the list says of it, and whether the selection is on it.
+pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
+
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
-/// app, so a view drawing in a closure that holds it can still offer the menu.
-pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], chosen: &mut Option<Action>) {
+/// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
+pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
     response.context_menu(|ui| {
         for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
             if i > 0 {
@@ -184,8 +193,25 @@ pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], chosen: &mut Optio
                     }
                     continue;
                 }
+                if item.action == Action::ChangeLevel(None) {
+                    ui.add_enabled_ui(item.enabled, |ui| {
+                        ui.menu_button(t(item.action.label()), |ui| {
+                            for (id, name, on) in levels {
+                                // The level it is on already is said, and changes nothing.
+                                if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
+                                    *chosen = Some(Action::ChangeLevel(Some(*id)));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                    continue;
+                }
                 let mut button = Button::new(t(item.action.label()));
-                if let Some(keys) = item.action.shortcut() {
+                let live = crate::shortcuts::hint_for_label(item.action.label());
+                if !live.is_empty() {
+                    button = button.shortcut_text(live.join(", "));
+                } else if let Some(keys) = item.action.shortcut() {
                     button = button.shortcut_text(keys);
                 }
                 if ui.add_enabled(item.enabled, button).clicked() {
@@ -224,6 +250,9 @@ impl BimApp {
                 // A family instance selected: its family, as Revit offers it.
                 let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()));
                 let mut edits = Vec::new();
+                if self.rehost_selected() {
+                    edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
+                }
                 if family {
                     edits.push(Item::new(Action::EditFamily, true));
                 }
@@ -283,6 +312,10 @@ impl BimApp {
                     Item::new(Action::HideCategory, true),
                     Item::new(Action::OverrideGraphics, true),
                 ]);
+            }
+            // What stands on a level may go on another, where it is.
+            if bimcraft_core::relevel::can_change_level(m, &self.selection) {
+                groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
             }
             if !joins.is_empty() {
                 groups.push(vec![
@@ -348,6 +381,7 @@ impl BimApp {
             Action::ExcludeMember => self.exclude_selected(),
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
+            Action::PickNewHost => self.start_rehost(),
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
             Action::ReloadCad => {
@@ -365,7 +399,26 @@ impl BimApp {
             Action::Pin => self.set_pinned(true),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::ChangeLevel(None) => {}
+            Action::ChangeLevel(Some(level)) => {
+                self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
+            }
         }
+    }
+
+    /// The levels Change Base Level lists, low to high, each with its elevation; the one every selected element is on already
+    /// marked.
+    pub(crate) fn level_choices(&self) -> Levels {
+        let m = &self.session.model;
+        let on: std::collections::BTreeSet<_> =
+            self.selection.iter().filter_map(|id| m.elements.get(*id)).filter_map(|e| m.level_of(e)).collect();
+        m.levels()
+            .into_iter()
+            .map(|(id, l)| {
+                let here = on.len() == 1 && on.contains(&m.guid(id));
+                (id, format!("{}  ({})", l.name, m.with_unit(l.elevation)), here)
+            })
+            .collect()
     }
 
     /// Pin every selected element, or unpin them, as one command; those already as asked are left.
@@ -417,8 +470,9 @@ impl BimApp {
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
         let groups = self.context_items();
+        let levels = self.level_choices();
         let mut chosen = None;
-        menu(response, &groups, &mut chosen);
+        menu(response, &groups, &levels, &mut chosen);
         if let Some(action) = chosen {
             self.act(action);
         }

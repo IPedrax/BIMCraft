@@ -9,15 +9,15 @@ use crate::model::{Component, Id, Model};
 pub(crate) type Key = (String, String, bool, String);
 
 /// One local family shape and every component that places it. Mirroring and instance parameters
-/// are part of the shape key; rotation and translation belong to the placement.
+/// are part of the shape key; rotation and translation belong to the placement. The scene finds its copies an element at a
+/// time ([`SharedComponents::key`]); the whole set is what the tests hold that to.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SharedComponents {
     pub(crate) shapes: Vec<Vec<Piece>>,
     /// Local triangle bounds for each shape, used to bound placed instances without expanding triangles.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) bounds: Vec<Option<[[f64; 3]; 2]>>,
     pub(crate) instances: Vec<ComponentInstance>,
-    /// Each shape's key, and where it is in `shapes`.
-    pub(crate) keys: BTreeMap<Key, usize>,
 }
 
 /// A copy of a local shape: `owner`'s, at `at`, its shape's axes taken to `axes` (each square to the others, any length, so a
@@ -83,6 +83,7 @@ impl SharedComponents {
     }
 
     /// Build each local shape once. No triangles are placed or copied for the instances here.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn new(model: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
         let mut shapes = Vec::new();
         let mut bounds = Vec::new();
@@ -116,7 +117,7 @@ impl SharedComponents {
             };
             instances.push(ComponentInstance::placed(*owner, shape, &model.component_placement(c)));
         }
-        (!cancelled()).then_some(Self { shapes, bounds, instances, keys: indices })
+        (!cancelled()).then_some(Self { shapes, bounds, instances })
     }
 }
 
@@ -148,7 +149,7 @@ fn local_envelope(m: &Model, c: &Component) -> Option<[[f64; 3]; 2]> {
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<Key, Vec<Piece>>,
+    local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,
     /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
     /// most of a project's, found without a key made for each.
     plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
@@ -206,8 +207,12 @@ impl<'a> Components<'a> {
         self.model.shape_key(c)
     }
 
+    /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
     fn local(&mut self, c: &Component) -> &[Piece] {
-        self.local.entry(self.key(c)).or_insert_with(|| self.model.component_local_pieces(c))
+        let model = self.model;
+        self.local
+            .entry(self.key(c))
+            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
@@ -310,6 +315,47 @@ impl<'a> Components<'a> {
         #[cfg(test)]
         assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
         outlines
+    }
+
+    /// Its pieces' plan rings where it is placed: each outline and each hole, without triangles. A tilted component gives
+    /// each piece's hull in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
+    /// snap is built from, so a family's corners and edges are where the plan draws them.
+    pub(crate) fn plan_rings(&mut self, c: &Component) -> Vec<Vec<P2>> {
+        let placed = self.model.component_placement(c);
+        if !placed.upright {
+            return self
+                .corners(c)
+                .iter()
+                .filter_map(|points| {
+                    let hull = crate::geom::hull(
+                        points
+                            .iter()
+                            .map(|p| placed.place(*p))
+                            .filter(|p| p.iter().all(|v| v.is_finite()))
+                            .map(|p| P2(p[0], p[1]))
+                            .collect(),
+                    );
+                    (!hull.is_empty()).then_some(hull)
+                })
+                .collect();
+        }
+        let mut rings = Vec::new();
+        for piece in self.local(c) {
+            for ring in std::iter::once(&piece.outline).chain(&piece.holes) {
+                let placed_ring: Vec<P2> = ring
+                    .iter()
+                    .map(|q| {
+                        let p = placed.place([q.0, q.1, 0.0]);
+                        P2(p[0], p[1])
+                    })
+                    .filter(|q| q.0.is_finite() && q.1.is_finite())
+                    .collect();
+                if placed_ring.len() >= 2 {
+                    rings.push(placed_ring);
+                }
+            }
+        }
+        rings
     }
 
     /// Its pieces where it is placed, as the 3D view draws them ([`crate::hosting::Placement::solid`]): no outline in plan.

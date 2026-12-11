@@ -62,7 +62,7 @@ fn a_sheet_draws_the_title_block_it_names_in_its_corner_in_place_of_the_built_in
     let d = sheet::draw(&s.model, built_in).unwrap();
     assert!(!dark(&png(&d).unwrap(), d.view.px(logo)), "the built-in title box has nothing there");
     // A view placed on it goes above it.
-    let at = sheet::spot(&s.model, own, own, 100.0);
+    let at = sheet::spot(&s.model, own, own, 100.0, 0.0);
     assert!((at.1 - (margins.bottom + 30.0 + 297.0 - margins.top) / 2.0).abs() < 1e-9, "{at:?}");
 }
 

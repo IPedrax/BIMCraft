@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/discord", "destination": "https://discord.gg/aAkWMcevR3", "permanent": false },
+    { "source": "/wiki", "destination": "https://github.com/IPedrax/BIMCraft/wiki", "permanent": false },
+    { "source": "/wiki/:page", "destination": "https://github.com/IPedrax/BIMCraft/wiki/:page", "permanent": false },
+    { "source": "/github", "destination": "https://github.com/IPedrax/BIMCraft", "permanent": false },
+    { "source": "/releases", "destination": "https://github.com/IPedrax/BIMCraft/releases", "permanent": false },
+    { "source": "/downloads", "destination": "/download", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/download/:target", "destination": "/api/download?target=:target" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    }
+  ]
+}

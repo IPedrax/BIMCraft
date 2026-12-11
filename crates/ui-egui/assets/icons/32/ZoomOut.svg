@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ZoomOut</title>
+<g transform="translate(-0.6 -0.6) scale(1.3333)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15.2 15.2 21 21" fill="none" stroke-width="2.4"/>
+<circle cx="10.3" cy="10.3" r="7.1" fill="#f4f4f2"/>
+<path d="M7.2 10.3h6.2" fill="none"/>
+</g>
+</g>
+</svg>

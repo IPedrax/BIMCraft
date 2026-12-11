@@ -163,3 +163,18 @@ fn an_instances_adaptive_point_moves_to_where_its_grip_is_dragged_in_one_undo_st
     assert!(s.execute("adaptive_move", &json!({"id": id, "number": 1, "to": [0, 0]})).is_err());
     assert!(s.execute("adaptive_move", &json!({"id": id, "number": 1, "to": [1e12, 0, 0]})).is_err());
 }
+
+#[test]
+fn family_with_only_adaptive_changes_the_family_in_one_undo_step() {
+    let mut s = Session::new();
+    let (d, ..) = drawn();
+    s.execute("family", &json!({"name":"Drawn panel","types":{"A":{}},"adaptive":d})).unwrap();
+    let adaptive = |s: &Session| s.model.families["Drawn panel"].adaptive.clone();
+    let (before, steps) = (adaptive(&s), s.undo_len());
+    // The Family Editor sends no other key: with `adaptive` missing from the keys that make a change this was read as a read.
+    s.execute("family", &json!({"name":"Drawn panel","adaptive":{"nodes":[]}})).unwrap();
+    assert_eq!(adaptive(&s), Some(Definition::default()));
+    assert_eq!(s.undo_len(), steps + 1);
+    s.execute("undo", &json!({})).unwrap();
+    assert_eq!(adaptive(&s), before);
+}
