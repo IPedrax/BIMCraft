@@ -545,7 +545,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
 msgid "Active"
-msgstr ""
+msgstr "Aktywne"
 
 #: crates/ui-egui/src/standards.rs:169
 msgid "Active (NBR 17067: A4 module folding with ear)"
@@ -2158,7 +2158,7 @@ msgstr "Okablowanie (CB): kliknij jego początek i koniec; łańcuch kliknięć 
 
 #: crates/ui-egui/src/steel.rs:460
 msgid "Calculate"
-msgstr ""
+msgstr "Oblicz"
 
 #: crates/ui-egui/src/properties.rs:4515
 #: crates/ui-egui/src/properties.rs:4518
@@ -2696,7 +2696,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:732
 #: crates/ui-egui/src/publisher.rs:887
 msgid "Clear"
-msgstr ""
+msgstr "Wyczyść"
 
 #: crates/ui-egui/src/graphics.rs:1074
 msgid "Clear Overrides"
@@ -3617,7 +3617,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:3638
 #: crates/ui-egui/src/underlay.rs:392
 msgid "Color"
-msgstr ""
+msgstr "Kolor"
 
 #: crates/ui-egui/src/cad.rs:92
 msgid "Colors"
@@ -7115,7 +7115,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1207
 #: crates/ui-egui/src/stairtype.rs:366
 msgid "Graphics"
-msgstr ""
+msgstr "Grafika"
 
 #: crates/ui-egui/src/settings.rs:696
 msgid "Graphics card"
@@ -7369,7 +7369,7 @@ msgstr ""
 
 #: crates/core/src/lines.rs:181
 msgid "Hidden"
-msgstr ""
+msgstr "Ukryte"
 
 #: crates/core/src/graphics.rs:323
 msgid "Hidden Line"
@@ -7487,7 +7487,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:258
 #: crates/ui-egui/src/properties.rs:267
 msgid "Host"
-msgstr ""
+msgstr "Obiekt bazowy"
 
 #: crates/ui-egui/src/adaptive_editor.rs:263
 msgid "Host (xyz)"
@@ -7909,7 +7909,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:58
 #: crates/ui-egui/src/parameters.rs:1444
 msgid "Instance"
-msgstr ""
+msgstr "Egzemplarz"
 
 #: crates/ui-egui/src/adaptive_editor.rs:261
 msgid "Instance (xyz)"
@@ -8391,7 +8391,7 @@ msgstr ""
 #: crates/ui-egui/src/titleblocks.rs:498
 #: crates/ui-egui/src/titleblocks.rs:503
 msgid "Left"
-msgstr ""
+msgstr "Lewy"
 
 #: crates/ui-egui/src/standards.rs:131
 msgid "Left Filing / Binding Margin:"
@@ -8686,7 +8686,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5636
 msgid "Link"
-msgstr ""
+msgstr "Łącze"
 
 #: crates/ui-egui/src/lib.rs:5652
 msgid "Link CAD"
@@ -8835,7 +8835,7 @@ msgstr ""
 #: crates/ui-egui/src/plugins.rs:506
 #: crates/ui-egui/src/properties.rs:484
 msgid "Loaded"
-msgstr ""
+msgstr "Załadowano"
 
 #: crates/ui-egui/src/shortcuts.rs:241
 msgid "Loaded {} shortcuts from file."
@@ -9144,7 +9144,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:358
 #: crates/ui-egui/src/lib.rs:1638
 msgid "Manage"
-msgstr ""
+msgstr "Zarządzaj"
 
 #: crates/ui-egui/src/presets.rs:181
 msgid "Manage Presets…"
@@ -9152,7 +9152,7 @@ msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:830
 msgid "Manual"
-msgstr ""
+msgstr "Ręczny"
 
 #: crates/ui-egui/src/coordinates.rs:33
 msgid "Map System"
@@ -9543,7 +9543,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:5104
 #: crates/ui-egui/src/parameters.rs:1099
 msgid "Modify"
-msgstr ""
+msgstr "Modyfikuj"
 
 #: crates/ui-egui/src/editor/sketch.rs:1516
 msgid "Modify (MD): pick lines of the sketch, and drag their ends"
@@ -10131,7 +10131,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1437
 #: crates/ui-egui/src/properties.rs:988
 msgid "No"
-msgstr ""
+msgstr "Nie"
 
 #: crates/ui-egui/src/assistant.rs:140
 #: crates/ui-egui/src/assistant.rs:426
@@ -10443,7 +10443,7 @@ msgstr ""
 #: crates/ui-egui/src/panelsched.rs:202
 #: crates/ui-egui/src/parameters.rs:1090
 msgid "Notes"
-msgstr ""
+msgstr "Notatki"
 
 #: crates/ui-egui/src/reinforce.rs:542
 msgid "Notes of the check, the bars are made:"
@@ -10565,7 +10565,7 @@ msgstr ""
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/workplane.rs:353
 msgid "OK"
-msgstr ""
+msgstr "OK"
 
 #: crates/ui-egui/src/properties.rs:4071
 msgid "Object Snaps"
@@ -10603,7 +10603,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:4091
 #: crates/ui-egui/src/properties.rs:4094
 msgid "Off"
-msgstr ""
+msgstr "Wyłączone"
 
 #: crates/ui-egui/src/steel.rs:273
 msgid "Off a coil"
@@ -11070,7 +11070,7 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:566
 #: crates/ui-egui/src/properties.rs:3124
 msgid "Panel"
-msgstr ""
+msgstr "Rozdzielnica"
 
 #: crates/ui-egui/src/mep.rs:211
 msgid "Panel Schedule"
@@ -11157,7 +11157,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1246
 #: crates/ui-egui/src/parameters.rs:1660
 msgid "Parameters"
-msgstr ""
+msgstr "Parametry"
 
 #: crates/ui-egui/src/properties.rs:525
 msgid "Parent View"
@@ -11186,7 +11186,7 @@ msgstr ""
 #: crates/ui-egui/src/context.rs:130
 #: crates/ui-egui/src/editor/document.rs:625
 msgid "Paste"
-msgstr ""
+msgstr "Wklej"
 
 #: crates/ui-egui/src/clipboard.rs:205
 msgid "Paste (Ctrl+V), and its Aligned options"
@@ -11328,7 +11328,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:449
 #: crates/ui-egui/src/templates.rs:709
 msgid "Phase"
-msgstr ""
+msgstr "Faza"
 
 #: crates/ui-egui/src/panelsched.rs:87
 msgid "Phase Columns"
@@ -11727,7 +11727,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1062
 msgid "Pipe"
-msgstr ""
+msgstr "Rura"
 
 #: crates/ui-egui/src/mep.rs:308
 msgid "Pipe (PI): click its start and its end; a chain of clicks makes a pipe for each step"
@@ -12025,7 +12025,7 @@ msgstr ""
 
 #: crates/ui-egui/src/templates.rs:45
 msgid "Plan"
-msgstr ""
+msgstr "Rzut"
 
 #: crates/core/src/schedule.rs:350
 msgid "Plan Area"
@@ -12240,7 +12240,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1516
 #: crates/ui-egui/src/linestyles/creator.rs:117
 msgid "Preview"
-msgstr ""
+msgstr "Podgląd"
 
 #: crates/ui-egui/src/editor/document.rs:1821
 msgid "Preview Visibility"
@@ -12256,7 +12256,7 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:365
 msgid "Print"
-msgstr ""
+msgstr "Drukuj"
 
 #: crates/ui-egui/src/browser.rs:511
 msgid "Print Set {}"
@@ -12499,7 +12499,7 @@ msgstr ""
 
 #: crates/ui-egui/src/publisher.rs:468
 msgid "Publish"
-msgstr ""
+msgstr "Opublikuj"
 
 #: crates/ui-egui/src/publisher.rs:564
 msgid "Publish to"
@@ -12623,7 +12623,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1201
 msgid "Railing"
-msgstr ""
+msgstr "Poręcz"
 
 #: crates/ui-egui/src/lib.rs:5266
 msgid "Railing: click a stair or a ramp for one down each side, or click a path and press Enter"
@@ -13319,7 +13319,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1527
 #: crates/ui-egui/src/properties.rs:276
 msgid "Revision"
-msgstr ""
+msgstr "Poprawka"
 
 #: crates/ui-egui/src/draw.rs:703
 msgid "Revision Cloud"
@@ -13462,7 +13462,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:687
 msgid "Room"
-msgstr ""
+msgstr "Pomieszczenie"
 
 #: crates/ui-egui/src/lib.rs:5273
 msgid "Room & Area"
@@ -13621,7 +13621,7 @@ msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:327
 msgid "Row"
-msgstr ""
+msgstr "Wiersz"
 
 #: crates/ui-egui/src/curtain.rs:327
 msgid "Row Fit"
@@ -13823,7 +13823,7 @@ msgstr ""
 
 #: crates/ui-egui/src/settings.rs:763
 msgid "Saving"
-msgstr ""
+msgstr "Zapisywanie"
 
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
@@ -13848,7 +13848,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2987
 msgid "Schedule"
-msgstr ""
+msgstr "Zestawienie"
 
 #: crates/ui-egui/src/properties.rs:334
 msgid "Schedule Level"
@@ -13957,7 +13957,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:5535
 #: crates/ui-egui/src/underlay.rs:382
 msgid "Section"
-msgstr ""
+msgstr "Przekrój"
 
 #: crates/ui-egui/src/lib.rs:5534
 msgid "Section (CR): click its start, then its end; it looks to the left of the line"
@@ -14272,7 +14272,7 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:1506
 #: crates/ui-egui/src/editor/options.rs:19
 msgid "Shared"
-msgstr ""
+msgstr "Wspólny"
 
 #: crates/ui-egui/src/coordinates.rs:47
 msgid "Shared (the survey's, the site's)"
@@ -14897,7 +14897,7 @@ msgstr ""
 
 #: crates/core/src/model.rs:2494
 msgid "South"
-msgstr ""
+msgstr "Południe"
 
 #: crates/core/src/panel_schedule.rs:305
 msgid "Space"
@@ -15042,7 +15042,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1135
 msgid "Stair"
-msgstr ""
+msgstr "Schody"
 
 #: crates/ui-egui/src/lang.rs:30
 msgid "Stair: click where it starts, then which way it climbs"
@@ -15304,7 +15304,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1157
 msgid "Subcategory"
-msgstr ""
+msgstr "Podkategoria"
 
 #: crates/ui-egui/src/background_grid.rs:161
 #: crates/ui-egui/src/footer.rs:459
@@ -15579,7 +15579,7 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:785
 #: crates/ui-egui/src/export/mod.rs:157
 msgid "Table"
-msgstr ""
+msgstr "Tabela"
 
 #: crates/ui-egui/src/classification.rs:395
 msgid "Tables"
@@ -16709,7 +16709,7 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:788
 #: crates/ui-egui/src/export/mod.rs:944
 msgid "Title"
-msgstr ""
+msgstr "Tytuł"
 
 #: crates/ui-egui/src/properties.rs:3263
 msgid "Title Block"
@@ -17260,7 +17260,7 @@ msgstr ""
 #: crates/ui-egui/src/groups.rs:398
 #: crates/ui-egui/src/groups.rs:549
 msgid "Ungroup"
-msgstr ""
+msgstr "Rozgrupuj"
 
 #: crates/ui-egui/src/groups.rs:397
 msgid "Ungroup (UG): its members as plain elements, where they are"
@@ -17304,7 +17304,7 @@ msgstr ""
 
 #: crates/ui-egui/src/clouds.rs:65
 msgid "Units"
-msgstr ""
+msgstr "Jednostki"
 
 #: crates/ui-egui/src/dimtypes.rs:179
 #: crates/ui-egui/src/spots.rs:346
@@ -17313,7 +17313,7 @@ msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:168
 msgid "Unlock"
-msgstr ""
+msgstr "Odblokuj"
 
 #: crates/ui-egui/src/canvas.rs:5388
 msgid "Unlock alignment"
@@ -17602,7 +17602,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:2000
 #: crates/ui-egui/src/graphics.rs:877
 msgid "Visibility"
-msgstr ""
+msgstr "Widoczność"
 
 #: crates/ui-egui/src/templates.rs:210
 #: crates/ui-egui/src/templates.rs:257
@@ -17903,7 +17903,7 @@ msgstr ""
 
 #: crates/core/src/model.rs:2496
 msgid "West"
-msgstr ""
+msgstr "Zachód"
 
 #: crates/ui-egui/src/settings.rs:736
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
@@ -18267,7 +18267,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1437
 #: crates/ui-egui/src/properties.rs:987
 msgid "Yes"
-msgstr ""
+msgstr "Tak"
 
 #: crates/ui-egui/src/editor.rs:266
 #: crates/ui-egui/src/parameters.rs:35
@@ -19990,7 +19990,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:300
 msgctxt "category"
 msgid "Beam"
-msgstr ""
+msgstr "Belka"
 
 #: crates/ui-egui/src/lang.rs:320
 msgctxt "category"
@@ -20015,17 +20015,17 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:287
 msgctxt "category"
 msgid "Ceiling"
-msgstr ""
+msgstr "Sufit"
 
 #: crates/ui-egui/src/lang.rs:322
 msgctxt "category"
 msgid "Circuit"
-msgstr ""
+msgstr "Obwód"
 
 #: crates/ui-egui/src/lang.rs:264
 msgctxt "category"
 msgid "Column"
-msgstr ""
+msgstr "Kolumna"
 
 #: crates/ui-egui/src/lang.rs:265
 msgctxt "category"
@@ -20035,7 +20035,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:306
 msgctxt "category"
 msgid "Conduit"
-msgstr ""
+msgstr "Korytko"
 
 #: crates/ui-egui/src/lang.rs:298
 msgctxt "category"
@@ -20065,12 +20065,12 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:258
 msgctxt "category"
 msgid "Dimension"
-msgstr ""
+msgstr "Wymiar"
 
 #: crates/ui-egui/src/lang.rs:252
 msgctxt "category"
 msgid "Door"
-msgstr ""
+msgstr "Drzwi"
 
 #: crates/ui-egui/src/lang.rs:310
 msgctxt "category"
@@ -20085,7 +20085,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:305
 msgctxt "category"
 msgid "Duct"
-msgstr ""
+msgstr "Kanał"
 
 #: crates/ui-egui/src/lang.rs:311
 msgctxt "category"
@@ -20105,7 +20105,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:261
 msgctxt "category"
 msgid "Elevation"
-msgstr ""
+msgstr "Elewacja"
 
 #: crates/ui-egui/src/lang.rs:291
 msgctxt "category"
@@ -20115,7 +20115,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:254
 msgctxt "category"
 msgid "Floor"
-msgstr ""
+msgstr "Strop"
 
 #: crates/ui-egui/src/lang.rs:302
 msgctxt "category"
@@ -20135,7 +20135,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:257
 msgctxt "category"
 msgid "Grid"
-msgstr ""
+msgstr "Siatka"
 
 #: crates/ui-egui/src/lang.rs:277
 msgctxt "category"
@@ -20195,7 +20195,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:304
 msgctxt "category"
 msgid "Pipe"
-msgstr ""
+msgstr "Rura"
 
 #: crates/ui-egui/src/lang.rs:271
 msgctxt "category"
@@ -20235,7 +20235,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:294
 msgctxt "category"
 msgid "Railing"
-msgstr ""
+msgstr "Poręcz"
 
 #: crates/ui-egui/src/lang.rs:293
 msgctxt "category"
@@ -20250,12 +20250,12 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:286
 msgctxt "category"
 msgid "Roof"
-msgstr ""
+msgstr "Dach"
 
 #: crates/ui-egui/src/lang.rs:255
 msgctxt "category"
 msgid "Room"
-msgstr ""
+msgstr "Pomieszczenie"
 
 #: crates/ui-egui/src/lang.rs:299
 msgctxt "category"
@@ -20265,12 +20265,12 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:316
 msgctxt "category"
 msgid "Schedule"
-msgstr ""
+msgstr "Zestawienie"
 
 #: crates/ui-egui/src/lang.rs:260
 msgctxt "category"
 msgid "Section"
-msgstr ""
+msgstr "Przekrój"
 
 #: crates/ui-egui/src/lang.rs:288
 msgctxt "category"
@@ -20280,7 +20280,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:262
 msgctxt "category"
 msgid "Sheet"
-msgstr ""
+msgstr "Arkusz"
 
 #: crates/ui-egui/src/lang.rs:284
 msgctxt "category"
@@ -20300,7 +20300,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:285
 msgctxt "category"
 msgid "Stair"
-msgstr ""
+msgstr "Schody"
 
 #: crates/ui-egui/src/lang.rs:303
 msgctxt "category"
@@ -20320,7 +20320,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:259
 msgctxt "category"
 msgid "Tag"
-msgstr ""
+msgstr "Opis"
 
 #: crates/ui-egui/src/lang.rs:312
 msgctxt "category"
@@ -20350,7 +20350,7 @@ msgstr "Ściana"
 #: crates/ui-egui/src/lang.rs:253
 msgctxt "category"
 msgid "Window"
-msgstr ""
+msgstr "Okno"
 
 #: crates/ui-egui/src/lang.rs:308
 msgctxt "category"
@@ -20740,12 +20740,12 @@ msgstr ""
 #: crates/core/src/triad.rs:114
 msgctxt "side"
 msgid "Back"
-msgstr ""
+msgstr "Wstecz"
 
 #: crates/core/src/triad.rs:112
 msgctxt "side"
 msgid "Bottom"
-msgstr ""
+msgstr "Dół"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"
@@ -20755,17 +20755,17 @@ msgstr ""
 #: crates/core/src/triad.rs:115
 msgctxt "side"
 msgid "Left"
-msgstr ""
+msgstr "Lewy"
 
 #: crates/core/src/triad.rs:116
 msgctxt "side"
 msgid "Right"
-msgstr ""
+msgstr "Prawy"
 
 #: crates/core/src/triad.rs:111
 msgctxt "side"
 msgid "Top"
-msgstr ""
+msgstr "Góra"
 
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
