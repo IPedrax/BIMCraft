@@ -96,10 +96,17 @@ pub struct Described {
     pub link: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
-    /// The Settings window, or `null` when the plugin has none. The key is required even when it is null.
+    /// The Settings window, or `null` when the plugin has none. The key is required even when it is null: a plain
+    /// `Option` would take a missing key for `null`, and a plugin that forgot it would lose its Settings without a word.
+    #[serde(deserialize_with = "required_settings")]
     pub settings: Option<Settings>,
     pub panels: Vec<Panel>,
     pub functions: Vec<Function>,
+}
+
+/// Parses `settings`, present or `null`: with [`Described::settings`] not defaulted, a missing key is an error naming it.
+fn required_settings<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Settings>, D::Error> {
+    Option::<Settings>::deserialize(deserializer)
 }
 
 impl Described {
