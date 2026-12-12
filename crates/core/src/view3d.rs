@@ -275,7 +275,7 @@ impl Tri {
 
     /// The colour of its edges in `look`.
     fn edge(&self, look: &Look, base: Rgb) -> Rgb {
-        look.edge_of(self.curtain_part(), self.owner, base)
+        look.sub_edge(self.owner, self.part).unwrap_or_else(|| look.edge_of(self.curtain_part(), self.owner, base))
     }
 }
 
@@ -2295,7 +2295,7 @@ fn solids_in_with(
                         shared: false,
                         cut,
                         vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                        part: 0,
+                        part: piece.sub.map_or(0, crate::subcategory::tag),
                     });
                 }
             }
@@ -2497,7 +2497,7 @@ fn solids_in_with(
                             shared: false,
                             cut,
                             vis: crate::family::visibility::packed(piece.vis, x),
-                            part: 0,
+                            part: piece.sub.map_or(0, crate::subcategory::tag),
                         });
                     }
                 } else if let Some(w) = m.wall(o.host)

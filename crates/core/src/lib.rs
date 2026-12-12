@@ -115,6 +115,8 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_form_subcategory_tests;
+#[cfg(test)]
 mod family_nested_tests;
 #[cfg(test)]
 mod family_options_tests;
@@ -132,6 +134,8 @@ mod family_section_tests;
 mod family_sketch_lock_tests;
 #[cfg(test)]
 mod family_sketch_tests;
+#[cfg(test)]
+mod family_subcategory_tests;
 #[cfg(test)]
 mod family_transform_tests;
 #[cfg(test)]
@@ -356,6 +360,7 @@ pub mod standards;
 pub mod step;
 pub mod storm;
 pub mod styles;
+pub mod subcategory;
 #[cfg(test)]
 mod symbol_region_tests;
 pub mod symbol_set;

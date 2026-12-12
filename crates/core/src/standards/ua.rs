@@ -43,7 +43,7 @@ pub(super) fn line_weights(_units: Units) -> LineWeights {
 
 /// ДСТУ Б А.2.4-7:2009 and ДСТУ Б А.2.4-6:2009: the starting hierarchy of cut and projected lines.
 pub(super) fn object_styles() -> BTreeMap<&'static str, ObjectStyle> {
-    let style = |cut: f64, projection: f64| ObjectStyle { cut: Pen::nearest(cut), projection: Pen::nearest(projection) };
+    let style = |cut: f64, projection: f64| ObjectStyle::pens(Pen::nearest(projection), Pen::nearest(cut));
     BTreeMap::from([
         ("wall", style(0.50, 0.35)),
         ("column", style(0.70, 0.35)),

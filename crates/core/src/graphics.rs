@@ -252,6 +252,11 @@ pub fn sub(key: &str) -> Option<&'static Sub> {
     SUBCATEGORIES.iter().find(|s| s.key == key)
 }
 
+/// The category subcategory `key` is of: a built-in one's, or a family's ([`crate::subcategory::parent`]).
+pub fn parent_of(key: &str) -> Option<&str> {
+    sub(key).map(|s| s.parent).or_else(|| crate::subcategory::parent(key))
+}
+
 /// The subcategories of category `parent`, in order.
 pub fn subcategories(parent: &str) -> impl Iterator<Item = &'static Sub> + '_ {
     SUBCATEGORIES.iter().filter(move |s| s.parent == parent)
@@ -842,7 +847,7 @@ impl Graphics {
             Some(o) => o.hidden || (off_unless_shown(c) && !o.shown),
             None => off_unless_shown(c),
         };
-        own || sub(c).is_some_and(|s| self.hides(s.parent)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
+        own || parent_of(c).is_some_and(|p| self.hides(p)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
     }
 
     /// These with `component` split into the family categories it names: each takes its own override laid over it, and
@@ -865,7 +870,7 @@ impl Graphics {
         if own {
             return Some(c);
         }
-        let parent = sub(c).map(|s| s.parent).or_else(|| COMPONENTS.contains(&c).then_some(COMPONENT))?;
+        let parent = parent_of(c).or_else(|| COMPONENTS.contains(&c).then_some(COMPONENT))?;
         self.hidden_by(parent)
     }
 
@@ -880,7 +885,7 @@ impl Graphics {
             return Err(format!("it applies {} filters; a view applies up to {MAX_APPLIED}", self.filters.len()));
         }
         for (c, o) in &self.categories {
-            if !drawn(c) {
+            if !drawn(c) && m.subcategory(c).is_none() {
                 return Err(format!(
                     "`{c}` isn't a category views draw; there are: {}",
                     MODEL
@@ -1280,6 +1285,9 @@ pub struct Look {
     forms: crate::family::visibility::FormView,
     /// The parts of stairs it hides, a bit for each tag ([`StairPart::tag`]); none, those hidden unless a view shows them.
     parts_hidden: Option<u16>,
+    /// The subcategories of a family's category it hides (a door's Opening, a family's own): the forms drawn in them are left
+    /// out of the solids it draws ([`crate::subcategory::tag`]).
+    subs_hidden: Arc<BTreeSet<String>>,
     /// What the view's rows for a curtain wall's panels and its mullions say.
     parts: [Override; 2],
     /// How far its halftone lies toward the paper: the project's.
@@ -1554,6 +1562,11 @@ impl Look {
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
+        let of_a_family = |k: &str| parent_of(k).is_some_and(|p| COMPONENTS.contains(&p) || p == "door" || p == "window");
+        let hidden: BTreeSet<String> = g.categories.keys().filter(|k| of_a_family(k) && g.hides(k)).cloned().collect();
+        if !hidden.is_empty() {
+            look.subs_hidden = Arc::new(hidden);
+        }
         look
     }
 
@@ -1641,9 +1654,29 @@ impl Look {
         !self.hidden.contains(&id)
     }
 
-    /// Whether the view draws part `part` of element `id` (a stair's, by its tag; 0, the whole of it).
+    /// Whether the view draws part `part` of element `id` (a stair's, by its tag; a family's form drawn in a subcategory, by
+    /// that subcategory's tag, [`crate::subcategory::tag`]; 0, the whole of it).
     pub fn shows_part(&self, id: Id, part: u8) -> bool {
+        if part >= crate::subcategory::FIRST_TAG {
+            return self.shows(id) && (self.subs_hidden.is_empty() || crate::subcategory::of_tag(part).is_none_or(|k| self.shows_sub(k)));
+        }
         self.shows(id) && (part == 0 || self.parts_hidden.unwrap_or_else(|| parts_mask(None)) & (1u16 << part.min(15)) == 0)
+    }
+
+    /// Whether the view draws what a family draws in subcategory `key` of its category: a form's solid, a symbol.
+    pub fn shows_sub(&self, key: &str) -> bool {
+        !self.subs_hidden.contains(key)
+    }
+
+    /// The colour of the edges of element `id`'s solids tagged `part` where the view's row of the subcategory that tag is
+    /// ([`crate::subcategory::tag`]) gives its projection lines one; none where it gives none.
+    pub(crate) fn sub_edge(&self, id: Id, part: u8) -> Option<Rgb> {
+        if part < crate::subcategory::FIRST_TAG || self.sub_paint.is_empty() {
+            return None;
+        }
+        let o = self.sub_paint.get(&(id, crate::subcategory::of_tag(part)?))?;
+        let [r, g, b] = o.projection.color?;
+        Some(if o.halftone { self.fade.apply(Rgb(r, g, b)) } else { Rgb(r, g, b) })
     }
 
     /// The colour of element `id`'s fill where the view cuts it, which is `default` unless it says
@@ -1701,6 +1734,7 @@ impl Look {
             && self.paint.is_empty()
             && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
+            && self.subs_hidden.is_empty()
             && self.parts.iter().all(Override::is_empty)
     }
 
@@ -1883,11 +1917,16 @@ impl<'a> Each<'a> {
         };
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
         // A subcategory's row, over its category's: what its lines are drawn with where it says something.
-        for s in subcategories(cat) {
-            if let Some(row) = g.categories.get(s.key) {
+        // A family's is held by a key that lives as long as a built-in one's, as a drawing tags its lines with it: made
+        // only for one this view has a row of.
+        let built_in = subcategories(cat).map(|s| (s.key, g.categories.get(s.key)));
+        let theirs =
+            m.subcategories_of(cat).filter_map(|(k, _)| g.categories.get(&k).map(|row| (crate::subcategory::intern(&k), Some(row))));
+        for (key, row) in built_in.chain(theirs) {
+            if let Some(row) = row {
                 let o = layered(row.over(&category));
                 if !o.is_empty() {
-                    look.sub_paint.insert((id, s.key), o);
+                    look.sub_paint.insert((id, key), o);
                 }
             }
         }

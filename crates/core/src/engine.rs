@@ -825,6 +825,11 @@ impl Session {
                 } else {
                     self.model_mut().resolve();
                 }
+                // A family loaded or reloaded brings its subcategories: one the project hasn't got is added with the family's
+                // style, one it has keeps the project's.
+                if self.model.subcategories_unmerged() {
+                    self.model_mut().merge_subcategories();
+                }
                 // A view deleted leaves the print sets it was in.
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();

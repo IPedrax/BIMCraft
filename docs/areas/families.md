@@ -384,7 +384,7 @@ and Forms as a category, in the view shown for good (*View graphics*, below); wh
 or the wall as a category) stays hidden for now. In an adaptive family, whose views hide for now only, it is greyed. It acts on
 what is selected: the form selected in a family that isn't adaptive, the points, lines and forms selected in
 the modelling view; the selection goes. A family has no categories of elements, so the view's own stand for them, as Revit's
-family editor names them: Forms (solid and void alike: forms have no subcategory), Reference Points, Lines, Reference Planes (the
+family editor names them: Forms (solid and void alike, whatever subcategory a solid one is drawn in), Reference Points, Lines, Reference Planes (the
 datums and the family's planes the modelling view draws) and, in a door's or a window's preview, the wall it stands in. Only forms,
 points and lines are selected, so they are what HC hides; IC hides every other category the view draws, and HI the reference
 planes or the wall with the other elements. The preview leaves a hidden solid form out of what it draws (`temp_hide::without`; a
@@ -497,8 +497,8 @@ FE-19. A family has no object styles, materials or units of its own: it names th
 tab opens the project's own Object Styles, Materials and Project Units, each saying in itself that it changes the project's now,
 not on Load into Project (`editor::PROJECT_NOTE_*`): their changes are the project's commands and steps, which the family's Undo
 leaves and the project's Undo takes back. Object Styles lists the family's category and its subcategories first
-(`ObjectStylesDialog::for_family`); a family's subcategories are among the project's rows, since a family may name only those
-(`Family::check`). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
+(`ObjectStylesDialog::for_family`), with the subcategories the family defines, a Delete on each, which change the family, not the
+project ([plan symbols](#plan-symbols)). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
 unticked, a parameter or a nested family only where it is shown unused. Its name appears nowhere else in the family as a file
 holds it (formulas, forms, labels, dimensions, type values, visibility formulas, connectors, nested instances' parameters, the
 nested definitions), it is no reporting or shared parameter, no component or door or window of the project holds a value of it,
@@ -1660,13 +1660,60 @@ all; a patterned fill's lines, as a filled region's patterns, take only halftone
 under a black outline, and a filter that colours sockets red still does.
 
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
-`Opening` for a door or a window; `Family::check` refuses a name its category has none of, saying which it has); a view hides and
-restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
-windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's subcategories.
+`Opening` for a door or a window, or one the family defines; `Family::check` refuses a name neither has, saying which there are);
+a view hides and restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter
+doors' swings and the windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's
+subcategories and the family's own.
+
+A solid form may name one the same way (`Form::subcategory`, a built-in one of its category or one of the family's own, any
+case); `Family::check` refuses a name neither has, and refuses one on a void, which is never drawn (made a void in the Family
+Editor, a form leaves the one it had). Its pieces carry the key (`Piece::sub`, a nested family's under its own category), and its
+lines take that subcategory's object style and a view's row of it, under the filters and the element's own override, as a
+symbol's do: its outline in a plan, its cut in a section (outlined on its own, not run together with the component's other
+cuts) and in the family's own plan (`render::family_plan`, in the subcategory's cut pen where the rest keep the cut pen). A view
+that hides the subcategory leaves that form out of the plan, a section's cut, and the 3D view's and sections' and elevations'
+pictures, and draws the rest of the component; its category hidden hides all of it. In those pictures (hidden line, shaded) a
+form's solid takes the view's row of its subcategory for its edges' colour, as its element's row colours them; they draw no pens
+or line patterns, a category's or a subcategory's, so the Object Styles' pens, colour and pattern don't reach them, nor shaded
+faces. IFC export doesn't write a form's subcategory. A selected solid form's Properties (Identity Data) pick it from the
+category's subcategories and the family's own, and a rename or a Delete in the family's Object Styles follows into the forms
+drawn in it as into the symbols (`family_form_subcategory_tests.rs`, `tests/family_subcategories.rs`). It rides format 21.
+
+A family defines subcategories of its own (`subcategories`, `crate::subcategory`), as drafting tools do: each `{name,
+projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (one of the
+family's own line patterns by name; none: solid) the style it starts with in a project that hasn't got it. `Family::check`
+refuses a blank name or one of more than 100 characters or lines, a name twice in any case, a name of one of its category's
+built-in subcategories (a door's Opening), a pen that isn't one, a pattern the family hasn't got, and more than 64.
+
+A family carries its own line patterns (`line_patterns`, `{name: segments}` as a project's `line_pattern` makes them), which its
+template starts it with: File > New > Family gives a new family a project's starter patterns in the project's language, less the
+grid types' (`lines::family_patterns`). They are named as a project's are (not Solid, no spaces round a name, at most 256,
+`subcategory::check_family_patterns`). The family document's Object Styles picks a family row's pattern among them; its scratch
+project draws with the family's own readings. Whenever the `family` command puts a family in the project (a load from a file
+or a definition, Load into Project, a family made or changed by command), the patterns it uses, its nested families' too, that
+the project hasn't got by name are added as the family has them (`subcategory::used_patterns`: those its subcategories name,
+the only thing in a family that names a line pattern); one of a name the project has keeps the project's reading, as a
+subcategory keeps the project's style (`Model::merge_line_patterns`). One the family only carries never comes, so a starter
+pattern the project deleted stays deleted, and a template's English names don't appear beside a project's translated ones. A subcategory merged from a family the project got any
+other way (a library insert, a scratch project) brings the pattern its style names the same way (`Model::merge_subcategories`),
+so nothing a style draws with is lost. Its key is its category's and its name in lower case (`lighting:lens`,
+`subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.
+When a family is loaded or reloaded (any command after which a family defines one the project hasn't got: the engine's
+`Model::merge_subcategories`), its subcategories merge into the project's (`Model::subcategories`, `{category, name}`): one the
+project has of that category, by name in any case, keeps the project's style and its name as first brought; one it hasn't is
+added with the family's style, kept among the Object Styles where it isn't its category's. So two families naming Lens share
+one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves the project's Lens as the project set it. Undo
+takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
+The family document's Object Styles (Manage) edits them: its own rows are under its category's, a name to type and Delete on each, the name typed, the
+pens, colour and pattern picked (Solid or one of the family's patterns; the category rows, which change the project, pick among
+the project's); New adds one by the name typed, Delete takes one away and a symbol or a form drawn in it goes back to
+its category, and a rename follows into the symbols and forms drawn in it. They are a step of the family's history, not the project's,
+and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
-and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
-as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
+and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply; a
+symbol given a `color` is marked `BY_CATEGORY_OWN_COLOUR`, which takes the style's pen and pattern and keeps its colour, whatever
+it is, the ink's too), dots as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
 letters never are: they are always drawn at 0 degrees in the view, left to right with a horizontal baseline, however the component
 stands (the simplest rule; no flipping by quadrant). Symbols are annotation of the component's level: they draw in that level's
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
@@ -1674,9 +1721,11 @@ on no other level's; the forms are outlined by the old rule (whole while any of 
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
 all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
-out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
-refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
-(an unknown field), so neither is lost without a word.
+out or refused, so the file format is unchanged. A component's `fill`, `color` and a family's `subcategories` and `line_patterns` came with format 21 (see `FORMAT`): a project of 21 is
+refused by a build that reads up to 20, and a family as a project or a command's `definition` holds it is refused by an older
+build's strict reading (an unknown field). A family file loaded by `path`, which has no format, keeps opening in an older build
+with the field left out and a warning naming it (`\`line_patterns\` in Lamp.json is not a family's and was left out`), as every
+family file field has always been treated, so it is never lost without a word.
 
 
 ## Symbol sets
