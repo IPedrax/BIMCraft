@@ -696,6 +696,7 @@ impl FamilyEditor {
         click: Option<Pos2>,
     ) -> Option<String> {
         self.views.ghost_3d.clear();
+        let snaps = self.active_snaps();
         let m = self.views.modify.as_ref()?;
         // Its points were another view's: here it starts again, where it can work at all.
         if m.which.is_some() {
@@ -887,7 +888,7 @@ impl FamilyEditor {
         }
         // The marks, the rubber band and what is taken where the click would put it.
         let Some(m) = self.views.modify.as_ref() else { return said };
-        let (tool, o, snaps) = (m.tool, self.views.modify_options.clone(), self.snaps);
+        let (tool, o) = (m.tool, self.views.modify_options.clone());
         let hover = response.hover_pos().filter(|p| pane.contains(*p)).and_then(|p| at(p).ok());
         let under = response.hover_pos().filter(|p| pane.contains(*p));
         let axis_pick = under.and_then(&axis_at).and_then(Result::ok);
@@ -1364,7 +1365,15 @@ impl FamilyEditor {
     ) -> Option<String> {
         let m = self.views.modify.clone()?;
         let o = self.views.modify_options.clone();
-        let snaps = self.snaps;
+        let snaps = self.active_snaps();
+        let took_point = match m.tool {
+            Tool::Mirror { draw: false, .. } => axis.is_some(),
+            Tool::Offset => matches!(offset, Some(Ok(_))),
+            _ => true,
+        };
+        if took_point {
+            self.snap_once = None;
+        }
         let set = |ed: &mut FamilyEditor, tool: Tool| {
             if let Some(m) = ed.views.modify.as_mut() {
                 m.tool = tool;

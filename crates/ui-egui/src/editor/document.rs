@@ -18,6 +18,34 @@ use bimcraft_core::adaptive::{Definition, Evaluated, Plane, PointType, WorkPlane
 use bimcraft_core::units::Units;
 use egui::{Align2, Event, FontId, Frame, Margin, UiBuilder};
 
+/// Tool identity for a pending snap override. Picks and previews can change without changing the tool.
+#[derive(PartialEq)]
+pub(crate) struct SnapTool {
+    adaptive: (std::mem::Discriminant<Draw>, bool, bool),
+    sketch: Option<SketchSnapTool>,
+    drawing: Option<bool>,
+    symbol: Option<super::views::SymbolKind>,
+    modify: Option<&'static str>,
+    dimension: Option<bimcraft_core::family::DimKind>,
+    picking: Option<super::work_plane::Picking>,
+    measuring: bool,
+    witnessing: bool,
+    aligning: bool,
+    pivoting: bool,
+    pasting: bool,
+    placing: bool,
+    zooming: bool,
+}
+
+#[derive(PartialEq)]
+struct SketchSnapTool {
+    guid: bimcraft_core::ids::Guid,
+    part: super::sketch::Part,
+    shape: Option<bimcraft_core::draw::Shape>,
+    axis: bool,
+    modify: Option<&'static str>,
+}
+
 /// Row-major tiles in the clear canvas. Every open view has a stable pane as tabs change.
 pub(crate) fn family_tile_rects(area: Rect, count: usize) -> Vec<Rect> {
     if count == 0 {
@@ -177,6 +205,36 @@ fn followed<T: PartialEq>(before: &[T], after: &[T], i: usize, guid: impl Fn(&T)
 }
 
 impl FamilyEditor {
+    pub(crate) fn snap_tool(&self) -> SnapTool {
+        let v = &self.views;
+        SnapTool {
+            adaptive: (
+                std::mem::discriminant(&self.modeller.tool),
+                matches!(self.modeller.tool, Draw::Move { copy: true, .. }),
+                self.modeller.picking_plane,
+            ),
+            sketch: self.sketch.as_ref().map(|s| SketchSnapTool {
+                guid: s.guid,
+                part: s.part,
+                shape: s.tool,
+                axis: s.axis_tool,
+                modify: s.edit.map(|t| t.label()),
+            }),
+            drawing: v.drawing.map(|_| v.drawing_line),
+            symbol: v.symbol.as_ref().map(|s| s.kind),
+            modify: v.modify.as_ref().map(|m| m.tool.label()),
+            dimension: v.dimensioning.as_ref().map(|_| v.dim_kind),
+            picking: v.picking,
+            measuring: v.measuring.is_some(),
+            witnessing: v.witnessing.is_some(),
+            aligning: v.aligning.is_some(),
+            pivoting: v.pivoting.is_some(),
+            pasting: self.pasting(),
+            placing: self.placing.is_some(),
+            zooming: self.zoom_region_armed(),
+        }
+    }
+
     /// A passive pane may stage a different view, but cannot replace the active pane's error.
     pub(crate) fn passive_picture<T>(&mut self, paint: impl FnOnce(&mut Self) -> T) -> T {
         let problem = self.problem.take();
@@ -1628,9 +1686,14 @@ impl BimApp {
         let Some(mut ed) = self.take_family() else { return };
         // Its own Snaps dialog wins once it changed anything; until then the window's settings seed it.
         if !ed.snaps_edited {
-            ed.snaps = self.snaps_now();
+            ed.snaps = self.snaps;
         }
         ed.snaps_dialog(ui.ctx());
+        if self.snap_once.is_some() && ed.snap_override_tool.as_ref() != Some(&ed.snap_tool()) {
+            self.snap_once = None;
+            ui.ctx().request_repaint();
+        }
+        ed.snap_once = self.snap_once;
         (ed.selecting.by_face, ed.selecting.drag_faces) = (self.select_by_face, self.drag_on_selection);
         let pane = ui.available_rect_before_wrap();
         self.pane = pane;
@@ -1738,6 +1801,14 @@ impl BimApp {
                     StrokeKind::Inside,
                 );
             }
+        }
+        let once = ed.snap_once.take().filter(|_| ed.snap_override_tool.as_ref() == Some(&ed.snap_tool()));
+        if self.snap_once != once {
+            self.snap_once = once;
+            ui.ctx().request_repaint();
+        }
+        if self.snap_once.is_none() {
+            ed.snap_override_tool = None;
         }
         // Zoom In Region's drag, over the view (`zoom.rs`).
         ed.zoom_region_drag(ui, active_pane);
@@ -2163,6 +2234,9 @@ impl BimApp {
             }
         }
         out.extend(["Properties", "Project Browser", "Keyboard Shortcuts"]);
+        out.extend(
+            crate::shortcuts::registry().actions().iter().filter(|a| a.category == crate::shortcuts::Category::Snaps).map(|a| a.label),
+        );
         out
     }
 
@@ -2351,21 +2425,18 @@ impl BimApp {
             let mut handled: Vec<(egui::Key, Option<egui::Key>, egui::Modifiers)> = Vec::new();
             for event in &events {
                 let Event::Key { key, physical_key, pressed: true, repeat: false, modifiers, .. } = event else { continue };
-                // A bare key (Delete, the arrows, the F keys) belongs to the document's own handling, or has no binding of
-                // its own. Only a combination is a chord the registry resolves here.
-                if !(modifiers.ctrl || modifiers.alt || modifiers.command || modifiers.mac_cmd) {
-                    continue;
-                }
-                // A field being typed in keeps its own keys but for the ones a family tab shares with the project.
-                if focused && !matches!(physical_key.unwrap_or(*key), egui::Key::S | egui::Key::K) {
-                    continue;
-                }
                 let physical = physical_key.unwrap_or(*key);
                 let chord = crate::shortcuts::KeyChord::from_event(physical, *modifiers);
                 let Some(action) = self.shortcuts.action_for_chord(&chord).cloned() else { continue };
-                // Only what a family tab does: its own Save, Save As, Find, Undo and Redo, and the window's palettes and
-                // dialogs. A project tool's chord is the project's, and would change it out of sight.
-                if !Self::FAMILY_CHORDS.contains(&action.as_ref()) {
+                let accepted = if crate::shortcuts::is_snap_override(&action) {
+                    !focused
+                } else {
+                    // The document's own handlers still take its ordinary bare keys.
+                    (modifiers.ctrl || modifiers.alt || modifiers.command || modifiers.mac_cmd)
+                        && (!focused || matches!(physical, egui::Key::S | egui::Key::K))
+                        && Self::FAMILY_CHORDS.contains(&action.as_ref())
+                };
+                if !accepted {
                     continue;
                 }
                 handled.push((*key, *physical_key, *modifiers));
@@ -2375,6 +2446,11 @@ impl BimApp {
             crate::consume_key_events(ctx, &handled);
         }
         if ctx.text_edit_focused() {
+            return;
+        }
+        // Escape gives up an override before the drawing or tool it was waiting on.
+        if self.snap_once.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.snap_once = None;
             return;
         }
         // Letters typed, but not while a menu has the keys.

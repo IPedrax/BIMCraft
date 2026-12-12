@@ -270,6 +270,8 @@ impl BimApp {
                     if let Some(sheet) = back.or(last).or_else(|| self.views.last().copied()) {
                         self.open_sheet(sheet);
                     } else {
+                        self.snap_once = None;
+                        self.typed.clear();
                         self.sheet = self.front;
                     }
                 }

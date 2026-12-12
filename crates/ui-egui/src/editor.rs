@@ -658,6 +658,10 @@ pub(crate) struct FamilyEditor {
     pub(crate) sketch: Option<Box<sketch::FormSketch>>,
     /// What the family's plans snap to: the window's until its own Snaps dialog changes them.
     pub(crate) snaps: bimcraft_core::snap::Snaps,
+    /// The window's pending override while the active canvas is drawn.
+    pub(crate) snap_once: Option<crate::Once>,
+    /// The tool in hand when the override was set.
+    pub(crate) snap_override_tool: Option<document::SnapTool>,
     /// The family's Snaps dialog is open, and whether its settings were changed here (which stops the window's own from
     /// replacing them).
     pub(crate) snaps_open: bool,
@@ -826,6 +830,8 @@ impl FamilyEditor {
             views: Default::default(),
             sketch: None,
             snaps: Default::default(),
+            snap_once: None,
+            snap_override_tool: None,
             snaps_open: false,
             snaps_edited: false,
             snap_to_coordinates: false,
@@ -846,6 +852,10 @@ impl FamilyEditor {
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
         ed
+    }
+
+    pub(crate) fn active_snaps(&self) -> bimcraft_core::snap::Snaps {
+        self.snap_once.map_or(self.snaps, crate::Once::snaps)
     }
 
     /// The family's Snaps dialog: what its plans' clicks stick to. Its own settings, not the project's, once changed here.

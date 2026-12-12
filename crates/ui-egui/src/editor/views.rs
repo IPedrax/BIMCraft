@@ -999,7 +999,8 @@ impl FamilyEditor {
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
         let square = ui.input(|i| i.modifiers.shift);
-        let (snaps, snap_to_coordinates) = (self.snaps, self.snap_to_coordinates);
+        let snaps = self.active_snaps();
+        let snap_to_coordinates = self.snap_to_coordinates && self.snap_once.is_none();
         let snap_step = if self.snap_step.is_finite() && self.snap_step > 0.0 { self.snap_step } else { 1.0 };
         let snap_at = |q: P2, from: &[P2]| {
             let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, from, square, &snaps);
@@ -1076,9 +1077,11 @@ impl FamilyEditor {
         {
             if draw.kind == SymbolKind::Line {
                 draw.points.push(p);
+                self.snap_once = None;
                 close = true;
             }
         } else if clicked && let Some(p) = pointer.filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at) {
+            self.snap_once = None;
             match draw.kind {
                 SymbolKind::Label => {
                     self.place_label(p);
@@ -1995,12 +1998,24 @@ impl FamilyEditor {
             Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => snap_targets(f, &values, &c.staged, which, &[]),
             _ => (Vec::new(), Vec::new()),
         };
-        let snaps = self.snaps;
+        let snaps = self.active_snaps();
+        // Perpendicular needs the previous point. Ordinary family snaps keep their existing point-independent behavior.
+        let previous = if self.snap_once.is_some() && snaps.perpendicular {
+            use super::modify::Tool;
+            match self.views.modify.as_ref().map(|m| m.tool) {
+                Some(Tool::Move { from, .. }) | Some(Tool::Mirror { draw: true, start: from }) => from,
+                Some(Tool::Rotate { centre, start, placing: false }) => start.or(centre),
+                Some(Tool::Scale { origin, first }) => first.or(origin),
+                _ => self.views.measuring.as_ref().and_then(|m| m.first),
+            }
+        } else {
+            None
+        };
         let snap_reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
         let snapped = |p: egui::Pos2| {
             let q = at_view(p);
-            let found = bimcraft_core::snap::among(&traces, &segments, &[], q, snap_reach, &[], false, &snaps);
+            let found = bimcraft_core::snap::among(&traces, &segments, &[], q, snap_reach, previous.as_slice(), false, &snaps);
             // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
             if found.kind == bimcraft_core::snap::Kind::Free { q } else { found.at }
         };
@@ -2016,7 +2031,7 @@ impl FamilyEditor {
             let shift = ui.input(|i| i.modifiers.shift);
             super::modify::paint_modify(
                 (&mut self.views.modify, &self.views.modify_options),
-                &self.snaps,
+                &snaps,
                 &painter,
                 hover.map(snapped),
                 (&pieces, &centred),
@@ -2588,6 +2603,7 @@ impl FamilyEditor {
             if self.selection.contains(hit) && (!lone_plane || ctrl) {
                 let lone = self.selected_plane().filter(|_| lone_plane);
                 let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
+                self.snap_once = None;
                 self.views.moving = Some(self.move_drag((base, view, which, pass), &in_view, ctrl, lone));
                 if self.unplaced_connector_selected() {
                     self.views.said = Some(
@@ -2633,18 +2649,22 @@ impl FamilyEditor {
             self.views.still = false;
         }
         let shaking = self.views.still;
+        let finishing_snap = self.snap_once.is_some() && response.drag_stopped_by(PointerButton::Primary);
         let mut move_by: Option<[f64; 3]> = None;
-        if let Some((base, then)) = self.views.moving.as_ref().map(|d| (d.base, d.view))
-            && let Some(raw) = response.interact_pointer_pos().map(|p| held_at(then, p))
-            && response.dragged_by(PointerButton::Primary)
+        if let Some(drag) = self.views.moving.as_ref()
+            && let Some(raw) = response.interact_pointer_pos().map(|p| held_at(drag.view, p))
+            && (response.dragged_by(PointerButton::Primary) || finishing_snap)
             && !shaking
         {
             let shift = ui.input(|i| i.modifiers.shift);
             // A move snaps to the rest of the draft; a copy may snap to the originals, which stay where they are.
-            let avoid: &[Picked] = if ctrl { &[] } else { &in_view };
-            let to = self.snap_in_view(&c.staged, which, &then, raw, &[base], shift, avoid);
-            let P2(dx, dy) = super::drag_move::delta(base, to, shift);
+            let avoid: &[Picked] = if ctrl { &[] } else { &drag.items };
+            let to = self.snap_in_view(&c.staged, which, &drag.view, raw, &[drag.base], shift, avoid);
+            let P2(dx, dy) = super::drag_move::delta(drag.base, to, shift);
             move_by = Some(std::array::from_fn(|k| across[k] * dx + up[k] * dy));
+            if finishing_snap {
+                self.snap_once = None;
+            }
         }
         // A plane of the family's own, selected, dragged square to itself.
         if editable
@@ -2655,7 +2675,7 @@ impl FamilyEditor {
             && self.views.end_drag.is_none()
             && self.views.edge_drag.is_none()
             && self.views.grip.is_none()
-            && response.dragged_by(PointerButton::Primary)
+            && (response.dragged_by(PointerButton::Primary) || finishing_snap)
         {
             // From where the button went down: the drag begins only once the hand has moved on.
             if response.drag_started()
@@ -2668,6 +2688,7 @@ impl FamilyEditor {
                         let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
                         self.views.drag = Some((base, view));
                         self.views.drag_origin = Some(base);
+                        self.snap_once = None;
                     }
                     None => {
                         self.views.drag = None;
@@ -2685,6 +2706,9 @@ impl FamilyEditor {
                 let to = self.snap_in_view(&c.staged, which, &then, raw, &[origin], shift, &avoid);
                 moved = Some((g, c.staged.vector(which, P2(to.0 - base.0, to.1 - base.1))));
                 self.views.drag = Some((to, then));
+                if finishing_snap {
+                    self.snap_once = None;
+                }
             }
         }
         if response.drag_stopped() {
@@ -2839,6 +2863,9 @@ impl FamilyEditor {
                 Err(e) => problem = Some(e),
             }
         }
+        if measure_at.is_some() {
+            self.snap_once = None;
+        }
         // Measure's click: the second lays the ruler, which the status bar reads.
         if let Some(at) = measure_at
             && let Some(text) = self.measure_click(at, which, base.units)
@@ -2984,8 +3011,10 @@ impl FamilyEditor {
         let (traces, segments) = snap_targets(&f, &values, st, which, avoid);
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
-        // No passive angle step from the press: a drag follows the hand, and 15° steps made a vector of its own.
-        let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, &[], false, &self.snaps);
+        // A perpendicular override uses the press as its origin. Other drags avoid passive angle steps from the press.
+        let snaps = self.active_snaps();
+        let from = if self.snap_once.is_some() && snaps.perpendicular { from } else { &[] };
+        let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, from, false, &snaps);
         // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
         // A formed outline's point can carry floating noise (100.000066), so a family's snap lands on a micron.
         if found.kind == bimcraft_core::snap::Kind::Free { q } else { bimcraft_core::geom::micron(found.at) }
