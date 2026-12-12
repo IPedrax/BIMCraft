@@ -4828,10 +4828,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
                 };
                 let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
-                let each = walls(crate::model::RoomArea::Wall)?;
+                // The per-wall boundary is kept where it closes; a room the walls don't close that way still keeps the other two.
+                let each = walls(crate::model::RoomArea::Wall);
                 let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
                 (near(&centre) || near(&finish))
-                    .then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish), each_wall: Some(each) }))
+                    .then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish), each_wall: each }))
             })
             .collect()
     };

@@ -104,7 +104,7 @@ fn visibility_graphics_folds_a_categorys_subcategories_under_it_indented() {
 
 #[test]
 fn a_walls_room_area_row_is_grey_until_the_project_measures_by_wall() {
-    let mut h = app(&format!("{BOX}\nroom {{\"point\": [2000, 3000]}}"));
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
     click(&mut h, P2(4000.0, 4500.0));
     let wall = h.state().selection[0];
     h.get_by_role_and_label(Role::ComboBox, "Area Measured At").scroll_to_me();
