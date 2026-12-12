@@ -113,7 +113,7 @@ Rotation** list chooses **Upright** (labels stay horizontal, left to right, top 
 with the symbol but a half-turn is flipped back so they read) or **Follow Family** (labels turn exactly with it). A missing
 family, type or parameter is an error in `Model::check`; the drawing falls back to the built-in head.
 
-The Ukrainian technical standard (ТЗ-054) owns four such families as its data: `UA – Section Head` (`Title`, `Mark`),
+The Ukrainian technical standard (TZ-054) owns four such families as its data: `UA – Section Head` (`Title`, `Mark`),
 `UA – Elevation Head` (`Title`, `Mark`), `UA – Level Head` (`Name`, `Elevation`) and `UA – Spot Head` (`Value`), each with a
 text parameter (`instance: true`, `kind: "text"`) and a label that reads it. Its types bind them as `Title ← {name}`,
 `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}` and `Value ← {value}`. Applying the standard creates a family it

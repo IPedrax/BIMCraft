@@ -1,31 +1,31 @@
-# Плагины BIMCraft: папка, манифест, хост-ABI 1 и 2, панели и SDK
+# BIMCraft plugins: folder, manifest, host ABI 1–4, panels, search/lists, settings and the SDK
 
-Плагин — это стороннее расширение, которое выполняется в песочнице WebAssembly и обращается к приложению
-только через команды (`Session::execute`). Ядро о WASM не знает: у сессии есть динамический реестр внешних
-команд (`engine::ExternalCommand`, `Session::register`), а всё остальное — чтение папки, проверка манифеста,
-интерпретатор и лимиты — живёт в отдельном крейте `crates/plugin` (`bimcraft-plugin`). Гостевой SDK —
-`crates/plugin-sdk` (`bimcraft-plugin-sdk`).
+A plugin is a third-party extension that runs in a WebAssembly sandbox and reaches the application only through
+commands (`Session::execute`). The core knows nothing about WASM: the session has a dynamic registry of external
+commands (`engine::ExternalCommand`, `Session::register`), and everything else — reading the folder, checking the
+manifest, the interpreter and the limits — lives in a separate crate, `crates/plugin` (`bimcraft-plugin`). The guest
+SDK is `crates/plugin-sdk` (`bimcraft-plugin-sdk`).
 
-## Где лежат плагины
+## Where plugins live
 
-- `BIMCRAFT_PLUGINS` — папка плагинов. Пустое значение выключает плагины целиком.
-- Иначе — подпапка `plugins` рядом с `favorites.json` в папке конфигурации пользователя:
-  Linux `$XDG_CONFIG_HOME/bimcraft/plugins` или `~/.config/bimcraft/plugins`, Windows
+- `BIMCRAFT_PLUGINS` — the plugins folder. An empty value turns plugins off entirely.
+- Otherwise, a `plugins` subfolder beside `favorites.json` in the user's configuration folder:
+  Linux `$XDG_CONFIG_HOME/bimcraft/plugins` or `~/.config/bimcraft/plugins`, Windows
   `%APPDATA%\BIMCraft\plugins`, macOS `~/Library/Application Support/BIMCraft/plugins`.
-- Отсутствующая папка — это норма: плагинов нет, поведение приложения не меняется.
-- Плагин — папка с `plugin.json` и модулем (по умолчанию `plugin.wasm`), либо одиночный `*.json`
-  манифест в корне папки плагинов; путь к модулю в нём считается от папки манифеста.
-- Один сломанный плагин не мешает остальным: он пропускается, причина попадает в журнал и в окно
-  Manage > Plugins. Выключенные плагины и выданные им разрешения хранятся в `state.json` в папке
-  плагинов (`disabled` и `permissions`); их команды не регистрируются, вкладка в ленте исчезает при
-  следующем чтении папки. Файл старой версии `disabled.json` (`{"disabled": [...]}`) по-прежнему
-  читается, если `state.json` ещё нет; первая же запись создаёт `state.json`, старое имя не удаляется.
+- A missing folder is normal: there are no plugins and the application behaves as before.
+- A plugin is a folder with `plugin.json` and a module (by default `plugin.wasm`), or a single `*.json` manifest at
+  the root of the plugins folder; the module path in it is relative to the manifest's folder.
+- One broken plugin doesn't stop the others: it is skipped and the reason goes to the log and to Manage > Plugins.
+  Disabled plugins and the permissions granted to them are kept in `state.json` in the plugins folder (`disabled`
+  and `permissions`); their commands are not registered and their ribbon tab goes away on the next read of the
+  folder. The older `disabled.json` (`{"disabled": [...]}`) is still read when there is no `state.json` yet; the
+  first write creates `state.json`, and the old name is not deleted.
 
-## Манифест
+## Manifest
 
-Файл читается строго (`deny_unknown_fields`): лишний ключ, неизвестное разрешение, чужая версия ABI или
-неверное имя — отказ при загрузке с указанием, что именно не так. Размер манифеста — до 1 МБ, модуля — до
-16 МБ; функций — до 256.
+The file is read strictly (`deny_unknown_fields`): an extra key, an unknown permission, another ABI version or a bad
+name is a load failure that says what is wrong. The manifest may be up to 1 MB, the module up to 16 MB, and a plugin
+may have up to 256 functions.
 
 ```json
 {
@@ -53,147 +53,199 @@
 }
 ```
 
-- `id` — до 64 символов, строчная латиница, цифры, `-`, `_`, `.`; `version` — латиница, цифры, `.`, `+`, `-`, `_`.
-- `abi` — `1` или `2`. Плагин ABI 1 работает без пересборки; плагин ABI 2 может объявлять панели
-  (`panels`). Другая версия — отказ с сообщением, какие ABI знает эта сборка. Плагин ABI 1 с `panels` —
-  отказ: «a plugin of ABI 1 can't declare panels».
-- `module` — относительный путь внутри папки плагина, без `..` и абсолютных путей.
-- `permissions` — `files` и `update` (см. ниже). Неизвестное разрешение — отказ. Это **заявка**, а не право:
-право выдаёт человек в Manage > Plugins.
-- `functions[].params` — JSON-схема параметров, как документация параметров команды; её строка попадает в
-  каталог агентов, а окно рисует из неё форму (см. «Форма параметров»).
-- `functions[].ui` — `ribbon`, `panel` или `both` (по умолчанию `both`): кнопка на ленте, только в панели
-  плагина, или и там и там. Служебным функциям панели (`on_open`, `refresh`) лента не нужна.
-- `tab`, `panel`, `label`, `order` — объявление ленты: вкладка принадлежит плагину, приложение её рисует.
-  Без `tab` функция попадает в общий раздел «Plugins»; без `panel` — в панель с именем плагина. Подписи
-  плагина — его данные и не переводятся.
-- Панели ленты плагина видны в Edit Tools и в разделе «Panels» редактора пресета наравне со встроенными;
-  ключ панели — `tab:plugin:<имя вкладки>/<панель>`. Галочка панели (в Edit Tools) и записи о ней в
-  пресетах остаются, когда плагин выключен или удалён: включили снова — состояние вернулось. Пустой
-  набор панелей у плагина без объявленных панелей — норма.
-- Команда плагина в сессии называется `plugin:<id плагина>:<id функции>`, например
-  `plugin:<id плагина>:<id функции>`. Статическая команда с тем же id или алиасом не перекрывается: регистрация
-  плагина будет отклонена.
+- `id` — up to 64 characters of lowercase ASCII letters, digits, `-`, `_`, `.`; `version` — ASCII letters, digits,
+  `.`, `+`, `-`, `_`.
+- `abi` — `1`, `2`, `3` or `4`. An ABI 1 plugin runs without rebuilding; ABI 2 may declare panels (`panels`); ABI 3
+  adds `search`, `list`, `icon`, `settings` and reading the scripts folder. ABI 4 leaves `functions`, `panels`,
+  `settings`, `icon` and the metadata to the plugin's `describe()` answer; its `plugin.json` may carry only `id`,
+  `version`, `name`, `abi`, `module`, `permissions` and `update`. Any other version is refused with a message naming the
+  ABIs this build knows. An ABI 1 plugin with `panels` is refused: "a plugin of ABI 1 can't declare panels"; ABI 3
+  fields on an ABI 1/2 plugin are refused, and an ABI 4 manifest with a described key in `plugin.json` says to move it
+  to `describe`.
+- `module` — a relative path inside the plugin's folder, without `..` or absolute paths.
+- `permissions` — `files` and `update` (see below). An unknown permission is refused. This is a **request**, not a
+  right: the user grants it in Manage > Plugins.
+- `functions[].params` — the JSON schema of the parameters, like a command's parameter documentation; its text goes
+  into the agent catalog, and the window draws a form from it (see "Parameter form").
+- `functions[].ui` — `ribbon`, `panel` or `both` (the default): a ribbon button, only in the plugin's panel, or
+  both. The panel's service functions (`on_open`, `refresh`) need no ribbon.
+- `tab`, `panel`, `label`, `order` — the ribbon declaration: the tab belongs to the plugin and the application draws
+  it. Without `tab` a function goes into the common "Plugins" section; without `panel`, into the panel named after
+  the plugin. A plugin's labels are its data and are not translated.
+- A plugin's ribbon panels appear in Edit Tools and in the preset editor's "Panels" section alongside the built-in
+  ones; a panel's key is `tab:plugin:<tab name>/<panel>`. A panel's check box (in Edit Tools) and its entries in
+  presets remain when the plugin is turned off or removed: turn it back on and the state returns. An empty set of
+  panels for a plugin that declares none is normal.
+- A plugin's command in the session is named `plugin:<plugin id>:<function id>`, for example
+  `plugin:rooms:summary`. A static command with the same id or alias is not overridden: the plugin registration is
+  rejected.
 
-## Хост-ABI версии 1 и 2
+## Host ABI versions 1–4
 
-Модуль — обычный WASM с линейной памятью и обязательными экспортами:
+A module is ordinary WASM with linear memory and required exports:
 
-| Экспорт | Подпись | Назначение |
+| Export | Signature | Purpose |
 |---|---|---|
-| `memory` | память | входные JSON и ответы |
-| `bimcraft_alloc` | `(i32 len) -> i32 ptr` | блок ровно `len` байт для хоста |
-| `bimcraft_free` | `(i32 ptr, i32 len)` | необязательный: вернуть блок |
-| `bimcraft_run` | `(i32 name_ptr, i32 name_len, i32 params_ptr, i32 params_len) -> i64` | вызов функции |
+| `memory` | memory | input JSON and answers |
+| `bimcraft_alloc` | `(i32 len) -> i32 ptr` | a block of exactly `len` bytes for the host |
+| `bimcraft_free` | `(i32 ptr, i32 len)` | optional: give the block back |
+| `bimcraft_run` | `(i32 name_ptr, i32 name_len, i32 params_ptr, i32 params_len) -> i64` | call a function |
 
-Ответ `bimcraft_run` упакован: старшие 32 бита — указатель, младшие 32 — длина JSON-ответа.
+The `bimcraft_run` answer is packed: the high 32 bits are a pointer and the low 32 are the length of the JSON answer.
 
-Хост предоставляет пять функций; всё остальное запрещено на этапе загрузки модуля (импорт WASI,
-файлов, времени, случайных чисел — отказ «the module imports ...»):
+The host provides eight functions; anything else is refused when the module is loaded (imports of WASI, files, time
+or random numbers fail with "the module imports ..."):
 
-| Импорт | Подпись | Назначение |
+| Import | Signature | Purpose |
 |---|---|---|
-| `bimcraft.execute` | `(i32 ptr, i32 len) -> i64` | выполнить команду |
-| `bimcraft.log` | `(i32 level, i32 ptr, i32 len)` | журнал: 0 info, 1 warning, 2 error |
-| `bimcraft.info` | `() -> i64` | сведения о хосте |
-| `bimcraft.update_check` | `() -> i64` | проверить канал обновления (нужно разрешение `update`) |
-| `bimcraft.update_apply` | `() -> i64` | установить найденную версию (нужно разрешение `update`) |
+| `bimcraft.execute` | `(i32 ptr, i32 len) -> i64` | run a command |
+| `bimcraft.log` | `(i32 level, i32 ptr, i32 len)` | the log: 0 info, 1 warning, 2 error |
+| `bimcraft.info` | `() -> i64` | host information and the call's budget |
+| `bimcraft.update_check` | `() -> i64` | check the update feed (needs the `update` permission) |
+| `bimcraft.update_apply` | `() -> i64` | install the version found (needs the `update` permission) |
+| `bimcraft.settings` | `() -> i64` | the values of the plugin's Settings window (ABI 3) |
+| `bimcraft.scripts_list` | `() -> i64` | the files of the chosen scripts folder (ABI 3, the `files` permission) |
+| `bimcraft.scripts_read` | `(i32 ptr, i32 len) -> i64` | the text of one file in the scripts folder (ABI 3, the `files` permission) |
 
-`execute` принимает `{"command": "level", "params": {...}}` и возвращает конверт
-`{"ok": true, "result": ...}` либо `{"ok": false, "error": "..."}`. Команда выполняется тем же
-`Session::execute`: откат при ошибке, проверка всей модели и отказ в панике — бесплатно. Плагин может
-вызывать команды BIMCraft, но не команды других плагинов.
+`execute` takes `{"command": "level", "params": {...}}` and returns the envelope
+`{"ok": true, "result": ...}` or `{"ok": false, "error": "..."}`. The command runs through the same
+`Session::execute`: rollback on error, a whole-model check and a refusal on panic come for free. A plugin may call
+BIMCraft commands, but not the commands of other plugins.
 
-`info` возвращает `{"app":"bimcraft","version":"0.10.0","abi":2,"units":"mm","project":"...","markdown_reports":true}`.
-ABI 1 и 2 — один и тот же набор импортов и лимитов: версия 2 добавила панели, но не дала гостю ничего
-нового. Поле `markdown_reports` — расширение без смены ABI: если оно есть, функция может ответить отчётом
-`{"report": {"text": "...", "format": "markdown"}}` и окно покажет его оформленным. Старый хост без этого
-поля понимает только строковый `report`, поэтому плагин может оставить для него обычный текст.
+`info` returns `{"app":"bimcraft","version":"…","abi":4,"units":"mm","project":"…","markdown_reports":true,
+"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
+"now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
+extension that does not change the ABI: older plugins ignore it, and an ABI 3 or 4 plugin sets its `steps`/`commands`
+from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
+`{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
+field understands only a string `report`, so a plugin may keep plain text for it. `now` is a third extension: the
+guest has no clock, so a plugin that times its run reads local time here as `text` and the same moment as `unix`
+seconds since 1970, which two calls can subtract.
 
-Ошибка обработчика в SDK приходит как `{"bimcraftError": "..."}`: хост превращает её в ошибку вызова,
-транзакция откатывает всё, что успело измениться.
+A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
+transaction rolls back everything that changed.
 
-## Песочница и лимиты
+## Sandbox and limits
 
-|Что|Значение|
+| What | Value |
 |---|---|
-| Память гостя | 64 МБ (рост сверх — ошибка вызова) |
-| Элементов в таблицах гостя | 16 384 во всех таблицах вместе (`table.grow` сверх — ошибка вызова) |
-| Таблиц, экземпляров, памятей | 4, 8 и 1 на экземпляр модуля |
-| Топливо на вызов | 20 000 000 (около секунды вычислений; бесконечный цикл останавливается) |
-| Реальное время на вызов | 5 с (проверяется перед каждой командой и после вызова) |
-| Команд на вызов | 1000 |
-| Размер ответа | 16 МБ (столько же, сколько строка моста) |
-| Модуль | 16 МБ |
-| Манифест | 1 МБ |
+| Guest memory | 64 MB (growing past it is a call error) |
+| Tables in the guest | 16,384 across all tables together (`table.grow` past it is a call error) |
+| Tables, instances, memories | 4, 8 and 1 per module instance |
+| Fuel per call (batch) | 500,000,000 |
+| Batch emergency limit | 30 minutes (a hang guard, not a work limit) |
+| Commands per call (batch) | 5000 |
+| Answer size | 16 MB (the same as the bridge's line) |
+| Module | 16 MB |
+| Manifest | 1 MB |
 
-Ловушка (trap), исчерпание топлива, превышение памяти, некорректный JSON или ответ не по формату — это
-ошибка вызова с записью в журнал, а не падение приложения. Модуль исполняется без системных функций:
-файлов, сети, часов и случайных чисел у гостя нет, потому что хост их не экспортирует.
+### One budget and the batch guard
 
-### Где именно упал вызов
+Every plugin has the same budget: **500 million wasmi fuel and 5000 commands per call**. There is no profile
+switch, and the `limits` setting is no longer written to `state.json`; an old file with it is read and the value is
+ignored. `host_info().limits` returns
+`{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800}`. Fuel is the only mechanism that
+really stops guest code; a host command spends no fuel and may take as long as it needs (import, export, save), so
+there is no wall-clock limit on ordinary work.
 
-У wasmi нет трассировки стека, и ловушка или исчерпание топлива не говорят, на какой строке гостя это
-случилось: сообщение было бы просто «all fuel consumed by WebAssembly». Поэтому каждый вызов помнит
-последние шаги плагина — каждую команду с её параметрами, каждую строку журнала и `info` — вместе с
-остатком топлива на момент шага:
+Separately there is a **batch emergency guard of 30 minutes**. It does not limit normal work, but a hung batch
+doesn't hold the worker and the model forever. The check runs before every host function, after every command and
+after the call returns. The error names the reason and the last step:
+`the batch took more than 30 min and was stopped before ` + the command. The current batch is rolled back; earlier
+committed ones remain; the panel shows the error. The Cancel button sets the reason `cancelled` and takes effect on
+the next host call. A long command that doesn't check `Session::progress` isn't interrupted at once: the host learns
+about the overrun when it returns and then rolls the batch back (files already written remain — the core's rule).
 
-- **ошибка вызова** (в строке состояния, в ответе CLI/MCP) получает хвост вида
-  `; it stopped at ` + команда в обратных кавычках, если вызов остановила песочница (топливо, ловушка,
-  память, реальное время), а не сам плагин;
-- **журнал** получает строку вида
-  `the call ran 24 command(s) and used 19.9 of 20.0 M fuel; the last steps, and the fuel left when each ran: ` + шаги
-  с остатком топлива через запятую.
+A trap, running out of fuel, exceeding memory, bad JSON or an answer in the wrong shape is a call error and a log
+line, not an application crash. The module runs without system functions: the guest has no files, network, clock or
+random numbers, because the host doesn't export them.
 
-По ней видно, на что ушло топливо. Разбор ответа стоит примерно 0,7 тыс. топлива на байт, то есть
-20 млн — это около 25 КБ ответов за вызов: полный `inspect` дома с библиотекой (около 19 КБ: типы,
-семейства, материалы, типы проводов) съедает почти весь бюджет целиком. Поэтому `inspect {"brief": true}`
-отдаёт уровни, счётчики, предупреждения, историю и размер библиотеки (`library`) без её содержимого —
-четверть килобайта вместо девятнадцати, — и этого хватает сводке, которой не нужны сами типы. Правило
-простое: команда, которая отвечает большим JSON, ограничивает плагин сильнее, чем кажется по лимиту
-в 16 МБ на ответ.
+### Background calls, progress and batches
 
-## Разрешения
+The Scripts panel's buttons start a call **on a worker thread**: the window keeps drawing, the model is worked on by
+the worker session, and the view and camera stay available. One call — one batch — one transaction; on success it is
+accepted into the main session as **one** undo step. The batches of one run are merged into one Undo History entry
+named like `BIMCraft Scripts: Run Script`; cancelling or failing the current batch doesn't roll back the earlier
+ones.
 
-По умолчанию плагин читает модель (команды чтения) и меняет её командами; к диску он не прикасается.
-Право `files` выдаётся **пользователем** в Manage > Plugins и хранится в `state.json` папки плагинов
-(`"permissions": {"<id>": ["files"]}`). Манифест лишь заявляет его; без заявки выдать его нельзя, а
-простое появление плагина в папке права не даёт — так же, как не даёт и первый запуск.
+A script reports progress with a service log line (the ABI doesn't change):
 
-В окне плагина с заявкой показаны строка «File access», собственное описание плагина (зачем ему файлы)
-и кнопки «Allow file access» / «Revoke file access»; состояние права видно рядом («Allowed» /
-«Not allowed»). Отзыв действует сразу: следующие вызовы файловых команд отклоняются.
+```
+@progress <done>/<total>[ <stage>]
+```
 
-Какая команда трогает диск, говорит **метка в ядре**, а не список в плагине: у каждой команды в
-`crates/core/src/commands.rs` есть поле `files` — `Read`, `Write`, `None`, либо `Conditional` для той,
-что берёт путь только с некоторыми параметрами (`render` с `path`, `family` с `path`/`save`, `material` с
-`texture.path`, `favorite` с любым действием, кроме `list`). Решение по параметрам принимает
-`engine::touches_files`. В каталоге агентов у таких команд появляется поле `"files": "read"|"write"|
-"conditional"`, а защитный тест `a_command_that_takes_a_path_is_marked_as_touching_files` падает, если у
-команды появился параметр `path`, `save` или `texture.path`, а метки нет.
+A valid line updates the `Arc<Progress>` and goes neither to the log nor to the plugin's report; an invalid one is an
+ordinary line. The fraction comes only from `done/total` and is **not reset at batch boundaries**: if the first
+batch ended at `30/100`, the second continues at 31%. "The last value wins". When a script reports no progress, the
+panel shows "Running…" and the elapsed time. `next` in the answer (`{"next": {"cursor": …}}`) carries the cursor of
+the next batch; the panel starts the next batch itself, one per frame. Cancel stops the automatic run.
 
-Без права такая команда отклоняется хостом **до** вызова `Session::execute`, с сообщением в журнал;
-проверка идёт по настоящему id команды, поэтому алиас (`WA`, `SV`…) её не обходит. Так закрыты и
-команды, которые раньше проскакивали: `schedule`, `export_crosscheck`, `export_fill_patterns`,
-`import_fill_patterns`, `compare_crosscheck`. В версии 2 это же разрешение расширяется до хост-функций
-чтения и записи данных; согласие на конкретные папки будет выдаваться пользователем отдельно.
+Each batch is a new wasm instance, so the 64 MiB of memory and the 16 MiB answer are per batch, not for the whole
+run; that is what lets a script work for hours. The cursor lives in the window's memory: restarting the application
+does not continue the work. Reports: Markdown windows open when the run finishes; the merged report for all batches
+is in the panel.
 
-## Undo и журнал
+### Where exactly a call failed
 
-- Один вызов функции плагина — одна транзакция. Успешный вызов, изменивший модель, даёт **один** шаг
-  истории с подписью `<Имя плагина>: <подпись функции>`; чтение шага не даёт.
-- Ошибка в середине вызова (ловушка, ошибка команды, `bimcraftError`) откатывает модель, историю, фазу и
-  путь сессии; новых шагов не остаётся.
-- Журнал виден в окне Manage > Plugins и печатается в stderr CLI и MCP-сервера.
+wasmi has no stack trace, and a trap or running out of fuel doesn't say on which guest line it happened: the message
+would just be "all fuel consumed by WebAssembly". So each call remembers the plugin's last steps — every command
+with its parameters, every log line and `info` — together with the fuel left at that step:
 
-## Каркас панелей: `framing_system` и `framing_members`
+- a **call error** (in the status line, in the CLI/MCP answer) gets a tail like
+  `; it stopped at ` + the command in backticks, when the sandbox stopped the call (fuel, a trap, memory, real time)
+  and not the plugin itself;
+- the **log** gets a line like
+  `the call ran 24 command(s) and used 19.9 of 20.0 M fuel; the last steps, and the fuel left when each ran: ` + the
+  steps with their remaining fuel, comma-separated.
 
-Плагин «Каркас панелей» (ТЗ-033.2) строит каркас сам, а ядру отдаёт готовые элементы. `framing_system` создаёт или
-меняет `FramingSystem` (стена, перекрытие, крыша или путь) и хранит `rule` — запись того, что просили, — но ничего не
-пересчитывает. `framing_members` принимает до 5000 спецификаций за вызов, находит member по `key` в системе (или в
-ручной группе того же хозяина), обновляет его, сохраняя id и GUID, или создаёт новый; `prune: true` (только с
-`system`) удаляет members системы, чьих ключей нет в списке. Весь вызов — одна транзакция и один шаг Undo; ошибка
-любой спецификации откатывает пакет.
+It shows where the fuel went. Parsing an answer costs about 0.7 thousand fuel per byte, so 20 million is about 25 KB
+of answers per call: a full `inspect` of a house with its library (about 19 KB: types, families, materials, wire
+types) uses almost the whole budget. That is why `inspect {"brief": true}` returns levels, counts, warnings, history
+and the library's size (`library`) without its contents — a quarter of a kilobyte instead of nineteen — and that is
+enough for a summary that doesn't need the types themselves. The rule is simple: a command that answers with a large
+JSON limits the plugin more than the 16 MB answer limit suggests.
+
+## Permissions
+
+By default a plugin reads the model (read commands) and changes it through commands; it never touches the disk. The
+`files` permission is granted **by the user** in Manage > Plugins and kept in the plugins folder's `state.json`
+(`"permissions": {"<id>": ["files"]}`). The manifest only asks for it; without the request it cannot be granted, and
+a plugin appearing in the folder grants nothing — nor does its first run.
+
+For a plugin that asks, the window shows a "File access" row, the plugin's own description (why it needs files) and
+"Allow file access" / "Revoke file access" buttons; the state of the permission is shown beside them ("Allowed" /
+"Not allowed"). Revoking takes effect at once: the next calls of file commands are refused.
+
+Which command touches the disk is said by a **core label**, not by a list in the plugin: every command in
+`crates/core/src/commands.rs` has a `files` field — `Read`, `Write`, `None`, or `Conditional` for one that takes a
+path only with some parameters (`render` with `path`, `family` with `path`/`save`, `material` with `texture.path`,
+`favorite` with any action except `list`). The decision on the parameters is made by `engine::touches_files`. In the
+agent catalog such commands gain a `"files": "read"|"write"|"conditional"` field, and the guard test
+`a_command_that_takes_a_path_is_marked_as_touching_files` fails when a command gains a `path`, `save` or
+`texture.path` parameter without the label.
+
+Without the permission such a command is refused by the host **before** `Session::execute`, with a log line; the
+check uses the real command id, so an alias (`WA`, `SV`…) doesn't bypass it. This also closes the commands that
+previously slipped through: `schedule`, `export_crosscheck`, `export_fill_patterns`, `import_fill_patterns`,
+`compare_crosscheck`. In version 2 the same permission grows to cover host functions for reading and writing data;
+consent for particular folders will be granted by the user separately.
+
+## Undo and the log
+
+- One plugin function call is one transaction. A successful call that changed the model gives **one** history step
+  labelled `<Plugin name>: <function label>`; a read gives none.
+- An error in the middle of a call (a trap, a command error, `bimcraftError`) rolls back the model, the history, the
+  phase and the session's path; no new steps remain.
+- The log is shown in Manage > Plugins and printed to stderr of the CLI and the MCP server.
+
+## Panel framing: `framing_system` and `framing_members`
+
+The "Panel Framing" plugin (TZ-033.2) builds the framing itself and gives the core ready-made elements.
+`framing_system` creates or changes a `FramingSystem` (a wall, floor, roof or path) and keeps the `rule` — a record of
+what was asked for — but recomputes nothing. `framing_members` takes up to 5000 specifications per call, finds a
+member by `key` in the system (or in a manual group of the same host), updates it while keeping its id and GUID, or
+creates a new one; `prune: true` (only with `system`) removes the system's members whose keys are not in the list. The
+whole call is one transaction and one undo step; an error in any specification rolls the package back.
 
 ```json
 {"id": 1, "key": "stud/0", "role": "stud",
@@ -203,109 +255,105 @@ ABI 1 и 2 — один и тот же набор импортов и лимит
  "material": "Timber", "density": 500}
 ```
 
-Например: `framing_system` {kind: "wall", host: <wall>, name: "Panel P-01", rule: {spacing: 406.4}}
-затем `framing_members` {system: <id>, members: [ … ]}; после материализации плагин может снять вычисляемый каркас
-стены командой `unframe`, чтобы он не рисовался дважды. `elements {category: "structuralframing", system: …}` и
-`schedule {category: "structuralframing"}` читают то, что получилось; `delete` системы или её хозяина удаляет и
-members и сообщает `removed_members`/`removed_systems`.
+For example: `framing_system` {kind: "wall", host: <wall>, name: "Panel P-01", rule: {spacing: 406.4}} and then
+`framing_members` {system: <id>, members: [ … ]}; after materialising, the plugin may remove the wall's computed
+framing with the `unframe` command so it isn't drawn twice. `elements {category: "structuralframing", system: …}` and
+`schedule {category: "structuralframing"}` read what came out; `delete` of the system or of its host deletes the
+members too and reports `removed_members`/`removed_systems`.
 
-## CLI, MCP и агенты
+## CLI, MCP and agents
 
-Плагины читаются при старте `bimcraft-cli run`, `bimcraft-cli mcp` (собственная сессия сервера) и
-десктопа (на отдельном потоке, не задерживая первый кадр). Команды плагинов попадают в каталог
-`list_commands` с полем `"plugin"`:
+Plugins are read at the start of `bimcraft-cli run`, `bimcraft-cli mcp` (the server's own session) and the desktop
+(on a separate thread, without holding up the first frame). Plugin commands appear in the `list_commands` catalog
+with a `"plugin"` field:
 
 ```sh
-# выполнить функцию плагина из папки plugins
+# run a plugin function from the plugins folder
 BIMCRAFT_PLUGINS="$PWD/plugins" cargo run -q -p bimcraft-cli -- run --cmd 'plugin:rooms:summary'
 ```
 
-MCP-инструмент `execute` принимает ту же команду, новых инструментов для плагинов нет. В режиме
-`mcp --connect` каталог окна запрашивается по мосту (`{"op": "catalog"}`), поэтому агент видит и
-плагины открытого окна. В сессии, которой разрешено только чтение (`mcp --read-only` или настройка окна
-для агентов), команды плагинов подчиняются тому же режиму: чтение отвечает, изменение отклоняется и
-откатывается.
+The MCP `execute` tool takes the same command; there are no new tools for plugins. In `mcp --connect` mode the
+window's catalog is requested over the bridge (`{"op": "catalog"}`), so an agent also sees the open window's
+plugins. In a session that is allowed only to read (`mcp --read-only` or the window's setting for agents), plugin
+commands follow the same mode: reads answer, changes are refused and rolled back.
 
-## Окно плагинов и лента
+## The plugins window and the ribbon
 
-Manage > Plugins: путь к папке, список загруженных плагинов (имя, версия, автор, число функций), статус
-(загружен / выключен / ошибка с причиной), кнопки Enable/Disable, журнал с прокруткой и Refresh, который
-перечитывает папку без перезапуска. Строки окна переведены через каталоги интерфейса; строки самих
-плагинов — их данные и не переводятся.
+Manage > Plugins: the folder path, the loaded plugins (name, version, author, number of functions), their status
+(loaded / disabled / error with the reason), Enable/Disable buttons, a scrolling log, and Refresh, which re-reads the
+folder without a restart. The window's rows go through the interface catalogs; the plugins' own rows are their data
+and are not translated.
 
-Функции плагинов находятся и через Find (Ctrl+K), наравне с лентой и палитрой Tools: строка `«<подпись
-функции> · <имя плагина>»`, Enter запускает её так же, как кнопка вкладки, а ответ с полем `report`
-открывается в том же диалоге.
+Plugin functions are also found through Find (Ctrl+K), alongside the ribbon and the Tools palette: the row is
+`"<function label> · <plugin name>"`, Enter runs it as the tab's button does, and an answer with a `report` field opens
+in the same dialog.
 
-Каждый плагин объявляет свою вкладку в манифесте; вкладки плагинов идут после статических вкладок
-BIMCraft, в порядке чтения плагинов, а функции без вкладки собираются в общий раздел «Plugins». Кнопка
-первой версии запускает функцию без параметров. Если в `params` есть свойства, кнопка открывает форму
-(см. «Форма параметров»); обязательное поле, оставленное пустым, — ошибка у поля, а не в строке состояния.
-Выключенный плагин убирает свои команды, вкладку и палитры при следующем чтении папки.
+Each plugin declares its tab in the manifest; plugin tabs come after BIMCraft's static tabs, in the order the plugins
+were read, and functions without a tab are collected in the common "Plugins" section. A first-version button runs the
+function without parameters. When `params` has properties, the button opens a form (see "Parameter form"); a
+required field left empty is an error at the field, not in the status line. A disabled plugin removes its commands,
+tab and palettes on the next read of the folder.
 
-Ответ функции с полем `report` открывается в диалоге с заголовком в виде подписи кнопки. Это то, чем
-плагин показывает человеку результат — отчёт о модели, список найденного и так далее; сам плагин
-интерфейса рисовать не может. Без `report`, как и раньше, кнопка ничего не показывает: в CLI и MCP ответ
-команды виден в любом случае.
+A function answer with a `report` field opens in a dialog titled with the button's label. That is how a plugin shows a
+person a result — a model report, a list of what was found, and so on; the plugin itself cannot draw an interface.
+Without `report`, as before, the button shows nothing: in the CLI and MCP the command's answer is visible anyway.
 
-`report` — строка или объект:
+`report` is a string or an object:
 
 ```json
 {"report": {"text": "# Report\n\n…", "format": "markdown"}}
 ```
 
-- Строка — обычный текст: по строке на строку моноширинным шрифтом, как в версиях до Markdown.
-- Объект несёт `text` (строка) и необязательный `format`: `text` (по умолчанию) или `markdown`.
-- Режим включается только явно: текст с `#`, `*` и `|` без `"format": "markdown"` остаётся текстом.
-- Неизвестный `format`, `text` не строка, пустой объект — окно не открывается, в журнал плагинов
-  пишется одна строка; сам вызов функции не падает.
-- Размер отчёта — до 256 КиБ. Больший текст обрезается по границе символа, и в начале окна
-  показывается предупреждение.
-- `Copy` кладёт в буфер обмена исходный текст (для Markdown — исходный Markdown), а не то, что
-  нарисовано, чтобы его можно было вставить в редактор.
-- Закрывают окно `Close`, Escape и × в углу; отчёт не редактируется.
+- A string is plain text: one line per line in a monospaced font, as in the versions before Markdown.
+- An object carries `text` (a string) and an optional `format`: `text` (the default) or `markdown`.
+- The mode is enabled only explicitly: text with `#`, `*` and `|` without `"format": "markdown"` stays text.
+- An unknown `format`, a non-string `text` or an empty object means the window doesn't open and the plugin log gets
+  one line; the function call itself doesn't fail.
+- A report may be up to 256 KiB. A longer text is cut at a character boundary, and the window shows a warning at the
+  top.
+- `Copy` puts the source text in the clipboard (for Markdown, the source Markdown), not what is drawn, so it can be
+  pasted into an editor.
+- `Close`, Escape and the × in the corner close the window; the report is not editable.
 
-Markdown показывает само окно (плагин по-прежнему отдаёт только текст, ABI не меняется). Поддерживается
-подмножество GFM: заголовки 1–6, абзацы, `**жирный**`, `*курсив*`, `~~зачёркнутый~~`, `` `код` ``,
-блоки кода в тройных обратных кавычках, маркированные и нумерованные списки с вложенностью по отступу,
-таблицы с выравниванием столбцов (`:---`, `:---:`, `---:`), цитаты `>` и горизонтальные линии. В ячейке
-таблицы `\|` — литеральная черта, неразмеченная черта разделяет столбцы; недостающие ячейки пустые,
-лишние отбрасываются. Ширина столбца — по самой широкой ячейке: текст в ячейке не переносится на другую
-строку, таблица расширяется. Широкая таблица и длинные строки кода прокручиваются по горизонтали, вертикальная
-прокрутка остаётся у всего окна.
+The window itself renders Markdown (the plugin still returns only text; the ABI doesn't change). A subset of GFM is
+supported: headings 1–6, paragraphs, `**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` ``, fenced code blocks,
+bullet and numbered lists nested by indentation, tables with column alignment (`:---`, `:---:`, `---:`), `>` quotes
+and horizontal rules. In a table cell `\|` is a literal pipe, and an unescaped pipe separates columns; missing cells
+are empty and extra ones are dropped. A column's width follows its widest cell: text in a cell doesn't wrap onto
+another line, and the table grows. A wide table and long code lines scroll horizontally, while the whole window keeps
+vertical scrolling.
 
-Ссылки `[текст](https://…)` показывают адрес при наведении и открываются только по явному клику; схемы
-`http` и `https` разрешены, `javascript:`, `data:`, `file:`, `ftp:` и относительные пути остаются текстом.
-Адрес длиннее 2048 символов не активируется. HTML, `<script>`, `<img>` и `![]()` не выполняются и
-показываются текстом. Незакрытый блок кода — единственная ошибка разбора: окно показывает исходный текст
-и одну строку предупреждения.
+Links `[text](https://…)` show the address on hover and open only on an explicit click; the `http` and `https`
+schemes are allowed, while `javascript:`, `data:`, `file:`, `ftp:` and relative paths stay text. An address longer
+than 2048 characters is not activated. HTML, `<script>`, `<img>` and `![]()` are not executed and are shown as text.
+An unclosed code block is the only parse error: the window shows the source text and one warning line.
 
-Встроенная функция языка скриптов `markdown(text)` включает этот формат для отчёта вызова; правила
-смешивания с `print` описаны в `bimcraft-plugin-vm-python/docs/spec-language-v1.md`. Обычные `print`,
-`warn` и `error` остаются журналом плагина.
+The script language's built-in `markdown(text)` enables that format for the call's report; the rules for mixing it
+with `print` are in `bimcraft-plugin-vm-python/docs/spec-language-v1.md`. Ordinary `print`, `warn` and `error` remain
+the plugin log.
 
-## Форма параметров
+## Parameter form
 
-Если у функции непустой `params.properties`, клик по её кнопке (в ленте, в палитре Tools и в Find) открывает
-небольшой диалог с полями; `Run` запускает функцию с введёнными значениями, `Cancel` — ничего. Пустой
-`params` — запуск в один клик, как раньше.
+When a function has a non-empty `params.properties`, clicking its button (in the ribbon, the Tools palette and Find)
+opens a small dialog with fields; `Run` runs the function with the entered values, `Cancel` does nothing. An empty
+`params` runs in one click, as before.
 
-Поддерживается подмножество JSON Schema:
+A subset of JSON Schema is supported:
 
-| В схеме | Виджет |
+| In the schema | Widget |
 |---|---|
-| `"type": "boolean"` | чекбокс |
-| `"type": "integer"` | числовое поле, целое |
-| `"type": "number"` | числовое поле |
-| `"type": "string"` | текстовое поле |
-| `"enum": [...]` (при `type: string` или `integer`) | выпадающий список |
-| `"default"` | начальное значение |
-| `"minimum"`, `"maximum"` | границы числового поля |
-| `"title"` | подпись поля |
-| `"description"` | подсказка при наведении |
-| `"required": [...]` | обязательные поля |
+| `"type": "boolean"` | check box |
+| `"type": "integer"` | number field, integer |
+| `"type": "number"` | number field |
+| `"type": "string"` | text field |
+| `"enum": [...]` (with `type: string` or `integer`) | drop-down list |
+| `"default"` | initial value |
+| `"minimum"`, `"maximum"` | number field bounds |
+| `"title"` | field label |
+| `"description"` | hover hint |
+| `"required": [...]` | required fields |
 
-Расширения BIMCraft — в пространстве `x-bimcraft`, чтобы не конфликтовать со стандартом:
+BIMCraft extensions live in the `x-bimcraft` namespace so they don't clash with the standard:
 
 ```json
 {
@@ -321,23 +369,23 @@ Markdown показывает само окно (плагин по-прежне�
 }
 ```
 
-- `level` — выпадающий список уровней проекта.
-- `length` — ввод в единицах проекта, в вызов уходит число в мм (как у PyAddins).
-- `library:<kind>` — список имён библиотеки нужного вида.
-- `selection` — текущее выделение, только для чтения; не отправляется.
-- `path` — путь; если `path` (или `file`) обязателен, окно сначала спрашивает его системным диалогом, как и
-  раньше, и только с правом `files`.
+- `level` — a drop-down list of the project's levels.
+- `length` — input in the project's units; the call gets a number in mm (as with PyAddins).
+- `library:<kind>` — a list of library names of the requested kind.
+- `selection` — the current selection, read-only; not sent.
+- `path` — a path; when `path` (or `file`) is required, the window first asks for it with the system dialog, as
+  before, and only with the `files` permission.
 
-Схема, которую хост не понимает (`type: object` внутри свойства, `array` без расширения, `oneOf`, `$ref` и
-т.п.), **не ломает плагин**: такое поле показывается как текстовое с сообщением «Unsupported field: …», а
-если поле обязательное — вызов отклоняется с понятной ошибкой. Значения формы живут в памяти окна и не
-пишутся в `settings.json`.
+A schema the host doesn't understand (`type: object` inside a property, `array` without an extension, `oneOf`,
+`$ref` and the like) **doesn't break the plugin**: such a field is shown as a text field saying "Unsupported field:
+…", and if the field is required the call is refused with a clear error. The form's values live in the window's
+memory and are not written to `settings.json`.
 
-## Панели (ABI 2)
+## Panels (ABI 2)
 
-Плагин ABI 2 объявляет докующуюся панель — палитру, которую рисует хост, как dockable pane у надстройки
-Revit. Плагин по-прежнему не рисует интерфейс и не получает новых импортов: он объявляет дерево виджетов,
-хост его рисует, а кнопки панели вызывают функции плагина через обычную транзакцию.
+An ABI 2 plugin declares a docking panel — a palette the host draws, like an add-in's dockable pane in Revit. The
+plugin still draws no interface and gets no new imports: it declares a tree of widgets, the host draws it, and the
+panel's buttons call the plugin's functions through the ordinary transaction.
 
 ```json
 {
@@ -377,104 +425,271 @@ Revit. Плагин по-прежнему не рисует интерфейс �
 }
 ```
 
-- `panels[].id` — до 64 символов, строчная латиница, цифры, `-`, `_`, `.`; уникален в плагине. Имя палитры
-  в настройках и пресетах — `plugin:<id плагина>:<id панели>`.
-- `title` — до 200 символов, данные плагина и не переводятся. В заголовке палитры, на её вкладке и в
-  переключателях (Settings > User Interface, меню Palettes, редактор пресета) окно показывает
-  `Plugin: <имя плагина>: <title>` (префикс `Plugin:` переводится, имя и `title` — данные плагина);
-  `title` же показывается в списке панелей Manage > Plugins.
-- `dock` — `left`, `right`, `bottom` или `float`; по умолчанию `right`.
-- `on_open` — функция, вызываемая один раз при первом показе панели; `refresh` — кнопкой Refresh и после
-  каждого нажатия кнопки панели. Обе необязательны и должны быть функциями этого же плагина.
-- `widgets` — до 512 виджетов, вложенность `row`/`group` до 8. Кнопка (`button.function`) обязана ссылаться
-  на функцию этого же плагина, иначе плагин не загрузится с понятной причиной.
-- Уровни, библиотека, выделение и длина берутся из проекта так же, как в форме параметров; `selection`,
-  `table` и `text_panel` — только для чтения и не отправляются.
-- Значения виджетов — это `params` вызова: `{id: value}`; длины уходят в мм, площади в мм², объёмы в мм³,
-  углы в градусах. `enabled_when` кнопки — простое условие `{"widget": "mode", "equals": "list"}`.
+- `panels[].id` — up to 64 characters of lowercase ASCII letters, digits, `-`, `_`, `.`; unique within the plugin.
+  The palette's name in settings and presets is `plugin:<plugin id>:<panel id>`.
+- `title` — up to 200 characters, the plugin's data, not translated. In the palette's title, its tab and the
+  switches (Settings > User Interface, the Palettes menu, the preset editor) the window shows
+  `Plugin: <plugin name>: <title>` (the `Plugin:` prefix is translated; the name and `title` are the plugin's data);
+  the same `title` is shown in Manage > Plugins' panel list.
+- `dock` — `left`, `right`, `bottom` or `float`; the default is `right`.
+- `on_open` — a function called once when the panel is first shown; `refresh` — by the Refresh button and after every
+  press of a panel button. Both are optional and must be functions of this same plugin.
+- `widgets` — up to 512 widgets, with `row`/`group` nesting up to 8. A button (`button.function`) must name a function
+  of this same plugin, or the plugin doesn't load, with a clear reason.
+- Levels, the library, the selection and length come from the project as in the parameter form; `selection`, `table`
+  and `text_panel` are read-only and are not sent.
+- Widget values are the call's `params`: `{id: value}`; lengths go in mm, areas in mm², volumes in mm³, angles in
+  degrees. A button's `enabled_when` is a simple condition `{"widget": "mode", "equals": "list"}`.
 
-Виджеты:
+Widgets:
 
-| `type` | Обязательные поля | Необязательные | Назначение |
+| `type` | Required fields | Optional | Purpose |
 |---|---|---|---|
-| `label` | `text` | — | строка текста |
-| `row` | `widgets` | — | горизонтальная группа |
-| `group` | `widgets`, `title` | `collapsed` | сворачиваемая группа |
-| `text` | `id`, `label` | `readonly`, `multiline`, `unit` | ввод строки |
-| `number` | `id`, `label` | `unit`, `min`, `max`, `decimals` | число |
-| `checkbox` | `id`, `label` | — | булево |
-| `select` | `id`, `label`, `options` | — | выбор из `{value,label}` |
-| `level` | `id`, `label` | — | уровень проекта |
-| `library` | `id`, `label`, `kind` | — | имя из библиотеки |
-| `selection` | `id`, `label` | — | текущее выделение, только чтение |
-| `button` | `id`, `label`, `function` | `enabled_when` | вызов функции |
-| `table` | `id`, `columns` | — | таблица из ответа |
-| `text_panel` | `id` | `height` | многострочный текст из ответа |
-| `separator` | — | — | линия |
+| `label` | `text` | — | a line of text |
+| `row` | `widgets` | — | a horizontal group |
+| `group` | `widgets`, `title` | `collapsed` | a collapsible group |
+| `text` | `id`, `label` | `readonly`, `multiline`, `unit` | string input |
+| `number` | `id`, `label` | `unit`, `min`, `max`, `decimals` | a number |
+| `checkbox` | `id`, `label` | — | a boolean |
+| `select` | `id`, `label`, `options` | — | a choice from `{value,label}` |
+| `level` | `id`, `label` | — | a project level |
+| `library` | `id`, `label`, `kind` | — | a library name |
+| `selection` | `id`, `label` | — | the current selection, read-only |
+| `button` | `id`, `label`, `function` | `icon`, `enabled_when` | calls a function |
+| `search` | `id` | `placeholder` | a local filter for lists and groups (ABI 3) |
+| `list` | `id` | `height`, `empty` | rows from an answer, with forms and actions (ABI 3) |
+| `table` | `id`, `columns` | — | a table from an answer |
+| `text_panel` | `id` | `height` | multi-line text from an answer |
+| `separator` | — | — | a line |
 
-Когда панель вызывается: первый показ — `on_open`; кнопка панели — её `function` с параметрами панели;
-Refresh — `refresh`; изменение виджета и каждый кадр — **никакого вызова** (значения копятся локально);
-закрытие — ничего, значения остаются в памяти окна. Вызов синхронный (до 5 с), поэтому на это время панель
-блокирует кнопки и показывает «Running…».
+When a panel is called: the first show — `on_open`; a panel button — its `function` with the panel's parameters;
+Refresh — `refresh`; a widget change and every frame — **no call at all** (values accumulate locally); closing —
+nothing, the values stay in the window's memory. Buttons start the call on a worker thread, so the window keeps
+drawing; the panel shows `@progress` progress, "Running…" and Cancel instead of blocking frames. The progress row is
+pinned under the panel's scrolling content: one bar from the first frame of a run (with "Running…" until the first
+`@progress`), its value never goes back, and it stays across batch boundaries, so a long list never pushes it out of
+view and the list above does not move when progress arrives.
 
-Палитра ставится в существующую систему докинга: её можно тянуть за заголовок, ставить на любую сторону,
-плавать, закрывать; положение и открытость сохраняются в `settings.json` и в пресетах и переживают
-перезапуск, как у встроенных палитр. Палитры плагинов видны в настройках интерфейса и в редакторе пресета;
-«Reset to Standard View» их закрывает. Палитра выключенного плагина сохраняется в раскладке по имени и
-возвращается, когда плагин включают снова.
+The palette joins the existing docking system: it can be dragged by its title, put on any side, floated and closed;
+its position and open state are kept in `settings.json` and in presets and survive a restart, like the built-in
+palettes. Plugin palettes appear in the interface settings and in the preset editor; "Reset to Standard View" closes
+them. A disabled plugin's palette is kept in the layout by name and comes back when the plugin is enabled again.
 
-## Схема ответа панели
+## ABI 3 panels: search, list, icons, settings
 
-Ответ функции — обычный конверт `{"ok": true, "result": {...}}`; в `result` может быть `report` (откроется
-диалог) и/или `panel`:
+ABI 3 doesn't change ABI 1/2: old manifests are read as before, and `search`, `list`, `icon`, `settings` and reading
+the scripts folder are available only with `"abi": 3`.
+
+### Search
+
+```json
+{"type": "search", "id": "search", "placeholder": "Search scripts"}
+```
+
+The host draws the field. While the user types, **the host locally** filters the rows of every `list` in this panel
+and the top-level group headings by `title`/`subtitle`, case-insensitively; the plugin is not called. The cross on
+the right clears the text and the filter; Esc in the panel does the same. An expanded row hidden by the filter is
+closed, but its values stay in the window's memory. When nothing matches, "No script matches" is shown; the other
+widgets stay in place. The search never reaches a call, is not written to `settings.json` and doesn't affect undo.
+
+### List
+
+```json
+{"type": "list", "id": "scripts", "height": 420, "empty": "No scripts"}
+```
+
+A function's answer fills the list:
+
+```json
+{"panel": {"list": {"rows": [
+  {"id": "01", "title": "01. Project report", "subtitle": "none", "icon": "report",
+   "fields": [], "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]},
+  {"id": "02", "title": "02. Rooms on a level", "subtitle": "level, min area", "icon": "script",
+   "fields": [
+     {"id": "level", "type": "string", "title": "Level", "x-bimcraft": {"kind": "level"}},
+     {"id": "min_area", "type": "number", "title": "Min area", "unit": "area", "default": 0}
+   ],
+   "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]}
+]}}}
+```
+
+- A row: `id` (1–64), `title`, `subtitle?`, `icon?`, `fields?`, `actions?`, `badge?`. Limits: 2000 rows; 32 fields;
+  4 actions; `title` 200 and `subtitle` 400 characters.
+- `fields` — the same subset of the schema as `params` (`boolean`, `integer`, `number`, `string`, `enum`, `level`,
+  `library`, `selection`, `length`, `area`, `volume`, `angle`, `path`) with `default`, `minimum`, `maximum`, `title`,
+  `description`, `required`. The host draws a form when the row is expanded; the values live in the window's memory.
+  `fields` may differ from one answer to the next (a plugin may declare them in the script it just re-read): a row whose
+  array changed gets a new form, the values of the fields whose `id` is still there are carried over, and a new field
+  starts at its `default`. A row whose array is the same keeps its form and the values typed into it.
+- An action calls a function of **this** plugin with `{"row": "<id>", ...the field values}`; one call is one undo
+  step. A foreign function is dropped with one line in the log. During the call the panel shows "Running…" and
+  disables the buttons; an error or a limit works as with any function.
+- The row's first action (`actions[0]`; for Scripts, Run) is drawn **in the row itself, on the right**, without
+  expanding; the others (`actions[1..]`; for Scripts, Check in debug) are in the expanded part, under the fields. The
+  order of actions therefore decides what is available straight away; the answer schema doesn't change.
+- An action's `icon` is optional: without it (or with an unknown name) the button is drawn **without an icon**, words
+  only. Scripts' actions carry no icons.
+- Rows are refreshed by `on_open`, the Refresh button and after an action; typing and expanding don't call the
+  plugin. Each of those reads the rows' `fields` afresh, so a field added to or removed from a row appears or goes
+  without reopening the panel, and the values typed into the fields that remain are kept.
+- `list` is interactive; `table` remains read-only.
+
+### Icons
+
+`icon` is a name from the host's set: `code`, `script`, `settings`, `play`, `refresh`, `folder`, `report`, `list`,
+`table`, `document`, `search`. The field exists on `Function`, `Panel`, `Widget::Button`, on a list's row and action,
+and on `Manifest` (the tab/rail). By default: functions and panels use `code`, rows and actions have no icon. An
+unknown name in a static manifest is a load failure listing the allowed ones; in a list row it is a log line and a row
+without an icon. The Settings button is always drawn with the `Icon::Settings` gear. There are no arbitrary SVG/PNG
+icons: only this whitelist, with the theme's colours and sizes.
+
+### Plugin settings
+
+```json
+"settings": {
+  "title": "Scripts",
+  "description": "Where the debug scripts are and which set the panel lists.",
+  "fields": [
+    {"id": "mode", "type": "string", "title": "Scripts",
+     "enum": ["debug", "embedded"], "default": "embedded"},
+    {"id": "folder", "type": "string", "title": "Scripts folder",
+     "x-bimcraft": {"kind": "path", "folder": true},
+     "visible_when": {"field": "mode", "equals": "debug"}}
+  ],
+  "scripts": {"extensions": ["py"], "catalog": "scripts.json", "max_files": 200, "max_bytes": 262144}
+}
+```
+
+The host draws the window from `fields` (the same fields as the parameter form); a `path` with `folder: true` opens
+the system's folder picker, and `enum` is a drop-down list. The fields follow the `fields` array's order, not the
+alphabetical order of ids. `visible_when: {"field": "mode", "equals": "debug"}` shows a field only while another
+field has that value: a hidden field is neither drawn nor checked (an empty or unavailable folder doesn't stop
+`embedded` from being saved), but its saved value stays in `state.json` and returns when the field is shown again. A
+condition naming an unknown field leaves the field visible and writes one line to the plugin log. `visible_when`
+affects `settings.fields` only, not a function's `params` and not a `list` row's fields.
+The values are the user's and live in `state.json` under
+`"plugin_settings": {"<id>": {"folder": "…", "mode": "debug"}}`; the project and `settings.json` are untouched.
+With `settings` present, the host adds one **Settings** button with a gear to the plugin's ribbon (no plugin function
+is needed for it) and the same button in Manage > Plugins. A plugin whose functions are all declared `ui: "panel"`
+still gets a ribbon tab — with the manifest's name and icon — so the Settings button is visible; if the plugin is
+already present in another tab, a second one is not created. The window: Save/Cancel, a path check (exists, is a
+folder, can be read) and the warning "Debug scripts run as code; the folder is read-only.".
+A plugin reads the values through `bimcraft.settings()` — an object or `{}`; the values are never written to the log.
+Saving the Settings window only writes `state.json`: a plugin's commands read the settings and the scripts folder when
+they are called, so palettes are not rebuilt and an open panel doesn't flicker; new values are seen by the next call
+without a restart and without re-registering the commands.
+
+### Debug scripts folder
+
+An ABI 3 guest with the `files` permission and a chosen folder gets two imports — read-only, that folder only:
+
+- `bimcraft.scripts_list()` → `{"files":[{"name":"01_project_report.py","size":1234}]}`;
+- `bimcraft.scripts_read(name)` → the file's text.
+
+Only `*.py` and `scripts.json` from `settings.folder` are allowed, one level deep, without `..`, absolute paths or
+symlinks; `max_files`/`max_bytes` come from `scripts`. An error is a `PermissionError` and a log line. Without the
+`files` permission or the folder, the imports answer `PermissionError`. Other folders are unavailable, and the
+language's file builtins remain forbidden. An optional `scripts.json` describes the catalog:
+
+```json
+{"scripts": [
+  {"file": "01_project_report.py", "title": "Project report", "presets": []},
+  {"file": "02_rooms_on_a_level.py", "title": "Rooms on a level",
+   "presets": [{"id": "level", "type": "string", "x-bimcraft": {"kind": "level"}},
+               {"id": "min_area", "type": "number", "unit": "area", "default": 0}]}
+]}
+```
+
+Switching `mode` and changing the folder take effect on the next `on_open`/Refresh — no rebuild of the release is
+needed. Debug scripts are compiled at runtime; they need the ordinary budget of 500 million fuel (plus the 30-minute
+batch emergency guard).
+
+## ABI 4: the plugin describes itself
+
+An ABI 4 `plugin.json` is minimal: `id`, `version`, `name`, `abi`, `module`, and `permissions`/`update` when it asks
+for them. `description`, `author`, `license`, `link`, `icon`, `settings`, `panels` and `functions` are refused there;
+they come from the plugin.
+
+Before any command is registered, the host calls `bimcraft_run("describe", {})` once. The call has **no session**: a
+model command, a file, the update channel and the scripts folder are unavailable, while `info` and `log` work. Its
+budget is small — 50 M fuel and **0 commands** — with the usual memory and reply limits.
+
+The answer is an object:
+
+```json
+{
+  "description": "…", "author": "…", "license": "…", "link": "…",
+  "icon": "script",
+  "settings": {"title": "…", "description": "…", "fields": [ … ], "scripts": { … }},
+  "panels": [ … ],
+  "functions": [ … ]
+}
+```
+
+`settings` (which may be `null`), `panels` and `functions` are required keys; the four metadata fields and `icon` are
+optional. An unknown key is refused. The host validates the answer by the same rules as a manifest — `Settings::check`,
+each panel and widget, each function and its parameters, icons from the host's set, unique ids and the limits — and
+merges it into the manifest. A missing answer, bad JSON or any failed check leaves the plugin failed with that reason
+and no panel or commands; the window shows it as a broken plugin. The call changes no model, makes no undo step and
+writes no file.
+
+ABI 1–3 are unchanged: they have no `describe`, and their full manifest is read as before. An ABI 4 plugin on an older
+host is refused with the old host's "host ABI 4" message.
+
+## The panel answer schema
+
+A function's answer is the ordinary envelope `{"ok": true, "result": {...}}`; `result` may carry `report` (a dialog
+opens) and/or `panel`:
 
 ```json
 {"panel": {
   "values": {"level": "Level 1"},
   "text": "3 rooms, 42.5 m²",
   "table": {"rows": [["Level 1", "42.5"], ["Level 2", "18.0"]]},
+  "list": {"rows": [{"id": "01", "title": "01. Project report", "icon": "report"}]},
   "badge": "5",
   "error": null
 }}
 ```
 
-- Все поля необязательные: обновляется только присланное.
-- `values` — значения виджетов по `id`; неизвестный `id` игнорируется с одной строкой в журнал.
-- `table.rows` — до 2000 строк, до 32 ячеек в строке; ячейка — строка, число, `true`/`false` или `null`;
-  строка длиннее 1024 символов обрезается.
-- `error` — красная строка внизу панели; уже сделанное она не откатывает.
-- `badge` принимается для совместимости, но **не показывается**: плагин не может вывести своё число или
-  состояние в имя панели.
-- Некорректный ответ (не объект, неизвестный тип, превышение лимитов) — одна строка в журнал плагинов и в
-  строку состояния; панель сохраняет последнее удачное содержимое, а сам вызов считается успешным.
+- Every field is optional: only what is sent is updated.
+- `values` — widget values by `id`; an unknown `id` is ignored with one log line.
+- `table.rows` — up to 2000 rows, up to 32 cells per row; a cell is a string, number, `true`/`false` or `null`; a
+  string longer than 1024 characters is cut.
+- `list.rows` — the rows of a `list` widget (ABI 3): up to 2000 rows, 32 fields and 4 actions each; details above.
+- `error` — a red line at the bottom of the panel; it doesn't roll back what was already done.
+- `badge` is accepted for compatibility but is **not shown**: a plugin cannot put its own number or state into the
+  panel's name.
+- A bad answer (not an object, an unknown type, exceeding a limit) is one line in the plugin log and in the status
+  line; the panel keeps its last good content, and the call itself counts as successful.
 
-## Границы панелей
+## Panel boundaries
 
-Плагин не вызывает `ui.*` и не рисует произвольный интерфейс, нет HTML/webview и JS-панелей, нет сети и
-загрузки панелей из интернета, нет вызовов функций других плагинов из панели, нет реактивности «после
-каждой команды модели» (это будущий ABI 3), нет своих иконок (у панели общая `Icon::Code`), и значения
-панели не хранятся в файле проекта. Ссылки в подписях и тексте не делаются кликабельными; значения
-виджетов в журнал не пишутся.
+A plugin doesn't call `ui.*` and doesn't draw an arbitrary interface; there are no HTML/webview or JS panels, no
+network and no loading panels from the internet, no calling another plugin's functions from a panel, no "after every
+model command" reactivity (that is a future ABI), no icons of its own (a panel has the common `Icon::Code`), and a
+panel's values are not stored in the project file. Links in labels and text are not made clickable; widget values are
+not written to the log.
 
-## Как собрать плагин (SDK)
+## Building a plugin (the SDK)
 
-Плагин — отдельный `cdylib` со своим `[workspace]`, чтобы не входить в воркспейс BIMCraft. В папке
-плагина его собирают и кладут рядом с `plugin.json`:
+A plugin is a separate `cdylib` with its own `[workspace]`, so it doesn't join the BIMCraft workspace. In the plugin's
+folder it is built and placed beside `plugin.json`:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo build --target wasm32-unknown-unknown --release
-cp target/wasm32-unknown-unknown/release/<имя крейта>.wasm plugin.wasm
+cp target/wasm32-unknown-unknown/release/<crate name>.wasm plugin.wasm
 ```
 
-Крейт:
+The crate:
 
 ```toml
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-bimcraft-plugin-sdk = { path = "путь/к/клонированному/BIMCraft/crates/plugin-sdk" }
+bimcraft-plugin-sdk = { path = "path/to/cloned/BIMCraft/crates/plugin-sdk" }
 serde_json = "1"
 ```
 
@@ -490,21 +705,21 @@ fn summary(_: &Value) -> Result<Value, String> {
 bimcraft_plugin_sdk::export! { "summary" => summary }
 ```
 
-`export!` объявляет функции, экспортирует `bimcraft_run`, `bimcraft_alloc` и `bimcraft_free`. В
-`crates/plugin-sdk` есть единственный `unsafe` воркспейса: чтение указателей линейной памяти на границе
-ABI гостя; в хосте, ядре и интерфейсе `unsafe` нет.
+`export!` declares the functions and exports `bimcraft_run`, `bimcraft_alloc` and `bimcraft_free`. In
+`crates/plugin-sdk` is the workspace's only `unsafe`: reading linear-memory pointers at the guest ABI boundary; the
+host, the core and the interface have no `unsafe`.
 
-Публичного примера-плагина в репозитории нет: всё, что нужно автору, — манифест выше, `export!` и код
-вызова команд. Сборка SDK проверяется в CI на тестовой фикстуре `crates/plugin/tests/sample-plugin`
-(она читает площади помещений, пишет заметку одной командой и возвращает ошибку на проекте без
-помещений); её модуль не хранится в репозитории, тест `crates/plugin/tests/sample.rs` запускает
-собранный. Без сборки тесты пропускаются с командой сборки; в CI пропуск считается падением.
+There is no public sample plugin in the repository: all an author needs is the manifest above, `export!` and the code
+that calls commands. The SDK build is checked in CI on the test fixture `crates/plugin/tests/sample-plugin` (it reads
+the rooms' areas, writes a note with one command and returns an error on a project without rooms); its module is not
+stored in the repository, and the test `crates/plugin/tests/sample.rs` runs the built one. Without the build the
+tests are skipped with the build command; in CI a skip counts as a failure.
 
-### Пример: развёртка стены с полосой глубины
+### Example: a wall elevation with a depth band
 
-Плагин «Развёртки по стенам» (ТЗ-029.2) ставит развёртку в 2 м от стены и хочет видеть только эту стену и небольшой запас
-за ней. Ядро не даёт обрезать модель по глубине иначе как `near`/`depth` у вида, а `elements` отдаёт у каждой стены
-`curtain_wall`, чтобы плагин мог пропустить витраж (`include_curtain: false`):
+The "Wall Elevations" plugin (TZ-029.2) puts an elevation 2 m from a wall and wants to see only that wall and a small
+margin behind it. The core offers no way to cut the model by depth other than a view's `near`/`depth`, and `elements`
+returns `curtain_wall` on each wall so the plugin can skip a curtain wall (`include_curtain: false`):
 
 ```rust
 use bimcraft_plugin_sdk::{Value, execute};
@@ -530,34 +745,35 @@ fn wall_elevations(_: &Value) -> Result<Value, String> {
 }
 ```
 
-`near` необязателен: его отсутствие и `null` — это 0, линия вида. `depth` — дальняя граница полосы, `null` или отсутствие —
-без неё. `crop` режет вид вдоль линии и по высоте и полосу не меняет.
+`near` is optional: its absence and `null` mean 0, the view's line. `depth` is the band's far boundary, and `null` or
+absence means there is none. `crop` cuts the view along the line and by height and doesn't change the band.
 
-## Замеры
+## Measurements
 
-На машине разработки (Linux x86-64, release):
+On the development machine (Linux x86-64, release):
 
-- release-бинарь `bimcraft-cli` — 33 121 456 байт; из них на символы `wasmi`/`wasmparser` приходится
-  1 177 673 байта (≈1,15 МБ) — это и есть прирост от интерпретатора.
-- модуль плагина — около 80 КБ (сборка `opt-level = "s"`, `lto`, `strip`).
-- старт `bimcraft-cli commands` на 200 прогонах: 1,37 с без плагинов и 1,91 с одним плагином из 82 КБ,
-  то есть около 2,7 мс на чтение, проверку и компиляцию одного плагина (кэш файлов прогрет).
+- the `bimcraft-cli` release binary is 33,121,456 bytes; 1,177,673 bytes (≈1.15 MB) of it are the symbols of
+  `wasmi`/`wasmparser` — that is the interpreter's cost.
+- a plugin module is about 80 KB (built with `opt-level = "s"`, `lto`, `strip`).
+- starting `bimcraft-cli commands` over 200 runs: 1.37 s without plugins and 1.91 s with one 82 KB plugin, that is
+  about 2.7 ms to read, check and compile one plugin (with the file cache warm).
 
-Интерпретатор — `wasmi` 2.0.0 (MIT OR Apache-2.0), чистый Rust; зависимость не тянет C и системных
-библиотек, поэтому собирается на всех целевых системах, включая riscv64 и Flatpak. Хост не держит
-глобального состояния: плагины не влияют ни на модель, ни на скорость команд, когда их нет.
+The interpreter is `wasmi` 2.0.0 (MIT OR Apache-2.0), pure Rust; the dependency pulls in no C or system libraries, so
+it builds on every target, including riscv64 and Flatpak. The host keeps no global state: plugins affect neither the
+model nor the speed of commands when there are none.
 
-## Обновление плагина
+## Plugin updates
 
-Плагин может проверять и устанавливать свои обновления, не получая ни сети, ни файлов: сеть и диск
-трогает хост. Сеть есть только у окна BIMCraft (`Plugins::load_online`): CLI и MCP-сервер читают папку плагинов
-без неё, и там обе функции отвечают ошибкой `only the desktop app reaches the network`. С переменной `BIMCRAFT_NO_UPDATE_CHECK` и во
-Flatpak сети нет и у окна. Разрешение `update` выдаётся **только человеком** в Manage > Plugins, по умолчанию
-выключено, и вместе с ним включается автоматическая установка новых версий (один переключатель
-«Enable automatic updates»; рядом видно «Automatic updates: on/off»). Предупреждение рядом с плагином говорит, что он сможет заменить свой код без
-дальнейших вопросов.
+A plugin can check for and install its own updates without getting the network or files: the host touches the network
+and the disk. The network exists only in the BIMCraft window (`Plugins::load_online`): the CLI and the MCP server read
+the plugins folder without it, and there both functions answer with the error
+`only the desktop app reaches the network`. With `BIMCRAFT_NO_UPDATE_CHECK` set, and in Flatpak, the window has no
+network either. The `update` permission is granted **only by a person** in Manage > Plugins, is off by default, and
+turns on automatic installation of new versions along with it (one "Enable automatic updates" switch; "Automatic
+updates: on/off" is shown beside it). A warning beside the plugin says that it will be able to replace its own code
+without further questions.
 
-Манифест объявляет канал ровно тогда, когда просит разрешение:
+A manifest declares a feed exactly when it asks for the permission:
 
 ```json
 {
@@ -569,16 +785,15 @@ Flatpak сети нет и у окна. Разрешение `update` выдаё
 }
 ```
 
-- `feed` — только `https`, без логина и фрагмента; пустая строка допустима для локальной сборки и
-  означает «канала нет».
-- `public_key` — Ed25519-ключ издателя, 32 байта в base64. Ключ фиксируется при первой установке
-  (TOFU) в `state.json` рядом с разрешением; смена ключа останавливает автоматику и снова спрашивает
-  пользователя.
-- Разрешение без блока `update`, блок без разрешения, `http`-адрес и ключ неверной длины — отказ
-  загрузки манифеста. Старые сборки BIMCraft отвергнут неизвестное разрешение `update`: это осознанно,
-  плагин с самообновлением не должен загружаться там, где обновление не проверяется.
+- `feed` — `https` only, without a login or a fragment; an empty string is allowed for a local build and means "no
+  feed".
+- `public_key` — the publisher's Ed25519 key, 32 bytes in base64. The key is pinned on the first install (TOFU) in
+  `state.json` beside the permission; a key change stops the automatic path and asks the user again.
+- A permission without an `update` block, a block without the permission, an `http` address and a key of the wrong
+  length are manifest load failures. Older BIMCraft builds reject the unknown `update` permission: that is
+  deliberate, because a self-updating plugin must not load where updates are not checked.
 
-### Фид
+### The feed
 
 ```json
 {
@@ -596,69 +811,72 @@ Flatpak сети нет и у окна. Разрешение `update` выдаё
 }
 ```
 
-Подпись считается по канонической JSON-форме всех полей, кроме `signature`, в порядке примера
-(`schema`, `plugin.id`, `plugin.abi`, `version`, `released`, `notes`, `module.url`, `module.sha256`,
-`module.size`, затем необязательный `public_key`), с обычным JSON-экранированием строк. Ключ — из
-`update.public_key` установленного манифеста или закреплённый в `state.json`; ротация объявляется
-полем `public_key` в фиде и всё равно требует согласия. Неподписанный фид ставится только при
-настройке «Allow unsigned plugin updates» (по умолчанию выключена) и с вопросом при каждой установке.
+The signature is computed over the canonical JSON form of every field except `signature`, in the example's order
+(`schema`, `plugin.id`, `plugin.abi`, `version`, `released`, `notes`, `module.url`, `module.sha256`, `module.size`,
+then the optional `public_key`), with ordinary JSON string escaping. The key is the installed manifest's
+`update.public_key` or the one pinned in `state.json`; a rotation is announced by a `public_key` field in the feed and
+still needs consent. An unsigned feed is installed only with the "Allow unsigned plugin updates" setting (off by
+default) and with a question on every install.
 
-Проверки идут по порядку, и любой отказ оставляет прежнюю версию:
+The checks run in order, and any refusal leaves the previous version in place:
 
-1. разрешение `update` выдано;
-2. фид не больше 64 КиБ, JSON валиден, `schema` = 1;
-3. подпись верна, ключ совпадает с закреплённым (или это объявленная ротация);
-4. `plugin.id` и `plugin.abi` — установленного плагина и хоста;
-5. версия отличается; понижение — только откатом;
-6. архив не больше 32 МиБ, его размер и SHA-256 совпадают с фидом;
-7. ZIP распакован во временную папку: `plugin.json` в корне, путь модуля внутри папки, без абсолютных
-   путей, `..`, символических ссылок и файлов, которых манифест не объявляет;
-8. манифест архива проходит обычную проверку, его `id`, ABI и версия совпадают, канал тот же;
-9. новые разрешения (например, `files`) или новый ключ останавливают автоматику и спрашивают.
+1. the `update` permission is granted;
+2. the feed is at most 64 KiB, the JSON is valid, and `schema` = 1;
+3. the signature is valid and the key matches the pinned one (or is the announced rotation);
+4. `plugin.id` and `plugin.abi` are the installed plugin's and the host's;
+5. the version differs; a downgrade is only a rollback;
+6. the archive is at most 32 MiB, and its size and SHA-256 match the feed;
+7. the ZIP is unpacked into a temporary folder: `plugin.json` at the root, the module path inside the folder, with no
+   absolute paths, `..`, symbolic links or files the manifest doesn't declare;
+8. the archive's manifest passes the ordinary check, and its `id`, ABI and version match, with the same feed;
+9. new permissions (such as `files`) or a new key stop the automatic path and ask.
 
-### Хост-функции и окно
+### Host functions and the window
 
-В песочницу добавлены два импорта; модуль, который их не объявляет, не меняется:
+Two imports were added to the sandbox; a module that doesn't declare them is unchanged:
 
-| Импорт | Подпись | Назначение |
+| Import | Signature | Purpose |
 |---|---|---|
-| `bimcraft.update_check` | `() -> i64` | проверить канал и вернуть `current`, `available`, `released`, `size`, `notes`, `host`, `key` |
-| `bimcraft.update_apply` | `() -> i64` | установить доступную версию после согласия |
+| `bimcraft.update_check` | `() -> i64` | check the feed and return `current`, `available`, `released`, `size`, `notes`, `host`, `key` |
+| `bimcraft.update_apply` | `() -> i64` | install the available version after consent |
 
-Ответ — тот же конверт, что у `execute`: `{"ok": true, "result": …}` или `{"ok": false, "error": "…"}`.
-Без разрешения обе функции отвечают `the plugin is not allowed to update itself`. URL берётся только из
-установленного манифеста — плагин не может передать свой адрес. Проверка в сессии кешируется на час,
-ручная кнопка — не чаще раза в минуту, а при старте BIMCraft каналы обходятся один раз; таймера нет.
-Если для плагина включены автоматические обновления («Automatic updates: on»), старт не только проверяет канал, но и сам ставит новую
-версию — без нажатия «Check for update» и «Update now». Кнопка «Update now» в окне включается только
-после явного «Check for update», чтобы установить именно то, что пользователь сейчас проверил.
-В подтверждении окно показывает все причины вопроса (смена ключа или канала, новые разрешения, неподписанный
-фид, понижение версии), и «Install» ставит только показанный архив: если канал с тех пор предлагает другое, установка отклоняется.
-Подпись, которая сходится лишь с ключом из самого фида (в манифесте ключа нет и ничего не закреплено), подписью не считается: такой
-фид идёт как неподписанный.
-Автоматику при старте по-прежнему останавливают смена ключа, новые разрешения (например, `files`),
-неподписанный фид и настройка «Ask before every plugin update»: тогда установка ждёт решения в окне.
+The answer is the same envelope as `execute`'s: `{"ok": true, "result": …}` or `{"ok": false, "error": "…"}`. Without
+the permission both functions answer `the plugin is not allowed to update itself`. The URL comes only from the
+installed manifest — a plugin cannot pass its own address. The check is cached for an hour in a session, the manual
+button is allowed at most once a minute, and at BIMCraft's start the feeds are visited once; there is no timer. When
+automatic updates are on for a plugin ("Automatic updates: on"), start not only checks the feed but installs the new
+version itself — without pressing "Check for update" and "Update now". The "Update now" button is enabled only after
+an explicit "Check for update", so it installs exactly what the user has just checked. In the confirmation the window
+shows every reason for the question (a key or feed change, new permissions, an unsigned feed, a downgrade), and
+"Install" installs only the archive shown: if the feed offers something else by then, the install is refused. A
+signature that matches only the key from the feed itself (there is no key in the manifest and nothing is pinned) does
+not count as a signature: such a feed goes as unsigned.
+The automatic path at start is still stopped by a key change, new permissions (such as `files`), an unsigned feed and
+the "Ask before every plugin update" setting: then the install waits for a decision in the window.
 
-Установка атомарна: архив распаковывается в `.update-<id>-…` внутри папки плагинов, текущая папка
-переименовывается в `<id>.backup-<дата>-<время>`, новая — на её место. Сбой возвращает старую папку;
-одновременно идёт не больше одного обновления (файл `.update.lock`). Служебные папки `.update-*` и
-`<id>.backup-*` при чтении папки плагинов пропускаются: бэкап содержит тот же `plugin.json`, но это не
-второй плагин с тем же `id`. `state.json` не переписывается по
-ключу `id`, поэтому выключенность и разрешения переживают обновление. Резервных копий хранится до 3
-(настройка); в окне есть «Check for update», «Update now» и «Roll back», а также история версий.
-Модули загружаются при старте: после установки окно говорит «Update installed; restart BIMCraft to run
-it», старая версия работает до перезапуска. Если новая не загрузилась, причина — в журнале, а
-резервная копия остаётся.
+An install is atomic: the archive is unpacked into `.update-<id>-…` inside the plugins folder, the current folder is
+renamed to `<id>.backup-<date>-<time>`, and the new one takes its place. A failure puts the old folder back; no more
+than one update runs at a time (the `.update.lock` file). The service folders `.update-*` and `<id>.backup-*` are
+skipped when the plugins folder is read: a backup holds the same `plugin.json` but is not a second plugin with the
+same `id`. `state.json` is not rewritten by the `id` key, so the disabled state and permissions survive an update. Up
+to 3 backups are kept (a setting); the window has "Check for update", "Update now" and "Roll back", and a version
+history. After an install the running app reads the folder again and loads the new module, so the new version runs on
+the next call without a restart; its commands and palettes are registered anew. If it didn't load, the reason is in
+the log, and the backup stays.
 
-В `state.json` добавлены `update` (закреплённый ключ и `update_confirmed`), `updates` (до 50 записей
-`id`, `from`, `to`, `at`, `sha256`, `host`, `by`) и `settings` (вопрос перед каждой установкой,
-неподписанные фиды, локальные адреса, число резервных копий).
+`state.json` gains `update` (the pinned key and `update_confirmed`), `updates` (up to 50 records of `id`, `from`,
+`to`, `at`, `sha256`, `host`, `by`) and `settings` (ask before every install, unsigned feeds, local addresses, the
+number of backups).
 
-## Границы версий 1 и 2
+## Version 1, 2, 3 and 4 boundaries
 
-Плагин объявляет ленту и палитры, но не рисует свой интерфейс; нет загрузки плагинов из интернета и
-маркетплейса (обновления идут только по каналу, объявленному в манифесте); нет реактивных плагинов
-(события «после команды») до появления уведомлений об изменениях в ROADMAP; нет хранилища данных плагина
-в файле проекта и нет сети у самого модуля. ABI v2 (защищённая доставка скриптов, `net` и файловый
-посредник) — перспектива, точки расширения заложены: версия ABI в манифесте, разрешения, журнал и
-проверка в хосте.
+A plugin declares a ribbon and palettes, but doesn't draw its own interface; there is no loading of plugins from the
+internet and no marketplace (updates go only through the feed declared in the manifest); there are no reactive
+plugins ("after a command" events) until change notifications appear in the ROADMAP; there is no plugin data storage
+in the project file, and the module itself has no network. ABI 1/2 gain no new imports or fields. ABI 3 adds panel
+`search`/`list`, icons from the host's set, the Settings window and reading the chosen scripts folder. ABI 4 adds
+`describe`: the plugin supplies its metadata, Settings, panels and functions from code, while `plugin.json` keeps only
+what the host needs to find and run the module; the answer is read once, without a session, and checked by the
+manifest's rules. None of them gives arbitrary UI, HTML/webview, windows of its own, arbitrary icons, network, clock,
+random numbers or "unlimited" limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch
+emergency guard is 30 minutes.

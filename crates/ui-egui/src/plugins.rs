@@ -7,15 +7,17 @@
 //! everything the window says around them is. A function that answers with a `report` has its text shown in a dialog of
 //! its own ([`BimApp::plugin_report_window`]).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
 
 use bimcraft_i18n::msg;
-use bimcraft_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Status, UpdateRecord, UpdateSettings, update};
+use bimcraft_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings, update};
 use egui::{Align, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
 
 use crate::markdown::{self, Document};
+use crate::plugin_form::PluginForm;
 use crate::popup::Modal;
 use crate::{
     BimApp, Tab,
@@ -28,12 +30,25 @@ use crate::{
 const FILE_ACCESS_ASK: &str =
     "{} isn't allowed to open files. Allow it in Manage > Plugins: the \"Allow file access\" button in the {} row.";
 
+/// The icon of a plugin's ribbon command or list row: the manifest's name in the host's set, `Code` when it named none.
+/// A name this build doesn't know is `Code`: a row of an answer is data, and never breaks the panel.
+pub(crate) fn icon_of_named(name: Option<&str>) -> crate::icons::Icon {
+    name.and_then(crate::icons::Icon::from_plugin_name).unwrap_or(crate::icons::Icon::Code)
+}
+
+/// The icon of a ribbon command.
+fn icon_of(command: &bimcraft_plugin::RibbonCommand) -> crate::icons::Icon {
+    icon_of_named(command.icon.as_deref())
+}
+
 /// What the window asks for when a row or the footer is clicked; done after it has drawn, when it no longer borrows the app.
 enum Asked {
     Refresh,
     Set(String, bool),
     /// Grant or take back a permission of a plugin, by its id and the permission's name.
     Permit(String, &'static str, bool),
+    /// Open a plugin's Settings window.
+    Settings(String),
     /// Read a plugin's channel now.
     Check(String),
     /// Show the confirmation before installing the version the check found.
@@ -143,6 +158,117 @@ pub(crate) fn report_parts(report: &serde_json::Value) -> Result<(String, Report
     }
 }
 
+/// A plugin's Settings window, while it is open: the fields its manifest declares, the values `state.json` keeps, and
+/// the folder the system's dialog chose. Nothing here goes into the project.
+#[derive(Clone)]
+pub(crate) struct PluginSettingsDialog {
+    plugin: String,
+    title: String,
+    description: String,
+    form: PluginForm,
+    /// What `state.json` held when the window opened: a field hidden by `visible_when` keeps its value through a Save.
+    saved: BTreeMap<String, serde_json::Value>,
+    /// The fields a folder dialog fills: a `path` with `folder: true`.
+    folders: Vec<String>,
+    /// Whether the manifest declares a script folder: the warning says what running its scripts means.
+    scripts: bool,
+    error: Option<String>,
+}
+
+impl PluginSettingsDialog {
+    /// The window of a loaded plugin's settings, its fields at the saved values: none when it declares no settings.
+    pub(crate) fn open(plugins: &Plugins, id: &str, model: &bimcraft_core::model::Model) -> Option<PluginSettingsDialog> {
+        let settings: Settings = plugins.settings_of(id)?;
+        let mut form = PluginForm::from_settings(&settings.fields, model);
+        let saved_value = plugins.plugin_settings(id);
+        if let Some(values) = saved_value.as_object() {
+            form.apply_values(values, model);
+        }
+        let saved: BTreeMap<String, serde_json::Value> = saved_value
+            .as_object()
+            .map(|values| values.iter().map(|(name, value)| (name.clone(), value.clone())).collect())
+            .unwrap_or_default();
+        let folders = settings
+            .fields
+            .iter()
+            .filter_map(|field| {
+                let field = field.as_object()?;
+                let kind = field.get("x-bimcraft")?.get("kind")?.as_str()?;
+                let folder = field.get("x-bimcraft")?.get("folder").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                (kind == "path" && folder).then(|| field.get("id")?.as_str().map(str::to_string)).flatten()
+            })
+            .collect();
+        let scripts = settings.scripts.is_some();
+        // A `visible_when` that names a field the window doesn't have leaves that field visible, the safe choice; say so
+        // in the plugin's log, so a manifest's typo can be found.
+        let ids: Vec<&str> = settings.fields.iter().filter_map(|field| field.get("id").and_then(serde_json::Value::as_str)).collect();
+        for field in &settings.fields {
+            let Some(when) = field.get("visible_when").and_then(serde_json::Value::as_object) else { continue };
+            let Some(name) = when.get("field").and_then(serde_json::Value::as_str) else { continue };
+            if ids.contains(&name) {
+                continue;
+            }
+            let field_id = field.get("id").and_then(serde_json::Value::as_str).unwrap_or("?");
+            plugins.note(
+                id,
+                Level::Info,
+                format!("the settings field `{field_id}` is always shown: `visible_when` names unknown field `{name}`"),
+            );
+        }
+        Some(PluginSettingsDialog {
+            plugin: id.to_string(),
+            title: settings.title,
+            description: settings.description,
+            form,
+            saved,
+            folders,
+            scripts,
+            error: None,
+        })
+    }
+
+    /// What the fields resolve to, with every chosen folder checked: it exists, it is a folder, and it can be read. An
+    /// empty folder is allowed: the plugin then reads nothing. A field hidden by `visible_when` is neither sent by the
+    /// form nor checked, but its saved value is kept, so switching back to it restores what the user had.
+    fn resolve(&self, model: &bimcraft_core::model::Model) -> Result<BTreeMap<String, serde_json::Value>, String> {
+        let mut values = self.saved.clone();
+        for (name, value) in self.form.resolve_values(model)? {
+            values.insert(name, value);
+        }
+        values.retain(|name, _| self.form.has_field(name));
+        for id in &self.folders {
+            // A hidden folder is not checked: an unavailable path must not block saving the mode that hides it.
+            if !self.form.visible(id) {
+                continue;
+            }
+            let Some(serde_json::Value::String(path)) = values.get(id) else { continue };
+            let path = path.trim();
+            if path.is_empty() {
+                continue;
+            }
+            let folder = std::path::Path::new(path);
+            let meta = std::fs::metadata(folder).map_err(|e| tf("{}: The folder can't be read: {}", &[id, &e.to_string()]))?;
+            if !meta.is_dir() {
+                return Err(tf("{}: It isn't a folder", &[id]));
+            }
+            std::fs::read_dir(folder).map_err(|e| tf("{}: The folder can't be read: {}", &[id, &e.to_string()]))?;
+        }
+        Ok(values)
+    }
+
+    /// Takes a choice by its label, as the window's list does: a test of a hidden field that keeps its value.
+    #[cfg(test)]
+    pub(crate) fn select_for_test(&mut self, name: &str, label: &str) {
+        self.form.select(name, label);
+    }
+
+    /// What the fields resolve to, as Save sends them: a test of the hidden field's kept value.
+    #[cfg(test)]
+    pub(crate) fn resolve_for_test(&self, model: &bimcraft_core::model::Model) -> Result<BTreeMap<String, serde_json::Value>, String> {
+        self.resolve(model)
+    }
+}
+
 impl BimApp {
     /// Reads the plugin folder at `folder` on a thread of its own. The window comes up at once; the plugins are put in the
     /// session's registry in a frame or two. None: no folder, no plugins.
@@ -178,6 +304,15 @@ impl BimApp {
 
     /// Takes the folder's read when the thread is done, keeping frames coming while it runs.
     pub(crate) fn poll_plugins(&mut self, ctx: &Context) {
+        // A plugin that installed a new version (from this window or its own update call) is read again here, so the new
+        // module runs now instead of at the next start. A running call keeps its own runtime; the folder is read once it
+        // has finished.
+        let pending = self.plugins.restarts();
+        if self.plugin_job.is_none() && !pending.is_empty() {
+            self.plugins.refresh();
+            self.place_plugins();
+            self.status = crate::Status { text: tf("{} plugin update(s) installed.", &[&pending.len().to_string()]), error: false };
+        }
         if self.plugins_job.is_some() {
             ctx.request_repaint();
         }
@@ -201,16 +336,13 @@ impl BimApp {
         }
     }
 
-    fn install_plugins(&mut self, plugins: Plugins) {
-        let restarts = plugins.restarts();
+    fn install_plugins(&mut self, mut plugins: Plugins) {
+        // A version installed before the window took the folder is loaded now, so this launch runs it.
+        if !plugins.restarts().is_empty() {
+            plugins.refresh();
+        }
         self.plugins = plugins;
         self.place_plugins();
-        if !restarts.is_empty() {
-            self.status = crate::Status {
-                text: tf("{} plugin update(s) installed; restart BIMCraft to run them.", &[&restarts.len().to_string()]),
-                error: false,
-            };
-        }
     }
 
     /// Puts the plugins' commands, ribbon tabs and palettes in place after the folder was read or a plugin was switched.
@@ -326,8 +458,9 @@ impl BimApp {
     fn install_plugin_update(&mut self, shown: &update::ConsentPrompt) {
         match self.plugins.apply_reviewed(shown) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} installed. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.plugins.refresh();
+                self.place_plugins();
+                self.status = crate::Status { text: format!("{} installed.", installed.installed), error: false };
             }
             Err(e) => self.status = crate::Status { text: e, error: true },
         }
@@ -336,8 +469,9 @@ impl BimApp {
     fn rollback_plugin(&mut self, id: &str) {
         match self.plugins.rollback_update(id, None) {
             Ok(installed) => {
-                self.status =
-                    crate::Status { text: format!("{} restored. Restart BIMCraft to run it.", installed.installed), error: false };
+                self.plugins.refresh();
+                self.place_plugins();
+                self.status = crate::Status { text: format!("{} restored.", installed.installed), error: false };
             }
             Err(e) => self.status = crate::Status { text: e, error: true },
         }
@@ -376,10 +510,7 @@ impl BimApp {
                     ui.label(&prompt.notes);
                 }
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(t("The new version takes effect at the next start. The old folder is kept as a backup."))
-                        .color(pal().muted),
-                );
+                ui.label(RichText::new(t("The new version starts at once. The old folder is kept as a backup.")).color(pal().muted));
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -421,8 +552,20 @@ impl BimApp {
             crate::ribbon::panel(ui, &panel.name, |ui| {
                 for command in &commands {
                     let tip = msg!("Runs the plugin's command");
-                    if crate::plugin_button(ui, &command.label, tip).clicked() {
+                    if crate::plugin_button(ui, icon_of(command), &command.label, tip).clicked() {
                         self.run_plugin_function(&command.id, command.label.clone(), ui.ctx());
+                    }
+                }
+            });
+        }
+        // A plugin that declares a Settings window gets one button for it, with the gear: the manifest adds none.
+        let settings: Vec<String> = tab.plugins.iter().filter(|id| self.plugins.has_settings(id)).cloned().collect();
+        if !settings.is_empty() {
+            crate::ribbon::panel(ui, "Settings", |ui| {
+                for id in &settings {
+                    let tip = msg!("The plugin's settings: the scripts folder, its mode and the rest of its fields");
+                    if crate::big_button(ui, crate::icons::Icon::Settings, "Settings", false, tip).clicked() {
+                        self.plugin_settings_open = PluginSettingsDialog::open(&self.plugins, id, &self.session.model);
                     }
                 }
             });
@@ -474,7 +617,7 @@ impl BimApp {
     }
 
     /// A loaded plugin's function, by its command id.
-    fn plugin_function(&self, id: &str) -> Option<bimcraft_plugin::Function> {
+    pub(crate) fn plugin_function(&self, id: &str) -> Option<bimcraft_plugin::Function> {
         let (plugin, function) = id.strip_prefix("plugin:")?.split_once(':')?;
         let p = self.plugins.plugins.iter().find(|p| p.manifest.id == plugin && p.status.is_loaded())?;
         p.manifest.functions.iter().find(|f| f.id == function).cloned()
@@ -569,6 +712,80 @@ impl BimApp {
         }
     }
 
+    /// A plugin's Settings window: the fields its manifest declared, a folder chosen in the system's dialog, Save and
+    /// Cancel. The values are the user's and go to `state.json`; the project and `settings.json` are untouched.
+    pub(crate) fn plugin_settings_window(&mut self, ctx: &Context) {
+        let Some(mut dialog) = self.plugin_settings_open.clone() else { return };
+        let model = self.session.model.clone();
+        let (mut save, mut close, mut choose) = (false, false, None);
+        let r = Modal::new(UiId::new("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                if !dialog.description.is_empty() {
+                    ui.label(RichText::new(&dialog.description).color(pal().muted));
+                    ui.add_space(4.0);
+                }
+                dialog.form.draw(ui, &model);
+                for id in &dialog.folders {
+                    if ui.button(t("Choose folder…")).clicked() {
+                        choose = Some(id.clone());
+                    }
+                }
+                if dialog.scripts {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(t("Debug scripts run as code; the folder is read-only.")).color(pal().muted).size(12.0));
+                }
+                if let Some(error) = &dialog.error {
+                    ui.add_space(4.0);
+                    ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Cancel")).clicked();
+                    save = ui.button(t("Save")).clicked();
+                });
+            });
+        });
+        if let Some(id) = choose
+            && let Some(folder) = rfd::FileDialog::new().set_title(t("Scripts folder")).pick_folder()
+        {
+            dialog.form.set_text(&id, &folder.to_string_lossy());
+        }
+        if close || r.should_close() {
+            self.plugin_settings_open = None;
+            return;
+        }
+        if !save {
+            self.plugin_settings_open = Some(dialog);
+            return;
+        }
+        match dialog.resolve(&model) {
+            Ok(values) => match self.plugins.set_plugin_settings(&dialog.plugin, values) {
+                Ok(()) => {
+                    self.plugin_settings_open = None;
+                    // The panel's Refresh is the plugin's to show: ask its catalog again now that the mode changed,
+                    // so the button appears or goes without closing and reopening the panel.
+                    let panels: Vec<_> = crate::dock::plugin_palettes().into_iter().filter(|panel| panel.plugin == dialog.plugin).collect();
+                    for panel in panels {
+                        if let Some(function) = panel.on_open.or(panel.refresh) {
+                            self.run_panel_function(panel.name, function, false);
+                        }
+                    }
+                    // The commands read the saved settings when they run: no re-registration, no palettes rebuilt.
+                    self.status = crate::Status { text: t("The plugin's settings were saved.").to_string(), error: false };
+                }
+                Err(e) => {
+                    dialog.error = Some(e);
+                    self.plugin_settings_open = Some(dialog);
+                }
+            },
+            Err(why) => {
+                dialog.error = Some(why);
+                self.plugin_settings_open = Some(dialog);
+            }
+        }
+    }
+
     /// The Plugins window: what was loaded, what wasn't and why, the log, and a Refresh.
     pub(crate) fn plugins_window(&mut self, ctx: &Context) {
         if !self.plugins_dialog {
@@ -587,11 +804,12 @@ impl BimApp {
                     ViewFacts {
                         files_granted: self.plugins.permission_granted(&p.manifest.id, "files"),
                         update_granted: self.plugins.permission_granted(&p.manifest.id, "update"),
-                        restart: self.plugins.restart_required(&p.manifest.id),
                         check: self.plugins.updater().cached(&p.manifest.id),
                         manual_ready: self.plugins.manual_check_ready(&p.manifest.id),
                         backup: !self.plugins.backups(&p.manifest.id).is_empty(),
                         last_update: self.plugins.update_history(&p.manifest.id).last().cloned(),
+                        saved_folder: self.plugins.plugin_settings(&p.manifest.id)["folder"].as_str().map(str::to_string),
+                        saved_mode: self.plugins.plugin_settings(&p.manifest.id)["mode"].as_str().map(str::to_string),
                     },
                 )
             })
@@ -686,6 +904,9 @@ impl BimApp {
             Some(Asked::Refresh) => self.refresh_plugins(),
             Some(Asked::Set(id, on)) => self.switch_plugin(&id, on),
             Some(Asked::Permit(id, permission, on)) => self.permit_plugin(&id, permission, on),
+            Some(Asked::Settings(id)) => {
+                self.plugin_settings_open = PluginSettingsDialog::open(&self.plugins, &id, &self.session.model);
+            }
             Some(Asked::Check(id)) => self.check_plugin_update(&id),
             Some(Asked::AskInstall(id)) => self.ask_install(&id),
             Some(Asked::Rollback(id)) => self.rollback_plugin(&id),
@@ -722,24 +943,29 @@ struct PluginView {
     /// The channel's host and the key of the first install: what the row says before any check.
     host: String,
     key: String,
-    /// The new version is on disk and waits for a restart; there is a backup to go back to; the last event.
-    restart: bool,
+    /// There is a backup to go back to; the last event.
     backup: bool,
     last_update: Option<UpdateRecord>,
     /// What the user just answered, before the folder's state has been written: the row says it at once.
     shown: Option<bool>,
     shown_update: Option<bool>,
+    /// Whether the plugin declares a Settings window.
+    has_settings: bool,
+    /// The folder and mode the user saved in Settings, for the row.
+    saved_folder: Option<String>,
+    saved_mode: Option<String>,
 }
 
-/// What the window already knows of a plugin: its grants, its last check, its restart and its backup.
+/// What the window already knows of a plugin: its grants, its last check and its backup.
 struct ViewFacts {
     files_granted: bool,
     update_granted: bool,
-    restart: bool,
     check: Option<update::Check>,
     manual_ready: bool,
     backup: bool,
     last_update: Option<UpdateRecord>,
+    saved_folder: Option<String>,
+    saved_mode: Option<String>,
 }
 
 impl PluginView {
@@ -763,11 +989,13 @@ impl PluginView {
             check: facts.check,
             host,
             key,
-            restart: facts.restart,
             backup: facts.backup,
             last_update: facts.last_update,
             shown: None,
             shown_update: None,
+            has_settings: p.manifest.settings.is_some(),
+            saved_folder: facts.saved_folder,
+            saved_mode: facts.saved_mode,
         }
     }
 }
@@ -786,19 +1014,12 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            // A manual install in a running session keeps the old module until the restart; the header says which
-            // version will run then instead of looking as if nothing changed.
-            let version = match (&p.last_update, p.restart) {
-                (Some(record), true) => format!("{} → {}", p.version, record.to),
-                _ => p.version.clone(),
-            };
+            // The new version is loaded by the running app, so the row shows the version now in place.
+            let version = p.version.clone();
             ui.label(RichText::new(format!("{} {version}", p.name)).strong().size(14.0));
             let author = if p.author.is_empty() { String::new() } else { format!(" · {}", p.author) };
             let count = if p.functions == 1 { t("1 function").to_string() } else { tf("{} functions", &[&p.functions.to_string()]) };
             ui.label(RichText::new(format!("{}{author} · {count}", p.id)).color(pal().muted));
-            if p.restart {
-                ui.label(RichText::new(t("Update installed; restart BIMCraft to run it.")).color(pal().muted).size(12.0));
-            }
             if let Some(check) = &p.check
                 && check.available != check.current
             {
@@ -837,6 +1058,21 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
             }
         });
     });
+    if p.has_settings {
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+            crate::icons::paint(ui.painter(), crate::icons::Icon::Settings, rect, pal().muted);
+            if ui.button(t("Settings")).clicked() {
+                *asked = Some(Asked::Settings(p.id.clone()));
+            }
+            let folder = p.saved_folder.clone().unwrap_or_else(|| t("Scripts folder: not chosen").to_string());
+            ui.label(RichText::new(folder).color(pal().muted).size(12.0));
+            if let Some(mode) = &p.saved_mode {
+                ui.label(RichText::new(mode.clone()).color(pal().muted).size(12.0));
+            }
+        });
+    }
     if !p.panels.is_empty() {
         // The palettes the plugin declares, and what became of each: a panel the manifest got wrong refuses the whole
         // plugin, so its reason is the row's own.

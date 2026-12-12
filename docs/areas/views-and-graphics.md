@@ -92,7 +92,7 @@ block, and the level heads, spot elevations, section and elevation types and tex
 series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
 (Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
 rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
-`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is DSTU form 3 (Appendix D): 185 × 55
 mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
 signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
 organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. `Model::title_block_of` draws it for a sheet
@@ -1187,7 +1187,7 @@ the picture shows under them (`dims3d::pick`).
 
 A sheet is drawn with the built-in title box unless it names a title block of the project's own (`Sheet::title_block`, a library
 entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A technical standard may own a title block
-(`StandardDefinition.title_block_name`/`title_block`): the Ukrainian standard owns ДСТУ form 3 (`UA – Title Block`, 185 × 55),
+(`StandardDefinition.title_block_name`/`title_block`): the Ukrainian standard owns DSTU form 3 (`UA – Title Block`, 185 × 55),
 and `Model::title_block_of` draws it when the sheet names none and the project has no title block for that paper. A project's own
 title block wins over the standard's. A title block (`titleblock.rs`) is a box, `width`
 by `height` mm, that stands in the sheet's bottom right corner inside the border, where the built-in one stands, with lines (in pens),
@@ -1398,7 +1398,7 @@ already worked this way; the near clip is the same plane on the other side, so `
 `Clip { near: -near, far: depth - near }` (`Clip`'s depth runs toward the camera). `crop` limits a view along its line and up,
 not in depth, and `crop`, `scale` and `place` change neither clip. A `near` above 0 also cuts away the plane of the cut
 itself, on the line: that is the price of the band, so ordinary sections and elevations leave it at 0. The wall-elevations
-plugin of ТЗ-029.2 uses the band to see one wall and a little behind it.
+plugin of TZ-029.2 uses the band to see one wall and a little behind it.
 
 An elevation's mark is apart from its line (`Section::mark`; none while it has never been moved apart, and the mark is then at
 the line's middle). A drag of an elevation's mark runs `move` with `end: mark`: the mark alone goes anywhere. When it crosses

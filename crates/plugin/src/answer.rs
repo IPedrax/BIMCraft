@@ -22,6 +22,16 @@ pub const MAX_BADGE_TEXT: usize = 64;
 pub const MAX_VALUE_TEXT: usize = 4096;
 /// The most widget values an answer may set.
 pub const MAX_VALUES: usize = 512;
+/// The most rows a panel's list may have.
+pub const MAX_LIST_ROWS: usize = 2000;
+/// The most fields a list row may declare.
+pub const MAX_ROW_FIELDS: usize = 32;
+/// The most actions a list row may declare.
+pub const MAX_ROW_ACTIONS: usize = 4;
+/// The longest a row's title may be, characters.
+pub const MAX_ROW_TITLE: usize = 200;
+/// The longest a row's subtitle may be, characters.
+pub const MAX_ROW_SUBTITLE: usize = 400;
 
 /// What a panel shows of an answer: only what the plugin sent changes.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -32,6 +42,8 @@ pub struct PanelAnswer {
     pub text: Option<String>,
     /// The table a `table` widget shows.
     pub table: Option<PanelTable>,
+    /// The rows a `list` widget shows: the host draws them and their forms.
+    pub list: Option<PanelList>,
     /// A count or a state a plugin sends for its panel. The window keeps the field for compatibility and never shows it:
     /// a panel's name is its plugin's and its own, with no state the plugin can put there.
     pub badge: Option<String>,
@@ -45,6 +57,39 @@ pub struct PanelTable {
     pub rows: Vec<Vec<Value>>,
 }
 
+/// A list of a panel's answer: the rows a `list` widget shows. Unlike a table, a row is interactive: it opens into a
+/// form and calls an action of the plugin.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PanelList {
+    pub rows: Vec<ListRow>,
+}
+
+/// One row of a panel's list.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListRow {
+    /// The row's stable id: what an action gets as its `row` parameter, 1 to 64 characters.
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    /// One of [`crate::manifest::ICONS`]; an unknown name leaves the row without one.
+    pub icon: Option<String>,
+    /// A short state the row shows beside its title.
+    pub badge: Option<String>,
+    /// The schema of the row's form, each a field with an `id` and a `type`.
+    pub fields: Vec<Value>,
+    /// What the row offers to call.
+    pub actions: Vec<ListAction>,
+}
+
+/// A button of a list row.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListAction {
+    pub label: String,
+    /// The function of this plugin the action calls, with `{"row": "<id>", ...the row's fields}`.
+    pub function: String,
+    pub icon: Option<String>,
+}
+
 impl PanelAnswer {
     /// The answer a function's `panel` holds, checked: an object, the fields it knows, within the limits. Anything
     /// else is refused with a message that says why, which the window puts in the plugin log.
@@ -53,7 +98,7 @@ impl PanelAnswer {
             return Err(format!("panel must be an object, not {v}"));
         };
         for key in object.keys() {
-            if !matches!(key.as_str(), "values" | "text" | "table" | "badge" | "error") {
+            if !matches!(key.as_str(), "values" | "text" | "table" | "list" | "badge" | "error") {
                 return Err(format!("panel has the field `{key}`, which it hasn't"));
             }
         }
@@ -69,6 +114,9 @@ impl PanelAnswer {
         }
         if let Some(table) = object.get("table") {
             answer.table = Some(table_from(table)?);
+        }
+        if let Some(list) = object.get("list") {
+            answer.list = Some(list_from(list)?);
         }
         if let Some(badge) = object.get("badge") {
             match badge {
@@ -147,6 +195,123 @@ fn table_from(v: &Value) -> Result<PanelTable, String> {
     Ok(PanelTable { rows: out })
 }
 
+fn list_from(v: &Value) -> Result<PanelList, String> {
+    let Some(list) = v.as_object() else {
+        return Err(format!("panel.list must be an object with `rows`, not {v}"));
+    };
+    for key in list.keys() {
+        if key != "rows" {
+            return Err(format!("panel.list has the field `{key}`, which it hasn't"));
+        }
+    }
+    let Some(rows) = list.get("rows") else {
+        return Err("panel.list.rows is required".to_string());
+    };
+    let Some(rows) = rows.as_array() else {
+        return Err(format!("panel.list.rows must be an array, not {rows}"));
+    };
+    if rows.len() > MAX_LIST_ROWS {
+        return Err(format!("panel.list.rows has {} rows; the most is {MAX_LIST_ROWS}", rows.len()));
+    }
+    let mut out = Vec::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        out.push(row_from(row, i)?);
+    }
+    Ok(PanelList { rows: out })
+}
+
+fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
+    let at = format!("panel.list.rows[{index}]");
+    let Some(row) = v.as_object() else {
+        return Err(format!("{at} must be an object, not {v}"));
+    };
+    for key in row.keys() {
+        if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "fields" | "actions") {
+            return Err(format!("{at} has the field `{key}`, which a row hasn't"));
+        }
+    }
+    let id = match row.get("id") {
+        Some(Value::String(id)) if (1..=64).contains(&id.chars().count()) => id.clone(),
+        Some(Value::String(_)) => return Err(format!("{at}: its `id` is 1 to 64 characters")),
+        Some(other) => return Err(format!("{at}: its `id` must be a string, not {other}")),
+        None => return Err(format!("{at} has no `id`")),
+    };
+    let title = match row.get("title") {
+        Some(Value::String(title)) => cut(title, MAX_ROW_TITLE),
+        Some(other) => return Err(format!("{at}: its `title` must be a string, not {other}")),
+        None => return Err(format!("{at} has no `title`")),
+    };
+    let subtitle = match row.get("subtitle") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(subtitle)) => cut(subtitle, MAX_ROW_SUBTITLE),
+        Some(other) => return Err(format!("{at}: its `subtitle` must be a string, not {other}")),
+    };
+    let icon = optional_string(row.get("icon")).map_err(|e| format!("{at}: {e}"))?.map(|s| cut(&s, 32));
+    let badge = optional_string(row.get("badge")).map_err(|e| format!("{at}: {e}"))?.map(|s| cut(&s, MAX_BADGE_TEXT));
+    let fields = match row.get("fields") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(list)) => {
+            if list.len() > MAX_ROW_FIELDS {
+                return Err(format!("{at} has {} fields; the most is {MAX_ROW_FIELDS}", list.len()));
+            }
+            for (j, field) in list.iter().enumerate() {
+                if !field.is_object() {
+                    return Err(format!("{at}.fields[{j}] must be an object, not {field}"));
+                }
+            }
+            list.clone()
+        }
+        Some(other) => return Err(format!("{at}: its `fields` must be an array, not {other}")),
+    };
+    let actions = match row.get("actions") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(list)) => {
+            if list.len() > MAX_ROW_ACTIONS {
+                return Err(format!("{at} has {} actions; the most is {MAX_ROW_ACTIONS}", list.len()));
+            }
+            list.iter().enumerate().map(|(j, action)| action_from(action, &at, j)).collect::<Result<Vec<_>, _>>()?
+        }
+        Some(other) => return Err(format!("{at}: its `actions` must be an array, not {other}")),
+    };
+    Ok(ListRow { id, title, subtitle, icon, badge, fields, actions })
+}
+
+fn action_from(v: &Value, row: &str, index: usize) -> Result<ListAction, String> {
+    let at = format!("{row}.actions[{index}]");
+    let Some(action) = v.as_object() else {
+        return Err(format!("{at} must be an object, not {v}"));
+    };
+    for key in action.keys() {
+        if !matches!(key.as_str(), "label" | "function" | "icon") {
+            return Err(format!("{at} has the field `{key}`, which an action hasn't"));
+        }
+    }
+    let label = match action.get("label") {
+        Some(Value::String(label)) => cut(label, MAX_TEXT_128),
+        Some(other) => return Err(format!("{at}: its `label` must be a string, not {other}")),
+        None => return Err(format!("{at} has no `label`")),
+    };
+    let function = match action.get("function") {
+        Some(Value::String(function)) if (1..=64).contains(&function.chars().count()) => function.clone(),
+        Some(Value::String(_)) => return Err(format!("{at}: its `function` is 1 to 64 characters")),
+        Some(other) => return Err(format!("{at}: its `function` must be a string, not {other}")),
+        None => return Err(format!("{at} has no `function`")),
+    };
+    let icon = optional_string(action.get("icon")).map_err(|e| format!("{at}: {e}"))?.map(|s| cut(&s, 32));
+    Ok(ListAction { label, function, icon })
+}
+
+/// The most a button's label may be, characters.
+const MAX_TEXT_128: usize = 128;
+
+fn optional_string(v: Option<&Value>) -> Result<Option<String>, String> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(other) => Err(format!("must be a string, not {other}")),
+    }
+}
+
 /// A cell or a value: a string (cut), a number, a bool or null.
 fn check_value(v: &Value, what: &str) -> Result<Value, String> {
     match v {
@@ -219,6 +384,46 @@ mod tests {
         }
         // Every field is optional, and an empty object is an answer that changes nothing.
         assert_eq!(PanelAnswer::from_json(&json!({})).unwrap(), PanelAnswer::default());
+    }
+
+    #[test]
+    fn a_list_is_read_with_rows_fields_and_actions() {
+        let answer = PanelAnswer::from_json(&json!({"list": {"rows": [
+            {"id": "01", "title": "01. Project report", "subtitle": "none", "icon": "report",
+             "fields": [], "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]},
+            {"id": "02", "title": "02. Rooms on a level", "subtitle": "level, min area", "icon": "script",
+             "fields": [
+                 {"id": "level", "type": "string", "title": "Level", "x-bimcraft": {"kind": "level"}},
+                 {"id": "min_area", "type": "number", "title": "Min area", "unit": "area", "default": 0}
+             ],
+             "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]}
+        ]}}))
+        .unwrap();
+        let list = answer.list.unwrap();
+        assert_eq!(list.rows.len(), 2);
+        assert_eq!(list.rows[1].fields.len(), 2);
+        assert_eq!(list.rows[0].actions[0].function, "run_script");
+        assert_eq!(list.rows[1].icon.as_deref(), Some("script"));
+    }
+
+    #[test]
+    fn a_list_is_held_to_its_limits_and_a_broken_row_is_refused() {
+        for broken in [
+            json!({"list": []}),
+            json!({"list": {"rows": {}}}),
+            json!({"list": {"rows": [7]}}),
+            json!({"list": {"rows": [{"title": "no id"}]}}),
+            json!({"list": {"rows": [{"id": "a", "title": "t", "more": 1}]}}),
+            json!({"list": {"rows": [{"id": "a", "title": "t", "actions": [{"label": "Run"}]}]}}),
+            json!({"list": {"rows": [{"id": "a", "title": "t", "actions": [{"label": "Run", "function": "f", "x": 1}]}]}}),
+        ] {
+            assert!(PanelAnswer::from_json(&broken).is_err(), "{broken} was taken");
+        }
+        let many = json!({"list": {"rows": (0..=MAX_LIST_ROWS).map(|i| json!({"id": i.to_string(), "title": "t"})).collect::<Vec<_>>()}});
+        assert!(PanelAnswer::from_json(&many).is_err());
+        let actions = json!({"list": {"rows": [{"id": "a", "title": "t", "actions": (0..=MAX_ROW_ACTIONS)
+            .map(|_| json!({"label": "Run", "function": "f"})).collect::<Vec<_>>()}]}});
+        assert!(PanelAnswer::from_json(&actions).is_err());
     }
 
     #[test]

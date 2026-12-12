@@ -1,6 +1,8 @@
 //! Plugins in the window: their tab on the ribbon, its buttons, and the Plugins window that switches one off.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use bimcraft_core::sample::SAMPLE;
 use bimcraft_plugin::Plugins;
@@ -494,4 +496,213 @@ fn a_wide_panel_does_not_widen_the_dock() {
     h.run();
     let dock = 1280.0 - h.state().view_rect.right();
     assert!(dock <= 330.0, "the dock keeps its width, not {dock}");
+}
+
+#[test]
+fn a_settings_window_follows_the_manifest_order_and_hides_the_folder_in_embedded() {
+    use crate::plugin_form::PluginForm;
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let fields = json!([
+        {"id": "mode", "type": "string", "title": "Scripts",
+         "enum": ["debug", "embedded"], "default": "embedded"},
+        {"id": "folder", "type": "string", "title": "Scripts folder", "required": true,
+         "x-bimcraft": {"kind": "path", "folder": true},
+         "visible_when": {"field": "mode", "equals": "debug"}}
+    ]);
+    let mut form = PluginForm::from_settings(fields.as_array().unwrap(), &model);
+    assert_eq!(form.field_names(), ["mode", "folder"], "the array's order, not the ids' alphabet");
+    // embedded: the folder is hidden, and its required, empty path doesn't block the save.
+    let embedded = json!({"mode": "embedded"});
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    assert!(!form.visible("folder"));
+    assert!(form.resolve_values(&model).is_ok(), "{:?}", form.resolve_values(&model));
+    // A path saved in debug survives a trip through embedded and comes back.
+    form.apply_values(json!({"mode": "debug", "folder": "/tmp/scripts"}).as_object().unwrap(), &model);
+    assert!(form.visible("folder"));
+    form.apply_values(embedded.as_object().unwrap(), &model);
+    form.apply_values(json!({"mode": "debug"}).as_object().unwrap(), &model);
+    assert_eq!(form.resolve_values(&model).unwrap()["folder"], json!("/tmp/scripts"));
+}
+
+#[test]
+fn a_hidden_settings_field_keeps_its_value_and_is_not_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let h = app(SAMPLE);
+    let model = h.state().session.model.clone();
+    let mut plugins = Plugins::load_from(Some(dir.path()));
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    // A path that doesn't exist: it must not block saving the mode that hides it.
+    let saved = BTreeMap::from([("mode".to_string(), json!("debug")), ("folder".to_string(), json!("/definitely/not/a/folder"))]);
+    plugins.set_plugin_settings("sample", saved).unwrap();
+    let mut dialog = crate::plugins::PluginSettingsDialog::open(&plugins, "sample", &model).expect("the plugin has settings");
+    dialog.select_for_test("mode", "embedded");
+    let values = dialog.resolve_for_test(&model).expect("a hidden folder is not checked");
+    assert_eq!(values["mode"], json!("embedded"));
+    assert_eq!(values["folder"], json!("/definitely/not/a/folder"), "the hidden field keeps its value");
+    // Shown again, the same path is checked and the save says it can't be read.
+    dialog.select_for_test("mode", "debug");
+    assert!(dialog.resolve_for_test(&model).is_err(), "a visible folder is checked");
+}
+
+#[test]
+fn saving_a_plugins_settings_keeps_its_palette_and_its_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    // The sample plugin gets the settings of the specification: a mode, and the folder it shows only in debug.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "mode", "type": "string", "title": "Scripts",
+             "enum": ["debug", "embedded"], "default": "embedded"},
+            {"id": "folder", "type": "string", "title": "Scripts folder",
+             "x-bimcraft": {"kind": "path", "folder": true},
+             "visible_when": {"field": "mode", "equals": "debug"}}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let model = h.state().session.model.clone();
+    let dialog = crate::plugins::PluginSettingsDialog::open(&h.state().plugins, "sample", &model).expect("the plugin has settings");
+    h.state_mut().plugin_settings_open = Some(dialog);
+    h.run();
+    assert!(h.query_by_label("Scripts folder").is_none(), "embedded hides the folder");
+    // The dialog's Save is the lower of the two the ribbon and the footer carry.
+    let save = h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the dialog has Save");
+    save.click();
+    h.run();
+    h.run();
+    assert!(h.state().plugin_settings_open.is_none(), "Save closes the window");
+    assert!(h.state().docking.shown(palette), "the palette stays open: it is not rebuilt");
+    assert!(h.state().session.external_command("plugin:sample:summary").is_some(), "its commands stay registered");
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
+    assert_eq!(state["plugin_settings"]["sample"]["mode"], json!("embedded"));
+}
+
+/// The progress row of a running panel: the bar's text and the Cancel button beside it.
+fn assert_panel_bar(h: &Harness<'static, BimApp>, text: &str) {
+    assert!(h.query_by_label(text).is_some(), "the bar shows {text}");
+    assert!(h.query_by_label("Cancel").is_some(), "the bar has its Cancel");
+}
+
+#[test]
+fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    // A running job asks for a frame every 100 ms, which `run` waits on until its steps are used up: the test steps a
+    // frame at a time, as the window does between those repaints.
+    let progress = Arc::new(bimcraft_core::progress::Progress::new());
+    let first = h.state_mut().start_job_for_test("plugin:sample:areas", Arc::clone(&progress));
+    h.step();
+    first.progress.reported(1, 3, "one");
+    h.step();
+    assert_panel_bar(&h, "1 / 3");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    // The first batch ends and the next starts: the job stays, and the bar stays with its value.
+    first.send(json!({"next": {"cursor": 2}}));
+    h.step();
+    assert!(h.state().plugin_job.is_some(), "no frame without a job at the boundary");
+    assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert_panel_bar(&h, "1 / 3");
+    let second = h.state_mut().take_next_job_for_test().expect("the next batch is there");
+    second.progress.reported(2, 3, "two");
+    h.step();
+    assert_panel_bar(&h, "2 / 3");
+    second.send(json!({"next": {"cursor": 3}}));
+    h.step();
+    let third = h.state_mut().take_next_job_for_test().expect("the third batch is there");
+    // A lower report at a new batch does not take the bar back.
+    third.progress.reported(1, 3, "reset");
+    h.step();
+    assert_panel_bar(&h, "2 / 3");
+    third.progress.reported(3, 3, "three");
+    h.step();
+    assert_panel_bar(&h, "3 / 3");
+    // The run ends: the bar goes with it.
+    third.send(json!({}));
+    h.step();
+    assert!(h.state().plugin_job.is_none());
+    assert!(!h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
+    assert!(h.query_by_label("3 / 3").is_none(), "the bar left with the run");
+}
+
+#[test]
+fn a_row_whose_fields_change_gets_a_new_form_and_keeps_the_values_of_the_fields_that_remain() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    let Some(()) = add_panel(dir.path()) else { return };
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
+    h.state_mut().show_palette(palette, true);
+    h.run();
+    let name = "plugin:sample:areas";
+    let row = |fields: serde_json::Value| json!([{"id": "01", "title": "01. Project report", "fields": fields}]);
+    // The panel's first answer: one row with one field.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    let model = h.state().session.model.clone();
+    {
+        let state = h.state_mut().plugin_panel_states.get_mut(name).expect("the panel has a state");
+        assert!(state.open_row("01"), "the row opens");
+        assert_eq!(state.row_form("01").expect("the row has a form").field_names(), ["level"]);
+        state.row_form_mut("01").expect("the row has a form").set_text("level", "Level 2");
+    }
+    // The plugin adds a field: the form is rebuilt, the level typed into it is carried over, and the new field starts at
+    // its default.
+    h.state_mut()
+        .apply_panel_list_for_test(
+            name,
+            row(json!([
+                {"id": "level", "type": "string", "title": "Level"},
+                {"id": "start", "type": "string", "title": "Start", "default": "start"}
+            ])),
+        )
+        .unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level", "start"], "the new field is there");
+        let values = form.resolve_values(&model).expect("the form resolves");
+        assert_eq!(values["level"], json!("Level 2"), "the value typed is carried over");
+        assert_eq!(values["start"], json!("start"), "the new field starts at its default");
+        assert!(state.row_open("01"), "the row stays open");
+    }
+    // The field goes: it leaves the form, and the level is still there.
+    h.state_mut().apply_panel_list_for_test(name, row(json!([{"id": "level", "type": "string", "title": "Level"}]))).unwrap();
+    h.run();
+    {
+        let state = h.state().plugin_panel_states.get(name).expect("the panel has a state");
+        let form = state.row_form("01").expect("the row has its form");
+        assert_eq!(form.field_names(), ["level"], "the field that went left the form");
+        assert_eq!(form.resolve_values(&model).expect("the form resolves")["level"], json!("Level 2"));
+        assert!(state.row_open("01"), "the row is still open");
+    }
 }

@@ -54,6 +54,10 @@ pub struct PluginPalette {
     /// The plugin's name, for the palette's tooltip.
     pub plugin_name: &'static str,
     pub panel: &'static str,
+    /// The palette's icon in its title: one of the manifest's names, or none.
+    pub icon: Option<&'static str>,
+    /// The plugin declares a Settings window: its palette's row may open it.
+    pub has_settings: bool,
     /// The side it docks on when it first opens.
     pub dock: Side,
     /// Whether it opens as a window of its own rather than docked.
@@ -88,6 +92,8 @@ pub fn set_plugin_palettes(panels: &[PluginPanel]) {
                 plugin: intern(&panel.plugin),
                 plugin_name: intern(&panel.plugin_name),
                 panel: intern(&panel.id),
+                icon: panel.icon.as_deref().map(intern),
+                has_settings: panel.has_settings,
                 dock: match panel.dock {
                     PluginDock::Left => Side::Left,
                     PluginDock::Right | PluginDock::Float => Side::Right,
@@ -111,6 +117,8 @@ fn same_panel(entry: &PluginPalette, panel: &PluginPanel, name: &str) -> bool {
         && entry.plugin == panel.plugin
         && entry.plugin_name == panel.plugin_name
         && entry.panel == panel.id
+        && entry.icon == panel.icon.as_deref()
+        && entry.has_settings == panel.has_settings
         && entry.on_open == panel.on_open.as_deref()
         && entry.refresh == panel.refresh.as_deref()
         && entry.float == (panel.dock == PluginDock::Float)
@@ -902,7 +910,16 @@ impl BimApp {
         if lone {
             let title = self.palette_title(shown);
             back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
-            let at = rect.left_center() + vec2(12.0, 0.0);
+            let mut at = rect.left_center() + vec2(12.0, 0.0);
+            // A plugin's palette wears its icon in front of its title, as the rail and the ribbon do.
+            if let Palette::Plugin(i) = shown
+                && let Some(panel) = plugin_palette(i)
+            {
+                let icon = crate::plugins::icon_of_named(panel.icon);
+                let icon_rect = Rect::from_center_size(rect.left_center() + vec2(20.0, 0.0), vec2(16.0, 16.0));
+                crate::icons::paint(ui.painter(), icon, icon_rect, pal().muted);
+                at.x += 18.0;
+            }
             ui.painter().text(at, Align2::LEFT_CENTER, title, crate::style::semibold(13.0), pal().text);
         }
         let back = if let Palette::Plugin(i) = shown
@@ -1039,6 +1056,14 @@ impl BimApp {
             Palette::Scripts => self.scripts_palette(ui),
             Palette::Renovation => self.renovation_palette(ui),
             Palette::Plugin(i) => {
+                // The run's bar is pinned under the palette's scrolling content, so a long list never pushes it out of
+                // sight and the list does not move when the first progress arrives.
+                if self.plugin_panel_has_progress(i) {
+                    let panel = Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4));
+                    Panel::bottom(egui::Id::new(("plugin-progress", i))).frame(panel).show(ui, |ui| {
+                        self.plugin_panel_progress(ui, i);
+                    });
+                }
                 scroll.id_salt(("plugin-panel", i)).show(ui, |ui| self.plugin_panel_body(ui, i));
             }
         }

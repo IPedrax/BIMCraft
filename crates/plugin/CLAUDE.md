@@ -10,6 +10,11 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
   `crates/plugin-sdk`. `update_check` and `update_apply` are the exception to "everything is a command": the host reads
   the installed manifest's `update.feed`, and `update.rs` owns the network, the signature, the archive and the atomic
   folder swap; the guest never receives a URL, a file or a socket.
+- **ABI 4 is described by the plugin.** An ABI 4 `plugin.json` carries only `id`, `version`, `name`, `abi`, `module`,
+  `permissions` and `update`; `Plugins::add` runs `Runtime::describe` once before registering anything, with no session
+  and `Limits::DESCRIBE` (50 M fuel, 0 commands), parses `Described`, merges it into the manifest and checks the
+  manifest again. A missing or invalid answer fails the plugin (no panel, no commands) with the reason; ABI 1–3 keep
+  the full-manifest path.
 - **No network of its own.** Only `Plugins::load_online`, which the desktop alone calls, gives the updater HTTPS (and not
   with `BIMCRAFT_NO_UPDATE_CHECK` or in a Flatpak); every other way of reading the folder is offline, so a grant made in the
   window never lets the CLI or the MCP server reach the network. A command a plugin runs finds no fetcher (`Session::geo`).
@@ -23,6 +28,10 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
 - **The host trusts nothing.** A manifest, a module and every byte a guest returns are hostile: sizes capped, imports
   limited to `bimcraft`, replies capped, fuel, memory, wall-clock and command budgets, permissions checked here before
   `execute`, and every refusal logged. A trap, a limit or bad JSON is a `Result::Err`, never a panic.
+- **The budget is one, and it is not weakened.** `runtime::Limits::DEFAULT` (500 M fuel, 5000 commands, 64 MiB, 16 MiB
+  reply) is what every call gets; there is no profile to switch. `runtime::MAX_BATCH` (30 min) is only a hang guard for
+  one batch, checked before each host function and after a command returns — a host command itself may take as long as
+  it needs and spends no fuel. Raise a default only with a measurement in `docs/areas/plugins.md`.
 - **A call is a transaction.** `Plugins::register` wraps the runtime in `Session::transaction`, so a successful change is
   one undo step and a failed one leaves model, history, phase and path as they were. A read creates no step.
 - **The module is compiled once and instantiated per call.** A guest gets no state between calls; the compiled `Engine`

@@ -495,7 +495,10 @@ triangles, so where the machine has no graphics card the window doesn't use wgpu
 (Automatic, Graphics card, Processor: `drawing` in `settings.json`, read at the next start); else the processor when the graphics
 ladder reached its last rung, `software` (`startup.rs`: every backend died; a 0.12.0 mark that ended on OpenGL moves on to it);
 else wgpu lists the adapters (`software::adapters`, no device made) and the processor draws when every one is a software one or
-there is none. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
+there is none, and also when every one that is not software is on wgpu's OpenGL backend: on an NVIDIA card under Mesa that backend
+drew the interface's letters as others altogether (the menus and panels in the wrong glyphs while the drawing stayed right), and
+egui's atlas goes to the card whole and then a glyph at a time, which is what it got wrong. A card on Vulkan, DirectX 12 or Metal
+is drawn on. The log says which and why (`drawing on the processor: no graphics card found, only Microsoft Basic Render Driver`).
 `software::window::run` then opens a winit window as eframe would (egui-winit's `create_window`, `State`, `update_viewport_info`,
 `process_viewport_commands`: input, IME, the clipboard, the cursor, the app's own title bar's drag and resize, CancelClose for the
 unsaved-changes prompt), runs the same frame (`BimApp::logic_on` and `show`, through the `Host` trait that `eframe::Frame` also
@@ -937,7 +940,7 @@ edited in the same tabs: Overview (region, governing body, references, descripti
 Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
 Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
 `UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
-`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
+`UA – Title Block` (DSTU form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a

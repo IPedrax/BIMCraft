@@ -9,9 +9,11 @@ use serde::de::{self, Deserializer};
 use serde_json::Value;
 
 /// The newest host ABI this build speaks. A plugin for another one is refused at load.
-pub const ABI: u32 = 2;
-/// The host ABIs this build speaks: a plugin of ABI 1 keeps working, a plugin of ABI 2 may declare panels.
-pub const SUPPORTED: &[u32] = &[1, 2];
+pub const ABI: u32 = 4;
+/// The host ABIs this build speaks: a plugin of ABI 1 keeps working, ABI 2 may declare panels, ABI 3 adds search, lists,
+/// icons, settings and the read-only scripts folder, and ABI 4 lets the plugin describe its UI, functions and metadata
+/// from code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module.
+pub const SUPPORTED: &[u32] = &[1, 2, 3, 4];
 /// The most a manifest may be, bytes.
 pub const MAX_MANIFEST: u64 = 1 << 20;
 /// The most a module may be, bytes (the protocol line of the bridge has the same limit).
@@ -28,6 +30,14 @@ pub const MAX_WIDGET_DEPTH: usize = 8;
 pub const MAX_TEXT: usize = 200;
 /// The permissions the ABI knows. Anything else fails the load.
 pub const PERMISSIONS: &[&str] = &["files", "update"];
+/// The icons a manifest may name: the host's own set, drawn for the ribbon, a palette's title and a list's rows. There are
+/// no pictures from a plugin: an unknown name is refused at load, or dropped from a row with one line in the log.
+pub const ICONS: &[&str] = &["code", "script", "settings", "play", "refresh", "folder", "report", "list", "table", "document", "search"];
+/// The most fields one list row or one settings window may declare.
+pub const MAX_FIELDS: usize = 32;
+/// The default script folder limits.
+pub const MAX_SCRIPT_FILES: usize = 200;
+pub const MAX_SCRIPT_BYTES: u64 = 262_144;
 
 /// A plugin's manifest, as its `plugin.json` holds it.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -39,7 +49,7 @@ pub struct Manifest {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    /// The host ABI the module was built for: 1 or 2.
+    /// The host ABI the module was built for: 1, 2 or 3.
     pub abi: u32,
     /// The module file, relative to the manifest's folder.
     #[serde(default = "default_module")]
@@ -57,10 +67,109 @@ pub struct Manifest {
     /// for the `update` permission.
     #[serde(default)]
     pub update: Option<UpdateFeed>,
-    /// The palettes the plugin declares: ABI 2 alone.
+    /// The stable icon of the plugin's tab and rail: one of [`ICONS`], `code` when it names none.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The palettes the plugin declares: ABI 2 and later.
     #[serde(default)]
     pub panels: Vec<Panel>,
+    /// The plugin's Settings window: ABI 3 alone. The host draws it and keeps its values in the folder's state.
+    #[serde(default)]
+    pub settings: Option<Settings>,
+    /// The functions the plugin exposes. An ABI 4 manifest leaves this out: they come from the plugin's `describe`.
+    #[serde(default)]
     pub functions: Vec<Function>,
+}
+
+/// What an ABI 4 plugin answers from `describe`: the metadata, Settings window, panels and functions its minimal
+/// `plugin.json` leaves out. The host checks it by the manifest's rules and merges it into the manifest.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Described {
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub link: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The Settings window, or `null` when the plugin has none. The key is required even when it is null: a plain
+    /// `Option` would take a missing key for `null`, and a plugin that forgot it would lose its Settings without a word.
+    #[serde(deserialize_with = "required_settings")]
+    pub settings: Option<Settings>,
+    pub panels: Vec<Panel>,
+    pub functions: Vec<Function>,
+}
+
+/// Parses `settings`, present or `null`: with [`Described::settings`] not defaulted, a missing key is an error naming it.
+fn required_settings<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Settings>, D::Error> {
+    Option::<Settings>::deserialize(deserializer)
+}
+
+impl Described {
+    /// Puts the described fields into `manifest`; `Manifest::check` then validates them as the manifest's own.
+    pub fn apply_to(self, manifest: &mut Manifest) {
+        manifest.description = self.description;
+        manifest.author = self.author;
+        manifest.license = self.license;
+        manifest.link = self.link;
+        manifest.icon = self.icon;
+        manifest.settings = self.settings;
+        manifest.panels = self.panels;
+        manifest.functions = self.functions;
+    }
+}
+
+/// A plugin's Settings window: its title, the fields the host draws, and the script folder it may read.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// The fields, each a schema with an `id`, as a list row's: the host draws a form from them.
+    #[serde(default)]
+    pub fields: Vec<Value>,
+    /// The script folder and what may be read there: ABI 3's debug scripts.
+    #[serde(default)]
+    pub scripts: Option<Scripts>,
+}
+
+/// What a plugin's settings say about its script folder.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Scripts {
+    /// The extensions it may read, without the dot.
+    #[serde(default = "default_extensions")]
+    pub extensions: Vec<String>,
+    /// The catalog's file name, `scripts.json`.
+    #[serde(default = "default_catalog")]
+    pub catalog: String,
+    /// The most files `scripts_list` names.
+    #[serde(default = "default_script_files")]
+    pub max_files: usize,
+    /// The most bytes one file may be.
+    #[serde(default = "default_script_bytes")]
+    pub max_bytes: u64,
+}
+
+fn default_extensions() -> Vec<String> {
+    vec!["py".to_string()]
+}
+
+fn default_catalog() -> String {
+    "scripts.json".to_string()
+}
+
+fn default_script_files() -> usize {
+    MAX_SCRIPT_FILES
+}
+
+fn default_script_bytes() -> u64 {
+    MAX_SCRIPT_BYTES
 }
 
 /// The channel a plugin is updated through: the URL of its feed, and the publisher's Ed25519 key.
@@ -104,6 +213,9 @@ pub struct Function {
     /// Where the function is offered: on the ribbon, in a panel's button, or both (the default).
     #[serde(default)]
     pub ui: FunctionUi,
+    /// The button's icon: one of [`ICONS`]. None: `code`.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// Where a function is offered.
@@ -134,6 +246,9 @@ pub struct Panel {
     pub id: String,
     /// The palette's title. The plugin's data: not translated.
     pub title: String,
+    /// The palette's icon, in its title: one of [`ICONS`]. None: `code`.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// Smaller comes first in the registry.
     #[serde(default)]
     pub order: Option<i64>,
@@ -251,7 +366,11 @@ pub enum Widget {
     /// What is selected, read only: it is not sent with a call.
     Selection { id: String, label: String },
     /// A button that calls a function of this plugin.
-    Button { id: String, label: String, function: String, enabled_when: Option<EnabledWhen> },
+    Button { id: String, label: String, function: String, icon: Option<String>, enabled_when: Option<EnabledWhen> },
+    /// A field that filters the panel's lists and top-level groups as the user types: the host does it, never the plugin.
+    Search { id: String, placeholder: String },
+    /// A list the plugin's answer fills: rows that open into a form and call an action of this plugin.
+    List { id: String, height: Option<f32>, empty: String },
     /// A table the plugin's answer fills.
     Table { id: String, columns: Vec<Column> },
     /// A block of text the plugin's answer fills, `height` points tall.
@@ -273,6 +392,8 @@ const WIDGET_TYPES: &[&str] = &[
     "library",
     "selection",
     "button",
+    "search",
+    "list",
     "table",
     "text_panel",
     "separator",
@@ -290,6 +411,8 @@ impl Widget {
             | Widget::Library { id, .. }
             | Widget::Selection { id, .. }
             | Widget::Button { id, .. }
+            | Widget::Search { id, .. }
+            | Widget::List { id, .. }
             | Widget::Table { id, .. }
             | Widget::TextPanel { id, .. } => Some(id),
             Widget::Label { .. } | Widget::Row { .. } | Widget::Group { .. } | Widget::Separator => None,
@@ -387,7 +510,7 @@ impl Widget {
                 Widget::Selection { id: identifier(&at, v, "id")?, label: text(&at, v, "label")? }
             }
             "button" => {
-                only(&at, object, &["type", "id", "label", "function", "enabled_when"])?;
+                only(&at, object, &["type", "id", "label", "function", "icon", "enabled_when"])?;
                 let enabled_when = match object.get("enabled_when") {
                     None | Some(Value::Null) => None,
                     Some(w) => Some(serde_json::from_value::<EnabledWhen>(w.clone()).map_err(|e| format!("{at}: `enabled_when`: {e}"))?),
@@ -396,8 +519,25 @@ impl Widget {
                     id: identifier(&at, v, "id")?,
                     label: text(&at, v, "label")?,
                     function: identifier(&at, v, "function")?,
+                    icon: icon(&at, v)?,
                     enabled_when,
                 }
+            }
+            "search" => {
+                only(&at, object, &["type", "id", "placeholder"])?;
+                Widget::Search { id: identifier(&at, v, "id")?, placeholder: optional_text(&at, v, "placeholder")?.unwrap_or_default() }
+            }
+            "list" => {
+                only(&at, object, &["type", "id", "height", "empty"])?;
+                let height = match object.get("height") {
+                    None | Some(Value::Null) => None,
+                    Some(n) => Some(
+                        n.as_f64()
+                            .filter(|h| h.is_finite() && *h > 0.0 && *h <= 4000.0)
+                            .ok_or_else(|| format!("{at}: `height` is 1 to 4000, not {n}"))? as f32,
+                    ),
+                };
+                Widget::List { id: identifier(&at, v, "id")?, height, empty: optional_text(&at, v, "empty")?.unwrap_or_default() }
             }
             "table" => {
                 only(&at, object, &["type", "id", "columns"])?;
@@ -482,6 +622,26 @@ fn identifier(at: &str, v: &Value, key: &str) -> Result<String, String> {
     Ok(id)
 }
 
+fn optional_text(at: &str, v: &Value, key: &str) -> Result<Option<String>, String> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => text(at, v, key).map(Some),
+    }
+}
+
+/// An icon from [`ICONS`]; an unknown name is refused here, since a manifest is read strictly and the message can list
+/// what exists. A list row's icon is the plugin's answer, checked with one log line instead.
+fn icon(at: &str, v: &Value) -> Result<Option<String>, String> {
+    let Some(name) = optional_text(at, v, "icon")? else { return Ok(None) };
+    if !ICONS.contains(&name.as_str()) {
+        return Err(format!(
+            "{at}: the icon `{name}` isn't one of {}",
+            ICONS.iter().map(|i| format!("`{i}`")).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(Some(name))
+}
+
 fn flag(at: &str, v: &Value, key: &str) -> Result<bool, String> {
     match v.get(key) {
         None | Some(Value::Null) => Ok(false),
@@ -525,14 +685,18 @@ impl Manifest {
             return Err(format!("{} is too large ({size} bytes; a manifest is up to {MAX_MANIFEST})", path.display()));
         }
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let manifest: Manifest = serde_json::from_str(&text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        let value: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        check_declared_keys(&value).map_err(|e| format!("{}: {e}", path.display()))?;
+        let manifest: Manifest = serde_json::from_value(value).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
         manifest.check().map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(manifest)
     }
 
     /// The manifest held in `text`, checked, as if it were the one at `path`.
     pub fn parse(text: &str, path: &Path) -> Result<Manifest, String> {
-        let manifest: Manifest = serde_json::from_str(text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        let value: Value = serde_json::from_str(text).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
+        check_declared_keys(&value).map_err(|e| format!("{}: {e}", path.display()))?;
+        let manifest: Manifest = serde_json::from_value(value).map_err(|e| format!("{} isn't a plugin manifest: {e}", path.display()))?;
         manifest.check().map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(manifest)
     }
@@ -555,6 +719,17 @@ impl Manifest {
         }
         if !SUPPORTED.contains(&self.abi) {
             return Err(format!("host ABI {}, this BIMCraft speaks ABI {}: rebuild the plugin for it", self.abi, spoken()));
+        }
+        check_icon("the plugin's icon", self.icon.as_deref())?;
+        if self.abi < 3 {
+            for (what, present) in [("an `icon`", self.icon.is_some()), ("a `settings` block", self.settings.is_some())] {
+                if present {
+                    return Err(format!(
+                        "a plugin of ABI {} can't declare {what}: make it `abi: 3` and build it for the newer host",
+                        self.abi
+                    ));
+                }
+            }
         }
         check_relative("the module", &self.module)?;
         if self.functions.len() > MAX_FUNCTIONS {
@@ -585,6 +760,10 @@ impl Manifest {
             check_id("a function id", &f.id)?;
             check_text("a function's label", &f.label)?;
             check_text("a function's description", &f.description)?;
+            check_icon("a function's icon", f.icon.as_deref())?;
+            if self.abi < 3 && f.icon.is_some() {
+                return Err(format!("the function `{}` of a plugin of ABI {} has an `icon`: make it `abi: 3`", f.id, self.abi));
+            }
             for (field, value) in [("tab", f.tab.as_deref()), ("panel", f.panel.as_deref())] {
                 if let Some(value) = value {
                     check_text(&format!("a function's {field}"), value)?;
@@ -605,6 +784,10 @@ impl Manifest {
         for panel in &self.panels {
             check_id("a panel id", &panel.id)?;
             check_text("a panel's title", &panel.title)?;
+            check_icon("a panel's icon", panel.icon.as_deref())?;
+            if self.abi < 3 && panel.icon.is_some() {
+                return Err(format!("the panel `{}` of a plugin of ABI {} has an `icon`: make it `abi: 3`", panel.id, self.abi));
+            }
             if named.iter().any(|id| id == &panel.id) {
                 return Err(format!("two panels are named `{}`", panel.id));
             }
@@ -617,6 +800,9 @@ impl Manifest {
                 }
             }
             panel.check_widgets(self)?;
+        }
+        if let Some(settings) = &self.settings {
+            settings.check()?;
         }
         Ok(())
     }
@@ -704,11 +890,95 @@ pub(crate) fn check_https_url(what: &str, url: &str) -> Result<(), String> {
 }
 
 /// The ABIs this build speaks, as a sentence: `1 and 2`.
+/// The keys a manifest may carry: ABI 4 leaves the UI, functions and metadata to `describe`, so its `plugin.json` has
+/// only what the host needs to find and run the module. An older plugin must still name its `functions`. Checked on the
+/// JSON before it is read, so a key present but empty is still a key.
+fn check_declared_keys(value: &Value) -> Result<(), String> {
+    let Some(object) = value.as_object() else { return Ok(()) };
+    let abi = object.get("abi").and_then(Value::as_u64);
+    if abi == Some(4) {
+        for key in object.keys() {
+            if !matches!(key.as_str(), "id" | "version" | "name" | "abi" | "module" | "permissions" | "update") {
+                return Err(format!("a plugin of ABI 4 can't declare `{key}` in plugin.json: move it to its `describe` answer"));
+            }
+        }
+    } else if abi.is_some_and(|abi| abi <= 3) && !object.contains_key("functions") {
+        return Err("a plugin of ABI 1, 2 or 3 must declare `functions`; an ABI 4 plugin describes them instead".to_string());
+    }
+    Ok(())
+}
+
 pub(crate) fn spoken() -> String {
     match SUPPORTED {
         [one] => format!("{one}"),
         [rest @ .., last] => format!("{} and {last}", rest.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")),
         [] => "none".to_string(),
+    }
+}
+
+impl Settings {
+    /// Whether the window is sound: a title, at most [`MAX_FIELDS`] fields each with an id and a type, and a script
+    /// folder whose names are plain and whose limits are finite.
+    pub fn check(&self) -> Result<(), String> {
+        check_text("the settings' title", &self.title)?;
+        check_text("the settings' description", &self.description)?;
+        if self.fields.len() > MAX_FIELDS {
+            return Err(format!("the settings declare {} fields; the most is {MAX_FIELDS}", self.fields.len()));
+        }
+        let mut seen: Vec<String> = Vec::new();
+        for field in &self.fields {
+            let Some(object) = field.as_object() else { return Err("a settings field must be an object".to_string()) };
+            let id = match object.get("id") {
+                Some(Value::String(id)) => id.clone(),
+                Some(other) => return Err(format!("a settings field's `id` must be a string, not {other}")),
+                None => return Err("a settings field has no `id`".to_string()),
+            };
+            check_id("a settings field's id", &id)?;
+            if seen.contains(&id) {
+                return Err(format!("two settings fields are named `{id}`"));
+            }
+            seen.push(id.clone());
+            match object.get("type").and_then(Value::as_str) {
+                Some("boolean" | "integer" | "number" | "string") => {}
+                Some(other) => return Err(format!("the settings field `{id}` has the type `{other}`, which the host doesn't draw")),
+                None => return Err(format!("the settings field `{id}` has no `type`")),
+            }
+            if let Some(enumeration) = object.get("enum")
+                && !enumeration.is_array()
+            {
+                return Err(format!("the settings field `{id}`: `enum` must be an array"));
+            }
+        }
+        if let Some(scripts) = &self.scripts {
+            scripts.check()?;
+        }
+        Ok(())
+    }
+}
+
+impl Scripts {
+    /// Whether the script folder's rules are sound: one or more extensions of letters and digits, a plain catalog name,
+    /// and limits within the host's.
+    pub fn check(&self) -> Result<(), String> {
+        if self.extensions.is_empty() || self.extensions.len() > 16 {
+            return Err("the script extensions are 1 to 16 entries".to_string());
+        }
+        for extension in &self.extensions {
+            if extension.is_empty() || extension.len() > 8 || !extension.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return Err(format!("the script extension `{extension}` isn't a few letters or digits"));
+            }
+        }
+        let catalog = Path::new(&self.catalog);
+        if self.catalog.is_empty() || catalog.is_absolute() || catalog.components().count() != 1 || self.catalog.contains(['/', '\\']) {
+            return Err(format!("the scripts' catalog `{}` isn't a file name of the folder", self.catalog));
+        }
+        if self.max_files == 0 || self.max_files > 2000 {
+            return Err(format!("the scripts' `max_files` is 1 to 2000, not {}", self.max_files));
+        }
+        if self.max_bytes == 0 || self.max_bytes > (4 << 20) {
+            return Err(format!("the scripts' `max_bytes` is 1 to 4194304, not {}", self.max_bytes));
+        }
+        Ok(())
     }
 }
 
@@ -735,6 +1005,20 @@ impl Panel {
                     "the button `{id}` of the panel `{}` calls the function `{function}`, which this plugin hasn't",
                     self.id
                 ));
+            }
+            if manifest.abi < 3 {
+                let newer = match widget {
+                    Widget::Search { id, .. } => Some(format!("the search field `{id}`")),
+                    Widget::List { id, .. } => Some(format!("the list `{id}`")),
+                    Widget::Button { id, icon: Some(_), .. } => Some(format!("the icon of the button `{id}`")),
+                    _ => None,
+                };
+                if let Some(what) = newer {
+                    return Err(format!(
+                        "the panel `{}` has {what}, which a plugin of ABI {} can't declare: make it `abi: 3`",
+                        self.id, manifest.abi
+                    ));
+                }
             }
             if widgets > MAX_WIDGETS {
                 return Err(format!("the panel `{}` has more than {MAX_WIDGETS} widgets", self.id));
@@ -795,6 +1079,18 @@ fn check_text(what: &str, text: &str) -> Result<(), String> {
     let count = text.chars().count();
     if count > MAX_TEXT {
         return Err(format!("{what} is {count} characters; it may be {MAX_TEXT}"));
+    }
+    Ok(())
+}
+
+/// An icon a manifest names, or none: it must be one of [`ICONS`].
+fn check_icon(what: &str, icon: Option<&str>) -> Result<(), String> {
+    let Some(icon) = icon else { return Ok(()) };
+    if icon.is_empty() {
+        return Ok(());
+    }
+    if !ICONS.contains(&icon) {
+        return Err(format!("{what} `{icon}` isn't one of {}", ICONS.iter().map(|i| format!("`{i}`")).collect::<Vec<_>>().join(", ")));
     }
     Ok(())
 }
@@ -897,8 +1193,8 @@ mod tests {
         assert!(check(v).is_err());
         // A wrong ABI says which ones this app speaks.
         let mut v = sample();
-        v["abi"] = serde_json::json!(3);
-        assert!(check(v).unwrap_err().contains("ABI 1 and 2"));
+        v["abi"] = serde_json::json!(5);
+        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3 and 4"));
         // An unknown permission is refused.
         let mut v = sample();
         v["permissions"] = serde_json::json!(["net"]);
@@ -1039,5 +1335,163 @@ mod tests {
         let mut v = panel_manifest();
         v["panels"][0]["widgets"] = many;
         assert!(check(v).unwrap_err().contains("more than"));
+    }
+
+    /// The panel and settings of the specification's ABI 3 example.
+    fn abi3_manifest() -> Value {
+        serde_json::json!({
+            "id": "bimcraft-scripts",
+            "version": "0.8.0",
+            "abi": 3,
+            "name": "BIMCraft Scripts",
+            "icon": "script",
+            "permissions": ["files"],
+            "panels": [{
+                "id": "scripts",
+                "title": "Scripts",
+                "icon": "script",
+                "dock": "right",
+                "on_open": "panel_catalog",
+                "refresh": "panel_catalog",
+                "widgets": [
+                    {"type": "search", "id": "search", "placeholder": "Search scripts"},
+                    {"type": "list", "id": "scripts", "height": 420, "empty": "No scripts"}
+                ]
+            }],
+            "settings": {
+                "title": "Scripts",
+                "description": "Where the debug scripts are and which set the panel lists.",
+                "fields": [
+                    {"id": "folder", "type": "string", "title": "Scripts folder",
+                     "x-bimcraft": {"kind": "path", "folder": true}},
+                    {"id": "mode", "type": "string", "title": "Scripts",
+                     "enum": ["debug", "embedded"], "default": "embedded"}
+                ],
+                "scripts": {"extensions": ["py"], "catalog": "scripts.json",
+                            "max_files": 200, "max_bytes": 262144}
+            },
+            "functions": [
+                {"id": "panel_catalog", "label": "Scripts", "ui": "panel"},
+                {"id": "run_script", "label": "Run Script", "ui": "panel",
+                 "params": {"type": "object", "properties": {"row": {"type": "string"}}}},
+                {"id": "check_script", "label": "Check Script", "ui": "panel",
+                 "params": {"type": "object", "properties": {"row": {"type": "string"}}}}
+            ]
+        })
+    }
+
+    #[test]
+    fn a_manifest_of_abi_three_reads_search_a_list_icons_and_settings() {
+        let m = check(abi3_manifest()).unwrap();
+        assert_eq!(m.icon.as_deref(), Some("script"));
+        assert_eq!(m.panels[0].icon.as_deref(), Some("script"));
+        assert!(matches!(m.panels[0].widgets[0], Widget::Search { .. }));
+        assert!(matches!(m.panels[0].widgets[1], Widget::List { .. }));
+        let settings = m.settings.as_ref().unwrap();
+        assert_eq!(settings.fields.len(), 2);
+        assert_eq!(settings.scripts.as_ref().unwrap().max_files, 200);
+    }
+
+    #[test]
+    fn the_abi_three_fields_and_widgets_are_refused_at_abi_two() {
+        for change in [
+            |v: &mut Value| v["icon"] = serde_json::json!("script"),
+            |v: &mut Value| v["panels"][0]["icon"] = serde_json::json!("script"),
+            |v: &mut Value| {
+                v["panels"][0]["widgets"] = serde_json::json!([{"type": "search", "id": "search"}]);
+            },
+            |v: &mut Value| {
+                v["panels"][0]["widgets"] = serde_json::json!([{"type": "list", "id": "scripts"}]);
+            },
+            |v: &mut Value| {
+                // A settings block with no new fields is still ABI 3's alone.
+                v["settings"] = serde_json::json!({"title": "Scripts", "fields": []});
+            },
+            |v: &mut Value| v["functions"][0]["icon"] = serde_json::json!("script"),
+        ] {
+            let mut v = abi3_manifest();
+            v["abi"] = serde_json::json!(2);
+            change(&mut v);
+            assert!(check(v.clone()).is_err(), "{v}");
+        }
+        // The ABI 2 manifest with the new fields out of the way reads as before.
+        let mut v = abi3_manifest();
+        v["abi"] = serde_json::json!(2);
+        v.as_object_mut().unwrap().remove("settings");
+        v.as_object_mut().unwrap().remove("icon");
+        v["panels"][0].as_object_mut().unwrap().remove("icon");
+        v["panels"][0]["widgets"] = serde_json::json!([{"type": "label", "text": "x"}]);
+        v["functions"][0].as_object_mut().unwrap().remove("icon");
+        assert!(check(v).is_ok());
+    }
+
+    #[test]
+    fn an_unknown_icon_is_refused_and_names_the_set() {
+        let mut v = abi3_manifest();
+        v["icon"] = serde_json::json!("sparkles");
+        let why = check(v).unwrap_err();
+        assert!(why.contains("sparkles") && why.contains("`search`"), "{why}");
+        let mut v = abi3_manifest();
+        v["panels"][0]["widgets"] = serde_json::json!([
+            {"type": "button", "id": "run", "label": "Run", "function": "run_script", "icon": "sparkles"}
+        ]);
+        assert!(check(v).unwrap_err().contains("sparkles"));
+    }
+
+    #[test]
+    fn a_settings_window_and_its_script_limits_are_checked() {
+        let mut v = abi3_manifest();
+        v["settings"]["fields"] = serde_json::json!([
+            {"id": "folder", "type": "string"},
+            {"id": "folder", "type": "string"}
+        ]);
+        assert!(check(v).unwrap_err().contains("two settings fields"));
+        let mut v = abi3_manifest();
+        v["settings"]["scripts"]["max_files"] = serde_json::json!(0);
+        assert!(check(v).unwrap_err().contains("max_files"));
+        let mut v = abi3_manifest();
+        v["settings"]["scripts"]["catalog"] = serde_json::json!("../scripts.json");
+        assert!(check(v).unwrap_err().contains("catalog"));
+    }
+
+    #[test]
+    fn an_abi_four_manifest_is_minimal_and_described() {
+        let path = Path::new("plugin.json");
+        let text = r#"{"id":"areas","version":"1.0.0","name":"Areas","abi":4,"module":"plugin.wasm"}"#;
+        let m = Manifest::parse(text, path).unwrap();
+        assert!(m.functions.is_empty() && m.panels.is_empty() && m.settings.is_none());
+        // Every described key is refused in plugin.json.
+        for key in ["description", "author", "license", "link", "icon", "settings", "panels", "functions"] {
+            let mut v: Value = serde_json::from_str(text).unwrap();
+            v[key] = match key {
+                "panels" | "functions" => serde_json::json!([]),
+                "settings" => serde_json::json!({"title": "x", "fields": []}),
+                _ => serde_json::json!("x"),
+            };
+            let why = Manifest::parse(&v.to_string(), path).unwrap_err();
+            assert!(why.contains("describe"), "{key}: {why}");
+        }
+        // The answer fills the manifest and is checked by the same rules.
+        let described: Described = serde_json::from_value(serde_json::json!({
+            "description": "Areas",
+            "author": "BIMCraft",
+            "license": "MIT",
+            "link": "https://example.org",
+            "icon": "code",
+            "settings": null,
+            "panels": [{"id": "areas", "title": "Areas"}],
+            "functions": [{"id": "summary", "label": "Summary"}]
+        }))
+        .unwrap();
+        let mut m = Manifest::parse(text, path).unwrap();
+        described.apply_to(&mut m);
+        m.check().unwrap();
+        assert_eq!(m.functions[0].id, "summary");
+        // The answer must carry its required keys.
+        let why = serde_json::from_value::<Described>(serde_json::json!({"panels": [], "functions": []})).unwrap_err();
+        assert!(why.to_string().contains("settings"), "{why}");
+        // An older plugin still names its functions.
+        let why = Manifest::parse(r#"{"id":"a","version":"1.0.0","name":"A","abi":3}"#, path).unwrap_err();
+        assert!(why.contains("must declare `functions`"), "{why}");
     }
 }

@@ -269,6 +269,81 @@ fn a_colour_swatch_in_a_dialog_of_its_own_opens_the_color_dialog_in_a_window_of_
 }
 
 #[test]
+fn a_list_in_a_dialog_of_its_own_neither_stretches_it_nor_shrinks_it() {
+    let ctx = Context::default();
+    ctx.set_embed_viewports(false);
+    renderer();
+    SHOWN.with(|s| s.borrow_mut().clear());
+    let combo_id = std::cell::Cell::new(None);
+    let want_open = std::cell::Cell::new(None::<bool>);
+    let open = std::cell::Cell::new(false);
+    let popup_rect = std::cell::Cell::new(None);
+    let hidden = std::cell::Cell::new(false);
+    let dialog = egui::Id::new("list-dialog");
+    let window = ViewportId::from_hash_of(("dialog", dialog));
+    let frame = || {
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1000.0))), ..RawInput::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            let _ = crate::popup::Modal::new(dialog, "Settings").width(300.0).popup_room(220.0).show(ui.ctx(), |ui| {
+                ui.label("Mode");
+                let r = egui::ComboBox::from_id_salt("mode").width(220.0).selected_text("embedded").show_ui(ui, |ui| {
+                    for i in 0..20 {
+                        let _ = ui.selectable_label(i == 0, format!("choice {i}"));
+                    }
+                });
+                let id = r.response.id;
+                combo_id.set(Some(id));
+                // The dialog is a viewport of its own, and its memory holds the list: the list is opened and read here,
+                // where a click on the combo and `ComboBox::is_open` both work, not through the root viewport's memory.
+                let popup_id = id.with("popup");
+                if let Some(want) = want_open.take() {
+                    if want {
+                        egui::Popup::open_id(ui.ctx(), popup_id);
+                    } else {
+                        egui::Popup::close_id(ui.ctx(), popup_id);
+                    }
+                }
+                open.set(egui::ComboBox::is_open(ui.ctx(), id));
+                popup_rect.set(ui.ctx().memory(|m| m.area_rect(popup_id)));
+                if !hidden.get() {
+                    ui.label("Scripts folder");
+                }
+            });
+        });
+        out.textures_delta.clear();
+    };
+    for _ in 0..3 {
+        frame();
+    }
+    let before = window_rect(window);
+    assert!(before.height() > 250.0, "the window keeps room for its list: {before:?}");
+    assert!(combo_id.get().is_some(), "the list is drawn");
+    // Open the list: the window must not stretch to hold it.
+    want_open.set(Some(true));
+    frame();
+    for _ in 0..3 {
+        frame();
+    }
+    assert!(open.get(), "the list is open");
+    assert_eq!(window_rect(window), before, "an open list does not stretch the window");
+    let local = Rect::from_min_size(Pos2::ZERO, before.size());
+    let popup = popup_rect.get().expect("the list has an area");
+    assert!(local.contains_rect(popup), "the list stays inside the window: {popup:?} in {local:?}");
+    // Close it: the window must not shrink back.
+    want_open.set(Some(false));
+    frame();
+    frame();
+    assert!(!open.get(), "the list is closed");
+    assert_eq!(window_rect(window), before, "a closed list does not shrink the window");
+    // A field that hides, as `visible_when` does, leaves the room it was measured with: no jump.
+    hidden.set(true);
+    for _ in 0..4 {
+        frame();
+    }
+    assert_eq!(window_rect(window), before, "a hidden field does not shrink the window");
+}
+
+#[test]
 fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into_it() {
     let ctx = Context::default();
     ctx.set_embed_viewports(false);

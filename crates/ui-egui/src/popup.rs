@@ -25,11 +25,14 @@ pub(crate) struct Modal {
     width: f32,
     min_height: f32,
     closable: bool,
+    /// Room kept below the dialog for a popup that opens in it (a list), in points: a window of its own is sized once
+    /// with this much extra and never shrinks as the popup opens or a conditional field hides. None in the main window.
+    popup_room: f32,
 }
 
 impl Modal {
     pub(crate) fn new(id: Id, title: impl Into<String>) -> Self {
-        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true }
+        Self { id, title: title.into(), width: 580.0, min_height: 0.0, closable: true, popup_room: 0.0 }
     }
 
     pub(crate) fn width(mut self, width: f32) -> Self {
@@ -39,6 +42,14 @@ impl Modal {
 
     pub(crate) fn min_height(mut self, height: f32) -> Self {
         self.min_height = height;
+        self
+    }
+
+    /// Keeps `room` points below the dialog for a popup that opens in it (a list): a window of its own is measured with
+    /// that much extra when it opens, and a popup or a `visible_when` field never resizes it afterwards. A dialog inside
+    /// the main window is unaffected.
+    pub(crate) fn popup_room(mut self, room: f32) -> Self {
+        self.popup_room = room;
         self
     }
 
@@ -179,7 +190,7 @@ impl Modal {
             let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));
             let mut ui = Ui::new(ctx.clone(), self.id.with("measure"), UiBuilder::new().layer_id(layer).max_rect(open).invisible());
             let (_, dialog) = self.framed(&mut ui, room, &mut content);
-            let size = dialog.size().min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
+            let size = (dialog.size() + vec2(0.0, self.popup_room)).min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
             let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
             ctx.data_mut(|d| {
                 d.insert_temp(size_id, size);
@@ -214,13 +225,24 @@ impl Modal {
                 && !egui::Popup::is_any_open(&ctx)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
             let asked = ctx.input(|i| i.viewport().close_requested());
-            // What opened in it (a colour picker, a list) is drawn in the same window and cut at its edge, so the window
-            // holds it too.
-            let popups: Vec<Rect> = ctx.memory(|m| {
-                let layers = m.areas().visible_layer_ids();
-                layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
-            });
-            (close || escape || asked, holding(all, dialog, &popups))
+            let measured = if self.popup_room > 0.0 {
+                // Measured once with room for its lists: a popup that opens, or a `visible_when` field that hides, must
+                // not resize the window. `Area` keeps the popup inside it, where its own scroll area scrolls.
+                vec2(size.x, size.y.max(dialog.size().y))
+            } else {
+                // What opened in it (a colour picker, a list) is drawn in the same window and cut at its edge, so the
+                // window holds it too.
+                let popups: Vec<Rect> = ctx.memory(|m| {
+                    let layers = m.areas().visible_layer_ids();
+                    layers
+                        .iter()
+                        .filter(|l| matches!(l.order, Order::Middle | Order::Foreground))
+                        .filter_map(|l| m.area_rect(l.id))
+                        .collect()
+                });
+                holding(all, dialog, &popups)
+            };
+            (close || escape || asked, measured)
         });
         let measured = measured.min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
         if (measured - size).length() > 0.5 {

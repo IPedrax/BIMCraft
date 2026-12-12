@@ -273,6 +273,27 @@ icon_names! {
     Stop,
 }
 
+impl Icon {
+    /// The icon a manifest's name stands for: the whitelist [`crate::plugin`] documents. An unknown name is none, which
+    /// a list row keeps as no icon and a manifest is refused for.
+    pub fn from_plugin_name(name: &str) -> Option<Icon> {
+        match name {
+            "code" => Some(Icon::Code),
+            "script" => Some(Icon::Script),
+            "settings" => Some(Icon::Settings),
+            "play" => Some(Icon::Player),
+            "refresh" => Some(Icon::Reload),
+            "folder" => Some(Icon::Open),
+            "report" => Some(Icon::Schedule),
+            "list" => Some(Icon::Schedule),
+            "table" => Some(Icon::Schedule),
+            "document" => Some(Icon::NewFile),
+            "search" => Some(Icon::Search),
+            _ => None,
+        }
+    }
+}
+
 /// One contour of the original outline catalog in 24-point grid coordinates.
 #[derive(Clone, Debug)]
 pub struct Outline {

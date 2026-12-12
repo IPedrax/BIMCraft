@@ -18,6 +18,8 @@ serde_json.workspace = true
 zip.workspace = true
 # The interpreter the plugins run in: pure Rust, MIT/Apache-2.0, fuel metering and a memory limiter.
 wasmi = { version = "2", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+# The clock `bimcraft.info` hands a plugin: a guest has none, and a report says when its run started.
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system"] }
 
 [dev-dependencies]
 # The test modules are written as WAT: no WebAssembly toolchain is needed to build them.

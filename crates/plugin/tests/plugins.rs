@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
 use bimcraft_core::geo::{Bbox, GeoSource, Reply};
+use bimcraft_plugin::runtime::{Call, Limits, ScriptsAccess};
 use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
@@ -70,8 +71,10 @@ fn a_command_a_plugin_runs_finds_no_fetcher() {
 fn a_hang_is_stopped_by_the_fuel_limit_and_the_session_stays_up() {
     let rt = runtime("loop.wat");
     let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = level("Roof");
     let started = std::time::Instant::now();
-    let e = invoke(&rt, &mut s, false, level("Roof")).unwrap_err();
+    let e = rt.invoke_call(&mut s, "test", "run", call(&params, &log, small_limits())).unwrap_err();
     assert!(e.contains("failed") || e.contains("fuel"), "{e}");
     assert!(started.elapsed() < std::time::Duration::from_secs(30), "the limit stopped it");
     // The session is untouched and still works.
@@ -85,7 +88,8 @@ fn a_call_stopped_by_the_fuel_says_which_command_it_was_running() {
     let rt = runtime("guzzler.wat");
     let mut s = Session::new();
     let log = Arc::new(Log::new());
-    let e = rt.invoke(&mut s, "test", "run", false, &level("Roof"), &log).unwrap_err();
+    let params = level("Roof");
+    let e = rt.invoke_call(&mut s, "test", "run", call(&params, &log, small_limits())).unwrap_err();
     assert!(e.contains("fuel"), "{e}");
     assert!(e.contains("it stopped at `level "), "the last command is named: {e}");
     // The log keeps the steps and the fuel left when each ran, which is what says where the fuel went.
@@ -187,6 +191,17 @@ fn the_commands_that_reach_the_disk_are_refused_without_the_files_permission() {
 /// The interpreter's session goes back to the caller's slot when a call ends any way it can, a trap included: what
 /// the store held for the call must not take the session's path, its commands or its history with it.
 #[test]
+fn an_abi_two_module_cannot_import_abi_three_functions() {
+    let e = match Runtime::new_for(2, &wat("settings.wat")) {
+        Ok(_) => panic!("an ABI 2 module imported an ABI 3 function"),
+        Err(e) => e,
+    };
+    assert!(e.contains("`settings`") && e.contains("host ABI 2"), "{e}");
+    // The same module is the ABI 3 one's, and 3 may import it.
+    assert!(Runtime::new_for(3, &wat("settings.wat")).is_ok());
+}
+
+#[test]
 fn a_session_keeps_its_path_and_commands_through_a_call_that_traps() {
     let rt = runtime("after_call_trap.wat");
     let root = tempfile::tempdir().unwrap();
@@ -221,7 +236,7 @@ fn a_command_storm_stops_at_the_call_s_budget() {
     let request = json!({"command": "level", "params": {}});
     let reply = invoke(&rt, &mut s, false, request).unwrap();
     assert_eq!(reply["ok"], json!(false), "{reply}");
-    assert!(reply["error"].as_str().unwrap_or_default().contains("1000 commands"), "{reply}");
+    assert!(reply["error"].as_str().unwrap_or_default().contains("5000 commands"), "{reply}");
 }
 
 // --- the folder, the manifests and the command registry ---
@@ -243,6 +258,33 @@ fn write_plugin(root: &Path, id: &str, module: &str, functions: Value, permissio
 
 fn functions() -> Value {
     json!([{"id": "run", "label": "Run"}])
+}
+
+#[test]
+fn an_abi_four_plugin_describes_itself_before_its_commands_are_registered() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("described");
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = json!({
+        "id": "described",
+        "version": "1.0.0",
+        "name": "Described",
+        "abi": 4,
+        "module": "describe.wat"
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    std::fs::write(folder.join("describe.wat"), wat("describe.wat")).unwrap();
+    let plugins = Plugins::load_from(Some(root.path()));
+    assert_eq!(plugins.plugins.len(), 1, "{:?}", plugins.broken);
+    let p = &plugins.plugins[0];
+    assert!(p.status.is_loaded(), "{:?}", p.status);
+    assert_eq!(p.manifest.description, "From describe");
+    assert_eq!(p.manifest.author, "BIMCraft");
+    assert_eq!(p.manifest.icon.as_deref(), Some("script"));
+    assert_eq!(p.manifest.functions.len(), 1);
+    assert_eq!(p.manifest.functions[0].id, "hello");
+    assert!(p.manifest.settings.is_none());
+    assert!(p.manifest.panels.is_empty());
 }
 
 fn folder() -> tempfile::TempDir {
@@ -459,6 +501,58 @@ fn without_a_declared_tab_functions_go_in_the_common_section() {
 }
 
 #[test]
+fn a_settings_only_plugin_gets_a_tab_for_its_settings_button() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |id: &str, name: &str, functions: Value| {
+        let folder = root.path().join(id);
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = json!({
+            "id": id,
+            "version": "1.0.0",
+            "name": name,
+            "abi": 3,
+            "icon": "script",
+            "settings": {"title": "Settings", "fields": []},
+            "functions": functions
+        });
+        std::fs::write(folder.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+        std::fs::write(folder.join("plugin.wasm"), wat("forward.wat")).unwrap();
+    };
+    write("settings", "Settings Only", json!([{"id": "run", "label": "Run", "ui": "panel"}]));
+    let plugins = Plugins::load_from(Some(root.path()));
+    assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+    let tabs = plugins.tabs();
+    let with: Vec<&bimcraft_plugin::RibbonTab> = tabs.iter().filter(|tab| tab.plugins.iter().any(|p| p == "settings")).collect();
+    assert_eq!(with.len(), 1, "one tab, and no second one");
+    let tab = with[0];
+    assert_eq!(tab.name.as_deref(), Some("Settings Only"));
+    assert_eq!(tab.icon.as_deref(), Some("script"));
+    assert!(tab.panels.is_empty(), "the Settings panel is added by the window");
+}
+
+#[test]
+fn a_settings_plugin_with_a_ribbon_function_keeps_its_one_tab() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("settings");
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = json!({
+        "id": "settings",
+        "version": "1.0.0",
+        "name": "Settings Only",
+        "abi": 3,
+        "settings": {"title": "Settings", "fields": []},
+        "functions": [{"id": "run", "label": "Run"}]
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), wat("forward.wat")).unwrap();
+    let plugins = Plugins::load_from(Some(root.path()));
+    let tabs = plugins.tabs();
+    assert_eq!(tabs.iter().filter(|tab| tab.plugins.iter().any(|p| p == "settings")).count(), 1, "{tabs:?}");
+    assert_eq!(tabs[0].name, None, "the common Plugins section already holds it");
+    assert_eq!(tabs[0].panels[0].commands[0].id, "plugin:settings:run");
+}
+
+#[test]
 fn a_plugin_log_is_kept_for_the_window() {
     let root = folder();
     let plugins = Plugins::load_from(Some(root.path()));
@@ -470,4 +564,79 @@ fn a_plugin_log_is_kept_for_the_window() {
     let _ = runtime.invoke(&mut s, "good", "run", false, &request, &log);
     assert!(log.of("good").iter().any(|e| e.level == Level::Warning), "{:?}", log.of("good"));
     assert!(!plugins.log().is_empty());
+}
+
+fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
+    Call { files: false, update: None, params, log, limits, settings: json!({}), scripts: None, progress: None }
+}
+
+/// A budget small enough that a hang is stopped in a moment: the tests that exercise the fuel must not pay for the
+/// real 500 M every time.
+fn small_limits() -> Limits {
+    Limits { fuel: 50_000, commands: 10, profile: "test" }
+}
+
+#[test]
+fn info_names_the_default_budget_and_its_limits() {
+    let rt = runtime("info.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
+    assert_eq!(reply["abi"], json!(4));
+    assert_eq!(reply["limits"]["profile"], json!("default"));
+    assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
+    assert_eq!(reply["limits"]["commands"], json!(5000));
+    assert!(reply["limits"].get("seconds").is_none(), "no wall clock is part of the budget: {reply}");
+}
+
+#[test]
+fn settings_answers_what_the_user_saved() {
+    let rt = runtime("settings.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let settings = json!({"folder": "/tmp/scripts", "mode": "debug"});
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.settings = settings.clone();
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply, settings);
+}
+
+#[test]
+fn the_scripts_folder_lists_only_its_allowed_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.py"), "print(1)").unwrap();
+    std::fs::write(dir.path().join("b.txt"), "no").unwrap();
+    std::fs::write(dir.path().join("scripts.json"), "{}").unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(dir.path().join("sub/c.py"), "print(2)").unwrap();
+    let rt = runtime("scripts_list.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.files = true;
+    request.scripts = Some(Arc::new(ScriptsAccess {
+        folder: dir.path().to_path_buf(),
+        extensions: vec!["py".to_string()],
+        catalog: "scripts.json".to_string(),
+        max_files: 200,
+        max_bytes: 262_144,
+    }));
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let names: Vec<&str> = reply["result"]["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, vec!["a.py", "scripts.json"], "one level, allowed names only: {names:?}");
+}
+
+#[test]
+fn without_a_granted_folder_the_scripts_are_refused() {
+    let rt = runtime("scripts_list.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
+    assert_eq!(reply["ok"], json!(false));
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("PermissionError")), "{reply}");
 }

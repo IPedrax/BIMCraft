@@ -2,9 +2,10 @@
 //! application only through commands. This crate reads the folder, checks the manifests, compiles the modules,
 //! registers their functions as commands of a [`Session`] and runs them under [`runtime`]'s limits.
 //!
-//! A plugin of ABI 2 may also declare dockable panels, which the window draws from the manifest; the guest still writes no
-//! UI code and imports nothing more than ABI 1's three functions, plus the update pair a plugin that declares the
-//! `update` permission may call.
+//! A plugin of ABI 2 may also declare dockable panels, which the window draws from the manifest; ABI 3 adds the host's
+//! search and list widgets, icons, a Settings window and the read-only script folder. The guest still writes no UI code
+//! and imports nothing beyond the command bridge, the update pair a plugin that declares the `update` permission may
+//! call, and ABI 3's `settings`, `scripts_list` and `scripts_read`.
 //!
 //! The core knows nothing of WASM: it only has a session's registry of external commands (`engine::ExternalCommand`),
 //! which is what [`Plugins::register`] fills. Without a plugin folder nothing changes, and the catalog, the errors and
@@ -25,8 +26,10 @@ use serde_json::Value;
 
 use bimcraft_core::engine::{ExternalCommand, Session};
 
-pub use answer::{PanelAnswer, PanelTable};
-pub use manifest::{Align, Choice, Column, Dock, EnabledWhen, Function, FunctionUi, Manifest, Panel, Unit, Widget};
+pub use answer::{ListAction, ListRow, PanelAnswer, PanelList, PanelTable};
+pub use manifest::{
+    Align, Choice, Column, Described, Dock, EnabledWhen, Function, FunctionUi, ICONS, Manifest, Panel, Scripts, Settings, Unit, Widget,
+};
 
 /// The manifest's file name, in a plugin's folder.
 pub const MANIFEST: &str = "plugin.json";
@@ -46,6 +49,8 @@ pub const MAX_HISTORY: usize = 50;
 /// The most backup copies kept for one plugin unless the user says otherwise.
 pub const DEFAULT_BACKUPS: usize = 3;
 const MAX_STATE: u64 = 64 << 10;
+/// The most plugin settings one plugin may keep: a window's fields and no more.
+const MAX_SETTINGS: usize = 64;
 
 /// How important a log line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +131,7 @@ pub struct Broken {
 }
 
 /// A plugin in the folder.
+#[derive(Clone)]
 pub struct Plugin {
     pub manifest: Manifest,
     /// The folder its manifest and module are in.
@@ -160,8 +166,14 @@ pub struct RibbonCommand {
     /// The full command id (`plugin:<plugin>:<function>`).
     pub id: String,
     pub label: String,
+    /// Its button's icon: one of [`ICONS`], or none for `code`.
+    pub icon: Option<String>,
     pub order: i64,
 }
+
+/// A command of a declared tab, on its way to [`Plugins::tabs`]: the tab's name, its plugin, the plugin's icon, the
+/// panel's name, and the command.
+type TabbedCommand = (Option<String>, String, Option<String>, String, RibbonCommand);
 
 /// A panel of a plugin tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +187,10 @@ pub struct RibbonPanel {
 pub struct RibbonTab {
     /// The plugin's own tab name; none for the common Plugins section.
     pub name: Option<String>,
+    /// The tab's icon: the first plugin's `Manifest.icon`, or none for `code`.
+    pub icon: Option<String>,
+    /// The plugins whose functions are on the tab, once each: their Settings buttons go with them.
+    pub plugins: Vec<String>,
     pub panels: Vec<RibbonPanel>,
 }
 
@@ -190,6 +206,12 @@ pub struct PluginPanel {
     pub id: String,
     /// The palette's title: the plugin's data, not translated.
     pub title: String,
+    /// The palette's icon in its title: one of [`ICONS`], or none for `code`.
+    pub icon: Option<String>,
+    /// The plugin's own icon: its tab and rail use it, and its panel when it names none.
+    pub plugin_icon: Option<String>,
+    /// Whether the plugin declares a Settings window: the window draws its button with a gear.
+    pub has_settings: bool,
     pub order: i64,
     pub dock: Dock,
     /// The function called once, when the palette is first shown.
@@ -241,6 +263,13 @@ pub(crate) struct StateFile {
     /// What the user chose about updating plugins.
     #[serde(default)]
     pub(crate) settings: UpdateSettings,
+    /// An older `state.json` kept a per-plugin execution profile here. There is one budget now: the field is read and
+    /// dropped, so an old file loads, and it is never written back.
+    #[serde(default, rename = "limits", skip_serializing)]
+    pub(crate) _limits: Option<Value>,
+    /// The values the user saved in each plugin's Settings window, by plugin id and field id.
+    #[serde(default)]
+    pub(crate) plugin_settings: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
 /// The key a plugin's updates were first accepted with, and whether the user has confirmed the channel.
@@ -303,6 +332,7 @@ impl Default for UpdateSettings {
 }
 
 /// The plugins of one folder, with what became of each and the log of the last read.
+#[derive(Clone)]
 pub struct Plugins {
     pub folder: Option<PathBuf>,
     pub plugins: Vec<Plugin>,
@@ -314,7 +344,7 @@ pub struct Plugins {
     state: Arc<Mutex<StateFile>>,
     /// The channels, the network and the checks of this reading of the folder.
     updater: Arc<update::Updater>,
-    /// The plugins whose new version is on disk and waits for a restart.
+    /// The plugins whose new version is on disk and waits to be loaded by the running app.
     restart: Arc<Mutex<BTreeSet<String>>>,
     /// Where the updater's requests go, kept across a re-read of the folder.
     link: Link,
@@ -506,6 +536,14 @@ impl Plugins {
         };
         match loaded {
             Ok(rt) => {
+                if plugin.manifest.abi >= 4
+                    && let Err(e) = describe_into(&mut plugin, rt.as_ref(), &self.log)
+                {
+                    plugin.status = Status::Failed(e.clone());
+                    self.log.note(&id, Level::Error, e);
+                    self.plugins.push(plugin);
+                    return;
+                }
                 plugin.runtime = Some(rt);
                 self.log.note(&id, Level::Info, format!("loaded `{}` {}", plugin.manifest.name, plugin.manifest.version));
                 if plugin.manifest.asks_for_files() {
@@ -527,14 +565,12 @@ impl Plugins {
         self.plugins.push(plugin);
     }
 
-    /// Reads the folder again, keeping the log.
+    /// Reads the folder again, keeping the log. The modules are read anew, so a version installed a moment ago runs
+    /// now: no restart is needed, and the marks of a version waiting to be loaded are dropped.
     pub fn refresh(&mut self) {
         let log = Arc::clone(&self.log);
         let folder = self.folder.clone();
-        // A version installed earlier still waits for the restart: reading the folder again doesn't undo that.
-        let restart = lock(&self.restart).clone();
         *self = Plugins::load_into_with_net(folder.as_deref(), log, None, self.link.clone());
-        *lock(&self.restart) = restart;
     }
 
     /// Switches a plugin on or off, keeps it in the folder's state file, and reads the folder again.
@@ -602,10 +638,78 @@ impl Plugins {
         Ok(())
     }
 
+    /// The values the user saved in a plugin's Settings window, as the guest reads them: `{}` when it has none.
+    pub fn plugin_settings(&self, id: &str) -> Value {
+        match lock(&self.state).plugin_settings.get(id) {
+            Some(values) => Value::Object(values.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+            None => Value::Object(serde_json::Map::new()),
+        }
+    }
+
+    /// Keeps the values of a plugin's Settings window in `state.json`. The window checks them first: a path exists, is a
+    /// folder and can be read. Nothing goes into the project.
+    pub fn set_plugin_settings(&mut self, id: &str, values: BTreeMap<String, Value>) -> Result<(), String> {
+        {
+            let mut state = lock(&self.state);
+            if values.len() > MAX_SETTINGS {
+                return Err(format!("a plugin keeps at most {MAX_SETTINGS} settings, not {}", values.len()));
+            }
+            if values.is_empty() {
+                state.plugin_settings.remove(id);
+            } else {
+                state.plugin_settings.insert(id.to_string(), values);
+            }
+        }
+        self.save_state()?;
+        // No `refresh`: the settings don't change the folder or the manifests, and the commands read them when they run.
+        // Re-reading would replace the shared state and re-register the commands, which rebuilt the palettes.
+        Ok(())
+    }
+
+    /// The Settings window a plugin declares, for the window to draw. None: no button.
+    pub fn settings_of(&self, id: &str) -> Option<Settings> {
+        self.plugins.iter().find(|p| p.manifest.id == id && p.status.is_loaded()).and_then(|p| p.manifest.settings.clone())
+    }
+
+    /// Whether a loaded plugin declares a Settings window: its button is added to the ribbon automatically.
+    pub fn has_settings(&self, id: &str) -> bool {
+        self.settings_of(id).is_some()
+    }
+
+    /// The read-only folder a plugin may list and read, when the user granted `files` and chose one: the manifest's
+    /// `settings.scripts`, the saved folder, and the limits the manifest declared.
+    fn scripts_access(&self, plugin: &Plugin) -> Option<Arc<runtime::ScriptsAccess>> {
+        if plugin.manifest.abi < 3 || !self.permission_granted(&plugin.manifest.id, "files") {
+            return None;
+        }
+        let scripts = plugin.manifest.settings.as_ref()?.scripts.clone()?;
+        let folder = lock(&self.state).plugin_settings.get(&plugin.manifest.id)?.get("folder")?.as_str()?.to_string();
+        if folder.trim().is_empty() {
+            return None;
+        }
+        Some(Arc::new(runtime::ScriptsAccess {
+            folder: PathBuf::from(folder),
+            extensions: scripts.extensions.clone(),
+            catalog: scripts.catalog.clone(),
+            max_files: scripts.max_files,
+            max_bytes: scripts.max_bytes,
+        }))
+    }
+
+    /// The read-only folder of a loaded plugin, worked out now: a call after Save sees the folder of the moment, without
+    /// the commands being registered again.
+    fn scripts_access_of(&self, id: &str) -> Option<Arc<runtime::ScriptsAccess>> {
+        let plugin = self.plugins.iter().find(|p| p.manifest.id == id && p.status.is_loaded())?;
+        self.scripts_access(plugin)
+    }
+
     /// Registers every loaded plugin's functions in `session`, as commands of it. A session keeps the commands
     /// of the plugins of the moment; a plugin switched off since the last call has none.
     pub fn register(&self, session: &mut Session) {
         session.clear_external();
+        // The commands read the settings (and so the scripts folder) when they run, not when they are registered: saving
+        // a Settings window changes `state.json` and nothing else, so the palettes are not rebuilt and don't flicker.
+        let plugins = Arc::new(self.clone());
         for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
             let Some(rt) = &plugin.runtime else { continue };
             for f in &plugin.manifest.functions {
@@ -616,10 +720,22 @@ impl Plugins {
                 // The manifest asks for the permission; only the user's grant lets the call through.
                 let files = plugin.manifest.asks_for_files() && self.permission_granted(&plugin.manifest.id, "files");
                 let update = self.update_call(plugin);
+                let limits = runtime::Limits::DEFAULT;
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
                 let rt = Arc::clone(rt);
+                let plugins = Arc::clone(&plugins);
                 let run = move |session: &mut Session, params: &Value| {
-                    let call = runtime::Call { files, update: update.clone(), params, log: &log };
+                    let progress = session.progress.clone();
+                    let call = runtime::Call {
+                        files,
+                        update: update.clone(),
+                        params,
+                        log: &log,
+                        limits,
+                        settings: plugins.plugin_settings(&plugin_id),
+                        scripts: plugins.scripts_access_of(&plugin_id),
+                        progress,
+                    };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };
                 let command = ExternalCommand {
@@ -678,12 +794,12 @@ impl Plugins {
         &self.updater
     }
 
-    /// Whether the plugin's new version is installed on disk and waits for a restart.
+    /// Whether the plugin's new version is installed on disk and waits to be loaded.
     pub fn restart_required(&self, id: &str) -> bool {
         lock(&self.restart).iter().any(|p| p == id)
     }
 
-    /// The plugins whose installed version takes effect at the next start.
+    /// The plugins whose installed version waits to be loaded by the running app.
     pub fn restarts(&self) -> Vec<String> {
         lock(&self.restart).iter().cloned().collect()
     }
@@ -725,7 +841,7 @@ impl Plugins {
         self.updater.apply_reviewed(&target, shown)
     }
 
-    /// Swaps a plugin's folder with its newest backup (or `backup`, when given) and marks the restart.
+    /// Swaps a plugin's folder with its newest backup (or `backup`, when given) and marks it for a reload.
     pub fn rollback_update(&self, id: &str, backup: Option<&Path>) -> Result<update::Installed, String> {
         let target = self.update_target(id)?;
         self.updater.rollback(&target, backup)
@@ -779,11 +895,11 @@ impl Plugins {
             let Ok(target) = self.update_target(&id) else { continue };
             match self.updater.check(&target, false, false) {
                 Ok(check) if check.available != check.current => {
-                    // No button is pressed at start: the permission is the answer, and the version is installed
-                    // for the next launch. Only a changed key, new permissions, an unsigned feed or "ask every
+                    // No button is pressed at start: the permission is the answer, and the version is installed and loaded
+                    // before the window comes up. Only a changed key, new permissions, an unsigned feed or "ask every
                     // time" can still refuse, and then the automatic install stops with one log line.
                     match self.updater.apply(&target, false, update::By::Auto) {
-                        Ok(installed) => done.push(format!("{id}: {} installed, restart required", installed.installed)),
+                        Ok(installed) => done.push(format!("{id}: {} installed", installed.installed)),
                         Err(e) => self.log.note(&id, Level::Info, format!("update: {e}")),
                     }
                 }
@@ -806,11 +922,12 @@ impl Plugins {
     }
 
     /// The ribbon tabs the loaded plugins declare, in the order the plugins were read. The common `Plugins`
-    /// section comes last.
+    /// section comes last. A plugin whose functions are all panel-only but that declares settings gets a tab of its
+    /// own, so the window can put the automatic Settings button there.
     pub fn tabs(&self) -> Vec<RibbonTab> {
         let mut tabs: Vec<RibbonTab> = Vec::new();
         let mut common = Vec::new();
-        let mut commands: Vec<(Option<String>, String, RibbonCommand)> = Vec::new();
+        let mut commands: Vec<TabbedCommand> = Vec::new();
         for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
             for f in &plugin.manifest.functions {
                 // A function only a panel calls has no button on the ribbon.
@@ -820,29 +937,54 @@ impl Plugins {
                 let tab = plugin.manifest.tab_name(f);
                 let panel = plugin.manifest.panel_name(f);
                 let order = f.order.unwrap_or(0);
-                let command = RibbonCommand { id: command_id(&plugin.manifest.id, &f.id), label: f.label.clone(), order };
+                let command =
+                    RibbonCommand { id: command_id(&plugin.manifest.id, &f.id), label: f.label.clone(), icon: f.icon.clone(), order };
                 match &tab {
-                    Some(_) => commands.push((tab, panel, command)),
-                    None => common.push((panel, command)),
+                    Some(_) => commands.push((tab, plugin.manifest.id.clone(), plugin.manifest.icon.clone(), panel, command)),
+                    None => common.push((plugin.manifest.id.clone(), panel, command)),
                 }
             }
         }
-        for (tab_name, panel_name, command) in commands {
+        for (tab_name, plugin_id, icon, panel_name, command) in commands {
             let index = match tabs.iter().position(|t| t.name == tab_name) {
                 Some(i) => i,
                 None => {
-                    tabs.push(RibbonTab { name: tab_name, panels: Vec::new() });
+                    tabs.push(RibbonTab { name: tab_name, icon, plugins: Vec::new(), panels: Vec::new() });
                     tabs.len() - 1
                 }
             };
+            if !tabs[index].plugins.contains(&plugin_id) {
+                tabs[index].plugins.push(plugin_id);
+            }
             push_command(&mut tabs[index].panels, panel_name, command);
         }
         if !common.is_empty() {
             let mut panels = Vec::new();
-            for (panel, command) in common {
+            let mut plugins = Vec::new();
+            for (plugin_id, panel, command) in common {
+                if !plugins.contains(&plugin_id) {
+                    plugins.push(plugin_id);
+                }
                 push_command(&mut panels, panel, command);
             }
-            tabs.push(RibbonTab { name: None, panels });
+            tabs.push(RibbonTab { name: None, icon: None, plugins, panels });
+        }
+        // A plugin that brings only panels and a Settings window still gets its tab: the host adds
+        // the automatic Settings button there, with the plugin's name and icon. A plugin with a
+        // ribbon function is already in a tab, common or named, and is left there.
+        for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
+            if plugin.manifest.settings.is_none() {
+                continue;
+            }
+            if tabs.iter().any(|tab| tab.plugins.contains(&plugin.manifest.id)) {
+                continue;
+            }
+            tabs.push(RibbonTab {
+                name: Some(plugin.manifest.name.clone()),
+                icon: plugin.manifest.icon.clone(),
+                plugins: vec![plugin.manifest.id.clone()],
+                panels: Vec::new(),
+            });
         }
         for tab in &mut tabs {
             for panel in &mut tab.panels {
@@ -864,6 +1006,9 @@ impl Plugins {
                     plugin_name: plugin.manifest.name.clone(),
                     id: panel.id.clone(),
                     title: panel.title.clone(),
+                    icon: panel.icon.clone().or_else(|| plugin.manifest.icon.clone()),
+                    plugin_icon: plugin.manifest.icon.clone(),
+                    has_settings: plugin.manifest.settings.is_some(),
                     order: panel.order.unwrap_or(0),
                     dock: panel.dock,
                     on_open: panel.on_open.clone(),
@@ -894,6 +1039,16 @@ fn push_command(panels: &mut Vec<RibbonPanel>, panel: String, command: RibbonCom
     }
 }
 
+/// Gives an ABI 4 plugin's `describe` answer to its manifest before the commands are registered: the host validates it
+/// by the manifest's rules, and a plugin whose answer is missing or wrong is failed without a UI.
+fn describe_into(plugin: &mut Plugin, rt: &runtime::Runtime, log: &Arc<Log>) -> Result<(), String> {
+    let value = rt.describe(&plugin.manifest.id, log).map_err(|e| format!("the plugin of ABI 4 has no `describe` answer: {e}"))?;
+    let described: manifest::Described =
+        serde_json::from_value(value).map_err(|e| format!("the plugin of ABI 4's `describe` answer isn't valid: {e}"))?;
+    described.apply_to(&mut plugin.manifest);
+    plugin.manifest.check().map_err(|e| format!("the plugin of ABI 4's `describe` answer isn't valid: {e}"))
+}
+
 fn load_runtime(manifest: &Manifest, manifest_path: &Path) -> Result<runtime::Runtime, String> {
     let module = manifest.module_path(manifest_path);
     let size = std::fs::metadata(&module).map_err(|e| format!("{}: {e}", module.display()))?.len();
@@ -901,7 +1056,7 @@ fn load_runtime(manifest: &Manifest, manifest_path: &Path) -> Result<runtime::Ru
         return Err(format!("{} is too large ({size} bytes; a module is up to {} MB)", module.display(), manifest::MAX_MODULE >> 20));
     }
     let bytes = std::fs::read(&module).map_err(|e| format!("{}: {e}", module.display()))?;
-    runtime::Runtime::new(&bytes)
+    runtime::Runtime::new_for(manifest.abi, &bytes)
 }
 
 /// Whether a folder in the plugin folder belongs to the updater rather than to a plugin: an unpacking
@@ -957,16 +1112,24 @@ fn read_state(folder: &Path, log: &Log) -> StateFile {
         },
         Err(_) => return StateFile::default(),
     };
-    match serde_json::from_str::<StateFile>(&text) {
-        Ok(file) => limited(file),
-        // An older file had the disabled list alone; it is still one.
-        Err(e) if legacy => match serde_json::from_str::<LegacyDisabled>(&text) {
-            Ok(file) => StateFile { disabled: file.disabled, ..StateFile::default() },
-            Err(_) => {
-                log.note("plugins", Level::Warning, format!("{} isn't a plugin state: {e}", path.display()));
-                StateFile::default()
+    match serde_json::from_str::<Value>(&text) {
+        Ok(value) => {
+            match serde_json::from_value::<StateFile>(value) {
+                Ok(file) => limited(file),
+                // An older file had the disabled list alone; it is still one.
+                Err(e) if legacy => match serde_json::from_str::<LegacyDisabled>(&text) {
+                    Ok(file) => StateFile { disabled: file.disabled, ..StateFile::default() },
+                    Err(_) => {
+                        log.note("plugins", Level::Warning, format!("{} isn't a plugin state: {e}", path.display()));
+                        StateFile::default()
+                    }
+                },
+                Err(e) => {
+                    log.note("plugins", Level::Warning, format!("{} isn't a plugin state: {e}", path.display()));
+                    StateFile::default()
+                }
             }
-        },
+        }
         Err(e) => {
             log.note("plugins", Level::Warning, format!("{} isn't a plugin state: {e}", path.display()));
             StateFile::default()
@@ -988,6 +1151,13 @@ fn limited(mut file: StateFile) -> StateFile {
         })
         .collect();
     file.update = file.update.into_iter().take(MAX_DISABLED).collect();
+    file.plugin_settings.retain(|_, values| !values.is_empty());
+    file.plugin_settings = file
+        .plugin_settings
+        .into_iter()
+        .take(MAX_DISABLED)
+        .map(|(id, values)| (id, values.into_iter().take(MAX_SETTINGS).collect()))
+        .collect();
     if file.updates.len() > MAX_HISTORY {
         let extra = file.updates.len() - MAX_HISTORY;
         file.updates.drain(..extra);
@@ -1021,4 +1191,36 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct LegacyDisabled {
     #[serde(default)]
     disabled: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_file_keeps_the_plugin_settings() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut state = StateFile::default();
+        state
+            .plugin_settings
+            .insert("bimcraft-scripts".into(), BTreeMap::from([("folder".to_string(), Value::String("/tmp/scripts".into()))]));
+        write_state(folder.path(), &state).unwrap();
+        let log = Log::new();
+        let read = read_state(folder.path(), &log);
+        assert_eq!(read.plugin_settings["bimcraft-scripts"]["folder"], Value::String("/tmp/scripts".into()));
+        assert!(log.entries().is_empty(), "{:?}", log.entries());
+    }
+
+    #[test]
+    fn an_old_state_file_with_profiles_loads_and_writes_none_back() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join(STATE), r#"{"limits": {"bimcraft-scripts": "extended"}}"#).unwrap();
+        let log = Log::new();
+        let read = read_state(folder.path(), &log);
+        assert!(read._limits.is_some(), "the old field is accepted");
+        assert!(log.entries().is_empty(), "an old profile is no warning: there is one budget now");
+        write_state(folder.path(), &read).unwrap();
+        let text = std::fs::read_to_string(folder.path().join(STATE)).unwrap();
+        assert!(!text.contains("limits"), "the field is not written back: {text}");
+    }
 }
