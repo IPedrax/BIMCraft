@@ -6,11 +6,13 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use bimcraft_core::bridge::Access;
 use bimcraft_core::engine::Session;
 
+use crate::acp;
 use crate::attach::{self, Attached, Attachment};
 use crate::net::Net;
 use crate::tools::{self, TODO, Todo, to_text};
@@ -90,6 +92,12 @@ pub struct Chat {
     unreported: Usage,
     /// Who paid for the conversation the model has (empty for this window's own key) and with what provider: another starts it afresh.
     pub(crate) paid: Option<(String, Provider)>,
+    /// The local agent (ACP) the palette's "Local agent" choice runs, when the user has set one: the command, the folder it works
+    /// in and the MCP servers it is given.
+    agent_spec: Option<acp::Spec>,
+    /// The live local agent, once the first message has started it: kept so its session carries from message to message. Dropped
+    /// (and the process killed) when the command changes or the chat is cleared.
+    agent: Option<Arc<Mutex<Option<acp::Agent<acp::Stdio>>>>>,
 }
 
 impl Chat {
@@ -109,7 +117,17 @@ impl Chat {
             staged: 0,
             unreported: Usage::default(),
             paid: None,
+            agent_spec: None,
+            agent: None,
         }
+    }
+
+    /// Sets the local agent the palette's "Local agent" choice runs; a different command starts it afresh (the old process goes).
+    pub fn set_agent(&mut self, spec: Option<acp::Spec>) {
+        if self.agent_spec != spec {
+            self.agent = None;
+        }
+        self.agent_spec = spec;
     }
 
     /// The network the chat reaches its provider through: a Co-Work guest's window makes a request on its key with it.
@@ -171,6 +189,7 @@ impl Chat {
             self.todos.clear();
             self.drop_files();
             self.paid = None;
+            self.agent = None;
         }
     }
 
@@ -186,6 +205,9 @@ impl Chat {
     pub fn send(&mut self, text: &str, key: &str) {
         if self.busy() || text.trim().is_empty() {
             return;
+        }
+        if self.provider == Provider::Local {
+            return self.send_local(text);
         }
         if !key_ok(key) {
             return self.note("Give a key and a model id first.");
@@ -211,6 +233,64 @@ impl Chat {
             }
         }
         Some(files)
+    }
+
+    /// Sends the user's message to the local agent (ACP). The agent is started once, on the first message, and given BIMCraft's
+    /// own MCP server at `session/new`, so it manages the project open in the window through the same tools the built-in assistant
+    /// calls; its session carries from message to message. It keeps its own key and its own model. Refused, with a note, when no
+    /// command is set (Settings > Assistant) or a message is already being worked on.
+    fn send_local(&mut self, text: &str) {
+        let Some(spec) = self.agent_spec.clone() else {
+            return self.note("Set the local agent's command first, in Settings > Assistant.");
+        };
+        if !spec.ready() {
+            return self.note("Set the local agent's command first, in Settings > Assistant.");
+        }
+        let text = text.trim();
+        if text.chars().count() > MAX_TEXT {
+            return self.note(format!("That message is longer than {MAX_TEXT} characters: shorten it."));
+        }
+        self.log.push(Line::You(text.into()));
+        self.todos.clear();
+        let what = clip(&text.split_whitespace().collect::<Vec<_>>().join(" "), 40);
+        self.turn = Some(Turn {
+            label: format!("{LABEL}: {what}"),
+            pays: Pays::Key(String::new()),
+            provider: Provider::Local,
+            model: String::new(),
+            by: None,
+            rounds: 0,
+        });
+        let held = match &self.agent {
+            Some(agent) => Arc::clone(agent),
+            None => {
+                let fresh = Arc::new(Mutex::new(None));
+                self.agent = Some(Arc::clone(&fresh));
+                fresh
+            }
+        };
+        let (tx, rx) = channel();
+        let wake = Arc::clone(&self.wake);
+        let said = text.to_string();
+        let started = std::thread::Builder::new().name("assistant-agent".into()).spawn(move || {
+            let reply = (|| {
+                let mut held = held.lock().map_err(|_| "the local agent is not there".to_string())?;
+                if held.is_none() {
+                    *held = Some(acp::start(&spec)?);
+                }
+                let agent = held.as_mut().ok_or_else(|| "the local agent is not there".to_string())?;
+                acp::turn(agent, &said)
+            })();
+            let _ = tx.send(reply);
+            wake();
+        });
+        match started {
+            Ok(_) => self.flight = Some(rx),
+            Err(e) => {
+                self.note(format!("could not start the request: {e}"));
+                self.turn = None;
+            }
+        }
     }
 
     /// Sends a message of `by`'s in a Co-Work session, asked on `payer`'s key with `provider` and `model`: the tools run here, as
@@ -383,6 +463,7 @@ impl Chat {
         self.drop_files();
         self.unreported = Usage::default();
         self.paid = None;
+        self.agent = None;
     }
 
     /// Ends the turn: its batches become one undo step.

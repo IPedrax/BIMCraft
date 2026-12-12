@@ -168,6 +168,8 @@ pub struct Settings {
     /// The Assistant's provider and model, and the key if the user asked for it to be kept: scrambled or under a passphrase (`seal`), never as typed.
     pub assistant_provider: Provider,
     pub assistant_model: String,
+    /// The command that starts the local agent (ACP) the palette's "Local agent" choice runs, as the user typed it (`hermes acp`).
+    pub assistant_agent: String,
     pub assistant_sealed: Option<String>,
     /// Tokens the providers counted, by the project's file (none for one not yet saved): `usage_from` reads them back.
     pub assistant_usage: BTreeMap<String, Usage>,
@@ -178,7 +180,7 @@ pub struct Settings {
 impl Settings {
     /// The Assistant's part of the file: the key only as sealed, and the token counts only once there are any.
     fn assistant_json(&self) -> Value {
-        let mut v = json!({"provider": self.assistant_provider.key(), "model": self.assistant_model, "key_sealed": self.assistant_sealed});
+        let mut v = json!({"provider": self.assistant_provider.key(), "model": self.assistant_model, "agent": self.assistant_agent, "key_sealed": self.assistant_sealed});
         if !self.assistant_usage.is_empty() {
             v["usage"] =
                 self.assistant_usage.iter().map(|(k, u)| (k.clone(), json!([u.input, u.output]))).collect::<serde_json::Map<_, _>>().into();
@@ -305,6 +307,7 @@ impl Settings {
             agents_edit: v["agents"]["edit"].as_bool().unwrap_or(base.agents_edit),
             assistant_provider: v["assistant"]["provider"].as_str().and_then(Provider::from_key).unwrap_or(base.assistant_provider),
             assistant_model: v["assistant"]["model"].as_str().filter(|m| model_ok(m)).map_or(base.assistant_model, str::to_string),
+            assistant_agent: v["assistant"]["agent"].as_str().map_or(base.assistant_agent, str::to_string),
             // A text that is no sealed key (a damaged file, a hand's edit, the plain key an earlier build kept) is none.
             assistant_sealed: match v["assistant"].get("key_sealed") {
                 None => base.assistant_sealed,
@@ -556,6 +559,7 @@ impl BimApp {
         self.cowork_prefs = kept.cowork.clone();
         let a = &mut self.assistant;
         (a.provider, a.model, a.sealed) = (kept.assistant_provider, kept.assistant_model.clone(), kept.assistant_sealed.clone());
+        a.agent_command = kept.assistant_agent.clone();
         a.usage = kept.assistant_usage.clone();
         // A saved key is opened for the session, unless it is under a passphrase: then it stays locked until the user types it. One this build
         // cannot open (another kind of build saved it, or the file was changed) is forgotten, and the user types it again.
@@ -632,6 +636,7 @@ impl BimApp {
             agents_edit: self.agents.edit,
             assistant_provider: self.assistant.provider,
             assistant_model: self.assistant.model.clone(),
+            assistant_agent: self.assistant.agent_command.clone(),
             assistant_sealed: self.assistant.sealed.clone(),
             assistant_usage: self.assistant.usage.clone(),
             cowork: self.cowork_prefs.clone(),

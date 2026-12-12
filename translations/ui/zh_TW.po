@@ -314,7 +314,7 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:609
+#: crates/ui-egui/src/assistant.rs:632
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr ""
@@ -708,7 +708,7 @@ msgstr ""
 msgid "A rule ticked is this type's own. One not ticked is the building code's ({}), where it has one."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:174
+#: crates/ui-egui/src/assistant.rs:177
 #: crates/ui-rune/src/ui/assistant/page.rs:84
 msgid "A saved key is locked. Type its passphrase to use it in this session."
 msgstr ""
@@ -851,12 +851,12 @@ msgstr ""
 msgid "AI agents"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:596
+#: crates/ui-egui/src/assistant.rs:618
 #: crates/ui-rune/src/messages.rs:13
 msgid "API key"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:206
+#: crates/ui-egui/src/assistant.rs:209
 #: crates/ui-rune/src/ui/assistant/page.rs:100
 msgid "API key:"
 msgstr ""
@@ -1397,7 +1397,7 @@ msgstr "侵蝕性等級"
 msgid "Agree and Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:718
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Agree and send"
 msgstr ""
@@ -1576,8 +1576,8 @@ msgstr ""
 msgid "All elements in view"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:287
-#: crates/ui-egui/src/assistant.rs:289
+#: crates/ui-egui/src/assistant.rs:290
+#: crates/ui-egui/src/assistant.rs:292
 #: crates/ui-rune/src/ui/assistant/page.rs:153
 msgid "All projects"
 msgstr ""
@@ -1669,7 +1669,7 @@ msgstr ""
 msgid "Already in this folder as this format"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:221
+#: crates/ui-egui/src/assistant.rs:224
 #: crates/ui-rune/src/ui/assistant/page.rs:113
 msgid "Also protect it with a passphrase"
 msgstr ""
@@ -2262,7 +2262,7 @@ msgstr "先詢問我"
 msgid "Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:700
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Ask the assistant to look at or change the project"
 msgstr ""
@@ -2315,13 +2315,13 @@ msgstr ""
 msgid "Assistant"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:482
+#: crates/ui-egui/src/assistant.rs:485
 #: crates/ui-egui/src/classification.rs:656
 #: crates/ui-rune/src/ui/assistant.rs:104
 msgid "Assistant settings"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:884
+#: crates/ui-egui/src/assistant.rs:924
 msgid "Assistant: {}"
 msgstr ""
 
@@ -2347,7 +2347,7 @@ msgstr "關聯標高"
 msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:243
+#: crates/ui-egui/src/assistant.rs:246
 #: crates/ui-rune/src/ui/assistant/page.rs:121
 msgid "At least {} characters"
 msgstr ""
@@ -2376,7 +2376,7 @@ msgstr "在牆中心線"
 msgid "At wall finish"
 msgstr "在牆面層"
 
-#: crates/ui-egui/src/assistant.rs:688
+#: crates/ui-egui/src/assistant.rs:711
 #: crates/ui-rune/src/ui/assistant/composer.rs:68
 msgid "Attach"
 msgstr ""
@@ -2393,7 +2393,7 @@ msgstr ""
 msgid "Attach Wall:"
 msgstr "附著牆："
 
-#: crates/ui-egui/src/assistant.rs:713
+#: crates/ui-egui/src/assistant.rs:736
 #: crates/ui-rune/src/ui/assistant/composer.rs:70
 msgid "Attach files"
 msgstr ""
@@ -2402,7 +2402,7 @@ msgstr ""
 msgid "Attached Walls"
 msgstr "已附著的牆"
 
-#: crates/ui-egui/src/assistant.rs:661
+#: crates/ui-egui/src/assistant.rs:684
 #: crates/ui-rune/src/ui/assistant.rs:61
 msgid "Attached files go to {} with your message."
 msgstr ""
@@ -6160,7 +6160,7 @@ msgstr "數量"
 msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:299
+#: crates/ui-egui/src/assistant.rs:302
 #: crates/ui-rune/src/ui/assistant/page.rs:163
 msgid "Counted from what each reply reports, on this computer. The provider's own page is the bill."
 msgstr ""
@@ -7042,7 +7042,7 @@ msgstr ""
 msgid "Delete the preset “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:612
+#: crates/ui-egui/src/assistant.rs:635
 #: crates/ui-rune/src/ui/assistant/page.rs:226
 msgid "Delete the saved chats"
 msgstr ""
@@ -8828,7 +8828,7 @@ msgstr ""
 msgid "Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:700
 #: crates/ui-rune/src/ui/assistant/composer.rs:91
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Enter sends · Shift+Enter new line"
@@ -10203,7 +10203,7 @@ msgstr "前景顏色"
 msgid "Foreground Pattern"
 msgstr "前景填充圖案"
 
-#: crates/ui-egui/src/assistant.rs:197
+#: crates/ui-egui/src/assistant.rs:200
 #: crates/ui-rune/src/ui/assistant/page.rs:91
 msgid "Forget the saved key"
 msgstr ""
@@ -10589,12 +10589,12 @@ msgstr "幾何圖形"
 msgid "Give a model id: letters, digits, dots and dashes only."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:147
-#: crates/ui-egui/src/assistant.rs:744
+#: crates/ui-egui/src/assistant.rs:150
+#: crates/ui-egui/src/assistant.rs:784
 msgid "Give a model id: letters, digits, dots, dashes and a slash only."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:752
+#: crates/ui-egui/src/assistant.rs:792
 #: crates/ui-rune/src/app/assistant.rs:207
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr ""
@@ -11787,7 +11787,7 @@ msgstr ""
 msgid "In the library, not elements to select: {}"
 msgstr "在庫中，不是可選擇的圖元：{}"
 
-#: crates/ui-egui/src/assistant.rs:633
+#: crates/ui-egui/src/assistant.rs:656
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The palette says whose."
 msgstr "在此 Co-Work 工作階段中，你的訊息以及助手讀取的專案內容，會傳送給每一輪所用金鑰的提供者：有你自己的金鑰時用你的，否則用借給你的。命令面板會顯示是誰的。"
 
@@ -12312,12 +12312,12 @@ msgstr ""
 msgid "Kept for every project: add one to this project with a click."
 msgstr "為所有項目儲存：單擊即可將其添加到此項目。"
 
-#: crates/ui-egui/src/assistant.rs:233
+#: crates/ui-egui/src/assistant.rs:236
 #: crates/ui-rune/src/messages.rs:186
 msgid "Kept in settings.json encrypted with the passphrase alone (AES-256-GCM, PBKDF2 with 600,000 rounds): it is as safe as the passphrase is hard to guess, and it opens in any build. You type it once a session. If you forget it, the key can't be recovered: type the key again."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:227
+#: crates/ui-egui/src/assistant.rs:230
 #: crates/ui-rune/src/messages.rs:189
 msgid "Kept in settings.json scrambled with a key built into BIMCraft: it can't be read at a glance, but anyone who has BIMCraft can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
 msgstr ""
@@ -15066,7 +15066,7 @@ msgstr ""
 msgid "New button"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:485
+#: crates/ui-egui/src/assistant.rs:488
 #: crates/ui-rune/src/ui/assistant.rs:112
 msgid "New chat"
 msgstr ""
@@ -15149,8 +15149,8 @@ msgstr ""
 msgid "No"
 msgstr "否"
 
-#: crates/ui-egui/src/assistant.rs:153
-#: crates/ui-egui/src/assistant.rs:472
+#: crates/ui-egui/src/assistant.rs:156
+#: crates/ui-egui/src/assistant.rs:475
 #: crates/ui-rune/src/assistant.rs:163
 #: crates/ui-rune/src/ui/assistant.rs:44
 msgid "No API key yet. Add one in the Assistant settings."
@@ -15609,7 +15609,7 @@ msgstr "「新建」不列出："
 msgid "Not on this system: drawn with {}"
 msgstr "本系統沒有此字體：以 {} 繪製"
 
-#: crates/ui-egui/src/assistant.rs:257
+#: crates/ui-egui/src/assistant.rs:260
 #: crates/ui-rune/src/ui/assistant/page.rs:134
 msgid "Not saved with the passphrase yet."
 msgstr ""
@@ -16902,8 +16902,8 @@ msgstr "半橢圓：單擊軸的兩端，然後單擊其凸出的距離"
 msgid "Partial factors, imposed loads by use and unit weights."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:177
-#: crates/ui-egui/src/assistant.rs:238
+#: crates/ui-egui/src/assistant.rs:180
+#: crates/ui-egui/src/assistant.rs:241
 #: crates/ui-rune/src/ui/assistant/page.rs:85
 #: crates/ui-rune/src/ui/assistant/page.rs:122
 msgid "Passphrase:"
@@ -17530,7 +17530,7 @@ msgstr "選擇草圖線（框選可選多條）；在其平面上拖動所選線
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "選擇草圖線（框選可選多條）；拖動所選線的端點以移動它；按 Delete 刪除。所有環閉合後完成編輯模式。"
 
-#: crates/ui-egui/src/assistant.rs:689
+#: crates/ui-egui/src/assistant.rs:712
 msgid "Pick text files or pictures, or drop them here"
 msgstr ""
 
@@ -18752,12 +18752,12 @@ msgstr ""
 msgid "Proposed"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:529
+#: crates/ui-egui/src/assistant.rs:532
 #: crates/ui-rune/src/ui/assistant/page.rs:178
 msgid "Provider"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:527
+#: crates/ui-egui/src/assistant.rs:530
 #: crates/ui-rune/src/messages.rs:296
 msgid "Provider and model"
 msgstr ""
@@ -19404,7 +19404,7 @@ msgstr ""
 msgid "Refined draws solid plum guides and a pill badge; Classic the dashed magenta and its squares"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:585
+#: crates/ui-egui/src/assistant.rs:606
 #: crates/ui-egui/src/plugin_panels.rs:97
 #: crates/ui-egui/src/plugins.rs:676
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
@@ -19562,7 +19562,7 @@ msgstr ""
 msgid "Reloaded {}."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:214
+#: crates/ui-egui/src/assistant.rs:217
 #: crates/ui-rune/src/ui/assistant/page.rs:108
 msgid "Remember the key"
 msgstr ""
@@ -19677,7 +19677,7 @@ msgstr "從列表中移除"
 msgid "Remove from Project"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:655
+#: crates/ui-egui/src/assistant.rs:678
 #: crates/ui-rune/src/ui/assistant/composer.rs:43
 msgid "Remove from the message"
 msgstr ""
@@ -20005,7 +20005,7 @@ msgstr "重設文字"
 msgid "Reset test placement to definition frames"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:303
+#: crates/ui-egui/src/assistant.rs:306
 #: crates/ui-rune/src/ui/assistant/page.rs:164
 msgid "Reset the counts"
 msgstr ""
@@ -20826,7 +20826,7 @@ msgstr "是否將更改儲存到 {}？"
 msgid "Save the dictionary first: it has unsaved changes."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:241
+#: crates/ui-egui/src/assistant.rs:244
 #: crates/ui-rune/src/ui/assistant/page.rs:124
 msgid "Save the key"
 msgstr ""
@@ -20852,7 +20852,7 @@ msgstr ""
 msgid "Saved Path"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:607
+#: crates/ui-egui/src/assistant.rs:630
 #: crates/ui-rune/src/messages.rs:319
 msgid "Saved chats"
 msgstr ""
@@ -20865,7 +20865,7 @@ msgstr "已儲存樣板 {}；「新建」會列出它。"
 msgid "Saved {} to your Favorites"
 msgstr "已將 {} 儲存到您的收藏夾"
 
-#: crates/ui-egui/src/assistant.rs:256
+#: crates/ui-egui/src/assistant.rs:259
 #: crates/ui-rune/src/ui/assistant/page.rs:133
 msgid "Saved, encrypted with the passphrase."
 msgstr ""
@@ -21573,7 +21573,7 @@ msgstr "選擇顏色"
 msgid "Selection: {}"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:718
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Send"
 msgstr ""
@@ -23102,7 +23102,7 @@ msgid "Stock length"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:91
-#: crates/ui-egui/src/assistant.rs:693
+#: crates/ui-egui/src/assistant.rs:716
 #: crates/ui-egui/src/pyaddins.rs:630
 #: crates/ui-egui/src/pyaddins.rs:812
 #: crates/ui-rune/src/discipline/pyaddins.rs:647
@@ -24127,14 +24127,14 @@ msgstr "助手仍在回答：請在它完成後再問"
 msgid "The assistant needs the network, which the host's window was started without."
 msgstr "助手需要網路，而主機的視窗啟動時沒有網路。"
 
-#: crates/ui-egui/src/assistant.rs:145
-#: crates/ui-egui/src/assistant.rs:451
+#: crates/ui-egui/src/assistant.rs:148
+#: crates/ui-egui/src/assistant.rs:454
 #: crates/ui-rune/src/assistant.rs:155
 #: crates/ui-rune/src/ui/assistant.rs:115
 msgid "The assistant needs the network, which this window was started without."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:620
+#: crates/ui-egui/src/assistant.rs:643
 msgid "The assistant sends your messages, and what it reads of the open project, to this provider, and only when you send a message. The Assistant palette (AI) asks once before the first."
 msgstr ""
 
@@ -24551,7 +24551,7 @@ msgstr ""
 msgid "The minimum lighting and outlets for each room of a home, and the power of each point."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:367
+#: crates/ui-egui/src/assistant.rs:370
 msgid "The model list could not be read."
 msgstr ""
 
@@ -25376,7 +25376,7 @@ msgstr "細線 (TL)：所有線條均為一個像素寬"
 msgid "Thin Lines: every line one pixel wide"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:855
+#: crates/ui-egui/src/assistant.rs:895
 #: crates/ui-rune/src/ui/assistant/thread.rs:57
 #: crates/ui-rune/src/ui/assistant/thread.rs:61
 msgid "Thinking"
@@ -25784,7 +25784,7 @@ msgstr ""
 msgid "Toilets, washbasins and other fixtures a building needs for the people in it."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:604
+#: crates/ui-egui/src/assistant.rs:627
 #: crates/ui-rune/src/messages.rs:369
 msgid "Tokens used"
 msgstr ""
@@ -26613,7 +26613,7 @@ msgstr ""
 msgid "Unloaded"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:181
+#: crates/ui-egui/src/assistant.rs:184
 #: crates/ui-rune/src/ui/assistant/page.rs:86
 msgid "Unlock"
 msgstr ""
@@ -26652,7 +26652,7 @@ msgstr ""
 msgid "Untitled"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:277
+#: crates/ui-egui/src/assistant.rs:280
 #: crates/ui-egui/src/autosave.rs:294
 #: crates/ui-rune/src/ui/assistant/page.rs:145
 #: crates/ui-rune/src/ui/guard.rs:97
@@ -26800,7 +26800,7 @@ msgstr ""
 msgid "User Interface"
 msgstr "用戶界面"
 
-#: crates/ui-egui/src/assistant.rs:598
+#: crates/ui-egui/src/assistant.rs:620
 #: crates/ui-rune/src/ui/assistant/page.rs:213
 msgid "Using the key in {}"
 msgstr ""
@@ -27934,7 +27934,7 @@ msgstr "工作平面回到標高"
 msgid "Work plane square to the {} axis"
 msgstr "工作平面垂直於 {} 軸"
 
-#: crates/ui-egui/src/assistant.rs:508
+#: crates/ui-egui/src/assistant.rs:511
 #: crates/ui-rune/src/ui/assistant/thread.rs:107
 msgid "Working…"
 msgstr ""
@@ -28083,7 +28083,7 @@ msgstr ""
 msgid "Your changes are saved in {}, not in the code."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:640
+#: crates/ui-egui/src/assistant.rs:663
 #: crates/ui-rune/src/ui/assistant.rs:53
 msgid "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message."
 msgstr ""
@@ -29817,7 +29817,7 @@ msgstr "{} 現在主持工作階段"
 msgid "{} hosts the session now: the others have moved there"
 msgstr "{} 現在主持工作階段：其他人已轉到那裡"
 
-#: crates/ui-egui/src/assistant.rs:297
+#: crates/ui-egui/src/assistant.rs:300
 #: crates/ui-rune/src/ui/assistant/page.rs:157
 msgid "{} in · {} out · {} total"
 msgstr ""
@@ -30022,7 +30022,7 @@ msgstr ""
 msgid "{} min ago"
 msgstr "{} 分鐘前"
 
-#: crates/ui-egui/src/assistant.rs:577
+#: crates/ui-egui/src/assistant.rs:598
 msgid "{} models from OpenRouter"
 msgstr ""
 

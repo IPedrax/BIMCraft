@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 
 use crate::attach::base64;
 use crate::net::{Net, Request, Ureq, allowed};
-use crate::testing::Fake;
+use crate::testing::{Fake, Pipe};
 use crate::{
-    Attached, Body, Call, Chat, Done, Line, MAX_FILES, MAX_FILES_TOTAL, Msg, Provider, Status, Usage, anthropic, clip, complete, gemini,
-    key_ok, model_ok, openai, openrouter, tools,
+    Attached, Body, Call, Chat, Done, Line, MAX_FILES, MAX_FILES_TOTAL, Msg, Provider, Status, Usage, acp, anthropic, clip, complete,
+    gemini, key_ok, model_ok, openai, openrouter, tools,
 };
 
 const KEY: &str = "sk-test-0123456789abcdef";
@@ -1287,4 +1287,115 @@ fn a_chat_is_written_into_a_folder_by_its_projects_path_read_back_and_removed() 
     let big = std::fs::File::create(dir.path().join("big").join(crate::saved::file_name(a))).unwrap();
     big.set_len(crate::saved::MAX_SAVED + 1).unwrap();
     assert!(crate::saved::read(&dir.path().join("big"), a).is_none());
+}
+
+// ---------- ACP: the local agent ----------
+
+/// A message from the agent, as a line.
+fn line(v: Value) -> String {
+    v.to_string()
+}
+
+#[test]
+fn acp_initializes_with_the_version_it_speaks_and_reads_what_the_agent_is() {
+    let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1,
+        "agentInfo": {"name": "hermes", "title": "Hermes", "version": "1.0"}}})));
+    let seen = pipe.clone();
+    let mut agent = acp::Agent::new(pipe);
+    let result = agent.initialize().unwrap();
+    assert_eq!(result["protocolVersion"], 1);
+    assert_eq!(agent.info, "Hermes");
+    let sent: Value = serde_json::from_str(&seen.sent()[0]).unwrap();
+    assert_eq!(sent["method"], "initialize");
+    assert_eq!(sent["params"]["protocolVersion"], 1);
+    // Nothing of the user's disk, and no terminal: the agent works on the project through MCP.
+    assert_eq!(sent["params"]["clientCapabilities"]["fs"]["readTextFile"], false);
+    assert_eq!(sent["params"]["clientCapabilities"]["fs"]["writeTextFile"], false);
+    assert_eq!(sent["params"]["clientInfo"]["name"], "BIMCraft");
+}
+
+#[test]
+fn acp_opens_a_session_with_bimcrafts_own_mcp_server() {
+    let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s-1"}})));
+    let seen = pipe.clone();
+    let mut agent = acp::Agent::new(pipe);
+    let session = agent.new_session("/work/project", &[acp::Mcp::bimcraft("/opt/bimcraft-cli", false)]).unwrap();
+    assert_eq!(session, "s-1");
+    assert_eq!(agent.session(), Some("s-1"));
+    let sent: Value = serde_json::from_str(&seen.sent()[0]).unwrap();
+    assert_eq!(sent["method"], "session/new");
+    assert_eq!(sent["params"]["cwd"], "/work/project");
+    assert_eq!(sent["params"]["mcpServers"][0]["name"], "bimcraft");
+    assert_eq!(sent["params"]["mcpServers"][0]["command"], "/opt/bimcraft-cli");
+    assert_eq!(sent["params"]["mcpServers"][0]["args"], json!(["mcp", "--connect"]));
+    // A window that lets agents only read gives the agent the read-only server.
+    assert_eq!(acp::Mcp::bimcraft("cli", true).args, vec!["mcp", "--connect", "--read-only"]);
+}
+
+#[test]
+fn acp_prompts_the_agent_reads_what_it_says_and_refuses_what_it_asks_for() {
+    let pipe = Pipe::default()
+        .says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s"}})))
+        .says(line(json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+            "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}}}})))
+        .says(line(json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+            "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Hello "}}}})))
+        .says(line(json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+            "update": {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "execute", "status": "in_progress"}}})))
+        .says(line(json!({"jsonrpc": "2.0", "id": 9, "method": "session/request_permission", "params": {"sessionId": "s",
+            "toolCall": {"toolCallId": "t1"}, "options": [{"optionId": "o1", "name": "Allow", "kind": "allow_once"}]}})))
+        .says(line(json!({"jsonrpc": "2.0", "id": 10, "method": "fs/read_text_file", "params": {"sessionId": "s", "path": "/etc/passwd"}})))
+        .says(line(json!({"jsonrpc": "2.0", "id": 2, "result": {"stopReason": "end_turn"}})));
+    let seen = pipe.clone();
+    let mut agent = acp::Agent::new(pipe);
+    agent.new_session("/w", &[]).unwrap();
+    let mut said = Vec::new();
+    let stop = agent.prompt("draw a wall", |u| said.push(u)).unwrap();
+    assert_eq!(stop, "end_turn");
+    assert_eq!(
+        said,
+        vec![
+            acp::Update::Thinks("thinking".into()),
+            acp::Update::Says("Hello ".into()),
+            acp::Update::Tool { id: "t1".into(), title: "execute".into(), status: "in_progress".into() },
+        ]
+    );
+    let sent = seen.sent();
+    let prompt: Value = serde_json::from_str(&sent[1]).unwrap();
+    assert_eq!(prompt["method"], "session/prompt");
+    assert_eq!(prompt["params"]["sessionId"], "s");
+    assert_eq!(prompt["params"]["prompt"][0]["type"], "text");
+    assert_eq!(prompt["params"]["prompt"][0]["text"], "draw a wall");
+    // A permission is refused (the agent works through MCP, not on the user's disk), and a file read is not offered at all.
+    let permission: Value = serde_json::from_str(&sent[2]).unwrap();
+    assert_eq!(permission["result"]["outcome"]["outcome"], "cancelled");
+    let file: Value = serde_json::from_str(&sent[3]).unwrap();
+    assert!(file["error"]["message"].as_str().unwrap().contains("not offered"), "{file}");
+}
+
+#[test]
+fn acp_reads_a_bad_line_a_refusal_and_a_closed_pipe_as_errors_never_a_panic() {
+    let mut agent = acp::Agent::new(Pipe::default().says("not json at all"));
+    assert!(agent.initialize().unwrap_err().contains("not JSON"));
+    let mut agent = acp::Agent::new(Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1,
+        "error": {"code": -32000, "message": "auth required"}}))));
+    assert!(agent.initialize().unwrap_err().contains("auth required"));
+    let mut agent = acp::Agent::new(Pipe::default());
+    assert!(agent.initialize().unwrap_err().contains("no more lines"));
+    // A prompt with no session open says so.
+    let mut agent = acp::Agent::new(Pipe::default());
+    assert!(agent.prompt("hi", |_| {}).unwrap_err().contains("no session"));
+}
+
+#[test]
+fn acp_cancels_the_work_in_flight_with_a_notification() {
+    let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s-1"}})));
+    let seen = pipe.clone();
+    let mut agent = acp::Agent::new(pipe);
+    agent.new_session("/w", &[]).unwrap();
+    agent.cancel().unwrap();
+    let sent: Value = serde_json::from_str(&seen.sent()[1]).unwrap();
+    assert_eq!(sent["method"], "session/cancel");
+    assert_eq!(sent["params"]["sessionId"], "s-1");
+    assert!(sent.get("id").is_none(), "a cancel is a notification");
 }

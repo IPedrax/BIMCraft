@@ -55,3 +55,14 @@ What comes from the network is hostile, and what goes out is the user's:
   first message held to `MAX_HISTORY`. A change to `complete`, `SYSTEM` or the tools reaches it: its tests are in the desktop's
   ([classification](../../docs/areas/classification.md#the-ai-step)).
 - `cargo test -p bimcraft-assistant` runs in about a second.
+- The local agent (ACP, `acp.rs`): a locally installed agent — `hermes acp`, `gemini --acp`, `npx @agentclientprotocol/claude-agent-acp` —
+  run as a subprocess over the Agent Client Protocol (JSON-RPC 2.0 over stdio, one message a line), with BIMCraft as the *client*.
+  `Stdio` is the process, `Agent` the handshake (`initialize`, `session/new`, `session/prompt`, `session/cancel`) and what the agent
+  says on the way (`session/update` → `Update`), and `Transport` what a test stands in for it with (`testing::Pipe`, so no test starts a
+  real one). It is given BIMCraft's own MCP server at `session/new` (`Mcp::bimcraft`, `bimcraft-cli mcp --connect`), so it works on the
+  window's project through `bridge::run` as the built-in assistant's tools do; a request of its own — a file, a terminal, a permission —
+  is refused, so a note inside the project cannot steer it into the user's disk. `Provider::Local` is the palette's choice of it, and
+  `Chat` keeps the live process (`Chat::agent`, started on the first message) so its session carries from message to message; the
+  command is the user's (`Settings > Assistant`), and it is a command line split on whitespace (`acp::Spec::parse`). Its key, model and
+  bill are its own: `complete` never touches it (it returns an error if asked). Verified against a real agent (`hermes acp`): the
+  handshake, the streamed `agent_message_chunk` and the final `stopReason` are as the spec has them.

@@ -314,7 +314,7 @@ msgstr "Un pulsante nella scheda PyAddins che esegue questo script con i valori 
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Un calcolatore di coordinate: scrivi un punto come lo dà un sistema e leggilo in un altro. Serve per verificare un punto di rilievo rispetto al modello, per dare a un'impresa o a un consulente le coordinate di cantiere di un punto che conosci nel modello, o per trovare dove cade nell'edificio una lettura GPS. Fa solo calcoli: nel progetto non cambia niente. Le lunghezze sono in mm; latitudine e longitudine in gradi."
 
-#: crates/ui-egui/src/assistant.rs:609
+#: crates/ui-egui/src/assistant.rs:632
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr "Per ogni progetto salvato si conserva una chat, su questo computer, accanto a settings.json (mai nel progetto). Un'immagine inviata nella chat non viene conservata."
@@ -708,7 +708,7 @@ msgstr "A una zona si assegna il primo tipo i cui nomi compaiono nel nome della 
 msgid "A rule ticked is this type's own. One not ticked is the building code's ({}), where it has one."
 msgstr "Una regola spuntata è propria di questo tipo. Una non spuntata è quella della normativa ({}), dove ne ha una."
 
-#: crates/ui-egui/src/assistant.rs:174
+#: crates/ui-egui/src/assistant.rs:177
 #: crates/ui-rune/src/ui/assistant/page.rs:84
 msgid "A saved key is locked. Type its passphrase to use it in this session."
 msgstr "Una chiave salvata è bloccata. Scrivi la sua frase segreta per usarla in questa sessione."
@@ -851,12 +851,12 @@ msgstr "Agente IA"
 msgid "AI agents"
 msgstr "Agenti IA"
 
-#: crates/ui-egui/src/assistant.rs:596
+#: crates/ui-egui/src/assistant.rs:618
 #: crates/ui-rune/src/messages.rs:13
 msgid "API key"
 msgstr "Chiave API"
 
-#: crates/ui-egui/src/assistant.rs:206
+#: crates/ui-egui/src/assistant.rs:209
 #: crates/ui-rune/src/ui/assistant/page.rs:100
 msgid "API key:"
 msgstr "Chiave API:"
@@ -1397,7 +1397,7 @@ msgstr "Classe di aggressività ambientale"
 msgid "Agree and Ask the Agent"
 msgstr "Accetta e chiedi all'agente"
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:718
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Agree and send"
 msgstr "Accetta e invia"
@@ -1576,8 +1576,8 @@ msgstr "Tutti gli elementi e l'inserimento di prova"
 msgid "All elements in view"
 msgstr "Tutti gli elementi nella vista"
 
-#: crates/ui-egui/src/assistant.rs:287
-#: crates/ui-egui/src/assistant.rs:289
+#: crates/ui-egui/src/assistant.rs:290
+#: crates/ui-egui/src/assistant.rs:292
 #: crates/ui-rune/src/ui/assistant/page.rs:153
 msgid "All projects"
 msgstr "Tutti i progetti"
@@ -1669,7 +1669,7 @@ msgstr ""
 msgid "Already in this folder as this format"
 msgstr "Già in questa cartella in questo formato"
 
-#: crates/ui-egui/src/assistant.rs:221
+#: crates/ui-egui/src/assistant.rs:224
 #: crates/ui-rune/src/ui/assistant/page.rs:113
 msgid "Also protect it with a passphrase"
 msgstr "Proteggila anche con una frase segreta"
@@ -2262,7 +2262,7 @@ msgstr "Chiedimelo prima"
 msgid "Ask the Agent"
 msgstr "Chiedi all'agente"
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:700
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Ask the assistant to look at or change the project"
 msgstr "Chiedi all'assistente di esaminare o modificare il progetto"
@@ -2315,13 +2315,13 @@ msgstr ""
 msgid "Assistant"
 msgstr "Assistente"
 
-#: crates/ui-egui/src/assistant.rs:482
+#: crates/ui-egui/src/assistant.rs:485
 #: crates/ui-egui/src/classification.rs:656
 #: crates/ui-rune/src/ui/assistant.rs:104
 msgid "Assistant settings"
 msgstr "Impostazioni dell'assistente"
 
-#: crates/ui-egui/src/assistant.rs:884
+#: crates/ui-egui/src/assistant.rs:924
 msgid "Assistant: {}"
 msgstr "Assistente: {}"
 
@@ -2347,7 +2347,7 @@ msgstr "Piano associato"
 msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:243
+#: crates/ui-egui/src/assistant.rs:246
 #: crates/ui-rune/src/ui/assistant/page.rs:121
 msgid "At least {} characters"
 msgstr "Almeno {} caratteri"
@@ -2376,7 +2376,7 @@ msgstr "Sull'asse del muro"
 msgid "At wall finish"
 msgstr "Sulla finitura del muro"
 
-#: crates/ui-egui/src/assistant.rs:688
+#: crates/ui-egui/src/assistant.rs:711
 #: crates/ui-rune/src/ui/assistant/composer.rs:68
 msgid "Attach"
 msgstr "Allega"
@@ -2393,7 +2393,7 @@ msgstr "Collega sommità/base: scegli una copertura o un solaio che le sommità,
 msgid "Attach Wall:"
 msgstr "Collega muro:"
 
-#: crates/ui-egui/src/assistant.rs:713
+#: crates/ui-egui/src/assistant.rs:736
 #: crates/ui-rune/src/ui/assistant/composer.rs:70
 msgid "Attach files"
 msgstr "Allega file"
@@ -2402,7 +2402,7 @@ msgstr "Allega file"
 msgid "Attached Walls"
 msgstr "Muri collegati"
 
-#: crates/ui-egui/src/assistant.rs:661
+#: crates/ui-egui/src/assistant.rs:684
 #: crates/ui-rune/src/ui/assistant.rs:61
 msgid "Attached files go to {} with your message."
 msgstr "I file allegati vanno a {} con il tuo messaggio."
@@ -6160,7 +6160,7 @@ msgstr "Numero"
 msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:299
+#: crates/ui-egui/src/assistant.rs:302
 #: crates/ui-rune/src/ui/assistant/page.rs:163
 msgid "Counted from what each reply reports, on this computer. The provider's own page is the bill."
 msgstr "Conteggiati da ciò che riporta ogni risposta, su questo computer. Quello che conta per la fattura è la pagina del fornitore."
@@ -7042,7 +7042,7 @@ msgstr ""
 msgid "Delete the preset “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:612
+#: crates/ui-egui/src/assistant.rs:635
 #: crates/ui-rune/src/ui/assistant/page.rs:226
 msgid "Delete the saved chats"
 msgstr "Elimina le chat salvate"
@@ -8828,7 +8828,7 @@ msgstr ""
 msgid "Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:677
+#: crates/ui-egui/src/assistant.rs:700
 #: crates/ui-rune/src/ui/assistant/composer.rs:91
 #: crates/ui-rune/src/ui/assistant.rs:67
 msgid "Enter sends · Shift+Enter new line"
@@ -10203,7 +10203,7 @@ msgstr "Colore in primo piano"
 msgid "Foreground Pattern"
 msgstr "Motivo in primo piano"
 
-#: crates/ui-egui/src/assistant.rs:197
+#: crates/ui-egui/src/assistant.rs:200
 #: crates/ui-rune/src/ui/assistant/page.rs:91
 msgid "Forget the saved key"
 msgstr "Dimentica la chiave salvata"
@@ -10589,12 +10589,12 @@ msgstr "Geometria"
 msgid "Give a model id: letters, digits, dots and dashes only."
 msgstr "Indica l'id di un modello: solo lettere, cifre, punti e trattini."
 
-#: crates/ui-egui/src/assistant.rs:147
-#: crates/ui-egui/src/assistant.rs:744
+#: crates/ui-egui/src/assistant.rs:150
+#: crates/ui-egui/src/assistant.rs:784
 msgid "Give a model id: letters, digits, dots, dashes and a slash only."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:752
+#: crates/ui-egui/src/assistant.rs:792
 #: crates/ui-rune/src/app/assistant.rs:207
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr "Indica una chiave API nelle impostazioni dell'assistente, o imposta {} nell'ambiente."
@@ -11787,7 +11787,7 @@ msgstr ""
 msgid "In the library, not elements to select: {}"
 msgstr "Nella libreria, non elementi da selezionare: {}"
 
-#: crates/ui-egui/src/assistant.rs:633
+#: crates/ui-egui/src/assistant.rs:656
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The palette says whose."
 msgstr "In questa sessione Co-Work i tuoi messaggi, e ciò che l'assistente legge del progetto, vanno al provider della chiave usata a ogni turno: la tua se ne hai una, altrimenti una prestata. La tavolozza dice di chi è."
 
@@ -12312,12 +12312,12 @@ msgstr ""
 msgid "Kept for every project: add one to this project with a click."
 msgstr "Conservati per tutti i progetti: aggiungine uno a questo progetto con un clic."
 
-#: crates/ui-egui/src/assistant.rs:233
+#: crates/ui-egui/src/assistant.rs:236
 #: crates/ui-rune/src/messages.rs:186
 msgid "Kept in settings.json encrypted with the passphrase alone (AES-256-GCM, PBKDF2 with 600,000 rounds): it is as safe as the passphrase is hard to guess, and it opens in any build. You type it once a session. If you forget it, the key can't be recovered: type the key again."
 msgstr "Conservata in settings.json cifrata solo con la frase segreta (AES-256-GCM, PBKDF2 con 600.000 iterazioni): è sicura quanto la frase segreta è difficile da indovinare, e si apre in qualsiasi versione. La scrivi una volta per sessione. Se la dimentichi, la chiave non si può recuperare: scrivi di nuovo la chiave."
 
-#: crates/ui-egui/src/assistant.rs:227
+#: crates/ui-egui/src/assistant.rs:230
 #: crates/ui-rune/src/messages.rs:189
 msgid "Kept in settings.json scrambled with a key built into BIMCraft: it can't be read at a glance, but anyone who has BIMCraft can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
 msgstr "Conservata in settings.json offuscata con una chiave integrata in BIMCraft: non si legge a colpo d'occhio, ma chiunque abbia BIMCraft può decifrarla. Una frase segreta la rende vera cifratura. Lascia disattivato Ricorda su un computer usato da altri."
@@ -15066,7 +15066,7 @@ msgstr "Nuova integrazione:"
 msgid "New button"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:485
+#: crates/ui-egui/src/assistant.rs:488
 #: crates/ui-rune/src/ui/assistant.rs:112
 msgid "New chat"
 msgstr "Nuova chat"
@@ -15149,8 +15149,8 @@ msgstr "Prossimo non classificato"
 msgid "No"
 msgstr "No"
 
-#: crates/ui-egui/src/assistant.rs:153
-#: crates/ui-egui/src/assistant.rs:472
+#: crates/ui-egui/src/assistant.rs:156
+#: crates/ui-egui/src/assistant.rs:475
 #: crates/ui-rune/src/assistant.rs:163
 #: crates/ui-rune/src/ui/assistant.rs:44
 msgid "No API key yet. Add one in the Assistant settings."
@@ -15609,7 +15609,7 @@ msgstr "Non elencati da Nuovo:"
 msgid "Not on this system: drawn with {}"
 msgstr "Non presente su questo sistema: disegnato con {}"
 
-#: crates/ui-egui/src/assistant.rs:257
+#: crates/ui-egui/src/assistant.rs:260
 #: crates/ui-rune/src/ui/assistant/page.rs:134
 msgid "Not saved with the passphrase yet."
 msgstr "Non ancora salvata con la frase segreta."
@@ -16902,8 +16902,8 @@ msgstr "Ellisse parziale: clicca gli estremi dell'asse, poi quanto si incurva"
 msgid "Partial factors, imposed loads by use and unit weights."
 msgstr "Coefficienti parziali, carichi variabili per destinazione d'uso e pesi specifici."
 
-#: crates/ui-egui/src/assistant.rs:177
-#: crates/ui-egui/src/assistant.rs:238
+#: crates/ui-egui/src/assistant.rs:180
+#: crates/ui-egui/src/assistant.rs:241
 #: crates/ui-rune/src/ui/assistant/page.rs:85
 #: crates/ui-rune/src/ui/assistant/page.rs:122
 msgid "Passphrase:"
@@ -17530,7 +17530,7 @@ msgstr "Scegli le linee dello schizzo (un riquadro ne sceglie diverse); trascina
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "Scegli le linee dello schizzo (un riquadro ne sceglie più di una); trascina l'estremo di una linea scelta per spostarlo; Canc le elimina. Fine modalità di modifica quando ogni contorno è chiuso."
 
-#: crates/ui-egui/src/assistant.rs:689
+#: crates/ui-egui/src/assistant.rs:712
 msgid "Pick text files or pictures, or drop them here"
 msgstr "Scegli file di testo o immagini, o trascinali qui"
 
@@ -18752,12 +18752,12 @@ msgstr ""
 msgid "Proposed"
 msgstr "Proposto"
 
-#: crates/ui-egui/src/assistant.rs:529
+#: crates/ui-egui/src/assistant.rs:532
 #: crates/ui-rune/src/ui/assistant/page.rs:178
 msgid "Provider"
 msgstr "Fornitore"
 
-#: crates/ui-egui/src/assistant.rs:527
+#: crates/ui-egui/src/assistant.rs:530
 #: crates/ui-rune/src/messages.rs:296
 msgid "Provider and model"
 msgstr "Fornitore e modello"
@@ -19404,7 +19404,7 @@ msgstr "Raffinato"
 msgid "Refined draws solid plum guides and a pill badge; Classic the dashed magenta and its squares"
 msgstr "Raffinato disegna guide continue color prugna e un'etichetta arrotondata; Classico quelle tratteggiate magenta con i quadratini"
 
-#: crates/ui-egui/src/assistant.rs:585
+#: crates/ui-egui/src/assistant.rs:606
 #: crates/ui-egui/src/plugin_panels.rs:97
 #: crates/ui-egui/src/plugins.rs:676
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
@@ -19562,7 +19562,7 @@ msgstr "Ricarica: rileggi script e pulsanti, e cerca di nuovo Python"
 msgid "Reloaded {}."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:214
+#: crates/ui-egui/src/assistant.rs:217
 #: crates/ui-rune/src/ui/assistant/page.rs:108
 msgid "Remember the key"
 msgstr "Ricorda la chiave"
@@ -19677,7 +19677,7 @@ msgstr "Rimuovi dall'elenco"
 msgid "Remove from Project"
 msgstr "Rimuovi dal progetto"
 
-#: crates/ui-egui/src/assistant.rs:655
+#: crates/ui-egui/src/assistant.rs:678
 #: crates/ui-rune/src/ui/assistant/composer.rs:43
 msgid "Remove from the message"
 msgstr "Togli dal messaggio"
@@ -20005,7 +20005,7 @@ msgstr "Ripristina testo"
 msgid "Reset test placement to definition frames"
 msgstr "Riporta l'inserimento di prova ai sistemi di riferimento della definizione"
 
-#: crates/ui-egui/src/assistant.rs:303
+#: crates/ui-egui/src/assistant.rs:306
 #: crates/ui-rune/src/ui/assistant/page.rs:164
 msgid "Reset the counts"
 msgstr "Azzera i conteggi"
@@ -20826,7 +20826,7 @@ msgstr "Salvare le modifiche a {}?"
 msgid "Save the dictionary first: it has unsaved changes."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:241
+#: crates/ui-egui/src/assistant.rs:244
 #: crates/ui-rune/src/ui/assistant/page.rs:124
 msgid "Save the key"
 msgstr "Salva la chiave"
@@ -20852,7 +20852,7 @@ msgstr "Salva le regole di questa scheda in un file XML, da usare in un altro pr
 msgid "Saved Path"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:607
+#: crates/ui-egui/src/assistant.rs:630
 #: crates/ui-rune/src/messages.rs:319
 msgid "Saved chats"
 msgstr "Chat salvate"
@@ -20865,7 +20865,7 @@ msgstr "Modello {} salvato; Nuovo lo elenca."
 msgid "Saved {} to your Favorites"
 msgstr "{} salvato nei preferiti"
 
-#: crates/ui-egui/src/assistant.rs:256
+#: crates/ui-egui/src/assistant.rs:259
 #: crates/ui-rune/src/ui/assistant/page.rs:133
 msgid "Saved, encrypted with the passphrase."
 msgstr "Salvata, cifrata con la frase segreta."
@@ -21573,7 +21573,7 @@ msgstr "Colore di selezione"
 msgid "Selection: {}"
 msgstr "Selezione: {}"
 
-#: crates/ui-egui/src/assistant.rs:695
+#: crates/ui-egui/src/assistant.rs:718
 #: crates/ui-rune/src/ui/assistant/composer.rs:59
 msgid "Send"
 msgstr "Invia"
@@ -23102,7 +23102,7 @@ msgid "Stock length"
 msgstr "Lunghezza commerciale"
 
 #: crates/core/src/shortcuts.rs:91
-#: crates/ui-egui/src/assistant.rs:693
+#: crates/ui-egui/src/assistant.rs:716
 #: crates/ui-egui/src/pyaddins.rs:630
 #: crates/ui-egui/src/pyaddins.rs:812
 #: crates/ui-rune/src/discipline/pyaddins.rs:647
@@ -24127,14 +24127,14 @@ msgstr "L'assistente sta ancora rispondendo: richiedi quando ha finito"
 msgid "The assistant needs the network, which the host's window was started without."
 msgstr "L'assistente ha bisogno della rete, e la finestra dell'host è stata avviata senza."
 
-#: crates/ui-egui/src/assistant.rs:145
-#: crates/ui-egui/src/assistant.rs:451
+#: crates/ui-egui/src/assistant.rs:148
+#: crates/ui-egui/src/assistant.rs:454
 #: crates/ui-rune/src/assistant.rs:155
 #: crates/ui-rune/src/ui/assistant.rs:115
 msgid "The assistant needs the network, which this window was started without."
 msgstr "L'assistente ha bisogno della rete, e questa finestra è stata avviata senza."
 
-#: crates/ui-egui/src/assistant.rs:620
+#: crates/ui-egui/src/assistant.rs:643
 msgid "The assistant sends your messages, and what it reads of the open project, to this provider, and only when you send a message. The Assistant palette (AI) asks once before the first."
 msgstr "L'assistente invia i tuoi messaggi, e ciò che legge del progetto aperto, a questo fornitore, e solo quando invii un messaggio. La palette Assistente (AI) chiede conferma una volta prima del primo."
 
@@ -24551,7 +24551,7 @@ msgstr "La larghezza e l'altezza libere minime delle porte, l'anta più larga, e
 msgid "The minimum lighting and outlets for each room of a home, and the power of each point."
 msgstr "L'illuminazione e le prese minime per ogni locale di un alloggio, e la potenza di ogni punto."
 
-#: crates/ui-egui/src/assistant.rs:367
+#: crates/ui-egui/src/assistant.rs:370
 msgid "The model list could not be read."
 msgstr ""
 
@@ -25376,7 +25376,7 @@ msgstr "Linee sottili (TL): tutte le linee larghe un pixel"
 msgid "Thin Lines: every line one pixel wide"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:855
+#: crates/ui-egui/src/assistant.rs:895
 #: crates/ui-rune/src/ui/assistant/thread.rs:57
 #: crates/ui-rune/src/ui/assistant/thread.rs:61
 msgid "Thinking"
@@ -25784,7 +25784,7 @@ msgstr ""
 msgid "Toilets, washbasins and other fixtures a building needs for the people in it."
 msgstr "WC, lavabi e altri apparecchi di cui un edificio ha bisogno per le persone che lo occupano."
 
-#: crates/ui-egui/src/assistant.rs:604
+#: crates/ui-egui/src/assistant.rs:627
 #: crates/ui-rune/src/messages.rs:369
 msgid "Tokens used"
 msgstr "Token usati"
@@ -26613,7 +26613,7 @@ msgstr ""
 msgid "Unloaded"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:181
+#: crates/ui-egui/src/assistant.rs:184
 #: crates/ui-rune/src/ui/assistant/page.rs:86
 msgid "Unlock"
 msgstr "Sblocca"
@@ -26652,7 +26652,7 @@ msgstr ""
 msgid "Untitled"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:277
+#: crates/ui-egui/src/assistant.rs:280
 #: crates/ui-egui/src/autosave.rs:294
 #: crates/ui-rune/src/ui/assistant/page.rs:145
 #: crates/ui-rune/src/ui/guard.rs:97
@@ -26800,7 +26800,7 @@ msgstr "Usato da: {}"
 msgid "User Interface"
 msgstr "Interfaccia utente"
 
-#: crates/ui-egui/src/assistant.rs:598
+#: crates/ui-egui/src/assistant.rs:620
 #: crates/ui-rune/src/ui/assistant/page.rs:213
 msgid "Using the key in {}"
 msgstr "Uso la chiave in {}"
@@ -27934,7 +27934,7 @@ msgstr "Piano di lavoro riportato alla quota del piano"
 msgid "Work plane square to the {} axis"
 msgstr "Piano di lavoro perpendicolare all'asse {}"
 
-#: crates/ui-egui/src/assistant.rs:508
+#: crates/ui-egui/src/assistant.rs:511
 #: crates/ui-rune/src/ui/assistant/thread.rs:107
 msgid "Working…"
 msgstr "Al lavoro…"
@@ -28083,7 +28083,7 @@ msgstr ""
 msgid "Your changes are saved in {}, not in the code."
 msgstr "Le tue modifiche sono salvate in {}, non nella normativa."
 
-#: crates/ui-egui/src/assistant.rs:640
+#: crates/ui-egui/src/assistant.rs:663
 #: crates/ui-rune/src/ui/assistant.rs:53
 msgid "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message."
 msgstr "I tuoi messaggi, e ciò che l'assistente legge di questo progetto (piani, elementi, abachi), vengono inviati a {}. Non si invia niente finché non invii un messaggio."
@@ -29817,7 +29817,7 @@ msgstr "{} ospita ora la sessione"
 msgid "{} hosts the session now: the others have moved there"
 msgstr "{} ospita ora la sessione: gli altri si sono spostati lì"
 
-#: crates/ui-egui/src/assistant.rs:297
+#: crates/ui-egui/src/assistant.rs:300
 #: crates/ui-rune/src/ui/assistant/page.rs:157
 msgid "{} in · {} out · {} total"
 msgstr "{} in entrata · {} in uscita · {} totali"
@@ -30022,7 +30022,7 @@ msgstr "{} elementi: {} m³ di calcestruzzo, {} {} di casseforme, {} kg di accia
 msgid "{} min ago"
 msgstr "{} min fa"
 
-#: crates/ui-egui/src/assistant.rs:577
+#: crates/ui-egui/src/assistant.rs:598
 msgid "{} models from OpenRouter"
 msgstr ""
 
