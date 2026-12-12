@@ -1,0 +1,358 @@
+{
+  "code": "ua-dbn",
+  "discipline": "architectural",
+  "name": "Ukraine (DBN)",
+  "edition": "2019-2021",
+  "region": "Ukraine",
+  "references": [
+    "DBN V.2.2-15:2019 (with Change 1) Zhytlovi budynky. Osnovni polozhennia",
+    "DBN V.2.2-9:2018 (with Change 1) Hromadski budynky ta sporudy. Osnovni polozhennia",
+    "DBN V.2.2-40:2018 (with Changes 1-3) Inkliuzyvnist budivel i sporud",
+    "DBN V.1.1-7:2016 Pozhezhna bezpeka obiektiv budivnytstva. Zahalni vymohy",
+    "DBN V.2.6-31:2021 Teplova izoliatsiia ta enerhoefektyvnist budivel"
+  ],
+  "note": "The architectural code for new Ukrainian buildings: dwellings (DBN V.2.2-15:2019 with Change 1), public buildings (DBN V.2.2-9:2018 with Change 1), accessibility (DBN V.2.2-40:2018 with Changes 1-3) and escape (DBN V.1.1-7:2016), with the thermal envelope from DBN V.2.6-31:2021. The codes give slopes and widths, not risers and treads: the stair's 150 x 300 mm, the 2r + g range and the headroom are practice and are marked forgiving. Rooms are measured at the finished faces (Annex A.6), as the Ukrainian and Russian cadastral rules do; the axis of a wall is not used. Natural light is a KEO and insolation requirement, not a glazing ratio: `light_min` is 0 and is not checked. Fire safety's tables by fire-resistance class are not copied: the section is a reference. Every number is to be checked against the official text: `checked` is empty.",
+  "documents": {
+    "dbn-15": {
+      "title": "DBN V.2.2-15:2019 Zhytlovi budynky. Osnovni polozhennia",
+      "edition": "2019 with Change 1 (2022)",
+      "publisher": "Minrehion Ukrainy",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    },
+    "dbn-9": {
+      "title": "DBN V.2.2-9:2018 Hromadski budynky ta sporudy. Osnovni polozhennia",
+      "edition": "2018 with Change 1 (2022)",
+      "publisher": "Minrehion Ukrainy",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    },
+    "dbn-40": {
+      "title": "DBN V.2.2-40:2018 Inkliuzyvnist budivel i sporud. Osnovni polozhennia",
+      "edition": "2018 with Changes 1-3",
+      "publisher": "Minrehion Ukrainy",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    },
+    "dbn-117": {
+      "title": "DBN V.1.1-7:2016 Pozhezhna bezpeka obiektiv budivnytstva. Zahalni vymohy",
+      "edition": "2016",
+      "publisher": "Minrehion Ukrainy",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    },
+    "dbn-2631": {
+      "title": "DBN V.2.6-31:2021 Teplova izoliatsiia ta enerhoefektyvnist budivel",
+      "edition": "2021",
+      "publisher": "Minrehion Ukrainy",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    },
+    "dstu-9191": {
+      "title": "DSTU 9191:2022 Teploizoliatsiia budivel. Metod vybyrannia teploizoliatsiinoho materialu",
+      "edition": "2022",
+      "publisher": "DP UkrNDNTs",
+      "url": "https://e-construction.gov.ua/",
+      "accessed": "2026-12-12"
+    }
+  },
+  "sections": {
+    "stairs": {
+      "riser": 150,
+      "going": 300,
+      "riser_min": 100,
+      "riser_max": 180,
+      "going_min": 260,
+      "going_max": 350,
+      "step_min": 580,
+      "step_max": 640,
+      "width_min": 1350,
+      "headroom": 2000,
+      "flight_rise_max": 3240,
+      "flight_risers_max": 18,
+      "landing_rule": "width",
+      "landing_length": 100000,
+      "winders": false,
+      "walk_line": "narrow_side",
+      "walk_line_offset": 300,
+      "winder_going_min": 0,
+      "winder_narrow_min": 0,
+      "nosing_min": 0,
+      "nosing_max": 50,
+      "open_risers": true,
+      "uniformity": 0,
+      "handrail_min": 900,
+      "handrail_max": 1100,
+      "guard_min": 900
+    },
+    "ramps": {
+      "slope": 8.0,
+      "width": 1200.0,
+      "slope_max": 8.0,
+      "slope_by_rise": [
+        [200, 8.0],
+        [245, 7.7],
+        [280, 7.1],
+        [315, 6.7],
+        [350, 6.3],
+        [385, 5.9],
+        [420, 5.6],
+        [460, 5.3],
+        [500, 5.0]
+      ],
+      "run_rise_max": 800.0,
+      "width_min": 1200.0,
+      "landing_length_min": 1500.0
+    },
+    "doors": {
+      "clear_width_min": 900.0,
+      "clear_height_min": 2000.0,
+      "leaf_width_max": 0.0,
+      "frame_allowance": 0.0,
+      "exempt": []
+    },
+    "rooms": {
+      "kinds": [
+        {
+          "kind": "combined_bathroom",
+          "names": ["суміщений санвузол", "sumishchenyi sanvuzol", "combined bathroom", "sumishchenyi"],
+          "area_min": 4.9,
+          "side_min": 0.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "bathroom",
+          "names": ["ванна кімната", "ванна", "vanna kimnata", "vanna", "bathroom", "bath"],
+          "area_min": 3.3,
+          "side_min": 0.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "toilet",
+          "names": ["туалет", "tualet", "wc", "toilet"],
+          "area_min": 1.5,
+          "side_min": 0.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "bedroom",
+          "names": ["спальня", "spalnia", "bedroom"],
+          "area_min": 9.0,
+          "side_min": 0.0,
+          "height_min": 2500.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "living_room",
+          "names": ["вітальня", "житлова кімната", "загальна кімната", "vitalnia", "zhytlova kimnata", "zahalna kimnata", "living room", "living"],
+          "area_min": 14.0,
+          "side_min": 0.0,
+          "height_min": 2500.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "kitchen",
+          "names": ["кухня", "kukhnia", "kitchen"],
+          "area_min": 8.0,
+          "side_min": 2300.0,
+          "height_min": 2500.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "common_corridor",
+          "names": ["коридор загальний", "korydor zahalnyi", "common corridor", "галерея", "halereia", "gallery"],
+          "area_min": 0.0,
+          "side_min": 1800.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "corridor",
+          "names": ["коридор", "korydor", "corridor", "hall"],
+          "area_min": 0.0,
+          "side_min": 1500.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "entrance_hall",
+          "names": ["передпокій", "peredpokii", "entrance hall", "hallway"],
+          "area_min": 0.0,
+          "side_min": 1600.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "storage",
+          "names": ["комора", "кладова", "komora", "kladova", "storage", "closet"],
+          "area_min": 0.0,
+          "side_min": 0.0,
+          "height_min": 2100.0,
+          "light_min": 0.0
+        },
+        {
+          "kind": "study",
+          "names": ["кабінет", "kabinet", "study", "office"],
+          "area_min": 0.0,
+          "side_min": 0.0,
+          "height_min": 2500.0,
+          "light_min": 0.0
+        }
+      ]
+    },
+    "egress": {
+      "corridor_width_min": 1000.0,
+      "corridor_width_min_small": 1000.0,
+      "corridor_small_load": 0.0,
+      "capacity_stairs_per_occupant": 0.0,
+      "capacity_other_per_occupant": 0.0,
+      "dead_end_max": 0.0,
+      "dead_end_max_sprinklered": 0.0,
+      "exits_by_load": [
+        [50, 1],
+        [null, 2]
+      ],
+      "travel_distance": [
+        {
+          "groups": "a room with one exit",
+          "unsprinklered": 25000.0,
+          "sprinklered": 25000.0
+        }
+      ],
+      "egress_headroom_min": 2000.0,
+      "exit_width_min": 800.0,
+      "exit_height_min": 2000.0
+    },
+    "accessibility": {
+      "turning_diameter": 1500.0,
+      "clear_floor_space": [1500.0, 2000.0],
+      "reach_high": 1200.0,
+      "reach_low": 400.0,
+      "door_pull_latch_clearance": 0.0,
+      "threshold_max": 20.0,
+      "route_width_min": 1200.0,
+      "passing_space": 1500.0
+    },
+    "fire": {
+      "construction_types": [],
+      "area_max": null,
+      "height_max": null,
+      "storeys_max": null,
+      "compartment_area_max": null,
+      "separation_openings": [],
+      "shaft_rating": null,
+      "fire_door_rating": null,
+      "extinguisher_travel_max": null
+    },
+    "envelope": {
+      "climate_zone": null,
+      "r_min": [
+        { "element": "external wall", "zone": "I", "value": 4.0 },
+        { "element": "external wall", "zone": "II", "value": 3.5 },
+        { "element": "combined covering", "zone": "I", "value": 7.0 },
+        { "element": "combined covering", "zone": "II", "value": 6.0 },
+        { "element": "warm attic or mansard", "zone": "I", "value": 6.0 },
+        { "element": "warm attic or mansard", "zone": "II", "value": 5.5 },
+        { "element": "floor over outside air or unheated basement", "zone": "I", "value": 5.0 },
+        { "element": "floor over outside air or unheated basement", "zone": "II", "value": 4.0 },
+        { "element": "translucent envelope", "zone": "I", "value": 0.9 },
+        { "element": "translucent envelope", "zone": "II", "value": 0.7 },
+        { "element": "skylight", "zone": "I", "value": 0.8 },
+        { "element": "skylight", "zone": "II", "value": 0.7 },
+        { "element": "external door", "zone": "I", "value": 0.7 },
+        { "element": "external door", "zone": "II", "value": 0.6 }
+      ],
+      "u_max": [
+        { "element": "external wall", "zone": "I", "value": 0.25 },
+        { "element": "external wall", "zone": "II", "value": 0.286 },
+        { "element": "combined covering", "zone": "I", "value": 0.143 },
+        { "element": "combined covering", "zone": "II", "value": 0.167 },
+        { "element": "warm attic or mansard", "zone": "I", "value": 0.167 },
+        { "element": "warm attic or mansard", "zone": "II", "value": 0.182 },
+        { "element": "floor over outside air or unheated basement", "zone": "I", "value": 0.2 },
+        { "element": "floor over outside air or unheated basement", "zone": "II", "value": 0.25 },
+        { "element": "translucent envelope", "zone": "I", "value": 1.111 },
+        { "element": "translucent envelope", "zone": "II", "value": 1.429 },
+        { "element": "skylight", "zone": "I", "value": 1.25 },
+        { "element": "skylight", "zone": "II", "value": 1.429 },
+        { "element": "external door", "zone": "I", "value": 1.429 },
+        { "element": "external door", "zone": "II", "value": 1.667 }
+      ],
+      "wwr_max": null,
+      "shgc_max": null,
+      "air_tightness_max": null
+    }
+  },
+  "sources": {
+    "stairs": "DBN V.2.2-15:2019 §5.8, §9.2 and Table 5 (with Change 1: 1.35 m); DBN V.2.2-9:2018 §11.4 and Table 11.1; DBN V.2.2-40:2018 §6.3.1.1",
+    "stairs.riser": "Practice: 150 mm; the codes give the slope, not the riser",
+    "stairs.going": "Practice: 300 mm; the codes give the slope, not the tread",
+    "stairs.riser_min": "Derived from the slope limits and practice: the codes give no riser range",
+    "stairs.riser_max": "Derived from the slope limits and practice: the codes give no riser range",
+    "stairs.going_min": "Derived from the 1:1.75 slope and practice",
+    "stairs.going_max": "Practice: the codes give no widest tread",
+    "stairs.step_min": "Practice: 2r + g of 580 mm",
+    "stairs.step_max": "Practice: 2r + g of 640 mm",
+    "stairs.headroom": "Practice: 2.0 m; DBN V.2.2-40:2018 for accessible routes",
+    "stairs.flight_rise_max": "Derived: 18 risers x 180 mm; the code limits the risers, not the rise",
+    "stairs.landing_length": "Not in the code: the landing is as wide as the flight (100000 mm means no fixed length)",
+    "stairs.winders": "DBN V.1.1-7:2016 §7.3.9: winders are not allowed on escape routes; common flights are straight",
+    "stairs.walk_line": "Not in the code: winders are not allowed, so this is forgiving",
+    "stairs.walk_line_offset": "Not in the code: forgiving",
+    "stairs.winder_going_min": "Not in the code: forgiving",
+    "stairs.winder_narrow_min": "Not in the code: forgiving",
+    "stairs.nosing_min": "Not in the code: forgiving",
+    "stairs.nosing_max": "Not in the code: forgiving",
+    "stairs.open_risers": "Not in the code: forgiving",
+    "stairs.uniformity": "DBN V.2.2-15:2019 §9.2: all steps of a flight have the same height and depth",
+    "stairs.handrail_min": "DBN V.2.2-15:2019 §9.3: 0.9 m; DBN V.2.2-40:2018 §6.3.1.1: 0.7 and 0.9 m",
+    "stairs.handrail_max": "Not in the code: practice of 1.1 m",
+    "stairs.guard_min": "DBN V.2.2-15:2019 §9.3: 0.9 m inside, 1.2 m outside",
+    "ramps": "DBN V.2.2-40:2018 §5.3.1 and Appendix D: 8 % at most, 1.2 m one-way, 0.8 m a rise, 1.5 m landings",
+    "ramps.slope_by_rise": "DBN V.2.2-40:2018 Appendix D, Table D.1: the steepest slope by the rise of a run",
+    "doors": "DBN V.2.2-40:2018 §6.1.4: 0.9 m clear in new buildings, 0.8 m in reconstruction, a 20 mm threshold; DBN V.1.1-7:2016 §7.2.7: 2.0 m high, 0.8 m wide",
+    "doors.leaf_width_max": "Not in the code: no widest leaf",
+    "doors.frame_allowance": "The project's: what its door type loses to the frame and stops",
+    "doors.exempt": "The project's: doors it does not hold to the rules",
+    "rooms": "DBN V.2.2-15:2019 §5.6, §5.19-5.22 and Annex A.6 (with Change 1); DBN V.2.2-9:2018 for public rooms",
+    "egress": "DBN V.1.1-7:2016 §7.2.5-7.2.7 and §7.3.6: 1.0 m wide, 2.0 m high, one exit from a room of 50 people and 25 m",
+    "egress.exits_by_load": "DBN V.1.1-7:2016 §7.2.5: one exit from a room of up to 50 people and 25 m; otherwise two",
+    "egress.travel_distance": "DBN V.1.1-7:2016 §7.2.5: 25 m from the farthest point to the only exit of a room of up to 50 people; otherwise by purpose and fire-resistance class",
+    "accessibility": "DBN V.2.2-40:2018 §5.1, §5.3, §6.1.3-6.1.4 and §6.2 (with Changes 1-3)",
+    "fire": "DBN V.1.1-7:2016 §6: by the fire-resistance class and the purpose of the building; the code gives no single value",
+    "envelope": "DBN V.2.6-31:2021 Table 1: Rq min for temperature zones I and II; U = 1 / R"
+  },
+  "kinds": {
+    "stairs.riser": "practice",
+    "stairs.going": "practice",
+    "stairs.riser_min": "forgiving",
+    "stairs.riser_max": "forgiving",
+    "stairs.going_min": "forgiving",
+    "stairs.going_max": "forgiving",
+    "stairs.step_min": "practice",
+    "stairs.step_max": "practice",
+    "stairs.headroom": "practice",
+    "stairs.flight_rise_max": "forgiving",
+    "stairs.landing_length": "forgiving",
+    "stairs.walk_line": "forgiving",
+    "stairs.walk_line_offset": "forgiving",
+    "stairs.winder_going_min": "forgiving",
+    "stairs.winder_narrow_min": "forgiving",
+    "stairs.nosing_min": "forgiving",
+    "stairs.nosing_max": "forgiving",
+    "stairs.open_risers": "forgiving",
+    "stairs.handrail_max": "forgiving",
+    "ramps.slope": "practice",
+    "ramps.width": "practice",
+    "doors.leaf_width_max": "forgiving",
+    "doors.frame_allowance": "assumption",
+    "doors.exempt": "assumption",
+    "egress": "requirement",
+    "accessibility": "requirement",
+    "fire": "forgiving",
+    "envelope": "requirement"
+  }
+}

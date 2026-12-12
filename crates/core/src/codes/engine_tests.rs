@@ -604,6 +604,178 @@ fn italian_building_code_checks_room_heights_areas_and_natural_lighting() {
     assert!(outside(&mut s, attic).is_empty(), "attic recovery under FVG LR 19/2009 passes with 2.00 m height and 1/20 light");
 }
 
+/// Ukraine's architectural code (DBN): every section is filled, the typed ones pass their own check, and every rule says
+/// where its number is from. `checked` is empty until a person has read the official text.
+#[test]
+fn the_ukrainian_code_fills_every_architectural_section_from_its_documents() {
+    let c = code("ua-dbn").unwrap();
+    assert_eq!(c.region, "Ukraine");
+    assert_eq!(c.edition, "2019-2021");
+    assert!(c.checked.is_empty(), "not checked against the official text yet");
+    let keys: Vec<&str> = c.sections.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["accessibility", "doors", "egress", "envelope", "fire", "ramps", "rooms", "stairs"]);
+    c.stairs().check().unwrap();
+    let ramps: checks::RampRules = serde_json::from_value(Value::Object(c.section("ramps").unwrap().clone())).unwrap();
+    ramps.check().unwrap();
+    let doors: checks::DoorRules = serde_json::from_value(Value::Object(c.section("doors").unwrap().clone())).unwrap();
+    doors.check().unwrap();
+    let rooms: checks::RoomRules = serde_json::from_value(Value::Object(c.section("rooms").unwrap().clone())).unwrap();
+    rooms.check().unwrap();
+    // Every rule of a typed section has a source, its own or its section's.
+    for key in ["stairs", "ramps", "doors"] {
+        for rule in c.section(key).unwrap().keys() {
+            assert!(c.source(key, rule).is_some(), "{key}.{rule} names no source");
+        }
+    }
+    for rule in ORDER {
+        assert!(c.source("stairs", rule).is_some(), "{rule}");
+    }
+    assert!(c.source("rooms", "kinds").is_some(), "the kinds of room say where their numbers are from");
+    assert!(rooms.kinds.len() >= 8);
+    assert!(rooms.kinds.iter().any(|k| k.names.iter().any(|n| n == "спальня")));
+    assert!(!c.documents.is_empty(), "the documents are listed");
+    assert_eq!(c.documents.get("dbn-15").map(|d| d.title.as_str()), Some("DBN V.2.2-15:2019 Zhytlovi budynky. Osnovni polozhennia"));
+}
+
+/// The Ukrainian code's rooms: a bedroom 3 by 3 m at 2.50 m is inside; 2.40 m is short of its height, 2 by 2 m of its
+/// area, and a kitchen 2.0 m wide of its width.
+#[test]
+fn the_ukrainian_code_checks_room_heights_areas_and_widths() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"set": "ua-dbn"}));
+    // A 3 by 3 m bedroom at 2.50 m.
+    run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0], [3000, 3000], [0, 3000], [0, 0]]}));
+    let good =
+        run(&mut s, "room", json!({"point": [1500, 1500], "name": "Спальня велика", "top_level": null, "limit_offset": 2500.0}))["id"]
+            .as_u64()
+            .unwrap();
+    assert!(outside(&mut s, good).is_empty(), "9 m² at 2.50 m is a bedroom");
+    // The same at 2.40 m.
+    run(&mut s, "wall", json!({"points": [[4000, 0], [7000, 0], [7000, 3000], [4000, 3000], [4000, 0]]}));
+    let low = run(&mut s, "room", json!({"point": [5500, 1500], "name": "Спальня 2", "top_level": null, "limit_offset": 2400.0}))["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(outside(&mut s, low), ["height_min"]);
+    // 2 by 2 m: 4 m².
+    run(&mut s, "wall", json!({"points": [[0, 4000], [2000, 4000], [2000, 6000], [0, 6000], [0, 4000]]}));
+    let small = run(&mut s, "room", json!({"point": [1000, 5000], "name": "Спальня", "top_level": null, "limit_offset": 2500.0}))["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(outside(&mut s, small), ["area_min"]);
+    // A kitchen 2.0 m wide: 10 m², but not 2.30 m across.
+    run(&mut s, "wall", json!({"points": [[4000, 4000], [6000, 4000], [6000, 9000], [4000, 9000], [4000, 4000]]}));
+    let narrow = run(&mut s, "room", json!({"point": [5000, 6500], "name": "Кухня", "top_level": null, "limit_offset": 2500.0}))["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(outside(&mut s, narrow), ["side_min"]);
+    // 2.30 m wide is enough.
+    run(&mut s, "wall", json!({"points": [[8000, 4000], [10300, 4000], [10300, 9000], [8000, 9000], [8000, 4000]]}));
+    let wide = run(&mut s, "room", json!({"point": [9000, 6500], "name": "Кухня 2", "top_level": null, "limit_offset": 2500.0}))["id"]
+        .as_u64()
+        .unwrap();
+    assert!(outside(&mut s, wide).is_empty(), "2.30 m across and 11.5 m²");
+}
+
+/// The Ukrainian code's stairs: 1.35 m wide, and no more than 18 risers in a flight.
+#[test]
+fn the_ukrainian_code_checks_stair_widths_and_flights() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"set": "ua-dbn"}));
+    let narrow =
+        run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "height": 2700, "width": 1200, "landings": []}))["id"].as_u64().unwrap();
+    assert_eq!(outside(&mut s, narrow), ["width_min"]);
+    let wide = run(&mut s, "stair", json!({"start": [0, 5000], "angle": 0, "height": 2700, "width": 1350, "landings": []}))["id"]
+        .as_u64()
+        .unwrap();
+    assert!(outside(&mut s, wide).is_empty(), "1.35 m and 18 risers");
+    // 19 risers with no landing.
+    let long = run(&mut s, "stair", json!({"start": [0, 10000], "angle": 0, "height": 2850, "width": 1350, "landings": []}))["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(outside(&mut s, long), ["flight_risers_max"]);
+}
+
+/// The Ukrainian code's ramps: 8 % at most and a landing after 0.8 m or past the rise its table holds.
+#[test]
+fn the_ukrainian_code_checks_ramp_slopes_and_rises() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"set": "ua-dbn"}));
+    let steep = run(&mut s, "ramp", json!({"start": [0, 0], "angle": 0, "height": 150, "slope": 10}))["id"].as_u64().unwrap();
+    assert_eq!(outside(&mut s, steep), ["slope_max"]);
+    let long = run(&mut s, "ramp", json!({"start": [0, 5000], "angle": 0, "height": 600, "slope": 5}))["id"].as_u64().unwrap();
+    assert_eq!(outside(&mut s, long), ["run_rise_max"], "600 mm up needs a landing on the way");
+}
+
+/// The Ukrainian code's doors: 0.9 m clear and 2.0 m high.
+#[test]
+fn the_ukrainian_code_checks_door_clear_width_and_height() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"set": "ua-dbn"}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000], [0, 0]]}));
+    run(&mut s, "type", json!({"category": "door", "name": "Narrow 850", "width": 850, "height": 1950}));
+    let narrow = run(&mut s, "door", json!({"at": [2000, 0], "type": "Narrow 850"}))["id"].as_u64().unwrap();
+    assert_eq!(outside(&mut s, narrow), ["clear_width_min", "clear_height_min"]);
+    run(&mut s, "type", json!({"category": "door", "name": "Standard 900", "width": 900, "height": 2000}));
+    let good = run(&mut s, "door", json!({"at": [5000, 0], "type": "Standard 900"}))["id"].as_u64().unwrap();
+    assert!(outside(&mut s, good).is_empty());
+}
+
+/// The region preset picks the Ukrainian code for architecture and no other discipline.
+#[test]
+fn the_ukrainian_preset_chooses_the_ukrainian_code_and_one_undo_takes_it_back() {
+    let preset = presets().iter().find(|p| p.name == "Ukraine (DBN)").expect("the Ukraine preset");
+    assert_eq!(preset.choices.len(), 1, "architecture only: the other disciplines stay generic");
+    let pick = &preset.choices[&Discipline::Architectural];
+    assert_eq!((pick.code.as_str(), pick.amendments.len()), ("ua-dbn", 0));
+    let mut s = Session::new();
+    let before = s.model.building_code().code.clone();
+    run(&mut s, "building_code", json!({"set": pick.code}));
+    assert_eq!(s.model.building_code().code, "ua-dbn");
+    assert_eq!(run(&mut s, "undo", json!({}))["undone"], "Building Codes");
+    assert_eq!(s.model.building_code().code, before);
+}
+
+/// Everything the Ukrainian code holds goes out as XML and comes back, reference sections and all.
+#[test]
+fn the_ukrainian_code_exports_and_imports_every_section() {
+    let mut s = Session::new();
+    run(&mut s, "building_code", json!({"set": "ua-dbn"}));
+    let path = dir("ua").join("ua-dbn.xml").to_string_lossy().to_string();
+    run(&mut s, "building_code_export", json!({"path": path, "code": "ua-dbn", "name": "DBN, ours"}));
+    let text = std::fs::read_to_string(&path).unwrap();
+    for key in ["stairs", "ramps", "doors", "rooms", "egress", "accessibility", "fire", "envelope"] {
+        assert!(text.contains(&format!("<section name=\"{key}\"")), "{key} is not exported: {text}");
+    }
+    assert!(text.contains("DBN V.2.2-15:2019") && text.contains("Rq min"), "documents and sources go with it");
+    let mut other = Session::new();
+    let r = run(&mut other, "building_code_import", json!({"path": path, "set": true}));
+    assert_eq!(r["code"], "DBN, ours");
+    assert_eq!(r["left_out"].as_array().map(Vec::len), Some(0), "{r}");
+    let back = other.model.building_code();
+    assert_eq!(back.region, "Ukraine");
+    assert_eq!(back.sections.len(), 8);
+    assert!(back.checked.is_empty());
+}
+
+/// §3.5: the file names DBN and DSTU in Latin letters; only the names of rooms are the project's Ukrainian words.
+#[test]
+fn the_ukrainian_code_names_its_standards_in_latin_letters() {
+    let text = include_str!("../../data/codes/architectural/ua-dbn.json");
+    let mut c: BuildingCode = serde_json::from_str(text).unwrap();
+    // The names of rooms are the project's words, and are Ukrainian; every other text names DBN and DSTU in Latin.
+    let rooms: checks::RoomRules = serde_json::from_value(Value::Object(c.section("rooms").unwrap().clone())).unwrap();
+    assert!(rooms.kinds.iter().any(|k| k.names.iter().any(|n| n == "спальня")), "the rooms are Ukrainian");
+    let kinds = c.sections.get_mut("rooms").and_then(|v| v.get_mut("kinds")).and_then(Value::as_array_mut).unwrap();
+    for k in kinds {
+        k["names"] = Value::Array(Vec::new());
+    }
+    let rest = serde_json::to_string(&c).unwrap();
+    let cyrillic = rest
+        .chars()
+        .find(|c| ('\u{0400}'..='\u{052F}').contains(c) || ('\u{2DE0}'..='\u{2DFF}').contains(c) || ('\u{A640}'..='\u{A69F}').contains(c));
+    assert!(cyrillic.is_none(), "ua-dbn.json names a standard in Cyrillic: {cyrillic:?}");
+}
+
 /// The electrical commands follow the project's electrical code: NBR 5410's sections, a utility's amendment for a building's
 /// demand and its categories, and what the project or an amendment changed of them.
 #[test]
