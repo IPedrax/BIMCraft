@@ -379,10 +379,13 @@ fn a_shared_family_nested_twice_otherwise_loads_as_one_definition_the_first_met(
     }
 }
 
-/// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back.
+/// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back. Each call
+/// gets a new directory, so tests running at once that save the same file name don't write over or delete each other's.
 fn cabinet_file(file: &str, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> (Session, std::path::PathBuf) {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut s = cabinet();
-    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{file}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{call}-{file}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(file);
     run(&mut s, "family", json!({"name": "Cabinet", "save": path.to_string_lossy()}));
