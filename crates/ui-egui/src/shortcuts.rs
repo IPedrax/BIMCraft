@@ -565,6 +565,8 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.snap.intersections", "Snap to Intersections", Category::Snaps, ActionKind::Immediate, "Snap to Intersections"),
     ("ui.snap.centres", "Snap to Centres", Category::Snaps, ActionKind::Immediate, "Snap to Centres"),
     ("ui.snap.perpendiculars", "Snap to Perpendiculars", Category::Snaps, ActionKind::Immediate, "Snap to Perpendiculars"),
+    ("ui.snap.quadrants", "Snap to Quadrants", Category::Snaps, ActionKind::Immediate, "Snap to Quadrants"),
+    ("ui.snap.tangents", "Snap to Tangents", Category::Snaps, ActionKind::Immediate, "Snap to Tangents"),
     ("ui.snap.nearest", "Snap to Nearest", Category::Snaps, ActionKind::Immediate, "Snap to Nearest"),
     ("ui.snap.off", "Snaps Off", Category::Snaps, ActionKind::Immediate, "Snaps Off"),
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
@@ -695,8 +697,7 @@ fn build_registry() -> Registry {
         );
     }
 
-    // The desktop's own table names a few actions the old dialog did not list (Alignment Guides,
-    // the quadrant and tangent snaps): they are actions too, and their sequences must resolve.
+    // The desktop's own table can name actions the old dialog did not list. Their sequences must resolve too.
     for &(_, label) in crate::SHORTCUTS.iter() {
         if actions.iter().any(|a| a.label == label) {
             continue;
@@ -989,18 +990,27 @@ pub const ACTIONS: &[&str] = &[
     "Snap to Intersections",
     "Snap to Centres",
     "Snap to Perpendiculars",
+    "Snap to Quadrants",
+    "Snap to Tangents",
     "Snap to Nearest",
     "Snaps Off",
     "Turn Snap Override Off",
 ];
 
-/// The action an old id names: the two Run Script actions were once one, under PyAddins.
+/// The current action ID for a saved legacy binding.
 pub(crate) fn canonical_action(action: &str) -> &str {
     match action {
         "legacy.run_script" => "ui.manage.run_script",
         "legacy.run_pyaddin_script" => "ui.pyaddins.run_script",
+        "legacy.snap_to_quadrants" => "ui.snap.quadrants",
+        "legacy.snap_to_tangents" => "ui.snap.tangents",
         _ => action,
     }
+}
+
+/// Whether this action can override the next snap in either the project or a family.
+pub(crate) fn is_snap_override(id: &str) -> bool {
+    registry().get(id).is_some_and(|action| action.category == Category::Snaps)
 }
 
 /// The action a description names: its id, English label, localized label, or old name.
@@ -2789,6 +2799,28 @@ impl BimApp {
         }
     }
 
+    /// Apply a snap override on the active tab. The family remembers the tool the next point belongs to.
+    fn snap_override(&mut self, action: &str) -> bool {
+        let once = match action {
+            "Snap to Endpoints" => Some(Once::Only(Snap::Endpoint)),
+            "Snap to Midpoints" => Some(Once::Only(Snap::Midpoint)),
+            "Snap to Intersections" => Some(Once::Only(Snap::Intersection)),
+            "Snap to Centres" => Some(Once::Only(Snap::Centre)),
+            "Snap to Perpendiculars" => Some(Once::Only(Snap::Perpendicular)),
+            "Snap to Quadrants" => Some(Once::Only(Snap::Quadrant)),
+            "Snap to Tangents" => Some(Once::Only(Snap::Tangent)),
+            "Snap to Nearest" => Some(Once::Only(Snap::Nearest)),
+            "Snaps Off" => Some(Once::Off),
+            "Turn Snap Override Off" => None,
+            _ => return false,
+        };
+        self.snap_once = once;
+        if let Some(ed) = self.active_family_mut() {
+            ed.snap_override_tool = once.map(|_| ed.snap_tool());
+        }
+        true
+    }
+
     fn execute_command(&mut self, ctx: &Context, id: &str) -> bool {
         match id {
             "new" => {
@@ -3023,16 +3055,6 @@ impl BimApp {
                 self.open_project_units();
             }
             "Delete" => self.delete(),
-            "Snap to Endpoints" => self.snap_once = Some(Once::Only(Snap::Endpoint)),
-            "Snap to Midpoints" => self.snap_once = Some(Once::Only(Snap::Midpoint)),
-            "Snap to Intersections" => self.snap_once = Some(Once::Only(Snap::Intersection)),
-            "Snap to Centres" => self.snap_once = Some(Once::Only(Snap::Centre)),
-            "Snap to Perpendiculars" => self.snap_once = Some(Once::Only(Snap::Perpendicular)),
-            "Snap to Quadrants" => self.snap_once = Some(Once::Only(Snap::Quadrant)),
-            "Snap to Tangents" => self.snap_once = Some(Once::Only(Snap::Tangent)),
-            "Snap to Nearest" => self.snap_once = Some(Once::Only(Snap::Nearest)),
-            "Snaps Off" => self.snap_once = Some(Once::Off),
-            "Turn Snap Override Off" => self.snap_once = None,
             "Show Mass" => self.show_mass(),
             "Mass Floors" => self.by_mass("mass_floors"),
             "Wall by Face" => self.by_mass("wall_by_face"),
@@ -3062,7 +3084,7 @@ impl BimApp {
             "Isolated Footing" => self.set_tool(Tool::Stand("footing")),
             "Wall Footing" => self.set_tool(Tool::Run("stripfooting", None)),
             "Frame" => self.frame_selection(None),
-            _ => return false,
+            _ => return self.snap_override(action),
         }
         true
     }

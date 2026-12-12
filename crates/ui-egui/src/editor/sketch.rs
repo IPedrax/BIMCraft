@@ -1429,7 +1429,7 @@ impl FamilyEditor {
                 s.targets = Some((key, targets));
             }
         }
-        let snaps = self.snaps;
+        let snaps = self.active_snaps();
         let shift = ui.input(|i| i.modifiers.shift);
         let options = self.views.modify_options.clone();
         let mut moved: Vec<Guid> = Vec::new();
@@ -1481,13 +1481,18 @@ impl FamilyEditor {
         if response.drag_stopped() {
             if let (Some(Drag::Grip(from)), Some(to)) = (s.sketch.drag, hover) {
                 s.sketch.move_end(from, to);
+                self.snap_once = None;
             }
             s.sketch.drag = None;
         }
         if response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            match at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw }) {
+            let point = at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw });
+            if snapping && point.is_some() {
+                self.snap_once = None;
+            }
+            match point {
                 Some(p) if s.pasting.is_some() => paste_at = Some(p),
                 Some(p) if s.edit.is_some() => {
                     // A Modify tool: on the lines picked, or the line clicked.

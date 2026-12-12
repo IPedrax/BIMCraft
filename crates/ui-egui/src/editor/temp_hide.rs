@@ -275,8 +275,7 @@ impl BimApp {
         }
     }
 
-    /// The family document's two-letter keys, typed without Ctrl as the project's are: HH, HC, HI, IC and HR, or what
-    /// Keyboard Shortcuts made them. (The document's own Ctrl chords, S, K, Z and Y, are handled by their bindings.)
+    /// The family document's shortcut sequences, including Temporary Hide/Isolate and snap overrides.
     pub(super) fn family_typed(&mut self, ctx: &Context) {
         for ch in crate::sequence_letters(ctx) {
             self.typed.push(ch);
@@ -290,7 +289,7 @@ impl BimApp {
             if self.typed.len() < 2 {
                 continue;
             }
-            if self.family_shortcut() {
+            if self.family_shortcut(ctx) {
                 self.typed.clear();
                 continue;
             }
@@ -312,8 +311,11 @@ impl BimApp {
     }
 
     /// Whether the two letters in `typed` are one of the family document's shortcuts, which it then does.
-    fn family_shortcut(&mut self) -> bool {
+    fn family_shortcut(&mut self, ctx: &Context) -> bool {
         let action = self.shortcuts.action_for_text(&self.typed);
+        if let Some(id) = action.as_deref().filter(|id| crate::shortcuts::is_snap_override(id)) {
+            return self.execute_action(ctx, id);
+        }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)

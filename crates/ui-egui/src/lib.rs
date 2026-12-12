@@ -414,6 +414,15 @@ enum Once {
     Off,
 }
 
+impl Once {
+    fn snaps(self) -> Snaps {
+        match self {
+            Self::Only(kind) => Snaps::only(kind),
+            Self::Off => Snaps::none(),
+        }
+    }
+}
+
 /// The ribbon's tabs. `Context` is the contextual Modify tab of the tool or the selection.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Tab {
@@ -3852,11 +3861,7 @@ impl BimApp {
     /// The snaps in force for the next point picked: Manage > Snaps, unless a shortcut (SE, SM, SI,
     /// SC, SP, SN, SO) has overridden them for it.
     pub(crate) fn snaps_now(&self) -> Snaps {
-        match self.snap_once {
-            Some(Once::Only(kind)) => Snaps::only(kind),
-            Some(Once::Off) => Snaps::none(),
-            None => self.snaps,
-        }
+        self.snap_once.map_or(self.snaps, Once::snaps)
     }
 
     /// What the status bar says of a snap override waiting for the next point.
@@ -4784,6 +4789,10 @@ impl BimApp {
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
+        }
+        if self.sheet != sheet && (matches!(self.sheet, Sheet::Family(..)) || matches!(sheet, Sheet::Family(..))) {
+            self.snap_once = None;
+            self.typed.clear();
         }
         let changed_vertical_plane = self.sheet != sheet && (matches!(self.sheet, Sheet::Section(_)) || matches!(sheet, Sheet::Section(_)));
         // A family document's view: its tab after the document's others (after the project's and the documents' before it),

@@ -1074,9 +1074,9 @@ and that the transform would take off it is refused ("would leave the plane it i
 taken, the message says so): a form on Ref. Level turns in a plan, and in an elevation only by a half turn about a point on the
 level line. Where the transform turns the host's normal over (that half turn, a mirror across the level, a form on a reference
 line's face mirrored with the line), an extrusion's Start and End go to the other side (−End to −Start) and a Blend's base and
-top each to the other side, a sweep refusing. The points a tool clicks in the views snap to the planes' and lines' traces within
-reach, and to where two cross (`modify::snap_to`), so a centre clicked on the level line is on it; Offset's isn't, as it reads
-the side clicked. Only the numbers that change are written; one that is a formula refuses it. A mirrored arc turns the other way
+top each to the other side, a sweep refusing. In plans and elevations the points a tool takes snap to reference traces and
+visible edges through `snap::among`, with the family's snap settings or the active override. Offset reads the side clicked.
+Only the numbers that change are written. A formula refuses the change. A mirrored arc turns the other way
 and a mirrored revolve turns from −End to −Start (a turn keeps a revolve's angles); a sweep isn't mirrored (its profile would
 face the wrong way), and Scale leaves forms (a form is sized by its dimensions and parameters), its button greyed for a
 selection with one, saying so. A dimension whose references are all taken goes with them; one holding a constraint between what
@@ -1185,6 +1185,22 @@ another family's document: the copies name the first family's planes, parameters
 may not have, and nothing maps them yet, so a paste reads the text's source alone (`family::clipboard::source`). The clipboard
 is the window's, so it outlives views, ribbon tabs and document tabs. Nothing of it is saved. Tests: `tests/family_clipboard.rs`,
 `family_clipboard_tests.rs`.
+
+### Snap overrides (FE-21)
+
+Family tabs share the project's snap shortcuts. Type **SE** for Endpoint, **SM** for Midpoint, **SI** for Intersection,
+**SC** for Centre, **SP** for Perpendicular, **SQ** for Quadrant, **ST** for Tangent, or **SN** for Nearest. **SO** disables
+snapping for the next point and **SS** clears the override. Find lists the same actions, and Keyboard Shortcuts can assign a
+sequence or chord to each. The status bar shows the override that is waiting.
+
+The next point taken by a form sketch, a symbolic drawing tool, Modify, or Measure uses the override. In a plan or elevation,
+a selection or reference plane drag uses a pending override at its start. An override armed while a drag is underway applies
+to the drop point. After the point is taken, the family's regular snap settings resume. Escape clears a pending override
+before it cancels drawing or editing. Changing tools, views, or tabs clears it as well.
+
+The available snap targets depend on the tool and the geometry it can see. Modify in {3D} takes its points on the work plane
+as clicked. Reference Plane and Reference Line also take clicks directly. The Family Editor has no point-cloud or work plane
+grid override shortcuts. Tests are in `tests/family_snaps.rs`.
 
 **Measure** (`editor/measure.rs`; the Measure panel's button, in a plan or an elevation, not sketching) lays a ruler by two
 clicks, snapped as the Modify tools' points are, Shift keeping it square, and reads it over the view and in the status bar: its
