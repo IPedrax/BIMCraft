@@ -232,7 +232,12 @@ flip capabilities are `Model::opening_flips`, from its operation; the flip arrow
 selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
-Each press is one `rotate`. A selected door or window shows two temporary dimensions from its middle
+Each press is one `rotate`. A plan symbol's circuit label (`Label Position`, IEC 60617's symbol set) steps round right, above, left,
+below on Ctrl+Space (Cmd+Space on macOS) in Modify, for every selected component whose family has that instance parameter, whatever
+else is selected; Space does the same only where it would do nothing else, so with no flip and no quarter turn to give (several
+components selected, not dragged): one symbol alone still turns (`BimApp::label_cycle`). Each press is one Undo step for the whole
+selection, `Label Position`; the next value counts on from the component's own, else the family's, a value out of the four taken round.
+A selected door or window shows two temporary dimensions from its middle
 to the faces of the walls meeting its wall either side of it, or to its wall's ends where none does (`Model::opening_span`), as Revit's
 measure to wall faces; typing one counts from that face. Placed or dragged alone within `SNAP` px of the middle between those faces, a
 door or window lands on it (`Model::centred`): the click sends that `offset`, the drag slides by what reaches it.

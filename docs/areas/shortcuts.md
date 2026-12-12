@@ -187,6 +187,10 @@ After saving, the dialog shows one clickable link to the file. The link opens th
 
 The file can be opened in GitHub, VS Code, Obsidian, or printed. It cannot be imported; use `.bks`, `.txt`, or `.json` for a backup.
 
+## Fixed keys in Modify
+
+Space acts on the selection, in this order: walls, stairs, doors and windows in it flip; with none of them, one component or column, or a dragged selection, turns a quarter turn; otherwise the selected plan symbols' circuit labels step round (right, above, left, below). `Ctrl+Space` (`Cmd+Space` on macOS, where the system takes it for Spotlight unless that is turned off) always steps the labels of the selected symbols, even beside walls that Space flips. Each press is one Undo step. `Ctrl+Space` is not reserved: an action assigned to it in Keyboard Shortcuts runs instead.
+
 ## Reserved keys
 
 These cannot be assigned: `Esc`, `Enter`, `Tab`, `Backspace`, `Space`, the arrow keys, and the system's clipboard chords `Ctrl+C`, `Ctrl+X` and `Ctrl+V` (`Cmd` on macOS). A sequence may still use those letters (`CO`, `MV`, `TX`); the dialog, an import and a hand-edited `settings.json` all refuse the chord.
