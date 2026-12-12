@@ -33,7 +33,8 @@ a file only when it is off) says it joins at its ends, Revit's Allow Join: a wal
 neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), though
 the centre lines that close rooms, separators and floor outlines still meet a plain neighbour's, and a
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
-Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
+Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command). A selected wall also exposes Allow Join
+under Properties > Constraints, where turning it off disables joins at both ends of the wall.
 
 Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
 top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes

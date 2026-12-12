@@ -1167,6 +1167,7 @@ pub struct BimApp {
     angle_edit: Option<(Id, bool, String)>,
     /// The snaps in force (Manage > Snaps), and whether their dialog is open.
     snaps: Snaps,
+    wall_end_drag: bimcraft_core::handles::wall_drag::Options,
     show_snaps: bool,
     /// An override of them for the next point picked, typed as a shortcut.
     snap_once: Option<Once>,
@@ -2281,6 +2282,7 @@ impl BimApp {
             active_shortcut_preset: None,
             angle_edit: None,
             snaps: Snaps::default(),
+            wall_end_drag: Default::default(),
             show_snaps: false,
             snap_once: None,
             measured: None,

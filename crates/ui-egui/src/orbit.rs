@@ -25,6 +25,7 @@
 mod openings;
 mod placement;
 mod tools3d;
+mod wall_drag;
 use placement::PlacementDrag;
 
 use std::sync::Arc;
@@ -34,7 +35,7 @@ use bimcraft_i18n::msg;
 use bimcraft_core::dims3d;
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::{Look, VisualStyle};
-use bimcraft_core::handles::{self, Handle};
+use bimcraft_core::handles::{self, Handle, wall_drag::Stretch};
 use bimcraft_core::model::{Dimension3D, Element, Id, Model, Ref3, TOL, ViewCamera};
 use bimcraft_core::render::{self, Rgb};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
@@ -575,6 +576,7 @@ pub struct Orbit {
     pub(crate) modifier: OrbitModifier,
     /// The handle of the selected wall or column being dragged: the element, which, its place and where the drag began.
     pub(crate) handle: Option<(Id, Handle, P3, Pos2)>,
+    wall_end_lock: Option<wall_drag::Lock>,
     /// The handle under the pointer.
     pub(crate) hot_handle: Option<Handle>,
     /// The Measure tool in the 3D view: the chain of points clicked, and whether it is done (closed back to its start, or ended
@@ -658,6 +660,7 @@ impl Default for Orbit {
             hand_orbits: false,
             modifier: OrbitModifier::default(),
             handle: None,
+            wall_end_lock: None,
             hot_handle: None,
             chain: Vec::new(),
             chain_done: None,
@@ -1317,6 +1320,8 @@ impl Orbit {
     }
 
     pub(crate) fn suspend(&mut self) {
+        self.handle = None;
+        self.wall_end_lock = None;
         self.cancel_placement_drag();
         self.worker = None;
         self.requested = None;
@@ -2305,7 +2310,8 @@ impl BimApp {
         }
         // The section box, while it's on; in Modify a drag from one of its grips moves that face along its axis, and the view
         // shows the cut as it goes. The command runs when the drag ends.
-        let boxed = o.look(&model).section_box();
+        let look3 = o.look(&model);
+        let boxed = look3.section_box();
         if let Some(b) = boxed
             && modify
             && o.grip.is_none()
@@ -2374,13 +2380,30 @@ impl BimApp {
             && let Some((h, q)) = handle_at(&cam, origin)
         {
             o.handle = Some((id, h, q, origin));
+            o.wall_end_lock = None;
         }
-        if !o.handle.is_some_and(|(id, ..)| Some(id) == single) {
+        if !o.handle.is_some_and(|(id, ..)| Some(id) == single)
+            || ui.input(|i| !i.focused || i.key_pressed(egui::Key::Escape) || !(i.pointer.primary_down() || i.pointer.primary_released()))
+        {
             o.handle = None;
+            o.wall_end_lock = None;
         }
-        // Where the held handle is now: an arrow at its height, up or down its plumb line and on a level within a few pixels; the
-        // rest over its level's plane under the pointer, snapped as a plan snaps.
+        let stretch = o.handle.and_then(|(id, h, ..)| Stretch::of(&model, id, h));
+        // Arrows move on a plumb line. Wall ends on their plane have their own length and wall-reference detents.
         let held_to = match (o.handle, latest) {
+            (Some((_, _, q, _)), Some(now)) if let Some(stretch) = &stretch => cam.on_plane(px(now), q[2]).and_then(|at| {
+                let distance = |at: P2| on_screen(&cam, rect, ppp, [at.0, at.1, q[2]]).distance(now);
+                wall_drag::Lock::update(
+                    &mut o.wall_end_lock,
+                    stretch,
+                    P2(at[0], at[1]),
+                    self.wall_end_drag,
+                    snaps.alignment_tolerance,
+                    |id| look3.shows(id),
+                    distance,
+                )
+                .map(|at| (at, q[2]))
+            }),
             (Some((_, h, q, from)), Some(now)) if h.vertical() => cam.along(2, q, px(from), px(now)).map(|by| {
                 let reach = f64::from(crate::section_box::GRIP) / cam.scale.max(1e-9);
                 (P2(q[0], q[1]), handles::settled(&model, (q[2] + by).round(), reach))
@@ -2401,6 +2424,15 @@ impl BimApp {
             && !self.canvas.quick()
         {
             handled = handles::command(&model, id, h, to, z);
+            if matches!(h, Handle::Start | Handle::End)
+                && model.wall(id).is_some()
+                && let Some((_, params)) = &mut handled
+            {
+                params["keep_wall_connections"] = json!(true);
+            }
+        }
+        if o.handle.is_none() {
+            o.wall_end_lock = None;
         }
         o.hot_handle = if o.grip.is_none() && o.boxing.is_none() && o.drag.is_none() && o.handle.is_none() {
             hover.and_then(|at| handle_at(&cam, at)).map(|(h, _)| h)
@@ -2509,7 +2541,6 @@ impl BimApp {
                 mesh
             }
         };
-        let look3 = o.look(&model);
         let reach = f64::from(PICK) * f64::from(ppp);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
@@ -2934,6 +2965,31 @@ impl BimApp {
             let at = screen([to.0, to.1, z]);
             if h.vertical() && at.is_finite() {
                 crate::canvas::tag(&p, at + vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, model.with_unit(z));
+            }
+            if let Some(stretch) = &stretch
+                && at.is_finite()
+            {
+                let length = model.with_unit(stretch.length(to));
+                let detail = match o.wall_end_lock {
+                    Some(wall_drag::Lock::Reference(r)) => {
+                        let guide = r.guide.map(|q| screen([q.0, q.1, z]));
+                        if guide.iter().all(|q| q.is_finite()) {
+                            p.extend(egui::Shape::dashed_line(&guide, Stroke::new(2.0, pal().accent), 6.0, 4.0));
+                        }
+                        p.circle_stroke(at, 6.0, Stroke::new(2.0, pal().accent));
+                        match r.clearance {
+                            Some(gap) => tf("Wall clearance {}", &[&model.with_unit(gap)]),
+                            None => t("Aligned to wall").to_string(),
+                        }
+                    }
+                    Some(wall_drag::Lock::Length { major, .. }) => {
+                        p.circle_stroke(at, if major { 8.0 } else { 5.0 }, Stroke::new(if major { 3.0 } else { 2.0 }, pal().accent));
+                        String::new()
+                    }
+                    None => String::new(),
+                };
+                let label = if detail.is_empty() { length } else { format!("{length} · {detail}") };
+                crate::canvas::tag(&p, at + vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, label);
             }
         }
         if let Some(id) = single.filter(|_| o.placement_drag.is_none()) {
