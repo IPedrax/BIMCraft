@@ -622,3 +622,45 @@ fn entrances_are_replaced_by_a_second_import_and_left_out_when_asked() {
     assert!(entrances_of(&s, "way/1").is_empty());
     assert!(refused(&mut s, json!({"data": with, "entrances": "yes"})).contains("entrances"));
 }
+
+/// What the project's information keeps of the data's credit.
+fn credit(s: &Session) -> Option<String> {
+    let (_, info) = s.model.project_info()?;
+    info.params.get("Data Attribution").and_then(Value::as_str).map(str::to_string)
+}
+
+#[test]
+fn the_projects_information_keeps_openstreetmaps_credit_once_in_the_same_undo_step_and_its_files() {
+    let mut s = placed();
+    // Importing nothing credits nothing.
+    run(&mut s, "import_osm", json!({"data": file(&[])}));
+    assert_eq!(credit(&s), None);
+    let steps = s.history().len();
+    run(&mut s, "import_osm", json!({"data": two_houses()}));
+    let said = credit(&s).expect("the credit, kept in the project");
+    assert!(said.contains("OpenStreetMap contributors") && said.contains("ODbL"), "{said}");
+    assert_eq!(s.model.parameters["Data Attribution"].categories, ["project"]);
+    assert_eq!(s.history().len(), steps + 1, "one undo step");
+    run(&mut s, "undo", json!({}));
+    assert_eq!((credit(&s), masses(&s).len()), (None, 0), "taken back with the masses");
+    run(&mut s, "redo", json!({}));
+    // Importing again does not say it twice; what else it says stays.
+    run(&mut s, "import_osm", json!({"data": two_houses()}));
+    assert_eq!(credit(&s).unwrap().matches("OpenStreetMap").count(), 1);
+    run(&mut s, "project_info", json!({"params": {"Data Attribution": "Survey (c) Topo Ltd"}}));
+    run(&mut s, "import_osm", json!({"data": two_houses()}));
+    let said = credit(&s).unwrap();
+    assert!(said.starts_with("Survey (c) Topo Ltd; Data (c) OpenStreetMap contributors"), "{said}");
+    run(&mut s, "import_osm", json!({"data": two_houses()}));
+    assert_eq!(credit(&s).unwrap(), said);
+
+    // Through the project's file and IFC.
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join("osm.bimcraft").to_string_lossy().into_owned();
+    run(&mut s, "save", json!({"path": native}));
+    let mut again = Session::new();
+    run(&mut again, "open", json!({"path": native}));
+    assert_eq!(credit(&again).as_deref(), Some(said.as_str()));
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.contains("'Data Attribution',$,IFCTEXT('Survey (c) Topo Ltd; Data (c) OpenStreetMap contributors"), "on the project");
+}
