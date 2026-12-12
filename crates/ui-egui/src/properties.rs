@@ -16,8 +16,8 @@ use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, Scope,
-    named_paper, paper as paper_mm,
+    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
+    Scope, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
@@ -104,6 +104,8 @@ enum Kind {
     Values,
     /// A wall's location line: a drop-down.
     LocationLine,
+    /// A wall's room measurement: a drop-down, grey and fixed while the project measures every wall one way.
+    WallAreaChoice,
     /// A detail line's line style: a drop-down of the project's.
     LineStyle,
     /// A filled region's boundary: a line style, or invisible lines (none).
@@ -195,6 +197,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "height", msg!("Unconnected Height"), Height),
             ("Constraints", "attach_top", msg!("Top is Attached"), Attached),
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
+            ("Constraints", "room_area", msg!("Area Measured At"), WallAreaChoice),
             ("Constraints", "slant", msg!("Angle From Vertical"), Number),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
@@ -3591,6 +3594,32 @@ impl BimApp {
                             {
                                 change = Some((key, Ok(json!(loc.name()))));
                             }
+                        }
+                        // A wall's way of measuring a room: the project's while it measures every wall one way, its own by wall.
+                        WallAreaChoice => {
+                            let area = |w: &bimcraft_core::model::Wall| match model.room_area {
+                                RoomArea::Centre => WallArea::Centre,
+                                RoomArea::Finish => WallArea::Finish,
+                                RoomArea::Wall => w.room_area.unwrap_or(model.room_area_default),
+                            };
+                            let values: Vec<WallArea> = ids
+                                .iter()
+                                .filter_map(|i| match model.elements.get(*i) {
+                                    Some(Element::Wall(w)) => Some(area(w)),
+                                    _ => None,
+                                })
+                                .collect();
+                            let now = values.first().copied().or_else(|| model.room_area.uniform()).unwrap_or_default();
+                            let same = values.windows(2).all(|w| w[0] == w[1]);
+                            let said = if same { t(now.label()).to_string() } else { t("Varies").to_string() };
+                            let options: Vec<String> = WallArea::ALL.iter().map(|a| t(a.label()).to_string()).collect();
+                            ui.add_enabled_ui(model.wall_area_editable(), |ui| {
+                                if let Some(picked) = combo(ui, (id, key), name.id, &said, &options)
+                                    && let Some(a) = WallArea::ALL.iter().find(|a| t(a.label()) == picked)
+                                {
+                                    change = Some((key, Ok(json!(a.name()))));
+                                }
+                            });
                         }
                         LineStyle => {
                             let options: Vec<String> = model.line_styles.keys().cloned().collect();

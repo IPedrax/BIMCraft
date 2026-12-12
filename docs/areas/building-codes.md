@@ -123,6 +123,13 @@ holds, and is held to the kind's least area, width and height and its natural li
 over its floor's, the IBC's 8 % for a habitable room). Its windows are those in the walls the lookup finds round it whose
 middle lies on its boundary and whose height is the room's.
 
+The rooms section also says how its code measures a room's area (`area_measure`: `unstated`, `centre` or `finish`) and how
+it measures a wall shared by two separate units (`unit_boundary`). `code_check` returns a top-level `room_area` block with
+the project's setting, the code's, the unit boundary, whether they agree (`agrees`; in a project measuring `By Wall` it is
+true only when every room-bounding wall matches), the walls' counts in that mode, and a message. `inspect` has
+`room_area_code` and `room_area_agrees`. The Rooms section shows the same comparison, and **Use the Code's Measurement**
+sets the project's `room_area` in one undo; choosing a code never changes it by itself.
+
 ## Manage > Building Codes
 
 The desktop's dialog (`crates/ui-egui/src/codes.rs`) has an **Overview** and a tab for each discipline.
@@ -140,6 +147,8 @@ The desktop's dialog (`crates/ui-egui/src/codes.rs`) has an **Overview** and a t
   - the sections down the left: `•` marks the project's changes, `(ref.)` a reference, and a search box looks through
     every rule;
   - the rules grid: Rule, Value, From and Source. A changed rule shows "Changed: the code says …" and Reset;
+  - the Rooms section's status line over the kinds of room: whether the project's Room Area Computation agrees with the
+    code, with **Use the Code's Measurement** when it does not;
   - a table editor for a rule that is a table: cells edited in place, rows added and taken away, Copy and Paste as
     tab-separated text for a spreadsheet; the kinds of room have rows of their own (kind, room names, least area, width
     and height, natural light as a percentage);

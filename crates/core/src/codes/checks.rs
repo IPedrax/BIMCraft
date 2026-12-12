@@ -2,10 +2,11 @@
 //! (`DoorRules`) and rooms (`RoomRules`). Each check reads the element alone, its layout or its room's region: fast and local,
 //! as every code check must be (`docs/areas/building-codes.md`). Nothing is refused: what is outside a rule is a finding.
 
+use bimcraft_i18n::ui_msg;
 use serde::{Deserialize, Serialize};
 
 use super::{Discipline, Finding, Section};
-use crate::model::{Model, Opening, Ramp, Room};
+use crate::model::{Element, Model, Opening, Ramp, Room, RoomArea, WallArea};
 
 /// Lengths nearer than this are the same.
 const EPS: f64 = 1e-6;
@@ -228,6 +229,88 @@ pub fn door_findings(m: &Model, e: &crate::model::Element, o: &Opening) -> Vec<F
     out
 }
 
+/// Where a code measures a room's floor area.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AreaMeasure {
+    /// The code states no method: the project's Room Area Computation holds.
+    #[default]
+    Unstated,
+    /// At the walls' centre lines (a gross-area convention).
+    Centre,
+    /// At the walls' finish faces: the floor inside them (net area).
+    Finish,
+}
+
+impl AreaMeasure {
+    pub const ALL: [AreaMeasure; 3] = [AreaMeasure::Unstated, AreaMeasure::Centre, AreaMeasure::Finish];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            AreaMeasure::Unstated => "unstated",
+            AreaMeasure::Centre => "centre",
+            AreaMeasure::Finish => "finish",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AreaMeasure::Unstated => ui_msg!("Not stated"),
+            AreaMeasure::Centre => ui_msg!("At wall centre line"),
+            AreaMeasure::Finish => ui_msg!("At wall finish"),
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<AreaMeasure> {
+        AreaMeasure::ALL.into_iter().find(|a| a.name() == name)
+    }
+
+    /// The wall measurement it is, where it states one.
+    pub fn wall_area(self) -> Option<WallArea> {
+        match self {
+            AreaMeasure::Unstated => None,
+            AreaMeasure::Centre => Some(WallArea::Centre),
+            AreaMeasure::Finish => Some(WallArea::Finish),
+        }
+    }
+}
+
+/// Where a code measures the wall shared by two separate units (dwellings, tenants).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitBoundary {
+    #[default]
+    Unstated,
+    /// Each unit measures to its own face; the wall's thickness is outside both.
+    Finish,
+    /// Each unit measures to the wall's axis: half the wall each.
+    Centre,
+}
+
+impl UnitBoundary {
+    pub const ALL: [UnitBoundary; 3] = [UnitBoundary::Unstated, UnitBoundary::Finish, UnitBoundary::Centre];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            UnitBoundary::Unstated => "unstated",
+            UnitBoundary::Finish => "finish",
+            UnitBoundary::Centre => "centre",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            UnitBoundary::Unstated => ui_msg!("Not stated"),
+            UnitBoundary::Finish => ui_msg!("At the finish faces"),
+            UnitBoundary::Centre => ui_msg!("At the wall centre line"),
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<UnitBoundary> {
+        UnitBoundary::ALL.into_iter().find(|a| a.name() == name)
+    }
+}
+
 /// A kind of room and what it must have: rooms are of a kind by their name.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -248,6 +331,12 @@ pub struct RoomKind {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoomRules {
+    /// Where the code measures a room's area; `unstated` when it says nothing.
+    #[serde(default)]
+    pub area_measure: AreaMeasure,
+    /// Where the code measures a wall between two separate units.
+    #[serde(default)]
+    pub unit_boundary: UnitBoundary,
     pub kinds: Vec<RoomKind>,
 }
 
@@ -284,6 +373,100 @@ impl RoomRules {
     pub fn kind_of(&self, name: &str) -> Option<&RoomKind> {
         let name = name.to_lowercase();
         self.kinds.iter().find(|k| k.names.iter().any(|n| name.contains(&n.to_lowercase())))
+    }
+}
+
+/// How many room-bounding walls of a project measure rooms each way, when the project is `By Wall`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RoomAreaWalls {
+    pub finish: usize,
+    pub centre: usize,
+}
+
+/// How a project's Room Area Computation stands against a code's: the block `code_check` and `inspect` return, and what the
+/// Rooms section's status line says.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RoomAreaStatus {
+    pub project: &'static str,
+    pub code: &'static str,
+    pub unit_boundary: &'static str,
+    /// The walls' counts; only when the project measures each wall as it is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walls: Option<RoomAreaWalls>,
+    pub agrees: bool,
+    pub message: String,
+}
+
+impl RoomAreaStatus {
+    /// `rules` are the rooms rules in force (the code's, or the project's changes over them).
+    pub fn of(m: &Model, rules: &RoomRules) -> RoomAreaStatus {
+        RoomAreaStatus::of_parts(m, rules.area_measure, rules.unit_boundary)
+    }
+
+    /// The status of a code whose method is `area` and whose shared wall is `boundary`, as the Rooms section's table holds
+    /// them before they are applied.
+    pub fn of_parts(m: &Model, area: AreaMeasure, boundary: UnitBoundary) -> RoomAreaStatus {
+        let code = area;
+        let mut finish = 0;
+        let mut centre = 0;
+        if m.room_area == RoomArea::Wall {
+            for e in m.elements.values() {
+                let Element::Wall(w) = e else { continue };
+                if !w.room_bounding {
+                    continue;
+                }
+                match m.wall_area(w) {
+                    WallArea::Finish => finish += 1,
+                    WallArea::Centre => centre += 1,
+                }
+            }
+        }
+        let agrees = match code.wall_area() {
+            None => true,
+            Some(want) => match m.room_area {
+                RoomArea::Centre => want == WallArea::Centre,
+                RoomArea::Finish => want == WallArea::Finish,
+                // Every room-bounding wall, or none to disagree.
+                RoomArea::Wall => match want {
+                    WallArea::Finish => centre == 0,
+                    WallArea::Centre => finish == 0,
+                },
+            },
+        };
+        let at = |a: WallArea| match a {
+            WallArea::Centre => "the wall centre lines",
+            WallArea::Finish => "the wall finish",
+        };
+        let code_at = code.wall_area().map(at);
+        let message = match (m.room_area, code.wall_area()) {
+            (_, None) if m.room_area == RoomArea::Wall => {
+                "The code states no method; the project measures each wall as it is set.".to_string()
+            }
+            (_, None) => "The code states no method; the project's Room Area Computation holds.".to_string(),
+            (RoomArea::Wall, Some(want)) if agrees => {
+                format!("The project measures each wall as it is set; every wall agrees with the code at {}.", at(want))
+            }
+            (RoomArea::Wall, Some(want)) => format!(
+                "The project measures each wall as it is set: {finish} at the wall finish, {centre} at the wall centre line; this code measures rooms at {}.",
+                at(want)
+            ),
+            (project, Some(_)) => {
+                let project = at(project.uniform().unwrap_or(WallArea::Centre));
+                if agrees {
+                    format!("The project and the code both measure room areas at {project}.")
+                } else {
+                    format!("The project measures room areas at {project}; this code at {}.", code_at.unwrap_or("?"))
+                }
+            }
+        };
+        RoomAreaStatus {
+            project: m.room_area.name(),
+            code: code.name(),
+            unit_boundary: boundary.name(),
+            walls: (m.room_area == RoomArea::Wall).then_some(RoomAreaWalls { finish, centre }),
+            agrees,
+            message,
+        }
     }
 }
 

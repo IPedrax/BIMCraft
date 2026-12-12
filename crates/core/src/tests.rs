@@ -7253,10 +7253,10 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7623,7 +7623,7 @@ fn rooms_measure_at_the_wall_centre_lines_or_at_their_faces() {
     // It is kept with the project and undone like any change.
     let file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
-    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre or finish"));
+    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre, finish or wall"));
     assert!(s.execute("room_area", &json!({"to": "finish"})).is_err());
 
     // IFC: the space follows the setting; its quantities give both, gross at the centre lines and net at the faces.

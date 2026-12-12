@@ -103,6 +103,28 @@ fn visibility_graphics_folds_a_categorys_subcategories_under_it_indented() {
 }
 
 #[test]
+fn a_walls_room_area_row_is_grey_until_the_project_measures_by_wall() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
+    click(&mut h, P2(4000.0, 4500.0));
+    let wall = h.state().selection[0];
+    h.get_by_role_and_label(Role::ComboBox, "Area Measured At").scroll_to_me();
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "the project measures every wall one way");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall centre line");
+    h.state_mut().run("room_area", json!({"at": "finish"}));
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "still the project's");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish");
+    // By Wall: the row takes the wall's own measurement, and is editable.
+    h.state_mut().run("room_area", json!({"at": "wall"}));
+    h.run();
+    assert!(!is_disabled(&h, Role::ComboBox, "Area Measured At"), "each wall may say");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish", "the last setting, now the wall's own");
+    choose(&mut h, "Area Measured At", "At wall centre line");
+    assert_eq!(field(&h, wall, "room_area"), json!("centre"));
+}
+
+#[test]
 fn a_walls_room_bounding_is_switched_off_in_its_properties() {
     let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
     let room = find(&h, |e| matches!(e, Element::Room(_)));
