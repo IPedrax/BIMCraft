@@ -7,10 +7,10 @@
 //! processor draws them in a pass of their own.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use super::{
-    BoxStyle, Boxed, Camera, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, box_marks, box_style, cross, dot, level_marks,
+    BoxStyle, Boxed, Camera, Caps, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, box_marks, box_style, cross, dot, level_marks,
     levels_in, mul, on_level, sub, surface_of, unit, weighed,
 };
 use crate::component_geometry::ComponentInstance;
@@ -333,6 +333,46 @@ type Candidate = Option<(f32, usize, Hit, Option<[P3; 3]>)>;
 pub(super) struct Bvh {
     nodes: Vec<Node>,
     order: Vec<usize>,
+}
+
+/// The cap triangles the card draws, indexed on the cap worker for picking.
+pub struct CapPicker {
+    caps: Arc<Caps>,
+    bvh: Bvh,
+}
+
+impl CapPicker {
+    /// Index `caps` for ray queries, unless their worker was superseded.
+    pub fn new(caps: Arc<Caps>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
+        let boxes: Vec<_> = caps.tris.iter().map(|t| super::bounds(t.p.into_iter()).map(|[lo, hi]| (lo, hi)).unwrap_or_default()).collect();
+        Some(Self { caps, bvh: Bvh::over(&boxes, cancelled)? })
+    }
+
+    /// The same triangles and patterns used by the renderer.
+    pub fn caps(&self) -> &Arc<Caps> {
+        &self.caps
+    }
+
+    fn nearest(&self, cam: &Camera, at: (f64, f64)) -> Found {
+        let project = cam.projector();
+        let misses = |b| outside(&project, b, at, 1e-6);
+        let mut best: Option<(f32, usize)> = None;
+        self.bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
+            let Some(t) = self.caps.tris.get(i) else { return };
+            let (parts, count) = project.in_front(&t.p);
+            for part in &parts[..count] {
+                if let Some(z) = geom::depth_at(weighed(&t.p, part).map(|p| project.at(p)), at) {
+                    let z = z as f32;
+                    if best.is_none_or(|(d, j)| z > d || z == d && i < j) {
+                        best = Some((z, i));
+                    }
+                }
+            }
+        });
+        let (z, i) = best?;
+        let t = self.caps.tris.get(i)?;
+        Some((z, Hit { id: t.owner, face: "" }, Some(t.p)))
+    }
 }
 
 /// A view's shaded surfaces as a card draws them, with the elements' edge colours, the levels it marks and what picks.
@@ -1386,7 +1426,19 @@ impl Mesh {
 
     /// [`pick`](Self::pick) through section box `cut`, whichever box the mesh was made under.
     pub fn pick_cut(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<Hit> {
-        self.seen(cam, tints, cut, x, y).map(|(hit, _)| hit).filter(|h| !crate::link::is_linked(h.id))
+        self.pick_capped(cam, tints, cut, None, (x, y))
+    }
+
+    /// What the picture shows through `cut`, including the caps actually drawn with it.
+    pub fn pick_capped(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        at: (f64, f64),
+    ) -> Option<Hit> {
+        self.seen(cam, tints, cut, caps, at).map(|(hit, _)| hit).filter(|h| !crate::link::is_linked(h.id))
     }
 
     /// The surface the line of sight through pixel `(x, y)` meets where the picture shows it, as
@@ -1398,15 +1450,34 @@ impl Mesh {
 
     /// [`surface`](Self::surface) through section box `cut`, whichever box the mesh was made under.
     pub fn surface_cut(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<Surface> {
-        match self.seen(cam, tints, cut, x, y)? {
-            (hit, Some(p)) => surface_of(cam, (x, y), hit.id, &p),
-            (hit, None) => on_level(&self.levels, cam, (x, y), hit.id),
+        self.surface_capped(cam, tints, cut, None, (x, y))
+    }
+
+    /// The picked surface of the picture, including its displayed caps.
+    pub fn surface_capped(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        at: (f64, f64),
+    ) -> Option<Surface> {
+        match self.seen(cam, tints, cut, caps, at)? {
+            (hit, Some(p)) => surface_of(cam, at, hit.id, &p),
+            (hit, None) => on_level(&self.levels, cam, at, hit.id),
         }
     }
 
     /// What the picture through section box `cut` shows at pixel `(x, y)`, linked or not, and the triangle it is as the picture
     /// places it (none for a level's mark, a scan's point or a wireframe's line).
-    fn seen(&self, cam: &Camera, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>, x: f64, y: f64) -> Option<(Hit, Option<[P3; 3]>)> {
+    fn seen(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        (x, y): (f64, f64),
+    ) -> Option<(Hit, Option<[P3; 3]>)> {
         let (w, h) = (f64::from(cam.width), f64::from(cam.height));
         if !(x >= 0.0 && y >= 0.0 && x < w && y < h) {
             return None;
@@ -1415,7 +1486,13 @@ impl Mesh {
             return self.pick_wire(cam, tints, cut, (x.floor() as i64, y.floor() as i64)).map(|hit| (hit, None));
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
-        let (opaque, clear) = self.nearest(cam, cut, centre);
+        let (mut opaque, clear) = self.nearest(cam, cut, centre);
+        // The card draws caps after its opaque surfaces against the same depth buffer.
+        if let Some(cap) = caps.filter(|_| cut.is_some()).and_then(|caps| caps.nearest(cam, centre))
+            && opaque.is_none_or(|(depth, ..)| cap.0 > depth)
+        {
+            opaque = Some(cap);
+        }
         // A level's mark is hidden by what is opaque only, as the processor's are.
         let behind = opaque.map_or(f64::NEG_INFINITY, |(z, ..)| f64::from(z));
         // A surface seen through shows where it is nearer than anything opaque.
@@ -1492,18 +1569,7 @@ impl Mesh {
             // In front of the eye, as the processor cuts it.
             let (parts, count) = project.in_front(p);
             for part in parts.iter().take(count) {
-                let [a, b, c] = weighed(p, part).map(|q| project.at(q));
-                let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-                if area.is_nan() || area.abs() <= 1e-12 {
-                    continue;
-                }
-                let wa = ((b.0 - x) * (c.1 - y) - (b.1 - y) * (c.0 - x)) / area;
-                let wb = ((c.0 - x) * (a.1 - y) - (c.1 - y) * (a.0 - x)) / area;
-                let wc = 1.0 - wa - wb;
-                if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
-                    continue;
-                }
-                let z = wa * a.2 + wb * b.2 + wc * c.2;
+                let Some(z) = geom::depth_at(weighed(p, part).map(|q| project.at(q)), (x, y)) else { continue };
                 if cut.as_ref().is_some_and(|k| !k.keeps(x, y, z)) {
                     continue;
                 }
@@ -1859,6 +1925,46 @@ mod tests {
         let many = Bvh::over(&boxes, &|| false).unwrap();
         assert!(one.nodes == many.nodes && one.order == many.order, "the same hierarchy");
         assert!(Bvh::over(&boxes, &|| true).is_none(), "abandoned");
+    }
+
+    #[test]
+    fn mesh_picking_uses_the_caps_in_the_drawn_snapshot_at_their_depth() {
+        let mut s = Session::new();
+        for (name, profile, cut) in [
+            ("Enclosing prism", json!([[-500, -500], [500, -500], [500, 500], [-500, 500]]), true),
+            ("Inner prism", json!([[150, 0], [350, 0], [350, 50], [150, 50]]), false),
+        ] {
+            s.execute(
+                "family",
+                &json!({"name":name,"types":{"A":{}},"options":{"cut_in_views":cut},"forms":[{"profile":profile,"to":1000}]}),
+            )
+            .unwrap();
+        }
+        let mut place = |family| s.execute("component", &json!({"family":family,"type":"A","at":[0,0]})).unwrap()["id"].as_u64().unwrap();
+        let enclosing = place("Enclosing prism");
+        let inner = place("Inner prism");
+        let cut = Some(([-400., -300., 100.], [400., 300., 900.]));
+        let look = Look::of_3d(&s.model).with_section_box(cut);
+        let mesh = Mesh::new(&Scene::new(&s.model), &look).unwrap();
+        let mut cam = Camera::at([0., -3000., 500.], [0., 0., 500.], 50., 400, 300);
+        cam.lens = None;
+        cam.scale = 0.3;
+        let owner = |x: f64, caps: Option<&CapPicker>| {
+            let (u, v, _) = cam.project([x, 0., 500.]);
+            mesh.pick_capped(&cam, &[], cut, caps, (u, v)).map(|hit| hit.id)
+        };
+        assert_eq!(owner(0., None), None, "the uncapped mesh has no retained surface there");
+        let caps = crate::view3d::CapSource::new(&s.model).caps_in(&s.model, None, &look);
+        for (cap_y, covering) in [(300., inner), (-300., enclosing)] {
+            let mut face = caps.clone();
+            face.tris.retain(|t| t.p.iter().all(|p| (p[1] - cap_y).abs() < 1e-6));
+            let pick = CapPicker::new(Arc::new(face), &|| false).unwrap();
+            assert_eq!(owner(0., Some(&pick)), Some(enclosing));
+            assert_eq!(owner(250., Some(&pick)), Some(covering), "the nearer of the cap and mesh is picked");
+            let (u, v, _) = cam.project([0., 0., 500.]);
+            let surface = mesh.surface_capped(&cam, &[], cut, Some(&pick), (u, v)).unwrap();
+            assert!((surface.at[1] - cap_y).abs() < 1e-6, "the cap lies on the drawn box face");
+        }
     }
 
     #[test]

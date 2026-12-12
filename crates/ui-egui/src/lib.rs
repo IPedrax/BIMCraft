@@ -98,6 +98,7 @@ mod phasing;
 mod plugins;
 mod popup;
 mod presets;
+mod project_tab;
 pub mod project_templates;
 mod project_units;
 mod projectinfo;
@@ -1177,6 +1178,8 @@ pub struct BimApp {
     tab_cycle: bool,
     /// Shift+Tab pressed over the plan: cycle the lines of the wall under the pointer, mid-chain or before the first point.
     face_cycle: bool,
+    /// Preselection in the active project model view.
+    project_tab: project_tab::Cycle,
     /// What a window handed over that `pace` kept back for the frames after the one it came in.
     held: Vec<Event>,
     /// The Keyboard Shortcuts dialog is open (KS); the Manage tab drops its Project Units menu open
@@ -2273,6 +2276,7 @@ impl BimApp {
             link_box: None,
             tab_cycle: false,
             face_cycle: false,
+            project_tab: Default::default(),
             held: Vec::new(),
             show_shortcuts: false,
             shortcuts: shortcuts::Shortcuts::default(),
@@ -4030,6 +4034,7 @@ impl BimApp {
     }
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
+        self.project_tab.clear();
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true };
             return;
@@ -4533,7 +4538,7 @@ impl BimApp {
             return;
         }
         // Esc lets Tab's chain go without touching the selection.
-        if self.sketch.as_mut().is_some_and(|sk| sk.chain_clear()) || self.canvas.chain_clear() {
+        if self.sketch.as_mut().is_some_and(|sk| sk.chain_clear()) || self.canvas.chain_clear() || self.project_tab.clear() {
             self.status = Status::default();
             return;
         }
@@ -4782,6 +4787,9 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
+        if sheet != self.sheet {
+            self.project_tab.clear();
+        }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
         }
@@ -8264,7 +8272,12 @@ impl BimApp {
                 }
                 self.option_selector(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(t(self.prompt())).color(pal().muted)).truncate());
+                    let candidate =
+                        (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
+                            .then(|| self.project_tab.label(&self.session.model))
+                            .flatten();
+                    let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
+                    ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
                 });
             });
         });
