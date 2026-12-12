@@ -616,36 +616,38 @@ fn a_running_panel_keeps_its_progress_bar_across_batches_and_never_goes_back() {
     let palette = panel_palette("plugin:sample:areas").expect("the panel is registered");
     h.state_mut().show_palette(palette, true);
     h.run();
+    // A running job asks for a frame every 100 ms, which `run` waits on until its steps are used up: the test steps a
+    // frame at a time, as the window does between those repaints.
     let progress = Arc::new(bimcraft_core::progress::Progress::new());
     let first = h.state_mut().start_job_for_test("plugin:sample:areas", Arc::clone(&progress));
-    h.run();
+    h.step();
     first.progress.reported(1, 3, "one");
-    h.run();
+    h.step();
     assert_panel_bar(&h, "1 / 3");
     assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
     // The first batch ends and the next starts: the job stays, and the bar stays with its value.
     first.send(json!({"next": {"cursor": 2}}));
-    h.run();
+    h.step();
     assert!(h.state().plugin_job.is_some(), "no frame without a job at the boundary");
     assert!(h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
     assert_panel_bar(&h, "1 / 3");
     let second = h.state_mut().take_next_job_for_test().expect("the next batch is there");
     second.progress.reported(2, 3, "two");
-    h.run();
+    h.step();
     assert_panel_bar(&h, "2 / 3");
     second.send(json!({"next": {"cursor": 3}}));
-    h.run();
+    h.step();
     let third = h.state_mut().take_next_job_for_test().expect("the third batch is there");
     // A lower report at a new batch does not take the bar back.
     third.progress.reported(1, 3, "reset");
-    h.run();
+    h.step();
     assert_panel_bar(&h, "2 / 3");
     third.progress.reported(3, 3, "three");
-    h.run();
+    h.step();
     assert_panel_bar(&h, "3 / 3");
     // The run ends: the bar goes with it.
     third.send(json!({}));
-    h.run();
+    h.step();
     assert!(h.state().plugin_job.is_none());
     assert!(!h.state().plugin_panel_states.get("plugin:sample:areas").is_some_and(|state| state.running()));
     assert!(h.query_by_label("3 / 3").is_none(), "the bar left with the run");
