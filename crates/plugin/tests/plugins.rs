@@ -236,7 +236,7 @@ fn a_command_storm_stops_at_the_call_s_budget() {
     let request = json!({"command": "level", "params": {}});
     let reply = invoke(&rt, &mut s, false, request).unwrap();
     assert_eq!(reply["ok"], json!(false), "{reply}");
-    assert!(reply["error"].as_str().unwrap_or_default().contains("1000 commands"), "{reply}");
+    assert!(reply["error"].as_str().unwrap_or_default().contains("5000 commands"), "{reply}");
 }
 
 // --- the folder, the manifests and the command registry ---
