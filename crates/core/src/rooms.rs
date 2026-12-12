@@ -530,11 +530,10 @@ mod tests {
             return k.at(at).cloned().ok_or(Unbound::NotEnclosed);
         }
         if at == RoomArea::Finish {
-            let inside = m
-                .elements
-                .iter()
-                .filter(|(_, e)| matches!(e, Element::Wall(w) if m.room_bounding(w, r.level)))
-                .any(|(id, _)| geom::contains(&walls::outline_filtered(m, *id, None, &|w| m.room_bounding(w, r.level)), r.point));
+            let inside =
+                m.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(w) if m.room_bounding(w, r.level))).any(|(id, _)| {
+                    geom::contains(&crate::walls::outline_filtered(m, *id, None, &|w| m.room_bounding(w, r.level)), r.point)
+                });
             if inside {
                 return Err(Unbound::NotEnclosed);
             }
