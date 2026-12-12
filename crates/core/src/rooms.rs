@@ -15,8 +15,10 @@ use std::sync::Arc;
 use crate::engine::Session;
 use crate::geom::{self, P2, Region};
 use crate::ids::Changed;
-use crate::model::{Ceiling, Element, Finish, Floor, Guid, Id, Model, Part, Room, RoomArea, RoomType, TOL, Unbound, region_holds};
-use crate::walls::{self, Index};
+use crate::model::{
+    Ceiling, Element, Finish, Floor, Guid, Id, Model, Part, Room, RoomArea, RoomType, TOL, Unbound, WallArea, region_holds,
+};
+use crate::walls::Index;
 
 /// What a level's rooms are found among, at one measure.
 pub(crate) struct Plan {
@@ -34,7 +36,7 @@ pub struct Rooms<'a> {
     m: &'a Model,
     index: OnceCell<Index>,
     /// The plans this look asked for, shared with the model's derived answers.
-    plans: RefCell<HashMap<(Guid, bool), Arc<Plan>>>,
+    plans: RefCell<HashMap<(Guid, RoomArea, WallArea), Arc<Plan>>>,
     /// Each level's rooms, in order of id.
     placed: RefCell<HashMap<Guid, Placed<'a>>>,
     /// Each room's boundary at its walls' centre lines, found once: what [`Rooms::room_at`] asks of many points.
@@ -69,7 +71,7 @@ impl<'a> Rooms<'a> {
     }
 
     fn plan(&self, level: Guid, at: RoomArea) -> Arc<Plan> {
-        let key = (level, at == RoomArea::Finish);
+        let key = (level, at, self.m.room_area_default);
         if let Some(plan) = self.plans.borrow().get(&key) {
             return Arc::clone(plan);
         }
@@ -86,33 +88,24 @@ impl<'a> Rooms<'a> {
             Some(_) => None,
             None => Some(self.index.get_or_init(|| Index::new(m))),
         };
-        // Each wall's outline found on its own, on every core.
+        // Each room-bounding wall measured at its finish, its outline found on its own, on every core: a point in one is in
+        // a wall, not a room, and its faces close the rooms around it.
         let walls: Vec<(Id, Vec<P2>)> = match at {
-            RoomArea::Finish => {
-                use rayon::prelude::*;
-                let ids: Vec<Id> = m.bounding_walls(&level, true).collect();
-                ids.into_par_iter().map(|id| (id, walls::outline_filtered(m, id, index, &|w| m.room_bounding(w, level)))).collect()
-            }
             RoomArea::Centre => Vec::new(),
+            RoomArea::Finish | RoomArea::Wall => m.room_rings_in(level, at, index),
         };
         let lines = match at {
             RoomArea::Finish => {
                 let mut lines: Vec<(P2, P2)> = walls.iter().flat_map(|(_, ring)| geom::ring_edges(ring)).collect();
                 lines.extend(m.separators(level));
-                lines
-            }
-            // (Room-bounding columns' faces are among them.)
-            RoomArea::Centre => m.room_lines_in(level, at, index),
-        };
-        let lines = match at {
-            RoomArea::Finish => {
-                let mut lines = lines;
                 for o in m.bounding_columns(level) {
                     lines.extend(geom::ring_edges(&o));
                 }
                 lines
             }
-            RoomArea::Centre => lines,
+            // A centre line for a wall measured there, a finish face for one measured at its finish; the columns' faces
+            // and the separators are among them.
+            RoomArea::Centre | RoomArea::Wall => m.room_lines_in(level, at, index),
         };
         let walls = walls.into_iter().map(|(id, ring)| {
             let b = geom::ring_box(&ring, 1.0);
@@ -232,9 +225,9 @@ impl<'a> Rooms<'a> {
     }
 
     /// The room-bounding wall whose body room `r`'s point lies in, measured at `at` (only the finish faces close a wall's
-    /// body into a loop of its own).
+    /// body into a loop of its own, so a wall measured at its centre line has no body to hold the point).
     pub fn holding(&self, r: &Room, at: RoomArea) -> Option<Id> {
-        if at != RoomArea::Finish {
+        if at == RoomArea::Centre {
             return None;
         }
         self.plan(r.level, at).walls.iter().find(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)).map(|(id, _, _)| *id)

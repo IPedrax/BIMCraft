@@ -271,7 +271,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
-pub const FORMAT: u32 = 21;
+/// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
+/// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
+/// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
+pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -501,6 +504,10 @@ pub struct Wall {
     /// runs past.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub room_bounding: bool,
+    /// How this wall measures a room when the project measures rooms by wall; none: follow
+    /// [`Model::room_area_default`]. Ignored while the project measures rooms uniformly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_area: Option<WallArea>,
     /// Whether it joins its neighbours at its ends (Revit's Allow Join): on unless turned off, so its corners mitre and
     /// its ends stretch with what they meet; an unjoined wall's ends stay square and follow no one.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
@@ -1358,7 +1365,8 @@ impl Room {
     }
 }
 
-/// A frozen room's boundary, measured both ways the project may measure rooms (`room_area`).
+/// A frozen room's boundary, measured every way the project may measure rooms (`room_area`): at the centre lines, at the
+/// finish faces, and with each wall's own measurement.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
@@ -1366,6 +1374,9 @@ pub struct Kept {
     pub centre: Option<Region>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<Region>,
+    /// The boundary with each wall's own measurement, taken when the room was frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each_wall: Option<Region>,
 }
 
 impl Kept {
@@ -1373,12 +1384,13 @@ impl Kept {
         match at {
             RoomArea::Centre => self.centre.as_ref(),
             RoomArea::Finish => self.finish.as_ref(),
+            RoomArea::Wall => self.each_wall.as_ref(),
         }
     }
 
     /// Each of its rings moved by `f`; a mirror image turned back counter-clockwise, its holes clockwise.
     pub fn map(&mut self, f: impl Fn(P2) -> P2) {
-        for g in self.centre.iter_mut().chain(self.finish.iter_mut()) {
+        for g in self.centre.iter_mut().chain(self.finish.iter_mut()).chain(self.each_wall.iter_mut()) {
             g.outer.iter_mut().for_each(|q| *q = f(*q));
             if geom::area(&g.outer) < 0.0 {
                 g.outer.reverse();
@@ -5555,7 +5567,7 @@ impl ProjectParameter {
 }
 
 /// Where a project measures its rooms' areas and perimeters (Revit's Area and Volume Computations).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RoomArea {
     /// At the walls' centre lines.
@@ -5563,15 +5575,27 @@ pub enum RoomArea {
     Centre,
     /// At the walls' finish faces: the floor inside them.
     Finish,
+    /// Each wall's own measurement, or [`Model::room_area_default`] where a wall has none.
+    Wall,
+}
+
+/// How one wall bounds a room: at its centre line or at its finish face.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallArea {
+    #[default]
+    Centre,
+    Finish,
 }
 
 impl RoomArea {
-    pub const ALL: [RoomArea; 2] = [RoomArea::Centre, RoomArea::Finish];
+    pub const ALL: [RoomArea; 3] = [RoomArea::Centre, RoomArea::Finish, RoomArea::Wall];
 
     pub fn name(self) -> &'static str {
         match self {
             RoomArea::Centre => "centre",
             RoomArea::Finish => "finish",
+            RoomArea::Wall => "wall",
         }
     }
 
@@ -5579,16 +5603,58 @@ impl RoomArea {
         RoomArea::ALL.into_iter().find(|a| a.name() == name)
     }
 
-    /// As a menu names it (Revit's "At wall centerline" and "At wall finish").
+    /// As a menu names it (Revit's "At wall centerline" and "At wall finish", and ours "By Wall").
     pub fn label(self) -> &'static str {
         match self {
             RoomArea::Centre => ui_msg!("At wall centre line"),
             RoomArea::Finish => ui_msg!("At wall finish"),
+            RoomArea::Wall => ui_msg!("By Wall"),
+        }
+    }
+
+    /// The measurement every wall takes while the project isn't `By Wall`.
+    pub fn uniform(self) -> Option<WallArea> {
+        match self {
+            RoomArea::Centre => Some(WallArea::Centre),
+            RoomArea::Finish => Some(WallArea::Finish),
+            RoomArea::Wall => None,
         }
     }
 
     fn is_default(&self) -> bool {
         *self == RoomArea::default()
+    }
+}
+
+impl WallArea {
+    pub const ALL: [WallArea; 2] = [WallArea::Centre, WallArea::Finish];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WallArea::Centre => "centre",
+            WallArea::Finish => "finish",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<WallArea> {
+        WallArea::ALL.into_iter().find(|a| a.name() == name)
+    }
+
+    /// As the wall's row in Properties names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            WallArea::Centre => ui_msg!("At wall centre line"),
+            WallArea::Finish => ui_msg!("At wall finish"),
+        }
+    }
+}
+
+impl From<WallArea> for RoomArea {
+    fn from(a: WallArea) -> RoomArea {
+        match a {
+            WallArea::Centre => RoomArea::Centre,
+            WallArea::Finish => RoomArea::Finish,
+        }
     }
 }
 
@@ -5711,6 +5777,10 @@ pub struct Model {
     /// Where room areas are measured: at the walls' centre lines, or at their finish faces.
     #[serde(default, skip_serializing_if = "RoomArea::is_default")]
     pub room_area: RoomArea,
+    /// The last centre/finish measurement the project itself set: what a wall without its own
+    /// [`Wall::room_area`] follows in [`RoomArea::Wall`].
+    #[serde(default)]
+    pub room_area_default: WallArea,
     /// How far toward the paper halftone draws what it lightens, percent (1 to 100): Visibility/Graphics' Halftone, a link, and
     /// what a plan sees between its view range's bottom and its view depth (the underlay). Revit's Halftone/Underlay.
     #[serde(default = "crate::graphics::default_halftone", skip_serializing_if = "crate::graphics::is_default_halftone")]
@@ -6437,6 +6507,7 @@ impl Model {
             display: crate::units::DisplayUnits::default(),
             language,
             room_area: RoomArea::default(),
+            room_area_default: WallArea::default(),
             halftone: crate::graphics::HALFTONE,
             next_id: FIRST_ID,
             types: Types::default().into(),
@@ -7693,6 +7764,25 @@ impl Model {
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
         // 20 to 21 (north arrows) has no step: a file of 20 holds none.
+        // 21 to 22: the project may measure each wall as it says (`By Wall`). A file of 21 measures every wall one way, so
+        // its walls follow that way until one is given its own, and a frozen room keeps the boundary it had as the
+        // boundary of each wall's way too.
+        if self.format < 22 {
+            let old = self.room_area;
+            self.room_area_default = old.uniform().unwrap_or(WallArea::Centre);
+            for e in self.elements.values_mut() {
+                if let Element::Room(r) = e
+                    && let Some(k) = &mut r.kept
+                    && k.each_wall.is_none()
+                {
+                    k.each_wall = match old.uniform() {
+                        Some(WallArea::Centre) => k.centre.clone(),
+                        Some(WallArea::Finish) => k.finish.clone(),
+                        None => k.finish.clone().or_else(|| k.centre.clone()),
+                    };
+                }
+            }
+        }
         self.format = FORMAT;
     }
 
@@ -11513,6 +11603,26 @@ impl Model {
         top - bottom
     }
 
+    /// How `wall` measures a room under the project's setting.
+    pub fn wall_area(&self, wall: &Wall) -> WallArea {
+        match self.room_area {
+            RoomArea::Centre => WallArea::Centre,
+            RoomArea::Finish => WallArea::Finish,
+            RoomArea::Wall => self.each_wall_area(wall),
+        }
+    }
+
+    /// How `wall` measures a room when the project measures each wall as it says: its own value, or the project's last
+    /// centre/finish setting.
+    pub fn each_wall_area(&self, wall: &Wall) -> WallArea {
+        wall.room_area.unwrap_or(self.room_area_default)
+    }
+
+    /// Whether the desktop may edit a wall's own measurement: only when the project measures rooms by wall.
+    pub fn wall_area_editable(&self) -> bool {
+        self.room_area == RoomArea::Wall
+    }
+
     /// Frozen rooms that keep no boundary yet are given the one they have now; rooms no longer frozen let theirs go. The
     /// engine calls it after every command, so freezing is a field like any other (`modify {frozen: true}`).
     pub fn keep_rooms(&mut self) {
@@ -11522,7 +11632,11 @@ impl Model {
             .filter_map(|(&id, e)| match e {
                 Element::Room(r) if r.frozen && r.kept.is_none() => Some((
                     id,
-                    Some(Kept { centre: self.room_region_at(r, RoomArea::Centre), finish: self.room_region_at(r, RoomArea::Finish) }),
+                    Some(Kept {
+                        centre: self.room_region_at(r, RoomArea::Centre),
+                        finish: self.room_region_at(r, RoomArea::Finish),
+                        each_wall: self.room_region_at(r, RoomArea::Wall),
+                    }),
                 )),
                 Element::Room(r) if !r.frozen && r.kept.is_some() => Some((id, None)),
                 _ => None,
@@ -11552,11 +11666,112 @@ impl Model {
                 lines.extend(self.separators(level));
                 lines
             }
+            RoomArea::Wall => return self.each_wall_room_lines_in(level, index),
         };
         for o in self.bounding_columns(level) {
             lines.extend(geom::ring_edges(&o));
         }
         lines
+    }
+
+    /// The rings of the room-bounding walls of `level` that measure rooms at `at`: what a plan keeps to tell a point in a
+    /// wall from a point in a room. `Finish` is every wall at its finish face, whatever the project's setting; `Wall` is
+    /// the walls whose own way is the finish; `Centre` closes none.
+    pub(crate) fn room_rings_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+        let level = self.guid(level);
+        use rayon::prelude::*;
+        let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
+        let ids: Vec<Id> = self
+            .bounding_walls(&level, true)
+            .filter(|id| match at {
+                RoomArea::Centre => false,
+                RoomArea::Finish => true,
+                RoomArea::Wall => self.wall(*id).is_some_and(|w| self.each_wall_area(w) == WallArea::Finish),
+            })
+            .collect();
+        ids.into_par_iter().map(|id| (id, walls::outline_filtered(self, id, index, &keep))).collect()
+    }
+
+    /// The lines rooms of `level` are found among when each wall says how it measures: a centre line for a wall measured
+    /// there, its finish faces (with the caps that close a free end) for one measured at its finish.
+    ///
+    /// A finish face is run on to the chosen boundary of the wall it meets — a neighbour's centre line or its finish face —
+    /// so a mixed corner closes as one corner and not a step. Room separation lines, drawn to a face, are run on to the
+    /// chosen boundary of the wall they reach too.
+    fn each_wall_room_lines_in(&self, level: Guid, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+        let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
+        // Every chosen boundary, and the half-thickness of the wall it belongs to: what a face or a separator runs to.
+        let mut lines: Vec<(P2, P2)> = Vec::new();
+        let mut chosen: Vec<(P2, P2)> = Vec::new();
+        let mut faces: Vec<usize> = Vec::new();
+        let mut half = 0.0_f64;
+        for id in self.bounding_walls(&level, true) {
+            let Some(w) = self.wall(id) else { continue };
+            half = half.max(self.thickness(w) / 2.0);
+            match self.each_wall_area(w) {
+                WallArea::Centre => {
+                    for seg in walls::centre_line_filtered(self, id, index, &keep).windows(2) {
+                        if let [a, b] = seg {
+                            lines.push((*a, *b));
+                            chosen.push((*a, *b));
+                        }
+                    }
+                }
+                WallArea::Finish => {
+                    let ring = walls::outline_filtered(self, id, index, &keep);
+                    let axis = (w.arc == 0.0).then(|| (w.end - w.start).unit());
+                    for (a, b) in geom::ring_edges(&ring) {
+                        let i = lines.len();
+                        let long_enough = a.dist(b) > self.thickness(w) * 0.5;
+                        let face = axis.is_some_and(|axis| long_enough && (b - a).unit().cross(axis).abs() <= 1e-9);
+                        lines.push((a, b));
+                        if face {
+                            faces.push(i);
+                            chosen.push((a, b));
+                        }
+                    }
+                }
+            }
+        }
+        // A finish face runs to the chosen boundary it meets (the same pass the separators use below); a cap does not.
+        let reach = 4.0 * half + 100.0;
+        let mut extra: Vec<(P2, P2)> = Vec::new();
+        for &i in &faces {
+            let (a, b) = lines[i];
+            for (p, from) in [(a, b), (b, a)] {
+                if let Some(hit) = self.run_to_chosen(p, from, &chosen, reach) {
+                    extra.push((p, hit));
+                }
+            }
+        }
+        lines.extend(extra);
+        for (a, b) in self.separators(level) {
+            let a = self.run_to_chosen(a, b, &chosen, reach).unwrap_or(a);
+            let b = self.run_to_chosen(b, a, &chosen, reach).unwrap_or(b);
+            lines.push((a, b));
+        }
+        for o in self.bounding_columns(level) {
+            lines.extend(geom::ring_edges(&o));
+        }
+        lines
+    }
+
+    /// Where the line from `from` through `p` first meets one of `chosen` beyond `p`, within `reach`; none when it meets
+    /// nothing there. Used to carry a finish face or a separation line on to the boundary the wall it reaches is measured by.
+    fn run_to_chosen(&self, p: P2, from: P2, chosen: &[(P2, P2)], reach: f64) -> Option<P2> {
+        let way = (p - from).unit();
+        if !way.is_finite() {
+            return None;
+        }
+        chosen
+            .iter()
+            .filter_map(|&(c, d)| {
+                let hit = geom::line_intersection(p, p + way, c, d)?;
+                let t = (hit - p).dot(way);
+                (t > TOL && t <= reach && geom::dist_to_segment(hit, c, d) <= 1.0).then_some((t, hit))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, hit)| hit)
     }
 
     /// What a detail line, a filled region or a text note must be, wherever it is: in a view or in a detail group.
@@ -14672,6 +14887,7 @@ impl Model {
             loaded,
             derived: _,
             code_cache: _,
+            room_area_default,
         } = self;
         *format == o.format
             && *name == o.name
@@ -14683,6 +14899,7 @@ impl Model {
             && *display == o.display
             && *language == o.language
             && *room_area == o.room_area
+            && *room_area_default == o.room_area_default
             && *halftone == o.halftone
             && *types == o.types
             && *materials == o.materials
@@ -15343,6 +15560,7 @@ mod tests {
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            room_area: None,
             join: true,
             curtain: None,
             panel_of: None,

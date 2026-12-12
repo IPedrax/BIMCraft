@@ -2893,6 +2893,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            room_area: None,
             join: true,
             curtain: None,
             panel_of: None,
@@ -4789,7 +4790,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let at = |ring: &[P2]| ring.iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect::<Vec<P2>>();
             let kept = geom::Region { outer: at(&g.outer), holes: g.holes.iter().map(|h| at(h)).collect() };
             room.frozen = true;
-            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept) });
+            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept.clone()), each_wall: Some(kept) });
             // One the model can't keep (a ring of no area, a corner out of range) is found from the walls as ever, never left out.
             if crate::model::kept("", &room).is_err() {
                 (room.frozen, room.kept) = (false, None);
@@ -4827,8 +4828,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
                 };
                 let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
+                let each = walls(crate::model::RoomArea::Wall)?;
                 let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
-                (near(&centre) || near(&finish)).then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish) }))
+                (near(&centre) || near(&finish))
+                    .then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish), each_wall: Some(each) }))
             })
             .collect()
     };

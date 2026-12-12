@@ -59,6 +59,8 @@
    ]
   },
   "rooms": {
+   "area_measure": "finish",
+   "unit_boundary": "finish",
    "kinds": [
     {
      "kind": "double_bedroom",
@@ -222,7 +224,9 @@
   "doors.leaf_width_max": "DM 236/1989, 8.1.1: leaves of no more than 120 cm are preferred",
   "doors.frame_allowance": "The project's: what a door type's width loses to its frame",
   "doors.exempt": "The project's: rooms whose doors are not held to the clear width",
-  "rooms": "DM 5 July 1975: art. 1 (heights 2.70 m, 2.40 m for corridors, bathrooms and closets), art. 2 (bedrooms 9 and 14 m², living room 14 m²), art. 5 (openable windows of at least 1/8 of the floor)"
+  "rooms": "DM 5 July 1975: art. 1 (heights 2.70 m, 2.40 m for corridors, bathrooms and closets), art. 2 (bedrooms 9 and 14 m², living room 14 m²), art. 5 (openable windows of at least 1/8 of the floor)",
+  "rooms.area_measure": "D.M. 5 luglio 1975: superficie utile, measured inside the walls; the axis is not used.",
+  "rooms.unit_boundary": "D.M. 5 luglio 1975: each dwelling is measured to its own internal face at a shared wall."
  },
  "kinds": {
   "stairs.riser": "practice",

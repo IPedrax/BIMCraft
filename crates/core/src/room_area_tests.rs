@@ -66,9 +66,11 @@ fn the_setting_is_saved_and_a_file_without_it_reads_as_centre() {
     // A file from before the setting has no such field, and is read with nothing left out.
     let mut file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
+    file["format"] = json!(21);
     file.as_object_mut().unwrap().remove("room_area");
+    file.as_object_mut().unwrap().remove("room_area_default");
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.room_area, left_out.len()), (crate::model::RoomArea::Centre, 0));
+    assert_eq!((m.room_area, m.room_area_default, left_out.len()), (crate::model::RoomArea::Centre, crate::model::WallArea::Centre, 0));
     // And a project on the default doesn't write it.
     assert!(serde_json::to_value(Model::new("t")).unwrap().get("room_area").is_none());
 }
@@ -78,9 +80,125 @@ fn the_command_names_what_there_is_when_given_what_there_isnt() {
     let mut s = Session::new();
     for bad in [json!({"at": "core"}), json!({"at": 5}), json!({"at": [0, 0]})] {
         let e = s.execute("room_area", &bad).unwrap_err();
-        assert!(e.contains("centre") && e.contains("finish"), "{bad}: {e}");
+        assert!(e.contains("centre") && e.contains("finish") && e.contains("wall"), "{bad}: {e}");
     }
     assert_eq!(s.model.room_area, crate::model::RoomArea::Centre);
+}
+
+/// The walls of the box, as `(id, length)`.
+fn walls(s: &mut Session) -> Vec<(u64, f64)> {
+    let list = run(s, "elements", json!({"category": "wall"}));
+    list["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| {
+            let id = e["id"].as_u64()?;
+            let start = e["start"].as_array()?;
+            let end = e["end"].as_array()?;
+            let d = ((end[0].as_f64()? - start[0].as_f64()?).powi(2) + (end[1].as_f64()? - start[1].as_f64()?).powi(2)).sqrt();
+            Some((id, d))
+        })
+        .collect()
+}
+
+#[test]
+fn by_wall_keeps_the_last_global_measure_until_a_wall_says_otherwise() {
+    let mut s = Session::new();
+    box_with_room(&mut s);
+    run(&mut s, "room_area", json!({"at": "finish"}));
+    assert_eq!(area(&mut s), 9.99, "all walls at their finish faces");
+    assert_eq!(run(&mut s, "room_area", json!({"at": "wall"})), json!({"at": "wall"}));
+    assert_eq!(area(&mut s), 9.99, "a wall without its own follows the last centre/finish setting");
+    assert!(s.execute("room_area", &json!({"at": "wall"})).is_ok());
+}
+
+#[test]
+fn a_wall_can_measure_at_its_centre_while_the_others_keep_a_setting() {
+    let mut s = Session::new();
+    box_with_room(&mut s);
+    run(&mut s, "room_area", json!({"at": "wall"}));
+    // Every wall follows the default (centre), so the box is 4000 x 3000.
+    assert_eq!(area(&mut s), 12.0);
+    let (long, _) = walls(&mut s).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    run(&mut s, "modify", json!({"id": long, "room_area": "finish"}));
+    // One 4000 mm wall at its finish face leaves 4000 x (3000 - 150).
+    assert_eq!(area(&mut s), 11.4);
+    // Its own value is in the element, and the row is editable only by wall.
+    let wall = run(&mut s, "elements", json!({"category": "wall"}));
+    let row = wall["elements"].as_array().unwrap().iter().find(|e| e["id"].as_u64() == Some(long)).unwrap();
+    assert_eq!(row["room_area"], "finish");
+    run(&mut s, "modify", json!({"id": long, "room_area": null}));
+    assert_eq!(area(&mut s), 12.0);
+}
+
+#[test]
+fn a_walls_room_measurement_is_saved_with_the_project() {
+    let mut s = Session::new();
+    box_with_room(&mut s);
+    run(&mut s, "room_area", json!({"at": "wall"}));
+    let (long, _) = walls(&mut s).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    run(&mut s, "modify", json!({"id": long, "room_area": "finish"}));
+    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-wall-area.bimcraft", std::process::id()));
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    run(&mut t, "open", json!({"path": path}));
+    assert_eq!(run(&mut t, "inspect", json!({}))["room_area"], "wall");
+    assert_eq!(area(&mut t), 11.4);
+    let wall = run(&mut t, "elements", json!({"category": "wall"}));
+    let row = wall["elements"].as_array().unwrap().iter().find(|e| e["id"].as_u64() == Some(long)).unwrap();
+    assert_eq!(row["room_area"], "finish");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn an_old_file_gets_the_wall_default_from_its_saved_measure() {
+    let mut s = Session::new();
+    box_with_room(&mut s);
+    run(&mut s, "room_area", json!({"at": "finish"}));
+    let mut file = serde_json::to_value(&*s.model).unwrap();
+    // A file of 21: no per-wall field and no wall default, and the setting at its finish.
+    file["format"] = json!(21);
+    file.as_object_mut().unwrap().remove("room_area_default");
+    for e in file["elements"].as_object_mut().unwrap().values_mut() {
+        if let Some(o) = e.as_object_mut() {
+            o.remove("room_area");
+        }
+    }
+    let (m, left_out) = Model::read(&file.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!((m.room_area, m.room_area_default), (crate::model::RoomArea::Finish, crate::model::WallArea::Finish));
+}
+
+#[test]
+fn code_check_reports_the_project_against_the_codes_room_area() {
+    let mut s = Session::new();
+    box_with_room(&mut s);
+    run(&mut s, "building_code", json!({"set": "it-dm-1975"}));
+    let r = run(&mut s, "code_check", json!({}));
+    assert_eq!(r["room_area"]["project"], "centre");
+    assert_eq!(r["room_area"]["code"], "finish");
+    assert_eq!(r["room_area"]["unit_boundary"], "finish");
+    assert_eq!(r["room_area"]["agrees"], false);
+    assert!(r["room_area"].get("walls").is_none());
+    assert!(r["room_area"]["message"].as_str().is_some_and(|m| m.contains("centre") && m.contains("finish")));
+    let i = run(&mut s, "inspect", json!({}));
+    assert_eq!((i["room_area_code"].clone(), i["room_area_agrees"].clone()), (json!("finish"), json!(false)));
+    // The code's measurement, by the command the button sends.
+    run(&mut s, "room_area", json!({"at": "finish"}));
+    let r = run(&mut s, "code_check", json!({}));
+    assert_eq!(r["room_area"]["agrees"], true);
+    // By Wall: every wall follows the last setting until one is changed.
+    run(&mut s, "room_area", json!({"at": "wall"}));
+    let r = run(&mut s, "code_check", json!({}));
+    assert_eq!(r["room_area"]["project"], "wall");
+    assert_eq!(r["room_area"]["agrees"], true);
+    assert_eq!(r["room_area"]["walls"], json!({"finish": 4, "centre": 0}));
+    let (long, _) = walls(&mut s).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    run(&mut s, "modify", json!({"id": long, "room_area": "centre"}));
+    let r = run(&mut s, "code_check", json!({}));
+    assert_eq!(r["room_area"]["agrees"], false);
+    assert_eq!(r["room_area"]["walls"], json!({"finish": 3, "centre": 1}));
 }
 
 /// Every room's area, smallest first.

@@ -389,6 +389,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 attach_top: None,
                 attach_base: None,
                 room_bounding: true,
+                room_area: None,
                 join: true,
                 curtain: None,
                 panel_of: None,

@@ -8413,8 +8413,8 @@ fn a_view_tabs_close_button_is_part_of_its_tab() {
     assert!(!h.state().views.contains(&Sheet::View3D));
 }
 
-/// Manage > Room Area Computation: the button drops the two choices down, a pick sets the project's `room_area` through the command,
-/// and undo puts it back.
+/// Manage > Room Area Computation: the button drops the choices down, a pick sets the project's `room_area` through the
+/// command, and undo puts it back.
 #[test]
 fn room_area_computation_is_set_from_manage_and_undone() {
     use bimcraft_core::model::RoomArea;
@@ -8425,9 +8425,17 @@ fn room_area_computation_is_set_from_manage_and_undone() {
     h.run();
     assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
     press(&mut h, "Room Area Computation");
-    assert!(h.query_by_label("At wall centre line").is_some(), "both choices are on screen");
+    assert!(h.query_by_label("At wall centre line").is_some(), "all three choices are on screen");
+    assert!(h.query_by_label("At wall finish").is_some());
+    assert!(h.query_by_label("By Wall").is_some());
     press(&mut h, "At wall finish");
     assert_eq!(h.state().session.model.room_area, RoomArea::Finish);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
+    press(&mut h, "Room Area Computation");
+    press(&mut h, "By Wall");
+    assert_eq!(h.state().session.model.room_area, RoomArea::Wall);
     h.state_mut().run("undo", json!({}));
     h.run();
     assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
