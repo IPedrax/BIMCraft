@@ -4003,7 +4003,7 @@ msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
 #: crates/core/src/commands.rs:6282
-#: crates/core/src/import.rs:5495
+#: crates/core/src/import.rs:5496
 msgid "Checking the model"
 msgstr ""
 
@@ -18866,7 +18866,7 @@ msgstr ""
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5195
+#: crates/core/src/import.rs:5196
 msgid "Reading properties"
 msgstr ""
 
