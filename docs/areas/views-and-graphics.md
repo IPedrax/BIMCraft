@@ -397,6 +397,13 @@ symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as b
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
 
+The 3D end grips of a straight, upright wall display its length during a drag. In open space the length rounds about the fixed
+end, retaining the pointer's bearing. Multiples of 100 mm and 1000 mm temporarily hold the length, with a wider capture and
+release range at 1000 mm. Alignment to a visible neighbour's end or extended axis, and the set clearance from a nearby wall
+face, take precedence and use the exact landing. A guide marks the wall reference while it holds. Manage > Snaps > 3D Wall
+End Drag sets the length step (10 mm by default, zero to disable rounding) and the clearance (zero disables clearance).
+Ending a 3D wall-end drag that would add or remove a wall join leaves the model as it was.
+
 The processor's picture is made at a **scale** (`view3d::PictureScale`): `Full` at rest, and `Half` while the camera moves — a drag,
 the wheel, a pinch, the 3D mouse, a selection box or a section box's grip (`Orbit::paint`, from whether `Orbit::navigate` settled).
 A half picture has half the view's pixels on each axis, is stretched over the view with `TextureOptions::LINEAR`, and is kept as a

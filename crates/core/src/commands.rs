@@ -2828,7 +2828,7 @@ pub static ALL: &[Command] = &[
         "move",
         ui_msg!("Move"),
         &["MV"],
-        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end} A `dz` raises what moves (lowers it, below none): \
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end, keep_wall_connections?: bool} A `dz` raises what moves (lowers it, below none): \
          its offset from its level takes the rise, a door's or a window's sill, a level's elevation (a level moves only up or \
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
@@ -2836,7 +2836,8 @@ pub static ALL: &[Command] = &[
          or down, and unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
-         moves (a grid's other end stays, and it keeps some length). One \
+         moves (a grid's other end stays, and it keeps some length). For one wall end, `keep_wall_connections: true` refuses \
+         a drag that would change which walls are joined. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
@@ -5304,6 +5305,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     | Element::StructuralColumn(Column { room_bounding, .. }) = e
     {
         extra.insert("room_bounding".into(), json!(room_bounding));
+    }
+    // Allow Join is a wall instance property. The file omits it while enabled.
+    if let Element::Wall(Wall { join, .. }) = e {
+        extra.insert("join".into(), json!(join));
     }
     // Its family's OmniClass number and title, where it has one.
     if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
@@ -27432,6 +27437,13 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
     let c = "move";
     let ids = ids_param(c, &s.model, p)?;
     let (by, dz) = shift_param(c, p)?;
+    let keep_connections = flag(c, p, "keep_wall_connections")?;
+    if keep_connections
+        && (!matches!(p.get("end").and_then(Value::as_str), Some("start" | "end"))
+            || !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some()))
+    {
+        return Err(bad(c, "`keep_wall_connections` needs one wall and an `end`"));
+    }
     if dz != 0.0 && (!absent(p.get("view")) || !absent(p.get("end"))) {
         return Err(bad(c, "`by` [dx, dy, dz] moves whole elements in the model: give no `view` or `end` with a dz"));
     }
@@ -27474,6 +27486,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             "`end` moves an end of one wall or one run, or of one grid, or a part of one section or elevation; give `ids` one of those",
         ));
     }
+    let before = keep_connections.then(|| Arc::clone(&s.model));
     // Levels go up or down only, and what stands on them with them.
     let (levels, ids_rest) = levels_apart(&s.model, &ids);
     if !levels.is_empty() && by.length() > TOL {
@@ -27489,6 +27502,11 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         if let Some(Element::Level(level)) = s.model_mut().elements.get_mut(l) {
             level.elevation += dz;
         }
+    }
+    if let Some(before) = before
+        && !crate::handles::wall_drag::connections_preserved(&before, &s.model)
+    {
+        return Err(bad(c, "the wall end would change a wall connection"));
     }
     Ok(json!({"moved": ids}))
 }

@@ -179,6 +179,96 @@ fn in_3d_a_wall_s_top_arrow_and_end_grip_drag_without_turning_the_view_or_losing
 }
 
 #[test]
+fn a_3d_wall_end_stays_aligned_to_a_separate_wall_through_small_pointer_overshoot() {
+    use bimcraft_core::handles::Handle;
+    let mut h = three_d(
+        r#"wall {"points": [[0, 0], [2200, 0]]}
+wall {"points": [[0, 1100], [3103, 1100]]}"#,
+    );
+    let walls = all(&h, "wall");
+    let (wall, reference) = (walls[0], walls[1]);
+    let other = h.state().session.model.wall(reference).cloned().unwrap();
+    h.state_mut().selection = vec![wall];
+    h.run();
+    let start = handle_of(&h, wall, Handle::End);
+    let target = h.state().screen3([3103.0, 0.0, 0.0]);
+    let along = (target - start).normalized();
+    let drag = |h: &mut Harness<BimApp>, distance: f32| {
+        let landing = target + along * distance;
+        h.hover_at(start);
+        h.run();
+        h.event(Event::PointerButton { pos: start, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.run();
+        h.hover_at(target - along * 2.0);
+        h.run();
+        h.hover_at(landing);
+        h.run();
+        h.event(Event::PointerButton { pos: landing, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.run();
+    };
+    drag(&mut h, 10.0);
+    let m = &h.state().session.model;
+    assert!(m.wall(wall).unwrap().end.dist(P2(3103.0, 0.0)) < 0.01, "{:?}", m.wall(wall).unwrap().end);
+    assert_eq!(m.wall(reference), Some(&other), "the separate wall did not move or change");
+}
+
+#[test]
+fn a_3d_wall_end_lands_on_the_entered_clearance_without_rounding_it() {
+    use bimcraft_core::handles::Handle;
+    let mut h = three_d(
+        r#"wall {"points": [[0, 0], [2200, 0]]}
+wall {"points": [[4000, -1500], [4000, 1500]]}"#,
+    );
+    let ids = all(&h, "wall");
+    let m = &h.state().session.model;
+    let near_face = 4000.0 - bimcraft_core::walls::faces(m, m.wall(ids[1]).unwrap()).0;
+    let gap = 603.0;
+    let landing = near_face - gap;
+    h.state_mut().wall_end_drag.clearance = gap;
+    h.state_mut().selection = vec![ids[0]];
+    h.run();
+
+    let from = handle_of(&h, ids[0], Handle::End);
+    let to = h.state().screen3([landing, 0.0, 0.0]);
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let w = h.state().session.model.wall(ids[0]).unwrap();
+    assert!(w.end.dist(P2(landing, 0.0)) < 0.01, "{:?}", w.end);
+}
+
+#[test]
+fn a_closed_room_wall_end_can_drag_without_moving_its_neighbour_when_join_is_disabled() {
+    use bimcraft_core::handles::Handle;
+    let mut h = three_d(r#"wall {"points": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "closed": true}"#);
+    let ids = all(&h, "wall");
+    let wall = ids[0];
+    let adjoining = ids[1];
+    let original = h.state().session.model.wall(adjoining).cloned().unwrap();
+    h.state_mut().selection = vec![wall];
+    h.run();
+
+    let drag = |h: &mut Harness<BimApp>| {
+        let from = handle_of(h, wall, Handle::End);
+        let to = h.state().screen3([3572.0, 0.0, 0.0]);
+        drag_screen(h, from, to, PointerButton::Primary);
+    };
+    drag(&mut h);
+    let m = &h.state().session.model;
+    assert!(m.wall(wall).unwrap().end.dist(P2(3570.0, 0.0)) < 0.01);
+    assert_eq!(m.wall(adjoining).unwrap().start, m.wall(wall).unwrap().end);
+
+    h.state_mut().run("undo", json!({}));
+    h.state_mut().selection = vec![wall];
+    h.run();
+    pick(&mut h, Role::CheckBox, "Allow Join");
+    assert!(!h.state().session.model.wall(wall).unwrap().join);
+    drag(&mut h);
+    let m = &h.state().session.model;
+    assert!(m.wall(wall).unwrap().end.dist(P2(3570.0, 0.0)) < 0.01);
+    assert_eq!(m.wall(adjoining), Some(&original));
+    assert!(!m.wall(wall).unwrap().join);
+}
+
+#[test]
 fn in_3d_attach_top_takes_the_roof_clicked_for_a_wall_and_for_a_column_which_loses_its_arrow() {
     use bimcraft_core::handles::Handle;
     for category in ["wall", "column"] {
