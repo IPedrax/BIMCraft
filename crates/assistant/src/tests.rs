@@ -347,6 +347,17 @@ fn every_provider_lists_models_the_ids_of_which_pass() {
     assert_eq!(Provider::Anthropic.default_model(), "claude-sonnet-5-5");
 }
 
+#[test]
+fn every_providers_default_model_is_one_of_its_models_and_a_local_agent_names_none() {
+    for p in Provider::ALL {
+        let d = p.default_model();
+        assert!(d.is_empty() || p.models().contains(&d), "{p:?} defaults to `{d}`, which is not one of its models");
+    }
+    assert_eq!(Provider::Local.default_model(), "", "a local agent names its own model, on its own machine");
+    // A provider with no model is not a network one: `complete` says so rather than asking a host about nothing.
+    assert!(complete(Provider::Local, &Fake::default(), "", "", &[Msg::user("hi")]).is_err());
+}
+
 // ---------- the network ----------
 
 #[test]

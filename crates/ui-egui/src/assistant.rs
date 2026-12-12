@@ -819,6 +819,7 @@ impl BimApp {
             }
             chat.set_agent(Some(bimcraft_assistant::acp::Spec::parse(&a.agent_command, &cwd, mcp)));
             (chat.provider, chat.model) = (a.provider, String::new());
+            a.agreed.insert(a.provider.key());
             let repaint = ctx.clone();
             chat.wake = Arc::new(move || repaint.request_repaint());
             chat.send_agent(&text, blocks);

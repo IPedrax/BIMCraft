@@ -141,8 +141,10 @@ impl Provider {
         }
     }
 
+    /// The model to start with: the first of [`Provider::models`], or none for a provider that names none — a local agent, whose
+    /// model is its own and is chosen on its own machine.
     pub fn default_model(self) -> &'static str {
-        self.models()[0]
+        self.models().first().copied().unwrap_or_default()
     }
 }
 
