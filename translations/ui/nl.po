@@ -8429,7 +8429,7 @@ msgstr "Elektriciteit"
 
 #: crates/core/src/graphics.rs:1153
 msgid "Electrical Ceiling"
-msgstr "Elektriciteit - plafond"
+msgstr ""
 
 #: crates/core/src/shortcuts.rs:134
 #: crates/ui-egui/src/editor.rs:1286
@@ -8442,11 +8442,11 @@ msgstr "Elektrische uitrusting (EE): een verdeelbord, waar je op de muur klikt; 
 
 #: crates/core/src/graphics.rs:1152
 msgid "Electrical Lighting"
-msgstr "Elektriciteit - verlichting"
+msgstr ""
 
 #: crates/core/src/graphics.rs:1151
 msgid "Electrical Power"
-msgstr "Elektriciteit - kracht"
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1076
 #: crates/ui-egui/src/lib.rs:6637
@@ -13262,7 +13262,7 @@ msgstr "Sessies zoeken op dit netwerk…"
 
 #: crates/ui-egui/src/clouds.rs:546
 msgid "Low"
-msgstr "Laag"
+msgstr ""
 
 #: crates/core/src/model.rs:6564
 msgid "MDF"
