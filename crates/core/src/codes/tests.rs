@@ -62,7 +62,7 @@ fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     assert_eq!(s.history(), ["Building Codes"]);
 
     let e = s.execute("building_code", &json!({"set": "nec"})).unwrap_err();
-    assert!(e.contains("generic, nbr-9050, nbr-9077, ibc, din, jis, it-dm-1975, it-fvg, ua-dbn"), "{e}");
+    assert!(e.contains("generic, nbr-9050, nbr-9077, ibc, din, jis, it-dm-1975, ua-dbn"), "{e}");
 }
 
 #[test]
@@ -297,7 +297,7 @@ fn a_project_saves_its_rules_as_a_code_of_its_own_and_hands_it_on_as_xml() {
     );
     assert_eq!(r["changed"], json!([]), "they are the code's own rules now");
     assert_eq!(r["stairs"]["width_min"], 1100.0);
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(9));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(10));
     assert_eq!(s.model.stair_rules, None);
 
     // Another code and back; a file keeps it.
