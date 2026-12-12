@@ -21,6 +21,10 @@ server's agents do, and it is the second code that reaches the network (the firs
   --connect`), so it manages the project open in this window through the same tools the built-in assistant calls; a request of its own
   to read or write a file, or to run a terminal, is refused. Its session carries from message to message. The control port must be open
   (File > Settings > Agents) for it to reach the project, and it is given the read-only server while the window lets agents only read.
+  With a message the palette may add, as chips beside Attach: the view open in the window (its kind, name and id) and what is selected
+  in it, as text blocks, and a picture of it, as an image block — a plan, a section or an elevation, drawn on the processor as the
+  export draws them (the 3D view is the graphics card's, so there is no picture of it). It is sent only what it said it can take
+  (`promptCapabilities`); a picture it cannot is left out, with a note.
 - **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), and the page
   then says it is using it and asks for none; else a box that hides what is typed (a hidden box cannot be copied from: egui blocks it). A typed key lives in memory for the session. Remember
   the key keeps it in `settings.json`, **scrambled and not encrypted in any way that matters against someone with the program**: sealed

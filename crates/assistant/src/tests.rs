@@ -1350,7 +1350,7 @@ fn acp_prompts_the_agent_reads_what_it_says_and_refuses_what_it_asks_for() {
     let mut agent = acp::Agent::new(pipe);
     agent.new_session("/w", &[]).unwrap();
     let mut said = Vec::new();
-    let stop = agent.prompt("draw a wall", |u| said.push(u)).unwrap();
+    let stop = agent.prompt(&[acp::Block::Text("draw a wall".into())], |u| said.push(u)).unwrap();
     assert_eq!(stop, "end_turn");
     assert_eq!(
         said,
@@ -1384,7 +1384,40 @@ fn acp_reads_a_bad_line_a_refusal_and_a_closed_pipe_as_errors_never_a_panic() {
     assert!(agent.initialize().unwrap_err().contains("no more lines"));
     // A prompt with no session open says so.
     let mut agent = acp::Agent::new(Pipe::default());
-    assert!(agent.prompt("hi", |_| {}).unwrap_err().contains("no session"));
+    assert!(agent.prompt(&[acp::Block::Text("hi".into())], |_| {}).unwrap_err().contains("no session"));
+}
+
+#[test]
+fn acp_sends_an_image_and_reads_what_the_agent_can_be_sent() {
+    // Hermes says `true`; the spec's own form is an object. Both mean the same, and neither is required.
+    let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1,
+        "agentCapabilities": {"promptCapabilities": {"image": true}},
+        "agentInfo": {"name": "hermes"}}})));
+    let mut agent = acp::Agent::new(pipe);
+    agent.initialize().unwrap();
+    assert!(agent.caps.image, "an image may be sent");
+    assert!(!agent.caps.embedded_context, "no embedded context");
+    // An agent that offers them as ACP's own objects means the same.
+    let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1,
+        "agentCapabilities": {"promptCapabilities": {"image": {}, "embeddedContext": {}}}}})));
+    let mut agent = acp::Agent::new(pipe);
+    agent.initialize().unwrap();
+    assert!(agent.caps.image && agent.caps.embedded_context);
+
+    // A picture goes out base64-encoded, as ACP has it.
+    let pipe = Pipe::default()
+        .says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s"}})))
+        .says(line(json!({"jsonrpc": "2.0", "id": 2, "result": {"stopReason": "end_turn"}})));
+    let seen = pipe.clone();
+    let mut agent = acp::Agent::new(pipe);
+    agent.new_session("/w", &[]).unwrap();
+    let blocks = [acp::Block::Text("look".into()), acp::Block::Image { mime: "image/png".into(), bytes: vec![1, 2, 3, 254] }];
+    agent.prompt(&blocks, |_| {}).unwrap();
+    let sent: Value = serde_json::from_str(&seen.sent()[1]).unwrap();
+    assert_eq!(sent["params"]["prompt"][0]["type"], "text");
+    assert_eq!(sent["params"]["prompt"][1]["type"], "image");
+    assert_eq!(sent["params"]["prompt"][1]["mimeType"], "image/png");
+    assert_eq!(sent["params"]["prompt"][1]["data"], crate::attach::base64(&[1, 2, 3, 254]));
 }
 
 #[test]

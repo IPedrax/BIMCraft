@@ -65,4 +65,8 @@ What comes from the network is hostile, and what goes out is the user's:
   `Chat` keeps the live process (`Chat::agent`, started on the first message) so its session carries from message to message; the
   command is the user's (`Settings > Assistant`), and it is a command line split on whitespace (`acp::Spec::parse`). Its key, model and
   bill are its own: `complete` never touches it (it returns an error if asked). Verified against a real agent (`hermes acp`): the
-  handshake, the streamed `agent_message_chunk` and the final `stopReason` are as the spec has them.
+  handshake, the streamed `agent_message_chunk` and the final `stopReason` are as the spec has them. What goes with a message is
+  ACP's content blocks (`Block`): its words, a text block for the view open in the window and what is selected in it (the snapshot a
+  connected agent is given, `BimApp::desktop_context`), and an image block for a picture of the view (`BimApp::view_png`, the
+  processor's own renderer — a plan, a section or an elevation). `Caps` is what the agent said it can be sent (`promptCapabilities`,
+  ACP's object form or a plain `true`), and a picture it takes none of is left out with a note rather than failing the message.

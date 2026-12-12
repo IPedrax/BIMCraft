@@ -67,6 +67,11 @@ pub struct State {
     pub(crate) input: String,
     /// The command that starts the local agent (ACP) the "Local agent" choice runs, as the user typed it (`hermes acp`).
     pub(crate) agent_command: String,
+    /// What of the project goes with the next message to the local agent: the active view, what is selected, and a picture of the
+    /// view. The three chips beside Attach.
+    pub(crate) context_view: bool,
+    pub(crate) context_selection: bool,
+    pub(crate) context_shot: bool,
     /// The providers the user has agreed to send the project's contents to, this session.
     agreed: BTreeSet<&'static str>,
     /// The providers the Classification Manager has been agreed to send its briefs to, this session.
@@ -109,6 +114,9 @@ impl Default for State {
             problem: None,
             input: String::new(),
             agent_command: String::new(),
+            context_view: true,
+            context_selection: true,
+            context_shot: false,
             agreed: BTreeSet::new(),
             classify_agreed: BTreeSet::new(),
             env: |name| std::env::var(name).ok(),
@@ -645,6 +653,18 @@ impl BimApp {
         );
     }
 
+    /// The active view as a PNG, for the local agent: a plan, a section or an elevation, drawn on the processor as the export
+    /// draws them. The 3D view is drawn on the graphics card, so a picture of it is not made here yet.
+    fn view_png(&self) -> Result<Vec<u8>, String> {
+        let m = &self.session.model;
+        let (w, h) = (1600, 1200);
+        match self.sheet {
+            crate::Sheet::Plan(id) => bimcraft_core::render::png(&bimcraft_core::render::plan(m, id, w, h)),
+            crate::Sheet::Section(id) => bimcraft_core::render::section_png(m, id, bimcraft_core::render::section_fit(m, id, w, h)),
+            _ => Err("a picture is made of a plan, a section or an elevation: the 3D view is drawn on the graphics card".into()),
+        }
+    }
+
     /// The agreement said once, then the box the user writes in: a frame holding the files picked, the text, and a row with Attach,
     /// the keys and Send (Stop while a message is worked on). Enter sends and Shift+Enter starts a new line, as in Claude Code.
     fn assistant_input(&mut self, ui: &mut Ui) {
@@ -711,6 +731,15 @@ impl BimApp {
                     .add_enabled(self.assistant.chat.is_some(), egui::Button::new(t("Attach")).small())
                     .on_hover_text(t("Pick text files or pictures, or drop them here"))
                     .clicked();
+                // The local agent is told of the project as a connected agent is: the view, what is selected, a picture of it.
+                if self.assistant.provider == Provider::Local {
+                    ui.toggle_value(&mut self.assistant.context_view, t("View"))
+                        .on_hover_text(t("Tell the agent which view is open, and what kind it is"));
+                    ui.toggle_value(&mut self.assistant.context_selection, t("Selection"))
+                        .on_hover_text(t("Tell the agent what is selected in the window"));
+                    ui.toggle_value(&mut self.assistant.context_shot, t("Picture"))
+                        .on_hover_text(t("Send a picture of the active view (a plan, a section or an elevation)"));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if busy {
                         stop = ui.button(t("Stop")).clicked();
@@ -764,17 +793,35 @@ impl BimApp {
             self.session.path.as_deref().and_then(std::path::Path::parent).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         let mcp =
             vec![bimcraft_assistant::acp::Mcp::bimcraft(&bimcraft_pyaddins::skill::cli_beside().to_string_lossy(), !self.agents.edit)];
+        // What of the project goes with the message, read before the palette's state is borrowed: the same snapshot a connected
+        // agent is given, and a picture of the view when the user asked for one.
+        let context = self.desktop_context().unwrap_or(serde_json::Value::Null);
+        let shot = if self.assistant.provider == Provider::Local && self.assistant.context_shot { Some(self.view_png()) } else { None };
         let a = &mut self.assistant;
         let key = a.key();
         let locked = a.locked() && a.env_key().is_none();
         let text = std::mem::take(&mut a.input);
         let Some(chat) = a.chat.as_mut() else { return };
         if a.provider == Provider::Local {
+            let mut blocks = vec![bimcraft_assistant::acp::Block::Text(text.clone())];
+            if a.context_view {
+                let view = &context["active_view"];
+                let said = if view.is_null() { "none (the start page, or a family document)".to_string() } else { view.to_string() };
+                blocks.push(bimcraft_assistant::acp::Block::Text(format!("The view open in the window: {said}")));
+            }
+            if a.context_selection {
+                blocks.push(bimcraft_assistant::acp::Block::Text(format!("The elements selected in the window: {}", context["selection"])));
+            }
+            match shot {
+                Some(Ok(bytes)) => blocks.push(bimcraft_assistant::acp::Block::Image { mime: "image/png".into(), bytes }),
+                Some(Err(e)) => blocks.push(bimcraft_assistant::acp::Block::Text(format!("(no picture of the view: {e})"))),
+                None => {}
+            }
             chat.set_agent(Some(bimcraft_assistant::acp::Spec::parse(&a.agent_command, &cwd, mcp)));
             (chat.provider, chat.model) = (a.provider, String::new());
-            let ctx = ctx.clone();
-            chat.wake = Arc::new(move || ctx.request_repaint());
-            chat.send(&text, "");
+            let repaint = ctx.clone();
+            chat.wake = Arc::new(move || repaint.request_repaint());
+            chat.send_agent(&text, blocks);
             if !chat.busy() {
                 a.input = text;
             }

@@ -145,11 +145,13 @@ pub struct Agent<T: Transport> {
     session: Option<String>,
     /// What the agent said it is, from `initialize`.
     pub info: String,
+    /// What it said it can be sent, from `initialize`.
+    pub caps: Caps,
 }
 
 impl<T: Transport> Agent<T> {
     pub fn new(transport: T) -> Agent<T> {
-        Agent { transport, next: 0, session: None, info: String::new() }
+        Agent { transport, next: 0, session: None, info: String::new(), caps: Caps::default() }
     }
 
     /// The session the agent is working in, once one is open.
@@ -165,6 +167,8 @@ impl<T: Transport> Agent<T> {
         let result = self.answer(id)?;
         self.info =
             result["agentInfo"]["title"].as_str().or_else(|| result["agentInfo"]["name"].as_str()).unwrap_or("the agent").to_string();
+        let prompt = &result["agentCapabilities"]["promptCapabilities"];
+        self.caps = Caps { image: offered(&prompt["image"]), embedded_context: offered(&prompt["embeddedContext"]) };
         Ok(result)
     }
 
@@ -178,14 +182,14 @@ impl<T: Transport> Agent<T> {
         Ok(session)
     }
 
-    /// `session/prompt`: one message of the user's, and the agent works until it is done. Every `session/update` on the way is
-    /// given to `seen`; a request the agent makes of this client (a permission, a file, a terminal) is answered here — a file or a
-    /// terminal is refused, and a permission is refused too (the agent works on the project through MCP, not on the user's disk).
-    /// Answers the stop reason.
-    pub fn prompt(&mut self, text: &str, mut seen: impl FnMut(Update)) -> Result<String, String> {
+    /// `session/prompt`: one message of the user's — its words, and any pictures or context with them — and the agent works until
+    /// it is done. Every `session/update` on the way is given to `seen`; a request the agent makes of this client (a permission, a
+    /// file, a terminal) is answered here — a file or a terminal is refused, and a permission is refused too (the agent works on the
+    /// project through MCP, not on the user's disk). Answers the stop reason.
+    pub fn prompt(&mut self, blocks: &[Block], mut seen: impl FnMut(Update)) -> Result<String, String> {
         let session = self.session.clone().ok_or_else(|| "no session is open with the agent".to_string())?;
         let id = self.id();
-        self.transport.send(&request(id, "session/prompt", prompt_params(&session, text)))?;
+        self.transport.send(&request(id, "session/prompt", prompt_params(&session, blocks)))?;
         loop {
             let line = self.transport.recv()?;
             let value = parse(&line)?;
@@ -264,9 +268,9 @@ fn new_session_params(cwd: &str, mcp: &[Mcp]) -> Value {
     json!({ "cwd": cwd, "mcpServers": mcp.iter().map(Mcp::json).collect::<Vec<_>>() })
 }
 
-/// The params of `session/prompt`: one text block, as the spec's prompt has it.
-fn prompt_params(session: &str, text: &str) -> Value {
-    json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] })
+/// The params of `session/prompt`: the content blocks, as the spec's prompt has them.
+fn prompt_params(session: &str, blocks: &[Block]) -> Value {
+    json!({ "sessionId": session, "prompt": blocks.iter().map(Block::json).collect::<Vec<_>>() })
 }
 
 /// One JSON-RPC request, as a line.
@@ -316,6 +320,39 @@ fn text_of(content: &Value) -> Option<String> {
     content["text"].as_str().map(str::to_string)
 }
 
+/// One piece of what the user sends the agent. ACP's content blocks, of the kinds this client sends: its words, or a picture.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Block {
+    Text(String),
+    /// A picture, by its bytes and its type (`image/png`); base64 is what goes out, as ACP has it.
+    Image {
+        mime: String,
+        bytes: Vec<u8>,
+    },
+}
+
+impl Block {
+    fn json(&self) -> Value {
+        match self {
+            Block::Text(text) => json!({ "type": "text", "text": text }),
+            Block::Image { mime, bytes } => json!({ "type": "image", "mimeType": mime, "data": crate::attach::base64(bytes) }),
+        }
+    }
+}
+
+/// What the agent said it can be sent in a prompt (`initialize`'s `agentCapabilities.promptCapabilities`): an image, and an
+/// embedded text resource. ACP has the fields as objects (`{"image": {}}`); an agent that says `true` means the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Caps {
+    pub image: bool,
+    pub embedded_context: bool,
+}
+
+/// Whether a capability is offered: as ACP's own object, or as a plain `true`.
+fn offered(v: &Value) -> bool {
+    v.is_object() || v.as_bool() == Some(true)
+}
+
 /// What the palette hands the chat to run a local agent: the command as the user typed it, where it works, and the MCP servers it
 /// is given (BIMCraft's own, so it manages the open project).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -354,10 +391,16 @@ pub fn start(spec: &Spec) -> Result<Agent<Stdio>, String> {
 
 /// One whole turn with a live agent: the message, and what it answered. Its tools it runs itself, through the MCP server it was
 /// given, so nothing of the project is touched here.
-pub fn turn(agent: &mut Agent<Stdio>, text: &str) -> Result<crate::Reply, String> {
+pub fn turn(agent: &mut Agent<Stdio>, blocks: &[Block]) -> Result<crate::Reply, String> {
     let mut says = String::new();
     let mut thinks = String::new();
-    agent.prompt(text, |update| match update {
+    // A picture an agent cannot take is left out rather than failing the whole message.
+    let takes_pictures = agent.caps.image;
+    let send: Vec<Block> = blocks.iter().filter(|b| takes_pictures || !matches!(b, Block::Image { .. })).cloned().collect();
+    if send.len() != blocks.len() {
+        thinks.push_str("(the agent takes no pictures: one was left out)\n");
+    }
+    agent.prompt(&send, |update| match update {
         Update::Says(t) => says.push_str(&t),
         Update::Thinks(t) => thinks.push_str(&t),
         Update::Tool { .. } | Update::Note(_) => {}

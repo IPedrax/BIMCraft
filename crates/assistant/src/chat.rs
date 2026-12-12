@@ -207,7 +207,7 @@ impl Chat {
             return;
         }
         if self.provider == Provider::Local {
-            return self.send_local(text);
+            return self.send_local(text, vec![acp::Block::Text(text.trim().to_string())]);
         }
         if !key_ok(key) {
             return self.note("Give a key and a model id first.");
@@ -235,11 +235,21 @@ impl Chat {
         Some(files)
     }
 
+    /// Sends the user's message to the local agent with the context the palette gathered — its words, and any blocks with them
+    /// (a picture of the view, the selection, the active view). The message is shown in the log; the blocks are what the agent is
+    /// given. Refused, with a note, when a message is already being worked on.
+    pub fn send_agent(&mut self, text: &str, blocks: Vec<acp::Block>) {
+        if self.busy() || text.trim().is_empty() {
+            return;
+        }
+        self.send_local(text, blocks);
+    }
+
     /// Sends the user's message to the local agent (ACP). The agent is started once, on the first message, and given BIMCraft's
     /// own MCP server at `session/new`, so it manages the project open in the window through the same tools the built-in assistant
     /// calls; its session carries from message to message. It keeps its own key and its own model. Refused, with a note, when no
     /// command is set (Settings > Assistant) or a message is already being worked on.
-    fn send_local(&mut self, text: &str) {
+    fn send_local(&mut self, text: &str, blocks: Vec<acp::Block>) {
         let Some(spec) = self.agent_spec.clone() else {
             return self.note("Set the local agent's command first, in Settings > Assistant.");
         };
@@ -271,7 +281,6 @@ impl Chat {
         };
         let (tx, rx) = channel();
         let wake = Arc::clone(&self.wake);
-        let said = text.to_string();
         let started = std::thread::Builder::new().name("assistant-agent".into()).spawn(move || {
             let reply = (|| {
                 let mut held = held.lock().map_err(|_| "the local agent is not there".to_string())?;
@@ -279,7 +288,7 @@ impl Chat {
                     *held = Some(acp::start(&spec)?);
                 }
                 let agent = held.as_mut().ok_or_else(|| "the local agent is not there".to_string())?;
-                acp::turn(agent, &said)
+                acp::turn(agent, &blocks)
             })();
             let _ = tx.send(reply);
             wake();
