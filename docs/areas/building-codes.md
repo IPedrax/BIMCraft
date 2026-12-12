@@ -219,6 +219,13 @@ its candidates from the lookup and culling by box and height brought it to under
 - If it only changes another code, it is an amendment (`amends`), and holds only what it changes.
 - A preset in `presets.json` if it makes a region.
 
+**Ukraine.** `architectural/ua-dbn.json` is the Ukrainian **building code**, not the drawing standard: DBN V.2.2-15:2019
+with Change 1 for dwellings, DBN V.2.2-9:2018 with Change 1 for public buildings, DBN V.2.2-40:2018 with Changes 1-3 for
+accessibility, DBN V.1.1-7:2016 for escape, and DBN V.2.6-31:2021 for the thermal envelope. Its `checked` is empty until
+someone reads the official text. The Ukrainian technical standard for drawings (DSTU B A.2.4-4:2009, in `standards/ua.rs`)
+is a separate mechanism, under Manage > Technical Standards, and is not changed by this code. In its file the names of DBN and
+DSTU are Latin, never Cyrillic; the names of rooms stay Ukrainian, so a room called `Спальня` is held to the bedroom's rules.
+
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:
 [structure and MEP](structure-and-mep.md).

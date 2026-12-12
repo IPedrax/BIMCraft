@@ -26,7 +26,7 @@ fn broken(s: &mut Session, id: u64) -> Vec<String> {
 fn every_code_reads_names_its_sources_and_keeps_its_own_rules() {
     let all: Vec<&BuildingCode> = of(Discipline::Architectural).collect();
     let names: Vec<&str> = all.iter().map(|c| c.code.as_str()).collect();
-    assert_eq!(names, ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis", "it-dm-1975", "it-fvg"]);
+    assert_eq!(names, ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis", "it-dm-1975", "it-fvg", "ua-dbn"]);
     for c in all {
         assert!(!c.name.is_empty() && !c.note.is_empty(), "{}", c.code);
         assert!(c.code == GENERIC || !c.references.is_empty(), "{} names no source", c.code);
@@ -49,7 +49,7 @@ fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));
     assert_eq!(r["code"], "generic");
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(8));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(9));
     assert_eq!(r["stairs"]["riser"], 180.0, "a stair as it always was");
     assert_eq!(r["stairs"]["going"], 280.0);
 
@@ -62,7 +62,7 @@ fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     assert_eq!(s.history(), ["Building Codes"]);
 
     let e = s.execute("building_code", &json!({"set": "nec"})).unwrap_err();
-    assert!(e.contains("generic, nbr-9050, nbr-9077, ibc, din, jis"), "{e}");
+    assert!(e.contains("generic, nbr-9050, nbr-9077, ibc, din, jis, it-dm-1975, it-fvg, ua-dbn"), "{e}");
 }
 
 #[test]
