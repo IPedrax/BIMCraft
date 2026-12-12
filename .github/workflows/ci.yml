@@ -52,7 +52,8 @@ jobs:
           # 150 for Windows: on 2026-12-07 a green run took 85 minutes, and with 31 pull requests joined over it the next was cut
           # off at 100 in the desktop's tests, 2,393 of 2,464 reported and none failing.
           - { name: Windows, runner: windows-latest, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
-          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          # A slow macOS run reached 120 minutes with 1,534 of 2,661 desktop tests passed so far.
+          - { name: macOS, runner: macos-15, timeout: 180, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
 
