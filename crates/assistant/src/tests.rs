@@ -1432,6 +1432,18 @@ fn acp_sends_an_image_and_reads_what_the_agent_can_be_sent() {
 }
 
 #[test]
+fn acp_a_command_line_becomes_a_command_and_its_arguments_and_an_empty_one_is_not_ready() {
+    let spec = acp::Spec::parse("hermes acp --flag", "/w", Vec::new());
+    assert_eq!(spec.command, "hermes");
+    assert_eq!(spec.args, vec!["acp", "--flag"]);
+    assert_eq!(spec.cwd, "/w");
+    assert!(spec.ready());
+    // Nothing to start: the chat says so rather than trying.
+    assert!(!acp::Spec::parse("   ", "/w", Vec::new()).ready());
+    assert!(acp::start(&acp::Spec::parse("", "/w", Vec::new())).is_err());
+}
+
+#[test]
 fn acp_cancels_the_work_in_flight_with_a_notification() {
     let pipe = Pipe::default().says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s-1"}})));
     let seen = pipe.clone();

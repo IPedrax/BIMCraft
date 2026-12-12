@@ -87,16 +87,21 @@ pub struct Stdio {
 }
 
 impl Stdio {
-    /// Starts `command` with `args` in `cwd`. A command that cannot be started is an error for the chat to show.
+    /// Starts `command` with `args` in `cwd`. A command that cannot be started is an error for the chat to show. An empty `cwd`
+    /// (a project not yet saved) leaves the agent in the window's own folder, rather than being passed on as a folder that is not
+    /// there — which the system reports as the command itself not being found.
     pub fn start(command: &str, args: &[String], cwd: &str) -> Result<Stdio, String> {
-        let mut child = Command::new(command)
-            .args(args)
-            .current_dir(cwd)
-            .stdin(ChildStdio::piped())
-            .stdout(ChildStdio::piped())
-            .stderr(ChildStdio::null())
-            .spawn()
-            .map_err(|e| format!("could not start the agent `{command}`: {e}"))?;
+        let mut start = Command::new(command);
+        start.args(args);
+        if !cwd.is_empty() {
+            start.current_dir(cwd);
+        }
+        let mut child = start.stdin(ChildStdio::piped()).stdout(ChildStdio::piped()).stderr(ChildStdio::null()).spawn().map_err(|e| {
+            match cwd.is_empty() {
+                true => format!("could not start the agent `{command}`: {e}"),
+                false => format!("could not start the agent `{command}` in {cwd}: {e}"),
+            }
+        })?;
         let stdin = child.stdin.take().ok_or_else(|| "the agent has no standard input".to_string())?;
         let out = BufReader::new(child.stdout.take().ok_or_else(|| "the agent has no standard output".to_string())?);
         Ok(Stdio { child, stdin, out })

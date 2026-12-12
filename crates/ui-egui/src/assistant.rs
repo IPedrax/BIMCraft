@@ -787,10 +787,17 @@ impl BimApp {
         if self.cowork.is_some() {
             return self.send_in_session(ctx);
         }
-        // A local agent (ACP) works in the project's own folder, and is given BIMCraft's own MCP server so it manages the project
-        // open in this window; the server is read-only when the window lets agents only read.
-        let cwd =
-            self.session.path.as_deref().and_then(std::path::Path::parent).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        // A local agent (ACP) works in the project's own folder — the window's, for a project not yet saved — and is given
+        // BIMCraft's own MCP server so it manages the project open in this window; the server is read-only when the window lets
+        // agents only read.
+        let cwd = self
+            .session
+            .path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(|d| d.to_string_lossy().into_owned())
+            .or_else(|| std::env::current_dir().ok().map(|d| d.to_string_lossy().into_owned()))
+            .unwrap_or_default();
         let mcp =
             vec![bimcraft_assistant::acp::Mcp::bimcraft(&bimcraft_pyaddins::skill::cli_beside().to_string_lossy(), !self.agents.edit)];
         // What of the project goes with the message, read before the palette's state is borrowed: the same snapshot a connected
