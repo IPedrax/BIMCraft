@@ -443,6 +443,69 @@ fn tab_in_a_section_reaches_a_part_of_the_wall_it_looks_at() {
     assert_eq!(h.state().curtain_part, Some((id, Cell { column: 0, row: 1 })), "the upper row");
 }
 
+// ---------- mixing curtain parts and project owners ----------
+
+const REAR_WALL: &str = r#"wall {"points":[[0,1000],[4000,1000]],"height":6000}"#;
+
+fn mixed_tab_cycle(h: &mut Harness<BimApp>, at: Pos2, view: &str) {
+    use bimcraft_core::curtain::Address::Cell;
+    let front = tall_wall(h);
+    let rear = walls(h).into_iter().find_map(|(id, _)| (id != front).then_some(id)).unwrap();
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "the first click takes the curtain wall in {view}");
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })));
+
+    key(h, Key::Tab);
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "one Tab from the panel takes the whole curtain wall in {view}");
+    assert_eq!(h.state().curtain_part, None, "the whole-wall stop leaves the panel");
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().project_tab.current(), Some(rear), "the next Tab preselects the rear wall in {view}");
+    click_at(h, at);
+    assert_eq!(h.state().selection, [rear], "Tab and click take the rear wall in {view}");
+    assert_eq!(h.state().curtain_part, None);
+
+    key(h, Key::Tab);
+    click_at(h, at);
+    assert_eq!(h.state().selection, [front], "the cycle wraps to the front wall in {view}");
+    assert_eq!(h.state().curtain_part, None);
+
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })), "parts remain reachable after wrapping");
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, None);
+    h.hover_at(at + vec2(4., 0.));
+    h.run();
+    key(h, Key::Tab);
+    assert_eq!(h.state().curtain_part, Some((front, Cell { column: 0, row: 1 })), "moving within the panel resets the cycle");
+}
+
+#[test]
+fn mixed_curtain_tab_stops_at_the_whole_wall_then_reaches_the_rear_wall_in_a_section() {
+    let mut h = app(&format!("{TALL}\n{REAR_WALL}\nsection {{\"start\":[-1000,-3000],\"end\":[9000,-3000]}}"));
+    let id = find(&h, |e| matches!(e, Element::Section(_)));
+    h.state_mut().open_sheet(Sheet::Section(id));
+    h.run();
+    h.run();
+    let at = h.state().screen(P2(2000., 4500.));
+    mixed_tab_cycle(&mut h, at, "section");
+}
+
+#[test]
+fn mixed_curtain_tab_stops_at_the_whole_wall_then_reaches_the_rear_wall_in_3d() {
+    let mut h =
+        app(&format!("{TALL}\n{REAR_WALL}\ncamera {}", r#"{"name":"Facing curtain","eye":[2000,-12000,3000],"target":[2000,1000,3000]}"#));
+    let id = find(&h, |e| matches!(e, Element::View3D(_)));
+    h.state_mut().open_3d(Some(id));
+    h.run();
+    h.run();
+    let at = h.state().screen3([1000., 0., 4500.]);
+    mixed_tab_cycle(&mut h, at, "3d");
+}
+
 // ---------- grids by hand, and parts by Tab ----------
 
 fn manual_lines(h: &Harness<BimApp>, id: Id) -> Vec<f64> {

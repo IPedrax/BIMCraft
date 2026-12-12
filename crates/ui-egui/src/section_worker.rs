@@ -3,7 +3,7 @@ use crate::view_worker::Cancel;
 use bimcraft_core::model::{Id, Model};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub(super) struct Request {
@@ -44,8 +44,26 @@ pub(super) struct Frame {
     pub pixels: View,
     pub image: Option<Arc<Image>>,
     pub drawing: render::Drawing,
+    pub picking: PickWork,
     pub rebuilt: bool,
     pub levels: std::collections::BTreeMap<Id, (f64, f64)>,
+}
+
+/// The displayed section may query the worker's prepared geometry. Release the shared
+/// reference before editing it in place for a new model state.
+#[derive(Clone, Default)]
+pub(super) struct PickWork(Arc<Mutex<Option<Arc<render::SectionWork>>>>);
+
+impl PickWork {
+    pub fn get(&self) -> Option<Arc<render::SectionWork>> {
+        self.0.lock().ok()?.clone()
+    }
+
+    fn set(&self, work: Option<Arc<render::SectionWork>>) {
+        if let Ok(mut shared) = self.0.lock() {
+            *shared = work;
+        }
+    }
 }
 
 type Base = (Id, View, View, render::SectionOverlay, Option<Arc<Image>>);
@@ -54,6 +72,7 @@ type Base = (Id, View, View, render::SectionOverlay, Option<Arc<Image>>);
 pub(super) struct Renderer {
     model: Option<Arc<Model>>,
     work: Option<Arc<render::SectionWork>>,
+    picking: PickWork,
     base: Option<Base>,
     /// What the last picture was made of, for the same picture after an edit to be made from it.
     kept: Option<render::SectionKept>,
@@ -167,6 +186,7 @@ impl Renderer {
             if let Some(making) = self.card.take() {
                 making.stop();
             }
+            self.picking.set(None);
             // The snapshot before's work brought up to date, where what changed tells what it reaches.
             let again = match (&self.model, self.work.as_mut().and_then(Arc::get_mut)) {
                 (Some(before), Some(work)) => work.update_in_place(before, m, cancelled)?,
@@ -251,7 +271,17 @@ impl Renderer {
             Arc::make_mut(image).retint_section(&request.tints);
         }
         let drawing = overlay.draw_cancellable(m, picture.as_deref(), cancelled)?;
-        Some(Frame { request, view, pixels, image: picture.clone(), drawing, rebuilt, levels: overlay.levels().clone() })
+        self.picking.set(Some(work_arc));
+        Some(Frame {
+            request,
+            view,
+            pixels,
+            image: picture.clone(),
+            drawing,
+            picking: self.picking.clone(),
+            rebuilt,
+            levels: overlay.levels().clone(),
+        })
     }
 }
 

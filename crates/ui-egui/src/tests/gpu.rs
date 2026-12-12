@@ -382,3 +382,36 @@ fn what_the_view_sees_through_is_drawn_on_the_card_and_picked_through_its_mesh()
     assert_eq!(h.state().selection, [door]);
     assert!(h.state().orbit.on_card);
 }
+
+#[test]
+fn a_cap_on_the_card_seeds_project_preselection_only_while_the_cap_is_drawn() {
+    let Some(gpu) = headless() else {
+        eprintln!("no graphics adapter here: a cap on the card is not picked");
+        return;
+    };
+    let mut h = app(
+        r#"family {"name":"Prism","category":"generic","types":{"A":{}},"options":{"cut_in_views":true},"forms":[{"profile":[[-500,-500],[500,-500],[500,500],[-500,500]],"to":1000}]}
+component {"family":"Prism","type":"A","at":[5000,0]}"#,
+    );
+    h.state_mut().card = Card::with(gpu);
+    h.state_mut().run("section_box", json!({"min":[4800,-300,200],"max":[5200,300,800]}));
+    press(&mut h, "Default 3D View");
+    let cam = h.state().orbit.camera.unwrap();
+    h.state_mut().orbit.camera =
+        Some(bimcraft_core::view3d::Camera { azimuth: -90., elevation: 0., target: [5000., 0., 500.], scale: 0.4, lens: None, ..cam });
+    h.run();
+    assert!(h.state().orbit.on_card, "the card drew it: {:?}", h.state().card.note);
+    let prism = find(&h, |e| matches!(e, Element::Component(c) if c.family == "Prism"));
+    let caps = h.state().orbit.caps_shown().0.unwrap();
+    assert!(caps.tris.iter().any(|t| t.owner == prism && t.p.iter().all(|p| (p[1] + 300.).abs() < 1e-6)));
+    let at = h.state().screen3([5140., -300., 580.]);
+    h.hover_at(at);
+    h.run();
+    assert_eq!(h.state().project_tab.current(), Some(prism), "the cap is the only geometry at the pointer");
+    h.state_mut().cut_fills_3d = false;
+    h.run();
+    h.run();
+    assert!(h.state().orbit.on_card);
+    assert!(h.state().orbit.caps_shown().0.is_none());
+    assert_eq!(h.state().project_tab.current(), None, "the hollow display has no owner there");
+}

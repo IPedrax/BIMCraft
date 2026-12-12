@@ -320,6 +320,19 @@ pub fn line_outside_convex(line: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
     out
 }
 
+/// The interpolated depth at a pixel covered by a projected triangle.
+pub(crate) fn depth_at([a, b, c]: [(f64, f64, f64); 3], (x, y): (f64, f64)) -> Option<f64> {
+    let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    if !area.is_finite() || area.abs() <= 1e-12 {
+        return None;
+    }
+    let wa = ((b.0 - x) * (c.1 - y) - (b.1 - y) * (c.0 - x)) / area;
+    let wb = ((c.0 - x) * (a.1 - y) - (c.1 - y) * (a.0 - x)) / area;
+    let wc = 1.0 - wa - wb;
+    let z = wa * a.2 + wb * b.2 + wc * c.2;
+    (wa >= -1e-9 && wb >= -1e-9 && wc >= -1e-9 && z.is_finite()).then_some(z)
+}
+
 /// How far along `a`→`b` the point nearest `p` lies, from 0 at `a` to 1 at `b`.
 pub fn param_on_segment(p: P2, a: P2, b: P2) -> f64 {
     let d = b - a;

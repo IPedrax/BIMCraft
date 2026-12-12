@@ -910,6 +910,14 @@ each plan measuring from its own level. A plan following a template that control
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
 
+## Selecting overlapping project elements
+
+In a 3D view, section or elevation, move the pointer over the elements and press Tab to reach the next candidate underneath.
+The status bar names the candidate, and the view highlights it, including an outline for concealed geometry. Click to
+select it. Press Tab again to continue or Shift+Tab to cycle backward. Moving the pointer or switching views starts
+again with the ordinary front pick. The cycle skips hidden elements and geometry outside the view's clipping limits.
+Tab visits connected chains and the parts of a selected curtain wall before continuing to the owners behind them.
+
 ## Reference planes in views
 
 A project's reference plane (`hosting.rs`) is drawn as Revit draws one. In every plan, an upright one is a dashed line along it in
