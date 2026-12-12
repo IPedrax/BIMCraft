@@ -1681,22 +1681,33 @@ refused by a build that reads up to 20, and a family file, which has no format, 
 
 ## Symbol sets
 
-A symbol set (`symbol_set.rs`) is families that are a plan symbol and nothing else, loaded on demand and never part of a new
-project: the starter fixtures (`fixtures.rs`) are in every project, and 76 more would crowd every family list. The
-`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load AREI Symbols
+A symbol set (`symbol_set.rs`) is families drawn as plan symbols, loaded on demand and never part of a new project: the
+starter fixtures (`fixtures.rs`) are in every project, and 54 more would crowd every family list. The
+`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load IEC 60617 Symbols
 button runs it); a family the project has by that name stays as it is, so loading twice changes nothing and an edited family is
-never overwritten (`loaded` and `kept` in the reply). Each family has one type, `Standard`, no forms, and the symbols of
-`crates/core/data/arei-symbols.json`, in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a
-switch is in category `switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting`
-and everything else (appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture
-tools list their own kinds and the others are placed with the Component tool. They have no connectors, loads or 3D forms: they
-are plan symbols only for now, and a family without a connector raises no warning in `inspect`.
+never overwritten (`loaded` and `kept` in the reply). The families are read from `crates/core/data/iec-60617-symbols.json`,
+their symbols in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a switch is in category
+`switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting` and everything else
+(appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture tools list their own
+kinds and the others are placed with the Component tool.
 
-The `arei` set is the graphical symbols of Table 2.23 of the AREI/RGIE (FOD Economie, Book 1), redrawn originally. The names
-are those printed in its Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The
-symbols are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks
-the language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch
-and every other language the English.
+Switch, Push button, Socket, Heater and Water heater are parametric: what the source draws as separate symbols are their types
+(single-, two- and three-pole, two-way, intermediate, with locator or signal lamp, dimmer, pull cord, delayed; a socket's
+count, protective contact, child protection and switch), the strokes switched by the type's values through each symbol's
+`visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
+`Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
+(0 right, 1 above, 2 left, 3 below), where it goes; a switch has a second label, `Circuit 2` and `Show Circuit 2`, for a
+switch that serves two. An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
+socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
+freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
+only, and a family without a connector raises no warning in `inspect`.
+
+`iec60617` is IEC 60617's graphical symbols for installation plans as Table 2.23 of the Belgian AREI/RGIE (FOD Economie,
+Book 1) prints them, redrawn originally; `arei`, the set's old name, still loads it. The names are those printed in the
+AREI/RGIE's Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The symbols
+are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks the
+language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch and every
+other language the English.
 
 
 ## Nested families

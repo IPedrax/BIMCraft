@@ -106,7 +106,7 @@ The rule goes in `CLAUDE.md`'s Rules, and a test enforces it (see [Enforcement](
 | `data/plumbing.json` | `plumbing.rs`, `water.rs`, `drainage.rs` | five fixtures: flows, weights, UHC, drain DN |
 | `data/building-demand.json` (#458, #483) | `building_demand.rs` | a building's demand: Celesc, Cemig, Fecoergs, Hidropan, Spain, Portugal, France, NEC |
 | `data/entrance-categories.json` (#484) | `entrance.rs` | entrance categories of Fecoergs, Hidropan, Energisa, Equatorial, Copel |
-| `data/arei-symbols.json` | `symbol_set.rs` | plan symbols. This is drafting, not a code, so it stays where it is. |
+| `data/iec-60617-symbols.json` | `symbol_set.rs` | plan symbols. This is drafting, not a code, so it stays where it is. |
 
 ### Numbers that are still in Rust
 
