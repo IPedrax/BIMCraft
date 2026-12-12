@@ -285,7 +285,7 @@ msgstr ""
 msgid "A Shared family, or one that nests a Shared family, cannot be loaded here yet: the draft would hold two families."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:207
+#: crates/ui-egui/src/site/mod.rs:238
 msgid "A box of degrees"
 msgstr ""
 
@@ -383,7 +383,7 @@ msgstr ""
 msgid "A direction from the last point sticks to multiples of this angle, from east and from the line before; a dashed guide shows it"
 msgstr "Una direzione dall'ultimo punto si blocca sui multipli di questo angolo, a partire da est e dalla linea precedente; lo mostra una guida tratteggiata"
 
-#: crates/ui-egui/src/site/mod.rs:206
+#: crates/ui-egui/src/site/mod.rs:237
 msgid "A distance round the project's origin"
 msgstr ""
 
@@ -3061,13 +3061,21 @@ msgstr ""
 msgid "Build"
 msgstr "Costruisci"
 
-#: crates/ui-egui/src/site/mod.rs:123
+#: crates/ui-egui/src/site/mod.rs:138
 #: crates/ui-egui/src/site/shell.rs:48
 #: crates/ui-egui/src/site/shell.rs:134
 msgid "Build Shell"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:121
+#: crates/ui-egui/src/site/mod.rs:527
+msgid "Build Shell for These…"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:528
+msgid "Build Shell for the buildings this import made or updated"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:136
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr ""
 
@@ -3427,8 +3435,8 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/shortcuts.rs:3751
 #: crates/ui-egui/src/shortcuts.rs:3837
 #: crates/ui-egui/src/site/map.rs:278
-#: crates/ui-egui/src/site/mod.rs:267
-#: crates/ui-egui/src/site/mod.rs:456
+#: crates/ui-egui/src/site/mod.rs:304
+#: crates/ui-egui/src/site/mod.rs:493
 #: crates/ui-egui/src/site/shell.rs:71
 #: crates/ui-egui/src/standards.rs:879
 #: crates/ui-egui/src/standards.rs:935
@@ -5140,7 +5148,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:679
 #: crates/ui-egui/src/shortcuts.rs:3576
-#: crates/ui-egui/src/site/mod.rs:487
+#: crates/ui-egui/src/site/mod.rs:524
 #: crates/ui-egui/src/steel.rs:483
 #: crates/ui-egui/src/table_edit.rs:358
 #: crates/ui-egui/src/underlay.rs:467
@@ -5662,7 +5670,7 @@ msgstr "Costruzione"
 msgid "Content"
 msgstr "Contenuto"
 
-#: crates/ui-egui/src/site/mod.rs:114
+#: crates/ui-egui/src/site/mod.rs:129
 msgid "Context"
 msgstr ""
 
@@ -5830,7 +5838,7 @@ msgstr "Rame"
 #: crates/ui-egui/src/lib.rs:7829
 #: crates/ui-egui/src/parameters.rs:1592
 #: crates/ui-egui/src/plugins.rs:555
-#: crates/ui-egui/src/site/mod.rs:83
+#: crates/ui-egui/src/site/mod.rs:87
 #: crates/ui-rune/src/ui/cowork.rs:64
 msgid "Copy"
 msgstr "Copia"
@@ -7036,7 +7044,7 @@ msgstr "Demolizioni"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:21158
+#: crates/core/src/commands.rs:21191
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -7135,7 +7143,7 @@ msgstr "Scollega sommità/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Scollega sommità/base: sommità e basi di muri e pilastri tornano indipendenti"
 
-#: crates/core/src/commands.rs:20951
+#: crates/core/src/commands.rs:20984
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -7806,7 +7814,7 @@ msgstr "Disegna la vista 3D con la scheda grafica"
 msgid "Draw the Framing System's contour, then Finish Edit Mode."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:208
+#: crates/ui-egui/src/site/mod.rs:239
 msgid "Draw the box on a map"
 msgstr ""
 
@@ -9252,7 +9260,7 @@ msgstr "Piedi e pollici"
 msgid "Feet per second"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:268
+#: crates/ui-egui/src/site/mod.rs:305
 msgid "Fetch"
 msgstr ""
 
@@ -9260,11 +9268,11 @@ msgstr ""
 msgid "Fetch OpenStreetMap"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:443
+#: crates/ui-egui/src/site/mod.rs:480
 msgid "Fetching"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:440
+#: crates/ui-egui/src/site/mod.rs:477
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr ""
 
@@ -10444,8 +10452,12 @@ msgstr ""
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr "Indica una chiave API nelle impostazioni dell'assistente, o imposta {} nell'ambiente."
 
-#: crates/ui-egui/src/site/mod.rs:257
+#: crates/ui-egui/src/site/mod.rs:294
 msgid "Give the area first: the query is made from its box."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:269
+msgid "Give the area first: the systems offered are the ones for its place."
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:611
@@ -10891,11 +10903,11 @@ msgstr "Offset altezza:"
 msgid "Height above floor"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:294
+#: crates/ui-egui/src/site/mod.rs:331
 msgid "Height of a building with none: `{}` is not a length"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:299
+#: crates/ui-egui/src/site/mod.rs:336
 msgid "Height of a level: `{}` is not a length"
 msgstr ""
 
@@ -11471,13 +11483,13 @@ msgstr "Importa parametri"
 msgid "Import Standard"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:117
-#: crates/ui-egui/src/site/mod.rs:176
-#: crates/ui-egui/src/site/mod.rs:431
+#: crates/ui-egui/src/site/mod.rs:132
+#: crates/ui-egui/src/site/mod.rs:193
+#: crates/ui-egui/src/site/mod.rs:463
 msgid "Import from OpenStreetMap"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:116
+#: crates/ui-egui/src/site/mod.rs:131
 msgid "Import from OpenStreetMap: the buildings round the site's place, fetched from Overpass, as masses on the ground"
 msgstr ""
 
@@ -15101,8 +15113,8 @@ msgstr "Ancora nessuno script: Nuovo script ne avvia uno, e un agente può scriv
 msgid "No sheet"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:237
-msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#: crates/ui-egui/src/site/mod.rs:229
+msgid "No site location is set. Draw the area on the map, or type a box of degrees: the site is placed at its centre."
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1308
@@ -16314,8 +16326,8 @@ msgstr "Sporto:"
 msgid "Overhead Lines"
 msgstr "Linee sopra il piano di taglio"
 
-#: crates/ui-egui/src/site/mod.rs:254
-#: crates/ui-egui/src/site/mod.rs:451
+#: crates/ui-egui/src/site/mod.rs:291
+#: crates/ui-egui/src/site/mod.rs:488
 msgid "Overpass query"
 msgstr ""
 
@@ -17259,7 +17271,7 @@ msgstr "Scegli linee che si incrociano, poi clicca dove va la quota."
 msgid "Pick more references, or click away from them where the dimension line goes; Tab steps over the faces, axes and corners of the element under the cursor. A picked reference clicked again is taken out, Backspace takes out the last, Esc starts over. Space steps Auto, Aligned, Horizontal, Vertical."
 msgstr "Scegli altri riferimenti, o clicca lontano da essi dove va la linea di quota; Tab scorre facce, assi e vertici dell'elemento sotto il cursore. Un riferimento cliccato di nuovo viene tolto, Backspace toglie l'ultimo, Esc ricomincia. Spazio passa tra Automatica, Allineata, Orizzontale, Verticale."
 
-#: crates/ui-egui/src/site/mod.rs:208
+#: crates/ui-egui/src/site/mod.rs:239
 msgid "Pick on Map…"
 msgstr ""
 
@@ -18424,7 +18436,7 @@ msgstr "Dimensione del progetto"
 msgid "Project scale:"
 msgstr "Dimensione del progetto:"
 
-#: crates/ui-egui/src/site/mod.rs:234
+#: crates/ui-egui/src/site/mod.rs:266
 msgid "Projected coordinate system"
 msgstr ""
 
@@ -18617,7 +18629,7 @@ msgstr "Quantità"
 msgid "Query"
 msgstr "Interroga"
 
-#: crates/ui-egui/src/site/mod.rs:477
+#: crates/ui-egui/src/site/mod.rs:514
 msgid "Query used"
 msgstr ""
 
@@ -21399,10 +21411,6 @@ msgstr "Imposta: il piano di lavoro della vista, per nome o scelto nella vista (
 #: crates/ui-egui/src/editor/document.rs:2787
 msgid "Set: the work plane, a plane picked in the view (a point's, the level or a reference plane)"
 msgstr "Imposta: il piano di lavoro, un piano scelto nella vista (di un punto, il piano dell'edificio o un piano di riferimento)"
-
-#: crates/ui-egui/src/site/mod.rs:242
-msgid "Sets Manage > Location to this area's centre using the chosen system:"
-msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:919
 #: crates/ui-egui/src/lib.rs:5353
@@ -24497,8 +24505,8 @@ msgstr "Il progetto avrebbe allora {} avvisi."
 msgid "The project {} won't find its index any more."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:102
-msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#: crates/ui-egui/src/site/mod.rs:106
+msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Project Location > Location first."
 msgstr ""
 
 #: crates/ui-rune/src/discipline/standards.rs:54
@@ -24651,6 +24659,10 @@ msgstr "La famiglia condivisa {} annidata nella famiglia che stai caricando è g
 #: crates/ui-egui/src/editor/exists.rs:424
 msgid "The shared family {} nested in this family is already loaded in the project. Which version should the project use?"
 msgstr "La famiglia condivisa {} annidata in questa famiglia è già caricata nel progetto. Quale versione deve usare il progetto?"
+
+#: crates/ui-egui/src/site/mod.rs:284
+msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings."
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:692
 #: crates/ui-rune/src/family/sketch/finish.rs:48
@@ -25040,12 +25052,12 @@ msgstr ""
 msgid "Thinking"
 msgstr "Ragionamento"
 
-#: crates/ui-egui/src/site/mod.rs:200
+#: crates/ui-egui/src/site/mod.rs:220
 msgid "This BIMCraft has no network access (BIMCRAFT_NO_NETWORK is set, or it runs in a sandbox that has none)."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:328
-#: crates/ui-egui/src/site/mod.rs:375
+#: crates/ui-egui/src/site/mod.rs:356
+#: crates/ui-egui/src/site/mod.rs:403
 msgid "This BIMCraft has no network access."
 msgstr ""
 
@@ -26279,7 +26291,7 @@ msgstr "Sblocca"
 msgid "Unlock alignment"
 msgstr "Sblocca allineamento"
 
-#: crates/core/src/commands.rs:21537
+#: crates/core/src/commands.rs:21570
 msgid "Unnamed"
 msgstr "Senza nome"
 
@@ -29189,10 +29201,6 @@ msgstr "{} risposte escluse"
 msgid "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy."
 msgstr "{} sono nella tua sessione Co-Work: chiudere BIMCraft la termina per loro, e tengono una copia in sola lettura."
 
-#: crates/ui-egui/src/site/mod.rs:403
-msgid "{} are not over the terrain: they stand at the level"
-msgstr ""
-
 #: crates/ui-egui/src/cowork.rs:763
 #: crates/ui-rune/src/app/cowork.rs:198
 msgid "{} asked you to leave"
@@ -29221,11 +29229,11 @@ msgstr ""
 msgid "{} buildings already have walls, floors or a roof made by face: Update to Face makes them follow the mass"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:399
+#: crates/ui-egui/src/site/mod.rs:431
 msgid "{} buildings made, {} updated, {} left out"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:410
+#: crates/ui-egui/src/site/mod.rs:442
 msgid "{} buildings with courtyards cut into {} pieces that leave them open"
 msgstr ""
 
@@ -29295,7 +29303,7 @@ msgstr ""
 msgid "{} copy"
 msgstr "{} copia"
 
-#: crates/ui-egui/src/site/mod.rs:406
+#: crates/ui-egui/src/site/mod.rs:438
 msgid "{} courtyards filled in"
 msgstr ""
 
@@ -29355,11 +29363,11 @@ msgstr "{} elementi negli appunti; {} esclusi (piani, viste e layout non si copi
 msgid "{} ended the session"
 msgstr "{} ha terminato la sessione"
 
-#: crates/ui-egui/src/site/mod.rs:418
+#: crates/ui-egui/src/site/mod.rs:450
 msgid "{} entrances and exits placed on their buildings"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:421
+#: crates/ui-egui/src/site/mod.rs:453
 msgid "{} entrances are not on any building"
 msgstr ""
 
@@ -29586,12 +29594,12 @@ msgstr "{} voci"
 msgid "{} joined the session"
 msgstr "{} si è unito alla sessione"
 
-#: crates/ui-egui/src/site/mod.rs:441
+#: crates/ui-egui/src/site/mod.rs:478
 msgid "{} km²"
 msgstr ""
 
 #: crates/ui-egui/src/site/map.rs:468
-#: crates/ui-egui/src/site/mod.rs:227
+#: crates/ui-egui/src/site/mod.rs:259
 msgid "{} km² (at most {})"
 msgstr ""
 
@@ -29716,11 +29724,11 @@ msgstr ""
 msgid "{} opened without {} fields this version doesn't know; saving it leaves them out."
 msgstr "{} aperto senza {} campi che questa versione non conosce; salvandolo verranno esclusi."
 
-#: crates/ui-egui/src/site/mod.rs:424
+#: crates/ui-egui/src/site/mod.rs:456
 msgid "{} outlines kept: their parts cover too little of them"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:415
+#: crates/ui-egui/src/site/mod.rs:447
 msgid "{} outlines replaced by their building parts"
 msgstr ""
 
@@ -29868,6 +29876,10 @@ msgstr ""
 
 #: crates/ui-rune/src/app/actions.rs:97
 msgid "{} unframed."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:435
+msgid "{} used the default height"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:589
@@ -30094,7 +30106,7 @@ msgstr "{}: `{}` non è una lunghezza"
 #: crates/ui-egui/src/properties.rs:4651
 #: crates/ui-egui/src/properties.rs:5571
 #: crates/ui-egui/src/properties.rs:5574
-#: crates/ui-egui/src/site/mod.rs:97
+#: crates/ui-egui/src/site/mod.rs:101
 #: crates/ui-egui/src/stairtype.rs:236
 #: crates/ui-rune/src/discipline/stairtype.rs:289
 msgid "{}: `{}` is not a number"
@@ -31880,3 +31892,15 @@ msgstr "Sopra"
 #: crates/ui-egui/src/standards.rs:94
 #~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 #~ msgstr "• Spessa (0,50 mm — 0,70 mm): muri tagliati e sezioni strutturali."
+#: crates/ui-egui/src/site/mod.rs:237
+#~ msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:242
+#~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:102
+#~ msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#~ msgstr ""
+#: crates/ui-egui/src/site/mod.rs:403
+#~ msgid "{} are not over the terrain: they stand at the level"
+#~ msgstr ""
