@@ -13,6 +13,7 @@
 //! prepared changesets to a shared directory. The in-memory authority can still be used alone.
 
 pub mod folder;
+use folder::{Kind, Ownership};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -61,6 +62,10 @@ pub enum Batch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Changeset {
+    /// A model edit or an ownership change. Both advance the same version counter.
+    pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ownership: Option<Ownership>,
     /// The version it made.
     pub version: u64,
     /// The version its author submitted it against.
@@ -237,14 +242,21 @@ impl Central {
     /// It runs on the head (never on the base), so a batch from an older version is rebased by running it again; what it
     /// changed is read off the result, the cascade's changes with it.
     pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Accepted, Rejected> {
-        let prepared = self.prepare(author, base, made_in, batch)?;
+        let prepared = self.prepare(author, base, made_in, batch, None)?;
         if let Some((entry, after)) = prepared.change {
             self.commit(entry, after);
         }
         Ok(prepared.reply)
     }
 
-    fn prepare(&self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Prepared, Rejected> {
+    fn prepare(
+        &self,
+        author: &str,
+        base: u64,
+        made_in: MadeIn,
+        batch: Batch,
+        foreign: Option<BTreeMap<Guid, String>>,
+    ) -> Result<Prepared, Rejected> {
         if base > self.version {
             return Err(Rejected::Base { base, head: self.version });
         }
@@ -253,7 +265,7 @@ impl Central {
         }
         admit(&batch)?;
         let later = &self.log[(base - self.floor) as usize..];
-        let since = || later.iter().map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
+        let since = || later.iter().filter(|c| c.kind == Kind::Commit).map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
         let mut scratch = Session::new();
         scratch.adopt((*self.head).clone());
         scratch.author = Some(author.to_string());
@@ -283,8 +295,15 @@ impl Central {
             });
         }
         // Ownership: Co-Work's own rule, over what the whole batch changed, the cascade's changes with it.
-        if !self.held.is_empty() {
+        if let Some(held) = foreign {
+            // The folder has already excluded this writer. An equal display name
+            // on a second machine must not grant ownership to the first machine.
+            scratch.author = None;
+            scratch.held = held;
+        } else {
             scratch.held = self.held.clone();
+        }
+        if !scratch.held.is_empty() {
             crate::cowork::leased(&scratch, &self.head).map_err(|error| Rejected::Held { error })?;
         }
         let after = scratch.model;
@@ -314,6 +333,8 @@ impl Central {
             .checked_add(1)
             .ok_or_else(|| Rejected::Invalid { error: "the central version number is exhausted".into(), since: since() })?;
         let entry = Changeset {
+            kind: Kind::Commit,
+            ownership: None,
             version,
             base,
             author: author.to_string(),
@@ -361,6 +382,9 @@ impl Central {
     pub fn catch_up(model: &Model, came: &[Changeset]) -> Result<Model, String> {
         let mut m = model.clone();
         for c in came {
+            if c.kind != Kind::Commit {
+                continue;
+            }
             let delta = c.delta.as_ref().ok_or_else(|| format!("version {} no longer keeps what it changed: read the head", c.version))?;
             m = crate::cowork::apply(&m, delta).map_err(|e| format!("version {}: {e}", c.version))?;
         }

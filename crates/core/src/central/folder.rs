@@ -1,6 +1,8 @@
 //! A central authority backed by immutable, numbered files. Any writer can prepare the
 //! next version. Only publication of the complete entry commits it.
 
+use crate::ids::Guid;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,7 +14,12 @@ use crate::model::{FORMAT, Model};
 
 #[cfg(test)]
 mod fake;
+mod heartbeat;
+#[cfg(test)]
+mod lease_tests;
+mod leases;
 mod local;
+pub use leases::{Lease, Ownership};
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -83,12 +90,23 @@ struct Checkpoint {
     head: Head,
     sha256: String,
     anchor: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    leases: BTreeMap<Guid, Lease>,
+}
+
+struct Restored {
+    central: Central,
+    previous: String,
+    leases: BTreeMap<Guid, Lease>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy, Debug)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+pub enum Kind {
     Commit,
+    Lease,
+    Release,
+    Break,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -98,7 +116,6 @@ struct Entry {
     format: u32,
     app: String,
     build: String,
-    kind: Kind,
     writer: String,
     nonce: String,
     prev: String,
@@ -112,10 +129,9 @@ impl Entry {
         let entry: Self = parse(bytes, &format!("central version {version}"))?;
         compatible(entry.folder_format, entry.format, &entry.app, &entry.build)?;
         local::validate_writer(&entry.writer)?;
+        entry.check_shape()?;
         if entry.change.version != version
             || entry.change.base >= version
-            || entry.change.delta.is_none()
-            || entry.change.batch.is_none()
             || entry.nonce.len() != 32
             || !entry.nonce.bytes().all(|c| c.is_ascii_hexdigit())
             || previous.is_some_and(|p| p != entry.prev)
@@ -174,6 +190,10 @@ pub struct Folder<S = LocalShare> {
     central: Central,
     previous: String,
     snapshot: u64,
+    leases: BTreeMap<Guid, Lease>,
+    heartbeat: Option<heartbeat::Heartbeat>,
+    observations: heartbeat::Observations,
+    lost: Vec<Guid>,
 }
 
 impl Folder<LocalShare> {
@@ -200,7 +220,7 @@ impl<S: Share> Folder<S> {
         let central = Central::new(model)?;
         let bytes = snapshot::encode(&central.head)?;
         let previous = hash(&bytes);
-        let meta = Checkpoint { head: Head::new(0, 0), sha256: previous.clone(), anchor: previous.clone() };
+        let meta = Checkpoint { head: Head::new(0, 0), sha256: previous.clone(), anchor: previous.clone(), leases: BTreeMap::new() };
         // An interrupted creator may already have published the project, without its
         // build record. Only the exact same bytes can complete that initialization.
         if share.read(&project(0), snapshot::LIMIT)?.is_some_and(|won| won != bytes) {
@@ -213,7 +233,17 @@ impl<S: Share> Folder<S> {
         if !share.publish(writer, &record(0), &json(&meta, SMALL)?)? {
             return Err("another writer already initialized the central folder".into());
         }
-        let folder = Self { share, writer: writer.into(), central, previous, snapshot: 0 };
+        let folder = Self {
+            share,
+            writer: writer.into(),
+            central,
+            previous,
+            snapshot: 0,
+            leases: BTreeMap::new(),
+            heartbeat: None,
+            observations: Default::default(),
+            lost: Vec::new(),
+        };
         folder.hint();
         Ok(folder)
     }
@@ -229,16 +259,27 @@ impl<S: Share> Folder<S> {
         if requested != 0 && checkpoint.is_none() {
             checkpoint = Self::checkpoint(&share, 0)?;
         }
-        let (central, previous) = checkpoint.ok_or_else(|| "the central folder has no complete initial snapshot".to_string())?;
+        let Restored { central, previous, leases } =
+            checkpoint.ok_or_else(|| "the central folder has no complete initial snapshot".to_string())?;
         let snapshot = central.version();
-        let mut folder = Self { share, writer: writer.into(), central, previous, snapshot };
+        let mut folder = Self {
+            share,
+            writer: writer.into(),
+            central,
+            previous,
+            snapshot,
+            leases,
+            heartbeat: None,
+            observations: Default::default(),
+            lost: Vec::new(),
+        };
         folder.read_through(known)?;
         folder.share.prepare(writer)?;
         Ok(folder)
     }
 
-    fn checkpoint(share: &S, version: u64) -> Result<Option<(Central, String)>, String> {
-        let Some(data) = share.read(&record(version), SMALL)? else { return Ok(None) };
+    fn checkpoint(share: &S, version: u64) -> Result<Option<Restored>, String> {
+        let Some(data) = share.read(&record(version), ENTRY_LIMIT)? else { return Ok(None) };
         let meta: Checkpoint = parse(&data, "central snapshot record")?;
         meta.head.check()?;
         if meta.head.version != version || meta.head.snapshot != version {
@@ -259,7 +300,13 @@ impl<S: Share> Folder<S> {
             return Err(format!("central snapshot {version} does not match the log"));
         }
         let model = snapshot::decode(&bytes)?;
-        Ok(Some((Central::resume(model, version, Limits::default()), anchor)))
+        for (&guid, lease) in &meta.leases {
+            local::validate_writer(&lease.writer)?;
+            if lease.version == 0 || lease.version > version || model.elements.id(guid).is_none() {
+                return Err(format!("invalid lease in snapshot {version} for {guid}"));
+            }
+        }
+        Ok(Some(Restored { central: Central::resume(model, version, Limits::default()), previous: anchor, leases: meta.leases }))
     }
 
     pub fn central(&self) -> &Central {
@@ -301,15 +348,24 @@ impl<S: Share> Folder<S> {
             }
             hash(&won)
         };
-        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone() };
-        self.share.publish(&self.writer, &record(v), &json(&meta, SMALL)?)?;
+        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone(), leases: self.leases.clone() };
+        let record_bytes = json(&meta, ENTRY_LIMIT)?;
+        if !self.share.publish(&self.writer, &record(v), &record_bytes)? && self.winner(&record(v))? != record_bytes {
+            return Err(format!("snapshot {v} has different ownership or contents"));
+        }
         self.snapshot = v;
         Ok(())
     }
 
     fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
-        let after = Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?;
-        self.central.commit(entry.change, Arc::new(after));
+        self.validate_grants(&entry.change)?;
+        let after = if entry.change.kind == Kind::Commit {
+            Arc::new(Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?)
+        } else {
+            self.central.head()
+        };
+        self.apply_grants(&entry.change, &after);
+        self.central.commit(entry.change, after);
         self.previous = hash(bytes);
         Ok(())
     }
@@ -375,51 +431,59 @@ impl<S: Share> Folder<S> {
         for _ in 0..RACES {
             self.refresh()?;
             self.include_base(base)?;
-            let prepared = match self.central.prepare(author, base, made_in.clone(), batch.clone()) {
+            let prepared = match self.central.prepare(author, base, made_in.clone(), batch.clone(), Some(self.foreign_holds())) {
                 Ok(p) => p,
                 Err(why) => return Ok(Err(why)),
             };
             let Some((change, after)) = prepared.change else { return Ok(Ok(prepared.reply)) };
-            let version = change.version;
-            let name = log(version);
-            let entry = Entry {
-                folder_format: FOLDER_FORMAT,
-                format: FORMAT,
-                app: APP.into(),
-                build: BUILD.into(),
-                kind: Kind::Commit,
-                writer: self.writer.clone(),
-                nonce: nonce.clone(),
-                prev: self.previous.clone(),
-                change,
-            };
-            let bytes = json(&entry, ENTRY_LIMIT)?;
-            let result = self.share.publish(&self.writer, &name, &bytes);
-            if !matches!(result, Ok(true)) {
-                // A server can complete a link, lose the reply, then report AlreadyExists
-                // on retry. Only the nonce tells this from losing to another writer.
-                let visible = self.winner(&name).map_err(|why| {
-                    let reason = result.err().unwrap_or_else(|| "name already exists".into());
-                    format!("outcome of central version {version} is unknown ({reason}, {why}). Check nonce {nonce} before retrying")
-                })?;
-                let winner = Entry::parse(&visible, version, Some(&self.previous))?;
-                if winner.nonce != nonce || winner.writer != self.writer {
-                    self.take(winner, &visible)?;
-                    continue;
-                }
-                if visible != bytes {
-                    return Err(format!("different central entry with the same nonce at version {version}"));
-                }
+            if self.publish(change, after, &nonce)? {
+                return Ok(Ok(prepared.reply));
             }
-            self.central.commit(entry.change, after);
-            self.previous = hash(&bytes);
-            if version.is_multiple_of(EVERY) {
-                let _ = self.save_checkpoint();
-            }
-            self.hint();
-            return Ok(Ok(prepared.reply));
         }
         Err("central folder is busy. Pull and retry the pending work".into())
+    }
+
+    fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str) -> Result<bool, String> {
+        let version = change.version;
+        let name = log(version);
+        let entry = Entry {
+            folder_format: FOLDER_FORMAT,
+            format: FORMAT,
+            app: APP.into(),
+            build: BUILD.into(),
+            writer: self.writer.clone(),
+            nonce: nonce.to_owned(),
+            prev: self.previous.clone(),
+            change,
+        };
+        entry.check_shape()?;
+        self.validate_grants(&entry.change)?;
+        let bytes = json(&entry, ENTRY_LIMIT)?;
+        let result = self.share.publish(&self.writer, &name, &bytes);
+        if !matches!(result, Ok(true)) {
+            // A server can complete a link, lose the reply, then report AlreadyExists
+            // on retry. Only the nonce tells this from losing to another writer.
+            let visible = self.winner(&name).map_err(|why| {
+                let reason = result.err().unwrap_or_else(|| "name already exists".into());
+                format!("outcome of central version {version} is unknown ({reason}, {why}). Check nonce {nonce} before retrying")
+            })?;
+            let winner = Entry::parse(&visible, version, Some(&self.previous))?;
+            if winner.nonce != nonce || winner.writer != self.writer {
+                self.take(winner, &visible)?;
+                return Ok(false);
+            }
+            if visible != bytes {
+                return Err(format!("different central entry with the same nonce at version {version}"));
+            }
+        }
+        self.apply_grants(&entry.change, &after);
+        self.central.commit(entry.change, after);
+        self.previous = hash(&bytes);
+        if version.is_multiple_of(EVERY) {
+            let _ = self.save_checkpoint();
+        }
+        self.hint();
+        Ok(true)
     }
 
     fn winner(&self, name: &str) -> Result<Vec<u8>, String> {

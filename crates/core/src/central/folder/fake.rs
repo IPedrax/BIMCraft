@@ -369,3 +369,29 @@ fn fake_share_recovers_a_published_batch_after_an_unknown_outcome() {
     expected.submit("writer", 0, batch).unwrap();
     check_replay(&model, &expected, &reopened);
 }
+
+#[test]
+fn fake_share_rechecks_a_break_that_raced_a_new_grant() {
+    use std::time::{Duration, Instant};
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
+    let mut observer = Folder::open(share.clone(), "observer").unwrap();
+    share.0.lock().unwrap().reply = Some((PublishReply::Lost, 2));
+    assert_eq!(holder.lease("same name", &[guid]).unwrap(), 1);
+    drop(holder.heartbeat.take());
+    let start = Instant::now();
+    assert!(observer.lease_at("same name", &[guid], start).is_err());
+    // The old holder comes back exactly as the observer would break the old grant.
+    // The observer loses that slot. It must not carry the old observation to v3.
+    share.0.lock().unwrap().before_publish.push_back(Box::new(move || {
+        assert_eq!(holder.release("same name", &[guid]).unwrap(), 2);
+        assert_eq!(holder.lease("same name", &[guid]).unwrap(), 3);
+    }));
+    assert!(observer.lease_at("same name", &[guid], start + Duration::from_secs(300)).is_err());
+    assert_eq!(observer.version(), 3);
+    assert_eq!(observer.leases()[&guid].version, 3);
+    assert!(observer.changes(0, Some(super::Kind::Break)).unwrap().is_empty());
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(4)));
+}
