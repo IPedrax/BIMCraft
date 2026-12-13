@@ -595,7 +595,7 @@ fn info_names_the_default_budget_and_its_limits() {
     let log = Arc::new(Log::new());
     let params = json!({});
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
-    assert_eq!(reply["abi"], json!(4));
+    assert_eq!(reply["abi"], json!(5));
     assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));
@@ -659,7 +659,7 @@ fn only_a_plugin_of_abi_five_may_import_the_network() {
     assert!(Runtime::new_for(5, &module).is_ok(), "ABI 5 imports `bimcraft.http`");
     for abi in [1, 2, 3, 4] {
         let Err(why) = Runtime::new_for(abi, &module) else { panic!("ABI {abi} imported `bimcraft.http`") };
-        assert!(why.contains("bimcraft.http"), "ABI {abi}: {why}");
+        assert!(why.contains("`http`"), "ABI {abi}: {why}");
     }
 }
 

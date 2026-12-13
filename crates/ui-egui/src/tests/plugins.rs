@@ -722,9 +722,9 @@ fn a_plugin_that_asks_for_the_network_gets_it_only_from_the_user_and_its_data_ca
     std::fs::write(folder.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
     let mut h = app(SAMPLE);
     h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
-    h.run();
-    press(&mut h, "Manage");
-    press(&mut h, "Plugins");
+    // The window is opened here rather than through Manage > Plugins: the plugin has no tab of its own, so a "Plugins"
+    // tab is on the ribbon as well as the menu item, and the label alone names two nodes.
+    h.state_mut().plugins_dialog = true;
     h.run();
     // The row says what the plugin may reach and that it may not yet.
     assert!(h.query_by_label("Network access").is_some(), "the window asks about the network");

@@ -103,6 +103,79 @@ unsafe extern "C" {
     fn host_scripts_list_raw() -> i64;
     #[link_name = "scripts_read"]
     fn host_scripts_read_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "http"]
+    fn host_http_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "storage_get"]
+    fn host_storage_get_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "storage_set"]
+    fn host_storage_set_raw(key_ptr: u32, key_len: u32, value_ptr: u32, value_len: u32) -> i64;
+    #[link_name = "storage_remove"]
+    fn host_storage_remove_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "instance_id"]
+    fn host_instance_id_raw() -> i64;
+}
+
+/// `bimcraft.http`: an HTTPS request through the host, for a plugin of ABI 5 that declared `net`.
+/// The answer is `{status, headers, body}`, or a refusal in `error` with a code and a line.
+#[cfg(target_arch = "wasm32")]
+pub fn http(request: &Value) -> Result<Value, String> {
+    let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+    let packed = unsafe { host_http_raw(text.as_ptr() as u32, text.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn http(_request: &Value) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_get(key: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_get_raw(key.as_ptr() as u32, key.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_get(_key: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_set(key: &str, value: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_set_raw(key.as_ptr() as u32, key.len() as u32, value.as_ptr() as u32, value.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_set(_key: &str, _value: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn storage_remove(key: &str) -> Result<Value, String> {
+    let packed = unsafe { host_storage_remove_raw(key.as_ptr() as u32, key.len() as u32) };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_remove(_key: &str) -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn instance_id() -> Result<Value, String> {
+    let packed = unsafe { host_instance_id_raw() };
+    let reply = take(packed)?;
+    serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn instance_id() -> Result<Value, String> {
+    Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
 }
 
 /// Runs a BIMCraft command with JSON parameters and gives its result, exactly as `Session::execute` would: the model's

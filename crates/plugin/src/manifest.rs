@@ -1304,12 +1304,15 @@ mod tests {
         assert!(check(v).is_err());
         // A wrong ABI says which ones this app speaks.
         let mut v = sample();
-        v["abi"] = serde_json::json!(5);
-        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3 and 4"));
-        // An unknown permission is refused.
+        v["abi"] = serde_json::json!(6);
+        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3, 4 and 5"));
+        // An unknown permission is refused; `net` is known, and refused on an older ABI by its version.
+        let mut v = sample();
+        v["permissions"] = serde_json::json!(["admin"]);
+        assert!(check(v).unwrap_err().contains("unknown permission"));
         let mut v = sample();
         v["permissions"] = serde_json::json!(["net"]);
-        assert!(check(v).unwrap_err().contains("unknown permission"));
+        assert!(check(v).unwrap_err().contains("can't ask for `net`"));
         // Ids are lower-case Latin.
         let mut v = sample();
         v["id"] = serde_json::json!("Areas!");

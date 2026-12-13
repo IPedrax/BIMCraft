@@ -242,13 +242,28 @@ mod tests {
         assert_eq!(store.get("Runs").unwrap_err().code, "storage_key");
         assert_eq!(store.set("a b", "x").unwrap_err().code, "storage_key");
         assert_eq!(store.set("k", &"é".repeat(MAX_VALUE / 2 + 1)).unwrap_err().code, "storage_value");
-        let big = "x".repeat(MAX_VALUE);
+        // The quota by keys: small values, up to 256 keys.
         for i in 0..MAX_KEYS {
-            store.set(&format!("key-{i}"), &big).unwrap();
+            store.set(&format!("k{i}"), "v").unwrap();
         }
-        assert_eq!(store.set("one-more", "x").unwrap_err().code, "storage_full");
+        assert_eq!(store.set("one-more", "v").unwrap_err().code, "storage_full");
         // A key that is there may be written again though the count is full.
-        store.set("key-0", "small").unwrap();
+        store.set("k0", "small").unwrap();
+        // The quota by bytes: 8 KiB values fill the 64 KiB before 256 keys do.
+        let (big, _big_scratch) = super::tests::store("storage-quota-bytes");
+        let value = "x".repeat(MAX_VALUE);
+        let mut written = 0;
+        loop {
+            match big.set(&format!("big-{written}"), &value) {
+                Ok(()) => written += 1,
+                Err(failure) => {
+                    assert_eq!(failure.code, "storage_full");
+                    break;
+                }
+            }
+            assert!(written < MAX_KEYS, "the byte quota is reached first");
+        }
+        assert!(written >= 7, "at least seven values of 8 KiB fit: {written}");
     }
 
     #[test]
