@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::{SMALL, Share, json, local::validate_writer, parse};
 
 const INTERVAL: Duration = Duration::from_secs(15);
+const MAX_SILENCE: Duration = Duration::from_secs(45);
 const GRACE: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Serialize, Deserialize)]
@@ -55,6 +56,7 @@ impl Sample {
 struct Status {
     author: String,
     error: Option<String>,
+    last_success: Instant,
 }
 
 /// One worker per writer, kept alive across releases for the lifetime of the folder handle.
@@ -80,7 +82,7 @@ impl Heartbeat {
         beat.advance(&share, &path)?;
 
         let (stop, inbox) = mpsc::channel();
-        let status = Arc::new(Mutex::new(Status { author: author.into(), error: None }));
+        let status = Arc::new(Mutex::new(Status { author: author.into(), error: None, last_success: Instant::now() }));
         let state = Arc::clone(&status);
         let worker = thread::Builder::new()
             .name("central-heartbeat".into())
@@ -91,6 +93,9 @@ impl Heartbeat {
                     drop(current);
                     let result = beat.advance(&share, &path);
                     let Ok(mut status) = state.lock() else { return };
+                    if result.is_ok() {
+                        status.last_success = Instant::now();
+                    }
                     status.error = result.err();
                 }
             })
@@ -113,13 +118,21 @@ impl Heartbeat {
         Ok(())
     }
 
-    /// The last failed write, cleared by a later successful beat, or an unexpected worker exit.
+    /// Report a failed or overdue write, or an unexpected worker exit.
     pub(super) fn health(&self) -> Result<(), String> {
+        self.health_at(Instant::now())
+    }
+
+    fn health_at(&self, now: Instant) -> Result<(), String> {
         if !self.is_running() {
             return Err("the central heartbeat worker stopped".into());
         }
-        match self.status.lock().map_err(|_| "the central heartbeat status is unavailable")?.error.as_ref() {
+        let status = self.status.lock().map_err(|_| "the central heartbeat status is unavailable")?;
+        match status.error.as_ref() {
             Some(error) => Err(format!("cannot write the central heartbeat: {error}")),
+            None if now.saturating_duration_since(status.last_success) >= MAX_SILENCE => {
+                Err("the central heartbeat renewal is overdue".into())
+            }
             None => Ok(()),
         }
     }
@@ -136,7 +149,13 @@ pub(super) struct Observations(BTreeMap<String, Observation>);
 
 impl Observations {
     /// Invalid or absent beats have their own grace period. Read failures discard the writer's observations.
-    pub(super) fn expired(&mut self, share: &impl Share, writer: &str, generation: u64, now: Instant) -> Result<bool, String> {
+    pub(super) fn expired(
+        &mut self,
+        share: &impl Share,
+        writer: &str,
+        generation: u64,
+        now: impl FnOnce() -> Instant,
+    ) -> Result<bool, String> {
         let sample = match Sample::read(share, writer, &path(writer)?) {
             Ok(sample) => sample,
             Err(error) => {
@@ -144,6 +163,8 @@ impl Observations {
                 return Err(error);
             }
         };
+        // A slow share read cannot establish that its sample was visible before the read returned.
+        let now = now();
         let observation = self.0.entry(writer.to_owned()).or_insert_with(|| Observation { sample, first_seen: BTreeMap::new() });
         if observation.sample != sample {
             observation.sample = sample;
@@ -270,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_heartbeat_does_not_wait_for_a_blocked_write() {
+    fn a_blocked_write_becomes_unhealthy_and_does_not_delay_drop() {
         let share = TestShare::default();
         let heartbeat = Heartbeat::start_with_interval(share.clone(), "writer-a", "Alex", TEST_INTERVAL).unwrap();
         let (entered, writing) = mpsc::channel();
@@ -280,6 +301,9 @@ mod tests {
             blocked.recv().unwrap();
         }));
         writing.recv_timeout(TEST_TIMEOUT).unwrap();
+        let last_success = heartbeat.status.lock().unwrap().last_success;
+        assert!(heartbeat.health_at(last_success + MAX_SILENCE - Duration::from_millis(1)).is_ok());
+        assert!(heartbeat.health_at(last_success + MAX_SILENCE).unwrap_err().contains("overdue"));
 
         let (finished, dropped) = mpsc::channel();
         let dropper = thread::spawn(move || {
@@ -329,17 +353,17 @@ mod tests {
         let now = Instant::now();
         let just_before = GRACE - Duration::from_millis(1);
         set_beat(&share, 3);
-        assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
-        assert!(!watches.expired(&share, "writer-a", 4, now + just_before).unwrap());
-        assert!(watches.expired(&share, "writer-a", 4, now + GRACE).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || now).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || now + just_before).unwrap());
+        assert!(watches.expired(&share, "writer-a", 4, || now + GRACE).unwrap());
 
         let later = now + GRACE;
-        assert!(!watches.expired(&share, "writer-a", 5, later).unwrap());
-        assert!(watches.expired(&share, "writer-a", 4, later).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 5, || later).unwrap());
+        assert!(watches.expired(&share, "writer-a", 4, || later).unwrap());
         set_beat(&share, 4);
-        assert!(!watches.expired(&share, "writer-a", 4, later).unwrap());
-        assert!(!watches.expired(&share, "writer-a", 5, later + just_before).unwrap());
-        assert!(watches.expired(&share, "writer-a", 4, later + GRACE).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || later).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 5, || later + just_before).unwrap());
+        assert!(watches.expired(&share, "writer-a", 4, || later + GRACE).unwrap());
     }
 
     #[test]
@@ -348,16 +372,16 @@ mod tests {
         let mut watches = Observations::default();
         let mut now = Instant::now();
         set_beat(&share, 3);
-        assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || now).unwrap());
         now += GRACE;
-        assert!(watches.expired(&share, "writer-a", 4, now).unwrap());
+        assert!(watches.expired(&share, "writer-a", 4, || now).unwrap());
 
         for bytes in [None, Some(b"{".to_vec()), Some(br#"{"writer":"writer-b","author":"Alex","beat":3}"#.to_vec())] {
             share.0.lock().unwrap().bytes = bytes;
-            assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
-            assert!(!watches.expired(&share, "writer-a", 4, now + GRACE - Duration::from_millis(1)).unwrap());
+            assert!(!watches.expired(&share, "writer-a", 4, || now).unwrap());
+            assert!(!watches.expired(&share, "writer-a", 4, || now + GRACE - Duration::from_millis(1)).unwrap());
             now += GRACE;
-            assert!(watches.expired(&share, "writer-a", 4, now).unwrap());
+            assert!(watches.expired(&share, "writer-a", 4, || now).unwrap());
         }
     }
 
@@ -367,13 +391,13 @@ mod tests {
         let mut watches = Observations::default();
         let start = Instant::now();
         set_beat(&share, 3);
-        assert!(!watches.expired(&share, "writer-a", 4, start).unwrap());
-        assert!(!watches.expired(&share, "writer-b", 5, start).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || start).unwrap());
+        assert!(!watches.expired(&share, "writer-b", 5, || start).unwrap());
         let now = start + GRACE;
         share.0.lock().unwrap().read_error = true;
-        assert!(watches.expired(&share, "writer-a", 4, now).is_err());
-        assert!(watches.expired(&share, "writer-b", 5, now).unwrap());
+        assert!(watches.expired(&share, "writer-a", 4, || now).is_err());
+        assert!(watches.expired(&share, "writer-b", 5, || now).unwrap());
         share.0.lock().unwrap().read_error = false;
-        assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
+        assert!(!watches.expired(&share, "writer-a", 4, || now).unwrap());
     }
 }

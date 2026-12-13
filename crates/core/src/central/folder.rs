@@ -2,7 +2,7 @@
 //! next version. Only publication of the complete entry commits it.
 
 use crate::ids::Guid;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -214,12 +214,19 @@ pub struct Folder<S = LocalShare> {
     /// Full-history deltas whose content must be read from the share before applying them.
     referenced_deltas: BTreeMap<u64, Arc<Delta>>,
     pending: Option<publication::Pending>,
+    pending_release: Option<leases::PendingRelease>,
     previous: String,
     snapshot: u64,
     leases: BTreeMap<Guid, Lease>,
     heartbeat: Option<heartbeat::Heartbeat>,
     observations: heartbeat::Observations,
     lost: Vec<Guid>,
+}
+
+enum PublicationReceipt<'a> {
+    None,
+    Commit(&'a Accepted),
+    Release(&'a BTreeSet<Guid>),
 }
 
 impl Folder<LocalShare> {
@@ -271,6 +278,7 @@ impl<S: Share> Folder<S> {
             central,
             referenced_deltas: BTreeMap::new(),
             pending: None,
+            pending_release: None,
             previous,
             snapshot: 0,
             leases: BTreeMap::new(),
@@ -302,6 +310,7 @@ impl<S: Share> Folder<S> {
             central,
             referenced_deltas: BTreeMap::new(),
             pending: None,
+            pending_release: None,
             previous,
             snapshot,
             leases,
@@ -442,6 +451,7 @@ impl<S: Share> Folder<S> {
         };
         self.validate_grants(&entry, &after)?;
         self.observe_publication(entry.change.version, bytes);
+        self.observe_release(entry.change.version, bytes);
         self.commit(entry.change, after);
         self.previous = hash(bytes);
         Ok(())
@@ -537,14 +547,14 @@ impl<S: Share> Folder<S> {
                 Err(why) => return Ok(Err(why)),
             };
             let Some((change, after)) = prepared.change else { return Ok(Ok(prepared.reply)) };
-            if self.publish(change, after, &nonce, Some(&prepared.reply))? {
+            if self.publish(change, after, &nonce, PublicationReceipt::Commit(&prepared.reply))? {
                 return Ok(Ok(prepared.reply));
             }
         }
         Err(SubmitError::Failed("central folder is busy. Pull and retry the pending work".into()))
     }
 
-    fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str, receipt: Option<&Accepted>) -> Result<bool, SubmitError> {
+    fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str, receipt: PublicationReceipt<'_>) -> Result<bool, SubmitError> {
         if let Some(version) = self.pending_submission() {
             return Err(SubmitError::Failed(format!("resolve the outstanding push for version {version} first")));
         }
@@ -573,13 +583,16 @@ impl<S: Share> Folder<S> {
                 return Ok(false);
             }
             Err(error @ SubmitError::Unknown { .. }) => {
-                if let Some(reply) = receipt {
-                    self.pending = Some(publication::Pending { bytes, reply: reply.clone() });
+                match receipt {
+                    PublicationReceipt::Commit(reply) => self.pending = Some(publication::Pending { bytes, reply: reply.clone() }),
+                    PublicationReceipt::Release(request) => self.remember_release(request.clone(), entry, bytes),
+                    PublicationReceipt::None => {}
                 }
                 return Err(error);
             }
             Err(error) => return Err(error),
         }
+        self.observe_release(version, &bytes);
         self.commit(entry.change, after);
         self.previous = hash(&bytes);
         self.after_publication();

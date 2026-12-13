@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::central::ChangeSummary;
-use std::collections::BTreeSet;
 use std::time::Instant;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -20,6 +19,16 @@ pub struct Lease {
 pub struct Ownership {
     pub writer: String,
     pub grants: BTreeMap<Guid, u64>,
+}
+
+pub(super) struct PendingRelease {
+    author: String,
+    requested: BTreeSet<Guid>,
+    grants: BTreeMap<Guid, u64>,
+    version: u64,
+    nonce: String,
+    bytes: Vec<u8>,
+    won: Option<bool>,
 }
 
 impl Entry {
@@ -129,7 +138,54 @@ impl<S: Share> Folder<S> {
         }
     }
 
-    fn publish_grants(&mut self, author: &str, kind: Kind, writer: String, grants: BTreeMap<Guid, u64>) -> Result<bool, String> {
+    pub(super) fn remember_release(&mut self, requested: BTreeSet<Guid>, entry: Entry, bytes: Vec<u8>) {
+        self.pending_release = Some(PendingRelease {
+            author: entry.change.author,
+            requested,
+            grants: entry.change.ownership.expect("a release has ownership").grants,
+            version: entry.change.version,
+            nonce: entry.nonce,
+            bytes,
+            won: None,
+        });
+    }
+
+    pub(super) fn observe_release(&mut self, version: u64, bytes: &[u8]) {
+        if let Some(pending) = &mut self.pending_release
+            && pending.version == version
+        {
+            // The complete entry includes the writer and nonce as well as the exact grants.
+            pending.won = Some(pending.bytes == bytes);
+        }
+    }
+
+    fn resume_release(&mut self, author: &str, requested: &BTreeSet<Guid>) -> Result<Option<PendingRelease>, String> {
+        let Some(pending) = &self.pending_release else { return Ok(None) };
+        let version = pending.version;
+        if pending.author != author || &pending.requested != requested {
+            return Err(format!("retry the original release for central version {version} before releasing different grants"));
+        }
+        if pending.won.is_none() {
+            let unknown = || SubmitError::Unknown { version, nonce: pending.nonce.clone() };
+            let winner = self.try_entry(version, &pending.nonce, &pending.bytes).map_err(|_| unknown().to_string())?;
+            let won = winner.is_none();
+            let bytes = winner.unwrap_or_else(|| pending.bytes.clone());
+            self.take(Entry::parse(&bytes, version, Some(&self.previous))?, &bytes)?;
+            if won {
+                self.after_publication();
+            }
+        }
+        Ok(self.pending_release.take())
+    }
+
+    fn publish_grants(
+        &mut self,
+        author: &str,
+        kind: Kind,
+        writer: String,
+        grants: BTreeMap<Guid, u64>,
+        receipt: PublicationReceipt<'_>,
+    ) -> Result<bool, String> {
         let base = self.version();
         let change = Changeset {
             version: base.checked_add(1).ok_or("central version number exhausted")?,
@@ -144,29 +200,46 @@ impl<S: Share> Folder<S> {
             results: Vec::new(),
             delta: None,
         };
-        self.publish(change, self.central.head(), &random_id()?, None).map_err(String::from)
+        self.publish(change, self.central.head(), &random_id()?, receipt).map_err(String::from)
     }
 
     /// Empty selects all grants belonging to this writer.
     pub fn release(&mut self, author: &str, guids: &[Guid]) -> Result<u64, String> {
+        let requested: BTreeSet<_> = guids.iter().copied().collect();
+        let mut original_grants = None;
         for _ in 0..RACES {
             // Allow a holder to give back leases even when its heartbeat cannot be written.
             self.refresh_log()?;
-            if let Some(guid) = guids.iter().find(|guid| !self.leases.contains_key(*guid)) {
-                return Err(format!("no current lease for {guid}"));
-            }
-            let mut grants = BTreeMap::new();
-            for (&guid, held) in &self.leases {
-                if !guids.is_empty() && !guids.contains(&guid) {
-                    continue;
+            if let Some(previous) = self.resume_release(author, &requested)? {
+                if previous.won == Some(true) {
+                    return Ok(previous.version);
                 }
-                if held.writer == self.writer {
-                    grants.insert(guid, held.version);
-                } else if !guids.is_empty() {
-                    return Err(format!("{} holds {guid} in another session", held.author));
-                }
+                original_grants = Some(previous.grants);
             }
-            if grants.is_empty() || self.publish_grants(author, Kind::Release, self.writer.clone(), grants)? {
+            let grants = if let Some(original) = &original_grants {
+                // A competing entry can change a grant before the retry catches up.
+                for (&guid, &version) in original {
+                    if self.leases.get(&guid).is_none_or(|held| held.writer != self.writer || held.version != version) {
+                        return Err(format!("the original lease for {guid} changed before the release could be retried"));
+                    }
+                }
+                original.clone()
+            } else if requested.is_empty() {
+                self.leases.iter().filter(|(_, held)| held.writer == self.writer).map(|(&guid, held)| (guid, held.version)).collect()
+            } else {
+                let mut grants = BTreeMap::new();
+                for guid in &requested {
+                    let held = self.leases.get(guid).ok_or_else(|| format!("no current lease for {guid}"))?;
+                    if held.writer != self.writer {
+                        return Err(format!("{} holds {guid} in another session", held.author));
+                    }
+                    grants.insert(*guid, held.version);
+                }
+                grants
+            };
+            if grants.is_empty()
+                || self.publish_grants(author, Kind::Release, self.writer.clone(), grants, PublicationReceipt::Release(&requested))?
+            {
                 return Ok(self.version());
             }
         }
@@ -178,10 +251,15 @@ impl<S: Share + 'static> Folder<S> {
     /// Try to borrow all selected elements. Repeated attempts observe unchanged heartbeat
     /// counters on this reader's clock. A break is published separately from the new grant.
     pub fn lease(&mut self, author: &str, guids: &[Guid]) -> Result<u64, String> {
-        self.lease_at(author, guids, Instant::now())
+        self.lease_with_clock(author, guids, Instant::now)
     }
 
+    #[cfg(test)]
     pub(super) fn lease_at(&mut self, author: &str, guids: &[Guid], now: Instant) -> Result<u64, String> {
+        self.lease_with_clock(author, guids, || now)
+    }
+
+    pub(super) fn lease_with_clock(&mut self, author: &str, guids: &[Guid], now: impl Fn() -> Instant) -> Result<u64, String> {
         if guids.is_empty() {
             return Err("select at least one element to lease".into());
         }
@@ -203,7 +281,7 @@ impl<S: Share + 'static> Folder<S> {
                     Some(lease) if lease.writer == self.writer => {}
                     Some(lease) => {
                         // Observe all requested grants even if another writer's share read fails.
-                        match self.observations.expired(&self.share, &lease.writer, lease.version, now) {
+                        match self.observations.expired(&self.share, &lease.writer, lease.version, &now) {
                             Ok(true) => {
                                 expired.entry(lease.writer.clone()).or_default().insert(guid, lease.version);
                             }
@@ -222,7 +300,7 @@ impl<S: Share + 'static> Folder<S> {
             }
             if let Some((writer, stale)) = expired.pop_first() {
                 // Both a lost race and a successful break require checking the new log head.
-                self.publish_grants(author, Kind::Break, writer, stale)?;
+                self.publish_grants(author, Kind::Break, writer, stale, PublicationReceipt::None)?;
                 continue;
             }
             if let Some(beat) = &self.heartbeat
@@ -236,7 +314,7 @@ impl<S: Share + 'static> Folder<S> {
             if grants.is_empty() {
                 return Ok(self.version());
             }
-            if self.publish_grants(author, Kind::Lease, self.writer.clone(), grants)? {
+            if self.publish_grants(author, Kind::Lease, self.writer.clone(), grants, PublicationReceipt::None)? {
                 return Ok(self.version());
             }
         }
