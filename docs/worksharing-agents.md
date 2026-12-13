@@ -14,8 +14,9 @@ version it last saw (its *base*). `Central::submit_in` then:
 2. Admits the batch, command by command (`Rejected::Refused`): only the core's own commands (no plugin or unknown ones), params
    that are a JSON object, nothing that replaces the project, saves, undoes or redoes, nothing that works on Edit Group's
    state (`cowork::ON_HOST`), nothing that names or touches a file (the same rule as a dry run, `dry_run_refuses`), and in a
-   script no reference among the top-level params of a command that may touch a file. The scratch session also has the
-   file fence on, as a Co-Work guest's has, as the backstop.
+   script no reference among the top-level params of a command that may touch a file. Folder replicas additionally
+   admit the portable file reads described under Shared files. The scratch session checks the paths again after
+   resolving any script references.
 3. Replays the batch on a scratch session that adopted a copy of the **head** (never the base), as one transaction, with
    the submitting author and the phase and option the agent makes things in (`MadeIn`). A failing command, or a panic,
    ends here (`Rejected::Invalid`). When the base is behind the head, `Invalid` lists the batches taken since, so the
@@ -143,7 +144,7 @@ The desktop does not offer central mode to people until borrowing is in.
 
 The core can persist one authority in an existing directory. Call `Folder::create_at` once with a model, then
 `Folder::open_at` from each process. Use `refresh` to poll and `submit_in` to publish a batch. There is no server,
-network client or watcher. The CLI currently offers the share probe. The desktop and MCP do not yet open folders.
+network client or watcher. The CLI offers the share probe and headless MCP sessions. Desktop editing is a later step.
 
 Give write access only to trusted people and agents, and keep backups of the entire directory. Any writer can edit
 or delete history, use another author's name, or publish a result inconsistent with its commands. The digests
@@ -157,6 +158,8 @@ to the directory ACL and process umask. Avoid cloud-sync directories, which can 
   log/00000000000000000001.json        one immutable entry per accepted change
   snapshots/00000000000000000000.bimc  ordinary project at zero and every 100 versions
   snapshots/00000000000000000000.json  immutable build, project digest and log anchor
+  files/<sha256>.<extension>            immutable imports and heavy model data
+  links/                               shared projects and linked files
   live/<writer>.json                   heartbeat counter and display name
   tmp/<writer>-<random>                staged files
   tmp/probe/                           isolated trials during the probe
@@ -215,6 +218,47 @@ An interrupted or sleeping writer may lose a lease. Its next refresh records whi
 through `take_breaks`. Its pending edits still have their original base. An overlapping edit accepted in the
 meantime causes a conflict, including when a replacement writer has already given the element back.
 
+### Working through MCP
+
+Start each headless server with `bimcraft-cli mcp`. One process owns one replica and one writer ID. Use a
+clean session and the same build on all machines. Create the folder with `central_create` or join an existing
+one with `central_open`. Commands still use the ordinary `execute` and `script` tools. Scripts run atomically.
+A local result is provisional until the authority accepts the batch.
+
+| Tool | Arguments and effect |
+| --- | --- |
+| `central_create` | `folder`, `author`, optional `from` project file. Create version zero and join it. |
+| `central_open` | `folder` and `author`. Check the build, recover the head and join. |
+| `central_status` | Compare the replica version with the latest head. Report pending lines, leases and broken grants. |
+| `central_push` | Submit the pending lines as one batch. A rejection keeps the local work. |
+| `central_pull` | Catch up and replay any pending work. If replay fails the previous copy stays intact. |
+| `central_changes` | `since` and optional `kind`. List the version, author, GUIDs and settings changed after that version. |
+| `central_discard` | Drop pending work and take the latest head. |
+| `central_lease` | `guids`. Borrow all requested elements or report the conflicting holder. |
+| `central_release` | Optional `guids`. Give back the requested grants or all of this writer's grants. |
+
+For a conflict, inspect the other versions and the affected GUIDs before pulling. A pull can replay an edit on
+a different model. Use `execute` with `undo` to remove one pending line. The replica rebuilds the remaining
+lines and their references before accepting the undo. To abandon all pending work use `central_discard`.
+A central session refuses project replacement, saving, plugins and other operations that would bypass the log.
+Release any outstanding grants before leaving. A client with pending work must first push or discard it.
+
+### Shared files
+
+An importing replica stages the file under `files/<sha256>.<extension>` and records a relative name in the batch.
+Digests are lowercase hexadecimal. File extensions are normalized to lowercase. The same core function names
+guest imports in Co-Work. A point cloud is embedded without creating a local scan index. A link uses a portable
+path such as `links/structure.bimc`. Place the linked project there before submitting the command. Absolute link
+paths and paths that resolve outside the allowed directories are refused. Keep dependent files beside their
+source in the shared links directory.
+
+The authority publishes changed images, PDFs, scans, CAD drawings, families and linked models by content before
+publishing the log entry that refers to them. Replaying a delta verifies the digest and restores the data from
+the folder, even when the source has since moved. A snapshot companion also records the content paths of loaded
+links. Imported source files are limited to 1 GiB. Heavy delta entries are limited to 256 MiB each and 1 GiB in
+total per change. A rejected edit can leave unused content behind. There is no automatic garbage collection.
+Keep the entire folder together when backing it up or moving it.
+
 ### Testing a share
 
 Run `bimcraft-cli central probe FOLDER` against an existing directory on the mount each participant will use.
@@ -246,11 +290,9 @@ and independent edits, and a fresh reader reconstructing IDs and settings from t
 
 ## Follow-ups
 
-1. **Agent sessions** add shared content by hash, fenced imports, folder-backed MCP tools and a test with two
-   independent MCP processes editing the same project.
-2. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
+1. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
    or a list of GUIDs for agents' long jobs.
-3. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
+2. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
    still needs saving, user access and administration without a window, and a change to the rule that Co-Work never uses
    a server.
 
