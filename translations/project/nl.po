@@ -269,15 +269,15 @@ msgstr "Oost"
 msgid "Elbow 90"
 msgstr "Bocht 90"
 
-#: crates/core/src/graphics.rs:1153
+#: crates/core/src/graphics.rs:1163
 msgid "Electrical Ceiling"
 msgstr "Elektrisch plafond"
 
-#: crates/core/src/graphics.rs:1152
+#: crates/core/src/graphics.rs:1162
 msgid "Electrical Lighting"
 msgstr "Elektrische verlichting"
 
-#: crates/core/src/graphics.rs:1151
+#: crates/core/src/graphics.rs:1161
 msgid "Electrical Power"
 msgstr "Elektrische voeding"
 
