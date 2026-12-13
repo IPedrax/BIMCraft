@@ -6437,7 +6437,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
     // Read as `open` reads it, in a session of its own, or already read on another thread.
-    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
+    let at = crate::central::folder::files::source(s, &path)?;
+    let other = read_for(s, at).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
         Some(_) => ids_param(c, &other, p)?,
@@ -6455,7 +6456,7 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
 fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
-    let full = beside(s, path);
+    let full = if let Some(root) = &s.central_root { crate::central::folder::files::resolve(root, path)? } else { beside(s, path) };
     read_for(s, full)
 }
 
@@ -11622,7 +11623,12 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
             })?;
             (n, scan, false)
         }
-        (Some(paths), None) => {
+        (Some(mut paths), None) => {
+            if let Some(root) = &s.central_root {
+                for path in &mut paths {
+                    *path = crate::central::folder::files::resolve(root, &path.to_string_lossy())?;
+                }
+            }
             let mut formats = Vec::with_capacity(paths.len());
             for path in &paths {
                 let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
@@ -12107,7 +12113,7 @@ fn beside(s: &Session, path: &str) -> PathBuf {
 /// The bytes of the DXF file `path` (a DWG's, read by the session's DWG reader, as the DXF it becomes) and notes on what a
 /// DWG's read left out, or why it can't be brought in.
 fn read_dxf_file(s: &Session, path: &str) -> Result<(Vec<u8>, Vec<String>), String> {
-    let full = beside(s, path);
+    let full = if let Some(root) = &s.central_root { crate::central::folder::files::resolve(root, path)? } else { beside(s, path) };
     match ext(&full).as_str() {
         "dxf" => {}
         "dwg" => {
@@ -12186,7 +12192,7 @@ fn off_layers(cad: &Cad) -> BTreeSet<String> {
 
 /// A DXF drawing brought in, or one the project holds placed again, as an element: Revit's Import CAD (and Link CAD).
 /// The 3D model at `path` read as `import_mesh` reads it, an OBJ in `units` with `up` its file's up axis.
-fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
+fn read_mesh(s: &Session, c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
     let format = ext(path);
     let beside = |name: &str| -> Option<Vec<u8>> {
         // Only a file beside it or under it: a name that climbs out (`..`) or is absolute is not read.
@@ -12197,6 +12203,9 @@ fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Res
             return None;
         }
         let f = dir.join(rel);
+        if s.central_root.is_some() && !f.canonicalize().ok()?.starts_with(dir) {
+            return None;
+        }
         (std::fs::metadata(&f).ok()?.len() <= crate::mesh_in::MAX_BYTES as u64).then(|| std::fs::read(f).ok()).flatten()
     };
     let size = std::fs::metadata(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
@@ -12268,14 +12277,19 @@ fn mesh_colours(m: &mut Model, known: &std::collections::HashSet<String>, colour
 fn import_mesh(s: &mut Session, p: &Value) -> R {
     use crate::family::{Category, Family, MAX_FORMS};
     let c = "import_mesh";
-    let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?);
+    let source = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?;
+    let path = crate::central::folder::files::source(s, &source)?;
     let level = level_param(c, &s.model, p, "level")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let (units, up) =
         if absent(p.get("units")) && absent(p.get("up")) { (None, None) } else { (string(c, p, "units")?, string(c, p, "up")?) };
-    let read = read_mesh(c, &path, units.as_deref(), up.as_deref())?;
+    let read = read_mesh(s, c, &path, units.as_deref(), up.as_deref())?;
     // Where it is kept, so Manage Links finds it whatever folder the project is later opened from.
-    let kept = std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned();
+    let kept = if s.central_root.is_some() {
+        source
+    } else {
+        std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned()
+    };
     let mut left_out: BTreeMap<String, usize> = read.left_out.clone();
     if read.objects.is_empty() {
         let why = if left_out.is_empty() { String::new() } else { format!(" (left out: {left_out:?})") };
@@ -12346,9 +12360,10 @@ fn reload_mesh(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("no family of the project was made from `{path}`")));
     };
     let read_from = from.clone().unwrap_or_else(|| path.clone());
-    let read_path = PathBuf::from(&read_from);
-    let read = read_mesh(c, &read_path, first.units.as_deref(), first.up.as_deref())?;
+    let read_path = crate::central::folder::files::source(s, &read_from)?;
+    let read = read_mesh(s, c, &read_path, first.units.as_deref(), first.up.as_deref())?;
     let kept = match &from {
+        Some(name) if s.central_root.is_some() => name.clone(),
         Some(_) => std::path::absolute(&read_path).unwrap_or(read_path.clone()).to_string_lossy().into_owned(),
         None => path.clone(),
     };
@@ -12377,7 +12392,7 @@ type PdfRead = (crate::pdf_in::PdfDoc, [f64; 2]);
 /// The picture of the PNG or JPEG file at `path`, as the project would hold it; of a PDF, a picture of its page `page` (the
 /// first unless given), and the page read as a drawing.
 fn read_picture(c: &str, s: &Session, path: &str, page: Option<u32>) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
-    let full = beside(s, path);
+    let full = if let Some(root) = &s.central_root { crate::central::folder::files::resolve(root, path)? } else { beside(s, path) };
     let pdf = ext(&full) == "pdf";
     let most = if pdf { crate::pdf_in::MAX_BYTES } else { texture::MAX_BYTES as u64 };
     let size = std::fs::metadata(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?.len();
@@ -30641,7 +30656,7 @@ fn import_fill_patterns(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     let read = match (string(c, p, "path")?, text) {
-        (Some(path), None) => crate::pat::read_file(&PathBuf::from(path)),
+        (Some(path), None) => crate::pat::read_file(&crate::central::folder::files::source(s, &path)?),
         (None, Some(text)) => crate::pat::read(text),
         _ => return Err(bad(c, "give `path`, a PAT file, or its `text`")),
     }

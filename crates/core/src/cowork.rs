@@ -446,7 +446,8 @@ pub fn import_for_guest(
         return Err("the file has no name the host can keep it by".into());
     }
     let dir = tempfile::Builder::new().prefix("bimcraft-cowork-").tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
-    let path = dir.path().join(&name);
+    let extension = std::path::Path::new(&name).extension().and_then(|ext| ext.to_str()).ok_or("the import needs an extension")?;
+    let path = dir.path().join(crate::central::folder::content_name(&bytes, extension)?);
     std::fs::write(&path, bytes).map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let mut params = params.clone();
     params["path"] = Value::String(path.to_string_lossy().into_owned());

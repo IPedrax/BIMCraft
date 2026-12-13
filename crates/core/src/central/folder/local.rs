@@ -26,12 +26,16 @@ impl LocalShare {
         Self { root: root.to_path_buf() }
     }
 
+    pub(super) fn canonical_root(&self) -> Result<PathBuf, String> {
+        root_directory(&self.root)
+    }
+
     /// Probe publication, prepare the layout, and clear this writer's own abandoned staged files.
     pub fn join(&self, writer: &str) -> Result<(), String> {
         validate_writer(writer)?;
         let root = root_directory(&self.root)?;
         probe(&root)?;
-        for name in ["log", "snapshots", "live"] {
+        for name in ["log", "snapshots", "live", "files", "links"] {
             ensure_directory(&root.join(name))?;
         }
         let staging = root.join("tmp");
@@ -58,6 +62,10 @@ impl LocalShare {
 }
 
 impl Share for LocalShare {
+    fn project_root(&self) -> Result<Option<PathBuf>, String> {
+        self.canonical_root().map(Some)
+    }
+
     fn prepare(&self, writer: &str) -> Result<(), String> {
         self.join(writer)
     }

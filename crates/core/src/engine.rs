@@ -246,6 +246,8 @@ pub struct Session {
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
+    /// Folder sessions permit only validated, portable reads within this root.
+    pub(crate) central_root: Option<PathBuf>,
     /// What Copy to Clipboard or Cut last kept (`clipboard.rs`'s text), which `paste` takes when it isn't given one.
     pub clipboard: Option<Arc<str>>,
     /// How many steps were made, which numbers them.
@@ -461,6 +463,7 @@ impl Session {
             index_dir: None,
             index_built: None,
             no_files: false,
+            central_root: None,
             clipboard: None,
             steps_made: 0,
             dry_run: false,
@@ -732,11 +735,15 @@ impl Session {
             ));
         }
         if self.no_files && (touches_files(cmd, params).is_some() || file_key(params).is_some()) {
-            return Err(format!(
-                "`{}` would read or write a file on the host's machine, which a Co-Work guest never does: the host opens, imports \
+            if let Some(root) = &self.central_root {
+                crate::central::folder::files::check(root, cmd.id, params)?;
+            } else {
+                return Err(format!(
+                    "`{}` would read or write a file on the host's machine, which a Co-Work guest never does: the host opens, imports \
                  and saves",
-                cmd.id
-            ));
+                    cmd.id
+                ));
+            }
         }
         let Some(how) = self.read_only else { return self.perform(cmd, params) };
         self.may_read(cmd, params).map_err(|what| format!("`{}` would {what}, {READ_ONLY}: {how}", cmd.id))?;

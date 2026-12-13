@@ -13,6 +13,7 @@
 //! prepared changesets to a shared directory. The in-memory authority can still be used alone.
 
 pub mod folder;
+mod replica;
 use folder::{Kind, Ownership};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,7 +96,7 @@ impl Changeset {
 }
 
 /// What [`Central::submit`] says of a batch it took.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Accepted {
     /// The version it made; the head's version when it changed nothing (no version is made for that).
     pub version: u64,
@@ -107,7 +108,7 @@ pub struct Accepted {
 }
 
 /// Why [`Central::submit`] did not take a batch. The head is unchanged in each case.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Rejected {
     /// The base is later than the head: no such version was given.
     Base { base: u64, head: u64 },
@@ -242,7 +243,7 @@ impl Central {
     /// It runs on the head (never on the base), so a batch from an older version is rebased by running it again; what it
     /// changed is read off the result, the cascade's changes with it.
     pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Accepted, Rejected> {
-        let prepared = self.prepare(author, base, made_in, batch, None)?;
+        let prepared = self.prepare(author, base, made_in, batch, None, None)?;
         if let Some((entry, after)) = prepared.change {
             self.commit(entry, after);
         }
@@ -256,6 +257,7 @@ impl Central {
         made_in: MadeIn,
         batch: Batch,
         foreign: Option<BTreeMap<Guid, String>>,
+        root: Option<&std::path::Path>,
     ) -> Result<Prepared, Rejected> {
         if base > self.version {
             return Err(Rejected::Base { base, head: self.version });
@@ -263,13 +265,16 @@ impl Central {
         if base < self.floor {
             return Err(Rejected::Stale { base, floor: self.floor });
         }
-        admit(&batch)?;
+        admit(&batch, root)?;
         let later = &self.log[(base - self.floor) as usize..];
         let since = || later.iter().filter(|c| c.kind == Kind::Commit).map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
         let mut scratch = Session::new();
         scratch.adopt((*self.head).clone());
         scratch.author = Some(author.to_string());
         scratch.no_files = true;
+        if let Some(root) = root {
+            folder::files::configure(&mut scratch, root);
+        }
         scratch.make_in(made_in.clone());
         let results = scratch
             .transaction("Script", |s| match &batch {
@@ -548,9 +553,9 @@ fn overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
 
 /// Whether a shared batch may hold each of its commands ([`Rejected::Refused`] when not). A script's line that doesn't read is
 /// left for the run to report. The session's own fence ([`Session::no_files`]) stays on as the backstop.
-pub(crate) fn admit(batch: &Batch) -> Result<(), Rejected> {
+fn admit(batch: &Batch, root: Option<&std::path::Path>) -> Result<(), Rejected> {
     match batch {
-        Batch::Commands(list) => list.iter().try_for_each(|(id, p)| admit_one(id, p, false)),
+        Batch::Commands(list) => list.iter().try_for_each(|(id, p)| admit_one(id, p, false, root)),
         Batch::Script(text) => {
             for line in text.lines() {
                 let Ok(Some(l)) = script_line(line) else { continue };
@@ -562,7 +567,7 @@ pub(crate) fn admit(batch: &Batch) -> Result<(), Rejected> {
                         Err(_) => continue,
                     }
                 };
-                admit_one(l.command, &params, true)?;
+                admit_one(l.command, &params, true, root)?;
             }
             Ok(())
         }
@@ -574,7 +579,7 @@ fn is_reference(v: &Value) -> bool {
     v.as_str().is_some_and(|s| (s.starts_with('@') && !s.starts_with("@@")) || (s.starts_with('$') && !s.starts_with("$$")))
 }
 
-fn admit_one(id: &str, params: &Value, script: bool) -> Result<(), Rejected> {
+fn admit_one(id: &str, params: &Value, script: bool, root: Option<&std::path::Path>) -> Result<(), Rejected> {
     let refused = |why: String| Err(Rejected::Refused { command: id.to_string(), why });
     let Some(c) = find(id) else {
         return refused("not one of BIMCraft's own commands: a shared batch holds no plugin's or unknown command".into());
@@ -586,7 +591,13 @@ fn admit_one(id: &str, params: &Value, script: bool) -> Result<(), Rejected> {
         return refused("it works on a session's own state (undo, Edit Group), which no batch carries".into());
     }
     if let Some(what) = dry_run_refuses(c, params) {
-        return refused(format!("it would {what}, which a shared batch never does"));
+        if let Some(root) = root {
+            if let Err(why) = folder::files::check(root, c.id, params) {
+                return refused(why);
+            }
+        } else {
+            return refused(format!("it would {what}, which a shared batch never does"));
+        }
     }
     if script && c.files == Files::Conditional && map.values().any(is_reference) {
         return refused("a reference in the params of a command that may touch a file".into());
@@ -607,6 +618,7 @@ struct Line {
 /// element the pending work made is named through the reply that gave it, never by the id it got here.
 pub struct Replica {
     pub author: String,
+    writer: Option<String>,
     version: u64,
     session: Session,
     /// The head this copy was taken from.
@@ -632,6 +644,7 @@ impl Replica {
         session.no_files = true;
         Replica {
             author: author.to_string(),
+            writer: None,
             version: central.version(),
             session,
             base: central.head(),
@@ -673,7 +686,15 @@ impl Replica {
     /// changed the copy or what the session makes things in. A number or GUID naming an element the pending work made is sent
     /// as a reference to the reply that gave it; one no reply holds is refused, since the authority will give it anew.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, String> {
-        admit(&Batch::Commands(vec![(id.to_string(), params.clone())])).map_err(refusal)?;
+        let mut staged;
+        let params = if self.writer.is_some() {
+            staged = params.clone();
+            self.stage_params(id, &mut staged)?;
+            &staged
+        } else {
+            params
+        };
+        admit(&Batch::Commands(vec![(id.to_string(), params.clone())]), self.session.central_root.as_deref()).map_err(refusal)?;
         let sent = self.rewrite(params, &|s: &str| {
             if s.starts_with('@') || s.starts_with('$') { Some(format!("{}{s}", &s[..1])) } else { None }
         })?;
@@ -692,7 +713,9 @@ impl Replica {
     /// Runs a script on the copy, all or nothing, and keeps its lines as pending work when it changed anything. Its names are
     /// kept apart from other scripts' (`@a` becomes `@s0_a`), so two scripts may use the same ones.
     pub fn script(&mut self, text: &str) -> Result<Vec<Value>, String> {
-        admit(&Batch::Script(text.to_string())).map_err(refusal)?;
+        let staged = self.writer.as_ref().map(|_| self.stage_script(text)).transpose()?;
+        let text = staged.as_deref().unwrap_or(text);
+        admit(&Batch::Script(text.to_string()), self.session.central_root.as_deref()).map_err(refusal)?;
         let k = self.scripts;
         let mut parsed = Vec::new();
         for (n, line) in text.lines().enumerate() {

@@ -12,13 +12,16 @@ use serde::{Deserialize, Serialize};
 use super::{Accepted, Batch, Central, Changeset, Limits, MadeIn, Rejected};
 use crate::model::{FORMAT, Model};
 
+mod content;
 #[cfg(test)]
 mod fake;
+pub(crate) mod files;
 mod heartbeat;
+mod local;
+pub use content::content_name;
 #[cfg(test)]
 mod lease_tests;
 mod leases;
-mod local;
 pub use leases::{Lease, Ownership};
 mod snapshot;
 #[cfg(test)]
@@ -38,6 +41,9 @@ const RACES: usize = 64;
 /// All paths are relative to one folder. A share may delay visibility or lose the reply
 /// to a successful operation. Exclusive creation of a complete file must be reliable.
 pub trait Share: Clone + Send + Sync {
+    fn project_root(&self) -> Result<Option<std::path::PathBuf>, String> {
+        Ok(None)
+    }
     fn prepare(&self, _writer: &str) -> Result<(), String> {
         Ok(())
     }
@@ -92,6 +98,8 @@ struct Checkpoint {
     anchor: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     leases: BTreeMap<Guid, Lease>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    links: BTreeMap<String, String>,
 }
 
 struct Restored {
@@ -220,7 +228,13 @@ impl<S: Share> Folder<S> {
         let central = Central::new(model)?;
         let bytes = snapshot::encode(&central.head)?;
         let previous = hash(&bytes);
-        let meta = Checkpoint { head: Head::new(0, 0), sha256: previous.clone(), anchor: previous.clone(), leases: BTreeMap::new() };
+        let meta = Checkpoint {
+            head: Head::new(0, 0),
+            sha256: previous.clone(),
+            anchor: previous.clone(),
+            leases: BTreeMap::new(),
+            links: BTreeMap::new(),
+        };
         // An interrupted creator may already have published the project, without its
         // build record. Only the exact same bytes can complete that initialization.
         if share.read(&project(0), snapshot::LIMIT)?.is_some_and(|won| won != bytes) {
@@ -299,7 +313,8 @@ impl<S: Share> Folder<S> {
         if meta.anchor != anchor {
             return Err(format!("central snapshot {version} does not match the log"));
         }
-        let model = snapshot::decode(&bytes)?;
+        let mut model = snapshot::decode(&bytes)?;
+        content::load_links(share, meta.links, &mut model)?;
         for (&guid, lease) in &meta.leases {
             local::validate_writer(&lease.writer)?;
             if lease.version == 0 || lease.version > version || model.elements.id(guid).is_none() {
@@ -336,19 +351,22 @@ impl<S: Share> Folder<S> {
     /// Checkpoint and hint failures after publication cannot turn a commit into a rejection.
     fn save_checkpoint(&mut self) -> Result<(), String> {
         let v = self.version();
-        let bytes = snapshot::encode(&self.central.head)?;
+        let links = content::save_links(&self.share, &self.writer, &self.central.head)?;
+        let mut project_only = (*self.central.head).clone();
+        project_only.loaded.clear();
+        let bytes = snapshot::encode(&project_only)?;
         let name = project(v);
         let sha256 = if self.share.publish(&self.writer, &name, &bytes)? {
             hash(&bytes)
         } else {
             // Different writers can use different container timestamps. Bind the bytes that actually won.
             let won = self.share.read(&name, snapshot::LIMIT)?.ok_or("snapshot is not visible yet")?;
-            if snapshot::decode(&won)? != *self.central.head {
+            if snapshot::decode(&won)? != project_only {
                 return Err(format!("snapshot {v} has different contents"));
             }
             hash(&won)
         };
-        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone(), leases: self.leases.clone() };
+        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone(), leases: self.leases.clone(), links };
         let record_bytes = json(&meta, ENTRY_LIMIT)?;
         if !self.share.publish(&self.writer, &record(v), &record_bytes)? && self.winner(&record(v))? != record_bytes {
             return Err(format!("snapshot {v} has different ownership or contents"));
@@ -357,7 +375,15 @@ impl<S: Share> Folder<S> {
         Ok(())
     }
 
-    fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
+    fn hydrate(&self, change: &mut Changeset) -> Result<(), String> {
+        if let Some(delta) = &mut change.delta {
+            content::load(&self.share, Arc::make_mut(delta))?;
+        }
+        Ok(())
+    }
+
+    fn take(&mut self, mut entry: Entry, bytes: &[u8]) -> Result<(), String> {
+        self.hydrate(&mut entry.change)?;
         self.validate_grants(&entry.change)?;
         let after = if entry.change.kind == Kind::Commit {
             Arc::new(Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?)
@@ -393,7 +419,7 @@ impl<S: Share> Folder<S> {
 
     /// Recover an older base on demand. A checkpoint saves replay work, but it does
     /// not change the conflict window. Follow the hash chain back from the known tip.
-    fn include_base(&mut self, base: u64) -> Result<(), String> {
+    pub(super) fn include_base(&mut self, base: u64) -> Result<(), String> {
         let c = &self.central;
         if base >= c.floor || c.version - base > c.limits.log as u64 {
             return Ok(());
@@ -411,6 +437,8 @@ impl<S: Share> Folder<S> {
                 let mut change = entry.change;
                 if c.version - v >= c.limits.full as u64 {
                     change.compact();
+                } else {
+                    self.hydrate(&mut change)?;
                 }
                 missing.push(change);
             }
@@ -431,7 +459,14 @@ impl<S: Share> Folder<S> {
         for _ in 0..RACES {
             self.refresh()?;
             self.include_base(base)?;
-            let prepared = match self.central.prepare(author, base, made_in.clone(), batch.clone(), Some(self.foreign_holds())) {
+            let prepared = match self.central.prepare(
+                author,
+                base,
+                made_in.clone(),
+                batch.clone(),
+                Some(self.foreign_holds()),
+                self.share.project_root()?.as_deref(),
+            ) {
                 Ok(p) => p,
                 Err(why) => return Ok(Err(why)),
             };
@@ -446,7 +481,7 @@ impl<S: Share> Folder<S> {
     fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str) -> Result<bool, String> {
         let version = change.version;
         let name = log(version);
-        let entry = Entry {
+        let mut entry = Entry {
             folder_format: FOLDER_FORMAT,
             format: FORMAT,
             app: APP.into(),
@@ -458,7 +493,16 @@ impl<S: Share> Folder<S> {
         };
         entry.check_shape()?;
         self.validate_grants(&entry.change)?;
+        // Only the disk image holds references. Clients and conflict checks
+        // keep using ordinary deltas in memory, even on the winning writer.
+        let full = entry.change.delta.clone();
+        if let Some(delta) = &mut entry.change.delta
+            && !matches!(delta.as_ref(), crate::cowork::Delta::Elements { .. })
+        {
+            content::store(&self.share, &self.writer, Arc::make_mut(delta))?;
+        }
         let bytes = json(&entry, ENTRY_LIMIT)?;
+        entry.change.delta = full;
         let result = self.share.publish(&self.writer, &name, &bytes);
         if !matches!(result, Ok(true)) {
             // A server can complete a link, lose the reply, then report AlreadyExists
