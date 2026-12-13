@@ -122,6 +122,36 @@ impl PluginForm {
         form
     }
 
+    /// Refresh only explicit selection defaults, once when the user opens a command. They stay editable.
+    /// Clear cached targets on an empty or ambiguous selection, including a member from a different host.
+    pub(crate) fn prefill(
+        &mut self,
+        function: &Function,
+        selection: &[bimcraft_core::model::Id],
+        member: Option<&(bimcraft_core::model::Id, String)>,
+    ) {
+        let Some(properties) = function.params.get("properties").and_then(Value::as_object) else { return };
+        let single = match selection {
+            [id] => Some(*id),
+            _ => None,
+        };
+        for field in &mut self.fields {
+            if field.kind != Kind::Text {
+                continue;
+            }
+            let Some(property) = properties.get(&field.name) else { continue };
+            let hint = property.get("x-bimcraft").and_then(|v| v.get("prefill")).and_then(Value::as_str);
+            field.text = match hint {
+                Some("selected_element_id") => single.map(|id| id.to_string()).unwrap_or_default(),
+                Some("selected_framing_key") => {
+                    member.filter(|(id, _)| Some(*id) == single).map(|(_, key)| key.clone()).unwrap_or_default()
+                }
+                _ => continue,
+            };
+            self.error = None;
+        }
+    }
+
     /// The parameters a call gets: each field's value, in the units commands take (lengths in millimetres). A field that
     /// can't be read, or a required one left empty, is an error that names it.
     fn resolve(&self, model: &Model) -> Result<Map<String, Value>, String> {
@@ -384,4 +414,40 @@ fn caption(ui: &mut Ui, field: &PluginField) -> egui::Id {
         r.on_hover_text(&field.description);
     }
     id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bimcraft_core::engine::Session;
+
+    #[test]
+    fn prefill_is_an_editable_snapshot_and_keeps_unrelated_fields() {
+        let session = Session::new();
+        let model = &session.model;
+        let function: Function = serde_json::from_value(json!({
+            "id": "inspect", "label": "Inspect",
+            "params": {"type":"object", "properties": {
+                "target":{"type":"string","x-bimcraft":{"prefill":"selected_element_id"}},
+                "part":{"type":"string","x-bimcraft":{"prefill":"selected_framing_key"}},
+                "note":{"type":"string","default":"remember me"},
+                "count":{"type":"array","x-bimcraft":{"kind":"selection"}}
+            }}
+        }))
+        .unwrap();
+        let mut form = PluginForm::from_schema(&function, model);
+        let picked = (42, "stud/3".to_string());
+        form.prefill(&function, &[42], Some(&picked));
+        let params = form.resolve(model).unwrap();
+        assert_eq!(json!(params), json!({"target":"42","part":"stud/3","note":"remember me"}));
+        form.fields.iter_mut().find(|f| f.name == "target").unwrap().text = "123".into();
+        assert_eq!(form.resolve(model).unwrap()["target"], "123");
+        form.prefill(&function, &[17], Some(&picked));
+        assert_eq!(json!(form.resolve(model).unwrap()), json!({"target":"17","note":"remember me"}));
+        for selection in [&[17, 42][..], &[]] {
+            form.prefill(&function, &[42], Some(&picked));
+            form.prefill(&function, selection, Some(&picked));
+            assert_eq!(json!(form.resolve(model).unwrap()), json!({"note":"remember me"}));
+        }
+    }
 }

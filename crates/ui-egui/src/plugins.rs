@@ -467,6 +467,9 @@ impl BimApp {
                 let form = crate::plugin_form::PluginForm::from_schema(&function, &self.session.model);
                 self.plugin_forms.insert(id.to_string(), form);
             }
+            if let Some(form) = self.plugin_forms.get_mut(id) {
+                form.prefill(&function, &self.selection, self.framing_member.as_ref());
+            }
             self.plugin_form_open = Some(id.to_string());
             return;
         }
