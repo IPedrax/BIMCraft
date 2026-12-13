@@ -157,7 +157,7 @@ to the directory ACL and process umask. Avoid cloud-sync directories, which can 
   log/00000000000000000001.json        one immutable entry per accepted change
   snapshots/00000000000000000000.bimc  ordinary project at zero and every 100 versions
   snapshots/00000000000000000000.json  immutable build, project digest and log anchor
-  live/                                reserved for participants
+  live/<writer>.json                   heartbeat counter and display name
   tmp/<writer>-<random>                staged files
   tmp/probe/                           isolated trials during the probe
 ```
@@ -181,7 +181,7 @@ consecutive versions past the hint until the first missing name. If the hint alr
 the client retries briefly and then reports the gap. It never fills the gap from a stale local copy. Version one
 records the SHA-256 of the original project bytes in `prev`. Later entries record the hash of the preceding entry's
 exact bytes. An older submission base can still recover conflict information across a checkpoint, within the
-authority's log limit. The directory retains all entries. Read limits are 16 KiB for metadata, 16 MiB for a log
+authority's log limit. The directory retains all entries. Read limits are 16 KiB for HEAD and heartbeats, 16 MiB for a snapshot companion or log
 entry and 1 GiB each for packed and expanded project data.
 
 A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it,
@@ -191,6 +191,29 @@ nonce and exact bytes. A different winner triggers catch-up and a fresh conflict
 outcome stays unknown, inspect that version and nonce before retrying. Rewriting `HEAD` and saving a checkpoint
 are best effort after publication. A failed result check also checks the previous head to identify a pre-existing
 failure by version and author.
+
+### Borrowing elements
+
+A lease is identified by the writer ID of the process that took it and the version that granted it. Two clients
+with the same display name cannot edit or release each other's elements. A request takes all selected GUIDs or none.
+Giving an empty selection to `release` gives back all of the caller's grants. Deleting a borrowed element also
+removes its grant.
+
+`lease`, `release` and `break` occupy numbered entries in the same log as `commit`. They change no element or
+setting. Readers apply them in order and keep the current grants in the snapshot companion. Requesting changes
+with a kind filter returns just that kind. A commit still checks every changed element, including side effects,
+against the leases and the edits made since its base version.
+
+The first lease starts a heartbeat in `live/<writer>.json`. Its contents are the writer ID, display name and an
+increasing counter. The writer publishes a first beat before it can take a lease and updates it every 15 seconds
+until the folder handle closes. A process that wants an element held elsewhere can repeat its request. It can
+publish a break only after observing an unchanged counter for the same grant for five minutes on its own
+monotonic clock. A changed counter, a new grant or an unreadable heartbeat resets that observation. No shared
+timestamp or user-specified expiry interval is needed.
+
+An interrupted or sleeping writer may lose a lease. Its next refresh records which grants were broken, available
+through `take_breaks`. Its pending edits still have their original base. An overlapping edit accepted in the
+meantime causes a conflict, including when a replacement writer has already given the element back.
 
 ### Testing a share
 
@@ -223,8 +246,8 @@ and independent edits, and a fresh reader reconstructing IDs and settings from t
 
 ## Follow-ups
 
-1. **Shared editing** adds versioned leases, releases and breaks, per-writer heartbeat counters, shared file content
-   and a folder-backed MCP session. The separate-process test should show both an accepted batch and a conflict.
+1. **Agent sessions** add shared content by hash, fenced imports, folder-backed MCP tools and a test with two
+   independent MCP processes editing the same project.
 2. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
    or a list of GUIDs for agents' long jobs.
 3. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
