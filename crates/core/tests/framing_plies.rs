@@ -76,3 +76,26 @@ fn a_roof_uses_the_members_own_frame() {
     }
     assert!(seen > 0);
 }
+
+#[test]
+fn unsupported_framing_must_not_be_dropped_when_resaving() {
+    use bimcraft_core::model::Model;
+    let mut s = Session::new();
+    let id = s.execute("wall", &json!({"type":"Timber Frame - 205mm","points":[[0,0],[6500,0]],"height":2800})).unwrap()["ids"][0].clone();
+    s.execute("framing_member", &json!({"id":id,"key":"stud/2","plies":2})).unwrap();
+    let mut v = serde_json::to_value(s.model.as_ref()).unwrap();
+    let check = |v: &serde_json::Value| {
+        let Err(message) = Model::read(&v.to_string()) else { panic!("Unsupported framing field was dropped") };
+        assert!(message.contains("Unsupported framing data"), "{message}");
+    };
+    // Keep forward-compatible handling of unrelated fields.
+    v["optional_note_from_other_version"] = json!(true);
+    let (_, ignored) = Model::read(&v.to_string()).unwrap();
+    assert!(ignored.iter().any(|p| p == "/optional_note_from_other_version"));
+    let mut altered = v.clone();
+    altered["elements"][id.to_string()]["framing_edits"][0]["future_member_data"] = json!(111);
+    check(&altered);
+    let rule = v["types"]["framing"].as_object_mut().unwrap().values_mut().next().unwrap();
+    rule["future_layout_rule"] = json!(true);
+    check(&v);
+}

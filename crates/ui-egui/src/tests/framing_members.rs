@@ -324,3 +324,6 @@ fn picking_another_framing_rule_in_a_system_type_reaches_its_systems() {
     assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
     assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
 }
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/tests_framing_members.rs"));

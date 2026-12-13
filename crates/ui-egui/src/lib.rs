@@ -174,6 +174,8 @@ use serde_json::{Value, json};
 
 use bimcraft_core::language::Language;
 mod autosave;
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/desktop_ui.rs"));
 use icons::Icon;
 use lang::{Lang, t, tf};
 use ribbon::panel;
@@ -1085,6 +1087,9 @@ pub struct BimApp {
     curtain_aim: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The one framing member of the selected framed wall Tab has gone to, by its key: what Properties and Delete then act on.
     framing_member: Option<(Id, String)>,
+    /// Dedicated front elevation and the tab F4 should return to.
+    #[cfg(model_provider)]
+    wall_face_return: Option<(bimcraft_core::model::Guid, Sheet)>,
     /// The framing member a Tab would go to next, under the cursor.
     framing_aim: Option<(Id, String)>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
@@ -2228,6 +2233,8 @@ impl BimApp {
             curtain_hover: None,
             curtain_aim: None,
             framing_member: None,
+            #[cfg(model_provider)]
+            wall_face_return: None,
             framing_aim: None,
             curtain_segment_hover: None,
             curtain_laid: Default::default(),
@@ -4030,6 +4037,14 @@ impl BimApp {
     }
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
+        #[cfg(model_provider)]
+        if matches!(tool, Tool::Move(_))
+            && let Some((_, key)) = &self.framing_member
+            && let Some(message) = provider_move_error(key)
+        {
+            self.status = Status { text: message.into(), error: true };
+            return;
+        }
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true };
             return;
@@ -5943,6 +5958,8 @@ impl BimApp {
     }
 
     fn architecture_tab(&mut self, ui: &mut Ui) {
+        #[cfg(model_provider)]
+        self.provider_ribbon(ui);
         self.select_panel(ui);
         self.tools(
             ui,

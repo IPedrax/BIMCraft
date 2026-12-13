@@ -78,6 +78,29 @@ const fn other_files(id: &'static str, label: &'static str, params: &'static str
     Command { id, label, aliases: &[], params, run, undoable: false, menu: None, files }
 }
 
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/commands.rs"));
+
+#[cfg(model_provider)]
+pub(crate) fn with_provider() -> &'static [Command] {
+    static ALL_COMMANDS: std::sync::LazyLock<Vec<Command>> = std::sync::LazyLock::new(|| {
+        let mut commands = ALL.to_vec();
+        let mut names: std::collections::BTreeSet<String> =
+            commands.iter().flat_map(|c| std::iter::once(c.id).chain(c.aliases.iter().copied()).map(str::to_ascii_lowercase)).collect();
+        for entry in PROVIDER_COMMANDS {
+            for name in std::iter::once(entry.id).chain(entry.aliases.iter().copied()) {
+                assert!(
+                    !name.trim().is_empty() && names.insert(name.to_ascii_lowercase()),
+                    "Invalid or duplicate provider command or alias: {name}"
+                );
+            }
+            commands.push(*entry);
+        }
+        commands
+    });
+    &ALL_COMMANDS
+}
+
 pub static ALL: &[Command] = &[
     edit(
         "pick_new_host",
@@ -25202,7 +25225,7 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
-fn modify(s: &mut Session, p: &Value) -> R {
+pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
     let roof_mode = string(c, p, "roof_slope_mode")?;

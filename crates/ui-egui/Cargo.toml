@@ -18,6 +18,8 @@ bimcraft-assistant = { workspace = true }
 bimcraft-cowork = { workspace = true }
 # The user's Python scripts (PyAddins): their folder, their forms and their runs.
 bimcraft-pyaddins = { workspace = true }
+base64 = "0.22.1"
+flate2 = "1"
 serde_json = { workspace = true }
 serde = { workspace = true }
 log = { workspace = true }

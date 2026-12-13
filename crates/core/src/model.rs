@@ -6621,9 +6621,11 @@ impl Model {
         // Timber frame walls, siding outside, gypsum board each side of a stud layer of pine, framed: 89 mm of 2x4s, 160 of
         // KVH 60x160.
         let pine = language.word(msg!("Pine")).to_string();
-        for (name, studs, framing) in
-            [("Timber Frame - 134mm", 89.0, crate::framing::DEFAULT_TYPE), ("Timber Frame - 205mm", 160.0, crate::framing::EUROPEAN_TYPE)]
-        {
+        let rules =
+            [("Timber Frame - 134mm", 89.0, crate::framing::DEFAULT_TYPE), ("Timber Frame - 205mm", 160.0, crate::framing::EUROPEAN_TYPE)];
+        #[cfg(model_provider)]
+        let rules = rules.into_iter().chain(crate::framing::provider::WALL_PRESETS.iter().copied());
+        for (name, studs, framing) in rules {
             let layers = vec![
                 layer(Function::Finish, msg!("Siding"), SIDING),
                 layer(Function::Finish, msg!("Gypsum board"), 12.5),
@@ -6648,6 +6650,8 @@ impl Model {
         // The framing types a new project starts with: North American 2x4s and 2x6s 16" on centre, and German KVH 60x160 at 625.
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
+        #[cfg(model_provider)]
+        crate::framing::provider::seed(&mut m, &pine);
         m.types.framing.insert(crate::framing::EUROPEAN_TYPE.into(), crate::framing::FramingType::european(Some(pine)));
         m.types.floor.insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), framing: None });
         m.types.toposolid.insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new(), framing: None });
@@ -7395,6 +7399,17 @@ impl Model {
 
     /// A model just read brought up to this version, with what can't stand in it left out.
     fn after_read((mut m, mut left_out): (Model, Vec<String>), budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+        // An unknown rule or member edit can change the produced geometry. The normal
+        // tolerant read would silently drop it on Save As. Both file readers pass here.
+        if let Some(path) = left_out.iter().find(|p| {
+            p.starts_with("/types/framing/")
+                || ((p.starts_with("/elements/") || p.starts_with("/model_groups/") || p.starts_with("/detail_groups/"))
+                    && p.contains("/framing_edits/"))
+        }) {
+            return Err(format!(
+                "Unsupported framing data at {path}. Open this project with its matching model provider to preserve the member layout."
+            ));
+        }
         let was = m.format;
         m.migrate();
         m.names_from_file();
@@ -9225,6 +9240,10 @@ impl Model {
     }
 
     fn roof_faces_indexed(&self, r: &Roof) -> Result<Vec<(Option<usize>, Slope)>, String> {
+        #[cfg(model_provider)]
+        if let Some(faces) = crate::framing::provider::roof_faces(self, r)? {
+            return Ok(faces);
+        }
         let base = self.elevation(r.level) + r.offset;
         let faces = match &r.extrusion {
             Some(x) => {

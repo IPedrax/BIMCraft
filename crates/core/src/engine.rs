@@ -38,6 +38,7 @@ impl ExternalCommand {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Command {
     /// Lower-case id, after Revit's tool name.
     pub id: &'static str,
@@ -272,7 +273,14 @@ impl Default for Session {
 }
 
 pub fn commands() -> &'static [Command] {
-    crate::commands::ALL
+    #[cfg(model_provider)]
+    {
+        crate::commands::with_provider()
+    }
+    #[cfg(not(model_provider))]
+    {
+        crate::commands::ALL
+    }
 }
 
 /// A command by id or alias, in any case.

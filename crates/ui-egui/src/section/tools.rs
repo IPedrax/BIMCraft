@@ -73,6 +73,13 @@ impl BimApp {
             cursor = Some(base + if d.0.abs() > d.1.abs() { P2(d.0, 0.0) } else { P2(0.0, d.1) });
         }
         self.canvas.cursor = cursor;
+        if let (Tool::Move(Some(base)), Some(q), Some(axis)) = (&self.tool, cursor, self.member_move_axis())
+            && let Some(plane) = drawing_plane::DrawingPlane::of(m, id)
+            && (axis.0 * plane.right[0] + axis.1 * plane.right[1]).abs() > 0.999
+        {
+            cursor = Some(P2(q.0, base.1));
+            self.canvas.cursor = cursor;
+        }
         // The plan's cached snap/guide belongs to a different coordinate system.
         self.canvas.found.set(None);
         self.tab_cycle = false;
@@ -287,6 +294,14 @@ impl BimApp {
             Tool::Move(None) => self.tool = Tool::Move(Some(at)),
             Tool::Move(Some(base)) if base.dist(at) > 1e-6 => {
                 let by = at - base;
+                #[cfg(model_provider)]
+                if self.framing_member.is_some() {
+                    if let Some(plane) = drawing_plane::DrawingPlane::of(&self.session.model, view) {
+                        let d = plane.vector(by);
+                        self.move_framing_member(P2(d[0], d[1]));
+                    }
+                    return;
+                }
                 if self.run("move", json!({"view":view,"ids":self.selection,"by":[by.0,by.1]})).is_some() {
                     self.tool = Tool::Modify;
                 }

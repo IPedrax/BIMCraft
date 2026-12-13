@@ -13,6 +13,46 @@ use serde_json::json;
 
 use crate::BimApp;
 use crate::lang::{t, tf};
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/picking.rs"));
+#[cfg(not(model_provider))]
+fn member_key(key: &str) -> &str {
+    key
+}
+#[cfg(not(model_provider))]
+fn resettable(_: &str) -> bool {
+    true
+}
+impl crate::pyaddins::PyAddins {
+    pub(crate) fn pick_member(&mut self, active: Option<&(Id, String)>, id: Id, keys: &[String], extra: bool) -> Option<(Id, String)> {
+        #[cfg(model_provider)]
+        {
+            self.provider.pick(active, id, keys, extra)
+        }
+        #[cfg(not(model_provider))]
+        {
+            let _ = extra;
+            next_member(active, id, keys)
+        }
+    }
+    pub(crate) fn other_members<'a>(&'a self, active: &'a Option<(Id, String)>) -> impl Iterator<Item = (Id, String)> + 'a {
+        #[cfg(model_provider)]
+        {
+            self.provider.others(active)
+        }
+        #[cfg(not(model_provider))]
+        {
+            let _ = active;
+            std::iter::empty()
+        }
+    }
+}
+impl BimApp {
+    #[cfg(not(model_provider))]
+    pub(crate) fn member_move_axis(&self) -> Option<P2> {
+        None
+    }
+}
 
 /// A point in the model, mm.
 pub(crate) type P3 = [f64; 3];
@@ -20,12 +60,24 @@ pub(crate) type P3 = [f64; 3];
 /// The framed wall Tab steps through the members of: the one under the cursor, if it's the one selected, or any with Modify.
 pub(crate) fn tab_wall(m: &Model, selection: &[Id], under: Option<Id>, free: bool) -> Option<Id> {
     let id = under?;
+    #[cfg(model_provider)]
+    if let Some(crate::Element::Roof(r)) = m.elements.get(id) {
+        if !r.params.contains_key(PROVIDER_FIELD) {
+            return None;
+        }
+        m.roof_framing(r)?;
+        return (selection == [id] || free).then_some(id);
+    }
     m.wall_framing(m.wall(id)?)?;
     (selection == [id] || free).then_some(id)
 }
 
 /// Wall `id`'s members as they're framed now, edits and all.
 pub(crate) fn framing_of(m: &Model, id: Id) -> Option<Arc<Framing>> {
+    #[cfg(model_provider)]
+    if let Some(r) = provider_prepared(m, id) {
+        return Some(r.frame.clone());
+    }
     framing::wall(m, id).ok().flatten()
 }
 
@@ -37,11 +89,19 @@ pub(crate) fn next_member(now: Option<&(Id, String)>, id: Id, list: &[String]) -
 
 /// The members of wall `id` under plan point `q`, a plan cutting at `cut`, within `reach` mm.
 pub(crate) fn in_plan(m: &Model, id: Id, q: P2, cut: f64, reach: f64) -> Vec<String> {
+    #[cfg(model_provider)]
+    if let Some(r) = provider_prepared(m, id) {
+        return roof_pick::plan(&r, q, reach);
+    }
     framing_of(m, id).map_or_else(Vec::new, |f| edit::in_plan(&f, q, cut, reach))
 }
 
 /// The members of wall `id` the cursor's ray passes through (`far` on it, `near` nearer the camera), nearest the camera first.
 pub(crate) fn on_ray(m: &Model, id: Id, far: P3, near: P3) -> Vec<String> {
+    #[cfg(model_provider)]
+    if let Some(r) = provider_prepared(m, id) {
+        return roof_pick::hits(&r, far, near);
+    }
     framing_of(m, id).map_or_else(Vec::new, |f| edit::on_ray(&f, far, near, &|_| true).into_iter().map(|(k, _)| k).collect())
 }
 
@@ -55,6 +115,10 @@ pub(crate) fn member(m: &Model, id: Id, key: &str) -> Option<(Arc<Framing>, Memb
 /// Member `key` of wall `id` where a plan cutting at `cut` crosses it: its outline in plan.
 pub(crate) fn plan_ring(m: &Model, id: Id, key: &str, cut: f64) -> Option<Vec<P2>> {
     let (f, x) = member(m, id, key)?;
+    #[cfg(model_provider)]
+    if x.frame.is_some() {
+        return Some(f.ring(&x));
+    }
     let [s0, s1] = x.cut_at(cut)?;
     let [a0, a1] = x.across;
     Some(vec![f.at(s0, a0), f.at(s1, a0), f.at(s1, a1), f.at(s0, a1)])
@@ -62,6 +126,10 @@ pub(crate) fn plan_ring(m: &Model, id: Id, key: &str, cut: f64) -> Option<Vec<P2
 
 /// Member `key` of wall `id` as the twelve edges of its box, in the model.
 pub(crate) fn edges(m: &Model, id: Id, key: &str) -> Vec<[P3; 2]> {
+    #[cfg(model_provider)]
+    if let Some(r) = provider_prepared(m, id) {
+        return roof_pick::edges(&r, key);
+    }
     let Some((f, x)) = member(m, id, key) else { return Vec::new() };
     let c = edit::corners(&f, &x);
     let pairs = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)];
@@ -82,7 +150,7 @@ pub(crate) fn mark_edges(p: &egui::Painter, edges: &[[egui::Pos2; 2]], picked: b
 }
 
 /// What a role is called in Properties.
-fn role_name(role: framing::Role) -> &'static str {
+pub(crate) fn role_name(role: framing::Role) -> &'static str {
     use framing::Role::*;
     match role {
         BottomPlate => bimcraft_i18n::msg!("Bottom Plate"),
@@ -106,12 +174,19 @@ impl BimApp {
     /// The member Tab went to: what it is, its section and plies to change, its length; Exclude and, edited, Reset.
     pub(crate) fn framing_member_panel(&mut self, ui: &mut Ui, model: &Arc<Model>) {
         let Some((id, key)) = self.framing_member.clone() else { return };
+        #[cfg(model_provider)]
+        if self.provider_member(ui, model, id, &key) {
+            return;
+        }
         let Some((_, x)) = member(model, id, &key) else { return };
+        let key = member_key(&key).to_owned();
         let units = model.units;
         ui.label(RichText::new(tf("Framing Member: {}", &[t(role_name(x.role))])).strong());
         ui.label(RichText::new(&key).small().color(crate::style::pal().muted));
         let mut change: Option<serde_json::Value> = None;
         crate::properties::grid(ui, ("framing-member", id, &key), |ui| {
+            #[cfg(model_provider)]
+            self.provider_station(ui, model, id, &key, &x, &mut change);
             for (i, label) in [(0usize, bimcraft_i18n::msg!("Thickness")), (1, bimcraft_i18n::msg!("Depth"))] {
                 let name = ui.label(t(label));
                 let field = format!("framing/{key}/{i}");
@@ -135,12 +210,18 @@ impl BimApp {
             ui.label(units.length(x.length));
             ui.end_row();
         });
+        #[cfg(model_provider)]
+        self.provider_details(ui, model, id, &x, &mut change);
         let edited = edit::of(model, id, &key).is_some();
         ui.horizontal(|ui| {
             if ui.button(t("Exclude")).on_hover_text(t("Frame the wall without this member (Delete)")).clicked() {
                 change = Some(json!({"exclude": true}));
             }
-            if edited && ui.button(t("Reset")).on_hover_text(t("As the framing type lays it out")).clicked() {
+            #[cfg(model_provider)]
+            let label = if provider_instance(&key) { PROVIDER_REMOVE } else { t("Reset") };
+            #[cfg(not(model_provider))]
+            let label = t("Reset");
+            if edited && ui.button(label).on_hover_text(t("As the framing type lays it out")).clicked() {
                 change = Some(json!({"reset": true}));
             }
         });
@@ -149,7 +230,11 @@ impl BimApp {
             let excluding = p["exclude"] == true;
             p["id"] = json!(id);
             p["key"] = json!(key);
-            if self.run("framing_member", p).is_some() && excluding {
+            #[cfg(model_provider)]
+            let deleting = provider_instance(&key) && p["reset"] == true;
+            #[cfg(not(model_provider))]
+            let deleting = false;
+            if self.run("framing_member", p).is_some() && (excluding || deleting) {
                 self.framing_member = None;
             }
         }
@@ -158,15 +243,24 @@ impl BimApp {
     /// Delete with a member picked: it's left out, never the wall.
     pub(crate) fn exclude_framing_member(&mut self) {
         let Some((id, key)) = self.framing_member.clone() else { return };
-        if self.run("framing_member", json!({"id": id, "key": key, "exclude": true})).is_some() {
+        #[cfg(model_provider)]
+        if matches!(self.session.model.elements.get(id), Some(crate::Element::Roof(_))) {
+            self.status = crate::Status { text: PROVIDER_LOCKED.into(), error: true };
+            return;
+        }
+        if self.run("framing_member", json!({"id": id, "key": member_key(&key), "exclude": true})).is_some() {
             self.framing_member = None;
         }
     }
 
     /// The wall's members edited by hand, all put back as the framing type lays them out.
     pub(crate) fn reset_framing_members(&mut self, id: Id) {
-        let keys: Vec<String> =
-            self.session.model.wall(id).map(|w| w.framing_edits.iter().map(|e| e.key.clone()).collect()).unwrap_or_default();
+        let keys: Vec<String> = self
+            .session
+            .model
+            .wall(id)
+            .map(|w| w.framing_edits.iter().filter(|e| resettable(&e.key)).map(|e| e.key.clone()).collect())
+            .unwrap_or_default();
         if !keys.is_empty() {
             self.run("framing_member", json!({"id": id, "keys": keys, "reset": true}));
         }
@@ -180,7 +274,9 @@ impl BimApp {
             return;
         }
         let &[id] = self.selection.as_slice() else { return };
-        let Some(n) = model.wall(id).map(|w| w.framing_edits.len()).filter(|n| *n > 0) else { return };
+        let Some(n) = model.wall(id).map(|w| w.framing_edits.iter().filter(|e| resettable(&e.key)).count()).filter(|n| *n > 0) else {
+            return;
+        };
         let mut reset = false;
         ui.horizontal(|ui| {
             ui.label(tf("{} framing members edited", &[&n.to_string()]));

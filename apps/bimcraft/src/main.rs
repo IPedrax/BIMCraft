@@ -83,6 +83,9 @@ fn pressure() -> Option<bimcraft_core::memory::Pressure> {
     Some(bimcraft_core::memory::Pressure { swap_used: s.used_swap(), available: s.available_memory(), total: s.total_memory() })
 }
 
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/desktop.rs"));
+
 fn main() -> ExitCode {
     bimcraft_core::memory::install(meter());
     bimcraft_core::memory::install_pressure(pressure);
@@ -220,7 +223,11 @@ fn main() -> ExitCode {
     }
     app.revit = revit_reader();
     // The user's PyAddins folder, beside the favorites: the Player's scripts and the PyAddins tab's buttons.
-    if let Some(store) = bimcraft_pyaddins::Store::default_store() {
+    #[cfg(model_provider)]
+    let store = provider_dir().map(bimcraft_pyaddins::Store::new).or_else(bimcraft_pyaddins::Store::default_store);
+    #[cfg(not(model_provider))]
+    let store = bimcraft_pyaddins::Store::default_store();
+    if let Some(store) = store {
         app.use_pyaddins(store);
     }
     if let Some(file) = later {
@@ -418,7 +425,11 @@ impl Up {
     /// The window is up, drawn on `drawn_on`: the log says so, and the app's background work starts. The update check runs on a
     /// thread of its own: it never delays the start.
     fn window_up(self, app: &mut BimApp, ctx: &eframe::egui::Context, drawn_on: &str) {
-        app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), ctx);
+        #[cfg(model_provider)]
+        let recovery = PROVIDER_RECOVERY;
+        #[cfg(not(model_provider))]
+        let recovery = "bimcraft-autosave";
+        app.enable_autosave(std::env::temp_dir().join(recovery), ctx);
         if let Some(project) = self.failed_project {
             app.inspect_recovery(project);
         }
@@ -428,7 +439,10 @@ impl Up {
         let repaint = ctx.clone();
         // The settings sit beside the favorites, in the folder the core finds for the user's own files.
         let prefs = bimcraft_core::favorites::default_path().map(|path| bimcraft_update::prefs::beside(&path));
-        app.updates = bimcraft_update::Updater::desktop(prefs, move || repaint.request_repaint());
+        // The standard installer cannot update a custom native build.
+        if !cfg!(model_provider) {
+            app.updates = bimcraft_update::Updater::desktop(prefs, move || repaint.request_repaint());
+        }
         // A benchmark asks nothing of the network.
         if let Some(updates) = app.updates.as_mut()
             && !self.benching

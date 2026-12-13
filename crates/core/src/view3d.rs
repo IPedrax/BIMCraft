@@ -494,7 +494,7 @@ fn slab(owner: Id, color: Rgb, ring: &[P2], z: (f64, f64)) -> Solid {
 }
 
 /// The triangles of the box through `c`, its corners counter-clockwise: four at its bottom, then four at its top.
-fn box_triangles(c: &[P3; 8]) -> Vec<[P3; 3]> {
+pub(crate) fn box_triangles(c: &[P3; 8]) -> Vec<[P3; 3]> {
     let quad = |a: usize, b: usize, e: usize, d: usize| [[c[a], c[b], c[e]], [c[a], c[e], c[d]]];
     let faces = [quad(0, 3, 2, 1), quad(4, 5, 6, 7), quad(0, 1, 5, 4), quad(1, 2, 6, 5), quad(2, 3, 7, 6), quad(3, 0, 4, 7)];
     faces.into_iter().flatten().collect()
@@ -874,6 +874,8 @@ impl Solid {
                 let first = if *shared { usize::MAX - *caps } else { out.len() };
                 let (surfaces, faces) = if *round {
                     ((0..tris.len()).map(|i| (i >= *caps).then_some(*caps)).collect(), vec![None; tris.len()])
+                } else if *vis == (crate::family::visibility::MEMBER | crate::family::visibility::ROOF) {
+                    facets_mode(tris, true)
                 } else {
                     facets(tris)
                 };
@@ -1006,6 +1008,10 @@ const SMOOTH: f64 = 20.0;
 /// index; one with none is a face, numbered the same way, so two faces in one plane that do not touch are two. None for a
 /// triangle with no area, which has no plane to be one.
 fn facets(tris: &[[P3; 3]]) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
+    facets_mode(tris, false)
+}
+
+fn facets_mode(tris: &[[P3; 3]], sharp: bool) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
     /// The first triangle of `i`'s surface, as `up` links them, shortening the way as it goes.
     fn first(up: &mut [usize], mut i: usize) -> usize {
         while let Some(&p) = up.get(i)
@@ -1032,7 +1038,7 @@ fn facets(tris: &[[P3; 3]]) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
     for (i, t) in tris.iter().enumerate() {
         let mut corner = |k: usize| {
             let p = t.get(k % 3).copied().unwrap_or_default();
-            welded(&mut canon, p.map(|x| (x * 1e3).round() as i64), p)
+            if sharp { p.map(|x| (x * 1e6).round() as i64) } else { welded(&mut canon, p.map(|x| (x * 1e3).round() as i64), p) }
         };
         let corners = [corner(0), corner(1), corner(2)];
         for k in 0..3 {
@@ -1042,8 +1048,8 @@ fn facets(tris: &[[P3; 3]]) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
             let turn = dot(normal(i), normal(j));
             // One plane, whichever way round each triangle is wound, is one face; turning little the same way is one
             // surface. A fold (normals near opposite, so `turn` near -1) is neither.
-            let flat = turn.abs() >= 1.0 - 1e-9;
-            if j != i && a != b && (turn > limit || flat) {
+            let flat = if sharp { turn >= 1.0 - 1e-12 } else { turn.abs() >= 1.0 - 1e-9 };
+            if j != i && a != b && ((!sharp && turn > limit) || flat) {
                 let (ri, rj) = (first(&mut up, i), first(&mut up, j));
                 if let Some(slot) = up.get_mut(ri.max(rj)) {
                     *slot = ri.min(rj);
@@ -1622,10 +1628,19 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
     let color = m.materials.get(&f.material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
     let tex = skin(m, &f.material);
     // Each ply its own: a doubled stud is two, the joint between them seen.
-    out.extend(f.members.iter().flat_map(crate::framing::edit::plies).map(|ply| {
+    let draw = |ply: crate::framing::Member| {
         let p = f.prism(&ply);
         Solid::Prism { owner: id, color, tex, ring: p.ring, bottom: p.bottom, top: p.top, curve: None, part: 0, vis: MEMBER }
-    }));
+    };
+    #[cfg(model_provider)]
+    if let Some((pieces, shapes)) = provider_wall_solids(m, id, &f, w) {
+        out.extend(pieces.into_iter().map(draw));
+        for tris in shapes {
+            out.push(Solid::Mesh { owner: id, color, tex, tris, caps: 0, round: false, shared: false, cut: true, vis: MEMBER, part: 0 });
+        }
+        return out;
+    }
+    out.extend(f.members.iter().flat_map(crate::framing::edit::plies).map(draw));
     out
 }
 
@@ -1699,7 +1714,18 @@ fn framed_floor(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
 fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
     use crate::family::visibility::{FRAMED, MEMBER, ROOF as PIECE};
     let Some(Element::Roof(r)) = m.elements.get(id) else { return body };
-    let (Some((_, [f0, f1])), Ok(Some(f))) = (crate::framing::roof::framed(m, r), crate::framing::roof::roof(m, id)) else {
+    let Some((_, [f0, f1])) = crate::framing::roof::framed(m, r) else { return body };
+    #[cfg(model_provider)]
+    let prepared = provider_roof(m, id);
+    #[cfg(model_provider)]
+    let provided = prepared.as_ref().map(|v| v.frame.clone());
+    #[cfg(not(model_provider))]
+    let provided: Option<std::sync::Arc<crate::framing::Framing>> = None;
+    let f = if let Some(frame) = provided {
+        frame
+    } else if let Ok(Some(frame)) = crate::framing::roof::roof(m, id) {
+        std::sync::Arc::new(frame)
+    } else {
         return body;
     };
     let mut out = Vec::new();
@@ -1762,10 +1788,35 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
     }
     let color = m.materials.get(&f.material).map_or(ROOF, |x| Rgb(x.color[0], x.color[1], x.color[2]));
     let tex = skin(m, &f.material);
-    out.extend(f.members.iter().map(|member| {
+    let solid = |member: &crate::framing::Member| {
         let p = f.prism(member);
         Solid::Prism { owner: id, color, tex, ring: p.ring, bottom: p.bottom, top: p.top, curve: None, part: 0, vis: MEMBER | PIECE }
-    }));
+    };
+    #[cfg(model_provider)]
+    let links = provider_links(m);
+    for member in &f.members {
+        #[cfg(model_provider)]
+        if let Some((shapes, replace)) = provider_roof_mesh(&prepared, &links, id, member) {
+            for tris in shapes {
+                out.push(Solid::Mesh {
+                    owner: id,
+                    color,
+                    tex,
+                    tris,
+                    caps: 0,
+                    round: false,
+                    shared: false,
+                    cut: true,
+                    vis: MEMBER | PIECE,
+                    part: 0,
+                });
+            }
+            if replace {
+                continue;
+            }
+        }
+        out.push(solid(member));
+    }
     out
 }
 
@@ -2138,7 +2189,27 @@ fn solids_in_with(
     components: &mut crate::component_geometry::Components,
 ) -> Vec<Solid> {
     let mut out = Vec::new();
+    #[cfg(model_provider)]
+    let links = provider_links(m);
     for &(id, e) in elements {
+        #[cfg(model_provider)]
+        if let Some((material, fallback, shapes)) = provider_element_mesh(m, &links, id, e) {
+            let color = m.materials.get(material).map_or(fallback, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            let tex = skin(m, material);
+            out.extend(shapes.into_iter().map(|tris| Solid::Mesh {
+                owner: id,
+                color,
+                tex,
+                tris,
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                vis: 0,
+                part: 0,
+            }));
+            continue;
+        }
         // Drawn as another program drew it, while it is the element it was drawn for.
         if e.imported().is_some()
             && let Some(solids) = imported_solids(m, id, imported_color(e))
@@ -2642,7 +2713,12 @@ impl PlaneTable {
         // (a shaped wall's, a turned pattern's) is a mesh, whose faces are its own already. A piece's triangles come together,
         // so a triangle goes with one of the few before it if it lies on it and shares an edge: a prism's top and bottom
         // triangles come in turn, and a top's next is two back.
-        if (t.curtain_part().is_some() && t.face.is_none()) || crate::family::visibility::framing(t.vis) == Some(true) {
+        // A machined roof mesh already has exact connected-face IDs. Its
+        // cheeks may span more triangles than the prism lookback below.
+        if (t.curtain_part().is_some() && t.face.is_none())
+            || (crate::family::visibility::framing(t.vis) == Some(true)
+                && (t.face.is_none() || t.vis & crate::family::visibility::ROOF == 0))
+        {
             let same = self.part.iter().rev().find(|(before, _)| {
                 let n = cross(sub(before[1], before[0]), sub(before[2], before[0]));
                 let shared = t.p.iter().filter(|p| before.contains(p)).count() >= 2;
@@ -9116,3 +9192,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/meshes.rs"));

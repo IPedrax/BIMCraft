@@ -721,6 +721,8 @@ pub struct Derived {
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
+    #[cfg(model_provider)]
+    pub(crate) provider: ProviderCache,
 }
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
@@ -755,6 +757,9 @@ type KeptBox = (
     crate::shared::Identity<BTreeMap<String, crate::model::Material>>,
     Option<([f64; 3], [f64; 3])>,
 );
+
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/cache.rs"));
 
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
@@ -1057,6 +1062,8 @@ impl Derived {
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
         }
+        #[cfg(model_provider)]
+        self.provider.forget();
         if let Ok(mut framing) = self.framing.lock() {
             *framing = None;
         }
@@ -1171,6 +1178,8 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
+            #[cfg(model_provider)]
+            provider: Default::default(),
         }
     }
 }

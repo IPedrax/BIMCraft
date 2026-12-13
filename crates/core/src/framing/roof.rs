@@ -277,6 +277,8 @@ pub(crate) fn check(m: &Model, r: &Roof) -> Result<(), String> {
             r.type_name
         )
     })?;
+    #[cfg(model_provider)]
+    let t = super::provider::roof_rule(r, t);
     for f in faces(m, r).map_err(|e| format!("its slopes can't be worked out to frame: {e}"))? {
         let local: Vec<P2> = f.loops.iter().flatten().map(|q| f.local(*q)).collect();
         let extent = |k: fn(&P2) -> f64| {
@@ -316,6 +318,10 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     check(m, r)?;
     let (Some(t), Some((k, [f0, f1]))) = (m.types.framing.get(name), structure(m, r)) else { return Ok(None) };
     let layer = m.type_layers("roof", &r.type_name).get(k);
+    #[cfg(model_provider)]
+    let local = super::provider::roof_rule(r, t);
+    #[cfg(model_provider)]
+    let t = local.as_ref();
     let faces = faces(m, r)?;
     let (origin, x) = faces.first().map_or((r.boundary.first().copied().unwrap_or_default(), P2(1.0, 0.0)), |f| (f.origin, f.x));
     let mut out = Framing {
@@ -431,6 +437,10 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         };
         if level && falls(a) && falls(b) {
             if !t.ridge {
+                #[cfg(model_provider)]
+                if super::provider::supplies_ridge(r) {
+                    continue;
+                }
                 out.warnings.push(format!(
                     "the ridge from {} to {} between slopes {} and {} isn't framed: the framing type has no ridge board (`ridge` \
                      off), so the rafters of both end at it, each against the other's only where they line up; turn `ridge` on or \

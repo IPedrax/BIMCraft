@@ -2541,7 +2541,8 @@ impl BimApp {
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
         // its rails, posts, balusters and panels there.
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
-        let tabbed = std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) | tab;
+        let add_member = std::mem::take(&mut self.face_cycle) || ui.input(|i| i.modifiers.shift && tab);
+        let tabbed = std::mem::take(&mut self.tab_cycle) | add_member | tab;
         // Tab's chain of the lines under the pointer: their axes projected as the picture shows them.
         let chaining = modify && self.sketch.is_none() && self.roof_edge_edit.is_none();
         let (chain_under, chain_lines) = if chaining && (tabbed || self.canvas.chain_active) {
@@ -2590,7 +2591,7 @@ impl BimApp {
             let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
             if !list.is_empty() {
                 member_tabbed = true;
-                self.framing_member = crate::framing_members::next_member(self.framing_member.as_ref(), id, &list);
+                self.framing_member = self.pyaddins.pick_member(self.framing_member.as_ref(), id, &list, add_member);
                 if self.framing_member.is_some() {
                     self.selection = vec![id];
                 }
@@ -2880,7 +2881,10 @@ impl BimApp {
                 let list = crate::framing_members::on_ray(&model, id, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
                 crate::framing_members::next_member(self.framing_member.as_ref(), id, &list)
             });
-        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)] {
+        for (member, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)]
+            .into_iter()
+            .chain(self.pyaddins.other_members(&self.framing_member).map(|p| (Some(p), true)))
+        {
             if let Some((id, k)) = member {
                 let edges: Vec<[egui::Pos2; 2]> =
                     crate::framing_members::edges(&model, id, &k).into_iter().map(|[a, b]| [screen(a), screen(b)]).collect();

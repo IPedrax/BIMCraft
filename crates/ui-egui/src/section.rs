@@ -395,8 +395,37 @@ impl BimApp {
         // keeps Tab for its parts, as in a plan.
         let on_parts =
             hovered.is_some_and(|w| crate::curtain::tab_wall(&model, &self.selection, &[w], Some(w), self.tool == Tool::Modify) == Some(w));
+        #[cfg(not(model_provider))]
+        let member_tabbed = false;
+        #[cfg(model_provider)]
+        let member_tabbed = {
+            let frame_hits = local.and_then(|(x, y)| {
+                if self.tool != Tool::Modify || on_parts {
+                    return None;
+                }
+                let under = hovered.or_else(|| match self.selection[..] {
+                    [wall] => Some(wall),
+                    _ => None,
+                });
+                let wall = crate::framing_members::tab_wall(&model, &self.selection, under, true)?;
+                let (cam, _) = render::section_camera(&model, id, view)?;
+                let at = (f64::from(x), f64::from(y));
+                let keys = crate::framing_members::on_ray(&model, wall, cam.point_at(at, 0.0), cam.point_at(at, 1000.0));
+                (!keys.is_empty()).then_some((wall, keys))
+            });
+            self.framing_aim =
+                frame_hits.as_ref().and_then(|(wall, keys)| crate::framing_members::next_member(self.framing_member.as_ref(), *wall, keys));
+            let member_tabbed = tab && frame_hits.is_some();
+            if member_tabbed && let Some((wall, keys)) = &frame_hits {
+                self.framing_member =
+                    self.pyaddins.pick_member(self.framing_member.as_ref(), *wall, keys, back || ui.input(|i| i.modifiers.shift));
+                self.selection = vec![*wall];
+                self.canvas.chain_clear();
+            }
+            member_tabbed
+        };
         let mut chain_tabbed = false;
-        if tab && !on_parts && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
+        if tab && !member_tabbed && !on_parts && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
             let shift = back || ui.input(|i| i.modifiers.shift);
             if self.canvas.chain_active {
                 self.canvas.chain_advance(shift);
@@ -519,6 +548,20 @@ impl BimApp {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
             };
+            #[cfg(model_provider)]
+            self.pyaddins.provider.dimensions(&p, &model, id, &screen);
+            #[cfg(model_provider)]
+            for (hit, picked) in [(self.framing_aim.clone(), false), (self.framing_member.clone(), true)]
+                .into_iter()
+                .chain(self.pyaddins.other_members(&self.framing_member).map(|v| (Some(v), true)))
+            {
+                let hit = hit.as_ref();
+                if let Some((wall, key)) = hit {
+                    let edges: Vec<_> =
+                        crate::framing_members::edges(&model, *wall, key).into_iter().map(|[a, b]| [screen(a), screen(b)]).collect();
+                    crate::framing_members::mark_edges(&p, &edges, picked);
+                }
+            }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
                 for w in self.selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {

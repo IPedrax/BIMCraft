@@ -28,6 +28,8 @@ use crate::model::{Element, Function, Guid, Id, MAX_COORD, Model, TOL, Wall};
 use crate::walls::{self, Axis, Plane, Prism};
 
 pub mod edit;
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/model.rs"));
 pub mod floor;
 pub mod roof;
 
@@ -106,8 +108,12 @@ impl Header {
 /// A framing type: how a wall is framed (all mm). Every field has its default, so a type named alone is 2x4 framing 16
 /// inches on centre for a bearing wall.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[cfg_attr(not(model_provider), serde(deny_unknown_fields))]
+#[serde(default)]
 pub struct FramingType {
+    #[cfg(model_provider)]
+    #[serde(flatten)]
+    pub provider: RuleData,
     /// The grid's stud centres apart: 406.4 (16"), 609.6 (24").
     pub spacing: f64,
     pub layout: Layout,
@@ -163,6 +169,8 @@ pub struct FramingType {
 impl Default for FramingType {
     fn default() -> Self {
         FramingType {
+            #[cfg(model_provider)]
+            provider: Default::default(),
             spacing: 406.4,
             layout: Layout::Start,
             thickness: 38.0,
@@ -753,6 +761,37 @@ struct Rough {
     top: f64,
 }
 
+fn rough_openings(m: &Model, id: Id, t: &FramingType, own_base: f64) -> Vec<Rough> {
+    let guid = m.guid(id);
+    let mut roughs: Vec<Rough> = m
+        .lookup()
+        .referrers(&guid)
+        .filter_map(|o| {
+            let e = m.elements.get(o)?;
+            let (Element::Door(op) | Element::Window(op)) = e else { return None };
+            if op.host != guid {
+                return None;
+            }
+            let dims = m.opening_dims(e).ok()?;
+            let door = matches!(e, Element::Door(_));
+            let [rw, rh] = if door { t.door_rough } else { t.window_rough };
+            let half = (dims.width + rw) / 2.0;
+            let sill = own_base + op.sill;
+            Some(Rough {
+                guid: m.guid(o),
+                id: o,
+                door,
+                left: op.offset - half,
+                right: op.offset + half,
+                bottom: if door { own_base } else { sill },
+                top: sill + dims.height + rh,
+            })
+        })
+        .collect();
+    roughs.sort_by(|x, y| x.left.total_cmp(&y.left).then(x.guid.cmp(&y.guid)));
+    roughs
+}
+
 /// An opening framed: its rough opening, the span of its kings, its header, and whether the gaps over the header and under
 /// its sill are filled flat, with no cripples.
 struct FramedOpening<'a> {
@@ -814,6 +853,9 @@ fn end(m: &Model, id: Id, w: &Wall, k: usize, across: [f64; 2], at_end: bool) ->
         if !tee && square {
             if let [x, y] = crossings(o, &band, mid)[..] {
                 let (near, far) = near_far(x, y);
+                #[cfg(model_provider)]
+                let through = provider::through(m, id, w, *other, o).unwrap_or_else(|| m.guid(id) < m.guid(*other));
+                #[cfg(not(model_provider))]
                 let through = m.guid(id) < m.guid(*other);
                 return if through {
                     End { at: far, through, inside: Some(near), lap: if lap { near } else { far } }
@@ -894,6 +936,8 @@ pub fn wall(m: &Model, id: Id) -> Result<Option<Arc<Framing>>, String> {
             && let Some((_, layer)) = structure(m, w)
         {
             edit::apply(f, &w.framing_edits, layer);
+            #[cfg(model_provider)]
+            provider::finish_wall(f, &w.framing_edits);
         }
         Ok(f)
     })
@@ -958,34 +1002,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let members = &mut out.members;
     let warnings = &mut out.warnings;
 
-    // The openings' rough openings, along the wall.
-    let guid = m.guid(id);
-    let mut roughs: Vec<Rough> = m
-        .lookup()
-        .referrers(&guid)
-        .filter_map(|o| {
-            let e = m.elements.get(o)?;
-            let (Element::Door(op) | Element::Window(op)) = e else { return None };
-            if op.host != guid {
-                return None;
-            }
-            let dims = m.opening_dims(e).ok()?;
-            let door = matches!(e, Element::Door(_));
-            let [rw, rh] = if door { t.door_rough } else { t.window_rough };
-            let half = (dims.width + rw) / 2.0;
-            let sill = own_base + op.sill;
-            Some(Rough {
-                guid: m.guid(o),
-                id: o,
-                door,
-                left: op.offset - half,
-                right: op.offset + half,
-                bottom: if door { own_base } else { sill },
-                top: sill + dims.height + rh,
-            })
-        })
-        .collect();
-    roughs.sort_by(|x, y| x.left.total_cmp(&y.left).then(x.guid.cmp(&y.guid)));
+    let roughs = rough_openings(m, id, t, own_base);
 
     // The plates: the bottom ones cut across each door, each piece named by what it starts after; the top ones in a piece
     // for each slope of the top.
@@ -1222,8 +1239,16 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
 
     // Backing each side of a wall that butts into this one's side; the grid stands no stud between the two.
     let mut backed: Vec<[f64; 2]> = Vec::new();
+    #[cfg(model_provider)]
+    if provider::layout(t) {
+        provider::backing(m, id, w, t, across, [a, b], &roughs, &floor, &ceiling, members, &mut full, &mut taken, &mut backed, warnings);
+    }
     if t.tee == Tee::Studs {
         for (other, [p0, p1], _) in tees(m, id, w, mid) {
+            #[cfg(model_provider)]
+            if provider::layout(t) && m.wall(other).is_some_and(|peer| provider::joint(m, w, peer)) {
+                continue;
+            }
             let mut any = false;
             for (j, c) in [(0, p0 - th / 2.0), (1, p1 + th / 2.0)] {
                 let inside = c >= a + th / 2.0 - EPS && c <= b - th / 2.0 + EPS;
@@ -1254,6 +1279,10 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     };
     let mut grid: Vec<(i64, f64)> = stations.filter(|(_, c)| *c >= a + th / 2.0 - EPS && *c <= b - th / 2.0 + EPS).collect();
     grid.sort_by(|x, y| x.1.total_cmp(&y.1));
+    #[cfg(model_provider)]
+    let (placed, reserved) =
+        provider::positions(w, section, across, [a, b], &roughs, &between_backing, &floor, &ceiling, members, &mut full, warnings);
+
     for (i, c) in grid {
         if let Some(FramedOpening { rough: r, header, flat: [top_flat, bottom_flat], .. }) =
             framed.iter().find(|o| c > o.span[0] - th / 2.0 && c < o.span[1] + th / 2.0)
@@ -1277,6 +1306,10 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
             }
             continue;
         }
+        #[cfg(model_provider)]
+        if placed.contains_key(&i) || reserved.iter().any(|s| c + th / 2.0 > s[0] + EPS && c - th / 2.0 < s[1] - EPS) {
+            continue;
+        }
         if !in_rough(c) && !between_backing(c) && clear(&taken, c) {
             stud(members, &mut full, &mut taken, format!("stud/{i}"), c);
         }
@@ -1287,8 +1320,20 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     for (row, h) in t.blocking.iter().enumerate() {
         let (z0, z1) = (own_base + h - th / 2.0, own_base + h + th / 2.0);
         for pair in full.windows(2) {
-            let [(l, key), (r, _)] = pair else { continue };
-            let (s0, s1) = (l + th / 2.0, r - th / 2.0);
+            let [(l, key), (r, next)] = pair else { continue };
+            #[cfg(not(model_provider))]
+            let half = |_: &str| th / 2.0;
+            #[cfg(model_provider)]
+            let half = |key: &str| {
+                if provider::layout(t) && provider::backing_width(key) {
+                    members.iter().find(|m| m.key == key).map_or(th / 2.0, |m| (m.s[1] - m.s[0]) / 2.0)
+                } else if let Some((e, _)) = edit::provider_station_index(key).and_then(|i| placed.get(&i)) {
+                    e.section.unwrap_or(section)[0] * f64::from(e.plies.unwrap_or(1)) / 2.0
+                } else {
+                    th / 2.0
+                }
+            };
+            let (s0, s1) = (l + half(key), r - half(next));
             // None in a bay narrower than a stud is thick: a sliver no one could nail.
             if s1 - s0 < th - EPS || roughs.iter().any(|o| s0 < o.right && s1 > o.left) {
                 continue;
@@ -1347,6 +1392,10 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         }
     }
     members.splice(0..0, spliced_plates);
+    #[cfg(model_provider)]
+    if provider::layout(t) {
+        provider::decompose(&mut out);
+    }
     Ok(Some(out))
 }
 
@@ -1491,11 +1540,15 @@ pub fn preset(m: &Model, name: &str) -> Option<FramingType> {
         DEFAULT_TYPE => Some(FramingType::american(pine)),
         EXTERIOR_TYPE => Some(FramingType::exterior(pine)),
         EUROPEAN_TYPE => Some(FramingType::european(pine)),
+        #[cfg(model_provider)]
+        _ => provider::preset(name, pine),
+        #[cfg(not(model_provider))]
         _ => None,
     }
 }
 
 /// The names of the framing types a new project starts with.
+#[cfg(not(model_provider))]
 pub const PRESETS: [&str; 3] = [DEFAULT_TYPE, EXTERIOR_TYPE, EUROPEAN_TYPE];
 
 /// `frame`: walls (their types: every wall of each), floors and roofs given a framing type, the project's default one (made, if it has none) unless `type`
@@ -1608,6 +1661,9 @@ pub(crate) fn unframe(s: &mut Session, p: &Value) -> Result<Value, String> {
 /// `framing`: a framed host's members and its cut list.
 pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "framing";
+    #[cfg(model_provider)]
+    crate::commands::only(c, p, &["id", "include_plies", "production"])?;
+    #[cfg(not(model_provider))]
     crate::commands::only(c, p, &["id", "include_plies"])?;
     let include_plies = match p.get("include_plies") {
         None => false,
@@ -1641,6 +1697,14 @@ pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
             }
         }
         out["pieces"] = Value::Array(pieces);
+    }
+    #[cfg(model_provider)]
+    if let Some(value) = p.get("production") {
+        match value.as_bool() {
+            Some(true) => out["production"] = provider::report(m, id, &f)?,
+            Some(false) => {}
+            None => return Err(bad(c, "production must be a boolean")),
+        }
     }
     if let Some(w) = m.wall(id).filter(|w| !w.framing_edits.is_empty()) {
         out["edits"] = serde_json::to_value(&w.framing_edits).unwrap_or(Value::Null);
