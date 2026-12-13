@@ -3744,7 +3744,8 @@ pub static ALL: &[Command] = &[
     other(
         "framing",
         ui_msg!("Framing Members"),
-        "{id} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
+        "{id, include_plies?: bool} optionally add pieces (one row per physical ply, with member key, zero-based ply and eight \
+         model-space corners in mm, bottom four then top four). A framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
          layer's GUID), material, origin [x, y] (a wall's start; a floor's outline's first corner; a roof's first slope's), \
          x_axis (along the wall; the way the floor's joists run; up the roof's first slope), depth_axis (to its left), \
          members: [{key, role (bottom_plate, top_plate, stud, king, jack, cripple, header, sill, blocking; joist, rim, trimmer; \

@@ -1608,7 +1608,12 @@ pub(crate) fn unframe(s: &mut Session, p: &Value) -> Result<Value, String> {
 /// `framing`: a framed host's members and its cut list.
 pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "framing";
-    crate::commands::only(c, p, &["id"])?;
+    crate::commands::only(c, p, &["id", "include_plies"])?;
+    let include_plies = match p.get("include_plies") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(bad(c, "`include_plies` must be a boolean")),
+    };
     let m = &s.model;
     let ids = hosts_of(c, m, p)?;
     let [id] = ids[..] else { return Err(bad(c, "`id`, one wall, floor or roof, is required")) };
@@ -1624,6 +1629,19 @@ pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
         "origin": [f.origin.0, f.origin.1], "x_axis": [f.x_axis.0, f.x_axis.1], "depth_axis": [f.depth_axis().0, f.depth_axis().1],
         "members": f.members.iter().map(|m| member_json(&f, m)).collect::<Vec<_>>(), "cut_list": cuts, "warnings": f.warnings,
     });
+    if include_plies {
+        // Use the same physical pieces as the views. A ply has no element identity of its own.
+        let mut pieces = Vec::new();
+        for member in &f.members {
+            for (index, ply) in edit::plies(member).into_iter().enumerate() {
+                let mut row = member_json(&f, &ply);
+                row["ply"] = json!(index);
+                row["corners"] = json!(edit::corners(&f, &ply).map(|p| p.map(mm)));
+                pieces.push(row);
+            }
+        }
+        out["pieces"] = Value::Array(pieces);
+    }
     if let Some(w) = m.wall(id).filter(|w| !w.framing_edits.is_empty()) {
         out["edits"] = serde_json::to_value(&w.framing_edits).unwrap_or(Value::Null);
     }

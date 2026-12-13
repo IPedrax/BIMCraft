@@ -354,8 +354,9 @@ pub fn in_plan(f: &Framing, q: crate::geom::P2, z: f64, reach: f64) -> Vec<Strin
 
 /// A member of framing `f` as its eight corners in the model, bottom four then top four: what a view outlines when it is picked.
 pub fn corners(f: &Framing, m: &Member) -> [[f64; 3]; 8] {
+    let [origin, x] = f.frame_of(m);
     let at = |s: f64, a: f64, z: f64| {
-        let p = f.at(s, a);
+        let p = origin + x * s + x.perp() * a;
         [p.0, p.1, z]
     };
     let [s0, s1] = m.s;
