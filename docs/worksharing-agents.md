@@ -1,10 +1,8 @@
 # Worksharing for agents: Central (prototype)
 
-Several agents editing one model at the same time, optimistically, in one process. This is a core-only prototype
-(`crates/core/src/central.rs`, tests in `central_tests.rs`): no file format change, no UI, no network. It sits beside
-Co-Work (`cowork.rs`), which shares one live session between people; Central instead lets each agent work on its own
-copy and send its work in as a batch. It is built on Co-Work's leases and deltas (#702, #710) and shares them: one
-ownership map, one rule for it, and one way to bring a copy up to date.
+Agents can edit separate copies of one model and submit batches to an authority. The authority can live in
+one process or in a shared folder. Both use the same commands, conflict checks and Co-Work deltas. The core
+lives in `crates/core/src/central.rs` and `central/folder.rs`. Project files keep their existing format.
 
 ## The shape
 
@@ -141,19 +139,92 @@ A project is in one mode at a time, chosen from Co-Work:
 
 The desktop does not offer central mode to people until borrowing is in.
 
-## Out of scope, and the order of the follow-ups
+## Central folder
 
-Nothing here is saved, sent over a network, or shown in the desktop. The follow-ups, in order:
+The core can persist one authority in an existing directory. Call `Folder::create_at` once with a model, then
+`Folder::open_at` from each process. Use `refresh` to poll and `submit_in` to publish a batch. There is no server,
+network client or watcher. The CLI currently offers the share probe. The desktop and MCP do not yet open folders.
 
-1. **The central folder** (a format step): snapshots, one change file per version holding its delta and its commands, the
-   borrows and a `HEAD` file moved forward with a lock file. With it, the MCP tools for agents (submit, and what changed
-   since), and an end-to-end test: two agents in separate processes on one folder, one clash rejected and one clean batch
-   accepted. Before the format is fixed:
-   - stale locks after a crash, and which shares are supported (SMB, NFS), tested on real ones;
-   - lease expiry that does not trust each client's clock;
-   - `HEAD` naming the format and the app version, with an older client refused, since every client is the authority there;
-   - stating plainly that anyone who can write to the folder is trusted;
-   - commands that read files (links, CAD, scans), since the path won't exist on other machines.
+Give write access only to trusted people and agents, and keep backups of the entire directory. Any writer can edit
+or delete history, use another author's name, or publish a result inconsistent with its commands. The digests
+catch accidental damage. They cannot authenticate a writer. Use a project directory with suitable group permissions
+and inherited access rules on all its subdirectories. On Unix, staging requests group read and write access subject
+to the directory ACL and process umask. Avoid cloud-sync directories, which can accept conflicting offline writes.
+
+```text
+<folder>/
+  HEAD                                 replaceable JSON hint
+  log/00000000000000000001.json        one immutable entry per accepted change
+  snapshots/00000000000000000000.bimc  ordinary project at zero and every 100 versions
+  snapshots/00000000000000000000.json  immutable build, project digest and log anchor
+  live/                                reserved for participants
+  tmp/<writer>-<random>                staged files
+  tmp/probe/                           isolated trials during the probe
+```
+
+The snapshot JSON companion extends the proposed layout in [discussion #705](https://github.com/IPedrax/BIMCraft/discussions/705).
+At version zero there is no log entry to identify the build or the project digest if `HEAD` is missing or torn.
+The companion supplies both. At later versions it also ties the snapshot to the SHA-256 of that version's entry.
+An interrupted creation can be completed with the same project bytes. Creation will never replace a different project.
+A snapshot has the ordinary project format. Unload linked projects before creation because project files hold only
+the paths of links. The reader uses the budgeted project parser and restores library names without migrating or
+repairing current-build data. It checks each loaded snapshot once.
+
+The folder layout starts at 1. While model format 21 is in development, every client needs the same format, package
+version and build identifier. The build identifier is the Git commit. A source archive uses `BIMCRAFT_BUILD_ID` if
+provided at build time or a fingerprint of its core sources and data. A Git build does not distinguish uncommitted
+edits, so use clean builds from the same commit. A mismatched hint, snapshot record or log entry stops the client.
+There is no automatic upgrade. Joining checks this gate before probing or cleaning staging.
+
+A client starts at the snapshot named by the hint, or at zero if the hint or its checkpoint is absent. It reads
+consecutive versions past the hint until the first missing name. If the hint already advertises a missing version,
+the client retries briefly and then reports the gap. It never fills the gap from a stale local copy. Version one
+records the SHA-256 of the original project bytes in `prev`. Later entries record the hash of the preceding entry's
+exact bytes. An older submission base can still recover conflict information across a checkpoint, within the
+authority's log limit. The directory retains all entries. Read limits are 16 KiB for metadata, 16 MiB for a log
+entry and 1 GiB each for packed and expanded project data.
+
+A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it,
+and calls `persist_noclobber` for the final name. Only this exclusive publication commits the version. If the
+server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
+nonce and exact bytes. A different winner triggers catch-up and a fresh conflict check on the new head. If the
+outcome stays unknown, inspect that version and nonce before retrying. Rewriting `HEAD` and saving a checkpoint
+are best effort after publication. A failed result check also checks the previous head to identify a pre-existing
+failure by version and author.
+
+### Testing a share
+
+Run `bimcraft-cli central probe FOLDER` against an existing directory on the mount each participant will use.
+Joining runs the same test. Two handles race 24 times to publish the same name after both have observed its absence.
+Each round must have one winner and both readers must see the complete winning bytes within two seconds. Failure
+refuses the join. The JSON report lists up to 1024 staged files. The probe leaves them alone. A joining writer
+clears only files matching its own ID. Test on each actual mount since one client's result cannot establish
+cross-machine cache behavior.
+
+For each run, create an ordinary staged file under `tmp/` before invoking the CLI. Check the exit status, look
+for the file in `leftovers`, confirm its bytes are unchanged and check that `tmp/probe/` is empty after the run.
+The network tests below use one Linux client container and a separate server on a private bridge. The client
+mounts the share and drops its mount privileges before starting the CLI.
+
+| Client and share | Probe result |
+| --- | --- |
+| Linux 6.8, local ext4 | Passed all 24 rounds |
+| Linux 6.8 CIFS, SMB 3.1.1 with Samba 4.19.5 | Passed all 24 rounds |
+| Linux 6.8 NFSv4.1, NFS-Ganesha 6.5 with a VFS export | Passed all 24 rounds |
+| macOS SMB, Windows SMB and NAS | Untested |
+
+The NFS result used a hard mount and a filesystem-backed export on a private Docker volume. With the
+in-memory MEM export the server process exited during the probe on both 4.3 and 6.5. That configuration
+did not pass. The successful run applies only to the VFS export.
+
+`central/folder/fake.rs` exercises two and three competing writers against an in-memory authority. Its schedules
+include a lost reply after publication, an interrupted writer, torn or stale hints, delayed visibility, conflicting
+and independent edits, and a fresh reader reconstructing IDs and settings from the log.
+
+## Follow-ups
+
+1. **Shared editing** adds versioned leases, releases and breaks, per-writer heartbeat counters, shared file content
+   and a folder-backed MCP session. The separate-process test should show both an accepted batch and a conflict.
 2. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
    or a list of GUIDs for agents' long jobs.
 3. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
