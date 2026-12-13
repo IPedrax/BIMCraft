@@ -53,11 +53,7 @@ impl Temp {
             (BTreeSet::new(), MODEL.iter().chain(&ANNOTATION).filter(|c| !picked.categories.contains(**c)).map(|c| c.to_string()).collect())
         } else {
             (
-                m.elements
-                    .iter()
-                    .filter(|(id, e)| graphics::draws(m, e) && !picked.elements.contains(*id))
-                    .map(|(id, _)| *id)
-                    .collect(),
+                m.elements.iter().filter(|(id, e)| graphics::draws(m, e) && !picked.elements.contains(*id)).map(|(id, _)| *id).collect(),
                 BTreeSet::new(),
             )
         };
