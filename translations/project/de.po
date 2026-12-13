@@ -53,7 +53,7 @@ msgstr "Ziegel"
 msgid "Brick 225 x 75"
 msgstr "Ziegel 225 x 75"
 
-#: crates/core/src/commands.rs:8429
+#: crates/core/src/commands.rs:8433
 msgid "Camera"
 msgstr "Kamera"
 
@@ -185,7 +185,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21163
+#: crates/core/src/commands.rs:21167
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -203,7 +203,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:20956
+#: crates/core/src/commands.rs:20960
 msgid "Detail"
 msgstr ""
 
@@ -280,9 +280,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:20795
-#: crates/core/src/commands.rs:20823
-#: crates/core/src/commands.rs:26675
+#: crates/core/src/commands.rs:20799
+#: crates/core/src/commands.rs:20827
+#: crates/core/src/commands.rs:26679
 msgid "Elevation"
 msgstr "Ansicht"
 
@@ -513,7 +513,7 @@ msgstr "Beinbreite"
 msgid "Length"
 msgstr "Länge"
 
-#: crates/core/src/commands.rs:11525
+#: crates/core/src/commands.rs:11529
 #: crates/core/src/model.rs:6770
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -563,7 +563,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:14944
+#: crates/core/src/commands.rs:14948
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Volumenkörper"
@@ -593,8 +593,8 @@ msgstr "Mittlere Linien"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:5573
-#: crates/core/src/commands.rs:24921
+#: crates/core/src/commands.rs:5577
+#: crates/core/src/commands.rs:24925
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:3750
 #: crates/core/src/model.rs:8760
@@ -736,9 +736,9 @@ msgstr "Porzellan"
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6021
-#: crates/core/src/commands.rs:6056
-#: crates/core/src/engine.rs:1446
+#: crates/core/src/commands.rs:6025
+#: crates/core/src/commands.rs:6060
+#: crates/core/src/engine.rs:1455
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -749,7 +749,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:12914
+#: crates/core/src/commands.rs:12918
 msgid "Property Line"
 msgstr ""
 
@@ -800,7 +800,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Dachziegel"
 
-#: crates/core/src/commands.rs:16321
+#: crates/core/src/commands.rs:16325
 msgid "Room"
 msgstr "Raum"
 
@@ -846,8 +846,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:20683
-#: crates/core/src/commands.rs:26674
+#: crates/core/src/commands.rs:20687
+#: crates/core/src/commands.rs:26678
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1031,7 +1031,7 @@ msgstr "Holz"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:12956
+#: crates/core/src/commands.rs:12960
 msgid "Toposolid"
 msgstr ""
 
@@ -1071,7 +1071,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:21542
+#: crates/core/src/commands.rs:21546
 msgid "Unnamed"
 msgstr "Unbenannt"
 

@@ -3112,7 +3112,7 @@ msgid "Building Codes…"
 msgstr ""
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:4358
+#: crates/core/src/commands.rs:4362
 msgid "Building Demand"
 msgstr ""
 
@@ -3848,7 +3848,7 @@ msgstr ""
 msgid "Check All Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:4269
+#: crates/core/src/commands.rs:4273
 msgid "Check Bathroom Volumes"
 msgstr ""
 
@@ -3860,7 +3860,7 @@ msgstr ""
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:4497
+#: crates/core/src/commands.rs:4501
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -3876,7 +3876,7 @@ msgstr "Nevybrat nic"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Chcete-li nastavit část jako tučnou, kurzívu nebo podtrženou, zaškrtněte na panelu Možnosti položku Přepsat formátování."
 
-#: crates/core/src/commands.rs:4249
+#: crates/core/src/commands.rs:4253
 msgid "Check Residual-Current Protection"
 msgstr ""
 
@@ -3884,7 +3884,7 @@ msgstr ""
 msgid "Check Stairs"
 msgstr ""
 
-#: crates/core/src/commands.rs:4293
+#: crates/core/src/commands.rs:4297
 msgid "Check Surge Protection"
 msgstr ""
 
@@ -3981,7 +3981,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Kontrola aktualizací…"
 
-#: crates/core/src/commands.rs:6277
+#: crates/core/src/commands.rs:6281
 #: crates/core/src/import.rs:5492
 msgid "Checking the model"
 msgstr ""
@@ -4086,7 +4086,7 @@ msgstr "Popsaný mnohoúhelník"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Popsaný mnohoúhelník: klikněte na jeho střed a potom na střed strany; počet stran nastavte na panelu Možnosti"
 
-#: crates/core/src/commands.rs:4554
+#: crates/core/src/commands.rs:4558
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr ""
@@ -5508,7 +5508,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "Trubka elektroinstalace (CN): klikněte na její počátek a konec; řetězec kliknutí vytvoří trubku pro každý krok"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:4153
+#: crates/core/src/commands.rs:4157
 msgid "Conduit Fill"
 msgstr ""
 
@@ -5872,7 +5872,7 @@ msgstr "Kopírovat ID"
 msgid "Copy IFC GlobalIds"
 msgstr "Kopírovat globální ID IFC"
 
-#: crates/core/src/commands.rs:4525
+#: crates/core/src/commands.rs:4529
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -7007,7 +7007,7 @@ msgstr ""
 msgid "Demand Factors"
 msgstr ""
 
-#: crates/core/src/commands.rs:4315
+#: crates/core/src/commands.rs:4319
 msgid "Demand and Service Category"
 msgstr ""
 
@@ -7035,7 +7035,7 @@ msgstr "Demolice"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:21163
+#: crates/core/src/commands.rs:21167
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -7134,7 +7134,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:20956
+#: crates/core/src/commands.rs:20960
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -8461,7 +8461,7 @@ msgstr "Elektrotechnická nastavení: napětí, rozvodné soustavy a typy vodič
 msgid "Element {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4479
+#: crates/core/src/commands.rs:4483
 msgid "Elements"
 msgstr "Prvky"
 
@@ -8889,7 +8889,7 @@ msgstr ""
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:4547
+#: crates/core/src/commands.rs:4551
 msgid "Export Clash Report"
 msgstr ""
 
@@ -8905,7 +8905,7 @@ msgstr ""
 msgid "Export Formats"
 msgstr ""
 
-#: crates/core/src/commands.rs:4503
+#: crates/core/src/commands.rs:4507
 msgid "Export ODS Catalogue"
 msgstr ""
 
@@ -9318,7 +9318,7 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:4518
+#: crates/core/src/commands.rs:4522
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -9414,7 +9414,7 @@ msgstr "Zaoblovací oblouk: vyberte dvě čáry a kliknutím určete velikost ob
 msgid "Fills"
 msgstr ""
 
-#: crates/core/src/commands.rs:4469
+#: crates/core/src/commands.rs:4473
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2613
 #: crates/ui-egui/src/editor/selection.rs:197
@@ -11279,7 +11279,7 @@ msgstr "ID"
 msgid "ID {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4452
+#: crates/core/src/commands.rs:4456
 #: crates/ui-egui/src/editor/selection.rs:270
 #: crates/ui-egui/src/editor/selection.rs:360
 #: crates/ui-egui/src/inquiry.rs:160
@@ -11445,7 +11445,7 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:4510
+#: crates/core/src/commands.rs:4514
 msgid "Import ODS Catalogue"
 msgstr ""
 
@@ -12661,7 +12661,7 @@ msgstr ""
 msgid "Levels"
 msgstr ""
 
-#: crates/core/src/commands.rs:4430
+#: crates/core/src/commands.rs:4434
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
 msgstr ""
@@ -15978,7 +15978,7 @@ msgstr "Otevřít"
 msgid "Open Arrow"
 msgstr "Otevřená šipka"
 
-#: crates/core/src/commands.rs:4539
+#: crates/core/src/commands.rs:4543
 msgid "Open BCF Viewpoint"
 msgstr ""
 
@@ -17431,7 +17431,7 @@ msgstr "Tvarovka potrubí"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "Tvarovka potrubí (PF): koleno nebo T-kus v místě kliknutí ve výšce potrubí; mezerník ji otočí"
 
-#: crates/core/src/commands.rs:4207
+#: crates/core/src/commands.rs:4211
 msgid "Pipe Network"
 msgstr ""
 
@@ -18478,7 +18478,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:936
-#: crates/core/src/commands.rs:12914
+#: crates/core/src/commands.rs:12918
 #: crates/ui-egui/src/lib.rs:5909
 msgid "Property Line"
 msgstr ""
@@ -18784,7 +18784,7 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:4532
+#: crates/core/src/commands.rs:4536
 msgid "Read BCF Issues"
 msgstr ""
 
@@ -18864,8 +18864,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:6209
-#: crates/core/src/commands.rs:6234
+#: crates/core/src/commands.rs:6213
+#: crates/core/src/commands.rs:6238
 msgid "Reading the file"
 msgstr ""
 
@@ -19779,7 +19779,7 @@ msgstr ""
 msgid "Reset to Standard View"
 msgstr ""
 
-#: crates/core/src/commands.rs:4225
+#: crates/core/src/commands.rs:4229
 msgid "Residential Load Points"
 msgstr ""
 
@@ -21059,7 +21059,7 @@ msgstr "Vybrat"
 msgid "Select All"
 msgstr ""
 
-#: crates/core/src/commands.rs:4460
+#: crates/core/src/commands.rs:4464
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1743
 #: crates/ui-egui/src/context.rs:26
@@ -21129,7 +21129,7 @@ msgstr "Nejprve vyberte prvek pro převzetí jeho vlastností"
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
-#: crates/core/src/commands.rs:4442
+#: crates/core/src/commands.rs:4446
 #: crates/ui-egui/src/editor/document.rs:2093
 #: crates/ui-egui/src/editor/selection.rs:226
 #: crates/ui-egui/src/editor/selection.rs:354
@@ -21880,27 +21880,27 @@ msgstr ""
 msgid "Size"
 msgstr "Velikost"
 
-#: crates/core/src/commands.rs:4384
+#: crates/core/src/commands.rs:4388
 msgid "Size Cold Water Pipes"
 msgstr ""
 
-#: crates/core/src/commands.rs:4191
+#: crates/core/src/commands.rs:4195
 msgid "Size Hydrants"
 msgstr ""
 
-#: crates/core/src/commands.rs:4399
+#: crates/core/src/commands.rs:4403
 msgid "Size Water Reservation"
 msgstr ""
 
-#: crates/core/src/commands.rs:4167
+#: crates/core/src/commands.rs:4171
 msgid "Size a Sanitary Drain"
 msgstr ""
 
-#: crates/core/src/commands.rs:4182
+#: crates/core/src/commands.rs:4186
 msgid "Size a Sanitary Vent"
 msgstr ""
 
-#: crates/core/src/commands.rs:4416
+#: crates/core/src/commands.rs:4420
 msgid "Size a Storm Drain"
 msgstr ""
 
@@ -22989,7 +22989,7 @@ msgstr "Přípona:"
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:4560
+#: crates/core/src/commands.rs:4564
 msgid "Sun Position"
 msgstr ""
 
@@ -25585,7 +25585,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:986
-#: crates/core/src/commands.rs:12956
+#: crates/core/src/commands.rs:12960
 msgid "Toposolid"
 msgstr ""
 
@@ -26278,11 +26278,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:21542
+#: crates/core/src/commands.rs:21546
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
-#: crates/core/src/commands.rs:6251
+#: crates/core/src/commands.rs:6255
 msgid "Unpacking the project"
 msgstr ""
 
