@@ -1,0 +1,436 @@
+//! A central authority backed by immutable, numbered files. Any writer can prepare the
+//! next version. Only publication of the complete entry commits it.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use super::{Accepted, Batch, Central, Changeset, Limits, MadeIn, Rejected};
+use crate::model::{FORMAT, Model};
+
+#[cfg(test)]
+mod fake;
+mod local;
+mod snapshot;
+#[cfg(test)]
+mod tests;
+
+pub use local::{LocalShare, probe};
+
+const FOLDER_FORMAT: u32 = 1;
+const APP: &str = env!("CARGO_PKG_VERSION");
+/// Until FORMAT 21 ships, the package version alone cannot distinguish incompatible builds.
+pub const BUILD: &str = env!("BIMCRAFT_BUILD_ID");
+const EVERY: u64 = 100;
+const SMALL: u64 = 16 * 1024;
+const ENTRY_LIMIT: u64 = 16 * 1024 * 1024;
+const RACES: usize = 64;
+
+/// All paths are relative to one folder. A share may delay visibility or lose the reply
+/// to a successful operation. Exclusive creation of a complete file must be reliable.
+pub trait Share: Clone + Send + Sync {
+    fn prepare(&self, _writer: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String>;
+    /// True if this writer claimed the name. Never replace an existing file.
+    fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String>;
+    /// Only for hints that may safely be lost.
+    fn replace(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(), String>;
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Head {
+    folder_format: u32,
+    format: u32,
+    app: String,
+    min_app: String,
+    version: u64,
+    snapshot: u64,
+}
+
+impl Head {
+    fn new(version: u64, snapshot: u64) -> Self {
+        Self { folder_format: FOLDER_FORMAT, format: FORMAT, app: APP.into(), min_app: BUILD.into(), version, snapshot }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        compatible(self.folder_format, self.format, &self.app, &self.min_app)?;
+        if self.snapshot > self.version || !self.snapshot.is_multiple_of(EVERY) {
+            return Err("invalid snapshot version in central folder".into());
+        }
+        Ok(())
+    }
+}
+
+fn compatible(layout: u32, format: u32, app: &str, build: &str) -> Result<(), String> {
+    if layout != FOLDER_FORMAT || format != FORMAT || app != APP || build != BUILD {
+        return Err(format!(
+            "incompatible central folder (layout {layout}, format {format}, app {app}, build {build}). This build requires layout {FOLDER_FORMAT}, format {FORMAT}, app {APP}, build {BUILD}"
+        ));
+    }
+    Ok(())
+}
+
+/// The immutable companion to an ordinary project snapshot. Even at version zero
+/// a reader can check compatibility when HEAD is absent or only partly visible.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    head: Head,
+    sha256: String,
+    anchor: String,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Commit,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    folder_format: u32,
+    format: u32,
+    app: String,
+    build: String,
+    kind: Kind,
+    writer: String,
+    nonce: String,
+    prev: String,
+    // Reject fields left over after both the envelope and changeset have been read.
+    #[serde(flatten)]
+    change: Changeset,
+}
+
+impl Entry {
+    fn parse(bytes: &[u8], version: u64, previous: Option<&str>) -> Result<Self, String> {
+        let entry: Self = parse(bytes, &format!("central version {version}"))?;
+        compatible(entry.folder_format, entry.format, &entry.app, &entry.build)?;
+        local::validate_writer(&entry.writer)?;
+        if entry.change.version != version
+            || entry.change.base >= version
+            || entry.change.delta.is_none()
+            || entry.change.batch.is_none()
+            || entry.nonce.len() != 32
+            || !entry.nonce.bytes().all(|c| c.is_ascii_hexdigit())
+            || previous.is_some_and(|p| p != entry.prev)
+        {
+            return Err(format!("invalid central log entry or broken hash chain at version {version}"));
+        }
+        Ok(entry)
+    }
+}
+
+fn parse<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T, String> {
+    serde_json::from_slice(bytes).map_err(|why| format!("{what}: {why}"))
+}
+
+fn json(value: &impl Serialize, limit: u64) -> Result<Vec<u8>, String> {
+    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("central record exceeds the {limit} byte limit"));
+    }
+    Ok(bytes)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(result, "{b:02x}");
+    }
+    result
+}
+
+fn hash(bytes: &[u8]) -> String {
+    hex(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref())
+}
+
+fn random_id() -> Result<String, String> {
+    let mut id = [0; 16];
+    getrandom::fill(&mut id).map_err(|e| format!("cannot identify this central writer: {e}"))?;
+    Ok(hex(&id))
+}
+
+fn log(version: u64) -> String {
+    format!("log/{version:020}.json")
+}
+fn project(version: u64) -> String {
+    format!("snapshots/{version:020}.bimc")
+}
+fn record(version: u64) -> String {
+    format!("snapshots/{version:020}.json")
+}
+
+/// A client-side authority with a verified prefix of the shared log.
+pub struct Folder<S = LocalShare> {
+    share: S,
+    writer: String,
+    central: Central,
+    previous: String,
+    snapshot: u64,
+}
+
+impl Folder<LocalShare> {
+    /// Initialize an existing directory on a filesystem that passes the publication probe.
+    pub fn create_at(path: &Path, model: Model) -> Result<Self, String> {
+        Self::create(LocalShare::new(path), &random_id()?, model)
+    }
+
+    /// Check compatibility and catch up before probing the share or staging any files.
+    pub fn open_at(path: &Path) -> Result<Self, String> {
+        Self::open(LocalShare::new(path), &random_id()?)
+    }
+}
+
+impl<S: Share> Folder<S> {
+    /// Create version zero, with the same exclusivity as a later log entry.
+    pub fn create(share: S, writer: &str, model: Model) -> Result<Self, String> {
+        local::validate_writer(writer)?;
+        for name in ["HEAD".to_string(), record(0), log(1)] {
+            if share.read(&name, SMALL)?.is_some() {
+                return Err("this central folder already contains a project".into());
+            }
+        }
+        let central = Central::new(model)?;
+        let bytes = snapshot::encode(&central.head)?;
+        let previous = hash(&bytes);
+        let meta = Checkpoint { head: Head::new(0, 0), sha256: previous.clone(), anchor: previous.clone() };
+        // An interrupted creator may already have published the project, without its
+        // build record. Only the exact same bytes can complete that initialization.
+        if share.read(&project(0), snapshot::LIMIT)?.is_some_and(|won| won != bytes) {
+            return Err("another project is already staged at version zero".into());
+        }
+        share.prepare(writer)?;
+        if !share.publish(writer, &project(0), &bytes)? && share.read(&project(0), snapshot::LIMIT)?.as_ref() != Some(&bytes) {
+            return Err("another writer already initialized the central folder".into());
+        }
+        if !share.publish(writer, &record(0), &json(&meta, SMALL)?)? {
+            return Err("another writer already initialized the central folder".into());
+        }
+        let folder = Self { share, writer: writer.into(), central, previous, snapshot: 0 };
+        folder.hint();
+        Ok(folder)
+    }
+
+    /// The newest complete checkpoint named by HEAD, or the initial one.
+    /// Always probe forward, even if HEAD names this exact version.
+    pub fn open(share: S, writer: &str) -> Result<Self, String> {
+        local::validate_writer(writer)?;
+        let hint = Self::read_hint(&share)?;
+        let requested = hint.as_ref().map_or(0, |h| h.snapshot);
+        let known = hint.as_ref().map_or(0, |h| h.version);
+        let mut checkpoint = Self::checkpoint(&share, requested)?;
+        if requested != 0 && checkpoint.is_none() {
+            checkpoint = Self::checkpoint(&share, 0)?;
+        }
+        let (central, previous) = checkpoint.ok_or_else(|| "the central folder has no complete initial snapshot".to_string())?;
+        let snapshot = central.version();
+        let mut folder = Self { share, writer: writer.into(), central, previous, snapshot };
+        folder.read_through(known)?;
+        folder.share.prepare(writer)?;
+        Ok(folder)
+    }
+
+    fn checkpoint(share: &S, version: u64) -> Result<Option<(Central, String)>, String> {
+        let Some(data) = share.read(&record(version), SMALL)? else { return Ok(None) };
+        let meta: Checkpoint = parse(&data, "central snapshot record")?;
+        meta.head.check()?;
+        if meta.head.version != version || meta.head.snapshot != version {
+            return Err(format!("central snapshot {version} has the wrong version"));
+        }
+        let Some(bytes) = share.read(&project(version), snapshot::LIMIT)? else { return Ok(None) };
+        if hash(&bytes) != meta.sha256 {
+            return Err(format!("central snapshot {version} failed its SHA-256 check"));
+        }
+        let anchor = if version == 0 {
+            meta.sha256
+        } else {
+            let Some(entry) = share.read(&log(version), ENTRY_LIMIT)? else { return Ok(None) };
+            Entry::parse(&entry, version, None)?;
+            hash(&entry)
+        };
+        if meta.anchor != anchor {
+            return Err(format!("central snapshot {version} does not match the log"));
+        }
+        let model = snapshot::decode(&bytes)?;
+        Ok(Some((Central::resume(model, version, Limits::default()), anchor)))
+    }
+
+    pub fn central(&self) -> &Central {
+        &self.central
+    }
+    pub fn version(&self) -> u64 {
+        self.central.version()
+    }
+    pub fn writer(&self) -> &str {
+        &self.writer
+    }
+
+    fn read_hint(share: &S) -> Result<Option<Head>, String> {
+        let hint = share.read("HEAD", SMALL)?.and_then(|b| serde_json::from_slice::<Head>(&b).ok());
+        if let Some(h) = &hint {
+            h.check()?;
+        }
+        Ok(hint)
+    }
+
+    fn hint(&self) {
+        if let Ok(bytes) = json(&Head::new(self.version(), self.snapshot), SMALL) {
+            let _ = self.share.replace(&self.writer, "HEAD", &bytes);
+        }
+    }
+
+    /// Checkpoint and hint failures after publication cannot turn a commit into a rejection.
+    fn save_checkpoint(&mut self) -> Result<(), String> {
+        let v = self.version();
+        let bytes = snapshot::encode(&self.central.head)?;
+        let name = project(v);
+        let sha256 = if self.share.publish(&self.writer, &name, &bytes)? {
+            hash(&bytes)
+        } else {
+            // Different writers can use different container timestamps. Bind the bytes that actually won.
+            let won = self.share.read(&name, snapshot::LIMIT)?.ok_or("snapshot is not visible yet")?;
+            if snapshot::decode(&won)? != *self.central.head {
+                return Err(format!("snapshot {v} has different contents"));
+            }
+            hash(&won)
+        };
+        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone() };
+        self.share.publish(&self.writer, &record(v), &json(&meta, SMALL)?)?;
+        self.snapshot = v;
+        Ok(())
+    }
+
+    fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
+        let after = Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?;
+        self.central.commit(entry.change, Arc::new(after));
+        self.previous = hash(bytes);
+        Ok(())
+    }
+
+    /// Catch up with the visible log. A stale directory listing cannot allow an overwrite.
+    pub fn refresh(&mut self) -> Result<(), String> {
+        let known = Self::read_hint(&self.share)?.map_or(0, |h| h.version);
+        self.read_through(known)
+    }
+
+    fn read_through(&mut self, known: u64) -> Result<(), String> {
+        loop {
+            let Some(v) = self.version().checked_add(1) else { return Ok(()) };
+            let bytes = if v <= known {
+                self.winner(&log(v)).map_err(|err| format!("missing central log version {v}: {err}"))?
+            } else if let Some(bytes) = self.share.read(&log(v), ENTRY_LIMIT)? {
+                bytes
+            } else {
+                return Ok(());
+            };
+            let entry = Entry::parse(&bytes, v, Some(&self.previous))?;
+            self.take(entry, &bytes)?;
+        }
+    }
+
+    /// Recover an older base on demand. A checkpoint saves replay work, but it does
+    /// not change the conflict window. Follow the hash chain back from the known tip.
+    fn include_base(&mut self, base: u64) -> Result<(), String> {
+        let c = &self.central;
+        if base >= c.floor || c.version - base > c.limits.log as u64 {
+            return Ok(());
+        }
+        let mut previous = self.previous.clone();
+        let mut missing = Vec::new();
+        for v in (base + 1..=c.version).rev() {
+            let bytes = self.winner(&log(v))?;
+            if hash(&bytes) != previous {
+                return Err(format!("broken central hash chain at version {v}"));
+            }
+            let entry = Entry::parse(&bytes, v, None)?;
+            previous = entry.prev;
+            if v <= c.floor {
+                let mut change = entry.change;
+                if c.version - v >= c.limits.full as u64 {
+                    change.compact();
+                }
+                missing.push(change);
+            }
+        }
+        self.central.log.splice(..0, missing.into_iter().rev());
+        self.central.floor = base;
+        Ok(())
+    }
+
+    pub fn submit(&mut self, author: &str, base: u64, batch: Batch) -> Result<Result<Accepted, Rejected>, String> {
+        self.submit_in(author, base, MadeIn::default(), batch)
+    }
+
+    /// An inner rejection is a decision by the authority. A storage error can leave the
+    /// outcome uncertain, so a client must inspect the log before resubmitting its work.
+    pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Result<Accepted, Rejected>, String> {
+        let nonce = random_id()?;
+        for _ in 0..RACES {
+            self.refresh()?;
+            self.include_base(base)?;
+            let prepared = match self.central.prepare(author, base, made_in.clone(), batch.clone()) {
+                Ok(p) => p,
+                Err(why) => return Ok(Err(why)),
+            };
+            let Some((change, after)) = prepared.change else { return Ok(Ok(prepared.reply)) };
+            let version = change.version;
+            let name = log(version);
+            let entry = Entry {
+                folder_format: FOLDER_FORMAT,
+                format: FORMAT,
+                app: APP.into(),
+                build: BUILD.into(),
+                kind: Kind::Commit,
+                writer: self.writer.clone(),
+                nonce: nonce.clone(),
+                prev: self.previous.clone(),
+                change,
+            };
+            let bytes = json(&entry, ENTRY_LIMIT)?;
+            let result = self.share.publish(&self.writer, &name, &bytes);
+            if !matches!(result, Ok(true)) {
+                // A server can complete a link, lose the reply, then report AlreadyExists
+                // on retry. Only the nonce tells this from losing to another writer.
+                let visible = self.winner(&name).map_err(|why| {
+                    let reason = result.err().unwrap_or_else(|| "name already exists".into());
+                    format!("outcome of central version {version} is unknown ({reason}, {why}). Check nonce {nonce} before retrying")
+                })?;
+                let winner = Entry::parse(&visible, version, Some(&self.previous))?;
+                if winner.nonce != nonce || winner.writer != self.writer {
+                    self.take(winner, &visible)?;
+                    continue;
+                }
+                if visible != bytes {
+                    return Err(format!("different central entry with the same nonce at version {version}"));
+                }
+            }
+            self.central.commit(entry.change, after);
+            self.previous = hash(&bytes);
+            if version.is_multiple_of(EVERY) {
+                let _ = self.save_checkpoint();
+            }
+            self.hint();
+            return Ok(Ok(prepared.reply));
+        }
+        Err("central folder is busy. Pull and retry the pending work".into())
+    }
+
+    fn winner(&self, name: &str) -> Result<Vec<u8>, String> {
+        for attempt in 0..9 {
+            if let Some(bytes) = self.share.read(name, ENTRY_LIMIT)? {
+                return Ok(bytes);
+            }
+            if !cfg!(test) {
+                std::thread::sleep(std::time::Duration::from_millis(1 << attempt));
+            }
+        }
+        Err("the winning file is not visible".into())
+    }
+}

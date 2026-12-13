@@ -165,7 +165,8 @@ pub struct Mark {
 }
 
 /// What a session makes things in ([`Session::made_in`]): its phase and design option, and the phase they come down in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MadeIn {
     pub phase: Option<String>,
     pub option: Option<String>,

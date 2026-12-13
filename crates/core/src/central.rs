@@ -9,8 +9,10 @@
 //! commands that made it: a copy catches up by applying the deltas, never by replaying the commands, so a later version that
 //! would run an old command differently can't make two copies differ. The commands stay for history.
 //!
-//! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. Nothing here is saved: the
-//! versions, the log and the models kept live only in memory, and no file holds them.
+//! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. [`folder`] publishes
+//! prepared changesets to a shared directory. The in-memory authority can still be used alone.
+
+pub mod folder;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -56,7 +58,8 @@ pub enum Batch {
 }
 
 /// A batch the authority took, as its log holds it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Changeset {
     /// The version it made.
     pub version: u64,
@@ -76,6 +79,14 @@ pub struct Changeset {
     pub settings: BTreeSet<String>,
     /// What it changed, as a copy at its base version takes it in ([`crate::cowork::apply`]); none once the entry is compacted.
     pub delta: Option<Arc<Delta>>,
+}
+
+impl Changeset {
+    fn compact(&mut self) {
+        self.batch = None;
+        self.results = Vec::new();
+        self.delta = None;
+    }
 }
 
 /// What [`Central::submit`] says of a batch it took.
@@ -119,6 +130,12 @@ pub struct VersionDiff {
     pub settings: BTreeSet<String>,
 }
 
+/// Preparation leaves the authority unchanged until the durable log slot is won.
+struct Prepared {
+    reply: Accepted,
+    change: Option<(Changeset, Arc<Model>)>,
+}
+
 /// The authority: the head model, its version, the log of batches it took, and the models of the latest versions.
 pub struct Central {
     head: Arc<Model>,
@@ -144,19 +161,24 @@ impl Central {
     /// [`Central::new`] keeping what `limits` says.
     pub fn with_limits(model: Model, limits: Limits) -> Result<Central, String> {
         model.check()?;
+        Ok(Self::resume(model, 0, limits))
+    }
+
+    /// The caller has already checked the model when loading the snapshot.
+    fn resume(model: Model, version: u64, limits: Limits) -> Self {
         let head = Arc::new(model);
         let limits = Limits { retain: limits.retain.max(1), full: limits.full, log: limits.log.max(1) };
-        Ok(Central {
-            models: BTreeMap::from([(0, Arc::clone(&head))]),
+        Central {
+            models: BTreeMap::from([(version, Arc::clone(&head))]),
             head,
-            version: 0,
-            floor: 0,
+            version,
+            floor: version,
             log: Vec::new(),
             limits,
             held: BTreeMap::new(),
             #[cfg(test)]
             check: Model::check,
-        })
+        }
     }
 
     pub fn version(&self) -> u64 {
@@ -215,6 +237,14 @@ impl Central {
     /// It runs on the head (never on the base), so a batch from an older version is rebased by running it again; what it
     /// changed is read off the result, the cascade's changes with it.
     pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Accepted, Rejected> {
+        let prepared = self.prepare(author, base, made_in, batch)?;
+        if let Some((entry, after)) = prepared.change {
+            self.commit(entry, after);
+        }
+        Ok(prepared.reply)
+    }
+
+    fn prepare(&self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Prepared, Rejected> {
         if base > self.version {
             return Err(Rejected::Base { base, head: self.version });
         }
@@ -241,12 +271,15 @@ impl Central {
             .map_err(|error| Rejected::Invalid { error, since: since() })?;
         let (ids, changed_settings) = scratch.model.diff(&self.head);
         if ids.is_empty() && !changed_settings {
-            return Ok(Accepted {
-                version: self.version,
-                touched: BTreeSet::new(),
-                settings: BTreeSet::new(),
-                results,
-                rebased_over: since(),
+            return Ok(Prepared {
+                change: None,
+                reply: Accepted {
+                    version: self.version,
+                    touched: BTreeSet::new(),
+                    settings: BTreeSet::new(),
+                    results,
+                    rebased_over: since(),
+                },
             });
         }
         // Ownership: Co-Work's own rule, over what the whole batch changed, the cascade's changes with it.
@@ -269,23 +302,29 @@ impl Central {
             let both = with.iter().flat_map(|c| overlap(&c.settings, &settings)).collect();
             return Err(Rejected::Conflict { with: with.iter().map(|c| (c.version, c.author.clone())).collect(), guids, settings: both });
         }
-        self.full_check(&after).map_err(|error| Rejected::Invalid { error, since: since() })?;
-        let rebased_over = since();
-        self.commit(
-            Changeset {
-                version: self.version + 1,
-                base,
-                author: author.to_string(),
-                made_in,
-                batch: Some(batch),
-                results: results.clone(),
-                touched: touched.clone(),
-                settings: settings.clone(),
-                delta: Some(Arc::new(delta)),
-            },
-            after,
-        );
-        Ok(Accepted { version: self.version, touched, settings, results, rebased_over })
+        if let Err(mut error) = self.full_check(&after) {
+            if let Err(why) = self.full_check(&self.head) {
+                let author = self.log.last().map_or("the snapshot", |entry| &entry.author);
+                error = format!("version {} by {author} left the head invalid: {why}", self.version);
+            }
+            return Err(Rejected::Invalid { error, since: since() });
+        }
+        let version = self
+            .version
+            .checked_add(1)
+            .ok_or_else(|| Rejected::Invalid { error: "the central version number is exhausted".into(), since: since() })?;
+        let entry = Changeset {
+            version,
+            base,
+            author: author.to_string(),
+            made_in,
+            batch: Some(batch),
+            results: results.clone(),
+            touched: touched.clone(),
+            settings: settings.clone(),
+            delta: Some(Arc::new(delta)),
+        };
+        Ok(Prepared { reply: Accepted { version, touched, settings, results, rebased_over: since() }, change: Some((entry, after)) })
     }
 
     /// `after` the head, one version on, logged as `entry`; then what the limits keep.
@@ -298,9 +337,7 @@ impl Central {
             self.models.pop_first();
         }
         if let Some(old) = self.log.len().checked_sub(self.limits.full.saturating_add(1)).and_then(|i| self.log.get_mut(i)) {
-            old.batch = None;
-            old.results = Vec::new();
-            old.delta = None;
+            old.compact();
         }
         if self.log.len() > self.limits.log {
             // A quarter at a time, so the log isn't shifted on every batch.
