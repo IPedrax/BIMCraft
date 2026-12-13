@@ -235,7 +235,9 @@ meantime causes a conflict, including when a replacement writer has already give
 
 Start each headless server with `bimcraft-cli mcp`. One process owns one replica and one writer ID. Use a
 clean session and the same build on all machines. Create the folder with `central_create` or join an existing
-one with `central_open`. Commands still use the ordinary `execute` and `script` tools. Scripts run atomically.
+one with `central_open`. Creation publishes the initial snapshot and companion together. If creation stops
+before publication, retry `central_create` with the same project. After publication, `central_open` can finish
+preparing the directories. Commands still use the ordinary `execute` and `script` tools. Scripts run atomically.
 A local result is provisional until the authority accepts the batch. If a push has an unknown outcome, check
 `central_status` and retry `central_push` from the same process. This acknowledges an edit that landed or
 retries its original publication. Resolve this before changing, pulling or discarding the pending batch.
@@ -268,7 +270,9 @@ uses the same digest function for temporary storage and keeps the guest's saniti
 
 Put shared links under `links/`, for example `links/structure.bimc`. When reloading from a different file, put
 the replacement under `links/` first and pass its relative path. The same file checks apply during a dry run and
-during replay. Each command verifies an immutable import by streaming its SHA-256 digest. Absolute link paths
+during replay. Each command streams immutable imports from the share into
+private temporary copies while verifying their SHA-256 digests. Path-based readers use those same bytes.
+Absolute link paths
 and paths outside the allowed directories are refused. Point clouds are embedded without an external scan index.
 Meshes must be self-contained. For an OBJ with material libraries or a glTF with external resources, export a
 `.glb` with its buffers, materials and textures embedded.

@@ -6437,7 +6437,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
     // Read as `open` reads it, in a session of its own, or already read on another thread.
-    let at = crate::central::folder::files::source(s, &path)?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let at = sources.source(s, &path)?;
     let other = read_for(s, at).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
@@ -6456,7 +6457,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
 fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
-    let full = if s.central_root.is_some() { crate::central::folder::files::source(s, path)? } else { beside(s, path) };
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     read_for(s, full)
 }
 
@@ -11625,8 +11627,9 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
         }
         (Some(mut paths), None) => {
             if s.central_root.is_some() {
+                let mut sources = crate::central::folder::files::ImportSources::default();
                 for path in &mut paths {
-                    *path = crate::central::folder::files::source(s, &path.to_string_lossy())?;
+                    *path = sources.source(s, &path.to_string_lossy())?;
                 }
             }
             let mut formats = Vec::with_capacity(paths.len());
@@ -12113,7 +12116,8 @@ fn beside(s: &Session, path: &str) -> PathBuf {
 /// The bytes of the DXF file `path` (a DWG's, read by the session's DWG reader, as the DXF it becomes) and notes on what a
 /// DWG's read left out, or why it can't be brought in.
 fn read_dxf_file(s: &Session, path: &str) -> Result<(Vec<u8>, Vec<String>), String> {
-    let full = if s.central_root.is_some() { crate::central::folder::files::source(s, path)? } else { beside(s, path) };
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     match ext(&full).as_str() {
         "dxf" => {}
         "dwg" => {
@@ -12278,7 +12282,8 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
     use crate::family::{Category, Family, MAX_FORMS};
     let c = "import_mesh";
     let source = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?;
-    let path = crate::central::folder::files::source(s, &source)?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let path = sources.source(s, &source)?;
     let level = level_param(c, &s.model, p, "level")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let (units, up) =
@@ -12370,7 +12375,8 @@ fn reload_mesh(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("no family of the project was made from `{path}`")));
     };
     let read_from = from.clone().unwrap_or_else(|| path.clone());
-    let read_path = crate::central::folder::files::source(s, &read_from)?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let read_path = sources.source(s, &read_from)?;
     let read = read_mesh(s, c, &read_path, first.units.as_deref(), first.up.as_deref())?;
     let kept = match &from {
         Some(name) if s.central_root.is_some() => name.clone(),
@@ -12408,7 +12414,8 @@ fn read_picture(
     page: Option<u32>,
     stem: Option<&str>,
 ) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
-    let full = if s.central_root.is_some() { crate::central::folder::files::source(s, path)? } else { beside(s, path) };
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     let pdf = ext(&full) == "pdf";
     let most = if pdf { crate::pdf_in::MAX_BYTES } else { texture::MAX_BYTES as u64 };
     let size = std::fs::metadata(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?.len();
@@ -30674,8 +30681,9 @@ fn import_fill_patterns(s: &mut Session, p: &Value) -> R {
         Some(v) if !v.is_null() => return Err(bad(c, "`text` must be the text of a PAT file")),
         _ => None,
     };
+    let mut sources = crate::central::folder::files::ImportSources::default();
     let read = match (string(c, p, "path")?, text) {
-        (Some(path), None) => crate::pat::read_file(&crate::central::folder::files::source(s, &path)?),
+        (Some(path), None) => crate::pat::read_file(&sources.source(s, &path)?),
         (None, Some(text)) => crate::pat::read(text),
         _ => return Err(bad(c, "give `path`, a PAT file, or its `text`")),
     }

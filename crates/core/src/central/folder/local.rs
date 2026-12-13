@@ -13,6 +13,7 @@ const PROBE_ROUNDS: u64 = 24;
 const PROBE_VISIBILITY: Duration = Duration::from_secs(2);
 const PROBE_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_REPORTED_STAGING: usize = 1024;
+const INITIAL_LAYOUT: [&str; 5] = ["log", "tmp", "live", "files", "links"];
 
 /// A central folder reached through standard filesystem operations.
 #[derive(Clone, Debug)]
@@ -28,46 +29,59 @@ impl super::Folder<LocalShare> {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => false,
             Err(e) => return Err(file_error(path, e)),
         };
-        let mut made = Vec::new();
-        let result = (|| {
-            let root = root_directory(path)?;
-            for name in ["HEAD", "log", "snapshots"] {
-                let part = root.join(name);
-                match fs::symlink_metadata(&part) {
-                    Ok(_) => return Err(format!("the central folder already contains {name}")),
-                    Err(e) if e.kind() == ErrorKind::NotFound => {}
-                    Err(e) => return Err(file_error(&part, e)),
-                }
-            }
-            let staging = tempfile::Builder::new().prefix(".initialize-").tempdir_in(&root).map_err(|e| file_error(&root, e))?;
-            let mut folder = Self::create_at(staging.path(), model)?;
-            // Creating log is exclusive, so racing creators never share a partially prepared layout.
-            for name in ["log", "tmp", "live", "files", "links"] {
-                let dir = root.join(name);
-                match fs::create_dir(&dir) {
-                    Ok(()) => made.push(dir),
-                    Err(e) if e.kind() == ErrorKind::AlreadyExists && name != "log" => {
-                        check_directory(&dir).map_err(|e| file_error(&dir, e))?;
-                    }
-                    Err(e) => return Err(file_error(&dir, e)),
-                }
-            }
-            let snapshots = root.join("snapshots");
-            fs::rename(staging.path().join("snapshots"), &snapshots).map_err(|e| file_error(&snapshots, e))?;
-            folder.share = LocalShare::new(&root);
-            folder.hint();
-            Ok(folder)
-        })();
-        if result.is_err() {
-            // Remove only empty directories that this call made.
-            for dir in made.into_iter().rev() {
-                let _ = fs::remove_dir(dir);
-            }
-            if created {
-                let _ = fs::remove_dir(path);
-            }
+        let result = Self::initialize_in(path, model);
+        if created && result.is_err() {
+            let _ = fs::remove_dir(path);
         }
         result
+    }
+
+    fn initialize_in(path: &Path, model: crate::model::Model) -> Result<Self, String> {
+        let root = root_directory(path)?;
+        for name in ["HEAD", "snapshots"] {
+            let part = root.join(name);
+            match fs::symlink_metadata(&part) {
+                Ok(_) => return Err(format!("the central folder already contains {name}")),
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(file_error(&part, e)),
+            }
+        }
+        let mut has_tmp = false;
+        for name in INITIAL_LAYOUT {
+            let dir = root.join(name);
+            match check_directory(&dir) {
+                Ok(()) => {
+                    if name == "log" && fs::read_dir(&dir).map_err(|e| file_error(&dir, e))?.next().is_some() {
+                        return Err("the central folder already contains log entries".into());
+                    }
+                    has_tmp |= name == "tmp";
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(file_error(&dir, e)),
+            }
+        }
+
+        let staging = tempfile::Builder::new().prefix(".initialize-").tempdir_in(&root).map_err(|e| file_error(&root, e))?;
+        let mut folder = Self::create_at(staging.path(), model)?;
+        if has_tmp {
+            // A pre-existing tmp may have different permissions or be on another filesystem.
+            let probe = staging.path().join("probe");
+            stage_file(folder.writer(), &root.join("tmp"), b"central initialization probe")?
+                .persist_noclobber(&probe)
+                .map_err(|e| file_error(&probe, e.error))?;
+        }
+
+        // Every creator publishes a nonempty directory. A losing rename cannot replace it.
+        let snapshots = root.join("snapshots");
+        fs::rename(staging.path().join("snapshots"), &snapshots).map_err(|e| file_error(&snapshots, e))?;
+        // An opener can finish preparing the layout if initialization stops after publication.
+        for name in INITIAL_LAYOUT {
+            let dir = root.join(name);
+            ensure_directory(&dir).map_err(|e| format!("version zero is published. Retry central_open to complete the layout: {e}"))?;
+        }
+        folder.share = LocalShare::new(&root);
+        folder.hint();
+        Ok(folder)
     }
 }
 
@@ -218,18 +232,22 @@ impl LocalShare {
         let target = write_target(&root, name)?;
         let staging = root.join("tmp");
         check_directory(&staging).map_err(|e| file_error(&staging, e))?;
-        let mut builder = tempfile::Builder::new();
-        // Tempfile defaults to owner-only. Let the shared group read the published files,
-        // subject to the directory's default ACL or the process umask.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            builder.permissions(fs::Permissions::from_mode(0o660));
-        }
-        let mut staged = builder.prefix(&format!("{writer}-")).tempfile_in(&staging).map_err(|e| file_error(&staging, e))?;
-        staged.write_all(bytes).and_then(|()| staged.as_file().sync_all()).map_err(|e| file_error(staged.path(), e))?;
-        Ok((staged, target))
+        Ok((stage_file(writer, &staging, bytes)?, target))
     }
+}
+
+fn stage_file(writer: &str, staging: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
+    let mut builder = tempfile::Builder::new();
+    // Tempfile defaults to owner-only. Let the shared group read the published files,
+    // subject to the directory's default ACL or the process umask.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o660));
+    }
+    let mut staged = builder.prefix(&format!("{writer}-")).tempfile_in(staging).map_err(|e| file_error(staging, e))?;
+    staged.write_all(bytes).and_then(|()| staged.as_file().sync_all()).map_err(|e| file_error(staged.path(), e))?;
+    Ok(staged)
 }
 
 /// Test a mounted folder using two handles that race to publish unique entries. Return up to 1024 paths relative to `tmp/`
@@ -417,6 +435,107 @@ fn write_target(root: &Path, name: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::central::folder::Folder;
+    use crate::model::Model;
+
+    #[test]
+    fn initialization_recovers_an_empty_log_and_preserves_existing_files() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        fs::create_dir(path.join("log")).unwrap();
+        fs::create_dir(path.join("tmp")).unwrap();
+        let existing = path.join("tmp/other-writer-staging");
+        fs::write(&existing, b"other writer").unwrap();
+
+        let log_entry = path.join("log/00000000000000000001.json");
+        fs::write(&log_entry, b"existing log").unwrap();
+        assert!(Folder::initialize_at(path, Model::new("New")).is_err());
+        assert_eq!(fs::read(&log_entry).unwrap(), b"existing log");
+        assert!(!path.join("snapshots").exists());
+        fs::remove_file(log_entry).unwrap();
+
+        let initialized = Folder::initialize_at(path, Model::new("Recovered")).unwrap();
+        assert_eq!(initialized.version(), 0);
+        assert_eq!(Folder::open_at(path).unwrap().central().head().name, "Recovered");
+        assert_eq!(fs::read(existing).unwrap(), b"other writer");
+        assert!(Folder::initialize_at(path, Model::new("Replacement")).is_err());
+        assert_eq!(Folder::open_at(path).unwrap().central().head().name, "Recovered");
+        assert!(!fs::read_dir(path).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".initialize-")));
+    }
+
+    #[test]
+    fn racing_initializers_publish_only_one_project() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let start = Barrier::new(2);
+        let (first, second) = thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                start.wait();
+                Folder::initialize_at(path, Model::new("First"))
+            });
+            start.wait();
+            let second = Folder::initialize_at(path, Model::new("Second"));
+            (first.join().unwrap(), second)
+        });
+        let winner = match (first, second) {
+            (Ok(_), Err(_)) => "First",
+            (Err(_), Ok(_)) => "Second",
+            _ => panic!("expected one successful initializer"),
+        };
+        let reopened = Folder::open_at(path).unwrap();
+        assert_eq!(reopened.central().head().name, winner);
+        assert!(!fs::read_dir(path).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".initialize-")));
+    }
+
+    #[test]
+    fn initialization_removes_a_new_destination_after_private_preparation_fails() {
+        let parent = tempfile::tempdir().unwrap();
+        let path = parent.path().join("share");
+        let mut model = Model::new("Invalid");
+        model.format += 1;
+
+        assert!(Folder::initialize_at(&path, model).is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn open_completes_the_layout_after_version_zero_is_published() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let staging = tempfile::tempdir_in(path).unwrap();
+        Folder::create_at(staging.path(), Model::new("Published")).unwrap();
+        fs::rename(staging.path().join("snapshots"), path.join("snapshots")).unwrap();
+        staging.close().unwrap();
+
+        let opened = Folder::open_at(path).unwrap();
+        assert_eq!(opened.version(), 0);
+        assert_eq!(opened.central().head().name, "Published");
+        for name in INITIAL_LAYOUT {
+            assert!(path.join(name).is_dir());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn initialization_probes_existing_tmp_before_publishing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let tmp = path.join("tmp");
+        fs::create_dir_all(tmp.join("probe")).unwrap();
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o500)).unwrap();
+        if tempfile::NamedTempFile::new_in(&tmp).is_ok() {
+            // Privileged processes can bypass the directory mode.
+            return;
+        }
+
+        let result = Folder::initialize_at(path, Model::new("Unpublishable"));
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(path).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(tmp).unwrap().count(), 1);
+    }
 
     #[test]
     fn local_share_validates_paths_and_does_not_create_its_root() {

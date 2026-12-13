@@ -54,7 +54,7 @@ fn split_name(name: &str) -> Result<(&str, &str), String> {
     Ok((area, rest))
 }
 
-fn verified_path(base: &Path, area: &str, rest: &str, name: &str) -> Result<PathBuf, String> {
+fn verified_path(base: &Path, area: &str, rest: &str, name: &str, output: impl Write) -> Result<PathBuf, String> {
     let bad = || invalid_path(name);
     if base.canonicalize().ok().as_deref() != Some(base) {
         return Err(bad());
@@ -67,7 +67,7 @@ fn verified_path(base: &Path, area: &str, rest: &str, name: &str) -> Result<Path
     if area == "files" {
         let digest = &rest[..64];
         let file = File::open(&path).map_err(|why| format!("cannot read {name} in the central folder: {why}"))?;
-        if stream_digest(file, io::sink()).map_err(|why| format!("cannot verify {name}: {why}"))? != digest {
+        if stream_digest(file, output).map_err(|why| format!("cannot verify {name}: {why}"))? != digest {
             return Err(format!("the central import {name} failed its SHA-256 check"));
         }
     }
@@ -126,22 +126,41 @@ pub(in crate::central) fn configure(session: &mut Session, root: &Path) {
     session.central_root = Some(root.to_path_buf());
 }
 
-/// A folder reads its verified content or a link within its root. Only a
-/// replica can also read its private copy of a pending import.
-pub(crate) fn source(session: &Session, name: &str) -> Result<PathBuf, String> {
-    let Some(root) = &session.central_root else { return Ok(PathBuf::from(name)) };
-    let (area, rest) = split_name(name)?;
-    if area == "files"
-        && let Some(staging) = &session.central_staging
-    {
-        let base = staging.join(area);
-        match fs::symlink_metadata(base.join(rest)) {
-            Ok(_) => return verified_path(&base, area, rest, name),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("cannot read staged import {name}: {error}")),
+/// Keep the bytes verified from the share alive while a path-based reader opens them.
+/// A command can refer to the same digest several times, for example in a scan list.
+#[derive(Default)]
+pub(crate) struct ImportSources {
+    copies: Option<Staging>,
+}
+
+impl ImportSources {
+    pub(crate) fn source(&mut self, session: &Session, name: &str) -> Result<PathBuf, String> {
+        let Some(root) = &session.central_root else { return Ok(PathBuf::from(name)) };
+        let (area, rest) = split_name(name)?;
+        if area == "links" {
+            return verified_path(&root.join(area), area, rest, name, io::sink());
         }
+        // The replica already owns this copy and keeps it for the life of the pending line.
+        if let Some(staging) = &session.central_staging {
+            let base = staging.join(area);
+            match fs::symlink_metadata(base.join(rest)) {
+                Ok(_) => return verified_path(&base, area, rest, name, io::sink()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("cannot read staged import {name}: {error}")),
+            }
+        }
+        let copies = match &mut self.copies {
+            Some(copies) => copies,
+            None => self.copies.insert(Staging::new(root)?),
+        };
+        let path = copies.root.join(name);
+        if !copies.names.contains(name) {
+            let file = File::create_new(&path).map_err(|why| format!("cannot copy {name} for reading: {why}"))?;
+            verified_path(&root.join(area), area, rest, name, file)?;
+            copies.names.insert(name.into());
+        }
+        Ok(path)
     }
-    verified_path(&root.join(area), area, rest, name)
 }
 
 /// Staged digests live in an owner-only temporary directory and are available
@@ -320,7 +339,7 @@ impl Replica {
                 return Err(format!("the staged import {name} failed its SHA-256 check"));
             }
             if !folder.share.publish(folder.writer(), name, &bytes)? {
-                verified_path(&root.join(area), area, rest, name)?;
+                verified_path(&root.join(area), area, rest, name, io::sink())?;
             }
         }
         Ok(())
@@ -343,6 +362,27 @@ mod tests {
 
     fn empty_files(root: &Path) -> bool {
         fs::read_dir(root.join("files")).unwrap().next().is_none()
+    }
+
+    #[test]
+    fn path_readers_consume_the_verified_bytes_even_if_the_share_changes() {
+        let share = tempfile::tempdir().unwrap();
+        let root = share.path().canonicalize().unwrap();
+        fs::create_dir(root.join("files")).unwrap();
+        let mut session = Session::new();
+        configure(&mut session, &root);
+        let data = pattern("Verified Hatch");
+        let name = path_for(data.as_bytes(), "pat");
+        let target = root.join(&name);
+        fs::write(&target, &data).unwrap();
+        let mut sources = ImportSources::default();
+        let path = sources.source(&session, &name).unwrap();
+        fs::write(&target, pattern("Unverified Hatch")).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), data);
+        assert_eq!(sources.source(&session, &name).unwrap(), path);
+        drop(sources);
+        assert!(!path.exists());
+        assert!(ImportSources::default().source(&session, &name).unwrap_err().contains("SHA-256"));
     }
 
     #[test]
