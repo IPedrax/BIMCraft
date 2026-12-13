@@ -80,7 +80,13 @@ fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
         ("prev", json!("incorrect")),
         ("unexpected", json!(true)),
     ] {
-        tamper(root, &log(1), |e| e[field] = value);
+        tamper(root, &log(1), |e| {
+            if matches!(field, "version" | "base") {
+                e["change"][field] = value;
+            } else {
+                e[field] = value;
+            }
+        });
         refused(field);
         fs::write(root.join(log(1)), &original).unwrap();
     }
@@ -96,7 +102,7 @@ fn central_folder_detects_an_edited_predecessor_and_partial_json() {
     client.submit("first", 0, step(id)).unwrap().unwrap();
     client.submit("second", 1, step(id)).unwrap().unwrap();
     let original = fs::read(root.join(log(1))).unwrap();
-    tamper(root, &log(1), |e| e["author"] = json!("changed"));
+    tamper(root, &log(1), |e| e["change"]["author"] = json!("changed"));
     assert!(Folder::open_at(root).err().unwrap().contains("version 2"));
     fs::write(root.join(log(1)), &original[..original.len() / 2]).unwrap();
     assert!(Folder::open_at(root).is_err());
@@ -149,4 +155,39 @@ fn central_folder_never_fills_a_gap_in_the_advertised_log() {
     assert!(follower.submit("other", 0, step(id)).is_err());
     assert!(!dir.path().join(log(1)).exists());
     assert_eq!(follower.version(), 0);
+}
+
+#[test]
+fn central_folder_reports_a_staging_failure_before_publication() {
+    let (dir, mut writer, id) = example();
+    let tmp = dir.path().join("tmp");
+    let keep = dir.path().join("kept");
+    fs::rename(&tmp, &keep).unwrap();
+    fs::write(&tmp, b"blocked").unwrap();
+    assert!(matches!(writer.submit("writer", 0, step(id)), Err(SubmitError::Failed(_))));
+    assert!(writer.pending.is_none());
+    assert!(!dir.path().join(log(1)).exists());
+    fs::remove_file(&tmp).unwrap();
+    fs::rename(keep, tmp).unwrap();
+    assert_eq!(writer.submit("writer", 0, step(id)).unwrap().unwrap().version, 1);
+}
+
+#[test]
+fn central_folder_recognizes_newer_head_with_unknown_fields() {
+    let (dir, _client, _) = example();
+    tamper(dir.path(), "HEAD", |h| {
+        h["folder_format"] = json!(FOLDER_FORMAT + 1);
+        h["new_field"] = json!(true);
+    });
+    let why = Folder::open_at(dir.path()).err().unwrap();
+    assert!(why.contains("saved by a newer BIMCraft"), "{why}");
+}
+
+#[test]
+fn central_folder_declines_history_beyond_the_recovery_window_before_reading() {
+    let (_dir, mut client, id) = example();
+    client.central.version = RECOVERY_ENTRIES + 1;
+    client.central.floor = client.central.version;
+    let reply = client.submit("late", 0, step(id)).unwrap();
+    assert!(matches!(reply, Err(Rejected::Stale { base: 0, floor }) if floor == RECOVERY_ENTRIES + 1));
 }

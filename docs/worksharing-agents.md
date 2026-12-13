@@ -165,41 +165,53 @@ to the directory ACL and process umask. Avoid cloud-sync directories, which can 
 The snapshot JSON companion extends the proposed layout in [discussion #705](https://github.com/IPedrax/BIMCraft/discussions/705).
 At version zero there is no log entry to identify the build or the project digest if `HEAD` is missing or torn.
 The companion supplies both. At later versions it also ties the snapshot to the SHA-256 of that version's entry.
-An interrupted creation can be completed with the same project bytes. Creation will never replace a different project.
+If creation stops after the version-zero `.bimc` appears but before its `.json` companion, keep the directory
+intact. Retry creation with the identical project bytes and build. A different project cannot replace it.
+If those bytes cannot be reproduced, retain the incomplete folder and create the project in a new directory.
 A snapshot has the ordinary project format. Unload linked projects before creation because project files hold only
 the paths of links. The reader uses the budgeted project parser and restores library names without migrating or
 repairing current-build data. It checks each loaded snapshot once.
 
 The folder layout starts at 1. While model format 21 is in development, every client needs the same format, package
-version and build identifier. The build identifier is the Git commit. A source archive uses `BIMCRAFT_BUILD_ID` if
-provided at build time or a fingerprint of its core sources and data. A Git build does not distinguish uncommitted
-edits, so use clean builds from the same commit. A mismatched hint, snapshot record or log entry stops the client.
+version and build identifier. The `min_app` field holds the exact build identifier for this layout. A clean Git
+build uses its commit. A checkout with modified core inputs adds a fingerprint of those inputs, including new
+source files. An archive uses the source fingerprint. An explicit `BIMCRAFT_BUILD_ID` overrides either source.
+Use this only for equivalent builds. A mismatched hint, snapshot record or log entry stops the client.
 There is no automatic upgrade. Joining checks this gate before probing or cleaning staging.
 
 A client starts at the snapshot named by the hint, or at zero if the hint or its checkpoint is absent. It reads
 consecutive versions past the hint until the first missing name. If the hint already advertises a missing version,
-the client retries briefly and then reports the gap. It never fills the gap from a stale local copy. Version one
+the client retries and then reports the gap. `BIMCRAFT_CENTRAL_WAIT_MS` sets the visibility window to 2–60 seconds
+(default 10 seconds, in milliseconds). A known occupied slot gets a second window. It never fills the gap from a stale local copy. Version one
 records the SHA-256 of the original project bytes in `prev`. Later entries record the hash of the preceding entry's
 exact bytes. An older submission base can still recover conflict information across a checkpoint, within the
-authority's log limit. The directory retains all entries. Read limits are 16 KiB for metadata, 16 MiB for a log
+authority's log limit. Recovery reads at most 1,024 entries, with a 64 MiB history budget. Beyond either bound,
+the client must pull a fresh base. The directory retains all entries. Read limits are 16 KiB for metadata, 16 MiB for a log
 entry and 1 GiB each for packed and expanded project data.
 
 A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it,
 and calls `persist_noclobber` for the final name. Only this exclusive publication commits the version. If the
 server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
 nonce and exact bytes. A different winner triggers catch-up and a fresh conflict check on the new head. If the
-outcome stays unknown, inspect that version and nonce before retrying. Rewriting `HEAD` and saving a checkpoint
+outcome stays unknown, `SubmitError::Unknown` identifies the version and nonce. On the same folder handle, retry
+the identical request or refresh and call `take_recovered` for its accepted result. A retry republishes the original
+bytes in the same slot. After restarting, inspect the recorded writer and nonce at that version before resubmitting.
+An error during local staging precedes publication and is safe to retry. Rewriting `HEAD` and saving a checkpoint
 are best effort after publication. A failed result check also checks the previous head to identify a pre-existing
 failure by version and author.
 
 ### Testing a share
 
 Run `bimcraft-cli central probe FOLDER` against an existing directory on the mount each participant will use.
-Joining runs the same test. Two handles race 24 times to publish the same name after both have observed its absence.
-Each round must have one winner and both readers must see the complete winning bytes within two seconds. Failure
-refuses the join. The JSON report lists up to 1024 staged files. The probe leaves them alone. A joining writer
-clears only files matching its own ID. Test on each actual mount since one client's result cannot establish
-cross-machine cache behavior.
+Joining runs the same test. Two handles in one process on one mount race 24 times to publish the same name.
+Every round requires one winner and both readers must see the complete winning bytes within two seconds.
+A failure refuses the join. The client's cache or local locks may settle a race before the server sees it. A pass
+cannot establish cross-host exclusion or cache coherence. Test independently from each participating host.
+
+The JSON report lists up to 1,024 staged files and leftover `tmp/probe/race-*` directories, relative to `tmp/`.
+The probe preserves them. Writer IDs are random per process. A joining writer can clear its own staged files,
+but will normally have a different ID after a restart. Review the report and remove abandoned files manually only
+after confirming the original process has stopped.
 
 For each run, create an ordinary staged file under `tmp/` before invoking the CLI. Check the exit status, look
 for the file in `leftovers`, confirm its bytes are unchanged and check that `tmp/probe/` is empty after the run.
@@ -217,9 +229,11 @@ The NFS result used a hard mount and a filesystem-backed export on a private Doc
 in-memory MEM export the server process exited during the probe on both 4.3 and 6.5. That configuration
 did not pass. The successful run applies only to the VFS export.
 
-`central/folder/fake.rs` exercises two and three competing writers against an in-memory authority. Its schedules
-include a lost reply after publication, an interrupted writer, torn or stale hints, delayed visibility, conflicting
-and independent edits, and a fresh reader reconstructing IDs and settings from the log.
+`central/folder/fake.rs` exercises seeded interleavings of two and three writers against the in-memory authority.
+It compares complete models, IDs, settings and log entries, including after a lost reply, an interrupted writer,
+a new grant of a slot to another process, torn or stale hints and a visible successor whose predecessor is hidden.
+A race during the version-100 checkpoint tests replay with a hidden snapshot or companion. The workspace's
+`serde_json` `float_roundtrip` feature preserves floating-point values across serialized log replay.
 
 ## Follow-ups
 
