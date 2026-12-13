@@ -1388,7 +1388,7 @@ msgstr "Bliksemafleider"
 
 #: crates/ui-egui/src/mep.rs:89
 msgid "Air Terminal (AT): a captor, where you click on the roof; Space turns it"
-msgstr "Bliksemafleider (AT): een bliksemafleider, waar je op het dak klikt; met de spatiebalk draai je hem"
+msgstr "Bliksemafleider (AT): een opvangpunt, waar je op het dak klikt; met de spatiebalk draai je het"
 
 #: crates/ui-egui/src/editor.rs:1289
 #: crates/ui-rune/src/messages.rs:19
