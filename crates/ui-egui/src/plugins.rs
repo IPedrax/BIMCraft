@@ -160,6 +160,14 @@ pub(crate) fn report_parts(report: &serde_json::Value) -> Result<(String, Report
     }
 }
 
+/// A Settings button: it runs a function of the plugin and keeps no value, so it is the window's and never the form's.
+#[derive(Clone, Debug)]
+struct SettingsButton {
+    label: String,
+    function: String,
+    icon: Option<String>,
+}
+
 /// A plugin's Settings window, while it is open: the fields its manifest declares, the values `state.json` keeps, and
 /// the folder the system's dialog chose. Nothing here goes into the project.
 #[derive(Clone)]
@@ -168,6 +176,8 @@ pub(crate) struct PluginSettingsDialog {
     title: String,
     description: String,
     form: PluginForm,
+    /// The `type: button` fields: drawn above the form, run after the form's values are saved.
+    buttons: Vec<SettingsButton>,
     /// What `state.json` held when the window opened: a field hidden by `visible_when` keeps its value through a Save.
     saved: BTreeMap<String, serde_json::Value>,
     /// The fields a folder dialog fills: a `path` with `folder: true`.
@@ -181,7 +191,16 @@ impl PluginSettingsDialog {
     /// The window of a loaded plugin's settings, its fields at the saved values: none when it declares no settings.
     pub(crate) fn open(plugins: &Plugins, id: &str, model: &bimcraft_core::model::Model) -> Option<PluginSettingsDialog> {
         let settings: Settings = plugins.settings_of(id)?;
-        let mut form = PluginForm::from_settings(&settings.fields, model);
+        // A `type: button` field runs a function and holds no value: it goes to the window, not to the form, which would
+        // draw it as an unsupported one.
+        let ordinary: Vec<serde_json::Value> = settings
+            .fields
+            .iter()
+            .filter(|field| field.get("type").and_then(serde_json::Value::as_str) != Some("button"))
+            .cloned()
+            .collect();
+        let buttons: Vec<SettingsButton> = settings.fields.iter().filter_map(settings_button).collect();
+        let mut form = PluginForm::from_settings(&ordinary, model);
         let saved_value = plugins.plugin_settings(id);
         if let Some(values) = saved_value.as_object() {
             form.apply_values(values, model);
@@ -222,6 +241,7 @@ impl PluginSettingsDialog {
             title: settings.title,
             description: settings.description,
             form,
+            buttons,
             saved,
             folders,
             scripts,
@@ -269,6 +289,19 @@ impl PluginSettingsDialog {
     pub(crate) fn resolve_for_test(&self, model: &bimcraft_core::model::Model) -> Result<BTreeMap<String, serde_json::Value>, String> {
         self.resolve(model)
     }
+}
+
+/// A `type: button` settings field, when `field` is one: the label the window draws and the function it runs.
+fn settings_button(field: &serde_json::Value) -> Option<SettingsButton> {
+    let object = field.as_object()?;
+    if object.get("type").and_then(serde_json::Value::as_str) != Some("button") {
+        return None;
+    }
+    Some(SettingsButton {
+        label: object.get("label")?.as_str()?.to_string(),
+        function: object.get("function")?.as_str()?.to_string(),
+        icon: object.get("icon").and_then(serde_json::Value::as_str).map(str::to_string),
+    })
 }
 
 impl BimApp {
@@ -752,12 +785,29 @@ impl BimApp {
     pub(crate) fn plugin_settings_window(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.plugin_settings_open.clone() else { return };
         let model = self.session.model.clone();
-        let (mut save, mut close, mut choose) = (false, false, None);
+        let (mut save, mut close, mut choose, mut run) = (false, false, None, None);
         let r = Modal::new(UiId::new("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if !dialog.description.is_empty() {
                     ui.label(RichText::new(&dialog.description).color(pal().muted));
                     ui.add_space(4.0);
+                }
+                // The settings' buttons, above the fields: each runs a function of the plugin, so it is not part of the form.
+                for button in &dialog.buttons {
+                    let icon = icon_of_named(button.icon.as_deref());
+                    let clicked = ui
+                        .horizontal(|ui| {
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                            crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                            ui.button(button.label.clone()).clicked()
+                        })
+                        .inner;
+                    if clicked {
+                        run = Some(button.clone());
+                    }
+                }
+                if !dialog.buttons.is_empty() {
+                    ui.add_space(6.0);
                 }
                 dialog.form.draw(ui, &model);
                 for id in &dialog.folders {
@@ -785,6 +835,28 @@ impl BimApp {
             && let Some(folder) = rfd::FileDialog::new().set_title(t("Scripts folder")).pick_folder()
         {
             dialog.form.set_text(&id, &folder.to_string_lossy());
+        }
+        if let Some(button) = run {
+            // What the user typed goes to the settings first, by the same path as Save, so the function the button runs
+            // sees it. A value the window refuses keeps the dialog open with the reason, and nothing runs.
+            match dialog.resolve(&model) {
+                Ok(values) => match self.plugins.set_plugin_settings(&dialog.plugin, values) {
+                    Ok(()) => {
+                        let id = format!("plugin:{}:{}", dialog.plugin, button.function);
+                        self.plugin_settings_open = None;
+                        self.run_plugin_function(&id, button.label, ctx);
+                    }
+                    Err(e) => {
+                        dialog.error = Some(e);
+                        self.plugin_settings_open = Some(dialog);
+                    }
+                },
+                Err(why) => {
+                    dialog.error = Some(why);
+                    self.plugin_settings_open = Some(dialog);
+                }
+            }
+            return;
         }
         if close || r.should_close() {
             self.plugin_settings_open = None;

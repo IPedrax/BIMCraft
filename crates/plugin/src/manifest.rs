@@ -42,6 +42,8 @@ pub const NET_METHODS: [&str; 2] = ["GET", "POST"];
 pub const ICONS: &[&str] = &["code", "script", "settings", "play", "refresh", "folder", "report", "list", "table", "document", "search"];
 /// The most fields one list row or one settings window may declare.
 pub const MAX_FIELDS: usize = 32;
+/// The most buttons a Settings window may declare: they run the plugin's functions, not hold values.
+pub const MAX_SETTINGS_BUTTONS: usize = 8;
 /// The default script folder limits.
 pub const MAX_SCRIPT_FILES: usize = 200;
 pub const MAX_SCRIPT_BYTES: u64 = 262_144;
@@ -903,7 +905,7 @@ impl Manifest {
             panel.check_widgets(self)?;
         }
         if let Some(settings) = &self.settings {
-            settings.check()?;
+            settings.check(&self.functions)?;
         }
         Ok(())
     }
@@ -1028,15 +1030,17 @@ pub(crate) fn spoken() -> String {
 }
 
 impl Settings {
-    /// Whether the window is sound: a title, at most [`MAX_FIELDS`] fields each with an id and a type, and a script
-    /// folder whose names are plain and whose limits are finite.
-    pub fn check(&self) -> Result<(), String> {
+    /// Whether the window is sound: a title, at most [`MAX_FIELDS`] fields each with an id and a type, at most
+    /// [`MAX_SETTINGS_BUTTONS`] buttons that run functions this plugin declares, and a script folder whose names are plain
+    /// and whose limits are finite. A field keeps a value; a button of `type: button` runs a function and is never saved.
+    pub fn check(&self, functions: &[Function]) -> Result<(), String> {
         check_text("the settings' title", &self.title)?;
         check_text("the settings' description", &self.description)?;
         if self.fields.len() > MAX_FIELDS {
             return Err(format!("the settings declare {} fields; the most is {MAX_FIELDS}", self.fields.len()));
         }
         let mut seen: Vec<String> = Vec::new();
+        let mut buttons = 0usize;
         for field in &self.fields {
             let Some(object) = field.as_object() else { return Err("a settings field must be an object".to_string()) };
             let id = match object.get("id") {
@@ -1051,6 +1055,16 @@ impl Settings {
             seen.push(id.clone());
             match object.get("type").and_then(Value::as_str) {
                 Some("boolean" | "integer" | "number" | "string") => {}
+                Some("button") => {
+                    buttons += 1;
+                    if buttons > MAX_SETTINGS_BUTTONS {
+                        return Err(format!("the settings declare more than {MAX_SETTINGS_BUTTONS} buttons"));
+                    }
+                    check_settings_button(&id, object, functions)?;
+                    // A button holds no value: `enum`, `default` and the rest are refused above, and there is nothing
+                    // more to check on it.
+                    continue;
+                }
                 Some(other) => return Err(format!("the settings field `{id}` has the type `{other}`, which the host doesn't draw")),
                 None => return Err(format!("the settings field `{id}` has no `type`")),
             }
@@ -1065,6 +1079,32 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+/// A Settings button: the five keys it may carry, a label, and the function of this plugin it runs. It keeps no value, so
+/// `default`, `enum`, `minimum`, `maximum`, `required` and `visible_when` are refused by name.
+fn check_settings_button(id: &str, button: &serde_json::Map<String, Value>, functions: &[Function]) -> Result<(), String> {
+    for key in button.keys() {
+        if !matches!(key.as_str(), "type" | "id" | "label" | "function" | "icon") {
+            return Err(format!("the settings button `{id}` has `{key}`, which a button hasn't"));
+        }
+    }
+    let Some(label) = button.get("label").and_then(Value::as_str) else {
+        return Err(format!("the settings button `{id}` needs a `label`"));
+    };
+    check_text("a settings button's label", label)?;
+    let Some(function) = button.get("function").and_then(Value::as_str) else {
+        return Err(format!("the settings button `{id}` needs a `function`: the function it runs"));
+    };
+    if !functions.iter().any(|f| f.id == function) {
+        return Err(format!("the settings button `{id}` runs `{function}`, which this plugin hasn't"));
+    }
+    match button.get("icon") {
+        Some(Value::String(icon)) => check_icon("a settings button's icon", Some(icon))?,
+        Some(other) => return Err(format!("the settings button `{id}`: `icon` must be a string, not {other}")),
+        None => {}
+    }
+    Ok(())
 }
 
 impl Scripts {
@@ -1700,5 +1740,64 @@ mod tests {
         let older = text.replace("\"abi\":5", "\"abi\":4");
         let why = Manifest::parse(&older, path).unwrap_err();
         assert!(why.contains("`net`"), "{why}");
+    }
+
+    /// A settings window of an ABI 3 plugin with `fields`.
+    fn settings_with(fields: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "id": "billing",
+            "version": "1.0.0",
+            "name": "Billing",
+            "abi": 3,
+            "functions": [{"id": "license", "label": "Licence…"}],
+            "settings": {"title": "Billing", "fields": fields}
+        })
+    }
+
+    #[test]
+    fn a_settings_button_names_a_function_of_this_plugin_and_keeps_no_value() {
+        // The button the billing plugin declares: a label, and the function it runs.
+        assert!(
+            check(settings_with(serde_json::json!([{"type": "button", "id": "license", "label": "Licence…", "function": "license"}])))
+                .is_ok()
+        );
+        assert!(
+            check(settings_with(
+                serde_json::json!([{"type": "button", "id": "license", "label": "Licence…", "function": "license", "icon": "document"}])
+            ))
+            .is_ok()
+        );
+        // It must name a function, and one this plugin declares.
+        let why = check(settings_with(serde_json::json!([{"type": "button", "id": "license", "label": "Licence…"}]))).unwrap_err();
+        assert!(why.contains("needs a `function`"), "{why}");
+        let why =
+            check(settings_with(serde_json::json!([{"type": "button", "id": "license", "label": "Licence…", "function": "billing"}])))
+                .unwrap_err();
+        assert!(why.contains("which this plugin hasn't"), "{why}");
+        // It holds no value: the value keys are refused by name.
+        let why = check(settings_with(
+            serde_json::json!([{"type": "button", "id": "license", "label": "Licence…", "function": "license", "default": "x"}]),
+        ))
+        .unwrap_err();
+        assert!(why.contains("which a button hasn't"), "{why}");
+        // The id is part of the settings' own uniqueness, buttons and fields alike.
+        let why = check(settings_with(serde_json::json!([
+            {"id": "license", "type": "string", "title": "Key"},
+            {"type": "button", "id": "license", "label": "Licence…", "function": "license"}
+        ])))
+        .unwrap_err();
+        assert!(why.contains("two settings fields are named `license`"), "{why}");
+        // At most eight buttons; ordinary fields are unchanged beside them.
+        let many: Vec<serde_json::Value> =
+            (0..9).map(|i| serde_json::json!({"type": "button", "id": format!("b{i}"), "label": "Run", "function": "license"})).collect();
+        let why = check(settings_with(serde_json::Value::Array(many))).unwrap_err();
+        assert!(why.contains("more than 8 buttons"), "{why}");
+        assert!(
+            check(settings_with(serde_json::json!([
+                {"id": "note", "type": "string", "title": "Note"},
+                {"type": "button", "id": "license", "label": "Licence…", "function": "license"}
+            ])))
+            .is_ok()
+        );
     }
 }

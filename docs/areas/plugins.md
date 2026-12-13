@@ -576,6 +576,14 @@ field has that value: a hidden field is neither drawn nor checked (an empty or u
 `embedded` from being saved), but its saved value stays in `state.json` and returns when the field is shown again. A
 condition naming an unknown field leaves the field visible and writes one line to the plugin log. `visible_when`
 affects `settings.fields` only, not a function's `params` and not a `list` row's fields.
+A field may also be a **button** — `{"type": "button", "id": "license", "label": "Licence…", "function": "license"}`
+— which runs one of the plugin's functions instead of holding a value. Its only keys are `type`, `id`, `label`,
+`function` and an optional `icon` from the host's set; `default`, `enum`, `minimum`, `maximum`, `required` and
+`visible_when` are refused, and `function` must name a function this plugin declares (in its manifest or its `describe`
+answer), otherwise the plugin fails to load with that reason. A button takes part in the ids' uniqueness and a window
+has at most 8 of them. The buttons are drawn above the fields; pressing one first saves the values the form holds (as
+Save does, with the same path check) and then runs the function through the ordinary plugin call, so its report opens
+in its own window. A button is never a value: nothing about it is written to `state.json`.
 The values are the user's and live in `state.json` under
 `"plugin_settings": {"<id>": {"folder": "…", "mode": "debug"}}`; the project and `settings.json` are untouched.
 With `settings` present, the host adds one **Settings** button with a gear to the plugin's ribbon (no plugin function

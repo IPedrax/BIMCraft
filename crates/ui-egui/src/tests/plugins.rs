@@ -753,3 +753,36 @@ fn a_plugin_that_asks_for_the_network_gets_it_only_from_the_user_and_its_data_ca
     assert!(!data.join("storage.json").is_file() && !data.join("instance").is_file(), "the data is gone");
     assert!(folder.join("plugin.json").is_file(), "and the plugin stays installed");
 }
+
+#[test]
+fn a_settings_button_runs_its_function_and_is_not_a_saved_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(()) = folder(dir.path()) else { return };
+    // The sample plugin's Settings gain a button beside an ordinary field: the button runs `summary` and saves nothing.
+    let manifest = dir.path().join("sample").join("plugin.json");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    value["abi"] = json!(3);
+    value["settings"] = json!({
+        "title": "Scripts",
+        "fields": [
+            {"id": "note", "type": "string", "title": "Note"},
+            {"type": "button", "id": "license", "label": "Licence…", "function": "summary"}
+        ]
+    });
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let model = h.state().session.model.clone();
+    let dialog = crate::plugins::PluginSettingsDialog::open(&h.state().plugins, "sample", &model).expect("the plugin has settings");
+    h.state_mut().plugin_settings_open = Some(dialog);
+    h.run();
+    // The button is drawn, and the ordinary field with it: the button never reaches the form.
+    assert!(h.query_by_label("Licence…").is_some(), "the window draws the settings' button");
+    assert!(h.query_by_label("Note").is_some(), "and its ordinary fields");
+    h.get_by_label("Licence…").click();
+    h.run();
+    h.run();
+    assert!(h.state().plugin_settings_open.is_none(), "the button closes Settings and runs the function");
+    // A button is not a value: `state.json` keeps the fields, never the button's id.
+    let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap_or_default();
+    assert!(!kept.contains("\"license\""), "a button is not saved: {kept}");
+}
