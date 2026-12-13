@@ -20,6 +20,57 @@ pub struct LocalShare {
     root: PathBuf,
 }
 
+impl super::Folder<LocalShare> {
+    /// Build and probe privately, then publish the version-zero snapshot and its companion together.
+    pub fn initialize_at(path: &Path, model: crate::model::Model) -> Result<Self, String> {
+        let created = match fs::create_dir(path) {
+            Ok(()) => true,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => false,
+            Err(e) => return Err(file_error(path, e)),
+        };
+        let mut made = Vec::new();
+        let result = (|| {
+            let root = root_directory(path)?;
+            for name in ["HEAD", "log", "snapshots"] {
+                let part = root.join(name);
+                match fs::symlink_metadata(&part) {
+                    Ok(_) => return Err(format!("the central folder already contains {name}")),
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    Err(e) => return Err(file_error(&part, e)),
+                }
+            }
+            let staging = tempfile::Builder::new().prefix(".initialize-").tempdir_in(&root).map_err(|e| file_error(&root, e))?;
+            let mut folder = Self::create_at(staging.path(), model)?;
+            // Creating log is exclusive, so racing creators never share a partially prepared layout.
+            for name in ["log", "tmp", "live", "files", "links"] {
+                let dir = root.join(name);
+                match fs::create_dir(&dir) {
+                    Ok(()) => made.push(dir),
+                    Err(e) if e.kind() == ErrorKind::AlreadyExists && name != "log" => {
+                        check_directory(&dir).map_err(|e| file_error(&dir, e))?;
+                    }
+                    Err(e) => return Err(file_error(&dir, e)),
+                }
+            }
+            let snapshots = root.join("snapshots");
+            fs::rename(staging.path().join("snapshots"), &snapshots).map_err(|e| file_error(&snapshots, e))?;
+            folder.share = LocalShare::new(&root);
+            folder.hint();
+            Ok(folder)
+        })();
+        if result.is_err() {
+            // Remove only empty directories that this call made.
+            for dir in made.into_iter().rev() {
+                let _ = fs::remove_dir(dir);
+            }
+            if created {
+                let _ = fs::remove_dir(path);
+            }
+        }
+        result
+    }
+}
+
 impl LocalShare {
     /// Point to an existing folder. Joining and publishing are separate operations.
     pub fn new(root: &Path) -> Self {

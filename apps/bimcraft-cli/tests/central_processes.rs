@@ -2,13 +2,16 @@
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::io::{self, BufRead, BufReader, Write};
     use std::path::Path;
     use std::process::{Child, ChildStdin, Command, Stdio};
+    use std::sync::Barrier;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
+    use bimcraft_core::central::folder::content_name;
     use serde_json::{Value, json};
 
     const EXE: &str = env!("CARGO_BIN_EXE_bimcraft-cli");
@@ -119,61 +122,129 @@ mod tests {
         }
     }
 
+    fn push_together(a: &mut Mcp, b: &mut Mcp, base: u64) -> [Value; 2] {
+        for replica in [&mut *a, &mut *b] {
+            let status = replica.tool("central_status", json!({}));
+            assert_eq!(status["version"], base, "{status}");
+            assert_eq!(status["head_version"], base, "{status}");
+            assert_eq!(status["pending_lines"], 1, "{status}");
+        }
+
+        let ready = Barrier::new(2);
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                ready.wait();
+                a.tool("central_push", json!({}))
+            });
+            ready.wait();
+            let second = b.tool("central_push", json!({}));
+            [first.join().unwrap(), second]
+        })
+    }
+
     #[test]
-    fn central_mcp_processes_rebase_disjoint_moves_and_keep_a_rejected_move_pending() {
+    fn concurrent_mcp_pushes_rebase_disjoint_moves_and_keep_a_conflict_pending() {
         let temp = tempfile::tempdir().unwrap();
         let work = temp.path().canonicalize().unwrap();
         let folder = work.join("central");
-        std::fs::create_dir(&folder).unwrap();
+        fs::create_dir(&folder).unwrap();
         let mut a = Mcp::start(&work);
         let mut b = Mcp::start(&work);
         assert_ne!(a.child.id(), b.child.id());
 
-        let created = a.tool("central_create", json!({"folder": folder, "author": "writer-a"}));
+        let authors = ["writer-a", "writer-b"];
+        let created = a.tool("central_create", json!({"folder": folder, "author": authors[0]}));
         assert_eq!(created["version"], 0);
         let walls = [1000, 6000].map(|y| a.execute("wall", json!({"points": [[0, y], [4000, y]]}))["ids"][0].as_u64().unwrap());
         assert_eq!(a.tool("central_push", json!({}))["accepted"]["version"], 1);
-        let opened = b.tool("central_open", json!({"folder": folder, "author": "writer-b"}));
+        let opened = b.tool("central_open", json!({"folder": folder, "author": authors[1]}));
         assert_eq!(opened["version"], 1);
         assert_ne!(created["writer"].as_str().unwrap(), opened["writer"].as_str().unwrap());
 
         a.move_wall(walls[0], 100);
         b.move_wall(walls[1], 200);
-        let first = a.tool("central_push", json!({}));
-        assert_eq!(first["accepted"]["version"], 2);
-        assert_eq!(first["accepted"]["rebased_over"], json!([]));
-        let stale = b.tool("central_status", json!({}));
-        assert_eq!(stale["version"], 1);
-        assert_eq!(stale["head_version"], 2);
-        assert_eq!(stale["pending_lines"], 1);
-        let second = b.tool("central_push", json!({}));
-        assert_eq!(second["accepted"]["version"], 3);
-        assert_eq!(second["accepted"]["rebased_over"], json!([[2, "writer-a"]]));
+        let replies = push_together(&mut a, &mut b, 1);
+        let [first, second] = if replies[0]["accepted"]["version"] == 2 { [0, 1] } else { [1, 0] };
+        assert_eq!(replies[first]["accepted"]["version"], 2, "{replies:?}");
+        assert_eq!(replies[first]["accepted"]["rebased_over"], json!([]));
+        assert_eq!(replies[second]["accepted"]["version"], 3, "{replies:?}");
+        assert_eq!(replies[second]["accepted"]["rebased_over"], json!([[2, authors[first]]]));
 
-        assert_eq!(a.tool("central_pull", json!({}))["version"], 3);
+        for replica in [&mut a, &mut b] {
+            assert_eq!(replica.tool("central_pull", json!({}))["version"], 3);
+        }
         let synced = a.walls(walls);
         assert_eq!(b.walls(walls), synced);
         assert_eq!([synced[0].1, synced[1].1], [1100.0, 6200.0]);
 
         a.move_wall(walls[0], 30);
         b.move_wall(walls[0], 70);
-        let winner = a.tool("central_push", json!({}));
-        assert_eq!(winner["accepted"]["version"], 4);
-        let loser = b.tool("central_push", json!({}));
-        let conflict = &loser["rejected"]["Conflict"];
-        assert_eq!(conflict["with"], json!([[4, "writer-a"]]), "{loser}");
-        assert_eq!(conflict["guids"], json!([synced[0].0]), "{loser}");
-        assert!(loser.get("accepted").is_none(), "{loser}");
-        let pending = b.tool("central_status", json!({}));
+        let [a_reply, b_reply] = push_together(&mut a, &mut b, 3);
+        let (winner, loser, accepted, rejected, author, expected_y, local_y) = if a_reply.get("accepted").is_some() {
+            (&mut a, &mut b, a_reply, b_reply, authors[0], 1130.0, 1170.0)
+        } else {
+            (&mut b, &mut a, b_reply, a_reply, authors[1], 1170.0, 1130.0)
+        };
+        assert_eq!(accepted["accepted"]["version"], 4, "{accepted}");
+        let conflict = &rejected["rejected"]["Conflict"];
+        assert_eq!(conflict["with"], json!([[4, author]]), "{rejected}");
+        assert_eq!(conflict["guids"], json!([synced[0].0]), "{rejected}");
+        assert!(rejected.get("accepted").is_none(), "{rejected}");
+        let pending = loser.tool("central_status", json!({}));
         assert_eq!(pending["version"], 3);
         assert_eq!(pending["head_version"], 4);
         assert_eq!(pending["pending_lines"], 1);
-        let log = b.tool("central_changes", json!({"since": 3, "kind": "commit"}));
+        let log = loser.tool("central_changes", json!({"since": 3, "kind": "commit"}));
         let changes = log["changes"].as_array().unwrap();
         assert_eq!(changes.len(), 1, "{log}");
-        assert_eq!((changes[0]["version"].as_u64(), changes[0]["author"].as_str()), (Some(4), Some("writer-a")));
-        assert_eq!(a.walls(walls)[0].1, 1130.0);
-        assert_eq!(b.walls(walls)[0].1, 1170.0, "the rejected move remains visible in its local copy");
+        assert_eq!((changes[0]["version"].as_u64(), changes[0]["author"].as_str()), (Some(4), Some(author)));
+        assert_eq!(winner.walls(walls)[0].1, expected_y);
+        assert_eq!(loser.walls(walls)[0].1, local_y, "the rejected move remains visible in its local copy");
+        assert_eq!(loser.tool("central_discard", json!({}))["version"], 4);
+        assert_eq!(loser.walls(walls), winner.walls(walls));
+
+        a.finish();
+        b.finish();
+    }
+
+    #[test]
+    fn another_mcp_process_reads_the_published_import_after_the_source_is_removed() {
+        const NAME: &str = "Shared Diagonal";
+        const PAT: &[u8] = b"*Shared Diagonal, shared\n45, 0,0, 0,3.175\n";
+
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path().canonicalize().unwrap();
+        let folder = work.join("central");
+        let publisher = work.join("publisher");
+        let reader = work.join("reader");
+        fs::create_dir(&publisher).unwrap();
+        fs::create_dir(&reader).unwrap();
+        let source = publisher.join("floor.PAT");
+        fs::write(&source, PAT).unwrap();
+        let shared = format!("files/{}", content_name(PAT, "pat").unwrap());
+
+        let mut a = Mcp::start(&publisher);
+        let mut b = Mcp::start(&reader);
+        assert_ne!(a.child.id(), b.child.id());
+        assert_eq!(a.tool("central_create", json!({"folder": folder, "author": "publisher"}))["version"], 0);
+        assert_eq!(b.tool("central_open", json!({"folder": folder, "author": "reader"}))["version"], 0);
+
+        let imported = a.execute("import_fill_patterns", json!({"path": source}));
+        assert_eq!(imported["imported"], json!([NAME]), "{imported}");
+        fs::remove_file(&source).unwrap();
+        assert!(!folder.join(&shared).exists(), "the pending import is private");
+
+        let push = a.tool("central_push", json!({}));
+        assert_eq!(push["accepted"]["version"], 1, "{push}");
+        assert_eq!(fs::read(folder.join(&shared)).unwrap(), PAT);
+        assert_eq!(b.tool("central_pull", json!({}))["version"], 1);
+        let patterns = b.execute("fill_pattern", json!({}));
+        assert_eq!(patterns["patterns"][NAME]["lines"][0]["angle"], 45.0);
+        assert_eq!(patterns["patterns"][NAME]["lines"][0]["spacing"], 3.175);
+
+        let reread = b.execute("import_fill_patterns", json!({"path": shared, "replace": true}));
+        assert_eq!(reread["imported"], json!([NAME]), "{reread}");
+        assert_eq!(b.tool("central_status", json!({}))["pending_lines"], 0);
 
         a.finish();
         b.finish();

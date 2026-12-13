@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bimcraft_core::central::folder::{Folder, Kind};
-use bimcraft_core::central::{Changeset, Replica};
+use bimcraft_core::central::{ChangeSummary, Replica};
 use bimcraft_core::engine::{self, Session};
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{FORMAT, MAX_POINTS};
@@ -37,20 +37,7 @@ impl FolderSession {
 
     pub(super) fn script(&mut self, script: &str, dry_run: bool) -> Result<Value, String> {
         if dry_run {
-            let mut session = Session::new();
-            session.adopt(self.replica.model().clone());
-            session.make_in(self.replica.made_in());
-            // The held map already excludes our writer. A second writer may
-            // use the same author name, which must not bypass a foreign hold.
-            session.author = None;
-            session.held = self
-                .folder
-                .leases()
-                .iter()
-                .filter(|(_, lease)| lease.writer != self.folder.writer())
-                .map(|(&guid, lease)| (guid, lease.author.clone()))
-                .collect();
-            return session.script_dry_run(script).map_err(|why| format!("{why} ({ACTIVE})"));
+            return self.replica.script_dry_run(&self.folder, script).map_err(|why| format!("{why} ({ACTIVE})"));
         }
         if self.read_only {
             return Err(format!("cannot run a script while {ACTIVE} and the server is read-only"));
@@ -99,7 +86,7 @@ impl FolderSession {
         Ok(self.summarize(&changes))
     }
 
-    fn summarize(&mut self, changes: &[Changeset]) -> Value {
+    fn summarize(&mut self, changes: &[ChangeSummary]) -> Value {
         let entries: Vec<Value> = changes
             .iter()
             .map(|change| {
@@ -146,12 +133,7 @@ fn join(backend: &mut Backend, path: &Path, author: &str, create: bool, from: Op
             Some(from) => engine::read_project(Path::new(from), None)?,
             None => Session::new().model,
         };
-        match std::fs::create_dir(path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(format!("cannot create the central folder: {e}")),
-        }
-        Folder::create_at(path, (*seed).clone())?
+        Folder::initialize_at(path, (*seed).clone())?
     } else {
         Folder::open_at(path)?
     };
@@ -194,9 +176,7 @@ fn guids_arg(name: &str, args: &Value) -> Result<Vec<Guid>, ParamError> {
 }
 
 pub(super) fn call(name: &str, args: &Value, backend: &mut Backend, read_only: Option<&str>) -> Result<Value, ParamError> {
-    if let Some(how) = read_only
-        && !matches!(name, "central_status" | "central_changes")
-    {
+    if let Some(how) = read_only {
         return Ok(tool_error(&format!("`{name}` is unavailable in read-only mode: {how}")));
     }
     let result = match name {
@@ -253,7 +233,7 @@ pub(super) fn call(name: &str, args: &Value, backend: &mut Backend, read_only: O
 
 pub(super) fn tools() -> Vec<Value> {
     vec![
-        json!({"name": "central_create", "description": "Create a version-zero central project in an existing folder and join it. Use from to seed it with a saved project file. Save unsaved work before switching projects.",
+        json!({"name": "central_create", "description": "Create and join a version-zero central project in a new or empty folder. The parent directory must exist. Use from to seed it with a saved project file. Save unsaved work before switching projects.",
             "inputSchema": {"type": "object", "properties": {"folder": {"type": "string"}, "author": {"type": "string"}, "from": {"type": "string"}}, "required": ["folder", "author"], "additionalProperties": false}}),
         json!({"name": "central_open", "description": "Join a central folder and return its version, model format, app version and writer. Save unsaved work or push or discard pending work before switching projects.",
             "inputSchema": {"type": "object", "properties": {"folder": {"type": "string"}, "author": {"type": "string"}}, "required": ["folder", "author"], "additionalProperties": false}}),

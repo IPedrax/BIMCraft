@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{Accepted, Batch, Central, Changeset, Limits, MadeIn, Rejected};
+use crate::cowork::Delta;
 use crate::model::{FORMAT, Model};
 
 mod content;
@@ -196,6 +197,8 @@ pub struct Folder<S = LocalShare> {
     share: S,
     writer: String,
     central: Central,
+    /// Full-history deltas whose content must be read from the share before applying them.
+    referenced_deltas: BTreeMap<u64, Arc<Delta>>,
     previous: String,
     snapshot: u64,
     leases: BTreeMap<Guid, Lease>,
@@ -251,6 +254,7 @@ impl<S: Share> Folder<S> {
             share,
             writer: writer.into(),
             central,
+            referenced_deltas: BTreeMap::new(),
             previous,
             snapshot: 0,
             leases: BTreeMap::new(),
@@ -280,6 +284,7 @@ impl<S: Share> Folder<S> {
             share,
             writer: writer.into(),
             central,
+            referenced_deltas: BTreeMap::new(),
             previous,
             snapshot,
             leases,
@@ -375,23 +380,46 @@ impl<S: Share> Folder<S> {
         Ok(())
     }
 
-    fn hydrate(&self, change: &mut Changeset) -> Result<(), String> {
-        if let Some(delta) = &mut change.delta {
-            content::load(&self.share, Arc::make_mut(delta))?;
+    /// Apply the folder's changes after `since` to a model at that version.
+    /// Returns `None` when the version or the deltas are outside retained history.
+    pub fn catch_up(&self, model: &Model, since: u64) -> Result<Option<Model>, String> {
+        let Some(changes) = self.central.changes_since(since) else { return Ok(None) };
+        let mut model = model.clone();
+        for change in changes.iter().filter(|change| change.kind == Kind::Commit) {
+            let Some(delta) = self.referenced_deltas.get(&change.version).or(change.delta.as_ref()) else { return Ok(None) };
+            model = self.apply_delta(&model, change.version, delta)?;
         }
-        Ok(())
+        Ok(Some(model))
     }
 
-    fn take(&mut self, mut entry: Entry, bytes: &[u8]) -> Result<(), String> {
-        self.hydrate(&mut entry.change)?;
+    fn apply_delta(&self, model: &Model, version: u64, delta: &Delta) -> Result<Model, String> {
+        content::apply(&self.share, model, delta).map_err(|why| format!("version {version}: {why}"))
+    }
+
+    fn take_referenced_delta(change: &mut Changeset) -> Option<Arc<Delta>> {
+        if change.delta.as_deref().is_some_and(content::has_references) { change.delta.take() } else { None }
+    }
+
+    fn commit(&mut self, mut change: Changeset, after: Arc<Model>) {
+        self.apply_grants(&change, &after);
+        if let Some(delta) = Self::take_referenced_delta(&mut change) {
+            self.referenced_deltas.insert(change.version, delta);
+        }
+        self.central.commit(change, after);
+        let cutoff = self.central.floor.max(self.version().saturating_sub(self.central.limits.full as u64));
+        while self.referenced_deltas.first_key_value().is_some_and(|(&version, _)| version <= cutoff) {
+            self.referenced_deltas.pop_first();
+        }
+    }
+
+    fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
         self.validate_grants(&entry.change)?;
-        let after = if entry.change.kind == Kind::Commit {
-            Arc::new(Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?)
+        let after = if let Some(delta) = &entry.change.delta {
+            Arc::new(self.apply_delta(&self.central.head, entry.change.version, delta)?)
         } else {
             self.central.head()
         };
-        self.apply_grants(&entry.change, &after);
-        self.central.commit(entry.change, after);
+        self.commit(entry.change, after);
         self.previous = hash(bytes);
         Ok(())
     }
@@ -426,6 +454,7 @@ impl<S: Share> Folder<S> {
         }
         let mut previous = self.previous.clone();
         let mut missing = Vec::new();
+        let mut referenced_deltas = BTreeMap::new();
         for v in (base + 1..=c.version).rev() {
             let bytes = self.winner(&log(v))?;
             if hash(&bytes) != previous {
@@ -437,14 +466,15 @@ impl<S: Share> Folder<S> {
                 let mut change = entry.change;
                 if c.version - v >= c.limits.full as u64 {
                     change.compact();
-                } else {
-                    self.hydrate(&mut change)?;
+                } else if let Some(delta) = Self::take_referenced_delta(&mut change) {
+                    referenced_deltas.insert(v, delta);
                 }
                 missing.push(change);
             }
         }
         self.central.log.splice(..0, missing.into_iter().rev());
         self.central.floor = base;
+        self.referenced_deltas.append(&mut referenced_deltas);
         Ok(())
     }
 
@@ -493,16 +523,10 @@ impl<S: Share> Folder<S> {
         };
         entry.check_shape()?;
         self.validate_grants(&entry.change)?;
-        // Only the disk image holds references. Clients and conflict checks
-        // keep using ordinary deltas in memory, even on the winning writer.
-        let full = entry.change.delta.clone();
-        if let Some(delta) = &mut entry.change.delta
-            && !matches!(delta.as_ref(), crate::cowork::Delta::Elements { .. })
-        {
+        if let Some(delta) = &mut entry.change.delta {
             content::store(&self.share, &self.writer, Arc::make_mut(delta))?;
         }
         let bytes = json(&entry, ENTRY_LIMIT)?;
-        entry.change.delta = full;
         let result = self.share.publish(&self.writer, &name, &bytes);
         if !matches!(result, Ok(true)) {
             // A server can complete a link, lose the reply, then report AlreadyExists
@@ -520,8 +544,7 @@ impl<S: Share> Folder<S> {
                 return Err(format!("different central entry with the same nonce at version {version}"));
             }
         }
-        self.apply_grants(&entry.change, &after);
-        self.central.commit(entry.change, after);
+        self.commit(entry.change, after);
         self.previous = hash(&bytes);
         if version.is_multiple_of(EVERY) {
             let _ = self.save_checkpoint();

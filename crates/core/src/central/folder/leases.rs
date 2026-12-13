@@ -2,6 +2,7 @@
 //! A writer name identifies a process. The author is only the name displayed to people.
 
 use super::*;
+use crate::central::ChangeSummary;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -58,11 +59,11 @@ impl<S: Share> Folder<S> {
         std::mem::take(&mut self.lost)
     }
 
-    pub fn changes(&mut self, since: u64, filter: Option<Kind>) -> Result<Vec<Changeset>, String> {
+    pub fn changes(&mut self, since: u64, filter: Option<Kind>) -> Result<Vec<ChangeSummary>, String> {
         self.refresh()?;
         self.include_base(since)?;
         let changes = self.central.changes_since(since).ok_or("central version is outside the retained history")?;
-        Ok(changes.iter().filter(|c| filter.is_none_or(|k| k == c.kind)).cloned().collect())
+        Ok(changes.iter().filter(|c| filter.is_none_or(|k| k == c.kind)).map(ChangeSummary::from).collect())
     }
 
     pub(super) fn foreign_holds(&self) -> BTreeMap<Guid, String> {

@@ -9,17 +9,22 @@ use serde_json::{Map, Value};
 use super::{Share, hash};
 use crate::cowork::{Delta, HEAVY};
 use crate::memory::{self, Budget};
+use crate::model::Model;
 
-const ITEM_LIMIT: u64 = 256 << 20;
+pub(super) const ITEM_LIMIT: u64 = 256 << 20;
 const DELTA_LIMIT: u64 = 1 << 30;
 const EXTENSION_LIMIT: usize = 16;
 
 /// A content-addressed file name: the lowercase SHA-256 digest and a normalized extension.
 pub fn content_name(bytes: &[u8], extension: &str) -> Result<String, String> {
+    content_name_for_digest(&hash(bytes), extension)
+}
+
+pub(super) fn content_name_for_digest(digest: &str, extension: &str) -> Result<String, String> {
     if !(1..=EXTENSION_LIMIT).contains(&extension.len()) || !extension.bytes().all(|c| c.is_ascii_alphanumeric()) {
         return Err(format!("a content extension must have 1 to {EXTENSION_LIMIT} ASCII letters or digits"));
     }
-    Ok(format!("{}.{}", hash(bytes), extension.to_ascii_lowercase()))
+    Ok(format!("{digest}.{}", extension.to_ascii_lowercase()))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -32,11 +37,11 @@ struct Reference {
 type Links = BTreeMap<String, Option<String>>;
 type Entries = Map<String, Value>;
 
-fn fields(delta: &mut Delta) -> Result<Option<(&mut Entries, &mut Links)>, String> {
+fn validate(delta: &Delta) -> Result<(), String> {
     match delta {
-        Delta::Elements { .. } => Ok(None),
+        Delta::Elements { .. } => Ok(()),
         Delta::Whole { .. } => Err("a central delta cannot replace the project".into()),
-        Delta::Settings { settings, entries, links, dropped, .. } => {
+        Delta::Settings { settings, entries, dropped, .. } => {
             if settings.contains_key("uid") || settings.contains_key("format") {
                 return Err("a central delta cannot replace the project or change its format".into());
             }
@@ -46,14 +51,30 @@ fn fields(delta: &mut Delta) -> Result<Option<(&mut Entries, &mut Links)>, Strin
             {
                 return Err("invalid heavy setting keys or entries in a central delta".into());
             }
-            Ok(Some((entries, links)))
+            Ok(())
         }
+    }
+}
+
+pub(super) fn has_references(delta: &Delta) -> bool {
+    matches!(delta, Delta::Settings { entries, links, .. } if !entries.is_empty() || links.values().any(Option::is_some))
+}
+
+pub(super) fn apply(share: &impl Share, model: &Model, delta: &Delta) -> Result<Model, String> {
+    if has_references(delta) {
+        let mut delta = delta.clone();
+        load(share, &mut delta)?;
+        crate::cowork::apply(model, &delta)
+    } else {
+        validate(delta)?;
+        crate::cowork::apply(model, delta)
     }
 }
 
 /// Store and verify every content file before the caller publishes the reference delta.
 pub(super) fn store(share: &impl Share, writer: &str, delta: &mut Delta) -> Result<(), String> {
-    let Some((entries, links)) = fields(delta)? else { return Ok(()) };
+    validate(delta)?;
+    let Delta::Settings { entries, links, .. } = delta else { return Ok(()) };
     let mut limits = Limits { item: ITEM_LIMIT, remaining: DELTA_LIMIT };
     let mut stored = BTreeSet::new();
 
@@ -68,12 +89,13 @@ pub(super) fn store(share: &impl Share, writer: &str, delta: &mut Delta) -> Resu
 }
 
 /// Take in an on-disk delta. An error leaves its references intact so the caller can retry.
-pub(super) fn load(share: &impl Share, delta: &mut Delta) -> Result<(), String> {
+fn load(share: &impl Share, delta: &mut Delta) -> Result<(), String> {
     load_with_limits(share, delta, Limits { item: ITEM_LIMIT, remaining: DELTA_LIMIT })
 }
 
 fn load_with_limits(share: &impl Share, delta: &mut Delta, mut limits: Limits) -> Result<(), String> {
-    let Some((entries, links)) = fields(delta)? else { return Ok(()) };
+    validate(delta)?;
+    let Delta::Settings { entries, links, .. } = delta else { return Ok(()) };
     let budget = Budget::start(0, memory::PROJECT)?.unwrap_or_else(Budget::none);
     let mut fetch = |content: &str, size: Option<u64>| {
         let limit = budget.left().map_or(limits.maximum(), |left| limits.maximum().min(left / 2));
@@ -234,7 +256,9 @@ impl Write for LimitedJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::central::folder::LocalShare;
+    use crate::central::folder::{Folder, Kind, LocalShare, snapshot};
+    use crate::central::{Batch, Replica};
+    use crate::engine::Session;
     use serde_json::json;
     use std::fs;
 
@@ -329,5 +353,46 @@ mod tests {
         assert!(load_with_limits(&share, &mut packed, Limits { item: 100, remaining: 13 }).is_err());
         assert_eq!(packed, before);
         load_with_limits(&share, &mut packed, Limits { item: 7, remaining: 14 }).unwrap();
+    }
+
+    #[test]
+    fn folder_history_keeps_references_and_loads_content_only_for_replay() {
+        let root = tempfile::tempdir().unwrap();
+        let mut writer = Folder::create_at(root.path(), (*Session::new().model).clone()).unwrap();
+        let mut reader = Folder::open_at(root.path()).unwrap();
+        let original = reader.central().head();
+        let mut replica = Replica::join(reader.central(), "reader");
+        let mut linked = Session::new();
+        linked.execute("wall", &json!({"points":[[0,0],[2400,0]]})).unwrap();
+        let name = "links/frame.bimc";
+        fs::write(root.path().join(name), snapshot::encode(&linked.model).unwrap()).unwrap();
+        writer.submit("writer", 0, Batch::Commands(vec![("link".into(), json!({"path":name}))])).unwrap().unwrap();
+        fs::remove_file(root.path().join(name)).unwrap();
+
+        let changes = replica.pull_from(&mut reader).unwrap();
+        assert_eq!(changes[0].version, 1);
+        assert_eq!(replica.model(), writer.central().head().as_ref());
+        assert_eq!(replica.model().loaded[name], linked.model);
+        assert_eq!(reader.referenced_deltas, writer.referenced_deltas);
+        assert!(reader.central().history()[0].delta.is_none());
+        assert!(writer.central().history()[0].delta.is_none());
+        let Delta::Settings { links, .. } = reader.referenced_deltas[&1].as_ref() else { panic!("expected a settings delta") };
+        let content = root.path().join(links[name].as_ref().unwrap());
+        let bytes = fs::read(&content).unwrap();
+        fs::write(&content, vec![b'x'; bytes.len()]).unwrap();
+
+        // A reader at a checkpoint can recover metadata from older log records even while content is unavailable.
+        reader.central.log.clear();
+        reader.central.floor = 1;
+        reader.referenced_deltas.clear();
+        assert_eq!(reader.changes(0, Some(Kind::Commit)).unwrap(), changes);
+        assert!(reader.catch_up(&original, 0).unwrap_err().contains("SHA-256"));
+        fs::write(content, bytes).unwrap();
+        assert_eq!(reader.catch_up(&original, 0).unwrap().as_ref(), Some(writer.central().head().as_ref()));
+
+        writer.central.limits.full = 1;
+        writer.submit("writer", 1, Batch::Commands(vec![("wall".into(), json!({"points":[[0,0],[2400,0]]}))])).unwrap().unwrap();
+        assert!(writer.referenced_deltas.is_empty());
+        assert!(writer.catch_up(&original, 0).unwrap().is_none());
     }
 }

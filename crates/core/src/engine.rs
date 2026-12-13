@@ -248,6 +248,8 @@ pub struct Session {
     pub(crate) no_files: bool,
     /// Folder sessions permit only validated, portable reads within this root.
     pub(crate) central_root: Option<PathBuf>,
+    /// Private, content-addressed imports of this replica, never another writer's staging area.
+    pub(crate) central_staging: Option<PathBuf>,
     /// What Copy to Clipboard or Cut last kept (`clipboard.rs`'s text), which `paste` takes when it isn't given one.
     pub clipboard: Option<Arc<str>>,
     /// How many steps were made, which numbers them.
@@ -464,6 +466,7 @@ impl Session {
             index_built: None,
             no_files: false,
             central_root: None,
+            central_staging: None,
             clipboard: None,
             steps_made: 0,
             dry_run: false,
@@ -728,15 +731,20 @@ impl Session {
 
     /// [`Session::execute`] of a command in the static list, refused or taken back when the session may only read.
     fn execute_found(&mut self, cmd: &'static Command, params: &Value) -> Result<Value, String> {
-        if let Some(what) = dry_run_refuses(cmd, params).filter(|_| self.dry_run) {
+        // A central dry run can read exactly the same fenced inputs as the real script.
+        // Commands touching the project or history stay forbidden.
+        if self.dry_run
+            && let Some(what) = dry_run_refuses(cmd, params)
+            && !(self.no_files && self.central_root.is_some() && crate::central::folder::files::check(cmd.id, params).is_ok())
+        {
             return Err(format!(
                 "`{}` would {what}, and a dry run touches no file and keeps the history: run the script without `dry_run`",
                 cmd.id
             ));
         }
         if self.no_files && (touches_files(cmd, params).is_some() || file_key(params).is_some()) {
-            if let Some(root) = &self.central_root {
-                crate::central::folder::files::check(root, cmd.id, params)?;
+            if self.central_root.is_some() {
+                crate::central::folder::files::check(cmd.id, params)?;
             } else {
                 return Err(format!(
                     "`{}` would read or write a file on the host's machine, which a Co-Work guest never does: the host opens, imports \
@@ -1095,7 +1103,7 @@ impl Session {
     /// [`Session::script_atomic`] tried and taken back: what the script would make, change and take away, element by element,
     /// whether it would change anything else (the library, the phases, the settings), and the warnings the model would then
     /// have, with each line's result. The project, its history, the phase and option things are made in and its file are left
-    /// as they were, and the next id with them. A dry run touches no file and keeps the history: a line that would open, write
+    /// as they were, and the next id with them. Except for validated central-folder inputs, a dry run touches no file and keeps the history: a line that would open, write
     /// or name a file (a `path` or `save`), start or replace the project, save, undo or redo is refused as it comes, with the params
     /// it is given (a named line's and a reference's too), before it runs; the lines before it are taken back with the rest.
     /// It only reads the project, so a session that may only read ([`Session::read_only`]) may try a script too.

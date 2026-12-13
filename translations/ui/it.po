@@ -7036,7 +7036,7 @@ msgstr "Demolizioni"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:21173
+#: crates/core/src/commands.rs:21192
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -7135,7 +7135,7 @@ msgstr "Scollega sommità/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Scollega sommità/base: sommità e basi di muri e pilastri tornano indipendenti"
 
-#: crates/core/src/commands.rs:20966
+#: crates/core/src/commands.rs:20985
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -18479,7 +18479,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:936
-#: crates/core/src/commands.rs:12924
+#: crates/core/src/commands.rs:12943
 #: crates/ui-egui/src/lib.rs:5909
 msgid "Property Line"
 msgstr "Confine di proprietà"
@@ -25586,7 +25586,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} triangoli)"
 
 #: crates/core/src/commands.rs:986
-#: crates/core/src/commands.rs:12966
+#: crates/core/src/commands.rs:12985
 msgid "Toposolid"
 msgstr "Terreno"
 
@@ -26279,7 +26279,7 @@ msgstr "Sblocca"
 msgid "Unlock alignment"
 msgstr "Sblocca allineamento"
 
-#: crates/core/src/commands.rs:21552
+#: crates/core/src/commands.rs:21571
 msgid "Unnamed"
 msgstr "Senza nome"
 

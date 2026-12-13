@@ -1,26 +1,62 @@
 use super::*;
 
 impl Replica {
+    /// Preview a script with the same portable file reads as pending work.
+    pub fn script_dry_run(&mut self, folder: &folder::Folder, text: &str) -> Result<Value, String> {
+        let result = (|| {
+            let text = self.stage_script(text)?;
+            admit(&Batch::Script(text.clone()), self.session.central_root.as_deref()).map_err(refusal)?;
+            let mut scratch = Session::new();
+            scratch.adopt_shared(Arc::clone(&self.session.model));
+            scratch.make_in(self.session.made_in());
+            scratch.no_files = true;
+            scratch.central_root = self.session.central_root.clone();
+            scratch.central_staging = self.session.central_staging.clone();
+            scratch.path = self.session.path.clone();
+            // Writer identity, rather than a display name, decides who holds the lease.
+            scratch.held = folder
+                .leases()
+                .iter()
+                .filter(|(_, lease)| lease.writer != folder.writer())
+                .map(|(&guid, lease)| (guid, lease.author.clone()))
+                .collect();
+            scratch.script_dry_run(&text)
+        })();
+        self.prune_staging();
+        result
+    }
+
     /// Send the pending work to the folder. Both a rejected batch and a storage error leave the copy and its pending work intact.
     pub fn push_to(&mut self, folder: &mut folder::Folder) -> Result<Result<Accepted, Rejected>, String> {
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
+        self.publish_staging(folder)?;
         let reply = folder.submit_in(&self.author, self.version, made_in, Batch::Script(self.pending()))?;
         if reply.is_ok() {
-            self.refresh(folder.central());
+            self.adopt_head(folder.central().head(), folder.version());
             self.lines.clear();
             self.replies.clear();
             self.pending_in = None;
             self.scripts = 0;
+            self.prune_staging();
             self.remap();
         }
         Ok(reply)
     }
 
     /// Catch up with the folder before replaying this copy's pending work.
-    pub fn pull_from(&mut self, folder: &mut folder::Folder) -> Result<Vec<Changeset>, String> {
+    pub fn pull_from(&mut self, folder: &mut folder::Folder) -> Result<Vec<ChangeSummary>, String> {
         folder.refresh()?;
         folder.include_base(self.version)?;
-        self.pull(folder.central())
+        let changes = self.pull_with(folder.central(), |replica| {
+            let head = if replica.version == folder.version() {
+                folder.central().head()
+            } else {
+                folder.catch_up(&replica.base, replica.version)?.map_or_else(|| folder.central().head(), Arc::new)
+            };
+            replica.adopt_head(head, folder.version());
+            Ok(())
+        })?;
+        Ok(changes.iter().map(ChangeSummary::from).collect())
     }
 
     /// Drop the most recent pending line, replaying the remaining work from its original base.
@@ -33,6 +69,7 @@ impl Replica {
         scratch.author = Some(self.author.clone());
         scratch.no_files = true;
         scratch.central_root = self.session.central_root.clone();
+        scratch.central_staging = self.session.central_staging.clone();
         scratch.path = self.session.path.clone();
         scratch.make_in(made_in);
         let replies = scratch.script_atomic(&text).map_err(|why| format!("the remaining pending work no longer runs: {why}"))?;
@@ -46,6 +83,7 @@ impl Replica {
             self.scripts = 0;
         }
         self.remap();
+        self.prune_staging();
         Ok(())
     }
 }

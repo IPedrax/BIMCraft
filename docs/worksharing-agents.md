@@ -227,37 +227,43 @@ A local result is provisional until the authority accepts the batch.
 
 | Tool | Arguments and effect |
 | --- | --- |
-| `central_create` | `folder`, `author`, optional `from` project file. Create version zero and join it. |
+| `central_create` | `folder`, `author`, optional `from` project file. Create version zero in a new or empty directory and join it. Its parent must exist. |
 | `central_open` | `folder` and `author`. Check the build, recover the head and join. |
 | `central_status` | Compare the replica version with the latest head. Report pending lines, leases and broken grants. |
 | `central_push` | Submit the pending lines as one batch. A rejection keeps the local work. |
 | `central_pull` | Catch up and replay any pending work. If replay fails the previous copy stays intact. |
 | `central_changes` | `since` and optional `kind`. List the version, author, GUIDs and settings changed after that version. |
 | `central_discard` | Drop pending work and take the latest head. |
-| `central_lease` | `guids`. Borrow all requested elements or report the conflicting holder. |
+| `central_lease` | `guids`. Borrow all requested elements or report the conflicting holder. The heartbeat governs recovery, so there is no `seconds` argument. |
 | `central_release` | Optional `guids`. Give back the requested grants or all of this writer's grants. |
 
 For a conflict, inspect the other versions and the affected GUIDs before pulling. A pull can replay an edit on
 a different model. Use `execute` with `undo` to remove one pending line. The replica rebuilds the remaining
-lines and their references before accepting the undo. To abandon all pending work use `central_discard`.
+lines and their references before accepting the undo. Elements created by the replay get new GUIDs. To
+abandon all pending work use `central_discard`.
 A central session refuses project replacement, saving, plugins and other operations that would bypass the log.
 Release any outstanding grants before leaving. A client with pending work must first push or discard it.
 
 ### Shared files
 
-An importing replica stages the file under `files/<sha256>.<extension>` and records a relative name in the batch.
-Digests are lowercase hexadecimal. File extensions are normalized to lowercase. The same core function names
-guest imports in Co-Work. A point cloud is embedded without creating a local scan index. A link uses a portable
-path such as `links/structure.bimc`. Place the linked project there before submitting the command. Absolute link
-paths and paths that resolve outside the allowed directories are refused. Keep dependent files beside their
-source in the shared links directory.
+An importing replica copies its inputs into a private temporary directory and records portable names as
+`files/<sha256>.<extension>`. Only a push publishes these copies. A failed command, a failed script, a dry run,
+undo or discard leaves no new files on the share. The original stem supplies the default display name. Co-Work
+uses the same digest function for temporary storage and keeps the guest's sanitized file name.
 
-The authority publishes changed images, PDFs, scans, CAD drawings, families and linked models by content before
-publishing the log entry that refers to them. Replaying a delta verifies the digest and restores the data from
-the folder, even when the source has since moved. A snapshot companion also records the content paths of loaded
-links. Imported source files are limited to 1 GiB. Heavy delta entries are limited to 256 MiB each and 1 GiB in
-total per change. A rejected edit can leave unused content behind. There is no automatic garbage collection.
-Keep the entire folder together when backing it up or moving it.
+Put shared links under `links/`, for example `links/structure.bimc`. When reloading from a different file, put
+the replacement under `links/` first and pass its relative path. The same file checks apply during a dry run and
+during replay. Each command verifies an immutable import by streaming its SHA-256 digest. Absolute link paths
+and paths outside the allowed directories are refused. Point clouds are embedded without an external scan index.
+Meshes must be self-contained. For an OBJ with material libraries or a glTF with external resources, export a
+`.glb` with its buffers, materials and textures embedded.
+
+Before publishing a log entry the authority publishes changed images, PDFs, scans, CAD drawings, families and
+linked models by content. The in-memory log retains references. Catch-up verifies and restores one delta at a
+time, including after a source moves. Change listings return metadata alone. A snapshot companion records the
+content paths of loaded links. Each imported file and each heavy delta item is limited to 256 MiB, with up to
+1 GiB of restored data per change. A rejected push or an interrupted publication can leave unused content on
+the share. There is no automatic garbage collection. Keep the entire folder together when backing it up or moving it.
 
 ### Testing a share
 

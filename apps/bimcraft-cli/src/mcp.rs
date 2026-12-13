@@ -307,7 +307,7 @@ fn core_tools() -> Value {
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
-            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. list_commands shows them all with their parameters.",
+            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands shows all commands with their parameters.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
             Name a line `@name = command {json}`; later whole-string values `@name`, `$last`, `$-2` stand for an earlier result's id; \
@@ -317,7 +317,7 @@ fn core_tools() -> Value {
             On a central folder a script always runs atomically and edits stay pending until central_push. \
             With `atomic`, all or nothing: a failing line takes back the lines before it, and a script that goes through is one undo step. \
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
-            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A dry run refuses a line that names a file or would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
+            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
         {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label or shortcut.",
          "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}}},
@@ -443,7 +443,7 @@ impl Server {
                         "{INSTRUCTIONS} Use central_open or central_create to work on a shared central folder. Then execute and script record pending work, and central_push publishes it. Use central_status to see pending work."
                     ),
                     Backend::Replica(_) => format!(
-                        "{INSTRUCTIONS} This session is on a central folder. Use central_status to see pending work, central_push to publish it, and central_pull to take in new versions. Undo drops the last pending line."
+                        "{INSTRUCTIONS} This session is on a central folder. Use central_status to see pending work, central_push to publish it, and central_pull to take in new versions. Undo drops the last pending line. Replaying the remaining lines assigns new GUIDs to newly created elements."
                     ),
                     Backend::Window(_) => format!(
                         "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. save, new and open are available. They work on files: open and new first save the current project to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Generic execute/script cannot replace the project. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
@@ -697,6 +697,58 @@ mod tests {
     }
 
     #[test]
+    fn central_mesh_imports_require_embedded_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        for (name, data) in [
+            ("external.obj", "mtllib palette.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+            ("external.gltf", r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}]}"#),
+            ("texture.gltf", r#"{"asset":{"version":"2.0"},"images":[{"uri":"a.png"}]}"#),
+        ] {
+            std::fs::write(root.path().join("links").join(name), data).unwrap();
+            let args = json!({"command":"import_mesh","params":{"path":format!("links/{name}")}});
+            assert!(tool_err(&mut s, "execute", args).contains(".glb"));
+        }
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+    }
+
+    #[test]
+    fn central_dry_run_can_read_linked_and_published_files_without_recording_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        let pattern = b"*Preview Diagonal, test pattern\n45, 0,0, 0,3.175\n";
+        let digest = bimcraft_core::central::folder::content_name(pattern, "pat").unwrap();
+        for path in ["links/pattern.pat".into(), format!("files/{digest}")] {
+            std::fs::write(root.path().join(&path), pattern).unwrap();
+            let script = format!("import_fill_patterns {}", json!({"path":path}));
+            let report = tool(&mut s, "script", json!({"text":script,"dry_run":true}));
+            assert_eq!(report["dry_run"], true);
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+            tool(&mut s, "script", json!({"text":script}));
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 1);
+            tool(&mut s, "central_discard", json!({}));
+        }
+    }
+
+    #[test]
+    fn failed_central_create_leaves_existing_files_and_no_partial_project() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::write(path.join("links"), b"keep").unwrap();
+        let mut s = Server::new();
+        tool_err(&mut s, "central_create", json!({"folder": path, "author":"Writer"}));
+        assert_eq!(std::fs::read(path.join("links")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(path).unwrap().count(), 1);
+        let fresh = path.join("new");
+        tool_err(&mut s, "central_create", json!({"folder": fresh, "author":"Writer", "from": path.join("missing.bimc")}));
+        assert!(!fresh.exists());
+        tool(&mut s, "central_create", json!({"folder": fresh, "author":"Writer"}));
+        assert!(fresh.join("snapshots/00000000000000000000.json").is_file());
+    }
+
+    #[test]
     fn read_only_mcp_cannot_create_or_join_a_central_folder() {
         let folder = tempfile::tempdir().unwrap();
         let mut s = Server::new();
@@ -704,6 +756,8 @@ mod tests {
         let args = json!({"folder": folder.path(), "author": "Reader"});
         assert!(tool_err(&mut s, "central_create", args.clone()).contains("read-only"));
         assert!(tool_err(&mut s, "central_open", args).contains("read-only"));
+        assert!(tool_err(&mut s, "central_status", json!({})).contains("read-only"));
+        assert!(tool_err(&mut s, "central_changes", json!({"since": 0})).contains("read-only"));
         assert!(std::fs::read_dir(folder.path()).unwrap().next().is_none());
     }
 
