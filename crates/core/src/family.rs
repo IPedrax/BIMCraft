@@ -294,6 +294,23 @@ pub const SILL: &str = ui_msg!("Sill Height");
 /// volume over its sweep, as its profile measures. Schedules show it in m², as an area.
 pub const OPENING_AREA: &str = msg!("Opening Area");
 
+/// The instance lengths, mm, that move a family's plan symbols off its component's point, in the component's own axes (x along
+/// it, y to its left), so they turn with it and y flips when it is mirrored: its forms, connectors and point stay. Only a family
+/// that has a parameter by the name is moved by it; the symbol sets give every family both ([`crate::symbol_set`]).
+pub const SYMBOL_OFFSET_X: &str = "Symbol Offset X";
+pub const SYMBOL_OFFSET_Y: &str = "Symbol Offset Y";
+
+/// How far `values` move a family's plan symbols ([`SYMBOL_OFFSET_X`], [`SYMBOL_OFFSET_Y`]): nothing where it has no such
+/// parameter, or one that holds words; an error for a distance past [`MAX_COORD`], as for any of its symbols' points.
+pub fn symbol_offset(values: &BTreeMap<String, Val>) -> Result<P2, String> {
+    let along = |name: &str| match values.get(name) {
+        Some(Val::Number(x)) if x.is_finite() && x.abs() <= MAX_COORD => Ok(*x),
+        Some(Val::Number(x)) => Err(format!("`{name}` is {x} mm: give a distance of at most {MAX_COORD} mm either way")),
+        _ => Ok(0.0),
+    };
+    Ok(P2(along(SYMBOL_OFFSET_X)?, along(SYMBOL_OFFSET_Y)?))
+}
+
 /// What a parameter holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
