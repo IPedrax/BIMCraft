@@ -148,14 +148,14 @@ impl BimApp {
         if self.framing_member.is_some() {
             return false;
         }
-        #[cfg(model_provider)]
-        let launch = if r.params.contains_key(PLANE_FIELD) { Some(ui.button(PLANE_EDIT)) } else { None };
-        #[cfg(not(model_provider))]
-        let launch: Option<egui::Response> = None;
-        let launch = launch.unwrap_or_else(|| {
+        let standard = |ui: &mut Ui| {
             ui.label(t("Whole roof selected"));
             ui.button(t("Edit roof pitches"))
-        });
+        };
+        #[cfg(model_provider)]
+        let launch = if r.params.contains_key(PLANE_FIELD) { ui.button(PLANE_EDIT) } else { standard(ui) };
+        #[cfg(not(model_provider))]
+        let launch = standard(ui);
         if !launch.clicked() {
             return false;
         }
