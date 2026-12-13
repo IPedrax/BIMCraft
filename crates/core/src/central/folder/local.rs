@@ -55,14 +55,8 @@ impl LocalShare {
         }
         Ok(())
     }
-}
 
-impl Share for LocalShare {
-    fn prepare(&self, writer: &str) -> Result<(), String> {
-        self.join(writer)
-    }
-
-    fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
+    fn read_bounded(&self, name: &str, limit: u64, heartbeat: bool) -> Result<Option<Vec<u8>>, String> {
         let name = relative(name)?;
         let root = root_directory(&self.root)?;
         let disk_path = root.join(name);
@@ -83,7 +77,7 @@ impl Share for LocalShare {
         let too_large = || format!("{} exceeds the {limit}-byte read limit", disk_path.display());
         let size = metadata.len();
         if size > limit {
-            return Err(too_large());
+            return if heartbeat { Ok(Some(Vec::new())) } else { Err(too_large()) };
         }
         let capacity = usize::try_from(size).map_err(|_| too_large())?;
         let budget = Budget::start(size, 2)?.unwrap_or_else(Budget::none);
@@ -100,13 +94,27 @@ impl Share for LocalShare {
                 Err(e) => return Err(file_error(&disk_path, e)),
             };
             if (data.len() as u64).saturating_add(count as u64) > limit {
-                return Err(too_large());
+                return if heartbeat { Ok(Some(Vec::new())) } else { Err(too_large()) };
             }
             data.try_reserve(count).map_err(allocation_error)?;
             data.extend_from_slice(&chunk[..count]);
             budget.check()?;
         }
         Ok(Some(data))
+    }
+}
+
+impl Share for LocalShare {
+    fn prepare(&self, writer: &str) -> Result<(), String> {
+        self.join(writer)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
+        self.read_bounded(name, limit, false)
+    }
+
+    fn read_heartbeat(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        self.read_bounded(name, super::SMALL, true)
     }
 
     fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String> {

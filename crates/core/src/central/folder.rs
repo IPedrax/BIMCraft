@@ -42,6 +42,10 @@ pub trait Share: Clone + Send + Sync {
         Ok(())
     }
     fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String>;
+    /// An oversized heartbeat counts as a malformed sample. A read failure carries no evidence of inactivity.
+    fn read_heartbeat(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        self.read(name, SMALL)
+    }
     /// True if this writer claimed the name. Never replace an existing file.
     fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String>;
     /// Only for hints that may safely be lost.
@@ -358,12 +362,12 @@ impl<S: Share> Folder<S> {
     }
 
     fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
-        self.validate_grants(&entry.change)?;
         let after = if entry.change.kind == Kind::Commit {
             Arc::new(Central::catch_up(&self.central.head, std::slice::from_ref(&entry.change))?)
         } else {
             self.central.head()
         };
+        self.validate_grants(&entry, &after)?;
         self.apply_grants(&entry.change, &after);
         self.central.commit(entry.change, after);
         self.previous = hash(bytes);
@@ -372,6 +376,12 @@ impl<S: Share> Folder<S> {
 
     /// Catch up with the visible log. A stale directory listing cannot allow an overwrite.
     pub fn refresh(&mut self) -> Result<(), String> {
+        self.refresh_log()?;
+        self.heartbeat_health()
+    }
+
+    /// Catch up even when this writer cannot renew a lease. Status callers should also report heartbeat_health.
+    pub fn refresh_log(&mut self) -> Result<(), String> {
         let known = Self::read_hint(&self.share)?.map_or(0, |h| h.version);
         self.read_through(known)
     }
@@ -457,7 +467,7 @@ impl<S: Share> Folder<S> {
             change,
         };
         entry.check_shape()?;
-        self.validate_grants(&entry.change)?;
+        self.validate_grants(&entry, &after)?;
         let bytes = json(&entry, ENTRY_LIMIT)?;
         let result = self.share.publish(&self.writer, &name, &bytes);
         if !matches!(result, Ok(true)) {

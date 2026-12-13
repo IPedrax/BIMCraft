@@ -27,6 +27,7 @@ struct State {
     reply: Option<(PublishReply, usize)>,
     head_fault: Option<HeadFault>,
     stopped_writer: Option<&'static str>,
+    freeze_heartbeat: bool,
     calls: usize,
     collisions: BTreeMap<String, BTreeSet<String>>,
     delayed_reads: usize,
@@ -100,6 +101,9 @@ impl Share for FakeShare {
     fn replace(&self, _writer: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
         state.call();
+        if name.starts_with("live/") && state.freeze_heartbeat && state.files.contains_key(name) {
+            return Ok(());
+        }
         if name == "HEAD" {
             match state.head_fault.take() {
                 Some(HeadFault::Torn) => {
@@ -378,13 +382,13 @@ fn fake_share_rechecks_a_break_that_raced_a_new_grant() {
     let share = FakeShare::default();
     let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
     let mut observer = Folder::open(share.clone(), "observer").unwrap();
-    share.0.lock().unwrap().reply = Some((PublishReply::Lost, 2));
+    // Let the first heartbeat create the file, then keep every later counter frozen.
+    share.0.lock().unwrap().freeze_heartbeat = true;
     assert_eq!(holder.lease("same name", &[guid]).unwrap(), 1);
-    drop(holder.heartbeat.take());
     let start = Instant::now();
     assert!(observer.lease_at("same name", &[guid], start).is_err());
-    // The old holder comes back exactly as the observer would break the old grant.
-    // The observer loses that slot. It must not carry the old observation to v3.
+    // The old holder releases and re-leases exactly as the observer would break
+    // v1. The observer must start a fresh grace period for v3.
     share.0.lock().unwrap().before_publish.push_back(Box::new(move || {
         assert_eq!(holder.release("same name", &[guid]).unwrap(), 2);
         assert_eq!(holder.lease("same name", &[guid]).unwrap(), 3);
@@ -393,5 +397,7 @@ fn fake_share_rechecks_a_break_that_raced_a_new_grant() {
     assert_eq!(observer.version(), 3);
     assert_eq!(observer.leases()[&guid].version, 3);
     assert!(observer.changes(0, Some(super::Kind::Break)).unwrap().is_empty());
-    assert!(!share.0.lock().unwrap().files.contains_key(&log(4)));
+    assert_eq!(observer.lease_at("same name", &[guid], start + Duration::from_secs(600)).unwrap(), 5);
+    assert_eq!(observer.leases()[&guid].version, 5);
+    assert_eq!(observer.changes(0, Some(super::Kind::Break)).unwrap().iter().map(|change| change.version).collect::<Vec<_>>(), [4]);
 }

@@ -323,8 +323,10 @@ impl Central {
         }
         if let Err(mut error) = self.full_check(&after) {
             if let Err(why) = self.full_check(&self.head) {
-                let author = self.log.last().map_or("the snapshot", |entry| &entry.author);
-                error = format!("version {} by {author} left the head invalid: {why}", self.version);
+                error = match self.log.iter().rev().find(|entry| entry.kind == Kind::Commit) {
+                    Some(entry) => format!("version {} by {} left the head invalid: {why}", entry.version, entry.author),
+                    None => format!("the head is invalid, with no model commit in retained history: {why}"),
+                };
             }
             return Err(Rejected::Invalid { error, since: since() });
         }

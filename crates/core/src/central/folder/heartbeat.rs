@@ -33,69 +33,100 @@ fn path(writer: &str) -> Result<String, String> {
     Ok(format!("live/{writer}.json"))
 }
 
-fn read(share: &impl Share, writer: &str, path: &str) -> Result<Option<Beat>, String> {
-    let Some(bytes) = share.read(path, SMALL)? else { return Ok(None) };
-    let beat: Beat = parse(&bytes, "central writer heartbeat")?;
-    if beat.writer != writer || beat.beat == 0 {
-        return Err("the central heartbeat has a different writer or an invalid counter".into());
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sample {
+    Missing,
+    Invalid,
+    WrongWriter,
+    Counter(u64),
+}
+
+impl Sample {
+    fn read(share: &impl Share, writer: &str, path: &str) -> Result<Self, String> {
+        let Some(bytes) = share.read_heartbeat(path)? else { return Ok(Self::Missing) };
+        Ok(match parse::<Beat>(&bytes, "central writer heartbeat") {
+            Ok(beat) if beat.writer != writer => Self::WrongWriter,
+            Ok(beat) if beat.beat != 0 => Self::Counter(beat.beat),
+            _ => Self::Invalid,
+        })
     }
-    Ok(Some(beat))
+}
+
+struct Status {
+    author: String,
+    error: Option<String>,
 }
 
 /// One worker per writer, kept alive across releases for the lifetime of the folder handle.
 pub(super) struct Heartbeat {
-    stop: mpsc::Sender<()>,
-    worker: Option<JoinHandle<()>>,
-    error: Arc<Mutex<Option<String>>>,
+    _stop: mpsc::Sender<()>,
+    worker: JoinHandle<()>,
+    status: Arc<Mutex<Status>>,
 }
 
 impl Heartbeat {
     /// Publish the first beat before returning, so a lease can always name an observable writer.
     pub(super) fn start<S: Share + 'static>(share: S, writer: &str, author: &str) -> Result<Self, String> {
+        Self::start_with_interval(share, writer, author, INTERVAL)
+    }
+
+    fn start_with_interval<S: Share + 'static>(share: S, writer: &str, author: &str, interval: Duration) -> Result<Self, String> {
         let path = path(writer)?;
-        let previous = read(&share, writer, &path)?.map_or(0, |beat| beat.beat);
+        let previous = match Sample::read(&share, writer, &path)? {
+            Sample::Counter(counter) => counter,
+            _ => 0,
+        };
         let mut beat = Beat { writer: writer.into(), author: author.into(), beat: previous };
         beat.advance(&share, &path)?;
 
         let (stop, inbox) = mpsc::channel();
-        let error = Arc::new(Mutex::new(None));
-        let status = Arc::clone(&error);
+        let status = Arc::new(Mutex::new(Status { author: author.into(), error: None }));
+        let state = Arc::clone(&status);
         let worker = thread::Builder::new()
             .name("central-heartbeat".into())
             .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) = inbox.recv_timeout(INTERVAL) {
+                while let Err(mpsc::RecvTimeoutError::Timeout) = inbox.recv_timeout(interval) {
+                    let Ok(current) = state.lock() else { return };
+                    beat.author.clone_from(&current.author);
+                    drop(current);
                     let result = beat.advance(&share, &path);
-                    let Ok(mut last) = status.lock() else { return };
-                    *last = result.err();
+                    let Ok(mut status) = state.lock() else { return };
+                    status.error = result.err();
                 }
             })
             .map_err(|e| format!("cannot start the central heartbeat: {e}"))?;
-        Ok(Self { stop, worker: Some(worker), error })
+        // Dropping the sender stops the worker after any in-flight write. Dropping
+        // its handle detaches it because a mounted share can block inside a write indefinitely.
+        Ok(Self { _stop: stop, worker, status })
+    }
+
+    pub(super) fn is_running(&self) -> bool {
+        !self.worker.is_finished()
+    }
+
+    /// Use the current holder name on subsequent beats.
+    pub(super) fn update_author(&self, author: &str) -> Result<(), String> {
+        let mut status = self.status.lock().map_err(|_| "the central heartbeat status is unavailable")?;
+        if status.author != author {
+            status.author = author.into();
+        }
+        Ok(())
     }
 
     /// The last failed write, cleared by a later successful beat, or an unexpected worker exit.
     pub(super) fn health(&self) -> Result<(), String> {
-        if self.worker.as_ref().is_none_or(JoinHandle::is_finished) {
+        if !self.is_running() {
             return Err("the central heartbeat worker stopped".into());
         }
-        match self.error.lock().map_err(|_| "the central heartbeat status is unavailable")?.as_ref() {
+        match self.status.lock().map_err(|_| "the central heartbeat status is unavailable")?.error.as_ref() {
             Some(error) => Err(format!("cannot write the central heartbeat: {error}")),
             None => Ok(()),
         }
     }
 }
 
-impl Drop for Heartbeat {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
-    }
-}
-
 struct Observation {
-    beat: u64,
+    sample: Sample,
     /// A new grant starts its own grace period, even when the writer's counter is unchanged.
     first_seen: BTreeMap<u64, Instant>,
 }
@@ -104,16 +135,18 @@ struct Observation {
 pub(super) struct Observations(BTreeMap<String, Observation>);
 
 impl Observations {
-    /// Sample the current heartbeat. Missing or unreadable beats discard all evidence for the writer.
+    /// Invalid or absent beats have their own grace period. Read failures discard the writer's observations.
     pub(super) fn expired(&mut self, share: &impl Share, writer: &str, generation: u64, now: Instant) -> Result<bool, String> {
-        let sample = path(writer).and_then(|path| read(share, writer, &path));
-        let Ok(Some(beat)) = sample else {
-            self.0.remove(writer);
-            return sample.map(|_| false);
+        let sample = match Sample::read(share, writer, &path(writer)?) {
+            Ok(sample) => sample,
+            Err(error) => {
+                self.0.remove(writer);
+                return Err(error);
+            }
         };
-        let observation = self.0.entry(writer.to_owned()).or_insert_with(|| Observation { beat: beat.beat, first_seen: BTreeMap::new() });
-        if observation.beat != beat.beat {
-            observation.beat = beat.beat;
+        let observation = self.0.entry(writer.to_owned()).or_insert_with(|| Observation { sample, first_seen: BTreeMap::new() });
+        if observation.sample != sample {
+            observation.sample = sample;
             observation.first_seen.clear();
         }
         let first = *observation.first_seen.entry(generation).or_insert(now);
@@ -126,6 +159,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    const TEST_INTERVAL: Duration = Duration::from_millis(5);
+    const TEST_TIMEOUT: Duration = Duration::from_secs(5);
+
     #[derive(Clone, Default)]
     struct TestShare(Arc<Mutex<TestFile>>);
 
@@ -134,12 +170,16 @@ mod tests {
         bytes: Option<Vec<u8>>,
         read_error: bool,
         write_error: bool,
+        before_write: Option<Box<dyn FnOnce() + Send>>,
     }
 
     impl Share for TestShare {
         fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
-            assert_eq!(name, "live/writer-a.json");
             assert_eq!(limit, SMALL);
+            if name == "live/writer-b.json" {
+                return Ok(None);
+            }
+            assert_eq!(name, "live/writer-a.json");
             let file = self.0.lock().unwrap();
             if file.read_error { Err("cannot read".into()) } else { Ok(file.bytes.clone()) }
         }
@@ -151,6 +191,10 @@ mod tests {
         fn replace(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
             assert_eq!(writer, "writer-a");
             assert_eq!(name, "live/writer-a.json");
+            let before_write = self.0.lock().unwrap().before_write.take();
+            if let Some(before_write) = before_write {
+                before_write();
+            }
             let mut file = self.0.lock().unwrap();
             if file.write_error {
                 return Err("cannot write".into());
@@ -164,25 +208,105 @@ mod tests {
         share.0.lock().unwrap().bytes = Some(json!({"writer":"writer-a","author":"Alex","beat":beat}).to_string().into_bytes());
     }
 
+    fn current_beat(share: &TestShare) -> Beat {
+        let bytes = share.read_heartbeat("live/writer-a.json").unwrap().unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn wait_until(mut ready: impl FnMut() -> bool) {
+        let deadline = Instant::now() + TEST_TIMEOUT;
+        while !ready() {
+            assert!(Instant::now() < deadline, "timed out waiting for the heartbeat worker");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
-    fn heartbeat_starts_synchronously_and_joins_its_worker_on_drop() {
+    fn heartbeat_starts_synchronously_and_resumes_the_existing_counter() {
         let share = TestShare::default();
         let heartbeat = Heartbeat::start(share.clone(), "writer-a", "Alex").unwrap();
         assert!(heartbeat.health().is_ok());
-        let current = || read(&share, "writer-a", "live/writer-a.json").unwrap().unwrap();
-        assert_eq!(current().author, "Alex");
+        assert_eq!(current_beat(&share).author, "Alex");
+        let previous = current_beat(&share).beat;
         drop(heartbeat);
-        assert_eq!(Arc::strong_count(&share.0), 1);
+        wait_until(|| Arc::strong_count(&share.0) == 1);
 
-        let previous = current().beat;
         let heartbeat = Heartbeat::start(share.clone(), "writer-a", "Alex").unwrap();
-        assert!(current().beat > previous, "a restarted worker must advance the existing counter");
+        assert!(current_beat(&share).beat > previous, "a restarted worker must advance the existing counter");
         drop(heartbeat);
-        assert_eq!(Arc::strong_count(&share.0), 1);
+        wait_until(|| Arc::strong_count(&share.0) == 1);
 
         share.0.lock().unwrap().write_error = true;
         assert!(Heartbeat::start(share.clone(), "writer-a", "Alex").is_err());
         assert_eq!(Arc::strong_count(&share.0), 1);
+    }
+
+    #[test]
+    fn heartbeat_reports_write_failures_and_publishes_the_latest_author_on_recovery() {
+        let share = TestShare::default();
+        let heartbeat = Heartbeat::start_with_interval(share.clone(), "writer-a", "Alex", TEST_INTERVAL).unwrap();
+        share.0.lock().unwrap().write_error = true;
+        wait_until(|| matches!(heartbeat.health(), Err(error) if error == "cannot write the central heartbeat: cannot write"));
+        assert!(heartbeat.is_running());
+        heartbeat.update_author("Sam").unwrap();
+        share.0.lock().unwrap().write_error = false;
+        wait_until(|| current_beat(&share).author == "Sam" && heartbeat.health().is_ok());
+    }
+
+    #[test]
+    fn a_stopped_worker_is_detectable_and_can_be_restarted() {
+        let share = TestShare::default();
+        let heartbeat = Heartbeat::start_with_interval(share.clone(), "writer-a", "Alex", TEST_INTERVAL).unwrap();
+        share.0.lock().unwrap().before_write = Some(Box::new(|| panic!("heartbeat worker stopped during a write")));
+        wait_until(|| !heartbeat.is_running());
+        assert_eq!(heartbeat.health(), Err("the central heartbeat worker stopped".into()));
+
+        let previous = current_beat(&share).beat;
+        drop(heartbeat);
+        let replacement = Heartbeat::start(share.clone(), "writer-a", "Sam").unwrap();
+        assert!(replacement.health().is_ok());
+        assert_eq!(current_beat(&share).beat, previous + 1);
+        assert_eq!(current_beat(&share).author, "Sam");
+    }
+
+    #[test]
+    fn dropping_a_heartbeat_does_not_wait_for_a_blocked_write() {
+        let share = TestShare::default();
+        let heartbeat = Heartbeat::start_with_interval(share.clone(), "writer-a", "Alex", TEST_INTERVAL).unwrap();
+        let (entered, writing) = mpsc::channel();
+        let (resume, blocked) = mpsc::channel();
+        share.0.lock().unwrap().before_write = Some(Box::new(move || {
+            entered.send(()).unwrap();
+            blocked.recv().unwrap();
+        }));
+        writing.recv_timeout(TEST_TIMEOUT).unwrap();
+
+        let (finished, dropped) = mpsc::channel();
+        let dropper = thread::spawn(move || {
+            drop(heartbeat);
+            finished.send(()).unwrap();
+        });
+        let result = dropped.recv_timeout(TEST_TIMEOUT);
+        resume.send(()).unwrap();
+        dropper.join().unwrap();
+        result.unwrap();
+        wait_until(|| Arc::strong_count(&share.0) == 1);
+    }
+
+    #[test]
+    fn starting_a_heartbeat_repairs_corrupted_files() {
+        let share = TestShare::default();
+        let zero_counter = br#"{"writer":"writer-a","author":"Alex","beat":0}"#;
+        let wrong_writer = br#"{"writer":"writer-b","author":"Alex","beat":100}"#;
+        for bytes in [b"{".as_slice(), zero_counter, wrong_writer] {
+            share.0.lock().unwrap().bytes = Some(bytes.to_vec());
+            let heartbeat = Heartbeat::start(share.clone(), "writer-a", "Alex").unwrap();
+            assert!(heartbeat.health().is_ok());
+            assert_eq!(current_beat(&share).writer, "writer-a");
+            assert_eq!(current_beat(&share).beat, 1);
+        }
+        share.0.lock().unwrap().read_error = true;
+        assert!(Heartbeat::start(share.clone(), "writer-a", "Alex").is_err());
     }
 
     #[test]
@@ -195,7 +319,7 @@ mod tests {
         assert!(beat.advance(&share, path).is_err());
         share.0.lock().unwrap().write_error = false;
         beat.advance(&share, path).unwrap();
-        assert_eq!(read(&share, "writer-a", path).unwrap().unwrap().beat, 3);
+        assert_eq!(current_beat(&share).beat, 3);
     }
 
     #[test]
@@ -219,29 +343,36 @@ mod tests {
     }
 
     #[test]
-    fn missing_invalid_and_unreadable_beats_discard_observations() {
+    fn missing_invalid_and_wrong_writer_beats_each_start_their_own_grace() {
         let share = TestShare::default();
         let mut watches = Observations::default();
         let mut now = Instant::now();
-        for bytes in [None, Some(b"{".to_vec()), Some(br#"{"writer":"writer-b","author":"Alex","beat":3}"#.to_vec())] {
-            set_beat(&share, 3);
-            assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
-            now += GRACE;
-            let missing = bytes.is_none();
-            share.0.lock().unwrap().bytes = bytes;
-            let sampled = watches.expired(&share, "writer-a", 4, now);
-            if missing {
-                assert_eq!(sampled, Ok(false));
-            } else {
-                assert!(sampled.is_err());
-            }
-        }
-
         set_beat(&share, 3);
         assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
         now += GRACE;
+        assert!(watches.expired(&share, "writer-a", 4, now).unwrap());
+
+        for bytes in [None, Some(b"{".to_vec()), Some(br#"{"writer":"writer-b","author":"Alex","beat":3}"#.to_vec())] {
+            share.0.lock().unwrap().bytes = bytes;
+            assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
+            assert!(!watches.expired(&share, "writer-a", 4, now + GRACE - Duration::from_millis(1)).unwrap());
+            now += GRACE;
+            assert!(watches.expired(&share, "writer-a", 4, now).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_read_error_discards_observations_only_for_the_affected_writer() {
+        let share = TestShare::default();
+        let mut watches = Observations::default();
+        let start = Instant::now();
+        set_beat(&share, 3);
+        assert!(!watches.expired(&share, "writer-a", 4, start).unwrap());
+        assert!(!watches.expired(&share, "writer-b", 5, start).unwrap());
+        let now = start + GRACE;
         share.0.lock().unwrap().read_error = true;
         assert!(watches.expired(&share, "writer-a", 4, now).is_err());
+        assert!(watches.expired(&share, "writer-b", 5, now).unwrap());
         share.0.lock().unwrap().read_error = false;
         assert!(!watches.expired(&share, "writer-a", 4, now).unwrap());
     }

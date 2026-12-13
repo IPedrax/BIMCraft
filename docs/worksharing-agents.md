@@ -196,19 +196,24 @@ failure by version and author.
 
 A lease is identified by the writer ID of the process that took it and the version that granted it. Two clients
 with the same display name cannot edit or release each other's elements. A request takes all selected GUIDs or none.
-Giving an empty selection to `release` gives back all of the caller's grants. Deleting a borrowed element also
-removes its grant.
+Giving an empty selection to `release` gives back all of the caller's grants. Naming an unheld GUID returns an
+error. Deleting a borrowed element also removes its grant. Release outstanding grants before closing the session.
+Closing stops the heartbeat and leaves grants in the log until another writer recovers them.
 
-`lease`, `release` and `break` occupy numbered entries in the same log as `commit`. They change no element or
-setting. Readers apply them in order and keep the current grants in the snapshot companion. Requesting changes
-with a kind filter returns just that kind. A commit still checks every changed element, including side effects,
-against the leases and the edits made since its base version.
+Each `lease`, `release` and `break` consumes one version and one slot in the conflict window, just like a
+`commit`. These entries change no elements or settings. Readers replay them in order and restore current grants
+from the snapshot companion. A kind filter returns just that kind. Writers and readers check changes against
+other writers' grants, including elements changed as side effects of a command.
 
-The first lease starts a heartbeat in `live/<writer>.json`. Its contents are the writer ID, display name and an
-increasing counter. The writer publishes a first beat before it can take a lease and updates it every 15 seconds
-until the folder handle closes. A process that wants an element held elsewhere can repeat its request. It can
-publish a break only after observing an unchanged counter for the same grant for five minutes on its own
-monotonic clock. A changed counter, a new grant or an unreadable heartbeat resets that observation. No shared
+The first lease starts a heartbeat in `live/<writer>.json` with the writer ID, current display name and an
+increasing counter. The writer publishes a first beat before taking a lease and updates it every 15 seconds.
+A failed heartbeat is reported by `heartbeat_health`, refresh and submission. A holder can still release grants
+or request the lease again to restart a stopped worker. Closing does not wait on a stalled filesystem write.
+
+A contender can break a lease after seeing the same counter on the same grant for five minutes by its own
+monotonic clock. A consistently missing or malformed beat or a record naming the wrong writer follows the
+same rule. A changed observation or a new grant restarts the full five minutes. A filesystem read error discards
+only that writer's observations. A request containing one of that writer's GUIDs remains blocked. No shared
 timestamp or user-specified expiry interval is needed.
 
 An interrupted or sleeping writer may lose a lease. Its next refresh records which grants were broken, available

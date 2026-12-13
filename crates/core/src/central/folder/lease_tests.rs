@@ -2,7 +2,8 @@ use super::*;
 use crate::engine::Session;
 use crate::ids::Guid;
 use crate::model::Id;
-use serde_json::json;
+use serde_json::{Value, json};
+use std::fs;
 use std::time::{Duration, Instant};
 
 fn lease_project() -> (tempfile::TempDir, Folder, [Id; 2]) {
@@ -26,6 +27,41 @@ fn assert_lease(folder: &Folder, guid: Guid, writer: &str, author: &str, version
     assert_eq!(lease.writer, writer);
     assert_eq!(lease.author, author);
     assert_eq!(lease.version, version);
+}
+
+#[test]
+fn central_folder_reports_a_missing_heartbeat_and_can_restart_it_or_release() {
+    let (_dir, mut holder, [wall, other]) = lease_project();
+    let guid = holder.central().head().guid(wall);
+    let unheld = holder.central().head().guid(other);
+    let v = holder.lease("holder", &[guid]).unwrap();
+    assert!(holder.release("holder", &[unheld]).is_err());
+    assert_eq!(holder.version(), v);
+    drop(holder.heartbeat.take());
+    assert!(holder.heartbeat_health().unwrap_err().contains("heartbeat"));
+    assert!(holder.refresh().unwrap_err().contains("heartbeat"));
+    assert!(holder.submit("holder", v, move_wall(wall)).unwrap_err().contains("heartbeat"));
+    assert_eq!(holder.lease("holder", &[guid]).unwrap(), v);
+    holder.heartbeat_health().unwrap();
+    drop(holder.heartbeat.take());
+    assert_eq!(holder.release("holder", &[guid]).unwrap(), v + 1);
+    holder.refresh().unwrap();
+}
+
+#[test]
+fn central_folder_oversized_heartbeat_expires_only_after_the_full_grace_period() {
+    let (dir, mut holder, [wall, _]) = lease_project();
+    let guid = holder.central().head().guid(wall);
+    holder.lease("holder", &[guid]).unwrap();
+    drop(holder);
+    std::fs::write(dir.path().join("live/writer-a.json"), vec![b'X'; SMALL as usize + 1]).unwrap();
+    let mut observer = Folder::open(LocalShare::new(dir.path()), "observer").unwrap();
+    let start = Instant::now();
+    for seconds in [0, 299] {
+        assert!(observer.lease_at("other", &[guid], start + Duration::from_secs(seconds)).is_err());
+        assert_eq!(observer.version(), 1);
+    }
+    assert_eq!(observer.lease_at("other", &[guid], start + Duration::from_secs(300)).unwrap(), 3);
 }
 
 #[test]
@@ -73,6 +109,46 @@ fn central_folder_leases_belong_to_writers_with_the_same_author() {
     assert_eq!(versions(&mut reopened, 0, Kind::Commit), [3]);
     assert_eq!(versions(&mut reopened, 0, Kind::Release), [4, 5]);
     assert!(versions(&mut reopened, 0, Kind::Break).is_empty());
+}
+
+#[test]
+fn central_folder_rejects_a_foreign_commit_that_changes_a_leased_element() {
+    let (dir, mut holder, [wall, _]) = lease_project();
+    let author = "same author";
+    let before = holder.central().head();
+    let guid = before.guid(wall);
+    assert_eq!(holder.lease(author, &[guid]).unwrap(), 1);
+    let mut reader = Folder::open(LocalShare::new(dir.path()), "reader").unwrap();
+    assert_eq!(holder.submit(author, 1, move_wall(wall)).unwrap().unwrap().version, 2);
+
+    let path = dir.path().join(log(2));
+    let original = fs::read(&path).unwrap();
+    let mut entry: Value = serde_json::from_slice(&original).unwrap();
+    entry["writer"] = json!("writer-b");
+    for touched in [entry["touched"].clone(), json!([])] {
+        entry["touched"] = touched;
+        fs::write(&path, serde_json::to_vec(&entry).unwrap()).unwrap();
+
+        let error = reader.refresh().unwrap_err();
+        assert!(error.contains("version 2") && error.contains(&guid.to_string()) && error.contains(author), "{error}");
+        assert_eq!(reader.version(), 1);
+        assert_eq!(reader.central().head(), before);
+        assert_lease(&reader, guid, "writer-a", author, 1);
+        assert_eq!(Folder::open(LocalShare::new(dir.path()), "another-reader").err().unwrap(), error);
+    }
+
+    fs::write(&path, original).unwrap();
+    reader.refresh().unwrap();
+    assert_eq!(reader.version(), 2);
+    assert_eq!(reader.central().head(), holder.central().head());
+    assert_lease(&reader, guid, "writer-a", author, 1);
+
+    let delete = Batch::Commands(vec![("delete".into(), json!({"ids": [wall]}))]);
+    assert_eq!(holder.submit(author, 2, delete).unwrap().unwrap().version, 3);
+    reader.refresh().unwrap();
+    assert_eq!(reader.version(), 3);
+    assert!(reader.central().head().elements.id(guid).is_none());
+    assert!(!reader.leases().contains_key(&guid));
 }
 
 #[test]
