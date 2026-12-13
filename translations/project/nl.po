@@ -13,7 +13,7 @@ msgstr "Adres"
 
 #: crates/core/src/fixtures.rs:410
 msgid "Air Terminal"
-msgstr "Vangstaaf"
+msgstr "Bliksemafleider"
 
 #: crates/core/src/title_starters.rs:45
 #: crates/core/src/title_starters.rs:126

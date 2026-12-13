@@ -1384,7 +1384,7 @@ msgstr "Akkoord en verzenden"
 #: crates/core/src/fixtures.rs:410
 #: crates/core/src/shortcuts.rs:137
 msgid "Air Terminal"
-msgstr "Vangstaaf"
+msgstr "Bliksemafleider"
 
 #: crates/ui-egui/src/mep.rs:89
 msgid "Air Terminal (AT): a captor, where you click on the roof; Space turns it"
@@ -30343,7 +30343,7 @@ msgstr "3D-weergave"
 #: crates/ui-rune/src/props/names.rs:35
 msgctxt "category"
 msgid "Air Terminal"
-msgstr "Vangstaaf"
+msgstr "Bliksemafleider"
 
 #: crates/ui-egui/src/lang.rs:354
 #: crates/ui-rune/src/props/names.rs:63
