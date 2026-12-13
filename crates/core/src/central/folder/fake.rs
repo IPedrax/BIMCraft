@@ -12,6 +12,7 @@ use crate::model::{Element, Id, Model};
 enum PublishReply {
     Exists,
     Lost,
+    Dropped,
 }
 
 enum HeadFault {
@@ -19,13 +20,14 @@ enum HeadFault {
     Lost,
 }
 
-type PublishHook = Box<dyn FnOnce() + Send>;
+type ShareHook = Box<dyn FnOnce() + Send>;
 
 #[derive(Default)]
 struct State {
     files: BTreeMap<String, Vec<u8>>,
     invisible: BTreeMap<String, usize>,
-    before_publish: BTreeMap<String, VecDeque<PublishHook>>,
+    before_publish: BTreeMap<String, VecDeque<ShareHook>>,
+    before_heartbeat_read: Option<ShareHook>,
     reply: Option<(PublishReply, usize)>,
     head_fault: Option<HeadFault>,
     stopped_writer: Option<&'static str>,
@@ -51,6 +53,12 @@ struct FakeShare(Arc<Mutex<State>>);
 
 impl Share for FakeShare {
     fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
+        if name.starts_with("live/") {
+            let before = self.0.lock().unwrap().before_heartbeat_read.take();
+            if let Some(before) = before {
+                before();
+            }
+        }
         let mut state = self.0.lock().unwrap();
         state.call();
         if let Some(reads) = state.invisible.get_mut(name)
@@ -88,14 +96,19 @@ impl Share for FakeShare {
             }
             return Ok(false);
         }
-        state.files.insert(name.into(), bytes.to_vec());
         if is_log && let Some((reply, hidden_reads)) = state.reply.take() {
+            if matches!(reply, PublishReply::Dropped) {
+                return Err("publication reply was lost".into());
+            }
+            state.files.insert(name.into(), bytes.to_vec());
             state.invisible.insert(name.into(), hidden_reads);
             return match reply {
                 PublishReply::Exists => Ok(false),
                 PublishReply::Lost => Err("publication reply was lost".into()),
+                PublishReply::Dropped => unreachable!(),
             };
         }
+        state.files.insert(name.into(), bytes.to_vec());
         Ok(true)
     }
 
@@ -530,6 +543,86 @@ fn fake_share_rechecks_a_break_that_raced_a_new_grant() {
     assert_eq!(observer.lease_at("same name", &[guid], start + Duration::from_secs(600)).unwrap(), 5);
     assert_eq!(observer.leases()[&guid].version, 5);
     assert_eq!(observer.changes(0, Some(super::Kind::Break)).unwrap().iter().map(|change| change.version).collect::<Vec<_>>(), [4]);
+}
+
+#[test]
+fn fake_share_starts_grace_when_the_first_heartbeat_read_completes() {
+    use std::time::{Duration, Instant};
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
+    let mut observer = Folder::open(share.clone(), "observer").unwrap();
+    share.0.lock().unwrap().freeze_heartbeat = true;
+    holder.lease("holder", &[guid]).unwrap();
+    let grace = Duration::from_secs(300);
+    let initial = Instant::now();
+    let clock = Arc::new(Mutex::new(initial));
+    let read_clock = Arc::clone(&clock);
+    share.0.lock().unwrap().before_heartbeat_read = Some(Box::new(move || *read_clock.lock().unwrap() = initial + grace));
+
+    assert!(observer.lease_with_clock("observer", &[guid], || *clock.lock().unwrap()).is_err());
+    assert!(observer.lease_at("observer", &[guid], initial + grace).is_err());
+    assert_eq!(observer.version(), 1);
+    assert_eq!(observer.lease_at("observer", &[guid], initial + grace * 2).unwrap(), 3);
+}
+
+#[test]
+fn fake_share_recovers_a_hidden_release_after_a_new_grant() {
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
+    assert_eq!(holder.lease("holder", &[guid]).unwrap(), 1);
+    share.0.lock().unwrap().reply = Some((PublishReply::Lost, usize::MAX));
+    let error = holder.release("holder", &[guid]).unwrap_err();
+    let entry = Entry::parse(&share.0.lock().unwrap().files[&log(2)], 2, None).unwrap();
+    assert!(error.contains(&entry.nonce));
+    assert_eq!(holder.version(), 1);
+
+    share.0.lock().unwrap().invisible.clear();
+    holder.refresh().unwrap();
+    assert!(holder.leases().is_empty());
+    assert_eq!(holder.lease("holder", &[guid]).unwrap(), 3);
+    assert!(holder.release("someone else", &[guid]).is_err());
+    assert!(holder.release("holder", &[]).is_err());
+    assert_eq!(holder.release("holder", &[guid, guid]).unwrap(), 2);
+    assert_eq!(holder.version(), 3);
+    assert_eq!(holder.leases()[&guid].version, 3);
+    assert_eq!(holder.release("holder", &[guid]).unwrap(), 4);
+}
+
+#[test]
+fn fake_share_retries_an_unknown_release_with_the_original_nonce() {
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
+    assert_eq!(holder.lease("holder", &[guid]).unwrap(), 1);
+    share.0.lock().unwrap().reply = Some((PublishReply::Dropped, 0));
+    let error = holder.release("holder", &[guid]).unwrap_err();
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(2)));
+
+    assert_eq!(holder.release("holder", &[guid]).unwrap(), 2);
+    let entry = Entry::parse(&share.0.lock().unwrap().files[&log(2)], 2, None).unwrap();
+    assert!(error.contains(&entry.nonce));
+    assert!(holder.leases().is_empty());
+}
+
+#[test]
+fn fake_share_preserves_the_original_grant_selection_when_an_unknown_release_loses() {
+    let (model, walls) = project();
+    let [first, second, _] = walls.map(|wall| model.guid(wall));
+    let share = FakeShare::default();
+    let mut holder = Folder::create(share.clone(), "holder", model).unwrap();
+    assert_eq!(holder.lease("holder", &[first]).unwrap(), 1);
+    share.0.lock().unwrap().reply = Some((PublishReply::Dropped, 0));
+    assert!(holder.release("holder", &[]).is_err());
+
+    assert_eq!(holder.lease("holder", &[second]).unwrap(), 2);
+    assert_eq!(holder.release("holder", &[]).unwrap(), 3);
+    assert!(!holder.leases().contains_key(&first));
+    assert_eq!(holder.leases()[&second].version, 2);
 }
 
 #[test]
