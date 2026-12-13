@@ -7411,6 +7411,7 @@ mod autosave;
 mod browser;
 mod browser_delete;
 mod cad;
+mod camera_marks;
 mod camera_views;
 mod canvas_overlaps;
 mod chain;

@@ -9482,11 +9482,15 @@ fn camera_mark(d: &mut Drawing, v: &View3D) {
 }
 
 /// The eye of the nearest camera whose mark (body, lens or name) the cursor at pixel `at` is over, so that a click on
-/// the mark lands on the camera's eye, never on a corner of its symbol. None off a camera's mark. The body, lens and
-/// name sizes are those `render::camera_mark` draws with.
+/// the mark lands on the camera's eye, never on a corner of its symbol. None off a camera's mark, and for a camera the
+/// plan `level` hides (Cameras, or the camera itself), which it doesn't draw. The body, lens and name sizes are those
+/// `render::camera_mark` draws with.
 pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, P2)> {
     let (x, y) = at;
     let plan = m.plan_level(level).unwrap_or(level);
+    // What the plan hides, asked only once the cursor is over a mark: the snap asks this at every frame.
+    let look = std::cell::OnceCell::new();
+    let shown = |id: Id| look.get_or_init(|| Look::of(m, level)).shows(id);
     // The 3D views from the lookup, rather than every element: the snap asks this at every frame of a tool drawing.
     m.lookup()
         .rare("view3d")
@@ -9521,6 +9525,7 @@ pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, 
             let on_name = (x - name.0).abs() <= w / 2.0 + 2.0 && (y - name.1).abs() <= 7.0;
             (on_body || on_lens || on_name).then_some(((x - a.0).powi(2) + (y - a.1).powi(2), id, eye))
         })
+        .filter(|(_, id, _)| shown(*id))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, id, eye)| (id, eye))
 }
