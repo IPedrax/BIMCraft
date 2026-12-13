@@ -4131,7 +4131,11 @@ pub static ALL: &[Command] = &[
              table, in mm²). {id, ...} changes one, merging fields; {id, add?: [ids], remove?: [ids]} its devices; {id, delete: true} \
              takes it away; {list: true} or {panel: id} lists the circuits, all or a board's, each with its devices, installed and \
              demand VA, current and the load of each pole. A device draws at its connector's voltage, within the band of the circuit's \
-             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. (2) The sizing: ",
+             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. A device of a symbol \
+             set (an instance `Circuit` and `Show Circuit`) is labelled by its circuits, after this and any command that changes one \
+             (`modify`, `delete` of it or its board): `Circuit` is their names (else numbers) by number, cleared when it leaves every \
+             circuit; `Show Circuit` turns on only where the device holds no value of it; `Circuit 2` and a group's members are \
+             not written. (2) The sizing: ",
             "{load, apparent?, demand?, power_factor?, phases?: FN|FF|3F|3FN, system?: 127/220|220/380|230/400, use?: lighting|power, length?, \
          method?, insulation?: pvc|epr, conductor?: flexible|rigid, ambient?, grouped?, bundle?, spacing?, soil?, section?, breaker?, \
          drop_limit?, reduced_neutral?} one electrical circuit sized as NBR 5410:2004 asks, for copper: `load` in W (or VA with \

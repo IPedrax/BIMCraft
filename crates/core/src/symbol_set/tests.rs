@@ -317,3 +317,164 @@ fn appliances_have_a_form_and_a_power_connector_and_switches_a_second_circuit_la
     // Nothing here moves the symbol off the component's point yet: no parameter would act.
     assert!(all.values().all(|f| f.parameters.iter().all(|x| !x.name.starts_with("Symbol Offset"))));
 }
+
+/// A board on 230/400 V, and the `Circuit` and `Show Circuit` a component holds of its own (none where it holds no value).
+fn on_230(s: &mut Session) -> u64 {
+    crate::circuit_tests::board_on(s, "230/400 V")
+}
+
+fn label(s: &Session, id: u64) -> (Option<Value>, Option<Value>) {
+    let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("{id} is not a component") };
+    (c.params.get("Circuit").cloned(), c.params.get("Show Circuit").cloned())
+}
+
+#[test]
+fn a_devices_circuit_label_follows_its_circuits_made_changed_emptied_and_deleted() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let (dw, wm) = (place(&mut s, "Dishwasher", [2000.0, 2000.0]), place(&mut s, "Washing machine", [4000.0, 2000.0]));
+    // Assigned: the circuit's number, shown.
+    let c = run(&mut s, "circuit", json!({"panel": b, "devices": [dw], "number": 4}))["id"].as_u64().unwrap();
+    assert_eq!(label(&s, dw), (Some(json!("4")), Some(json!(true))));
+    assert_eq!(label(&s, wm), (None, None), "a device on no circuit is not touched");
+    // Named, then renumbered: the name wins over the number.
+    run(&mut s, "circuit", json!({"id": c, "name": "C4"}));
+    assert_eq!(label(&s, dw).0, Some(json!("C4")));
+    run(&mut s, "circuit", json!({"id": c, "name": "", "number": 6}));
+    assert_eq!(label(&s, dw).0, Some(json!("6")));
+    // Through `modify` as well, which changes a circuit as any element.
+    run(&mut s, "modify", json!({"id": c, "number": 7}));
+    assert_eq!(label(&s, dw).0, Some(json!("7")));
+    // Added: the new one labelled, the old one kept.
+    run(&mut s, "circuit", json!({"id": c, "add": [wm]}));
+    assert_eq!((label(&s, dw).0, label(&s, wm).0), (Some(json!("7")), Some(json!("7"))));
+    // Taken out: it leaves every circuit, so its label goes.
+    run(&mut s, "circuit", json!({"id": c, "remove": [dw]}));
+    assert_eq!(label(&s, dw).0, None, "a device that leaves every circuit loses its label");
+    assert_eq!(label(&s, wm).0, Some(json!("7")));
+    // The circuit deleted, by `delete` and by `circuit {delete}`.
+    run(&mut s, "delete", json!({"ids": [c]}));
+    assert_eq!(label(&s, wm).0, None, "a deleted circuit's devices lose its label");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(label(&s, wm).0, Some(json!("7")), "undo puts the label back with the circuit");
+    run(&mut s, "circuit", json!({"id": c, "delete": true}));
+    assert_eq!(label(&s, wm).0, None);
+    run(&mut s, "undo", json!({}));
+    // Its board deleted takes the circuit, and the label with it.
+    run(&mut s, "delete", json!({"ids": [b]}));
+    assert_eq!(label(&s, wm).0, None, "a board that goes takes its circuits' labels");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn a_device_moved_from_one_circuit_to_another_takes_the_new_ones_label() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let dw = place(&mut s, "Dishwasher", [2000.0, 2000.0]);
+    let one = run(&mut s, "circuit", json!({"panel": b, "devices": [dw], "number": 1}))["id"].as_u64().unwrap();
+    let four = run(&mut s, "circuit", json!({"panel": b, "devices": [], "number": 4}))["id"].as_u64().unwrap();
+    assert_eq!(label(&s, dw).0, Some(json!("1")));
+    s.transaction("Move to circuit 4", |s| {
+        s.execute("circuit", &json!({"id": one, "remove": [dw]}))?;
+        s.execute("circuit", &json!({"id": four, "add": [dw]}))
+    })
+    .unwrap();
+    assert_eq!(label(&s, dw).0, Some(json!("4")));
+}
+
+#[test]
+fn a_label_lists_every_circuit_by_number_named_or_numbered() {
+    let circuit = |number: u32, name: &str| crate::electrical::Circuit {
+        panel: crate::ids::Guid::default(),
+        number,
+        name: name.into(),
+        rating_a: 16.0,
+        poles: 1,
+        voltage: None,
+        classification: String::new(),
+        demand_factor: 1.0,
+        devices: Vec::new(),
+        wires: None,
+    };
+    assert_eq!(circuit_label([&circuit(4, ""), &circuit(1, "")]), "1, 4");
+    assert_eq!(circuit_label([&circuit(12, "Kitchen"), &circuit(3, "")]), "3, Kitchen");
+    assert_eq!(circuit_label(std::iter::empty()), "");
+    let long = "x".repeat(crate::model::MAX_TEXT);
+    assert_eq!(circuit_label([&circuit(1, &long), &circuit(2, &long)]).chars().count(), crate::model::MAX_TEXT, "capped");
+}
+
+#[test]
+fn a_label_turned_off_stays_off_and_one_typed_on_a_device_never_on_a_circuit_stays() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let (dw, typed) = (place(&mut s, "Dishwasher", [2000.0, 2000.0]), place(&mut s, "Socket (IEC 60617)", [4000.0, 2000.0]));
+    run(&mut s, "modify", json!({"id": typed, "params": {"Circuit": "by hand", "Show Circuit": true}}));
+    let c = run(&mut s, "circuit", json!({"panel": b, "devices": [dw], "number": 2}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"id": dw, "params": {"Show Circuit": false}}));
+    run(&mut s, "circuit", json!({"id": c, "remove": [dw]}));
+    run(&mut s, "circuit", json!({"id": c, "add": [dw], "number": 3}));
+    assert_eq!(label(&s, dw), (Some(json!("3")), Some(json!(false))), "an explicit false is the user's");
+    run(&mut s, "circuit", json!({"id": c, "name": "Kitchen"}));
+    run(&mut s, "delete", json!({"ids": [c]}));
+    assert_eq!(label(&s, typed), (Some(json!("by hand")), Some(json!(true))), "a device never on a circuit keeps what was typed");
+}
+
+#[test]
+fn a_switchs_second_circuit_is_never_written() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let dw = place(&mut s, "Dishwasher", [2000.0, 2000.0]);
+    let sw = place(&mut s, "Switch (IEC 60617)", [4000.0, 2000.0]);
+    run(&mut s, "modify", json!({"id": sw, "params": {"Circuit 2": "L2"}}));
+    run(&mut s, "circuit", json!({"panel": b, "devices": [dw], "number": 5}));
+    let Some(crate::model::Element::Component(c)) = s.model.elements.get(sw) else { panic!() };
+    assert_eq!((c.params.get("Circuit 2"), c.params.get("Show Circuit 2")), (Some(&json!("L2")), None));
+}
+
+#[test]
+fn undo_of_a_circuit_command_puts_the_old_label_back_and_a_device_gone_breaks_nothing() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let (dw, wm) = (place(&mut s, "Dishwasher", [2000.0, 2000.0]), place(&mut s, "Washing machine", [4000.0, 2000.0]));
+    let c = run(&mut s, "circuit", json!({"panel": b, "devices": [dw, wm], "number": 1}))["id"].as_u64().unwrap();
+    run(&mut s, "circuit", json!({"id": c, "number": 9}));
+    assert_eq!(label(&s, dw).0, Some(json!("9")));
+    run(&mut s, "undo", json!({}));
+    assert_eq!(label(&s, dw).0, Some(json!("1")));
+    run(&mut s, "redo", json!({}));
+    assert_eq!(label(&s, dw).0, Some(json!("9")));
+    // A device deleted leaves the circuit; the other keeps its label, and renumbering finds nothing gone to write to.
+    run(&mut s, "delete", json!({"ids": [dw]}));
+    run(&mut s, "circuit", json!({"id": c, "number": 10}));
+    assert_eq!(label(&s, wm).0, Some(json!("10")));
+    // A circuit that holds what is no element, or no device (as a hostile file could), is passed over, and nothing panics.
+    let before = (*s.model).clone();
+    let mut broken = before.clone();
+    if let Some(crate::model::Element::Circuit(x)) = broken.elements.get_mut(c) {
+        x.devices.push(crate::ids::Guid::new());
+        x.devices.push(before.guid(b));
+        x.number = 12;
+    }
+    let writes = circuit_labels(&broken, &before);
+    assert_eq!(writes.len(), 1, "only the device there is relabelled: {writes:?}");
+    write_labels(&mut broken, writes);
+    let Some(crate::model::Element::Component(w)) = broken.elements.get(wm) else { panic!() };
+    assert_eq!(w.params.get("Circuit"), Some(&json!("12")));
+}
+
+#[test]
+fn a_device_in_a_group_goes_on_a_circuit_and_keeps_its_types_label() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let b = on_230(&mut s);
+    let dw = place(&mut s, "Dishwasher", [2000.0, 2000.0]);
+    run(&mut s, "create_group", json!({"ids": [dw], "name": "Kitchen"}));
+    // A member's own values are its type's: writing the label would change it from inside the group, a conflict.
+    run(&mut s, "circuit", json!({"panel": b, "devices": [dw], "number": 3}));
+    assert_eq!(label(&s, dw), (None, None));
+}

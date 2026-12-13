@@ -833,6 +833,15 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
+                // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
+                // for every command, and part of its undo step. Only the circuits the command changed are looked at.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let labels = crate::symbol_set::circuit_labels(&self.model, &before);
+                    if !labels.is_empty() {
+                        crate::symbol_set::write_labels(self.model_mut(), labels);
+                    }
+                }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
                 let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
                 #[cfg(test)]

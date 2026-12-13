@@ -1697,7 +1697,16 @@ count, protective contact, child protection and switch), the strokes switched by
 `visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
 `Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
 (0 right, 1 above, 2 left, 3 below), where it goes; a switch has a second label, `Circuit 2` and `Show Circuit 2`, for a
-switch that serves two. An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
+switch that serves two. A device's label follows its circuits (`circuit_labels` and `write_labels`, which the engine runs
+after every command, after `resolve` has made the circuits' devices GUIDs, so it is part of the command's undo step): whenever a command
+makes, changes, renames, renumbers or deletes a circuit (`circuit`, `modify`, `delete` of the circuit or of the board, which
+takes its circuits), each device that circuit held before or holds now gets `Circuit` set to its circuits' names (a circuit's
+number where it has none), in order of number and parted by `, `, at most `MAX_TEXT` characters; one on no circuit any more
+has its own `Circuit` taken off (the family's `-` shows). `Show Circuit` is turned on only where the device holds no value of
+it, so a label turned off stays off. Only the circuits the command changed are looked at (`Elements::changed_since`, the
+lookup's `referrers` for the device's circuits), so a device never on a circuit keeps what was typed, and nothing in a
+command's path looks at every element. `Circuit 2` is never written, and nor is a group member (its values are its group
+type's: writing one would be a group conflict that refuses the circuit command). An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
 socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
 freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
 only, and a family without a connector raises no warning in `inspect`.
