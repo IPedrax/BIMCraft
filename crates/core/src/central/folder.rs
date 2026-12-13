@@ -24,6 +24,8 @@ pub use content::content_name;
 mod lease_tests;
 mod leases;
 pub use leases::{Lease, Ownership};
+mod publication;
+pub use publication::{PublishError, SubmitError};
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -38,6 +40,8 @@ const EVERY: u64 = 100;
 const SMALL: u64 = 16 * 1024;
 const ENTRY_LIMIT: u64 = 16 * 1024 * 1024;
 const RACES: usize = 64;
+const RECOVERY_ENTRIES: u64 = 1024;
+const RECOVERY_BYTES: u64 = 64 << 20;
 
 /// All paths are relative to one folder. A share may delay visibility or lose the reply
 /// to a successful operation. Exclusive creation of a complete file must be reliable.
@@ -49,8 +53,19 @@ pub trait Share: Clone + Send + Sync {
         Ok(())
     }
     fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String>;
+    /// An oversized heartbeat counts as a malformed sample. A read failure carries no evidence of inactivity.
+    fn read_heartbeat(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        self.read(name, SMALL)
+    }
     /// True if this writer claimed the name. Never replace an existing file.
     fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String>;
+    /// Implementations that stage locally can identify errors before the first publication attempt.
+    fn publish_entry(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, PublishError> {
+        self.publish(writer, name, bytes).map_err(PublishError::Uncertain)
+    }
+    fn pause(&self, delay: std::time::Duration) {
+        std::thread::sleep(delay);
+    }
     /// Only for hints that may safely be lost.
     fn replace(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(), String>;
 }
@@ -128,8 +143,7 @@ struct Entry {
     writer: String,
     nonce: String,
     prev: String,
-    // Reject fields left over after both the envelope and changeset have been read.
-    #[serde(flatten)]
+    // A separate object lets serde reject unknown fields without buffering an entire flattened delta.
     change: Changeset,
 }
 
@@ -199,6 +213,7 @@ pub struct Folder<S = LocalShare> {
     central: Central,
     /// Full-history deltas whose content must be read from the share before applying them.
     referenced_deltas: BTreeMap<u64, Arc<Delta>>,
+    pending: Option<publication::Pending>,
     previous: String,
     snapshot: u64,
     leases: BTreeMap<Guid, Lease>,
@@ -224,7 +239,7 @@ impl<S: Share> Folder<S> {
     pub fn create(share: S, writer: &str, model: Model) -> Result<Self, String> {
         local::validate_writer(writer)?;
         for name in ["HEAD".to_string(), record(0), log(1)] {
-            if share.read(&name, SMALL)?.is_some() {
+            if share.read(&name, if name == log(1) { ENTRY_LIMIT } else { SMALL })?.is_some() {
                 return Err("this central folder already contains a project".into());
             }
         }
@@ -255,6 +270,7 @@ impl<S: Share> Folder<S> {
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
+            pending: None,
             previous,
             snapshot: 0,
             leases: BTreeMap::new(),
@@ -285,6 +301,7 @@ impl<S: Share> Folder<S> {
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
+            pending: None,
             previous,
             snapshot,
             leases,
@@ -340,11 +357,16 @@ impl<S: Share> Folder<S> {
     }
 
     fn read_hint(share: &S) -> Result<Option<Head>, String> {
-        let hint = share.read("HEAD", SMALL)?.and_then(|b| serde_json::from_slice::<Head>(&b).ok());
-        if let Some(h) = &hint {
-            h.check()?;
+        let Some(bytes) = share.read("HEAD", SMALL)? else { return Ok(None) };
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return Ok(None) };
+        if value["folder_format"].as_u64().is_some_and(|v| v > u64::from(FOLDER_FORMAT))
+            || value["format"].as_u64().is_some_and(|v| v > u64::from(FORMAT))
+        {
+            return Err("this central folder was saved by a newer BIMCraft".into());
         }
-        Ok(hint)
+        let Ok(head) = serde_json::from_value::<Head>(value) else { return Ok(None) };
+        head.check()?;
+        Ok(Some(head))
     }
 
     fn hint(&self) {
@@ -413,12 +435,13 @@ impl<S: Share> Folder<S> {
     }
 
     fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
-        self.validate_grants(&entry.change)?;
         let after = if let Some(delta) = &entry.change.delta {
             Arc::new(self.apply_delta(&self.central.head, entry.change.version, delta)?)
         } else {
             self.central.head()
         };
+        self.validate_grants(&entry, &after)?;
+        self.observe_publication(entry.change.version, bytes);
         self.commit(entry.change, after);
         self.previous = hash(bytes);
         Ok(())
@@ -426,6 +449,12 @@ impl<S: Share> Folder<S> {
 
     /// Catch up with the visible log. A stale directory listing cannot allow an overwrite.
     pub fn refresh(&mut self) -> Result<(), String> {
+        self.refresh_log()?;
+        self.heartbeat_health()
+    }
+
+    /// Catch up even when this writer cannot renew a lease. Status callers should also report heartbeat_health.
+    pub fn refresh_log(&mut self) -> Result<(), String> {
         let known = Self::read_hint(&self.share)?.map_or(0, |h| h.version);
         self.read_through(known)
     }
@@ -449,14 +478,18 @@ impl<S: Share> Folder<S> {
     /// not change the conflict window. Follow the hash chain back from the known tip.
     pub(super) fn include_base(&mut self, base: u64) -> Result<(), String> {
         let c = &self.central;
-        if base >= c.floor || c.version - base > c.limits.log as u64 {
+        if base >= c.floor || c.version - base > (c.limits.log as u64).min(RECOVERY_ENTRIES) {
             return Ok(());
         }
         let mut previous = self.previous.clone();
         let mut missing = Vec::new();
         let mut referenced_deltas = BTreeMap::new();
+        let mut budget = RECOVERY_BYTES;
         for v in (base + 1..=c.version).rev() {
             let bytes = self.winner(&log(v))?;
+            // No partial history is installed. The authority returns Stale at the original floor.
+            let Some(left) = budget.checked_sub(bytes.len() as u64) else { return Ok(()) };
+            budget = left;
             if hash(&bytes) != previous {
                 return Err(format!("broken central hash chain at version {v}"));
             }
@@ -478,13 +511,16 @@ impl<S: Share> Folder<S> {
         Ok(())
     }
 
-    pub fn submit(&mut self, author: &str, base: u64, batch: Batch) -> Result<Result<Accepted, Rejected>, String> {
+    pub fn submit(&mut self, author: &str, base: u64, batch: Batch) -> Result<Result<Accepted, Rejected>, SubmitError> {
         self.submit_in(author, base, MadeIn::default(), batch)
     }
 
     /// An inner rejection is a decision by the authority. A storage error can leave the
-    /// outcome uncertain, so a client must inspect the log before resubmitting its work.
-    pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Result<Accepted, Rejected>, String> {
+    /// outcome uncertain. Retry the identical batch with this writer or refresh and call take_recovered.
+    pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Result<Accepted, Rejected>, SubmitError> {
+        if let Some(accepted) = self.resume_submission(author, base, &made_in, &batch)? {
+            return Ok(Ok(accepted));
+        }
         let nonce = random_id()?;
         for _ in 0..RACES {
             self.refresh()?;
@@ -501,16 +537,18 @@ impl<S: Share> Folder<S> {
                 Err(why) => return Ok(Err(why)),
             };
             let Some((change, after)) = prepared.change else { return Ok(Ok(prepared.reply)) };
-            if self.publish(change, after, &nonce)? {
+            if self.publish(change, after, &nonce, Some(&prepared.reply))? {
                 return Ok(Ok(prepared.reply));
             }
         }
-        Err("central folder is busy. Pull and retry the pending work".into())
+        Err(SubmitError::Failed("central folder is busy. Pull and retry the pending work".into()))
     }
 
-    fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str) -> Result<bool, String> {
+    fn publish(&mut self, change: Changeset, after: Arc<Model>, nonce: &str, receipt: Option<&Accepted>) -> Result<bool, SubmitError> {
+        if let Some(version) = self.pending_submission() {
+            return Err(SubmitError::Failed(format!("resolve the outstanding push for version {version} first")));
+        }
         let version = change.version;
-        let name = log(version);
         let mut entry = Entry {
             folder_format: FOLDER_FORMAT,
             format: FORMAT,
@@ -522,46 +560,29 @@ impl<S: Share> Folder<S> {
             change,
         };
         entry.check_shape()?;
-        self.validate_grants(&entry.change)?;
+        self.validate_grants(&entry, &after)?;
         if let Some(delta) = &mut entry.change.delta {
             content::store(&self.share, &self.writer, Arc::make_mut(delta))?;
         }
         let bytes = json(&entry, ENTRY_LIMIT)?;
-        let result = self.share.publish(&self.writer, &name, &bytes);
-        if !matches!(result, Ok(true)) {
-            // A server can complete a link, lose the reply, then report AlreadyExists
-            // on retry. Only the nonce tells this from losing to another writer.
-            let visible = self.winner(&name).map_err(|why| {
-                let reason = result.err().unwrap_or_else(|| "name already exists".into());
-                format!("outcome of central version {version} is unknown ({reason}, {why}). Check nonce {nonce} before retrying")
-            })?;
-            let winner = Entry::parse(&visible, version, Some(&self.previous))?;
-            if winner.nonce != nonce || winner.writer != self.writer {
+        match self.try_entry(version, nonce, &bytes) {
+            Ok(None) => {}
+            Ok(Some(visible)) => {
+                let winner = Entry::parse(&visible, version, Some(&self.previous))?;
                 self.take(winner, &visible)?;
                 return Ok(false);
             }
-            if visible != bytes {
-                return Err(format!("different central entry with the same nonce at version {version}"));
+            Err(error @ SubmitError::Unknown { .. }) => {
+                if let Some(reply) = receipt {
+                    self.pending = Some(publication::Pending { bytes, reply: reply.clone() });
+                }
+                return Err(error);
             }
+            Err(error) => return Err(error),
         }
         self.commit(entry.change, after);
         self.previous = hash(&bytes);
-        if version.is_multiple_of(EVERY) {
-            let _ = self.save_checkpoint();
-        }
-        self.hint();
+        self.after_publication();
         Ok(true)
-    }
-
-    fn winner(&self, name: &str) -> Result<Vec<u8>, String> {
-        for attempt in 0..9 {
-            if let Some(bytes) = self.share.read(name, ENTRY_LIMIT)? {
-                return Ok(bytes);
-            }
-            if !cfg!(test) {
-                std::thread::sleep(std::time::Duration::from_millis(1 << attempt));
-            }
-        }
-        Err("the winning file is not visible".into())
     }
 }

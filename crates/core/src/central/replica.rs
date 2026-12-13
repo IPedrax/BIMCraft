@@ -29,7 +29,10 @@ impl Replica {
     /// Send the pending work to the folder. Both a rejected batch and a storage error leave the copy and its pending work intact.
     pub fn push_to(&mut self, folder: &mut folder::Folder) -> Result<Result<Accepted, Rejected>, String> {
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
-        self.publish_staging(folder)?;
+        if folder.pending_submission().is_none() {
+            folder.heartbeat_health()?;
+            self.publish_staging(folder)?;
+        }
         let reply = folder.submit_in(&self.author, self.version, made_in, Batch::Script(self.pending()))?;
         if reply.is_ok() {
             self.adopt_head(folder.central().head(), folder.version());
@@ -45,6 +48,9 @@ impl Replica {
 
     /// Catch up with the folder before replaying this copy's pending work.
     pub fn pull_from(&mut self, folder: &mut folder::Folder) -> Result<Vec<ChangeSummary>, String> {
+        if folder.pending_submission().is_some() {
+            return Err("retry the pending push before pulling to avoid applying its changes twice".into());
+        }
         folder.refresh()?;
         folder.include_base(self.version)?;
         let changes = self.pull_with(folder.central(), |replica| {

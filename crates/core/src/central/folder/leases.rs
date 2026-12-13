@@ -50,6 +50,14 @@ impl Entry {
 }
 
 impl<S: Share> Folder<S> {
+    /// Report a failure while this writer still has grants, including a worker that stopped entirely.
+    pub fn heartbeat_health(&self) -> Result<(), String> {
+        if self.leases.values().any(|lease| lease.writer == self.writer) {
+            self.heartbeat.as_ref().ok_or("the lease heartbeat is missing. Request the lease again")?.health()?;
+        }
+        Ok(())
+    }
+
     pub fn leases(&self) -> &BTreeMap<Guid, Lease> {
         &self.leases
     }
@@ -70,19 +78,35 @@ impl<S: Share> Folder<S> {
         self.leases.iter().filter(|(_, l)| l.writer != self.writer).map(|(&g, l)| (g, l.author.clone())).collect()
     }
 
-    /// Validate every grant before touching the map. A stale release must never remove a newer grant.
-    pub(super) fn validate_grants(&self, change: &Changeset) -> Result<(), String> {
-        if let Some(action) = &change.ownership {
-            for (&guid, &version) in &action.grants {
-                let current = self.leases.get(&guid);
-                let valid = if change.kind == Kind::Lease {
-                    current.is_none() && self.central.head.elements.id(guid).is_some()
-                } else {
-                    current.is_some_and(|l| l.writer == action.writer && l.version == version)
-                };
-                if !valid {
-                    return Err(format!("ownership of {guid} disagrees with central version {}", change.version));
+    /// Validate the entry against the grants at the preceding version before touching the map.
+    pub(super) fn validate_grants(&self, entry: &Entry, model: &Model) -> Result<(), String> {
+        let change = &entry.change;
+        let Some(action) = &change.ownership else {
+            let before = &self.central.head.elements;
+            let after = &model.elements;
+            for (&guid, lease) in &self.leases {
+                // Check the applied delta as well as the declared touches. An omitted
+                // touch cannot hide a change, removal or reassignment of a leased GUID.
+                if lease.writer != entry.writer
+                    && (change.touched.contains(&guid) || before.id(guid) != after.id(guid) || before.get(guid) != after.get(guid))
+                {
+                    return Err(format!(
+                        "central version {} changes {guid}, which {} holds in another session",
+                        change.version, lease.author
+                    ));
                 }
+            }
+            return Ok(());
+        };
+        for (&guid, &version) in &action.grants {
+            let current = self.leases.get(&guid);
+            let valid = if change.kind == Kind::Lease {
+                current.is_none() && self.central.head.elements.id(guid).is_some()
+            } else {
+                current.is_some_and(|l| l.writer == action.writer && l.version == version)
+            };
+            if !valid {
+                return Err(format!("ownership of {guid} disagrees with central version {}", change.version));
             }
         }
         Ok(())
@@ -90,11 +114,7 @@ impl<S: Share> Folder<S> {
 
     pub(super) fn apply_grants(&mut self, change: &Changeset, model: &Model) {
         let Some(action) = &change.ownership else {
-            for &guid in &change.touched {
-                if model.elements.id(guid).is_none() {
-                    self.leases.remove(&guid);
-                }
-            }
+            self.leases.retain(|guid, _| model.elements.id(*guid).is_some());
             return;
         };
         for (&guid, &version) in &action.grants {
@@ -124,13 +144,17 @@ impl<S: Share> Folder<S> {
             results: Vec::new(),
             delta: None,
         };
-        self.publish(change, self.central.head(), &random_id()?)
+        self.publish(change, self.central.head(), &random_id()?, None).map_err(String::from)
     }
 
     /// Empty selects all grants belonging to this writer.
     pub fn release(&mut self, author: &str, guids: &[Guid]) -> Result<u64, String> {
         for _ in 0..RACES {
-            self.refresh()?;
+            // Allow a holder to give back leases even when its heartbeat cannot be written.
+            self.refresh_log()?;
+            if let Some(guid) = guids.iter().find(|guid| !self.leases.contains_key(*guid)) {
+                return Err(format!("no current lease for {guid}"));
+            }
             let mut grants = BTreeMap::new();
             for (&guid, held) in &self.leases {
                 if !guids.is_empty() && !guids.contains(&guid) {
@@ -163,7 +187,7 @@ impl<S: Share + 'static> Folder<S> {
         }
         let requested: BTreeSet<_> = guids.iter().copied().collect();
         for _ in 0..RACES {
-            self.refresh()?;
+            self.refresh_log()?;
             let version = self.version().checked_add(1).ok_or("central version number exhausted")?;
             let mut grants = BTreeMap::new();
             let mut expired = BTreeMap::<String, BTreeMap<Guid, u64>>::new();
@@ -178,10 +202,17 @@ impl<S: Share + 'static> Folder<S> {
                     }
                     Some(lease) if lease.writer == self.writer => {}
                     Some(lease) => {
-                        if self.observations.expired(&self.share, &lease.writer, lease.version, now)? {
-                            expired.entry(lease.writer.clone()).or_default().insert(guid, lease.version);
-                        } else {
-                            blocked = Some(format!("{} holds {guid} in another session", lease.author));
+                        // Observe all requested grants even if another writer's share read fails.
+                        match self.observations.expired(&self.share, &lease.writer, lease.version, now) {
+                            Ok(true) => {
+                                expired.entry(lease.writer.clone()).or_default().insert(guid, lease.version);
+                            }
+                            Ok(false) => {
+                                blocked.get_or_insert_with(|| format!("{} holds {guid} in another session", lease.author));
+                            }
+                            Err(why) => {
+                                blocked = Some(format!("cannot verify the heartbeat for {} on {guid}: {why}", lease.author));
+                            }
                         }
                     }
                 }
@@ -194,13 +225,16 @@ impl<S: Share + 'static> Folder<S> {
                 self.publish_grants(author, Kind::Break, writer, stale)?;
                 continue;
             }
-            if grants.is_empty() {
-                return Ok(self.version());
-            }
-            if let Some(beat) = &self.heartbeat {
+            if let Some(beat) = &self.heartbeat
+                && beat.is_running()
+            {
+                beat.update_author(author)?;
                 beat.health()?;
             } else {
                 self.heartbeat = Some(heartbeat::Heartbeat::start(self.share.clone(), &self.writer, author)?);
+            }
+            if grants.is_empty() {
+                return Ok(self.version());
             }
             if self.publish_grants(author, Kind::Lease, self.writer.clone(), grants)? {
                 return Ok(self.version());

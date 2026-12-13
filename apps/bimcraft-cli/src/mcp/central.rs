@@ -18,10 +18,19 @@ pub(super) struct FolderSession {
 }
 
 impl FolderSession {
+    fn check_pending_push(&self) -> Result<(), String> {
+        if let Some(version) = self.folder.pending_submission() {
+            return Err(format!("retry central_push for version {version} before changing the pending batch"));
+        }
+        Ok(())
+    }
+
     pub(super) fn execute(&mut self, command: &str, params: &Value) -> Result<Value, String> {
         if self.read_only {
             return Err(format!("cannot execute commands while {ACTIVE} and the server is read-only"));
         }
+        self.check_pending_push()?;
+        self.folder.heartbeat_health()?;
         if engine::find(command).is_some_and(|c| c.id == "undo") {
             if !params
                 .as_object()
@@ -42,6 +51,8 @@ impl FolderSession {
         if self.read_only {
             return Err(format!("cannot run a script while {ACTIVE} and the server is read-only"));
         }
+        self.check_pending_push()?;
+        self.folder.heartbeat_health()?;
         self.replica.script(script).map(Value::from).map_err(|why| format!("{why} ({ACTIVE})"))
     }
 
@@ -50,12 +61,20 @@ impl FolderSession {
     }
 
     fn status(&mut self) -> Result<Value, String> {
-        self.folder.refresh()?;
+        self.folder.refresh_log()?;
+        let push = self.folder.pending_submission().map(|version| {
+            json!({
+                "version": version,
+                "state": if version <= self.folder.version() { "landed" } else { "unknown" },
+            })
+        });
         let lost_leases = self.folder.take_breaks();
         Ok(json!({
             "version": self.replica.version(),
             "head_version": self.folder.version(),
             "pending_lines": self.pending_lines(),
+            "pending_push": push,
+            "heartbeat_error": self.folder.heartbeat_health().err(),
             "leases": self.folder.leases(),
             "lost_leases": lost_leases,
         }))
@@ -76,6 +95,7 @@ impl FolderSession {
     }
 
     fn discard(&mut self) -> Result<Value, String> {
+        self.check_pending_push()?;
         self.folder.refresh()?;
         self.replica.discard(self.folder.central());
         Ok(json!({"version": self.replica.version(), "lost_leases": self.folder.take_breaks()}))
