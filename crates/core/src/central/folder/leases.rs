@@ -143,7 +143,7 @@ impl<S: Share> Folder<S> {
             results: Vec::new(),
             delta: None,
         };
-        self.publish(change, self.central.head(), &random_id()?)
+        self.publish(change, self.central.head(), &random_id()?, None).map_err(String::from)
     }
 
     /// Empty selects all grants belonging to this writer.

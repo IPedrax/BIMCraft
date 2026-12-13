@@ -40,7 +40,7 @@ fn central_folder_reports_a_missing_heartbeat_and_can_restart_it_or_release() {
     drop(holder.heartbeat.take());
     assert!(holder.heartbeat_health().unwrap_err().contains("heartbeat"));
     assert!(holder.refresh().unwrap_err().contains("heartbeat"));
-    assert!(holder.submit("holder", v, move_wall(wall)).unwrap_err().contains("heartbeat"));
+    assert!(holder.submit("holder", v, move_wall(wall)).unwrap_err().to_string().contains("heartbeat"));
     assert_eq!(holder.lease("holder", &[guid]).unwrap(), v);
     holder.heartbeat_health().unwrap();
     drop(holder.heartbeat.take());
@@ -125,8 +125,8 @@ fn central_folder_rejects_a_foreign_commit_that_changes_a_leased_element() {
     let original = fs::read(&path).unwrap();
     let mut entry: Value = serde_json::from_slice(&original).unwrap();
     entry["writer"] = json!("writer-b");
-    for touched in [entry["touched"].clone(), json!([])] {
-        entry["touched"] = touched;
+    for touched in [entry["change"]["touched"].clone(), json!([])] {
+        entry["change"]["touched"] = touched;
         fs::write(&path, serde_json::to_vec(&entry).unwrap()).unwrap();
 
         let error = reader.refresh().unwrap_err();

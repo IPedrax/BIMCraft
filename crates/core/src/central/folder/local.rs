@@ -1,8 +1,8 @@
 //! File operations for a central folder on a local disk or a mounted file share.
 
-use super::Share;
+use super::{PublishError, Share};
 use crate::memory::Budget;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
@@ -44,7 +44,7 @@ impl LocalShare {
                 .to_str()
                 .and_then(|n| n.rsplit_once('-'))
                 .is_some_and(|(owner, nonce)| owner == writer && !nonce.is_empty() && nonce.bytes().all(|b| b.is_ascii_alphanumeric()));
-            if own && staged_file(&entry)? {
+            if own && staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_file()) {
                 let path = entry.path();
                 match fs::remove_file(&path) {
                     Ok(()) => {}
@@ -71,7 +71,7 @@ impl LocalShare {
             Err(e) => return Err(file_error(&disk_path, e)),
         };
         let metadata = file.metadata().map_err(|e| file_error(&disk_path, e))?;
-        if !metadata.is_file() || link_like(&metadata) {
+        if !metadata.is_file() {
             return Err(format!("{} is not a regular file", disk_path.display()));
         }
         let too_large = || format!("{} exceeds the {limit}-byte read limit", disk_path.display());
@@ -118,15 +118,21 @@ impl Share for LocalShare {
     }
 
     fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String> {
-        let (staged, target) = self.stage(writer, name, bytes)?;
+        self.publish_entry(writer, name, bytes).map_err(|error| match error {
+            PublishError::Before(message) | PublishError::Uncertain(message) => message,
+        })
+    }
+
+    fn publish_entry(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, PublishError> {
+        let (staged, target) = self.stage(writer, name, bytes).map_err(PublishError::Before)?;
         match staged.persist_noclobber(&target) {
             Ok(_) => {
-                sync_parent(&target)?;
+                sync_parent(&target).map_err(PublishError::Uncertain)?;
                 Ok(true)
             }
             // Even AlreadyExists can be ambiguous if the server lost the reply. The caller checks the entry's nonce.
             Err(e) if e.error.kind() == ErrorKind::AlreadyExists => Ok(false),
-            Err(e) => Err(file_error(&target, e.error)),
+            Err(e) => Err(PublishError::Uncertain(file_error(&target, e.error))),
         }
     }
 
@@ -167,8 +173,8 @@ impl LocalShare {
     }
 }
 
-/// Test a mounted folder using two handles that race to publish unique entries. Return names of abandoned or live staged
-/// files observed in its temporary directory, up to 1024. The race and its visibility checks run in an isolated directory.
+/// Test a mounted folder using two handles that race to publish unique entries. Return up to 1024 paths relative to `tmp/`
+/// for staged files and other probe directories observed after the current probe has cleaned up its own directory.
 pub fn probe(root: &Path) -> Result<Vec<String>, String> {
     let root = root_directory(root)?;
     let staging = root.join("tmp");
@@ -187,12 +193,25 @@ pub fn probe(root: &Path) -> Result<Vec<String>, String> {
     sandbox.close().map_err(|e| file_error(&probes, e))?;
 
     let mut leftovers = Vec::new();
-    for entry in fs::read_dir(&staging).map_err(|e| file_error(&staging, e))? {
-        let entry = entry.map_err(|e| file_error(&staging, e))?;
-        if staged_file(&entry)? {
-            leftovers.push(entry.file_name().to_string_lossy().into_owned());
+    for entry in fs::read_dir(&probes).map_err(|e| file_error(&probes, e))? {
+        let entry = entry.map_err(|e| file_error(&probes, e))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("race-") && staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_dir()) {
+            leftovers.push(format!("probe/{name}"));
             if leftovers.len() >= MAX_REPORTED_STAGING {
                 break;
+            }
+        }
+    }
+    if leftovers.len() < MAX_REPORTED_STAGING {
+        for entry in fs::read_dir(&staging).map_err(|e| file_error(&staging, e))? {
+            let entry = entry.map_err(|e| file_error(&staging, e))?;
+            if staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_file()) {
+                leftovers.push(entry.file_name().to_string_lossy().into_owned());
+                if leftovers.len() >= MAX_REPORTED_STAGING {
+                    break;
+                }
             }
         }
     }
@@ -282,10 +301,10 @@ fn file_error(path: &Path, error: io::Error) -> String {
     format!("{}: {error}", path.display())
 }
 
-fn staged_file(entry: &fs::DirEntry) -> Result<bool, String> {
+fn staging_entry_kind(entry: &fs::DirEntry) -> Result<Option<fs::FileType>, String> {
     match entry.file_type() {
-        Ok(kind) => Ok(kind.is_file()),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Ok(kind) => Ok(Some(kind)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(file_error(&entry.path(), e)),
     }
 }
@@ -316,26 +335,14 @@ fn check_parent(root: &Path, name: &Path) -> io::Result<()> {
 }
 
 fn check_directory(path: &Path) -> io::Result<()> {
+    // Rust treats Windows junctions as symlinks. Non-redirecting reparse points retain their file type.
     let m = fs::symlink_metadata(path)?;
-    if m.is_dir() && !link_like(&m) { Ok(()) } else { Err(io::Error::other("expected a directory without filesystem links")) }
+    if m.is_dir() { Ok(()) } else { Err(io::Error::other("expected a directory without filesystem links")) }
 }
 
 fn check_file(path: &Path) -> io::Result<()> {
     let m = fs::symlink_metadata(path)?;
-    if m.is_file() && !link_like(&m) { Ok(()) } else { Err(io::Error::other("expected a regular file without filesystem links")) }
-}
-
-fn link_like(metadata: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT also identifies directory junctions.
-        metadata.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    {
-        metadata.file_type().is_symlink()
-    }
+    if m.is_file() { Ok(()) } else { Err(io::Error::other("expected a regular file without filesystem links")) }
 }
 
 fn write_target(root: &Path, name: &Path) -> Result<PathBuf, String> {
@@ -359,6 +366,7 @@ mod tests {
         let share = LocalShare::new(&root);
         assert!(!root.exists());
         assert!(share.join("writer-a").is_err());
+        assert!(matches!(share.publish_entry("writer-a", "HEAD", b"entry"), Err(PublishError::Before(_))));
         assert!(!root.exists());
 
         fs::create_dir(&root).unwrap();
@@ -399,17 +407,21 @@ mod tests {
     fn local_share_probe_reports_staging_and_prepare_cleans_only_its_writer() {
         let root = tempfile::tempdir().unwrap();
         let staging = root.path().join("tmp");
-        fs::create_dir(&staging).unwrap();
+        let abandoned = staging.join("probe/race-abandoned");
+        fs::create_dir_all(&abandoned).unwrap();
+        fs::write(abandoned.join("entry"), b"abandoned probe").unwrap();
         fs::write(staging.join("writer-a-own"), b"own").unwrap();
         fs::write(staging.join("writer-a-other-mine"), b"other").unwrap();
         let report = probe(root.path()).unwrap();
-        assert_eq!(report, ["writer-a-other-mine", "writer-a-own"]);
+        assert_eq!(report, ["probe/race-abandoned", "writer-a-other-mine", "writer-a-own"]);
         assert!(staging.join("writer-a-own").exists());
+        assert_eq!(fs::read(abandoned.join("entry")).unwrap(), b"abandoned probe");
         let share = LocalShare::new(root.path());
         share.prepare("writer-a").unwrap();
         assert!(!staging.join("writer-a-own").exists());
         assert_eq!(fs::read(staging.join("writer-a-other-mine")).unwrap(), b"other");
-        assert!(staging.join("probe").read_dir().unwrap().next().is_none());
+        assert_eq!(fs::read(abandoned.join("entry")).unwrap(), b"abandoned probe");
+        assert_eq!(staging.join("probe").read_dir().unwrap().count(), 1);
         for dir in ["log", "snapshots", "live"] {
             assert!(root.path().join(dir).is_dir());
         }
