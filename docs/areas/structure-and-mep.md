@@ -176,24 +176,31 @@ bars `by` mm toward the axis (a corner bar along both faces, a face bar across i
 the top and running `slope` mm up for each mm across (6 unless told); the points of the bar above the step move with it, including a hook's leg, and
 the bars at their new places are checked against one another for the clearance.
 
-The check (`reinforce/norm.rs`). `check` `"NBR 6118"`, with `aggressiveness` (1 to 4) and `fck` (MPa), makes `reinforce` return `notes`: where the bars
-made fall short of the usual limits for the kind of host (Table 7.2's cover by class; for a beam the 4 % most, the 0.15 % least up to C30, skin bars over 600 mm
-deep, stirrups of 5 mm to a tenth of the width at most min(0.6 d, 300) apart; for a column bars of 10 mm to an eighth of the side, 4 bars or 6 round,
-centres at most min(2 sides, 400), 0.4 to 8 % of steel, stirrups of 5 mm or a quarter of the bars' at most min(200, the side, 12 bars) apart; for a floor
-bars of at most an eighth of the thickness at most min(2 h, 200) apart). A note never refuses: an engineer may know better, and the bars are made.
-It reads only the bars made, so a limit that needs shear, the load or the aggregate is not in it. The numbers are typed from handbooks and course material
-that print them, not from the standard's text, which is paid for, and the item numbers are the 2014 edition's at the level of the chapter's item: check
-one against a copy before relying on it. The desktop's Check row (Standard, then that standard's own fields: Aggressiveness class and fck, or Exposure class, fck and fyk) shows the notes inside the
-dialog, which stays open, with the bars made, so a field can change and OK remake them.
-
-A second standard (`reinforce/en1992.rs`). `check` `"EN 1992-1-1"`, with `exposure` (X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), `fck` and `fyk` (MPa), makes the same kind of `notes`,
-each starting `EN 1992-1-1` and a clause: cover (Table 4.4N at structural class S4 plus 10 mm for deviation, S3 for a floor, 40 mm least on a footing); for a beam the 4 % most,
-the least steel 0.26 fctm / fyk of b d (not under 0.13 %), stirrups at most 0.75 d apart and at least 0.08 sqrt(fck) / fyk of b s; for a column bars of 8 mm or more, 4 bars,
-0.2 to 4 % of steel, stirrups of 6 mm or a quarter of the bars' at most min(20 smallest bars, the side, 400) apart; for a floor bars at most min(3 h, 400) apart. The two
-standards share the dispatch (`Check` in `reinforce.rs`) and the helpers of `norm.rs`, and each refuses the other's parameter. The numbers are the recommended values from public
-guides, which a National Annex may change; the column's least steel that needs the load, the bond cover and the skin steel are not in it, and Table 4.4N's XD3 and XS3 column is
-kept at the XD2 and XS2 values until a public text confirms the step up, so a note about it errs low. A third standard that has tables (cover by class, steel ratios) would be
-the time to lift them into the structural code's Concrete section, as NBR 6118's are.
+The check (`reinforce/norm.rs`). `check` names a structural code's Concrete section by its `standard` (`ConcreteRules`): the project's
+structural code's, with its amendments and changes, else one of the project's own codes', else BIMCraft's library's, read as `nbr6118:2014` is
+NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118 (`structural/nbr-6118.json`, what a project that chose nothing
+is held to) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
+file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes (a test makes one asking 12 mm column
+bars). The class for the cover is `aggressiveness` (the code's class by number, from 1) or `exposure` (by its name: NBR 6118's I to IV,
+EN 1992-1-1's X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), and `fck` and `fyk` (MPa) are the strengths. `reinforce` then returns `notes` where
+the bars made fall short of the code's usual limits for the kind of host: the cover by class (and `ground_least` for a footing cast on the
+ground, whatever the class); for a beam the most steel (of all the bars, or of each face's with `ratio_max_each_face`), the least tension steel
+(`ratio_min` of b h, or of b d with `ratio_min_of_d`, and `ratio_min_fctm` fctm / fyk where the code has it; NBR 6118 gives it up to C30 only,
+`ratio_min_fck_max`), skin bars where the code has them, stirrups' least and greatest diameter, spacing (`stirrup_spacing_d` d, and
+`stirrup_spacing_max`) and least ratio (`stirrup_ratio_sqrt_fck` sqrt(fck) / fyk of b s); for a column the least bar, the bar to the side, the
+fewest bars, the least and most steel, the spacing along a face where the code has it, the stirrups' least diameter and their spacing (in
+diameters of the thickest bar, or the thinnest with `stirrup_spacing_thinnest`); for a floor the thickest bar where the code has it and the
+spacing. A rule a code hasn't is left out of its section and isn't checked; a formula two codes write differently is named by the data
+(`ratio_min_fctm`, `ratio_max_each_face`, `stirrup_spacing_thinnest`), and fctm from fck is the material's (Table 3.1), the only number in
+the module. A note never refuses: an engineer may know better, and the bars are made. Each note starts with the code's `standard` and the item
+its check names in `items` (`cover`, `cover_ground`, `beam_ratio`, `beam_skin`, `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`,
+`column_stirrup`, `floor`). It reads only the bars made, so a limit that needs shear, the load or the aggregate is not in it (EN 1992-1-1's
+column steel of 0.10 NEd / fyd, its bond cover). The numbers are typed from handbooks, course material and public guides that print them, not
+from the standards' text, which is paid for: NBR 6118's items are the 2014 edition's at the level of the chapter's item, EN 1992-1-1's covers
+are Table 4.4N at structural class S4 (S3 for a floor) plus 10 mm for deviation, with XD3 and XS3 kept at XD2 and XS2's values until a public
+text confirms the step up, so a note about them errs low. Check one against a copy before relying on it. The desktop's Check row (Standard,
+then that standard's own fields: Aggressiveness class and fck, or Exposure class, fck and fyk) shows the notes inside the dialog, which stays
+open, with the bars made, so a field can change and OK remake them.
 
 The Reinforce dialog (`crates/ui-egui/src/reinforce.rs`, Structure > Reinforcement, RF; tests in `tests/reinforce.rs`). It opens on the one beam, column,
 structural column, footing or floor selected (anything else says what to select), with the form of its kind (`BEAM`, `COLUMN`, `FOOTING`, `FLOOR`: tables of

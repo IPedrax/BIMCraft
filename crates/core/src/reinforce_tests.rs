@@ -1353,7 +1353,7 @@ fn an_eurocode_check_of_a_column_a_floor_and_a_footing_names_what_is_off() {
 }
 
 #[test]
-fn the_two_standards_take_their_own_parameters_and_refuse_the_other_s() {
+fn either_standard_takes_its_class_by_number_or_by_name_and_its_strengths() {
     let mut s = Session::new();
     let host = beam(&mut s);
     let arm = json!({"host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}});
@@ -1366,20 +1366,22 @@ fn the_two_standards_take_their_own_parameters_and_refuse_the_other_s() {
     for key in [json!({"exposure": "XC1"}), json!({"fyk": 500})] {
         assert!(fails(&mut s, "reinforce", with(key)).contains("go with `check`"));
     }
-    // Each standard names the other's parameter as the other's.
-    let e = fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 2})));
-    assert!(e.contains("aggressiveness") && e.contains("exposure") && e.contains("NBR 6118"), "{e}");
-    for key in ["exposure", "fyk"] {
-        let value = if key == "fyk" { json!(500) } else { json!("XC1") };
-        let e = fails(&mut s, "reinforce", with(json!({"check": "NBR 6118", key: value})));
-        assert!(e.contains("EN 1992-1-1") && e.contains("aggressiveness"), "{e}");
-    }
-    // The values are read for what they are.
+    // One set of checks reads each standard's classes: by number from 1 (`aggressiveness`) or by name (`exposure`), the same.
+    let by_number = run(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 5})))["notes"].clone();
+    assert!(by_number.to_string().contains("XC4"), "{by_number}");
+    assert_eq!(run(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "exposure": "XC4"})))["notes"], by_number);
+    let by_name = run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "exposure": "ii"})))["notes"].clone();
+    assert!(by_name.to_string().contains("class II"), "{by_name}");
+    assert_eq!(run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "aggressiveness": 2})))["notes"], by_name);
+    let e = fails(&mut s, "reinforce", with(json!({"check": "NBR 6118", "aggressiveness": 2, "exposure": "II"})));
+    assert!(e.contains("not both"), "{e}");
+    // The values are read for what they are, and a class is one of the standard's.
     let e = fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "exposure": "XZ9"})));
     assert!(e.contains("exposure") && e.contains("XC1") && e.contains("XD3"), "{e}");
+    assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 12}))).contains("1 to 11"));
     assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "fyk": 50}))).contains("MPa"));
     assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "fck": 5}))).contains("MPa"));
-    // A standard it doesn't know is told what it does.
+    // A standard it doesn't know is told the ones it does.
     let e = fails(&mut s, "reinforce", with(json!({"check": "ACI 318"})));
     assert!(e.contains("NBR 6118") && e.contains("EN 1992-1-1"), "{e}");
 }
@@ -1405,4 +1407,39 @@ fn every_note_of_either_standard_starts_with_the_standard_and_a_clause() {
             assert!(rest.starts_with(|c: char| c.is_ascii_digit()), "no clause: {n}");
         }
     }
+}
+
+/// The Eurocode's concrete limits are data of its building code, read as NBR 6118's are, so a country's National Annex is an
+/// amendment over them, holding only the sections it changes, and needs no code of its own.
+#[test]
+fn a_national_annex_is_an_amendment_over_the_eurocode_s_concrete_limits() {
+    use crate::codes::{BuildingCode, Discipline};
+    let structural = Discipline::Structural;
+    // The library's own: NBR 6118 stays what a project that chose nothing is held to.
+    assert_eq!(crate::codes::library_rules::<crate::reinforce::norm::ConcreteRules>().standard, "NBR 6118");
+    let eurocode = crate::codes::find(structural, "eurocode").unwrap().section("concrete").expect("the Eurocode's concrete section");
+    assert_eq!(eurocode["standard"], json!("EN 1992-1-1"));
+
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let arm = json!({
+        "host": host, "cover": 25, "check": "EN 1992-1-1", "exposure": "XC1", "fck": 25, "fyk": 500,
+        "bars": {"diameter": 10, "x": 3, "y": 3}, "stirrup": {"diameter": 6, "spacing": 150}
+    });
+    assert_eq!(run(&mut s, "reinforce", arm.clone())["notes"], json!([]), "10 mm bars are over the recommended 8");
+    // An annex that asks 12 mm at least: the project chooses the Eurocode and the annex over it.
+    let mut column = eurocode["column"].clone();
+    column["bar_dia_min"] = json!(12.0);
+    let mut annex = BuildingCode {
+        code: "Annex".into(),
+        name: "National Annex".into(),
+        discipline: structural,
+        amends: "eurocode".into(),
+        ..BuildingCode::default()
+    };
+    annex.sections.insert("concrete".into(), json!({"column": column}));
+    s.model_mut().codes.own.push(annex);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["Annex"]}));
+    let text = run(&mut s, "reinforce", arm)["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.5.2") && text.contains("under the 12 mm"), "{text}");
 }
