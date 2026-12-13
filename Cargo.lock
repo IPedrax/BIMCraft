@@ -669,6 +669,7 @@ dependencies = [
  "softbuffer",
  "sys-locale",
  "tempfile",
+ "wat",
 ]
 
 [[package]]

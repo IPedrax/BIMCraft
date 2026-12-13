@@ -55,16 +55,19 @@ may have up to 256 functions.
 
 - `id` — up to 64 characters of lowercase ASCII letters, digits, `-`, `_`, `.`; `version` — ASCII letters, digits,
   `.`, `+`, `-`, `_`.
-- `abi` — `1`, `2`, `3` or `4`. An ABI 1 plugin runs without rebuilding; ABI 2 may declare panels (`panels`); ABI 3
+- `abi` — `1`, `2`, `3`, `4` or `5`. An ABI 1 plugin runs without rebuilding; ABI 2 may declare panels (`panels`); ABI 3
   adds `search`, `list`, `icon`, `settings` and reading the scripts folder. ABI 4 leaves `functions`, `panels`,
   `settings`, `icon` and the metadata to the plugin's `describe()` answer; its `plugin.json` may carry only `id`,
-  `version`, `name`, `abi`, `module`, `permissions` and `update`. Any other version is refused with a message naming the
-  ABIs this build knows. An ABI 1 plugin with `panels` is refused: "a plugin of ABI 1 can't declare panels"; ABI 3
-  fields on an ABI 1/2 plugin are refused, and an ABI 4 manifest with a described key in `plugin.json` says to move it
-  to `describe`.
+  `version`, `name`, `abi`, `module`, `permissions` and `update`. ABI 5 adds the `net` permission and block, the
+  plugin's storage and its installation's id (see "ABI 5" below); its `plugin.json` also carries `net`. Any other
+  version is refused with a message naming the ABIs this build knows. An ABI 1 plugin with `panels` is refused: "a
+  plugin of ABI 1 can't declare panels"; ABI 3 fields on an ABI 1/2 plugin are refused, an ABI 4 manifest with a
+  described key in `plugin.json` says to move it to `describe`, and a manifest of ABI 1–4 that names `net` is refused by
+  its version.
 - `module` — a relative path inside the plugin's folder, without `..` or absolute paths.
-- `permissions` — `files` and `update` (see below). An unknown permission is refused. This is a **request**, not a
-  right: the user grants it in Manage > Plugins.
+- `permissions` — `files`, `update` and, for ABI 5, `net` (see below). An unknown permission is refused. This is a
+  **request**, not a right: the user grants it in Manage > Plugins. A plugin's storage is not a permission: every ABI 5
+  plugin has one.
 - `functions[].params` — the JSON schema of the parameters, like a command's parameter documentation; its text goes
   into the agent catalog, and the window draws a form from it (see "Parameter form").
 - `functions[].ui` — `ribbon`, `panel` or `both` (the default): a ribbon button, only in the plugin's panel, or
@@ -80,7 +83,7 @@ may have up to 256 functions.
   `plugin:rooms:summary`. A static command with the same id or alias is not overridden: the plugin registration is
   rejected.
 
-## Host ABI versions 1–4
+## Host ABI versions 1–5
 
 A module is ordinary WASM with linear memory and required exports:
 
@@ -93,8 +96,9 @@ A module is ordinary WASM with linear memory and required exports:
 
 The `bimcraft_run` answer is packed: the high 32 bits are a pointer and the low 32 are the length of the JSON answer.
 
-The host provides eight functions; anything else is refused when the module is loaded (imports of WASI, files, time
-or random numbers fail with "the module imports ..."):
+The host provides thirteen functions; anything else is refused when the module is loaded (imports of WASI, files, time
+or random numbers fail with "the module imports ..."). A module of ABI 1 or 2 may import the first five, one of ABI 3 or
+4 the first eight, and one of ABI 5 all thirteen:
 
 | Import | Signature | Purpose |
 |---|---|---|
@@ -106,6 +110,11 @@ or random numbers fail with "the module imports ..."):
 | `bimcraft.settings` | `() -> i64` | the values of the plugin's Settings window (ABI 3) |
 | `bimcraft.scripts_list` | `() -> i64` | the files of the chosen scripts folder (ABI 3, the `files` permission) |
 | `bimcraft.scripts_read` | `(i32 ptr, i32 len) -> i64` | the text of one file in the scripts folder (ABI 3, the `files` permission) |
+| `bimcraft.http` | `(i32 ptr, i32 len) -> i64` | an HTTPS request to a host the manifest declares (ABI 5, the `net` permission) |
+| `bimcraft.storage_get` | `(i32 key_ptr, i32 key_len) -> i64` | a value of the plugin's own storage (ABI 5) |
+| `bimcraft.storage_set` | `(i32 k_ptr, i32 k_len, i32 v_ptr, i32 v_len) -> i64` | writes one, within its quota (ABI 5) |
+| `bimcraft.storage_remove` | `(i32 key_ptr, i32 key_len) -> i64` | takes one out (ABI 5) |
+| `bimcraft.instance_id` | `() -> i64` | the installation's stable id (ABI 5) |
 
 `execute` takes `{"command": "level", "params": {...}}` and returns the envelope
 `{"ok": true, "result": ...}` or `{"ok": false, "error": "..."}`. The command runs through the same
@@ -636,6 +645,60 @@ writes no file.
 ABI 1–3 are unchanged: they have no `describe`, and their full manifest is read as before. An ABI 4 plugin on an older
 host is refused with the old host's "host ABI 4" message.
 
+## ABI 5: network, storage and the installation's id
+
+An ABI 5 `plugin.json` is an ABI 4 one plus `net` when it asks for it: `id`, `version`, `name`, `abi`, `module`,
+`permissions`, `update` and `net`. The plugin still describes its interface from `describe`, and `describe` knows nothing
+of `net`: the hosts come from the manifest, which the user reads before allowing them.
+
+A plugin reaches the network only through hosts it declares, and only while a person allows it:
+
+```json
+{
+  "permissions": ["net"],
+  "net": {"hosts": ["api.billing.example.org"], "methods": ["POST"]}
+}
+```
+
+- `hosts` — one to four plain lower-case DNS names (letters, digits, `-`, `.`), with no scheme, port, path, login,
+  wildcard, underscore or IP address; each label 1–63 characters, the whole at most 253.
+- `methods` — `GET`, `POST` or both, each once; an empty list means `GET`.
+- The block and the permission are declared together, as `update` and its feed are. A manifest of ABI 1–4 that names
+  `net` is refused by its version: "a plugin of ABI 4 can't ask for `net`: make it `abi: 5` and build it for the newer
+  host".
+
+Five imports are ABI 5's alone. Each answers ordinary JSON in the guest's memory, with no envelope: a refusal is
+`{"error":{"code":"…","message":"…"}}` and doesn't fail the call, while bad JSON or a limit of the sandbox is the call's
+error, as everywhere.
+
+`http` takes `{"method":"POST","url":"https://…","headers":{"content-type":"application/json"},"body":"…"}` and answers
+`{"status":200,"headers":{"content-type":"…"},"body":"…"}`. The host checks, in order: the user's grant (`net_denied`),
+the method (`net_method`), the URL (`net_host`: HTTPS only, no login, no fragment, the default port at most, and a host
+exactly one of the manifest's), the headers (`net_header`: only `content-type`, `accept` and `authorization`; `host`,
+`cookie`, `user-agent`, `content-length` and `connection` are the host's), the body (`net_body`: at most 64 KiB, POST
+only), and the budgets (`net_budget`: 3 requests a call and 60 an hour per plugin). A request takes at most 15 seconds
+(`net_timeout`) and its answer is at most 256 KiB (`net_size`); a TLS failure is `net_tls`. A `3xx` is not followed — the
+plugin sees the status and decides — and a `4xx`/`5xx` is an ordinary answer. Where the window has no network (the CLI,
+the MCP server, Flatpak, `BIMCRAFT_NO_UPDATE_CHECK`), the answer is `net_unavailable` and no request goes out. The log gets
+one line a request — method, host, path without its query, status, bytes and milliseconds — and never the body, the
+`authorization` header or the query.
+
+A plugin's storage is not a permission: every ABI 5 plugin has one, in `<plugins>/.data/<id>/storage.json`, a folder beside
+the plugins that reading the folder skips and removes when the plugin is gone. A key is `[a-z0-9._-]{1,64}`, a value up to
+8 KiB of UTF-8, the whole at most 64 KiB and 256 keys (`storage_key`, `storage_value`, `storage_full`). A write replaces
+the file whole — a temporary file beside it, then a rename — and a file that doesn't parse is read as an empty storage with
+one line in the log. A missing key answers `{"value":null}`, and removing one that isn't there `{"ok":true}`. Manage >
+Plugins shows "Plugin data: N KiB" and "Clear plugin data", which deletes the storage and the installation's id, never the
+plugin.
+
+`instance_id` is 128 bits from the system's random source, 32 lower-case hex characters, made on the first ask and kept in
+`.data/<id>/instance`: stable across calls and restarts, containing nothing of the machine, and new after the data is
+cleared. A folder that can't be written falls back to one id for the session, with a warning in the log.
+
+The user grants `net` in Manage > Plugins, where the hosts are listed with "Allow network access"/"Revoke network
+access": the plugin can reach those hosts and no others while it is allowed, and revoking takes effect on the next call. A
+host a new version adds is a new permission, so the update waits for the user, as a new `files` does.
+
 ## The panel answer schema
 
 A function's answer is the ordinary envelope `{"ok": true, "result": {...}}`; `result` may carry `report` (a dialog
@@ -765,7 +828,8 @@ model nor the speed of commands when there are none.
 ## Plugin updates
 
 A plugin can check for and install its own updates without getting the network or files: the host touches the network
-and the disk. The network exists only in the BIMCraft window (`Plugins::load_online`): the CLI and the MCP server read
+and the disk. (An ABI 5 plugin may also reach its own declared hosts, by the `net` permission above; the update channel
+never hands it a URL, a file or a socket.) The network exists only in the BIMCraft window (`Plugins::load_online`): the CLI and the MCP server read
 the plugins folder without it, and there both functions answer with the error
 `only the desktop app reaches the network`. With `BIMCRAFT_NO_UPDATE_CHECK` set, and in Flatpak, the window has no
 network either. The `update` permission is granted **only by a person** in Manage > Plugins, is off by default, and
@@ -868,15 +932,17 @@ the log, and the backup stays.
 `to`, `at`, `sha256`, `host`, `by`) and `settings` (ask before every install, unsigned feeds, local addresses, the
 number of backups).
 
-## Version 1, 2, 3 and 4 boundaries
+## Version 1 to 5 boundaries
 
 A plugin declares a ribbon and palettes, but doesn't draw its own interface; there is no loading of plugins from the
 internet and no marketplace (updates go only through the feed declared in the manifest); there are no reactive
 plugins ("after a command" events) until change notifications appear in the ROADMAP; there is no plugin data storage
-in the project file, and the module itself has no network. ABI 1/2 gain no new imports or fields. ABI 3 adds panel
-`search`/`list`, icons from the host's set, the Settings window and reading the chosen scripts folder. ABI 4 adds
-`describe`: the plugin supplies its metadata, Settings, panels and functions from code, while `plugin.json` keeps only
-what the host needs to find and run the module; the answer is read once, without a session, and checked by the
-manifest's rules. None of them gives arbitrary UI, HTML/webview, windows of its own, arbitrary icons, network, clock,
-random numbers or "unlimited" limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch
-emergency guard is 30 minutes.
+in the project file. ABI 1/2 gain no new imports or fields. ABI 3 adds panel `search`/`list`, icons from the host's set,
+the Settings window and reading the chosen scripts folder. ABI 4 adds `describe`: the plugin supplies its metadata,
+Settings, panels and functions from code, while `plugin.json` keeps only what the host needs to find and run the module;
+the answer is read once, without a session, and checked by the manifest's rules. ABI 5 adds the `net` permission — HTTPS
+to the declared hosts, with the user's grant, an allowlist, sizes, time and budgets — a sandboxed storage of its own and
+a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain HTTP,
+non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
+them gives arbitrary UI, HTML/webview, windows of its own, arbitrary icons, a clock, random numbers or "unlimited"
+limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

@@ -442,6 +442,9 @@ impl Updater {
         }
 
         let added: Vec<String> = manifest.permissions.iter().filter(|p| !current_manifest.permissions.contains(p)).cloned().collect();
+        // A host the installed version didn't reach is a new permission the user granted to the old one: the install waits
+        // for their answer, as a new `files` does. The set of hosts and methods is compared whole.
+        let net_changed = manifest.net != current_manifest.net;
         let mut reasons = Vec::new();
         if Version::parse(&feed.version).ok().zip(Version::parse(&checked.check.current).ok()).is_some_and(|(next, current)| next < current)
         {
@@ -462,6 +465,9 @@ impl Updater {
         }
         if !added.is_empty() {
             reasons.push(format!("the new version asks for {}", added.join(", ")));
+        }
+        if net_changed {
+            reasons.push("the new version reaches different hosts".to_string());
         }
         if lock(&self.state).settings.ask_before_every {
             reasons.push("you asked to confirm every update".to_string());

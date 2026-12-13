@@ -18,9 +18,11 @@ use wasmi::{Caller, Config, Engine, Error, Extern, Linker, Module, Store, StoreL
 
 use bimcraft_core::engine::{self, Session};
 use bimcraft_core::progress::Progress;
+use bimcraft_update::HttpRequest;
 
 use crate::Log;
-use crate::manifest::ABI;
+use crate::manifest::{ABI, NET_METHODS};
+use crate::storage::{self, Store as DataStore};
 use crate::update::{NOT_ALLOWED, UpdateCall};
 
 /// Fuel of one call: wasmi counts an instruction as about one. It is the only mechanism that stops a guest's code; a host
@@ -69,9 +71,83 @@ const MAX_STEP: usize = 160;
 /// The exports a plugin module must have.
 const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
 /// The host functions the ABIs provide: `execute`, `log` and `info`, the `update_check`/`update_apply` pair a plugin
-/// that declares the `update` permission may call, and the ABI 3 settings and scripts reads. ABI 2 adds panels in the
-/// answer, not an import.
-const HOST: [&str; 8] = ["execute", "log", "info", "update_check", "update_apply", "settings", "scripts_list", "scripts_read"];
+/// that declares the `update` permission may call, and the ABI 3 settings and scripts reads. ABI 5 adds the network, the
+/// plugin's storage and the installation's id. ABI 2 adds panels in the answer, not an import.
+const HOST: [&str; 13] = [
+    "execute",
+    "log",
+    "info",
+    "update_check",
+    "update_apply",
+    "settings",
+    "scripts_list",
+    "scripts_read",
+    "http",
+    "storage_get",
+    "storage_set",
+    "storage_remove",
+    "instance_id",
+];
+/// The most names an ABI 3 or 4 module may import: the eight it had.
+const HOST_BEFORE_5: usize = 8;
+/// The most names an ABI 1 or 2 module may import.
+const HOST_BEFORE_3: usize = 5;
+
+/// The most HTTP calls one plugin call may make.
+pub const MAX_HTTP_CALLS: usize = 3;
+/// The most one plugin may make in an hour, across its calls.
+pub const MAX_HTTP_PER_HOUR: usize = 60;
+/// The most a request's body may be, bytes.
+pub const MAX_HTTP_BODY: usize = 64 << 10;
+/// The most a request may carry in all, bytes read from the guest: method, URL, headers and body.
+const MAX_HTTP_REQUEST: usize = 128 << 10;
+/// The most an answer's body may be, bytes.
+pub const MAX_HTTP_REPLY: usize = 256 << 10;
+/// The headers a plugin may set. The host sets the rest: `host`, `cookie`, `user-agent`, `content-length`, `connection`.
+pub const HTTP_HEADERS: [&str; 3] = ["content-type", "accept", "authorization"];
+
+/// The hour's budget of a plugin's requests, shared by its calls: at most [`MAX_HTTP_PER_HOUR`] in any hour.
+#[derive(Debug)]
+pub struct HourlyBudget {
+    window: std::sync::Mutex<(Instant, usize)>,
+}
+
+impl Default for HourlyBudget {
+    fn default() -> Self {
+        HourlyBudget { window: std::sync::Mutex::new((Instant::now(), 0)) }
+    }
+}
+
+impl HourlyBudget {
+    /// Takes one of the hour's requests, answering whether one was left.
+    pub fn take(&self) -> bool {
+        let mut window = self.window.lock().unwrap_or_else(|p| p.into_inner());
+        if window.0.elapsed() >= Duration::from_secs(60 * 60) {
+            *window = (Instant::now(), 0);
+        }
+        if window.1 >= MAX_HTTP_PER_HOUR {
+            return false;
+        }
+        window.1 += 1;
+        true
+    }
+}
+
+/// The network a plugin of ABI 5 may reach, when the user allowed it: the hosts and methods its manifest declares, the
+/// network itself and the hour's budget. A call makes its own count of [`MAX_HTTP_CALLS`].
+pub struct NetGrant {
+    pub net: Arc<dyn bimcraft_update::Net>,
+    pub hosts: Vec<String>,
+    pub methods: Vec<String>,
+    pub hour: Arc<HourlyBudget>,
+}
+
+impl NetGrant {
+    /// Whether the manifest declared `method`: no methods at all means GET alone.
+    pub fn allows(&self, method: &str) -> bool {
+        if self.methods.is_empty() { method == "GET" } else { self.methods.iter().any(|m| m == method) }
+    }
+}
 
 /// The commands that touch the disk are marked on the [`bimcraft_core::engine::Command`] itself, next to their
 /// parameters, and [`engine::touches_files`] reads the mark and, for a command that only sometimes takes a path,
@@ -101,6 +177,12 @@ pub struct Call<'a> {
     pub scripts: Option<Arc<ScriptsAccess>>,
     /// How far a script says it has got, and its Cancel: shared with the panel that started the call.
     pub progress: Option<Arc<Progress>>,
+    /// The network the plugin may reach, when the user granted `net` and the manifest declares its hosts.
+    pub net: Option<Arc<NetGrant>>,
+    /// The plugin's data folder: its storage and its installation's id.
+    pub data: Option<Arc<DataStore>>,
+    /// The id one session falls back to when the data folder can't be written.
+    pub instance: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 /// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
@@ -141,6 +223,14 @@ struct HostState {
     scripts: Option<Arc<ScriptsAccess>>,
     /// Where a script reports its progress, and its Cancel.
     progress: Option<Arc<Progress>>,
+    /// The network the plugin may reach, when the user granted `net`: its manifest's hosts and methods, and the budget.
+    net: Option<Arc<NetGrant>>,
+    /// The plugin's own data folder, for its storage and its installation's id.
+    data: Option<Arc<DataStore>>,
+    /// The id one session falls back to when the data folder can't be written: the same for every call of the session.
+    instance: Arc<std::sync::Mutex<Option<String>>>,
+    /// The HTTP calls this call has made: at most [`MAX_HTTP_CALLS`].
+    http: usize,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -216,7 +306,14 @@ impl Runtime {
     /// Compiles `bytes` for a plugin of host ABI `abi`: a module of ABI 1 or 2 may import only the five functions those
     /// versions had, so an old manifest can't reach ABI 3's settings or script folder through an import.
     pub fn new_for(abi: u32, bytes: &[u8]) -> Result<Runtime, String> {
-        let allowed: &[&str] = if abi >= 3 { &HOST } else { &HOST[..5] };
+        // An older ABI keeps exactly the imports it had: a manifest of ABI 4 can't reach the network or the storage.
+        let allowed: &[&str] = if abi >= 5 {
+            &HOST
+        } else if abi >= 3 {
+            &HOST[..HOST_BEFORE_5]
+        } else {
+            &HOST[..HOST_BEFORE_3]
+        };
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
@@ -260,7 +357,19 @@ impl Runtime {
             session,
             plugin,
             function,
-            Call { files, update: None, params, log, limits: Limits::DEFAULT, settings: json!({}), scripts: None, progress: None },
+            Call {
+                files,
+                update: None,
+                params,
+                log,
+                limits: Limits::DEFAULT,
+                settings: json!({}),
+                scripts: None,
+                progress: None,
+                net: None,
+                data: None,
+                instance: Arc::new(std::sync::Mutex::new(None)),
+            },
         )
     }
 
@@ -289,6 +398,10 @@ impl Runtime {
             settings: json!({}),
             scripts: None,
             progress: None,
+            net: None,
+            data: None,
+            instance: Arc::new(std::sync::Mutex::new(None)),
+            http: 0,
             trace: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
@@ -326,7 +439,7 @@ impl Runtime {
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
     /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
     pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log, limits: budget, settings, scripts, progress } = call;
+        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance } = call;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -348,6 +461,10 @@ impl Runtime {
             settings,
             scripts,
             progress,
+            net,
+            data,
+            instance,
+            http: 0,
             trace: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
@@ -481,6 +598,11 @@ fn install(linker: &mut Linker<HostState>) -> Result<(), String> {
     linker.func_wrap("bimcraft", "settings", host_settings).map_err(|e| format!("bimcraft.settings: {e}"))?;
     linker.func_wrap("bimcraft", "scripts_list", host_scripts_list).map_err(|e| format!("bimcraft.scripts_list: {e}"))?;
     linker.func_wrap("bimcraft", "scripts_read", host_scripts_read).map_err(|e| format!("bimcraft.scripts_read: {e}"))?;
+    linker.func_wrap("bimcraft", "http", host_http).map_err(|e| format!("bimcraft.http: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_get", host_storage_get).map_err(|e| format!("bimcraft.storage_get: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_set", host_storage_set).map_err(|e| format!("bimcraft.storage_set: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_remove", host_storage_remove).map_err(|e| format!("bimcraft.storage_remove: {e}"))?;
+    linker.func_wrap("bimcraft", "instance_id", host_instance_id).map_err(|e| format!("bimcraft.instance_id: {e}"))?;
     Ok(())
 }
 
@@ -819,6 +941,266 @@ fn script_path(folder: &std::path::Path, name: &str, access: &ScriptsAccess) -> 
     Ok(folder.join(name))
 }
 
+/// An error reply: the code and a short English line, as an ABI 5 host function answers a refusal it checked for.
+fn error_reply(code: &str, message: &str) -> Value {
+    json!({"error": {"code": code, "message": message}})
+}
+
+/// `bimcraft.http`: one HTTPS request to a host the manifest declares, when the user allowed the network. A refusal is
+/// the answer's `error`, not a trap; a request that isn't JSON is the call's error, as every bad reply is.
+fn host_http(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_HTTP_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at http") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "http".to_string(), fuel);
+    let reply = http(&mut caller, &text).map_err(Error::new)?;
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+fn http(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, String> {
+    let Some(grant) = caller.data().net.clone() else {
+        return Ok(error_reply("net_denied", "the plugin isn't allowed to reach the network"));
+    };
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("`http` takes a JSON request: {e}"))?;
+    let Some(object) = value.as_object() else {
+        return Err("`http` takes a JSON object".to_string());
+    };
+    let method = object.get("method").and_then(Value::as_str).unwrap_or("GET").to_ascii_uppercase();
+    if !NET_METHODS.contains(&method.as_str()) {
+        return Ok(error_reply("net_method", "a request is GET or POST"));
+    }
+    if !grant.allows(&method) {
+        return Ok(error_reply("net_method", &format!("the plugin didn't declare `{method}`")));
+    }
+    let url = object.get("url").and_then(Value::as_str).ok_or("a request needs `url`")?;
+    let (host, path) = match check_http_url(url, &grant.hosts) {
+        Ok(found) => found,
+        Err((code, message)) => return Ok(error_reply(code, &message)),
+    };
+    let body = object.get("body").and_then(Value::as_str).unwrap_or("");
+    if method == "GET" && !body.is_empty() {
+        return Ok(error_reply("net_body", "a GET carries no body"));
+    }
+    if body.len() > MAX_HTTP_BODY {
+        return Ok(error_reply("net_body", &format!("a request's body is up to {MAX_HTTP_BODY} bytes")));
+    }
+    let mut headers = Vec::new();
+    if let Some(map) = object.get("headers").and_then(Value::as_object) {
+        for (name, value) in map {
+            let lower = name.to_ascii_lowercase();
+            if !HTTP_HEADERS.contains(&lower.as_str()) {
+                return Ok(error_reply("net_header", &format!("the header `{name}` isn't one a plugin may set")));
+            }
+            let Some(value) = value.as_str() else {
+                return Err(format!("the header `{name}` isn't a string"));
+            };
+            if value.contains(['\r', '\n']) {
+                return Ok(error_reply("net_header", &format!("the header `{name}` has a line break")));
+            }
+            headers.push((lower, value.to_string()));
+        }
+    }
+    if caller.data().http >= MAX_HTTP_CALLS {
+        return Ok(error_reply("net_budget", &format!("a plugin call makes up to {MAX_HTTP_CALLS} requests")));
+    }
+    if !grant.hour.take() {
+        return Ok(error_reply("net_budget", &format!("a plugin makes up to {MAX_HTTP_PER_HOUR} requests an hour")));
+    }
+    caller.data_mut().http += 1;
+    let started = Instant::now();
+    let mut out = Vec::new();
+    let request = HttpRequest { method: method.clone(), url: url.to_string(), headers, body: body.as_bytes().to_vec() };
+    let result = grant.net.request(&request, MAX_HTTP_REPLY as u64, &mut out);
+    let millis = started.elapsed().as_millis();
+    let state = caller.data();
+    match result {
+        Ok(response) => {
+            state.log.note(
+                &state.plugin,
+                crate::Level::Info,
+                format!("http {method} {host}{path} → {}, {} B, {millis} ms", response.status, out.len()),
+            );
+            let headers: serde_json::Map<String, Value> =
+                response.headers.into_iter().map(|(name, value)| (name, Value::String(value))).collect();
+            Ok(json!({
+                "status": response.status,
+                "headers": Value::Object(headers),
+                "body": String::from_utf8_lossy(&out),
+            }))
+        }
+        Err(error) => {
+            let code = net_code(&error);
+            state.log.note(&state.plugin, crate::Level::Warning, format!("http {method} {host}{path} → {code}"));
+            Ok(error_reply(code, &error))
+        }
+    }
+}
+
+/// The host and the path (without its query) of a URL the grant allows: HTTPS, no login, no fragment, the default port
+/// at most, and a host exactly one of the manifest's. Anything else is `net_host`.
+fn check_http_url(url: &str, hosts: &[String]) -> Result<(String, String), (&'static str, String)> {
+    let refuse = |why: &str| ("net_host", why.to_string());
+    let Some(rest) = url.strip_prefix("https://") else {
+        return Err(refuse("a request is HTTPS, and only that"));
+    };
+    if rest.contains([' ', '\t', '\r', '\n']) {
+        return Err(refuse("a URL has no whitespace"));
+    }
+    if rest.contains('#') {
+        return Err(refuse("a URL carries no fragment"));
+    }
+    let (authority, path) = match rest.find('/') {
+        Some(at) => (&rest[..at], &rest[at..]),
+        None => (rest, "/"),
+    };
+    if authority.is_empty() {
+        return Err(refuse("a URL names a host"));
+    }
+    if authority.contains('@') {
+        return Err(refuse("a URL carries no login"));
+    }
+    let authority = match authority.rsplit_once(':') {
+        Some((host, "443")) => host,
+        Some(_) => return Err(refuse("a URL uses the default port")),
+        None => authority,
+    };
+    let host = authority.to_ascii_lowercase();
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Err(refuse("a URL names a host, not an address"));
+    }
+    if !hosts.iter().any(|declared| declared.eq_ignore_ascii_case(&host)) {
+        return Err(refuse("the host isn't one the plugin declared"));
+    }
+    let path = path.split('?').next().unwrap_or("/");
+    Ok((host, if path.is_empty() { "/".to_string() } else { path.to_string() }))
+}
+
+/// What a network's failure is, in the codes ABI 5 promises: a timeout, a certificate, a body past the cap, or a network
+/// this mode doesn't have.
+fn net_code(error: &str) -> &'static str {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("can't send requests") {
+        "net_unavailable"
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        "net_timeout"
+    } else if lower.contains("certificate") || lower.contains("tls") || lower.contains("handshake") {
+        "net_tls"
+    } else if lower.contains("over ") && lower.contains("bytes") {
+        "net_size"
+    } else {
+        "net_unavailable"
+    }
+}
+
+/// The most a key read from the guest may be, bytes: a longer one is refused by the key's own check.
+const MAX_STORAGE_KEY: usize = 256;
+/// The most a value read from the guest may be, bytes: a longer one is `storage_value`, and a far longer one the call's error.
+const MAX_STORAGE_VALUE_READ: usize = storage::MAX_VALUE * 2;
+
+/// The plugin's data folder, or the refusal every storage call answers without one.
+fn data_of(caller: &Caller<'_, HostState>) -> Result<Arc<DataStore>, Value> {
+    caller.data().data.clone().ok_or_else(|| error_reply("storage_unavailable", "the plugin's data folder isn't available"))
+}
+
+/// `bimcraft.storage_get`: the value under a key, `null` when there is none.
+fn host_storage_get(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, ptr, len, MAX_STORAGE_KEY)?;
+    if let Some(why) = stopped(&caller, "at storage_get") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_get {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.get(&key) {
+            Ok(Some(value)) => json!({"value": value}),
+            Ok(None) => json!({"value": null}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_get: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.storage_set`: puts a value under a key, within the storage's quota.
+fn host_storage_set(mut caller: Caller<'_, HostState>, key_ptr: i32, key_len: i32, value_ptr: i32, value_len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, key_ptr, key_len, MAX_STORAGE_KEY)?;
+    let value = read_guest_caller(&mut caller, value_ptr, value_len, MAX_STORAGE_VALUE_READ)?;
+    if let Some(why) = stopped(&caller, "at storage_set") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_set {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.set(&key, &value) {
+            Ok(()) => json!({"ok": true}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_set: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.storage_remove`: takes a key out; a key that wasn't there is not an error.
+fn host_storage_remove(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, ptr, len, MAX_STORAGE_KEY)?;
+    if let Some(why) = stopped(&caller, "at storage_remove") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_remove {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.remove(&key) {
+            Ok(()) => json!({"ok": true}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_remove: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.instance_id`: the installation's id, the same on every call and after a restart, made on the first ask.
+fn host_instance_id(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at instance_id") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "instance_id".to_string(), fuel);
+    let data = caller.data().data.clone();
+    let instance = Arc::clone(&caller.data().instance);
+    let id = match data {
+        Some(store) => store.instance_id(&instance),
+        None => {
+            let state = caller.data();
+            state.log.note(
+                &state.plugin,
+                crate::Level::Warning,
+                "the installation's id can't be kept: this session's id is not kept after a restart",
+            );
+            storage::fallback_instance(&instance)
+        }
+    };
+    let text = serde_json::to_string(&json!({"id": id})).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
 fn allocate_reply(caller: &mut Caller<'_, HostState>, text: &str) -> Result<i64, Error> {
     let bytes = text.as_bytes();
     if bytes.len() > MAX_REPLY {
@@ -996,5 +1378,39 @@ mod tests {
         }
         assert!(reaches("material", json!({"texture": {"kind": "image", "path": "oak.png"}})), "a texture reads a picture");
         assert!(!reaches("material", json!({"name": "Oak"})), "a material without a picture touches no file");
+    }
+
+    /// A request reaches only a host the manifest declares, over HTTPS, on the default port and with no login or fragment.
+    #[test]
+    fn a_request_goes_only_to_a_declared_host_over_https() {
+        let hosts = vec!["api.billing.example.org".to_string()];
+        assert_eq!(
+            check_http_url("https://api.billing.example.org/v1/x?y=1", &hosts).unwrap(),
+            ("api.billing.example.org".to_string(), "/v1/x".to_string()),
+            "the query is not the log's"
+        );
+        assert_eq!(check_http_url("https://API.Billing.Example.ORG", &hosts).unwrap().1, "/");
+        assert!(check_http_url("https://api.billing.example.org:443/x", &hosts).is_ok(), "the default port is no other");
+        for bad in [
+            "http://api.billing.example.org/x",
+            "https://api.billing.example.org:8443/x",
+            "https://user@api.billing.example.org/x",
+            "https://other.example.org/x",
+            "https://127.0.0.1/x",
+            "https://api.billing.example.org/x#f",
+            "https://api.billing.example.org/a b",
+        ] {
+            let Err((code, why)) = check_http_url(bad, &hosts) else { panic!("`{bad}` was taken") };
+            assert_eq!(code, "net_host", "`{bad}`: {why}");
+        }
+    }
+
+    #[test]
+    fn a_network_failure_is_one_of_the_codes_abi_five_promises() {
+        assert_eq!(net_code("the answer is over 262144 bytes"), "net_size");
+        assert_eq!(net_code("api.example.org: timed out"), "net_timeout");
+        assert_eq!(net_code("api.example.org: invalid peer certificate"), "net_tls");
+        assert_eq!(net_code("this network can't send requests"), "net_unavailable");
+        assert_eq!(net_code("api.example.org: connection refused"), "net_unavailable");
     }
 }

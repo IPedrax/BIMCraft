@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
 use bimcraft_core::geo::{Bbox, GeoSource, Reply};
-use bimcraft_plugin::runtime::{Call, Limits, ScriptsAccess};
+use bimcraft_plugin::runtime::{Call, HourlyBudget, Limits, NetGrant, ScriptsAccess};
 use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
@@ -567,7 +567,19 @@ fn a_plugin_log_is_kept_for_the_window() {
 }
 
 fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
-    Call { files: false, update: None, params, log, limits, settings: json!({}), scripts: None, progress: None }
+    Call {
+        files: false,
+        update: None,
+        params,
+        log,
+        limits,
+        settings: json!({}),
+        scripts: None,
+        progress: None,
+        net: None,
+        data: None,
+        instance: std::sync::Arc::new(std::sync::Mutex::new(None)),
+    }
 }
 
 /// A budget small enough that a hang is stopped in a moment: the tests that exercise the fuel must not pay for the
@@ -639,4 +651,88 @@ fn without_a_granted_folder_the_scripts_are_refused() {
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
     assert_eq!(reply["ok"], json!(false));
     assert!(reply["error"].as_str().is_some_and(|e| e.contains("PermissionError")), "{reply}");
+}
+
+#[test]
+fn only_a_plugin_of_abi_five_may_import_the_network() {
+    let module = wat("abi5_import.wat");
+    assert!(Runtime::new_for(5, &module).is_ok(), "ABI 5 imports `bimcraft.http`");
+    for abi in [1, 2, 3, 4] {
+        let Err(why) = Runtime::new_for(abi, &module) else { panic!("ABI {abi} imported `bimcraft.http`") };
+        assert!(why.contains("bimcraft.http"), "ABI {abi}: {why}");
+    }
+}
+
+#[test]
+fn a_granted_plugin_reaches_its_host_and_an_ungranted_one_is_refused_before_the_network() {
+    use bimcraft_update::testing::Fake;
+    let rt = Runtime::new_for(5, &wat("http_call.wat")).unwrap();
+    let url = "https://api.billing.example.org/v1/license";
+    let fake = Arc::new(Fake::default().respond("POST", url, 200, "{\"ok\":true}"));
+    let grant = Arc::new(NetGrant {
+        net: fake.clone(),
+        hosts: vec!["api.billing.example.org".to_string()],
+        methods: vec!["POST".to_string()],
+        hour: Arc::new(HourlyBudget::default()),
+    });
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let mut s = Session::new();
+    let mut run = |net: Option<Arc<NetGrant>>| {
+        let call = Call {
+            files: false,
+            update: None,
+            params: &params,
+            log: &log,
+            limits: Limits::DEFAULT,
+            settings: json!({}),
+            scripts: None,
+            progress: None,
+            net,
+            data: None,
+            instance: Arc::new(std::sync::Mutex::new(None)),
+        };
+        rt.invoke_call(&mut s, "test", "run", call)
+    };
+    let reply = run(Some(grant)).unwrap();
+    assert_eq!(reply["status"], json!(200), "{reply}");
+    assert_eq!(reply["body"], json!("{\"ok\":true}"), "{reply}");
+    assert_eq!(fake.requests(), vec![("POST".to_string(), url.to_string())], "one request went out");
+    // Without the user's grant the same module is refused, and no request reaches the network.
+    let reply = run(None).unwrap();
+    assert_eq!(reply["error"]["code"], json!("net_denied"), "{reply}");
+    assert_eq!(fake.requests().len(), 1, "nothing else went out");
+}
+
+#[test]
+fn a_call_makes_three_requests_and_the_fourth_is_refused_before_the_network() {
+    use bimcraft_update::testing::Fake;
+    let rt = Runtime::new_for(5, &wat("http_storm.wat")).unwrap();
+    let url = "https://api.billing.example.org/v1/license";
+    let fake = Arc::new(Fake::default().respond("POST", url, 200, "{}"));
+    let grant = Arc::new(NetGrant {
+        net: fake.clone(),
+        hosts: vec!["api.billing.example.org".to_string()],
+        methods: vec!["POST".to_string()],
+        hour: Arc::new(HourlyBudget::default()),
+    });
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    let mut s = Session::new();
+    let call = Call {
+        files: false,
+        update: None,
+        params: &params,
+        log: &log,
+        limits: Limits::DEFAULT,
+        settings: json!({}),
+        scripts: None,
+        progress: None,
+        net: Some(grant),
+        data: None,
+        instance: Arc::new(std::sync::Mutex::new(None)),
+    };
+    let reply = rt.invoke_call(&mut s, "test", "run", call).unwrap();
+    assert_eq!(reply["error"]["code"], json!("net_budget"), "{reply}");
+    assert_eq!(fake.requests().len(), 3, "three went out, the fourth was refused here");
 }

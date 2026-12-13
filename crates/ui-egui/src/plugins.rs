@@ -55,6 +55,8 @@ enum Asked {
     AskInstall(String),
     /// Swap the plugin's folder with its newest backup.
     Rollback(String),
+    /// Ask before clearing a plugin's own data: its storage and its installation's id.
+    ClearData(String),
     AskBeforeEvery(bool),
     AllowUnsigned(bool),
     AllowPrivate(bool),
@@ -418,6 +420,8 @@ impl BimApp {
                     text: match (permission, granted) {
                         ("update", true) => t("The plugin may now update itself.").to_string(),
                         ("update", false) => t("The plugin may no longer update itself.").to_string(),
+                        ("net", true) => t("The plugin may now reach its hosts.").to_string(),
+                        ("net", false) => t("The plugin may no longer reach its hosts.").to_string(),
                         (_, true) => t("The plugin may now use files.").to_string(),
                         (_, false) => t("The plugin may no longer use files.").to_string(),
                     },
@@ -526,6 +530,37 @@ impl BimApp {
         }
         if close || r.should_close() {
             self.plugin_update_prompt = None;
+        }
+    }
+
+    /// The confirmation before a plugin's own data is cleared: its storage and its installation's id, never the plugin.
+    pub(crate) fn plugin_data_window(&mut self, ctx: &Context) {
+        let Some(id) = self.plugin_data_prompt.clone() else { return };
+        let (mut clear, mut close) = (false, false);
+        let r = Modal::new(UiId::new("plugin-data"), t("Clear the plugin's data?")).width(540.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.label(RichText::new(&id).strong());
+                ui.label(t("The plugin's own data is deleted: its storage and this installation's id. The plugin stays installed; \
+                     its next run starts with empty data and a new id."));
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    clear = ui.button(t("Clear")).clicked();
+                    close = ui.button(t("Cancel")).clicked();
+                });
+            });
+        });
+        if clear {
+            self.plugin_data_prompt = None;
+            self.status = match self.plugins.clear_plugin_data(&id) {
+                Ok(()) => crate::Status { text: t("The plugin's data was cleared.").to_string(), error: false },
+                Err(e) => crate::Status { text: e, error: true },
+            };
+            return;
+        }
+        if close || r.should_close() {
+            self.plugin_data_prompt = None;
         }
     }
 
@@ -804,6 +839,8 @@ impl BimApp {
                     ViewFacts {
                         files_granted: self.plugins.permission_granted(&p.manifest.id, "files"),
                         update_granted: self.plugins.permission_granted(&p.manifest.id, "update"),
+                        net_granted: self.plugins.permission_granted(&p.manifest.id, "net"),
+                        data_bytes: self.plugins.plugin_data_size(&p.manifest.id),
                         check: self.plugins.updater().cached(&p.manifest.id),
                         manual_ready: self.plugins.manual_check_ready(&p.manifest.id),
                         backup: !self.plugins.backups(&p.manifest.id).is_empty(),
@@ -819,6 +856,7 @@ impl BimApp {
         for view in &mut plugins {
             view.shown = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "files"))));
             view.shown_update = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "update"))));
+            view.shown_net = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "net"))));
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
@@ -910,6 +948,7 @@ impl BimApp {
             Some(Asked::Check(id)) => self.check_plugin_update(&id),
             Some(Asked::AskInstall(id)) => self.ask_install(&id),
             Some(Asked::Rollback(id)) => self.rollback_plugin(&id),
+            Some(Asked::ClearData(id)) => self.plugin_data_prompt = Some(id),
             Some(Asked::AskBeforeEvery(on)) => self.set_update_settings(|s| s.ask_before_every = on),
             Some(Asked::AllowUnsigned(on)) => self.set_update_settings(|s| s.allow_unsigned = on),
             Some(Asked::AllowPrivate(on)) => self.set_update_settings(|s| s.allow_private = on),
@@ -934,6 +973,14 @@ struct PluginView {
     /// Whether the manifest asks to reach files, and whether the user granted it.
     asks_files: bool,
     files_granted: bool,
+    /// Whether the manifest asks to reach its hosts, whether the user granted it, and what the manifest declares.
+    asks_net: bool,
+    net_granted: bool,
+    net_hosts: Vec<String>,
+    net_methods: Vec<String>,
+    /// Whether the plugin keeps data of its own (ABI 5), and how much.
+    stores_data: bool,
+    data_bytes: u64,
     /// Whether the manifest asks to update itself, whether it may, and what the last check found.
     asks_update: bool,
     update_granted: bool,
@@ -949,6 +996,7 @@ struct PluginView {
     /// What the user just answered, before the folder's state has been written: the row says it at once.
     shown: Option<bool>,
     shown_update: Option<bool>,
+    shown_net: Option<bool>,
     /// Whether the plugin declares a Settings window.
     has_settings: bool,
     /// The folder and mode the user saved in Settings, for the row.
@@ -960,6 +1008,8 @@ struct PluginView {
 struct ViewFacts {
     files_granted: bool,
     update_granted: bool,
+    net_granted: bool,
+    data_bytes: u64,
     check: Option<update::Check>,
     manual_ready: bool,
     backup: bool,
@@ -983,6 +1033,12 @@ impl PluginView {
             panels: p.manifest.panels.iter().map(|panel| format!("{} ({})", panel.title, panel.id)).collect(),
             asks_files: p.manifest.asks_for_files(),
             files_granted: facts.files_granted,
+            asks_net: p.manifest.asks_net(),
+            net_granted: facts.net_granted,
+            net_hosts: p.manifest.net.as_ref().map(|net| net.hosts.clone()).unwrap_or_default(),
+            net_methods: p.manifest.net.as_ref().map(|net| net.method_names()).unwrap_or_default(),
+            stores_data: p.manifest.abi >= 5,
+            data_bytes: facts.data_bytes,
             asks_update: p.manifest.asks_for_update(),
             update_granted: facts.update_granted,
             manual_ready: facts.manual_ready,
@@ -993,6 +1049,7 @@ impl PluginView {
             last_update: facts.last_update,
             shown: None,
             shown_update: None,
+            shown_net: None,
             has_settings: p.manifest.settings.is_some(),
             saved_folder: facts.saved_folder,
             saved_mode: facts.saved_mode,
@@ -1110,6 +1167,51 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
                 ui.label(RichText::new(&p.description).color(pal().muted).size(12.0));
             });
         }
+    }
+    if p.asks_net {
+        // The hosts the manifest declares, and the user's answer: only they can let a request out, and revoking it stops
+        // the next one. The plugin can't reach anything else, which is what the line under the button says.
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("Network access")).strong().size(12.0));
+            let granted = p.shown_net.unwrap_or(p.net_granted);
+            if ui
+                .add_enabled(
+                    p.status.is_loaded(),
+                    egui::Button::new(if granted { t("Revoke network access") } else { t("Allow network access") }),
+                )
+                .clicked()
+            {
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "net")), !granted));
+                *asked = Some(Asked::Permit(p.id.clone(), "net", !granted));
+            }
+            ui.label(RichText::new(if granted { t("Allowed") } else { t("Not allowed") }).color(pal().muted).size(12.0));
+        });
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            let methods = p.net_methods.join(", ");
+            ui.label(RichText::new(tf("Hosts: {}", &[&p.net_hosts.join(", ")])).monospace().color(pal().muted).size(12.0));
+            ui.label(RichText::new(format!("· {methods}")).monospace().color(pal().muted).size(12.0));
+        });
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(t("The plugin can send requests to these hosts while you allow it. It cannot reach other addresses."))
+                    .color(pal().muted)
+                    .size(12.0),
+            );
+        });
+    }
+    if p.stores_data {
+        // What the plugin keeps of its own: its storage and its installation's id, never the project or the model.
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            let kib = p.data_bytes as f64 / 1024.0;
+            ui.label(RichText::new(tf("Plugin data: {} KiB", &[&format!("{kib:.0}")])).color(pal().muted).size(12.0));
+            if ui.add_enabled(p.status.is_loaded() && p.data_bytes > 0, egui::Button::new(t("Clear plugin data"))).clicked() {
+                *asked = Some(Asked::ClearData(p.id.clone()));
+            }
+        });
     }
     if p.asks_update {
         ui.horizontal(|ui| {

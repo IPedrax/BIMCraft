@@ -14,6 +14,7 @@
 pub mod answer;
 pub mod manifest;
 pub mod runtime;
+pub mod storage;
 pub mod testing;
 pub mod update;
 
@@ -35,6 +36,8 @@ pub use manifest::{
 pub const MANIFEST: &str = "plugin.json";
 /// The file that keeps the plugins the user switched off and the permissions they granted, in the plugin folder.
 pub const STATE: &str = "state.json";
+/// The folder beside the plugins that holds each plugin's own data: its storage and its installation's id.
+pub const DATA: &str = ".data";
 /// The state file's former name, which an older version wrote: it kept the switched-off list alone, and is
 /// still read when `state.json` isn't there.
 pub const LEGACY_STATE: &str = "disabled.json";
@@ -348,6 +351,10 @@ pub struct Plugins {
     restart: Arc<Mutex<BTreeSet<String>>>,
     /// Where the updater's requests go, kept across a re-read of the folder.
     link: Link,
+    /// The hour's budget of each plugin's HTTP requests, kept across a re-read of the folder: 60 an hour, per plugin.
+    net_hours: Arc<Mutex<BTreeMap<String, Arc<runtime::HourlyBudget>>>>,
+    /// The id one session falls back to when a plugin's data folder can't be written.
+    session_instance: Arc<Mutex<Option<String>>>,
 }
 
 /// The network of one reading of the folder. Only the desktop reaches the network, so every way of reading the folder
@@ -394,7 +401,18 @@ impl Plugins {
         let restart = Arc::new(Mutex::new(BTreeSet::new()));
         let updater =
             Arc::new(update::Updater::new(None, Link::Offline.net(false), Arc::clone(&state), Arc::clone(&log), Arc::clone(&restart)));
-        Plugins { folder: None, plugins: Vec::new(), broken: Vec::new(), log, state, updater, restart, link: Link::Offline }
+        Plugins {
+            folder: None,
+            plugins: Vec::new(),
+            broken: Vec::new(),
+            log,
+            state,
+            updater,
+            restart,
+            link: Link::Offline,
+            net_hours: Arc::new(Mutex::new(BTreeMap::new())),
+            session_instance: Arc::new(Mutex::new(None)),
+        }
     }
 
     /// The folder at `folder`, read; none is no plugins.
@@ -483,7 +501,7 @@ impl Plugins {
                 // The updater's own folders aren't plugins: a backup holds the previous version's `plugin.json`
                 // with the same id, and reading it would say "another plugin is already `<id>`" on every start.
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                if is_update_work(name) {
+                if is_update_work(name) || name == DATA {
                     continue;
                 }
                 let manifest = path.join(MANIFEST);
@@ -496,6 +514,9 @@ impl Plugins {
                 plugins.add(&path, module.as_ref());
             }
         }
+        // A plugin that is gone leaves its data behind; the next reading of the folder takes it out, never the data of a
+        // plugin that is still there, switched off or failed to load as it may be.
+        gc_data(folder, &plugins.plugins, &plugins.log);
         plugins.log.note("plugins", Level::Info, format!("{} plugin(s) in {}", plugins.plugins.len(), folder.display()));
         plugins
     }
@@ -556,6 +577,13 @@ impl Plugins {
                 if plugin.manifest.asks_for_update() {
                     self.log.note(&id, Level::Info, "asks to update itself; the user hasn't allowed it until they do in Manage > Plugins");
                 }
+                if plugin.manifest.asks_net() {
+                    self.log.note(
+                        &id,
+                        Level::Info,
+                        "asks to reach the network; the user hasn't allowed it until they do in Manage > Plugins",
+                    );
+                }
             }
             Err(e) => {
                 plugin.status = Status::Failed(e.clone());
@@ -570,7 +598,13 @@ impl Plugins {
     pub fn refresh(&mut self) {
         let log = Arc::clone(&self.log);
         let folder = self.folder.clone();
+        // The hour's request budgets and the session's fallback id belong to the window, not to one reading of the folder:
+        // a grant or an update must not give a plugin a fresh hour.
+        let hours = Arc::clone(&self.net_hours);
+        let instance = Arc::clone(&self.session_instance);
         *self = Plugins::load_into_with_net(folder.as_deref(), log, None, self.link.clone());
+        self.net_hours = hours;
+        self.session_instance = instance;
     }
 
     /// Switches a plugin on or off, keeps it in the folder's state file, and reads the folder again.
@@ -703,6 +737,64 @@ impl Plugins {
         self.scripts_access(plugin)
     }
 
+    /// The plugin's own data folder, when the folder has one: `<plugins>/.data/<id>/`.
+    fn data_store(&self, id: &str) -> Option<Arc<storage::Store>> {
+        let folder = self.folder.as_ref()?;
+        Some(Arc::new(storage::Store::new(folder.join(DATA).join(id), id.to_string(), Arc::clone(&self.log))))
+    }
+
+    /// The network a plugin may reach, when the user granted `net` and the manifest declares its hosts: the manifest's
+    /// allowlist, the desktop's network and the hour's budget, which every call of the plugin shares.
+    fn net_grant(&self, plugin: &Plugin) -> Option<Arc<runtime::NetGrant>> {
+        let m = &plugin.manifest;
+        if m.abi < 5 || !m.asks_net() || !self.permission_granted(&m.id, "net") {
+            return None;
+        }
+        let net = m.net.as_ref()?;
+        let allow_private = lock(&self.state).settings.allow_private;
+        let hour = {
+            let mut hours = lock(&self.net_hours);
+            Arc::clone(hours.entry(m.id.clone()).or_insert_with(|| Arc::new(runtime::HourlyBudget::default())))
+        };
+        Some(Arc::new(runtime::NetGrant {
+            net: self.link.net(allow_private),
+            hosts: net.hosts.clone(),
+            methods: net.methods.clone(),
+            hour,
+        }))
+    }
+
+    /// How much a plugin's data folder holds, bytes: what Manage > Plugins shows as "Plugin data".
+    pub fn plugin_data_size(&self, id: &str) -> u64 {
+        let Some(folder) = &self.folder else { return 0 };
+        let mut total = 0;
+        if let Ok(list) = std::fs::read_dir(folder.join(DATA).join(id)) {
+            for entry in list.flatten() {
+                if let Ok(meta) = entry.metadata()
+                    && meta.is_file()
+                {
+                    total += meta.len();
+                }
+            }
+        }
+        total
+    }
+
+    /// Clears a plugin's own data — its storage and its installation's id — and nothing of the plugin itself. The next
+    /// call makes a new installation id and an empty storage.
+    pub fn clear_plugin_data(&mut self, id: &str) -> Result<(), String> {
+        let Some(folder) = &self.folder else { return Ok(()) };
+        let dir = folder.join(DATA).join(id);
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("the plugin's data can't be removed: {e}")),
+        }
+        *lock(&self.session_instance) = None;
+        self.log.note(id, Level::Info, "the user cleared the plugin's data");
+        Ok(())
+    }
+
     /// Registers every loaded plugin's functions in `session`, as commands of it. A session keeps the commands
     /// of the plugins of the moment; a plugin switched off since the last call has none.
     pub fn register(&self, session: &mut Session) {
@@ -712,6 +804,11 @@ impl Plugins {
         let plugins = Arc::new(self.clone());
         for plugin in self.plugins.iter().filter(|p| p.status.is_loaded()) {
             let Some(rt) = &plugin.runtime else { continue };
+            // What the call gets besides its parameters: the plugin's data folder, its network when allowed, and the
+            // session's fallback id. Worked out once per plugin, not once per function.
+            let data = self.data_store(&plugin.manifest.id);
+            let net = self.net_grant(plugin);
+            let instance = Arc::clone(&self.session_instance);
             for f in &plugin.manifest.functions {
                 let id = command_id(&plugin.manifest.id, &f.id);
                 let params = serde_json::to_string(&f.params).unwrap_or_else(|_| "{}".to_string());
@@ -722,6 +819,8 @@ impl Plugins {
                 let update = self.update_call(plugin);
                 let limits = runtime::Limits::DEFAULT;
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
+                // Each command's closure owns its copies: one plugin's functions share the data folder and the network.
+                let (net, data, instance) = (net.clone(), data.clone(), Arc::clone(&instance));
                 let rt = Arc::clone(rt);
                 let plugins = Arc::clone(&plugins);
                 let run = move |session: &mut Session, params: &Value| {
@@ -735,6 +834,9 @@ impl Plugins {
                         settings: plugins.plugin_settings(&plugin_id),
                         scripts: plugins.scripts_access_of(&plugin_id),
                         progress,
+                        net: net.clone(),
+                        data: data.clone(),
+                        instance: Arc::clone(&instance),
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };
@@ -1057,6 +1159,22 @@ fn load_runtime(manifest: &Manifest, manifest_path: &Path) -> Result<runtime::Ru
     }
     let bytes = std::fs::read(&module).map_err(|e| format!("{}: {e}", module.display()))?;
     runtime::Runtime::new_for(manifest.abi, &bytes)
+}
+
+/// Removes the data folders of plugins that are gone: `.data/<id>` with no plugin of that id any more. A plugin that is
+/// switched off or failed to load is still there, and keeps its data.
+fn gc_data(folder: &Path, plugins: &[Plugin], log: &Log) {
+    let root = folder.join(DATA);
+    let Ok(list) = std::fs::read_dir(&root) else { return };
+    for entry in list.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if plugins.iter().any(|p| p.manifest.id == name) {
+            continue;
+        }
+        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) && std::fs::remove_dir_all(entry.path()).is_ok() {
+            log.note("plugins", Level::Info, format!("removed the data of `{name}`, which has no plugin"));
+        }
+    }
 }
 
 /// Whether a folder in the plugin folder belongs to the updater rather than to a plugin: an unpacking

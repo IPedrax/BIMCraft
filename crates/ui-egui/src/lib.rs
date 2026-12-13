@@ -1312,6 +1312,8 @@ pub struct BimApp {
     pub(crate) plugin_report: Option<plugins::PluginReport>,
     /// The confirmation before installing a plugin's newer version, while it is open.
     pub(crate) plugin_update_prompt: Option<bimcraft_plugin::update::ConsentPrompt>,
+    /// The plugin whose own data the user asked to clear, while the confirmation is open.
+    pub(crate) plugin_data_prompt: Option<String>,
     /// A plugin's function whose path the user is choosing in the system's dialog: its command, and the parameters with
     /// the path left to set. Running a function is one click on the ribbon, and a function that needs a file asks for
     /// it there.
@@ -2371,6 +2373,7 @@ impl BimApp {
             site: site::Site::default(),
             plugin_report: None,
             plugin_update_prompt: None,
+            plugin_data_prompt: None,
             plugin_pick: None,
             plugin_panel_states: std::collections::BTreeMap::new(),
             plugin_forms: std::collections::BTreeMap::new(),
@@ -5214,6 +5217,7 @@ impl BimApp {
         fresh.plugins_job = self.plugins_job.take();
         fresh.plugins_dialog = self.plugins_dialog;
         fresh.plugin_update_prompt = self.plugin_update_prompt.take();
+        fresh.plugin_data_prompt = self.plugin_data_prompt.take();
         fresh.plugin_panel_states = std::mem::take(&mut self.plugin_panel_states);
         fresh.plugin_forms = std::mem::take(&mut self.plugin_forms);
         fresh.plugin_form_open = self.plugin_form_open.take();
@@ -8700,6 +8704,7 @@ impl BimApp {
         self.plugins_window(ctx);
         self.plugin_report_window(ctx);
         self.plugin_update_window(ctx);
+        self.plugin_data_window(ctx);
         self.plugin_form_window(ctx);
         self.plugin_settings_window(ctx);
         self.background_grid_window(ctx);

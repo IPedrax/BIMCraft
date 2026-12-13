@@ -706,3 +706,50 @@ fn a_row_whose_fields_change_gets_a_new_form_and_keeps_the_values_of_the_fields_
         assert!(state.row_open("01"), "the row is still open");
     }
 }
+
+#[test]
+fn a_plugin_that_asks_for_the_network_gets_it_only_from_the_user_and_its_data_can_be_cleared() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("billing");
+    std::fs::create_dir_all(&folder).unwrap();
+    // An ABI 5 plugin described by the sandbox's fixture: it needs no build of its own.
+    let describe = wat::parse_str(include_str!("../../../plugin/tests/fixtures/describe.wat")).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), describe).unwrap();
+    let manifest = json!({
+        "id": "billing", "version": "1.0.0", "name": "Billing", "abi": 5, "module": "plugin.wasm",
+        "permissions": ["net"], "net": {"hosts": ["api.billing.example.org"], "methods": ["POST"]}
+    });
+    std::fs::write(folder.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    let mut h = app(SAMPLE);
+    h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
+    h.run();
+    press(&mut h, "Manage");
+    press(&mut h, "Plugins");
+    h.run();
+    // The row says what the plugin may reach and that it may not yet.
+    assert!(h.query_by_label("Network access").is_some(), "the window asks about the network");
+    assert!(h.query_by_label_contains("api.billing.example.org").is_some(), "with the host it declares");
+    assert!(!h.state().plugins.permission_granted("billing", "net"));
+    press(&mut h, "Allow network access");
+    h.run();
+    h.run();
+    assert!(h.state().plugins.permission_granted("billing", "net"), "the grant is kept");
+    let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(kept.contains("net"), "in state.json: {kept}");
+    assert!(h.query_by_label("Revoke network access").is_some(), "and the row says it is allowed");
+    // The plugin's own data: its size is shown, and clearing it takes the storage and the id, not the plugin.
+    let data = dir.path().join(".data").join("billing");
+    std::fs::create_dir_all(&data).unwrap();
+    let storage = format!("{{\"runs\":\"{}\"}}", "x".repeat(2048));
+    std::fs::write(data.join("storage.json"), &storage).unwrap();
+    std::fs::write(data.join("instance"), "0123456789abcdef0123456789abcdef").unwrap();
+    h.run();
+    assert!(h.query_by_label_contains("Plugin data: 2 KiB").is_some(), "the row shows the size");
+    press(&mut h, "Clear plugin data");
+    h.run();
+    press(&mut h, "Clear");
+    h.run();
+    h.run();
+    assert!(!data.join("storage.json").is_file() && !data.join("instance").is_file(), "the data is gone");
+    assert!(folder.join("plugin.json").is_file(), "and the plugin stays installed");
+}

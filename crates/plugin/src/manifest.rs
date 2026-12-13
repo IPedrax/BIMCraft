@@ -9,11 +9,12 @@ use serde::de::{self, Deserializer};
 use serde_json::Value;
 
 /// The newest host ABI this build speaks. A plugin for another one is refused at load.
-pub const ABI: u32 = 4;
+pub const ABI: u32 = 5;
 /// The host ABIs this build speaks: a plugin of ABI 1 keeps working, ABI 2 may declare panels, ABI 3 adds search, lists,
-/// icons, settings and the read-only scripts folder, and ABI 4 lets the plugin describe its UI, functions and metadata
-/// from code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module.
-pub const SUPPORTED: &[u32] = &[1, 2, 3, 4];
+/// icons, settings and the read-only scripts folder, ABI 4 lets the plugin describe its UI, functions and metadata from
+/// code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module, and ABI 5 gives
+/// a plugin the hosts it may reach (`net`), a storage of its own and a stable instance id.
+pub const SUPPORTED: &[u32] = &[1, 2, 3, 4, 5];
 /// The most a manifest may be, bytes.
 pub const MAX_MANIFEST: u64 = 1 << 20;
 /// The most a module may be, bytes (the protocol line of the bridge has the same limit).
@@ -28,8 +29,14 @@ pub const MAX_WIDGETS: usize = 512;
 pub const MAX_WIDGET_DEPTH: usize = 8;
 /// The longest id, name or version.
 pub const MAX_TEXT: usize = 200;
-/// The permissions the ABI knows. Anything else fails the load.
-pub const PERMISSIONS: &[&str] = &["files", "update"];
+/// The permissions the ABI knows. Anything else fails the load. `net` is ABI 5's alone; a plugin's storage is not a
+/// permission: it is its own sandbox, like its Settings window, and any ABI 5 plugin has one.
+pub const PERMISSIONS: &[&str] = &["files", "update", "net"];
+
+/// The most hosts one plugin may declare.
+pub const MAX_NET_HOSTS: usize = 4;
+/// The methods `net` allows.
+pub const NET_METHODS: [&str; 2] = ["GET", "POST"];
 /// The icons a manifest may name: the host's own set, drawn for the ribbon, a palette's title and a list's rows. There are
 /// no pictures from a plugin: an unknown name is refused at load, or dropped from a row with one line in the log.
 pub const ICONS: &[&str] = &["code", "script", "settings", "play", "refresh", "folder", "report", "list", "table", "document", "search"];
@@ -49,7 +56,7 @@ pub struct Manifest {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    /// The host ABI the module was built for: 1, 2 or 3.
+    /// The host ABI the module was built for: 1, 2, 3, 4 or 5.
     pub abi: u32,
     /// The module file, relative to the manifest's folder.
     #[serde(default = "default_module")]
@@ -67,6 +74,10 @@ pub struct Manifest {
     /// for the `update` permission.
     #[serde(default)]
     pub update: Option<UpdateFeed>,
+    /// The hosts a plugin of ABI 5 may reach and the methods it uses. It is present exactly when the manifest asks
+    /// for the `net` permission.
+    #[serde(default)]
+    pub net: Option<Net>,
     /// The stable icon of the plugin's tab and rail: one of [`ICONS`], `code` when it names none.
     #[serde(default)]
     pub icon: Option<String>,
@@ -182,6 +193,80 @@ pub struct UpdateFeed {
     /// `ed25519:BASE64` of the 32-byte publisher key. None: the feed isn't signed, which the user must allow.
     #[serde(default)]
     pub public_key: Option<String>,
+}
+
+/// The hosts a plugin of ABI 5 may reach, and the methods it uses on them. Only those hosts, only HTTPS, and only the
+/// methods named here: a plugin's request can't go anywhere else.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Net {
+    /// One to [`MAX_NET_HOSTS`] plain lower-case DNS names, as the user is shown them when they decide.
+    pub hosts: Vec<String>,
+    /// `GET`, `POST` or both; empty means GET alone.
+    #[serde(default)]
+    pub methods: Vec<String>,
+}
+
+impl Net {
+    /// Whether it is sound: one to four plain DNS names, each once, and methods that are GET or POST, each once.
+    pub fn check(&self) -> Result<(), String> {
+        if self.hosts.is_empty() {
+            return Err("the `net` block names no host: a plugin reaches 1 to 4 hosts".to_string());
+        }
+        if self.hosts.len() > MAX_NET_HOSTS {
+            return Err(format!("the `net` block names {} hosts; a plugin may reach {MAX_NET_HOSTS}", self.hosts.len()));
+        }
+        let mut seen: Vec<&String> = Vec::new();
+        for host in &self.hosts {
+            check_net_host(host)?;
+            if seen.contains(&host) {
+                return Err(format!("the host `{host}` is named twice"));
+            }
+            seen.push(host);
+        }
+        let mut methods: Vec<&String> = Vec::new();
+        for method in &self.methods {
+            if !NET_METHODS.contains(&method.as_str()) {
+                return Err(format!("the method `{method}` isn't one a plugin may use: GET or POST"));
+            }
+            if methods.contains(&method) {
+                return Err(format!("the method `{method}` is declared twice"));
+            }
+            methods.push(method);
+        }
+        Ok(())
+    }
+
+    /// Whether the plugin declared `method`: no methods at all means GET alone.
+    pub fn allows(&self, method: &str) -> bool {
+        if self.methods.is_empty() { method == "GET" } else { self.methods.iter().any(|m| m == method) }
+    }
+
+    /// The methods it declared, as the user is shown them: GET alone when it named none.
+    pub fn method_names(&self) -> Vec<String> {
+        if self.methods.is_empty() { vec!["GET".to_string()] } else { self.methods.clone() }
+    }
+}
+
+/// Whether `host` is a plain DNS name in lower case: dot-separated labels of letters, digits and hyphens, no scheme,
+/// port, path, login, wildcard or underscore, no empty label, and no IP address. What the user is shown and allows.
+fn check_net_host(host: &str) -> Result<(), String> {
+    let bad = || format!("the host `{host}` isn't a plain lower-case DNS name (no scheme, port, path, login or wildcard)");
+    if host.is_empty() || host.len() > 253 || !host.is_ascii() {
+        return Err(bad());
+    }
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Err(format!("the host `{host}` is an IP address, not a name"));
+    }
+    for label in host.split('.') {
+        if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
+            return Err(bad());
+        }
+        if !label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err(bad());
+        }
+    }
+    Ok(())
 }
 
 fn default_module() -> String {
@@ -755,6 +840,22 @@ impl Manifest {
             }
             (None, false) => {}
         }
+        // `net` is ABI 5's: the permission list is shared, so a manifest of an older ABI is refused by its version, not
+        // with "unknown permission", and the message says what to do about it.
+        let asks_net = self.asks_for("net");
+        if self.abi < 5 && (asks_net || self.net.is_some()) {
+            return Err(format!("a plugin of ABI {} can't ask for `net`: make it `abi: 5` and build it for the newer host", self.abi));
+        }
+        match (&self.net, asks_net) {
+            (Some(net), true) => net.check()?,
+            (None, true) => {
+                return Err("it asks for the `net` permission but has no `net` block: the hosts it may reach are there".into());
+            }
+            (Some(_), false) => {
+                return Err("it has a `net` block but doesn't ask for the `net` permission".into());
+            }
+            (None, false) => {}
+        }
         let mut seen = Vec::new();
         for f in &self.functions {
             check_id("a function id", &f.id)?;
@@ -831,6 +932,11 @@ impl Manifest {
         self.asks_for("update")
     }
 
+    /// Whether the manifest asks to reach its declared hosts: only a user's grant lets a request through.
+    pub fn asks_net(&self) -> bool {
+        self.asks_for("net")
+    }
+
     /// The channel the plugin would update through, when it declares one: an empty feed is no channel.
     pub fn update_feed(&self) -> Option<&UpdateFeed> {
         self.update.as_ref().filter(|u| !u.feed.trim().is_empty())
@@ -896,10 +1002,15 @@ pub(crate) fn check_https_url(what: &str, url: &str) -> Result<(), String> {
 fn check_declared_keys(value: &Value) -> Result<(), String> {
     let Some(object) = value.as_object() else { return Ok(()) };
     let abi = object.get("abi").and_then(Value::as_u64);
-    if abi == Some(4) {
+    if abi == Some(4) || abi == Some(5) {
         for key in object.keys() {
-            if !matches!(key.as_str(), "id" | "version" | "name" | "abi" | "module" | "permissions" | "update") {
-                return Err(format!("a plugin of ABI 4 can't declare `{key}` in plugin.json: move it to its `describe` answer"));
+            let allowed = matches!(key.as_str(), "id" | "version" | "name" | "abi" | "module" | "permissions" | "update")
+                || (abi == Some(5) && key == "net");
+            if !allowed {
+                return Err(format!(
+                    "a plugin of ABI {} can't declare `{key}` in plugin.json: move it to its `describe` answer",
+                    abi.unwrap_or_default()
+                ));
             }
         }
     } else if abi.is_some_and(|abi| abi <= 3) && !object.contains_key("functions") {
@@ -1493,5 +1604,98 @@ mod tests {
         // An older plugin still names its functions.
         let why = Manifest::parse(r#"{"id":"a","version":"1.0.0","name":"A","abi":3}"#, path).unwrap_err();
         assert!(why.contains("must declare `functions`"), "{why}");
+    }
+
+    /// An ABI 5 manifest that asks for `net`: the block, and no functions, as an ABI 4 manifest has none.
+    fn abi5_net(hosts: &[&str], methods: &[&str]) -> serde_json::Value {
+        serde_json::json!({
+            "id": "billing",
+            "version": "1.0.0",
+            "name": "Billing",
+            "abi": 5,
+            "module": "plugin.wasm",
+            "permissions": ["net"],
+            "net": {"hosts": hosts, "methods": methods}
+        })
+    }
+
+    #[test]
+    fn a_plugin_of_abi_five_may_reach_the_hosts_it_names_and_older_ones_may_not() {
+        // ABI 5 loads with one host and POST; no methods at all means GET.
+        let m = check(abi5_net(&["api.billing.example.org"], &["POST"])).unwrap();
+        let net = m.net.as_ref().unwrap();
+        assert!(m.asks_net() && net.allows("POST") && !net.allows("GET"));
+        let m = check(abi5_net(&["api.billing.example.org"], &[])).unwrap();
+        let net = m.net.as_ref().unwrap();
+        assert!(net.allows("GET") && !net.allows("POST"));
+        assert_eq!(net.method_names(), ["GET"]);
+        // The block and the permission go together.
+        let mut v = abi5_net(&["api.billing.example.org"], &[]);
+        v.as_object_mut().unwrap().remove("net");
+        let why = check(v).unwrap_err();
+        assert!(why.contains("asks for the `net` permission but has no `net` block"), "{why}");
+        let mut v = abi5_net(&["api.billing.example.org"], &[]);
+        v.as_object_mut().unwrap().remove("permissions");
+        let why = check(v).unwrap_err();
+        assert!(why.contains("doesn't ask for the `net` permission"), "{why}");
+        // An older ABI is refused by its version, with the block or without it, and the message says what to do.
+        let mut v = abi5_net(&["api.billing.example.org"], &[]);
+        v["abi"] = serde_json::json!(4);
+        let why = check(v).unwrap_err();
+        assert!(why.contains("ABI 4") && why.contains("`net`") && why.contains("abi: 5"), "{why}");
+        let mut v = abi5_net(&["api.billing.example.org"], &[]);
+        v["abi"] = serde_json::json!(4);
+        v.as_object_mut().unwrap().remove("net");
+        let why = check(v).unwrap_err();
+        assert!(why.contains("can't ask for `net`"), "{why}");
+        // The newest ABI this build speaks is 5; a newer one is refused at load.
+        let mut v = abi5_net(&["api.billing.example.org"], &[]);
+        v["abi"] = serde_json::json!(6);
+        let why = check(v).unwrap_err();
+        assert!(why.contains("host ABI 6"), "{why}");
+    }
+
+    #[test]
+    fn a_host_is_a_plain_lower_case_name_and_a_method_is_get_or_post() {
+        for bad in [
+            "",
+            "API.example.org",
+            "https://example.org",
+            "example.org:8443",
+            "example.org/x",
+            "user@example.org",
+            "*.example.org",
+            "exa_mple.org",
+            "127.0.0.1",
+            "example..org",
+            ".example.org",
+            "-example.org",
+            "example.org.",
+        ] {
+            assert!(check(abi5_net(&[bad], &[])).is_err(), "`{bad}` was taken as a host");
+        }
+        assert!(check(abi5_net(&[], &[])).is_err(), "no host at all is no `net`");
+        assert!(check(abi5_net(&["a.example.org"; 5], &[])).is_err(), "five hosts are too many");
+        assert!(check(abi5_net(&["a.example.org", "a.example.org"], &[])).is_err(), "a host twice");
+        for methods in [vec!["PUT"], vec!["get"], vec!["GET", "GET"], vec![""]] {
+            assert!(check(abi5_net(&["a.example.org"], &methods)).is_err(), "{methods:?} was taken as methods");
+        }
+        assert!(check(abi5_net(&["a.example.org", "b.example.org"], &["GET", "POST"])).is_ok());
+    }
+
+    #[test]
+    fn a_plugin_of_abi_five_keeps_only_the_manifest_keys_and_may_declare_net() {
+        let path = Path::new("plugin.json");
+        let text = r#"{"id":"billing","version":"1.0.0","name":"Billing","abi":5,"module":"plugin.wasm",
+            "permissions":["net"],"net":{"hosts":["api.billing.example.org"],"methods":["POST"]}}"#;
+        assert!(Manifest::parse(text, path).is_ok());
+        // A described key in `plugin.json` is still refused, as it is for ABI 4.
+        let with_description = text.replace("\"module\"", "\"description\":\"x\",\"module\"");
+        let why = Manifest::parse(&with_description, path).unwrap_err();
+        assert!(why.contains("can't declare `description`"), "{why}");
+        // A manifest of ABI 4 may not declare `net` in its file at all.
+        let older = text.replace("\"abi\":5", "\"abi\":4");
+        let why = Manifest::parse(&older, path).unwrap_err();
+        assert!(why.contains("`net`"), "{why}");
     }
 }

@@ -10,14 +10,25 @@ The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`r
   `crates/plugin-sdk`. `update_check` and `update_apply` are the exception to "everything is a command": the host reads
   the installed manifest's `update.feed`, and `update.rs` owns the network, the signature, the archive and the atomic
   folder swap; the guest never receives a URL, a file or a socket.
+- **ABI 5 adds the network, the storage and the instance id.** `manifest::Net` is the allowlist, `runtime::HOST` has
+  thirteen names (an ABI 1–2 module may import five, ABI 3–4 eight, ABI 5 all thirteen), and `storage.rs` owns
+  `.data/<id>/`. `Plugins::net_grant` and `Plugins::data_store` hand a call what it may use; the hour's request budget is
+  the window's, kept across readings of the folder.
 - **ABI 4 is described by the plugin.** An ABI 4 `plugin.json` carries only `id`, `version`, `name`, `abi`, `module`,
   `permissions` and `update`; `Plugins::add` runs `Runtime::describe` once before registering anything, with no session
   and `Limits::DESCRIBE` (50 M fuel, 0 commands), parses `Described`, merges it into the manifest and checks the
   manifest again. A missing or invalid answer fails the plugin (no panel, no commands) with the reason; ABI 1–3 keep
   the full-manifest path.
-- **No network of its own.** Only `Plugins::load_online`, which the desktop alone calls, gives the updater HTTPS (and not
-  with `BIMCRAFT_NO_UPDATE_CHECK` or in a Flatpak); every other way of reading the folder is offline, so a grant made in the
-  window never lets the CLI or the MCP server reach the network. A command a plugin runs finds no fetcher (`Session::geo`).
+- **No network unless `net` is granted, and only its hosts.** Only `Plugins::load_online`, which the desktop alone calls,
+  gives the updater HTTPS and an ABI 5 plugin its `net` network (and not with `BIMCRAFT_NO_UPDATE_CHECK` or in a Flatpak);
+  every other way of reading the folder is offline, so a grant made in the window never lets the CLI or the MCP server reach
+  the network. `bimcraft.http` is checked here — the manifest's hosts and methods, the user's grant, HTTPS only, three
+  headers, 64 KiB in, 256 KiB out, 15 s, 3 a call and 60 an hour — and never follows a redirect. A command a plugin runs
+  finds no fetcher (`Session::geo`).
+- **Storage is sandboxed.** `.data/<id>/` holds a plugin's storage and its installation id, and nothing else is reachable
+  from there: not the project, not `state.json`, not another plugin's folder. A write is atomic, the quota is checked here
+  (64 KiB, 256 keys, 8 KiB a value), and a file that doesn't parse is empty with one line in the log. It is not a
+  permission: every ABI 5 plugin has one, and Manage > Plugins clears it whole.
 - **No global state.** Plugins belong to a `Plugins` value and its commands to one `Session`; tests make a folder in a
   temporary directory, so two tests and two sessions never share a plugin.
 - **The disk is the core's word, not a list here.** A command that reads or writes files is marked on `Command.files`

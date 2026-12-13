@@ -39,6 +39,8 @@ hidapi = { version = "2.6.7", default-features = false, features = ["windows-nat
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# A test plugin of ABI 5 is written as WAT: `describe.wat` is the module the sandbox fixtures use.
+wat = "1"
 # `wgpu` lets a test render the window to a picture (looking at the result); `image` names the picture's type.
 egui_kittest = { workspace = true, features = ["wgpu"] }
 image = { version = "0.25", default-features = false }
