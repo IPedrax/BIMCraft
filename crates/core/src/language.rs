@@ -189,8 +189,8 @@ mod tests {
     fn dutch_words_and_locales_are_project_language() {
         let nl = Language::Dutch;
         assert_eq!((nl.code(), nl.label()), ("nl", "Nederlands"));
-        assert_eq!([nl.word("Level"), nl.word("UP"), nl.word("Room Schedule")], ["Niveau", "OMHOOG", "Ruimtelijst"]);
-        assert_eq!(nl.find("DEURENLIJST", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
+        assert_eq!([nl.word("Level"), nl.word("UP"), nl.word("Room Schedule")], ["Niveau", "OMHOOG", "Ruimtestaat"]);
+        assert_eq!(nl.find("DEURENSTAAT", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
         assert_eq!(["nl", "nl-BE", "nl-NL", "nl_BE.UTF-8", "dutch", "Nederlands", "NL"].map(Language::from_code), [Some(nl); 7]);
         assert!(Language::ALL.contains(&nl));
     }
