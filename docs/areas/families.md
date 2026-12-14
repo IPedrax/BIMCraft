@@ -1698,7 +1698,9 @@ Switch, Push button, Socket, Heater and Water heater are parametric: what the so
 count, protective contact, child protection and switch), the strokes switched by the type's values through each symbol's
 `visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
 `Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
-(0 right, 1 above, 2 left, 3 below), where it goes; a switch has a second label, `Circuit 2` and `Show Circuit 2`, for a
+(0 right, 1 above, 2 left, 3 below), where it goes (in the desktop, Ctrl+Space steps it round for the selected symbols, and
+Space does where it has nothing else to do: [shortcuts](shortcuts.md#fixed-keys-in-modify)); a switch has a second label,
+`Circuit 2` and `Show Circuit 2`, for a
 switch that serves two. An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
 socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
 freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
