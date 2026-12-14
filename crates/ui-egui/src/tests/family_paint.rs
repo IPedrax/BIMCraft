@@ -104,3 +104,32 @@ fn paint_lays_a_material_on_the_face_clicked_in_3d_and_undo_and_remove_paint_tak
     key(&mut h, egui::Key::Escape);
     assert_eq!(editor(&h).views.painting, None);
 }
+
+#[test]
+fn paper_families_cannot_start_face_paint_or_switch_to_3d() {
+    use bimcraft_core::family::Category;
+    for category in [Category::Annotation, Category::TitleBlock] {
+        let mut h = app("");
+        h.state_mut().new_family(category);
+        h.run();
+        let view = editor(&h).views.shown;
+        for (remove, action) in [(false, "Paint"), (true, "Remove Paint")] {
+            assert!(!h.state().family_find_actions().contains(&action));
+            h.state_mut().active_family_mut().unwrap().paint_tool(remove);
+            assert_eq!(editor(&h).views.painting, None);
+            assert_eq!(editor(&h).views.shown, view);
+        }
+    }
+}
+
+#[test]
+fn a_face_pick_uses_the_displayed_camera_while_the_view_turns() {
+    let (mut h, _pictures) = in_3d();
+    let drawn = editor(&h).drawn_3d().unwrap();
+    let ed = h.state_mut().active_family_mut().unwrap();
+    let model = &ed.scene3d.as_ref().unwrap().model;
+    let [w, h] = drawn.size;
+    ed.orbit.camera.as_mut().unwrap().azimuth += 0.3;
+    assert_eq!(ed.orbit.pick_camera(model, (w, h)), Some(drawn.cam));
+    assert!(ed.orbit.pick_camera(model, (w + 1, h)).is_none());
+}

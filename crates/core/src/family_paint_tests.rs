@@ -84,6 +84,43 @@ fn run(s: &mut Session, cmd: &str, p: Value) -> Value {
     s.execute(cmd, &p).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
 }
 
+#[test]
+fn loading_the_same_definition_twice_keeps_each_familys_painted_faces() {
+    let definition = family(json!([
+        boxed(json!([
+            {"face": {"side": gstr(1)}, "material": "Timber"},
+            {"face": {"cut": gstr(VOID), "face": {"side": gstr(21)}}, "material": "Steel"}
+        ])),
+        {"guid": gstr(VOID), "sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true}
+    ]));
+    let mut s = Session::new();
+    for name in ["Steel", "Timber", "Glass"] {
+        run(&mut s, "material", json!({"name": name, "color": [180, 140, 80]}));
+    }
+    run(&mut s, "family", json!({"name": "Z Original", "definition": &definition}));
+    run(&mut s, "family", json!({"name": "A Copy", "definition": &definition}));
+
+    let original = &s.model.families["Z Original"];
+    let copied = &s.model.families["A Copy"];
+    assert_eq!(original.forms[0].guid, guid(BOX));
+    assert_eq!(original.forms[1].guid, guid(VOID));
+    assert_ne!(copied.forms[0].guid, original.forms[0].guid);
+    assert_ne!(copied.forms[1].guid, original.forms[1].guid);
+    assert_ne!(copied.forms[0].sketch[0].guid, guid(1));
+    assert_ne!(copied.forms[1].sketch[0].guid, guid(21));
+
+    for family in [original, copied] {
+        let [target, cutter] = family.forms.as_slice() else { panic!("two forms") };
+        let side = FormFace::side(target.sketch[0].guid);
+        let cut = FormFace::Cut { by: cutter.guid, face: Box::new(FormFace::side(cutter.sketch[0].guid)) };
+        assert_eq!(target.paint.len(), 2);
+        let painted_faces = by_key(&pieces_of(family, "A")[0]);
+        assert_eq!(painted_faces[&side], "Timber");
+        assert_eq!(painted_faces[&cut], "Steel");
+    }
+    s.model.check().unwrap();
+}
+
 /// A project with family `Box` (one box and a void through it) and a component of it at the origin.
 fn project(paint: Value) -> (Session, u64) {
     let mut s = Session::new();

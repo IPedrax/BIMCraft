@@ -161,7 +161,7 @@ fn two_painted_faces_go_through_the_file_by_the_materials_guid() {
     assert!(e.contains(&id.to_string()), "{e}");
 }
 
-/// A build of 21 from before face paint doesn't know `face_paint`: it leaves the field out, lists it, and opens the component
+/// A build of 22 from before face paint doesn't know `face_paint`: it leaves the field out, lists it, and opens the component
 /// unpainted. Simulated with a field this build doesn't know in its place, which the lenient read treats the same way.
 #[test]
 fn a_build_that_doesnt_know_the_field_leaves_it_out_and_lists_it() {

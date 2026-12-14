@@ -427,10 +427,10 @@ fn a_swapped_shared_instance_keeps_its_element_guid_and_tag() {
 }
 
 #[test]
-fn a_file_with_family_type_values_says_format_21_and_holds_them() {
+fn a_file_with_family_type_values_says_format_22_and_holds_them() {
     let mut s = cabinet(false);
     run(&mut s, "family", json!({"name": "Cabinet", "types": {"Big": {"Handle": choice("Knob", "K")}}}));
-    // What a build of 21 from before family type values refuses to open: a family type parameter holding one, here its
+    // What a build of 22 from before family type values refuses to open: a family type parameter holding one, here its
     // default (filled when the instance was labelled) and a type's.
     let held = |f: &Value| -> Vec<Value> {
         let p = f["parameters"].as_array().unwrap().iter().find(|p| p["name"] == "Handle").unwrap().clone();
@@ -438,18 +438,18 @@ fn a_file_with_family_type_values_says_format_21_and_holds_them() {
     };
     let f = serde_json::to_value(&s.model.families["Cabinet"]).unwrap();
     assert!(held(&f).iter().all(|v| v.is_object()), "{:?}", held(&f));
-    assert_eq!(crate::model::FORMAT, 21);
+    assert_eq!(crate::model::FORMAT, 22);
     let text = s.model.to_json().unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
-    // Above 20: what 0.12 reads up to, so 0.12 says it was saved by a newer BIMCraft rather than misreading it.
-    assert_eq!(file["format"], json!(21));
+    // Readers through 21 report a newer file before reading any family type values.
+    assert_eq!(file["format"], json!(22));
     assert!(text.contains("\"label\": \"Handle\"") || text.contains("\"label\":\"Handle\""), "the label is in the file");
     let (back, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     back.check().unwrap();
     assert_eq!(serde_json::to_value(&back.families["Cabinet"].types).unwrap()["Big"]["Handle"], choice("Knob", "K"));
     let mut old = file.clone();
-    old["format"] = json!(22);
+    old["format"] = json!(crate::model::FORMAT + 1);
     assert!(Model::read(&old.to_string()).is_err(), "a newer file is refused");
 }
 

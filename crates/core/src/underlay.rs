@@ -372,7 +372,7 @@ fn restyle(m: &Model, u: &Underlay, raw: Drawing, view: View) -> Drawing {
     let fill = Rgb(wash(ink.0), wash(ink.1), wash(ink.2));
     let annotation = |id: Option<Id>| {
         id.and_then(|id| m.elements.get(id)).is_some_and(|e| {
-            let c = e.category();
+            let c = graphics::category_of(m, e);
             graphics::ANNOTATION.contains(&c) || matches!(c, "detailgroup" | "repeatingdetail" | "viewport")
         })
     };

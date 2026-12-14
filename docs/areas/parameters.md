@@ -129,12 +129,22 @@ change and taking the category off reach its values as they reach an element's; 
 `Model::name`, which `project_info` sets too. It can't be deleted or copied (`deletable`, and `Model::check` refuses a second); emptied, it
 says nothing. Revit's `OST_ProjectInformation` is ours by name (`NAMED_CATEGORIES`).
 
-A sheet's title box letters the client, then the number, status and issue date, right of the project's name (`sheet::title_block`). IFC
+A sheet's title block letters them through its labels, by the built-in names (Client Name, Project Number, Project Status,
+Project Issue Date, …: `title_block::BUILT_IN`), and the project parameters for `project` the family holds too. IFC
 writes the status as `IfcProject.Phase`, the building's name and an `IfcPostalAddress` (its lines) on `IfcBuilding`, every field as typed in
 `BIMCraft_ProjectInformation` on the project, and the project parameters in `Project Parameters` on the project, as any element's; the
 import reads them back, and from another program's file the phase, the building's name and its address (lines, postal code and town,
 region, country). Manage > Project Information (`crates/ui-egui/src/projectinfo.rs`) is the dialog: OK sends what changed in one
 `project_info`.
+
+## Sheets and title blocks
+
+As Revit's Sheets and Title Blocks categories: a project parameter for `sheet` has a value on each sheet (`modify {ids: [sheet],
+params}`, the sheet's Properties), and one for `titleblock` on each title block placed on a sheet (`Model::parameter_category` says
+`titleblock` for an annotation of a title block family, `annotation` for any other). A title block family that holds a parameter of
+the same name letters it in a label: the sheet's value for one for sheets, its own for one for title blocks, the project's
+information for one for `project` (`title_block::values_on`). A placed title block can't be given a value of one for sheets or the
+project (`title_block::read_from`), and its Properties leave those out.
 
 ## The window
 
@@ -166,4 +176,3 @@ table's narrow column goes through `wrapped`, which knows its height first: a ce
 - The definition's GUID through IFC: a project parameter's name goes out in its property set, its GUID doesn't, so one that has
   been through IFC is a new parameter. Requirements from IDS and URIs to bSDD build on that.
 - Schedules that span linked models by GUID.
-- Sheet parameters (Revit's Sheets category) and title-block labels a user places: the title box's layout is fixed.

@@ -559,7 +559,6 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.palette.properties", "Properties", Category::Palettes, ActionKind::Immediate, "Properties"),
     ("ui.palette.browser", "Project Browser", Category::Palettes, ActionKind::Immediate, "Project Browser"),
     ("ui.assistant", "Assistant", Category::Palettes, ActionKind::Immediate, "Assistant"),
-    ("ui.title_blocks", "Title Blocks", Category::Annotate, ActionKind::Dialog, "Title Blocks"),
     ("ui.snap.endpoints", "Snap to Endpoints", Category::Snaps, ActionKind::Immediate, "Snap to Endpoints"),
     ("ui.snap.midpoints", "Snap to Midpoints", Category::Snaps, ActionKind::Immediate, "Snap to Midpoints"),
     ("ui.snap.intersections", "Snap to Intersections", Category::Snaps, ActionKind::Immediate, "Snap to Intersections"),
@@ -2769,10 +2768,6 @@ impl BimApp {
                 }
                 true
             }
-            "ui.title_blocks" => {
-                self.open_title_blocks(None);
-                true
-            }
             "ui.manage.run_script" => {
                 self.open_run_script();
                 true
@@ -2824,7 +2819,7 @@ impl BimApp {
                 true
             }
             "title_block" => {
-                self.open_title_blocks(None);
+                self.title_block_tool();
                 true
             }
             "graphic_display_options" => {
