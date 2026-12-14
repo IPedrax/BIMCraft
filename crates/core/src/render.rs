@@ -6335,18 +6335,21 @@ fn painted_tops(d: &mut Drawing, m: &Model, c: &crate::model::Component, pieces:
     } else {
         (P2(0.0, 0.0), 0.0)
     };
-    for u in crate::component_geometry::up_faces(pieces) {
-        let Some(p) = pieces.get(u.piece) else { continue };
-        if u.z > cut + TOL || u.z < depth - TOL || u.shown.is_empty() {
-            continue;
-        }
+    // The material each face up is painted, as the 3D view shows it; only one between the cut and the depth whose material
+    // has a surface to draw is worked out further.
+    let named = |u: &crate::component_geometry::UpFace| -> Option<&crate::model::Material> {
+        let p = pieces.get(u.piece)?;
         let own = c.face_paint.iter().find(|q| q.form == p.form && q.nested == p.path && q.face == u.face).map(|q| q.material.as_str());
-        let name = own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()));
-        let Some(x) = name.and_then(|n| m.materials.get(n)) else { continue };
-        let pattern = x.surface_pattern.as_ref().and_then(|n| m.fill_patterns.get(n));
-        if pattern.is_none() && x.surface == Pattern::None {
+        let x = m.materials.get(own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()))?)?;
+        (x.surface_pattern.as_ref().is_some_and(|n| m.fill_patterns.contains_key(n)) || x.surface != Pattern::None).then_some(x)
+    };
+    let keep = |u: &crate::component_geometry::UpFace| u.z <= cut + TOL && u.z >= depth - TOL && named(u).is_some();
+    for u in crate::component_geometry::up_faces(pieces, &keep) {
+        if u.shown.is_empty() {
             continue;
         }
+        let Some(x) = named(&u) else { continue };
+        let pattern = x.surface_pattern.as_ref().and_then(|n| m.fill_patterns.get(n));
         match pattern {
             Some(pat) => fill_pattern(d, pat, &u.shown, &u.shown, FAINT, anchor),
             None => {

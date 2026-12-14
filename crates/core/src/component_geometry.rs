@@ -163,64 +163,66 @@ pub(crate) struct UpFace {
 }
 
 impl UpFace {
-    /// What of it a plan sees among `pieces` (the ones it draws, its own at its place): less what the other pieces higher
-    /// than it cover, and its own piece's faces among `up` higher than it.
-    fn seen(&self, pieces: &[Piece], up: &[UpFace]) -> Vec<Vec<P2>> {
+    /// What of it a plan sees among `pieces` (the ones it draws, its own at its place): less what each other piece higher than
+    /// it covers (`covers`, by the piece's place and this face's height), and its own piece's faces among `up` higher than it.
+    fn seen(&self, pieces: &[Piece], up: &[UpFace], covers: &mut dyn FnMut(usize, f64) -> std::rc::Rc<Vec<Vec<P2>>>) -> Vec<Vec<P2>> {
         let meets = |ring: &[P2]| self.rings.iter().any(|r| boxes_meet(r, ring));
-        // What a higher piece covers seen from above: its triangles that face up and reach over this face (so a hole through
-        // it covers nothing); a piece of no triangles (a plan's), its outline less its holes.
         let z = self.z;
-        let covers = |q: &Piece| -> Vec<Vec<P2>> {
-            if q.tris.is_empty() {
-                return q.holes.iter().fold(vec![q.outline.clone()], |rings, h| crate::walls::minus(&rings, h));
+        let mut over: Vec<Vec<P2>> = Vec::new();
+        for (j, q) in pieces.iter().enumerate() {
+            if j != self.piece && q.top > z + 1e-6 {
+                over.extend(covers(j, z).iter().filter(|r| meets(r)).cloned());
             }
-            let tris: Vec<Vec<P2>> = q
-                .tris
-                .iter()
-                .filter(|t| {
-                    use crate::view3d::{cross, sub};
-                    cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] > 1e-9 && t.iter().any(|p| p[2] > z + 1e-6)
-                })
-                .map(|t| t.iter().map(|p| P2(p[0], p[1])).collect())
-                .collect();
-            // Joined into the rings round them (few, where they were many), outer ones less the holes in them: each hole taken
-            // from the smallest outer ring round it only, so an island standing in a hole (itself an outer ring) still covers.
-            let rings = boundary(&tris);
-            let (outer, holes): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| crate::geom::area(r) > 0.0);
-            let mut left: Vec<Vec<Vec<P2>>> = outer.iter().map(|r| vec![r.clone()]).collect();
-            for h in &holes {
-                let mut h = h.clone();
-                h.reverse();
-                // Round it: holding most of its corners (a corner may touch the ring it is a hole in).
-                let round = |r: &[P2]| 2 * h.iter().filter(|p| crate::geom::contains(r, **p)).count() > h.len();
-                let around = outer
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| round(r))
-                    .min_by(|(_, a), (_, b)| crate::geom::area(a).total_cmp(&crate::geom::area(b)))
-                    .map(|(i, _)| i);
-                // None found round it (it shouldn't be), it is taken from them all, as before.
-                for (i, parts) in left.iter_mut().enumerate() {
-                    if around.is_none_or(|k| k == i) {
-                        *parts = crate::walls::minus(parts, &h);
-                    }
-                }
-            }
-            left.into_iter().flatten().collect()
-        };
-        let over: Vec<Vec<P2>> = pieces
-            .iter()
-            .enumerate()
-            .filter(|(j, q)| *j != self.piece && q.top > z + 1e-6)
-            .flat_map(|(_, q)| covers(q))
-            .chain(up.iter().filter(|v| v.piece == self.piece && v.z > z + 1e-6).flat_map(|v| v.tris.iter().cloned()))
-            .filter(|ring| meets(ring))
-            .collect();
+        }
+        over.extend(
+            up.iter().filter(|v| v.piece == self.piece && v.z > z + 1e-6).flat_map(|v| v.tris.iter()).filter(|r| meets(r)).cloned(),
+        );
         if over.is_empty() {
             return self.rings.clone();
         }
         over.iter().fold(self.tris.clone(), |left, ring| crate::walls::minus(&left, ring))
     }
+}
+
+/// What piece `q` covers seen from above over a face at height `z`: its triangles that face up and reach over it (so a hole
+/// through it covers nothing), joined into the rings round them; a piece of no triangles (a plan's), its outline less its holes.
+fn covers(q: &Piece, z: f64) -> Vec<Vec<P2>> {
+    if q.tris.is_empty() {
+        return q.holes.iter().fold(vec![q.outline.clone()], |rings, h| crate::walls::minus(&rings, h));
+    }
+    let tris: Vec<Vec<P2>> = q
+        .tris
+        .iter()
+        .filter(|t| {
+            use crate::view3d::{cross, sub};
+            cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] > 1e-9 && t.iter().any(|p| p[2] > z + 1e-6)
+        })
+        .map(|t| t.iter().map(|p| P2(p[0], p[1])).collect())
+        .collect();
+    // Joined into the rings round them (few, where they were many), outer ones less the holes in them: each hole taken from
+    // the smallest outer ring round it only, so an island standing in a hole (itself an outer ring) still covers.
+    let rings = boundary(&tris);
+    let (outer, holes): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| crate::geom::area(r) > 0.0);
+    let mut left: Vec<Vec<Vec<P2>>> = outer.iter().map(|r| vec![r.clone()]).collect();
+    for h in &holes {
+        let mut h = h.clone();
+        h.reverse();
+        // Round it: holding most of its corners (a corner may touch the ring it is a hole in).
+        let round = |r: &[P2]| 2 * h.iter().filter(|p| crate::geom::contains(r, **p)).count() > h.len();
+        let around = outer
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| round(r))
+            .min_by(|(_, a), (_, b)| crate::geom::area(a).total_cmp(&crate::geom::area(b)))
+            .map(|(i, _)| i);
+        // None found round it (it shouldn't be), it is taken from them all.
+        for (i, parts) in left.iter_mut().enumerate() {
+            if around.is_none_or(|k| k == i) {
+                *parts = crate::walls::minus(parts, &h);
+            }
+        }
+    }
+    left.into_iter().flatten().collect()
 }
 
 /// Whether the boxes round two sets of points overlap.
@@ -240,9 +242,10 @@ pub(crate) fn facing(n: [f64; 3], toward: [f64; 3]) -> bool {
     len > 1e-12 && (n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2]) / len >= 1f64.to_radians().cos()
 }
 
-/// The faces of `pieces` that face up within a degree ([`UpFace`]), each piece's by its key; a piece with no keys, its
-/// triangles one face, `all`.
-pub(crate) fn up_faces(pieces: &[Piece]) -> Vec<UpFace> {
+/// The faces of `pieces` that face up within a degree ([`UpFace`]), each piece's by its key (a piece with no keys, its
+/// triangles one face, `all`), those `keep` keeps: what a plan sees of each is worked out for those alone, every other face up
+/// still covering what lies under it.
+pub(crate) fn up_faces(pieces: &[Piece], keep: &dyn Fn(&UpFace) -> bool) -> Vec<UpFace> {
     use crate::view3d::{cross, sub};
     let mut out: Vec<UpFace> = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
@@ -272,15 +275,25 @@ pub(crate) fn up_faces(pieces: &[Piece]) -> Vec<UpFace> {
             u.tris.push(ring);
         }
     }
-    for u in &mut out {
-        u.rings = boundary(&u.tris);
+    let kept: Vec<usize> = (0..out.len()).filter(|i| keep(&out[*i])).collect();
+    // What each piece covers over a height, worked out once for every face at that height.
+    let mut covered: BTreeMap<(usize, u64), std::rc::Rc<Vec<Vec<P2>>>> = BTreeMap::new();
+    let mut cover =
+        |q: usize, z: f64| std::rc::Rc::clone(covered.entry((q, z.to_bits())).or_insert_with(|| std::rc::Rc::new(covers(&pieces[q], z))));
+    let mut shown = Vec::with_capacity(kept.len());
+    for &i in &kept {
+        out[i].rings = boundary(&out[i].tris);
+        shown.push(out[i].seen(pieces, &out, &mut cover));
     }
-    // What a plan sees of each among them.
-    let shown: Vec<Vec<Vec<P2>>> = out.iter().map(|u| u.seen(pieces, &out)).collect();
-    for (u, shown) in out.iter_mut().zip(shown) {
-        u.shown = shown;
-    }
-    out
+    let mut faces: Vec<Option<UpFace>> = out.into_iter().map(Some).collect();
+    kept.into_iter()
+        .zip(shown)
+        .filter_map(|(i, s)| {
+            let mut u = faces[i].take()?;
+            u.shown = s;
+            Some(u)
+        })
+        .collect()
 }
 
 /// The rings round triangles `tris` (each counter-clockwise), which share their edges' ends exactly: each edge no other
