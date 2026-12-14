@@ -26,15 +26,15 @@ msgstr ""
 msgid "Area"
 msgstr "Area"
 
-#: crates/core/src/family.rs:3883
+#: crates/core/src/family.rs:4008
 msgid "Arm Width"
 msgstr "Armstödsbredd"
 
-#: crates/core/src/family.rs:3927
+#: crates/core/src/family.rs:4052
 msgid "Base Cabinet"
 msgstr "Bänkskåp"
 
-#: crates/core/src/family.rs:3981
+#: crates/core/src/family.rs:4106
 msgid "Bathtub"
 msgstr "Badkar"
 
@@ -42,11 +42,11 @@ msgstr "Badkar"
 msgid "Beam"
 msgstr ""
 
-#: crates/core/src/family.rs:3868
+#: crates/core/src/family.rs:3993
 msgid "Bed"
 msgstr "Säng"
 
-#: crates/core/src/model.rs:6524
+#: crates/core/src/model.rs:6533
 msgid "Brick"
 msgstr "Tegel"
 
@@ -54,11 +54,11 @@ msgstr "Tegel"
 msgid "Brick 225 x 75"
 msgstr "Tegel 225 x 75"
 
-#: crates/core/src/commands.rs:8439
+#: crates/core/src/commands.rs:8451
 msgid "Camera"
 msgstr "Kamera"
 
-#: crates/core/src/family.rs:4170
+#: crates/core/src/family.rs:4295
 msgid "Casement Window"
 msgstr "Slagfönster"
 
@@ -71,7 +71,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Takarmatur"
 
-#: crates/core/src/render.rs:6081
+#: crates/core/src/render.rs:6158
 msgid "Ceiling Plan"
 msgstr "Undertaksplan"
 
@@ -83,11 +83,11 @@ msgstr "Centrum"
 msgid "Centre Lines"
 msgstr "Centrumlinjer"
 
-#: crates/core/src/model.rs:6532
+#: crates/core/src/model.rs:6541
 msgid "Ceramic tile"
 msgstr "Keramisk platta"
 
-#: crates/core/src/family.rs:3853
+#: crates/core/src/family.rs:3978
 msgid "Chair"
 msgstr "Stol"
 
@@ -117,11 +117,11 @@ msgstr ""
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/family.rs:3792
+#: crates/core/src/family.rs:3917
 msgid "Concrete"
 msgstr "Betong"
 
-#: crates/core/src/model.rs:6526
+#: crates/core/src/model.rs:6535
 msgid "Concrete block"
 msgstr "Betongblock"
 
@@ -130,15 +130,15 @@ msgstr "Betongblock"
 msgid "Connected Load (VA)"
 msgstr ""
 
-#: crates/core/src/model.rs:6540
+#: crates/core/src/model.rs:6549
 msgid "Copper"
 msgstr "Koppar"
 
-#: crates/core/src/commands.rs:2864
+#: crates/core/src/commands.rs:2876
 msgid "Copy"
 msgstr "Kopiera"
 
-#: crates/core/src/commands.rs:2873
+#: crates/core/src/commands.rs:2885
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -154,12 +154,12 @@ msgstr ""
 msgid "Crosshatch"
 msgstr "Korsskraffering"
 
-#: crates/core/src/commands.rs:2883
+#: crates/core/src/commands.rs:2895
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:7639
-#: crates/core/src/render.rs:8155
+#: crates/core/src/render.rs:7755
+#: crates/core/src/render.rs:8271
 msgid "DN"
 msgstr "NED"
 
@@ -186,11 +186,11 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21173
+#: crates/core/src/commands.rs:21186
 msgid "Dependent"
 msgstr "Beroende"
 
-#: crates/core/src/family.rs:3790
+#: crates/core/src/family.rs:3915
 msgid "Depth"
 msgstr "Djup"
 
@@ -199,12 +199,12 @@ msgstr "Djup"
 msgid "Description"
 msgstr ""
 
-#: crates/core/src/family.rs:3899
+#: crates/core/src/family.rs:4024
 msgid "Desk"
 msgstr "Skrivbord"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:20966
+#: crates/core/src/commands.rs:20979
 msgid "Detail"
 msgstr ""
 
@@ -240,15 +240,15 @@ msgstr "Dörrförteckning"
 msgid "Dot"
 msgstr "Punkt"
 
-#: crates/core/src/family.rs:4077
+#: crates/core/src/family.rs:4202
 msgid "Double Door"
 msgstr "Pardörr"
 
-#: crates/core/src/model.rs:5273
+#: crates/core/src/model.rs:5282
 msgid "Double Sliding"
 msgstr "Dubbelskjut"
 
-#: crates/core/src/model.rs:5271
+#: crates/core/src/model.rs:5280
 msgid "Double Swing"
 msgstr "Dubbelslag"
 
@@ -261,7 +261,7 @@ msgstr ""
 msgid "Earthing Electrode"
 msgstr "Jordelektrod"
 
-#: crates/core/src/model.rs:3102
+#: crates/core/src/model.rs:3111
 msgid "East"
 msgstr "Öster"
 
@@ -281,9 +281,9 @@ msgstr "Elbelysning"
 msgid "Electrical Power"
 msgstr "Elkraft"
 
-#: crates/core/src/commands.rs:20805
-#: crates/core/src/commands.rs:20833
-#: crates/core/src/commands.rs:26750
+#: crates/core/src/commands.rs:20818
+#: crates/core/src/commands.rs:20846
+#: crates/core/src/commands.rs:26911
 msgid "Elevation"
 msgstr "Fasad"
 
@@ -300,7 +300,7 @@ msgstr ""
 msgid "Existing"
 msgstr "Befintlig"
 
-#: crates/core/src/family.rs:3792
+#: crates/core/src/family.rs:3917
 msgid "Fabric"
 msgstr "Tyg"
 
@@ -308,11 +308,11 @@ msgstr "Tyg"
 msgid "Family"
 msgstr "Familj"
 
-#: crates/core/src/model.rs:5275
+#: crates/core/src/model.rs:5284
 msgid "Fixed"
 msgstr "Fast"
 
-#: crates/core/src/family.rs:4145
+#: crates/core/src/family.rs:4270
 msgid "Fixed Window"
 msgstr "Fast fönster"
 
@@ -328,7 +328,7 @@ msgstr "Golvbrunn"
 msgid "Floor Schedule"
 msgstr "Bjälklagsförteckning"
 
-#: crates/core/src/model.rs:5274
+#: crates/core/src/model.rs:5283
 msgid "Folding"
 msgstr "Vik"
 
@@ -340,15 +340,15 @@ msgstr ""
 msgid "Formwork Area"
 msgstr ""
 
-#: crates/core/src/family.rs:4017
+#: crates/core/src/family.rs:4142
 msgid "Frame Depth"
 msgstr "Karmdjup"
 
-#: crates/core/src/family.rs:4019
+#: crates/core/src/family.rs:4144
 msgid "Frame Material"
 msgstr "Karmmaterial"
 
-#: crates/core/src/family.rs:4017
+#: crates/core/src/family.rs:4142
 msgid "Frame Width"
 msgstr "Karmbredd"
 
@@ -364,17 +364,17 @@ msgstr ""
 msgid "Gate Valve"
 msgstr "Slidventil"
 
-#: crates/core/src/family.rs:4019
-#: crates/core/src/model.rs:4942
-#: crates/core/src/view3d.rs:2507
+#: crates/core/src/family.rs:4144
+#: crates/core/src/model.rs:4951
+#: crates/core/src/view3d.rs:2705
 msgid "Glass"
 msgstr "Glas"
 
-#: crates/core/src/model.rs:6563
+#: crates/core/src/model.rs:6572
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:6565
+#: crates/core/src/model.rs:6574
 msgid "Gravel"
 msgstr ""
 
@@ -431,10 +431,10 @@ msgstr ""
 msgid "Gross Floor Area"
 msgstr "Bruttoarea"
 
-#: crates/core/src/model.rs:6531
-#: crates/core/src/model.rs:6650
-#: crates/core/src/model.rs:6652
-#: crates/core/src/model.rs:6663
+#: crates/core/src/model.rs:6540
+#: crates/core/src/model.rs:6659
+#: crates/core/src/model.rs:6661
+#: crates/core/src/model.rs:6672
 msgid "Gypsum board"
 msgstr "Gipsskiva"
 
@@ -442,11 +442,11 @@ msgstr "Gipsskiva"
 msgid "Hairline"
 msgstr "Hårfin linje"
 
-#: crates/core/src/family.rs:3861
+#: crates/core/src/family.rs:3986
 msgid "Headboard Height"
 msgstr "Huvudgavelshöjd"
 
-#: crates/core/src/family.rs:307
+#: crates/core/src/family.rs:311
 msgid "Height"
 msgstr "Höjd"
 
@@ -498,24 +498,24 @@ msgstr ""
 msgid "Kitchen Sink"
 msgstr "Diskbänk"
 
-#: crates/core/src/family.rs:4019
+#: crates/core/src/family.rs:4144
 msgid "Leaf Material"
 msgstr "Dörrbladsmaterial"
 
-#: crates/core/src/family.rs:4017
+#: crates/core/src/family.rs:4142
 msgid "Leaf Thickness"
 msgstr "Dörrbladstjocklek"
 
-#: crates/core/src/family.rs:3791
+#: crates/core/src/family.rs:3916
 msgid "Leg Width"
 msgstr "Benbredd"
 
-#: crates/core/src/family.rs:3790
+#: crates/core/src/family.rs:3915
 msgid "Length"
 msgstr "Längd"
 
-#: crates/core/src/commands.rs:11535
-#: crates/core/src/model.rs:6791
+#: crates/core/src/commands.rs:11547
+#: crates/core/src/model.rs:6800
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Nivå"
@@ -544,7 +544,7 @@ msgstr ""
 msgid "Long Dash"
 msgstr "Långstreckad"
 
-#: crates/core/src/model.rs:6585
+#: crates/core/src/model.rs:6594
 msgid "MDF"
 msgstr ""
 
@@ -552,11 +552,11 @@ msgstr ""
 msgid "Mains"
 msgstr ""
 
-#: crates/core/src/model.rs:6596
+#: crates/core/src/model.rs:6605
 msgid "Marble"
 msgstr ""
 
-#: crates/core/src/model.rs:2324
+#: crates/core/src/model.rs:2329
 msgid "Mark"
 msgstr "Beteckning"
 
@@ -564,7 +564,7 @@ msgstr "Beteckning"
 msgid "Masking"
 msgstr "Maskering"
 
-#: crates/core/src/commands.rs:14954
+#: crates/core/src/commands.rs:14967
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Volymmodell"
@@ -594,11 +594,11 @@ msgstr "Medelbreda linjer"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:5583
-#: crates/core/src/commands.rs:24987
+#: crates/core/src/commands.rs:5595
+#: crates/core/src/commands.rs:25148
 #: crates/core/src/curtain.rs:135
-#: crates/core/src/family.rs:4019
-#: crates/core/src/model.rs:8835
+#: crates/core/src/family.rs:4144
+#: crates/core/src/model.rs:8873
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metall"
@@ -607,11 +607,11 @@ msgstr "Metall"
 msgid "Mounting Height"
 msgstr "Montagehöjd"
 
-#: crates/core/src/render.rs:5713
+#: crates/core/src/render.rs:5790
 msgid "NOT ENCLOSED"
 msgstr "EJ OMSLUTET"
 
-#: crates/core/src/model.rs:2325
+#: crates/core/src/model.rs:2330
 msgid "Name"
 msgstr "Namn"
 
@@ -623,7 +623,7 @@ msgstr "Nybyggnad"
 msgid "No"
 msgstr "Nej"
 
-#: crates/core/src/model.rs:3100
+#: crates/core/src/model.rs:3109
 msgid "North"
 msgstr "Norr"
 
@@ -635,8 +635,8 @@ msgstr ""
 msgid "Number"
 msgstr "Nummer"
 
-#: crates/core/src/model.rs:6584
-#: crates/core/src/model.rs:6661
+#: crates/core/src/model.rs:6593
+#: crates/core/src/model.rs:6670
 msgid "OSB"
 msgstr ""
 
@@ -644,7 +644,7 @@ msgstr ""
 msgid "Offset"
 msgstr "Förskjutning"
 
-#: crates/core/src/family.rs:311
+#: crates/core/src/family.rs:315
 #: crates/core/src/schedule.rs:226
 msgid "Opening Area"
 msgstr ""
@@ -683,7 +683,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:2891
+#: crates/core/src/commands.rs:2903
 msgid "Paste"
 msgstr ""
 
@@ -691,7 +691,7 @@ msgstr ""
 msgid "Patch Panel"
 msgstr "Patchpanel"
 
-#: crates/core/src/model.rs:6574
+#: crates/core/src/model.rs:6583
 msgid "Paving"
 msgstr ""
 
@@ -709,10 +709,10 @@ msgid "Phases"
 msgstr ""
 
 #: crates/core/src/framing.rs:1488
-#: crates/core/src/model.rs:6583
-#: crates/core/src/model.rs:6644
-#: crates/core/src/model.rs:6651
-#: crates/core/src/model.rs:6662
+#: crates/core/src/model.rs:6592
+#: crates/core/src/model.rs:6653
+#: crates/core/src/model.rs:6660
+#: crates/core/src/model.rs:6671
 msgid "Pine"
 msgstr ""
 
@@ -729,7 +729,7 @@ msgstr "Puts"
 msgid "Poles"
 msgstr ""
 
-#: crates/core/src/family.rs:3792
+#: crates/core/src/family.rs:3917
 msgid "Porcelain"
 msgstr "Porslin"
 
@@ -737,9 +737,9 @@ msgstr "Porslin"
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6031
-#: crates/core/src/commands.rs:6066
-#: crates/core/src/engine.rs:1453
+#: crates/core/src/commands.rs:6043
+#: crates/core/src/commands.rs:6078
+#: crates/core/src/engine.rs:1543
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -750,15 +750,15 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:12924
+#: crates/core/src/commands.rs:12937
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:5713
+#: crates/core/src/render.rs:5790
 msgid "REDUNDANT"
 msgstr "ÖVERFLÖDIGT"
 
-#: crates/core/src/family.rs:187
+#: crates/core/src/family.rs:191
 msgid "Rack"
 msgstr "Rack"
 
@@ -793,15 +793,15 @@ msgstr "Sättsteg"
 msgid "Role"
 msgstr ""
 
-#: crates/core/src/model.rs:5277
+#: crates/core/src/model.rs:5286
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/model.rs:6533
+#: crates/core/src/model.rs:6542
 msgid "Roof tiles"
 msgstr "Takpannor"
 
-#: crates/core/src/commands.rs:16331
+#: crates/core/src/commands.rs:16344
 msgid "Room"
 msgstr "Rum"
 
@@ -839,16 +839,16 @@ msgstr ""
 msgid "Scope Box"
 msgstr ""
 
-#: crates/core/src/model.rs:6529
+#: crates/core/src/model.rs:6538
 msgid "Screed"
 msgstr "Avjämningsmassa"
 
-#: crates/core/src/family.rs:3791
+#: crates/core/src/family.rs:3916
 msgid "Seat Height"
 msgstr "Sitthöjd"
 
-#: crates/core/src/commands.rs:20693
-#: crates/core/src/commands.rs:26749
+#: crates/core/src/commands.rs:20706
+#: crates/core/src/commands.rs:26910
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -858,7 +858,7 @@ msgstr "Sektion"
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/model.rs:5276
+#: crates/core/src/model.rs:5285
 msgid "Sectional"
 msgstr ""
 
@@ -919,9 +919,9 @@ msgstr "Visa tidigare + nytt"
 msgid "Shower"
 msgstr "Dusch"
 
-#: crates/core/src/model.rs:6588
-#: crates/core/src/model.rs:6649
-#: crates/core/src/model.rs:6659
+#: crates/core/src/model.rs:6597
+#: crates/core/src/model.rs:6658
+#: crates/core/src/model.rs:6668
 msgid "Siding"
 msgstr ""
 
@@ -929,19 +929,19 @@ msgstr ""
 msgid "Sill"
 msgstr "Bröstningshöjd"
 
-#: crates/core/src/family.rs:4055
+#: crates/core/src/family.rs:4180
 msgid "Single Door"
 msgstr "Enkeldörr"
 
-#: crates/core/src/model.rs:5272
+#: crates/core/src/model.rs:5281
 msgid "Sliding"
 msgstr "Skjut"
 
-#: crates/core/src/family.rs:4104
+#: crates/core/src/family.rs:4229
 msgid "Sliding Door"
 msgstr "Skjutdörr"
 
-#: crates/core/src/family.rs:4201
+#: crates/core/src/family.rs:4326
 msgid "Sliding Window"
 msgstr "Skjutfönster"
 
@@ -954,7 +954,7 @@ msgstr "Lutning"
 msgid "Slot"
 msgstr ""
 
-#: crates/core/src/family.rs:3885
+#: crates/core/src/family.rs:4010
 msgid "Sofa"
 msgstr "Soffa"
 
@@ -966,7 +966,7 @@ msgstr "Helfylld svart"
 msgid "Solid fill"
 msgstr "Helfyllning"
 
-#: crates/core/src/model.rs:3101
+#: crates/core/src/model.rs:3110
 msgid "South"
 msgstr "Söder"
 
@@ -990,7 +990,7 @@ msgstr ""
 msgid "Stock Length"
 msgstr ""
 
-#: crates/core/src/model.rs:5270
+#: crates/core/src/model.rs:5279
 msgid "Swing"
 msgstr "Slag"
 
@@ -998,7 +998,7 @@ msgstr "Slag"
 msgid "Switch"
 msgstr "Strömställare"
 
-#: crates/core/src/family.rs:3832
+#: crates/core/src/family.rs:3957
 msgid "Table"
 msgstr "Bord"
 
@@ -1006,7 +1006,7 @@ msgstr "Bord"
 msgid "Tee"
 msgstr "T-rör"
 
-#: crates/core/src/family.rs:3791
+#: crates/core/src/family.rs:3916
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
 msgstr "Tjocklek"
@@ -1023,7 +1023,7 @@ msgstr "Trefasuttag"
 msgid "Tile 300"
 msgstr "Platta 300"
 
-#: crates/core/src/family.rs:3792
+#: crates/core/src/family.rs:3917
 msgid "Timber"
 msgstr "Trä"
 
@@ -1032,7 +1032,7 @@ msgstr "Trä"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:12966
+#: crates/core/src/commands.rs:12979
 msgid "Toposolid"
 msgstr ""
 
@@ -1054,13 +1054,13 @@ msgstr "Plansteg"
 msgid "Trip"
 msgstr ""
 
-#: crates/core/src/model.rs:2326
+#: crates/core/src/model.rs:2331
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:7639
-#: crates/core/src/render.rs:8155
+#: crates/core/src/render.rs:7755
+#: crates/core/src/render.rs:8271
 msgid "UP"
 msgstr "UPP"
 
@@ -1072,7 +1072,7 @@ msgstr "Obegränsad höjd"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:21552
+#: crates/core/src/commands.rs:21565
 msgid "Unnamed"
 msgstr "Namnlös"
 
@@ -1102,7 +1102,7 @@ msgstr "Volym"
 msgid "Volume (m³)"
 msgstr ""
 
-#: crates/core/src/family.rs:3941
+#: crates/core/src/family.rs:4066
 msgid "WC"
 msgstr "WC"
 
@@ -1114,11 +1114,11 @@ msgstr "Vägg"
 msgid "Wall Schedule"
 msgstr "Väggförteckning"
 
-#: crates/core/src/family.rs:3913
+#: crates/core/src/family.rs:4038
 msgid "Wardrobe"
 msgstr "Garderob"
 
-#: crates/core/src/family.rs:3960
+#: crates/core/src/family.rs:4085
 msgid "Washbasin"
 msgstr "Tvättställ"
 
@@ -1126,7 +1126,7 @@ msgstr "Tvättställ"
 msgid "Waste (%)"
 msgstr ""
 
-#: crates/core/src/model.rs:6581
+#: crates/core/src/model.rs:6590
 msgid "Water"
 msgstr ""
 
@@ -1139,7 +1139,7 @@ msgstr "Vikt"
 msgid "Weight per Metre"
 msgstr ""
 
-#: crates/core/src/model.rs:3103
+#: crates/core/src/model.rs:3112
 msgid "West"
 msgstr "Väster"
 
@@ -1147,7 +1147,7 @@ msgstr "Väster"
 msgid "Wide Lines"
 msgstr "Breda linjer"
 
-#: crates/core/src/family.rs:306
+#: crates/core/src/family.rs:310
 msgid "Width"
 msgstr "Bredd"
 
@@ -1155,11 +1155,11 @@ msgstr "Bredd"
 msgid "Window Schedule"
 msgstr "Fönsterförteckning"
 
-#: crates/core/src/model.rs:6572
+#: crates/core/src/model.rs:6581
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/family.rs:3925
+#: crates/core/src/family.rs:4050
 msgid "Worktop"
 msgstr "Bänkskiva"
 
