@@ -115,6 +115,8 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_face_tests;
+#[cfg(test)]
 mod family_model_line_view_tests;
 #[cfg(test)]
 mod family_nested_tests;
