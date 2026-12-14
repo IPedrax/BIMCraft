@@ -2024,6 +2024,16 @@ impl Model {
     /// The project as a file holds it: every name of a library entry its GUID, and the values of project parameters
     /// keyed by theirs.
     pub fn to_json(&self) -> Result<String, String> {
+        self.to_json_as(false)
+    }
+
+    /// [`Model::to_json`] with the shared nested instances' elements written too, by the ids and GUIDs they have here: what a
+    /// Co-Work host sends a guest whole, so the guest's copy gives them the host's ids rather than ids of its own.
+    pub fn to_json_with_derived(&self) -> Result<String, String> {
+        self.to_json_as(true)
+    }
+
+    fn to_json_as(&self, derived: bool) -> Result<String, String> {
         let mut m = self.clone();
         m.sync_library();
         let lib = m.library.clone();
@@ -2039,7 +2049,7 @@ impl Model {
         m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
         // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
         let elements = std::mem::take(&mut m.elements);
-        crate::bimc::json(&m, &elements)
+        crate::bimc::json(&m, &elements, derived)
     }
 
     /// What a file's GUIDs name, named again, and what has no id and GUID given them: what [`Model::to_json`] did, undone.

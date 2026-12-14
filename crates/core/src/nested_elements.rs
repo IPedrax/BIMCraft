@@ -67,6 +67,14 @@ pub fn guid_of(host: Guid, path: &[Guid]) -> Guid {
     Guid::seeded(seed, path.len() as u64)
 }
 
+impl NestedChanges {
+    /// Only the elements brought up to date in place, none made or taken away: what a Co-Work guest takes of its own
+    /// working out, its elements and their ids being the host's.
+    pub fn changed_only(self) -> NestedChanges {
+        NestedChanges { changed: self.changed, ..NestedChanges::default() }
+    }
+}
+
 impl Model {
     /// The shared nested instances of component `c` (whose GUID is `host`), as the elements they are, worked out from it. None
     /// where they can't be worked out now (its family's values, a nested instance's values or place fail, or the nested builds
