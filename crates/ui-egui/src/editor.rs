@@ -21,6 +21,7 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod own_styles;
 mod pivot;
 mod purge;
 pub(crate) mod select_box;
@@ -815,6 +816,10 @@ pub(crate) enum Manage {
     ObjectStyles,
     Materials,
     Purge,
+    /// Additional Settings: the family's own line styles, line patterns and fill patterns (`own_styles.rs`).
+    LineStyles,
+    LinePatterns,
+    FillPatterns,
 }
 
 impl FamilyEditor {
@@ -2058,9 +2063,10 @@ impl BimApp {
     /// Manage's `m` from family document `ed` (FE-19): the project's Object Styles at the family's category, the project's
     /// Materials, each saying it changes the project now; or Purge Unused on the draft, leaving out what a placed component of
     /// the project's holds a value of.
-    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage) {
+    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage, doc: tabs::DocId) {
         let model = Arc::clone(&self.session.model);
         match m {
+            Manage::LineStyles | Manage::LinePatterns | Manage::FillPatterns => self.family_styles_dialog(ed, doc, m),
             Manage::ObjectStyles => {
                 self.object_styles_dialog =
                     Some(crate::objectstyles::ObjectStylesDialog::for_family(&model, ed.category.graphics_category()));
@@ -2104,7 +2110,7 @@ impl BimApp {
             return;
         };
         if let Some(m) = ask.manage {
-            self.family_manage(&mut ed, m);
+            self.family_manage(&mut ed, m, doc);
         }
         let base = Arc::clone(&self.session.model);
         let Asked {

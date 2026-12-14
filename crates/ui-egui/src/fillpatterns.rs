@@ -70,7 +70,7 @@ pub(crate) struct FillPatternsDialog {
     subject: Option<(usize, Vec<Id>)>,
     /// Edit Type's new name being typed, for a duplicate or a rename.
     naming: Naming,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     /// What the last import or export said, and whether something went wrong or was left out.
     note: Option<(String, bool)>,
     /// Whether the patterns of a file replace those of the same name in the draft; else they are left out.
@@ -85,6 +85,8 @@ pub(crate) struct FillPatternsDialog {
     picked: Vec<Id>,
     /// Redefine: the row whose pattern the lines picked make anew; none, New Pattern > Custom makes a new one.
     redefine: Option<usize>,
+    /// The family document whose own patterns and types it edits, from its Manage tab; none, the project's.
+    pub(crate) family: Option<crate::editor::tabs::DocId>,
 }
 
 /// What the Patterns tab's buttons ask of the app: a file to import from, or to export to; or the lines of a custom pattern,
@@ -107,10 +109,24 @@ enum Step {
 impl FillPatternsDialog {
     /// Open on the project's region types and fill patterns.
     pub(crate) fn new(m: &Model) -> FillPatternsDialog {
+        Self::of(&m.fill_patterns, &m.region_types)
+    }
+
+    /// Open on family document `doc`'s own, `patterns` and `types` (`editor/own_styles.rs`).
+    pub(crate) fn for_family(
+        doc: crate::editor::tabs::DocId,
+        patterns: &BTreeMap<String, FillPattern>,
+        types: &BTreeMap<String, FilledRegionType>,
+    ) -> FillPatternsDialog {
+        FillPatternsDialog { family: Some(doc), ..Self::of(patterns, types) }
+    }
+
+    /// Open on `fill_patterns` and `region_types`.
+    fn of(fill_patterns: &BTreeMap<String, FillPattern>, region_types: &BTreeMap<String, FilledRegionType>) -> FillPatternsDialog {
         let patterns: Vec<PatternRow> =
-            m.fill_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), pattern: p.clone() }).collect();
+            fill_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), pattern: p.clone() }).collect();
         let row = |n: &Option<String>| n.as_ref().and_then(|n| patterns.iter().position(|r| r.name == *n));
-        let types = (m.region_types.iter())
+        let types = (region_types.iter())
             .map(|(n, x)| TypeRow {
                 was: Some(n.clone()),
                 name: n.clone(),
@@ -122,7 +138,7 @@ impl FillPatternsDialog {
             })
             .collect();
         let gone = vec![false; patterns.len()];
-        let held = (m.fill_patterns.clone(), m.region_types.clone());
+        let held = (fill_patterns.clone(), region_types.clone());
         FillPatternsDialog {
             tab: 1,
             types,
@@ -139,6 +155,7 @@ impl FillPatternsDialog {
             made: None,
             picked: Vec::new(),
             redefine: None,
+            family: None,
         }
     }
 
@@ -212,8 +229,8 @@ impl FillPatternsDialog {
 
     /// What stops the draft being applied: a project that changed since it was opened (an agent's command, say), whose
     /// patterns and types the draft would undo or delete unseen; or a name left blank or used twice.
-    fn check(&self, m: &Model) -> Result<(), String> {
-        if self.held.0 != m.fill_patterns || self.held.1 != m.region_types {
+    pub(crate) fn check(&self, patterns: &BTreeMap<String, FillPattern>, types: &BTreeMap<String, FilledRegionType>) -> Result<(), String> {
+        if self.held.0 != *patterns || self.held.1 != *types {
             return Err(t("The project changed while this window was open: Cancel, and open it again.").to_string());
         }
         self.validate_names()
@@ -240,9 +257,20 @@ impl FillPatternsDialog {
         self.patterns.iter().enumerate().filter(|(i, _)| !self.gone[*i])
     }
 
+    /// The draft as a family holds it: its patterns and types, and the ones renamed (the name each had, the one it has).
+    pub(crate) fn drafted_for_family(&self) -> crate::editor::own_styles::FillDraft {
+        let patterns = self.live().map(|(_, r)| (r.name.clone(), r.pattern.clone())).collect();
+        let types = self.types.iter().map(|r| (r.name.clone(), self.region_type(r))).collect();
+        let renamed_patterns = self.live().filter_map(|(_, r)| r.was.clone().map(|w| (w, r.name.clone()))).collect();
+        let renamed_types = self.types.iter().filter_map(|r| r.was.clone().map(|w| (w, r.name.clone()))).collect();
+        crate::editor::own_styles::FillDraft { patterns, types, renamed_patterns, renamed_types }
+    }
+
     /// A type as the project would hold it, its patterns by their names in the draft.
     fn region_type(&self, r: &TypeRow) -> FilledRegionType {
-        let name = |i: Option<usize>| i.and_then(|i| self.patterns.get(i)).map(|p| p.name.clone());
+        let name = |i: Option<usize>| {
+            i.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i)).map(|p| p.name.clone())
+        };
         FilledRegionType {
             foreground: name(r.foreground),
             foreground_color: r.foreground_color,
@@ -522,6 +550,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
     );
     ui.add_space(4.0);
     let ink = ui.visuals().text_color();
+    let family = d.family;
     let (mut delete, mut redefine) = (None, None);
     // Edit Lines and Redefine share a column: one width, the wider name's, in any language.
     let row_width = [t("Edit Lines"), t("Redefine")]
@@ -567,7 +596,8 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
                 // imported or a starter's) is kept as it came.
                 if r.pattern.drawn.is_some() {
                     let tip = t("Pick the lines and the tile's corners again: the pattern keeps its name");
-                    if row_button(ui, t("Redefine"), tf("{}: Redefine", &[&who]), tip, row_width) {
+                    let on = family.is_none();
+                    if ui.add_enabled_ui(on, |ui| row_button(ui, t("Redefine"), tf("{}: Redefine", &[&who]), tip, row_width)).inner {
                         redefine = Some(i);
                     }
                 } else if r.pattern.whole_lines() {
@@ -609,7 +639,9 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
             simple =
                 ui.button(t("Simple Lines")).on_hover_text(t("Parallel lines at an angle and a spacing, crosshatched or not")).clicked();
             let tip = t("Made of detail lines picked in the plan, repeating the rectangle between two corners");
-            if ui.button(t("Custom")).on_hover_text(tip).clicked() {
+            let custom = ui.add_enabled(family.is_none(), Button::new(t("Custom"))).on_hover_text(tip);
+            let custom = custom.on_disabled_hover_text(t("The lines are picked in a project's plan: make the pattern there."));
+            if custom.clicked() {
                 (d.redefine, ask) = (None, Some(FileAsk::Custom));
             }
         });
@@ -753,10 +785,16 @@ impl BimApp {
             Some(Step::Drop) => (d.made, d.redefine) = (None, None),
             None => {}
         }
-        let failed = (ok || apply) && !self.apply_fill_patterns(&mut d, apply);
+        let failed = (ok || apply)
+            && !match d.family {
+                Some(doc) => self.apply_family_fill_patterns(&mut d, doc, apply),
+                None => self.apply_fill_patterns(&mut d, apply),
+            };
+        // A family's closes with its document.
+        let gone = d.family.is_some_and(|doc| self.family_of(doc).is_none());
         // The draft is read only for the file it is exported to.
         let drafted = matches!(ask, Some(FileAsk::Export)).then(|| d.drafted());
-        if failed || !(ok || cancel || r.should_close()) {
+        if !gone && (failed || !(ok || cancel || r.should_close())) {
             self.fill_patterns_dialog = Some(d);
         }
         match (ask, drafted) {
@@ -861,7 +899,8 @@ impl BimApp {
         d.types.iter_mut().for_each(|r| r.name = r.name.trim().to_string());
         d.patterns.iter_mut().for_each(|r| r.name = r.name.trim().to_string());
         let selected = d.subject.as_ref().and_then(|(i, ids)| d.types.get(*i).map(|r| (r.name.clone(), ids.clone())));
-        let done = d.check(&self.session.model).and_then(|()| {
+        let checked = d.check(&self.session.model.fill_patterns, &self.session.model.region_types);
+        let done = checked.and_then(|()| {
             let mut commands = d.commands(&self.session.model);
             if let Some((name, ids)) = &selected
                 && !ids.is_empty()

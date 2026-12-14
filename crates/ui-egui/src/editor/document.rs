@@ -943,6 +943,42 @@ impl BimApp {
                     if big_button(ui, Icon::Materials, "Materials", self.materials_dialog.is_some(), tip).clicked() {
                         ed.ask.manage = Some(Manage::Materials);
                     }
+                    // Additional Settings, as Revit's family document has them: on the family's own (`own_styles.rs`).
+                    let open = self.line_styles_dialog.as_ref().is_some_and(|d| d.family.is_some())
+                        || self.fill_patterns_dialog.as_ref().is_some_and(|d| d.family.is_some());
+                    let tip = msg!(
+                        "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
+                    );
+                    let r = big_button(ui, Icon::AnnotationSettings, msg!("Additional Settings"), open, tip);
+                    ribbon::choices(ui, &r, false, |ui| {
+                        ui.set_width(200.0);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let rows = [
+                            (
+                                Icon::ThinLines,
+                                "Line Styles",
+                                msg!("Line Styles: the family's own, the pen, colour and line pattern its lines draw in"),
+                                Manage::LineStyles,
+                            ),
+                            (
+                                Icon::LinePatterns,
+                                "Line Patterns",
+                                msg!("Line Patterns: the family's own dashes, dots and spaces"),
+                                Manage::LinePatterns,
+                            ),
+                            (
+                                Icon::FillPatterns,
+                                msg!("Fill Patterns"),
+                                msg!("Fill Patterns: the family's own, which its fills are hatched with"),
+                                Manage::FillPatterns,
+                            ),
+                        ];
+                        for (icon, label, tip, m) in rows {
+                            if crate::list_row(ui, icon, label, false, tip).clicked() {
+                                ed.ask.manage = Some(m);
+                            }
+                        }
+                    });
                     let tip = msg!("Project Units: the units, rounding and places each kind of value is shown in, the project's");
                     if big_button(ui, Icon::Units, msg!("Project Units"), self.project_units.is_some(), tip).clicked() {
                         self.open_project_units();
@@ -2132,7 +2168,7 @@ impl BimApp {
         }
         // Manage's (FE-19), outside a sketch.
         if !ed.sketching() {
-            out.extend(["Object Styles", "Materials", "Project Units", "Purge Unused"]);
+            out.extend(["Object Styles", "Materials", "Project Units", "Purge Unused", "Line Styles", "Line Patterns", "Fill Patterns"]);
         }
         // The view shown's graphics, for the session: Visibility/Graphics, {3D}'s visual styles and Graphic Display Options,
         // the floor plan's View Range, Hide in View and its undoing, Reveal Hidden Elements and Override Graphics, in a family
@@ -2238,11 +2274,14 @@ impl BimApp {
                     _ => ed.open_select_by_id(),
                 }
             }
-            "Object Styles" | "Materials" | "Purge Unused" => {
+            "Object Styles" | "Materials" | "Purge Unused" | "Line Styles" | "Line Patterns" | "Fill Patterns" => {
                 let Some(ed) = self.active_family_mut() else { return false };
                 ed.ask.manage = Some(match action {
                     "Object Styles" => super::Manage::ObjectStyles,
                     "Materials" => super::Manage::Materials,
+                    "Line Styles" => super::Manage::LineStyles,
+                    "Line Patterns" => super::Manage::LinePatterns,
+                    "Fill Patterns" => super::Manage::FillPatterns,
                     _ => super::Manage::Purge,
                 });
             }
