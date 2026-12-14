@@ -809,11 +809,14 @@ impl BimApp {
                 None => node.on,
             };
             // The picked row: the card's own colour inside, its border and its text the accent.
-            let r = ui
-                .scope(|ui| {
-                    let v = ui.visuals_mut();
-                    v.selection.bg_fill = pal().surface;
-                    v.selection.stroke = Stroke::new(1.0, pal().accent_ink);
+            let picked_look = ui.visuals().selection;
+            {
+                let v = ui.visuals_mut();
+                v.selection.bg_fill = pal().surface;
+                v.selection.stroke = Stroke::new(1.0, pal().accent_ink);
+            }
+            let r = {
+                {
                     if let Some(drag) = node.drag.clone() {
                         // The row senses the drag from the start: one widget with one id and one
                         // accessibility node, so a press and release still opens the schedule.
@@ -836,8 +839,9 @@ impl BimApp {
                     } else {
                         ui.selectable_label(on, text)
                     }
-                })
-                .inner;
+                }
+            };
+            ui.visuals_mut().selection = picked_look;
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let row_clicked = if node.drag.is_some() {

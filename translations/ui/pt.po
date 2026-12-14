@@ -6309,7 +6309,7 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:554
 msgid "Crop Region Visible"
-msgstr ""
+msgstr "Região de corte visível"
 
 #: crates/core/src/commands.rs:2052
 #: crates/ui-egui/src/lib.rs:6311
