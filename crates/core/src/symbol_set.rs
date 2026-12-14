@@ -5,12 +5,18 @@
 //! schema (mm, y up). Switches, push buttons, sockets, heaters and water heaters are parametric families, their variants
 //! types; every family has an instance `Circuit` label it shows on `Show Circuit`, beside it as `Label Position` says; the
 //! socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator, freezer) have 3D forms and a
-//! power connector. `arei` is the set's old name, still taken.
+//! power connector. `arei` is the set's old name, still taken. A device's `Circuit` follows the circuits it is on
+//! ([`circuit_labels`] and [`write_labels`], which the engine runs after every command).
+
+use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
+use crate::electrical::Circuit;
 use crate::family::{Category, Family};
+use crate::ids::{Changed, Guid};
 use crate::language::Language;
+use crate::model::{Element, Id, MAX_TEXT, Model};
 
 /// The sets a project may load, by the name `symbol_set` takes.
 pub const SETS: &[&str] = &["iec60617"];
@@ -142,6 +148,97 @@ pub fn families(set: &str, names: Names) -> Vec<(String, Family)> {
 fn add(parameters: &mut Vec<Value>, p: Value) {
     if !parameters.iter().any(|x| x.get("name") == p.get("name")) {
         parameters.push(p);
+    }
+}
+
+/// The instance parameter a symbol-set device shows its circuits by, and the one that shows it.
+pub const CIRCUIT: &str = "Circuit";
+pub const SHOW_CIRCUIT: &str = "Show Circuit";
+
+/// A device's circuit label: its circuits' names (a circuit with none by its number) in order of number, parted by ", ",
+/// and at most [`MAX_TEXT`] characters, as a text parameter holds.
+pub fn circuit_label<'a>(circuits: impl IntoIterator<Item = &'a Circuit>) -> String {
+    let mut on: Vec<(u32, String)> =
+        circuits.into_iter().map(|c| (c.number, if c.name.is_empty() { c.number.to_string() } else { c.name.clone() })).collect();
+    on.sort();
+    let joined = on.into_iter().map(|(_, t)| t).collect::<Vec<_>>().join(", ");
+    joined.chars().take(MAX_TEXT).collect()
+}
+
+/// Whether components of family `name` show a circuit label of their own: an instance `Circuit` and `Show Circuit`.
+fn labelled(m: &Model, name: &str) -> bool {
+    m.families.get(name).is_some_and(|f| [CIRCUIT, SHOW_CIRCUIT].iter().all(|n| f.parameters.iter().any(|p| p.instance && p.name == *n)))
+}
+
+/// The devices whose circuits changed from `before` to `m` (made, changed, deleted, by whatever command) and whose label
+/// isn't what their circuits now make it: each with that label, none for a device on no circuit now. Only devices in a
+/// changed circuit, before or after, are looked at, so one never on a circuit keeps what was typed; what a circuit holds
+/// that is no element, no labelled component or a member of a group (whose members are its type's) is passed over.
+pub(crate) fn circuit_labels(m: &Model, before: &Model) -> Vec<(Id, Option<String>)> {
+    let changed: Vec<Id> = match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) => ids.into_iter().collect(),
+        // Everything may have changed: the circuits, which are few (`derived::RARE`), compared.
+        Changed::All => {
+            let ids: BTreeSet<Id> = m.rare("circuit").into_iter().chain(before.rare("circuit")).collect();
+            ids.into_iter().filter(|id| m.elements.get(*id) != before.elements.get(*id)).collect()
+        }
+    };
+    let mut devices: BTreeSet<Guid> = BTreeSet::new();
+    for id in changed {
+        for e in [before.elements.get(id), m.elements.get(id)] {
+            if let Some(Element::Circuit(c)) = e {
+                devices.extend(c.devices.iter().copied());
+            }
+        }
+    }
+    if devices.is_empty() {
+        return Vec::new();
+    }
+    let look = m.lookup();
+    let mut out = Vec::new();
+    for g in devices {
+        let Some(id) = m.elements.id(g) else { continue };
+        let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+        if !labelled(m, &c.family) {
+            continue;
+        }
+        let (mut on, mut grouped) = (Vec::new(), false);
+        for r in look.referrers(&g) {
+            match m.elements.get(r) {
+                Some(Element::Circuit(x)) if x.devices.contains(&g) => on.push(x),
+                Some(e) if crate::groups::instance(e).is_some() => grouped = true,
+                _ => {}
+            }
+        }
+        if grouped {
+            continue;
+        }
+        let label = Some(circuit_label(on)).filter(|t| !t.is_empty());
+        let has = c.params.get(CIRCUIT).and_then(Value::as_str);
+        let shown = label.is_none() || c.params.contains_key(SHOW_CIRCUIT);
+        if has == label.as_deref() && shown {
+            continue;
+        }
+        out.push((id, label));
+    }
+    out
+}
+
+/// The labels [`circuit_labels`] found, written: `Show Circuit` is turned on where the device holds no value of it, so a label
+/// the user turned off stays off; a device on no circuit now loses its own `Circuit` (the family's value shows); `Circuit 2`, a
+/// switch's other label, is the user's. The engine runs the two after every command ([`crate::engine::Session`]'s `perform`).
+pub(crate) fn write_labels(m: &mut Model, labels: Vec<(Id, Option<String>)>) {
+    for (id, label) in labels {
+        let Some(Element::Component(c)) = m.elements.get_mut(id) else { continue };
+        match label {
+            Some(t) => {
+                c.params.insert(CIRCUIT.into(), json!(t));
+                c.params.entry(SHOW_CIRCUIT.to_string()).or_insert(json!(true));
+            }
+            None => {
+                c.params.remove(CIRCUIT);
+            }
+        }
     }
 }
 
