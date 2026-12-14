@@ -3031,7 +3031,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7506
+#: crates/core/src/model.rs:7473
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -18917,7 +18917,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7474
+#: crates/core/src/model.rs:7441
 msgid "Reading elements"
 msgstr ""
 
@@ -18967,7 +18967,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7518
+#: crates/core/src/model.rs:7485
 msgid "Reading the project"
 msgstr ""
 

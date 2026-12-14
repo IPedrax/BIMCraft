@@ -7179,39 +7179,6 @@ impl Model {
         })
     }
 
-    /// Takes the joins and cuts (T23) that name a curtain wall or a wall in a curtain panel's place off the elements that hold
-    /// them, and says where each was, as a file's left-out parts are named.
-    pub(crate) fn drop_curtain_joins(&mut self) -> Vec<String> {
-        let refused = |m: &Model, g: &Guid| m.elements.id(*g).is_some_and(|id| m.curtain_refusal(id).is_some());
-        let mut gone = Vec::new();
-        let ids: Vec<Id> = self.elements.keys().copied().collect();
-        for id in ids {
-            let curtain = self.curtain_refusal(id).is_some();
-            let joins: Vec<Guid> = self.elements.get(id).map(|e| e.joined_by().to_vec()).unwrap_or_default();
-            let keep: Vec<Guid> = joins.iter().copied().filter(|g| !curtain && !refused(self, g)).collect();
-            let cuts = self.wall(id).map(|w| w.void_cuts.len()).unwrap_or(0);
-            let cut = curtain && cuts > 0;
-            if keep.len() == joins.len() && !cut {
-                continue;
-            }
-            for (i, g) in joins.iter().enumerate().rev() {
-                if !keep.contains(g) {
-                    gone.push(format!("/elements/{id}/joined_by/{i}"));
-                }
-            }
-            if let Some(list) = self.elements.get_mut(id).and_then(Element::joined_by_mut) {
-                *list = keep;
-            }
-            if cut {
-                gone.extend((0..cuts).rev().map(|i| format!("/elements/{id}/void_cuts/{i}")));
-                if let Some(Element::Wall(w)) = self.elements.get_mut(id) {
-                    w.void_cuts.clear();
-                }
-            }
-        }
-        gone
-    }
-
     /// Why Join Geometry and Cut Geometry (T23) leave element `id` alone though it is a wall: a curtain wall (its type has a
     /// pattern), whose own solid is never drawn, only its panels and mullions, so what it cut out of another would be a block no
     /// one sees; or a wall standing in a curtain panel's place (`panel_of`), which is its curtain wall's. None for any other.
@@ -7660,9 +7627,6 @@ impl Model {
             f.give_inner_guids();
         }
         m.pinned.retain(|g| m.elements.id(*g).is_some());
-        // A join or a cut (T23) of a curtain wall, or of a wall in a curtain panel's place, which a build before they were
-        // refused could save: left out, and the rest of the file opens ([`Model::curtain_refusal`]).
-        left_out.extend(m.drop_curtain_joins());
         // A family's instances placed against an origin that isn't its own (a file of a build that placed every family by its
         // datums, whose family had a plane marked as defining the origin) stay where they were drawn (O1).
         m.settle_origins(None);

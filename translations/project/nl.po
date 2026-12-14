@@ -366,7 +366,7 @@ msgstr "Schuifafsluiter"
 
 #: crates/core/src/family.rs:4019
 #: crates/core/src/model.rs:5042
-#: crates/core/src/view3d.rs:2647
+#: crates/core/src/view3d.rs:2650
 msgid "Glass"
 msgstr "Glas"
 
@@ -598,7 +598,7 @@ msgstr "Membraan"
 #: crates/core/src/commands.rs:25050
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4019
-#: crates/core/src/model.rs:9001
+#: crates/core/src/model.rs:8965
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metaal"
