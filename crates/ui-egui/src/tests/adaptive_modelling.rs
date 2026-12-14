@@ -898,7 +898,7 @@ fn adaptive_review_plane_pick_owns_hover_and_tab_over_an_element() {
 fn adaptive_review_viewcube_owns_hover_and_tab_over_an_element() {
     let (mut h, _) = pick_points([]);
     let m = &h.state().active_family().unwrap().modeller;
-    let at = crate::orbit::Orbit::cube_rect(m.rect).center();
+    let at = crate::view_house::rect(m.rect, crate::view_house::corner(m.rect)).expect("the view house shows").center();
     let pixel = at - m.rect.min;
     let cam = m.camera.unwrap();
     let world = cam.unproject((f64::from(pixel.x), f64::from(pixel.y)));
@@ -919,7 +919,7 @@ fn adaptive_review_viewcube_covers_the_placement_plane_highlight() {
     let ed = h.state_mut().active_family_mut().unwrap();
     let m = &mut ed.modeller;
     m.picking_plane = true;
-    let cube = crate::orbit::Orbit::cube_rect(m.rect).center();
+    let cube = crate::view_house::rect(m.rect, crate::view_house::corner(m.rect)).expect("the view house shows").center();
     let canvas = m.rect.center();
     let cam = m.camera.unwrap();
     let d = ed.adaptive.as_mut().unwrap();
