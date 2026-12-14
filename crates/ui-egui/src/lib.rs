@@ -98,6 +98,7 @@ mod phasing;
 mod plugins;
 mod popup;
 mod presets;
+mod project_tab;
 pub mod project_templates;
 mod project_units;
 mod projectinfo;
@@ -578,6 +579,9 @@ const SHORTCUTS: [(&str, &str); 69] = [
 
 /// How far an arrow key nudges the selection on screen, in pixels, before [`nudge_step`] rounds it to a length.
 const NUDGE_PX: f64 = 10.0;
+
+/// The instance parameter that places a plan symbol's circuit label (IEC 60617's symbol set): 0 right, 1 above, 2 left, 3 below.
+const LABEL_POSITION: &str = "Label Position";
 
 /// The commands that make annotation in a plan, which `BimApp::run` puts in the ceiling plan when it is the view on screen.
 const CEILING_ANNOTATION: [&str; 10] = [
@@ -1185,6 +1189,8 @@ pub struct BimApp {
     tab_cycle: bool,
     /// Shift+Tab pressed over the plan: cycle the lines of the wall under the pointer, mid-chain or before the first point.
     face_cycle: bool,
+    /// Preselection in the active project model view.
+    project_tab: project_tab::Cycle,
     /// What a window handed over that `pace` kept back for the frames after the one it came in.
     held: Vec<Event>,
     /// The Keyboard Shortcuts dialog is open (KS); the Manage tab drops its Project Units menu open
@@ -2286,6 +2292,7 @@ impl BimApp {
             link_box: None,
             tab_cycle: false,
             face_cycle: false,
+            project_tab: Default::default(),
             held: Vec::new(),
             show_shortcuts: false,
             shortcuts: shortcuts::Shortcuts::default(),
@@ -3604,6 +3611,18 @@ impl BimApp {
         {
             pressed(Modifiers::NONE, Key::Space);
         }
+        // Space in Modify that neither turned nor flipped the selection steps its symbols' labels round; Ctrl+Space always does.
+        if self.tool == Tool::Modify && ctx.input(|i| i.events.iter().any(plain_space)) && self.flippable().is_empty() && self.label_cycle()
+        {
+            pressed(Modifiers::NONE, Key::Space);
+        }
+        let ctrl_space = |e: &Event| {
+            matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers, .. }
+                if modifiers.command && !modifiers.alt && !modifiers.shift)
+        };
+        if self.tool == Tool::Modify && ctx.input(|i| i.events.iter().any(ctrl_space)) && self.label_cycle() {
+            pressed(Modifiers::COMMAND, Key::Space);
+        }
         // Space while rotating: on a sheet a quarter turn of the viewport, and the tool stays; elsewhere the next click
         // places the centre, as Revit's Space does.
         let on_sheet = matches!(self.sheet, Sheet::Paper(_));
@@ -4054,6 +4073,7 @@ impl BimApp {
     }
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
+        self.project_tab.clear();
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
             self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true };
             return;
@@ -4393,6 +4413,42 @@ impl BimApp {
             .collect()
     }
 
+    /// The selected components whose family has an instance `Label Position` (IEC 60617's plan symbols: 0 right, 1 above, 2
+    /// left, 3 below), each with the position after the one it has: its own value, else the family's, else right. A value
+    /// out of the four counts round from where it falls.
+    fn label_steps(&self) -> Vec<(Id, i64)> {
+        let m = &self.session.model;
+        let position = |v: &Value| v.as_i64().or_else(|| v.as_f64().filter(|f| f.is_finite()).map(|f| f.floor() as i64));
+        self.selection
+            .iter()
+            .filter_map(|id| {
+                let Some(Element::Component(c)) = m.elements.get(*id) else { return None };
+                let param = m.families.get(&c.family)?.parameters.iter().find(|p| p.instance && p.name == LABEL_POSITION)?;
+                let now = c.params.get(LABEL_POSITION).and_then(position).or_else(|| position(&param.value)).unwrap_or(0);
+                Some((*id, (now.rem_euclid(4) + 1) % 4))
+            })
+            .collect()
+    }
+
+    /// Steps the selected symbols' labels round, right, above, left, below, in one Undo step: Ctrl+Space in Modify, or Space
+    /// where it has nothing else to do. Whether there was a label to step.
+    fn label_cycle(&mut self) -> bool {
+        if self.tool != Tool::Modify || self.sketch.is_some() || self.selection.is_empty() {
+            return false;
+        }
+        let steps = self.label_steps();
+        if steps.is_empty() {
+            return false;
+        }
+        let commands: Vec<(&str, Value)> =
+            steps.iter().map(|(id, next)| ("modify", json!({"id": id, "params": {LABEL_POSITION: next}}))).collect();
+        match self.exec_batch(LABEL_POSITION, &commands) {
+            Ok(_) => self.status = Status::default(),
+            Err(e) => self.status = Status { text: e, error: true },
+        }
+        true
+    }
+
     /// Space in Modify on a selection with nothing to flip: a quarter turn counter-clockwise, as Revit's Space gives a component
     /// taken up again. While the selection is dragged it turns as it goes, about the one element's own point (a component's or
     /// a column's), else about the point it was taken by, and the drag goes on with it turned. Not dragged, one component or
@@ -4557,7 +4613,7 @@ impl BimApp {
             return;
         }
         // Esc lets Tab's chain go without touching the selection.
-        if self.sketch.as_mut().is_some_and(|sk| sk.chain_clear()) || self.canvas.chain_clear() {
+        if self.sketch.as_mut().is_some_and(|sk| sk.chain_clear()) || self.canvas.chain_clear() || self.project_tab.clear() {
             self.status = Status::default();
             return;
         }
@@ -4806,6 +4862,9 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
+        if sheet != self.sheet {
+            self.project_tab.clear();
+        }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
         }
@@ -8292,7 +8351,12 @@ impl BimApp {
                 }
                 self.option_selector(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(t(self.prompt())).color(pal().muted)).truncate());
+                    let candidate =
+                        (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
+                            .then(|| self.project_tab.label(&self.session.model))
+                            .flatten();
+                    let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
+                    ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
                 });
             });
         });

@@ -466,6 +466,8 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+mod picking;
+pub use picking::PickCandidate;
 mod screen;
 mod tris;
 mod update;
@@ -3922,17 +3924,8 @@ impl Scene {
         let own = |id: Id, at: &std::ops::Range<usize>| solids.painted(at.clone()).filter(move |s| s.owner() == id && s.seen_in(look));
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
-        // An element's triangles as the scene makes them.
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
-            let made: Vec<Solid> = match m.elements.get(*id) {
-                Some(e @ Element::Component(_)) => lazy_solids(m, *id, e, components),
-                // No solids in the list: a round run left until now, or one that has none, which makes none here.
-                Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, *id, e, components),
-                _ => own(*id, at).collect(),
-            };
-            for solid in made.into_iter().flat_map(|s| layered(m, s)) {
-                solid.tris(tris);
-            }
+            section_object(m, *id, at.clone(), solids, look, components, tris);
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -4193,6 +4186,9 @@ pub(crate) fn scope_boxes(m: &Model) -> Vec<(Id, Vec<[P3; 2]>)> {
 /// does; the nearest edge wins. Whether something in front hides it there is the caller's to weigh, against the surface the
 /// picture shows at `at`.
 pub fn box_at(m: &Model, cam: &Camera, look: &Look, at: (f64, f64), reach: f64) -> Option<(Id, f64)> {
+    if look.style() == VisualStyle::Wireframe {
+        return None;
+    }
     let cut = look.section_box();
     let at = P2(at.0, at.1);
     let mut best: Option<(f64, Id, f64)> = None;
@@ -4384,6 +4380,26 @@ impl SectionAgain<'_> {
         }
         out.extend(fresh.flat_map(|(_, tris)| tris));
         (!cancelled()).then_some(out)
+    }
+}
+
+/// One owner's triangles for a section, including components and runs resolved on demand.
+fn section_object(
+    m: &Model,
+    id: Id,
+    at: std::ops::Range<usize>,
+    solids: &PreparedSolids,
+    look: &Look,
+    components: &mut crate::component_geometry::Components,
+    tris: &mut Vec<Tri>,
+) {
+    let made: Vec<Solid> = match m.elements.get(id) {
+        Some(e @ Element::Component(_)) => lazy_solids(m, id, e, components),
+        Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
+        _ => solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect(),
+    };
+    for solid in made.into_iter().flat_map(|s| layered(m, s)) {
+        solid.tris(tris);
     }
 }
 
@@ -4919,20 +4935,8 @@ impl Scene {
 
     /// How near the camera the triangle whose corners project to `q` is at pixel `at`, where it covers it and `look` keeps
     /// what is there.
-    fn depth_at(&self, cam: &Camera, &[a, b, c]: &[(f64, f64, f64); 3], at: (f64, f64), look: &Look) -> Option<f64> {
-        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-        if area.is_nan() || area.abs() <= 1e-12 {
-            return None;
-        }
-        // Its share of each corner at the pixel: all three at least none, it's inside.
-        let wa = ((b.0 - at.0) * (c.1 - at.1) - (b.1 - at.1) * (c.0 - at.0)) / area;
-        let wb = ((c.0 - at.0) * (a.1 - at.1) - (c.1 - at.1) * (a.0 - at.0)) / area;
-        let wc = 1.0 - wa - wb;
-        if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
-            return None;
-        }
-        let z = wa * a.2 + wb * b.2 + wc * c.2;
-        (z.is_finite() && kept(look, cam.at_depth(at, z))).then_some(z)
+    fn depth_at(&self, cam: &Camera, q: &[(f64, f64, f64); 3], at: (f64, f64), look: &Look) -> Option<f64> {
+        geom::depth_at(*q, at).filter(|z| kept(look, cam.at_depth(at, *z)))
     }
 
     /// The face of the model at pixel `at` through `cam`, of what `look` shows: where on it, which way it faces (toward the
@@ -6005,14 +6009,17 @@ fn nearest(cam: &Camera, corners: &[P3; 4]) -> usize {
 
 /// The pixels of a `w` x `h` picture a line from `a` to `b` (each a pixel and its nearness)
 /// covers, `wide` (1 or 2) px wide, where nothing in `depth` lies more than `slack` gives (for its nearness) nearer: each to `paint`.
-fn outline(
-    (a, b): ((f64, f64, f64), (f64, f64, f64)),
-    (w, h): (usize, usize),
-    wide: u8,
-    slack: &dyn Fn(f64) -> f64,
-    depth: &[f32],
-    mut paint: impl FnMut(usize),
-) {
+fn outline((a, b): (Px, Px), size: (usize, usize), wide: u8, slack: &dyn Fn(f64) -> f64, depth: &[f32], mut paint: impl FnMut(usize)) {
+    outline_samples(a, b, size, wide, |k, z| {
+        if depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack(z)) {
+            paint(k);
+        }
+    });
+}
+
+type Px = (f64, f64, f64);
+
+fn outline_samples(a: Px, b: Px, (w, h): (usize, usize), wide: u8, mut sample: impl FnMut(usize, f64)) {
     let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
     if !steps.is_finite() || steps > 4.0 * MAX_SIDE as f64 {
         return;
@@ -6027,10 +6034,7 @@ fn outline(
             if px < 0.0 || py < 0.0 || px >= w as f64 || py >= h as f64 {
                 continue;
             }
-            let k = py as usize * w + px as usize;
-            if depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack(z)) {
-                paint(k);
-            }
+            sample(py as usize * w + px as usize, z);
         }
     }
 }

@@ -222,7 +222,9 @@ Chinese on such a machine starts the window in English. The app holds the finder
 What a view hides or reveals for now (Temporary Hide/Isolate, Reveal Hidden Elements; `footer.rs`) is the window's, per `Sheet`, never the
 project's: the plan, the section and the 3D view draw `BimApp::view_model`, a copy of the model whose view graphics went through the `graphics`
 command on a scratch `Session`, made once for each model and each setting. A tool that needs the view's real model (select all, commands)
-still reads `session.model`. The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
+still reads `session.model`. What may be hidden, for the moment or for good (Hide in View, Override Graphics by element), is what
+`graphics::draws` says views draw, a camera view's mark on a plan among it, and its category is `graphics::category_of`'s (`camera`,
+Cameras). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
 sketch is the element the click makes (`render::sketch`). When placing a single-swing door in plan, Space swaps its hinge jamb
 and moving the pointer across the wall centre swaps its facing; a window's face follows the pointer's side, and Space turns it over.
 A click takes the pending hinge or face and the next one starts as placed. With doors or windows selected, Space turns every one it
@@ -232,7 +234,12 @@ flip capabilities are `Model::opening_flips`, from its operation; the flip arrow
 selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
-Each press is one `rotate`. A selected door or window shows two temporary dimensions from its middle
+Each press is one `rotate`. A plan symbol's circuit label (`Label Position`, IEC 60617's symbol set) steps round right, above, left,
+below on Ctrl+Space (Cmd+Space on macOS) in Modify, for every selected component whose family has that instance parameter, whatever
+else is selected; Space does the same only where it would do nothing else, so with no flip and no quarter turn to give (several
+components selected, not dragged): one symbol alone still turns (`BimApp::label_cycle`). Each press is one Undo step for the whole
+selection, `Label Position`; the next value counts on from the component's own, else the family's, a value out of the four taken round.
+A selected door or window shows two temporary dimensions from its middle
 to the faces of the walls meeting its wall either side of it, or to its wall's ends where none does (`Model::opening_span`), as Revit's
 measure to wall faces; typing one counts from that face. Placed or dragged alone within `SNAP` px of the middle between those faces, a
 door or window lands on it (`Model::centred`): the click sends that `offset`, the drag slides by what reaches it.
@@ -288,7 +295,9 @@ elevation, `snap` gives the corners and edges of a stair's steps as the view see
 Annotation adds its anchors (`Kind::Anchor`, switched by `Snaps::annotation`): a note's insertion point and leader, a tag's head
 and, with a leader, its host's anchor, a dimension's line and stations, a spot elevation, section and elevation marks, detail
 groups and repeating details. A camera's mark is not a symbol to snap to: its body, lens and name all land on its eye, its target
-is an endpoint, and its sight line gives no nearest point. Rotate's Place Centre runs its preview through `found` and
+is an endpoint, and its sight line gives no nearest point. A mark the plan on screen hides (Cameras, or the camera, hidden in its
+Visibility/Graphics or for the moment) lends nothing: `BimApp::snap` hands `render::camera_at` the plan's key, not its level, so a
+plan view of the level answers with its own graphics. Rotate's Place Centre runs its preview through `found` and
 `show_snap`, so its cross and marker stand on the point a click takes; so do the angle's start and end (with the angle guides
 running from the centre), and the angle is the exact one between the snapped points. Digits typed over the view while Rotate
 (or Rotate Project North) waits for its angle are the angle (`BimApp::typed_angle`, a leading minus turns clockwise), shown

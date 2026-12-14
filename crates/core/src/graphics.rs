@@ -106,7 +106,9 @@ pub const COMPONENTS: [&str; 18] = [
     "patchpanel",
     "rack",
 ];
-pub const ANNOTATION: [&str; 15] = [
+/// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
+/// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
+pub const ANNOTATION: [&str; 16] = [
     "dimension",
     "tag",
     "text",
@@ -118,6 +120,7 @@ pub const ANNOTATION: [&str; 15] = [
     "level",
     "section",
     "elevation",
+    "camera",
     "circuit",
     "annotation",
     "northarrow",
@@ -301,8 +304,15 @@ pub fn category_of(m: &Model, e: &Element) -> &'static str {
         Element::Component(c) => m.families.get(&c.family).and_then(|f| component_category(f.category)).unwrap_or(COMPONENT),
         // A 3D view's dimensions are Dimensions to its Visibility/Graphics.
         Element::Dimension3D(_) => "dimension",
+        // A camera view is drawn as its mark on a plan, one of the Cameras; a 3D view with no camera is drawn nowhere.
+        Element::View3D(v) if v.camera.is_some() => "camera",
         other => other.category(),
     }
+}
+
+/// Whether views draw element `e`, and so may hide it and override it: whether they draw its category ([`category_of`]).
+pub fn draws(m: &Model, e: &Element) -> bool {
+    drawn(category_of(m, e))
 }
 
 /// Whether `category` is one of the model's: a row of [`MODEL`], or `component`, which names the family categories.
@@ -2186,6 +2196,68 @@ mod tests {
             // Nothing in the setup is left undrawn, or the test would prove nothing.
             assert!(drawn(&s, &of) > 0, "{category} isn't drawn in any of them");
         }
+    }
+
+    /// Cameras are an annotation category, as Revit's: hidden in one plan, they are gone from it, picks and snaps included,
+    /// and every other plan of the level still draws them.
+    #[test]
+    fn hiding_cameras_leaves_them_out_of_that_plan_alone() {
+        let mut s = Session::new();
+        house(&mut s);
+        let camera = |s: &mut Session, eye: [f64; 2]| {
+            run(s, "camera", json!({"eye": [eye[0], eye[1], 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap()
+        };
+        let one = camera(&mut s, [12000.0, 3000.0]);
+        let two = camera(&mut s, [-4000.0, 3000.0]);
+        let copy = run(&mut s, "duplicate_view", json!({"view": 100000}))["id"].as_u64().unwrap();
+        assert!(crate::graphics::ANNOTATION.contains(&"camera"));
+        let d = plan(&s, 100000);
+        assert!(!owned(&d, one).is_empty() && !owned(&d, two).is_empty(), "both are drawn before");
+        let eye = d.view.px(P2(12000.0, 3000.0));
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, eye).map(|(id, _)| id), Some(one), "and snapped to");
+        run(&mut s, "graphics", json!({"view": 100000, "hide": ["cameras"]}));
+        let d = plan(&s, 100000);
+        assert!(owned(&d, one).is_empty() && owned(&d, two).is_empty(), "Cameras hidden: neither is drawn");
+        assert_eq!(d.pick(eye, 8.0), None, "nor picked");
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, eye), None, "nor snapped to");
+        let other = plan(&s, copy);
+        assert!(!owned(&other, one).is_empty() && !owned(&other, two).is_empty(), "another plan of the level still draws them");
+    }
+
+    #[test]
+    fn hiding_one_camera_hides_that_one_alone() {
+        let mut s = Session::new();
+        house(&mut s);
+        let one =
+            run(&mut s, "camera", json!({"eye": [12000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        let two =
+            run(&mut s, "camera", json!({"eye": [-4000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": "Level 1", "hide_elements": [one]}));
+        let d = plan(&s, 100000);
+        assert!(owned(&d, one).is_empty(), "the one hidden is gone");
+        assert!(!owned(&d, two).is_empty(), "the other stays");
+        assert_eq!(render::camera_at(&s.model, 100000, &d.view, d.view.px(P2(12000.0, 3000.0))), None);
+        // And it can be overridden as an element, as a section can.
+        run(&mut s, "graphics", json!({"view": "Level 1", "show_elements": [one], "elements": {one.to_string(): {"halftone": true}}}));
+        assert!(!owned(&plan(&s, 100000), one).is_empty(), "shown again");
+    }
+
+    #[test]
+    fn the_graphics_command_takes_cameras_and_a_camera() {
+        let mut s = Session::new();
+        house(&mut s);
+        let one =
+            run(&mut s, "camera", json!({"eye": [12000.0, 3000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0]}))["id"].as_u64().unwrap();
+        for name in ["camera", "cameras", "Cameras"] {
+            s.execute("graphics", &json!({"view": "Level 1", "hide": [name]})).unwrap_or_else(|e| panic!("{name}: {e}"));
+            s.execute("graphics", &json!({"view": "Level 1", "show": [name]})).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [one]})).unwrap();
+        s.execute("graphics", &json!({"view": "Level 1", "categories": {"camera": {"halftone": true}}})).unwrap();
+        // A 3D view with no camera of its own is no mark on any plan: still nothing views draw.
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls"]}));
+        let default = s.model.default_3d().unwrap();
+        assert!(s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [default]})).is_err());
     }
 
     #[test]
