@@ -8572,7 +8572,9 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
     if !f.is_paper() {
         return;
     }
-    let values = match f.values(&a.type_name, &a.params) {
+    // A title block's labels read its sheet and the project ([`crate::family::title_block::values_on`]).
+    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.params) };
+    let values = match values {
         Ok(v) => v,
         Err(e) => {
             note_once(d, format!("annotation {}: {e}", a.family));
@@ -9014,11 +9016,6 @@ fn lettering_fallback(d: &mut Drawing, layout: &crate::text::Layout, frame: Note
         });
     }
     d.part = part;
-}
-
-/// Where lettering with its top left at paper point `top_left`, turned `angle` degrees counter-clockwise, lands in `d`.
-pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
-    NoteFrame { at: d.view.px(top_left), k: d.px(sheet::DENSITY as f32), angle: -(angle.to_radians() as f32) }
 }
 
 /// A spot elevation's mark at pixel `at`: the marker its type draws standing on the point, and the height it reads over a

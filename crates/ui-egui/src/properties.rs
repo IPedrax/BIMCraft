@@ -15,10 +15,7 @@ use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
-use bimcraft_core::model::{
-    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, Scope,
-    named_paper, paper as paper_mm,
-};
+use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, Scope};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
@@ -120,10 +117,6 @@ enum Kind {
     Framing,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
-    /// A sheet's paper: a drop-down of named sizes, and Width and Height for a custom one.
-    PaperSize,
-    /// A sheet's orientation: landscape or portrait.
-    PaperOrientation,
     /// The scope box a grid, a level or a view follows: None or one of the project's, a drop-down.
     ScopeBox,
     /// A percent, 0 to 100, on a slider: set once it is let go, one undo step.
@@ -402,8 +395,14 @@ fn rows(category: &str) -> &'static [Row] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
-            ("Other", "size", msg!("Size"), PaperSize),
-            ("Other", "orientation", msg!("Orientation"), PaperOrientation),
+            ("Identity Data", "created_by", msg!("Created By"), Text),
+            ("Identity Data", "approved_by", msg!("Approved By"), Text),
+            ("Identity Data", "revision", msg!("Revision"), Text),
+            ("Identity Data", "date", msg!("Date"), Text),
+            ("Graphics", "scale", msg!("Scale"), Shown),
+            ("Graphics", "scale_override", msg!("Scale Override"), Text),
+            // The sheet type's, read only, as Revit's: the Type Selector and Edit Type change it.
+            ("Other", "title_block", msg!("Title Block"), Shown),
         ],
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),
@@ -1253,7 +1252,7 @@ pub(crate) fn wide_button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egu
 
 /// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
-    let category = model.elements.get(id).map_or("element", |e| e.category());
+    let category = model.elements.get(id).map_or("element", |e| model.parameter_category(e));
     let text = format!("{} {id}", lang::category(category, false));
     let r = ui.link(&text);
     // egui's selectable text gives the link's node a label's role: a link's again, for screen readers.
@@ -1478,31 +1477,6 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
     Ok(out)
 }
 
-/// The interface's name for an automatic title block field.
-fn auto_field_label(key: &str) -> String {
-    t(match key {
-        "PROJECT" => "Project",
-        "PROJECT_NUMBER" => "Project number",
-        "BUILDING" => "Building",
-        "ORGANIZATION" => "Organization",
-        "SHEET_NAME" => "Sheet name",
-        "SHEET_INDEX" => "Sheet index",
-        "SHEET_COUNT" => "Sheet count",
-        "PAPER" => "Paper",
-        "SCALE" => "Scale",
-        "DATE" => "Date",
-        "REVISION" => "Revision",
-        "CLIENT" => "Client",
-        "PROJECT_ADDRESS" => "Address",
-        "PROJECT_STATUS" => "Status",
-        "ISSUE_DATE" => "Issue date",
-        "AUTHOR" => "Author",
-        "ORGANIZATION_DESCRIPTION" => "Organization description",
-        _ => key,
-    })
-    .to_string()
-}
-
 impl BimApp {
     /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
     fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
@@ -1555,6 +1529,8 @@ pub(crate) struct TypeDialog {
     /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
     /// with it.
     pub(crate) wall_framing: Option<(String, String)>,
+    /// A sheet type's title block, "Family: Type", as picked and as it was ("" for none): every sheet of the type has it.
+    pub(crate) title_block: Option<(String, String)>,
     /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
     pub(crate) framing_for: Option<String>,
     /// A Framing System type's own: the one Framing Rule it follows.
@@ -2184,6 +2160,10 @@ impl TypeDialog {
                 .unwrap_or_default();
                 (now.clone(), now)
             }),
+            title_block: (category == "sheet").then(|| {
+                let now = m.types.sheet.get(&name_of).and_then(|t| t.title_block.as_ref()).map(ToString::to_string).unwrap_or_default();
+                (now.clone(), now)
+            }),
             project,
             stair,
             ramp,
@@ -2284,6 +2264,11 @@ impl TypeDialog {
                 return Err(t("Framing: mark a Structure layer Framed for the members to stand in").to_string());
             }
             p["framing"] = if now.is_empty() { Value::Null } else { json!(now) };
+        }
+        if let Some((now, was)) = &self.title_block
+            && (copy || now != was)
+        {
+            p["title_block"] = if now.is_empty() { json!("none") } else { json!(now) };
         }
         let layered = copy || self.layers != self.layers_were;
         if layered {
@@ -2491,7 +2476,11 @@ impl BimApp {
             Subject::Elements(category) | Subject::New(category) => category,
             Subject::Mixed(_) | Subject::Plan(_) | Subject::CeilingPlan | Subject::View3D | Subject::Schedule => return None,
         };
-        let ids = self.palette_ids();
+        // The elements picked, or with none, the view open that has a type (a sheet).
+        let ids = match self.subject() {
+            Subject::Element(id) => vec![id],
+            _ => self.palette_ids(),
+        };
         if category == "component" {
             return self.component_type().map(|(_, ty)| (category, ty, ids));
         }
@@ -2500,7 +2489,11 @@ impl BimApp {
             return Some((category, ty, ids));
         }
         let name = match ids.is_empty() {
-            false => self.shared_type(m),
+            false => {
+                let names: BTreeSet<String> =
+                    self.elements_json(m, &ids).iter().filter_map(|j| j["type"].as_str().map(String::from)).collect();
+                if names.len() == 1 { names.into_iter().next() } else { None }
+            }
             true => self.types.get(category).cloned().or_else(|| m.default_type(category).map(String::from)),
         };
         Some((category, name?, ids))
@@ -2650,7 +2643,7 @@ impl BimApp {
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
-                    format!("{} (1)", lang::category(e.category(), true)),
+                    format!("{} (1)", lang::category(model.parameter_category(e), true)),
                     vec![id],
                     if camera_view { &[][..] } else { rows(e.category()) },
                 ),
@@ -2742,7 +2735,6 @@ impl BimApp {
         if !ids.is_empty() {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
-                self.sheet_title_block(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
@@ -3213,25 +3205,41 @@ impl BimApp {
             "window" => Some(bimcraft_core::family::Category::Window),
             _ => None,
         };
+        // An annotation's: its family over its type. A title block's, each title block family's types to pick from, its sheet's
+        // to change as the Title Block tool does.
+        let annotation = match subject {
+            Subject::Element(id) => match model.elements.get(id) {
+                Some(Element::Annotation(a)) => Some((a.family.clone(), a.type_name.clone())),
+                _ => None,
+            },
+            _ => None,
+        };
+        let title_block = annotation.as_ref().is_some_and(|(f, _)| model.families.get(f).is_some_and(|x| x.is_title_block()));
         let pairs: Vec<(String, String)> = model
             .families
             .iter()
             .filter(|(_, x)| match (category, &self.tool) {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
                 ("component", _) => !x.category.hosted(),
+                ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
             })
             .flat_map(|(f, x)| x.types.keys().map(move |t| (f.clone(), t.clone())))
             .collect();
         let label = |(f, t): &(String, String)| format!("{f}: {t}");
-        let picked_pair =
-            if category == "component" { self.component_type() } else { hosted.and_then(|_| self.opening_pair(model, subject, category)) };
+        let picked_pair = if category == "component" {
+            self.component_type()
+        } else if annotation.is_some() {
+            annotation.clone()
+        } else {
+            hosted.and_then(|_| self.opening_pair(model, subject, category))
+        };
         let current = match &picked_pair {
             Some(pair) => Some(label(pair)),
             None if category == "component" => None,
             None => current,
         };
-        let names: Vec<String> = if category == "component" {
+        let names: Vec<String> = if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
         } else {
             model.type_names(category).into_iter().map(String::from).chain(pairs.iter().map(label)).collect()
@@ -3314,10 +3322,22 @@ impl BimApp {
             });
         });
         let pair = picked.as_ref().and_then(|n| pairs.iter().find(|p| label(p) == *n)).cloned();
+        // What it changes: the elements picked, or with none, the view open (a sheet, which has a type).
+        let targets = match subject {
+            Subject::Element(id) => vec![id],
+            _ => self.palette_ids(),
+        };
         match (picked, subject) {
+            (Some(n), Subject::Element(id)) if title_block && current.as_ref() != Some(&n) => {
+                if let Some(Element::Annotation(a)) = model.elements.get(id)
+                    && let Some(sheet) = model.elements.id(a.view)
+                {
+                    self.run("title_block", json!({"sheet": sheet, "type": n}));
+                }
+            }
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) && pair.is_some() => {
                 if let Some((f, t)) = pair {
-                    self.run("modify", json!({"ids": self.palette_ids(), "family": f, "type": t}));
+                    self.run("modify", json!({"ids": targets, "family": f, "type": t}));
                 }
             }
             (Some(_), Subject::New("component")) => self.component = pair,
@@ -3329,7 +3349,7 @@ impl BimApp {
             }
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) => {
                 // One of the project's own types takes a door or window off the family it was of.
-                let mut p = json!({"ids": self.palette_ids(), "type": n});
+                let mut p = json!({"ids": targets, "type": n});
                 if hosted.is_some() {
                     p["family"] = Value::Null;
                 }
@@ -3699,95 +3719,6 @@ impl BimApp {
                             if let Some(typed) = self.field(ui, id, key, current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)")) {
                                 change = Some((key, parse(kind, &typed, units)));
                             }
-                        }
-                        PaperSize => {
-                            let current = text(val);
-                            let mixed = val.is_null();
-                            let named = named_paper(&current);
-                            let custom = self.sheet_custom == Some(id) || (!mixed && named.is_none());
-                            let (mut width, mut height) = paper_mm(&current).map_or((MIN_PAPER, MIN_PAPER), |p| (p.0, p.1));
-                            let custom_label = t("Custom…").to_string();
-                            let shown = if mixed {
-                                String::new()
-                            } else if custom {
-                                tf("Custom ({} × {} mm)", &[&text(&json!(width)), &text(&json!(height))])
-                            } else {
-                                named.unwrap_or("").to_string()
-                            };
-                            let options: Vec<String> =
-                                PAPER_SIZES.iter().map(|s| s.to_string()).chain(std::iter::once(custom_label.clone())).collect();
-                            let mut picked = None;
-                            let mut typed = None;
-                            ui.vertical(|ui| {
-                                picked = combo(ui, (id, key), name.id, &shown, &options);
-                                if custom {
-                                    let mut changed = false;
-                                    ui.horizontal(|ui| {
-                                        let label = ui.label(t("Width"));
-                                        if let Some(text) = self.field(ui, id, "sheet-width", text(&json!(width)), label.id, "") {
-                                            match number(&text.replace(',', ".")) {
-                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
-                                                    width = n;
-                                                    changed = true;
-                                                }
-                                                _ => {
-                                                    self.status = Status {
-                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
-                                                        error: true,
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                    ui.horizontal(|ui| {
-                                        let label = ui.label(t("Height"));
-                                        if let Some(text) = self.field(ui, id, "sheet-height", text(&json!(height)), label.id, "") {
-                                            match number(&text.replace(',', ".")) {
-                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
-                                                    height = n;
-                                                    changed = true;
-                                                }
-                                                _ => {
-                                                    self.status = Status {
-                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
-                                                        error: true,
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                    if changed {
-                                        typed = Some(format!("{width} x {height}"));
-                                    }
-                                }
-                            });
-                            if let Some(picked) = picked {
-                                if picked == custom_label {
-                                    self.sheet_custom = Some(id);
-                                } else {
-                                    self.sheet_custom = None;
-                                    change = Some((key, Ok(json!(picked))));
-                                }
-                            }
-                            if let Some(size) = typed {
-                                change = Some((key, Ok(json!(size))));
-                            }
-                        }
-                        PaperOrientation => {
-                            let names = [("landscape", "Landscape"), ("portrait", "Portrait")];
-                            let now = names.iter().find(|(k, _)| val.as_str() == Some(*k)).map_or(t("Landscape"), |(_, n)| t(n));
-                            let options: Vec<String> = names.iter().map(|(_, n)| t(n).to_string()).collect();
-                            ui.vertical(|ui| {
-                                if let Some(picked) = combo(ui, (id, key), name.id, now, &options)
-                                    && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == picked)
-                                {
-                                    change = Some((key, Ok(json!(k))));
-                                }
-                                if let Some(paper) = model.sheet(id).and_then(|s| s.paper()) {
-                                    let size = format!("{} × {} mm", text(&json!(paper.0)), text(&json!(paper.1)));
-                                    ui.label(RichText::new(size).color(pal().muted));
-                                }
-                            });
                         }
                         Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_)
                         | NumberOr(_) => {
@@ -4368,13 +4299,19 @@ impl BimApp {
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let fmt = Format::of(model, self.show_units);
         let mut change: Option<(String, Result<Value, String>)> = None;
+        // A title block's parameter for sheets is its sheet's, and one of the project's information the project's: each is set
+        // there, and isn't listed here.
+        let bound = |n: &str| {
+            ids.iter().any(|i| model.elements.get(i).is_some_and(|e| bimcraft_core::family::title_block::read_from(model, e, n).is_some()))
+        };
+        let listed = |p: &&bimcraft_core::family::Parameter| p.instance && !bound(&p.name);
         // The parameter groups, then the family's own headings; a parameter group the element's own fields headed already holds its
         // parameters (`parameters`).
-        for g in Under::listed(f.parameters.iter().filter(|p| p.instance).map(|p| p.group())) {
+        for g in Under::listed(f.parameters.iter().filter(listed).map(|p| p.group())) {
             if matches!(&g, Under::Group(x) if headed.contains(&x.label())) {
                 continue;
             }
-            let params: Vec<_> = f.parameters.iter().filter(|p| p.instance && p.group() == g).collect();
+            let params: Vec<_> = f.parameters.iter().filter(|p| listed(p) && p.group() == g).collect();
             if params.is_empty() {
                 continue;
             }
@@ -4675,7 +4612,8 @@ impl BimApp {
     /// field takes their values away. Of a group's members held to their type (`held`), only those
     /// that vary by group instance are set here; the rest are shown, as their group type has them.
     fn project_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], held: bool) {
-        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(Element::category).collect();
+        // A placed title block's are the Title Blocks category's.
+        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(|e| model.parameter_category(e)).collect();
         let (Some(&id), Some(&cat)) = (ids.first(), cats.first()) else { return };
         // Blank across a selection may be values that differ, not none.
         let value = |name: &str| -> Value {
@@ -4792,95 +4730,6 @@ impl BimApp {
                 if r.clicked() && !on {
                     self.run("modify", json!({"ids": ids, "angle": angle}));
                 }
-            }
-        });
-    }
-
-    /// A sheet's title block, as Revit's palette has a sheet's: which one it's drawn with (the built-in one, none at all, or
-    /// one of the project's), and its values of that one's sheet fields; Edit Title Blocks… and the project's values a click
-    /// away.
-    fn sheet_title_block(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let &[id] = ids else { return };
-        let Some(sheet) = model.sheet(id) else { return };
-        let group = "Title Block";
-        let open = !self.collapsed.contains(group);
-        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
-            self.collapsed.insert(group);
-        }
-        if !open {
-            return;
-        }
-        let (built_in, none) = (t("Built-in"), t("None"));
-        let mut chosen = sheet.title_block.clone();
-        let mut change: Option<Value> = None;
-        let tb = model.title_block_of(sheet).map(|(_, t)| t);
-        // Named by none, a sheet takes the title block that lists its paper, else the built-in one.
-        let automatic = match model.title_block_of(sheet) {
-            Some((n, _)) if sheet.title_block.is_empty() => tf("{} (by paper size)", &[n]),
-            _ => built_in.to_string(),
-        };
-        let values = bimcraft_core::sheet::title_values(model, id);
-        // Every parameter the stamp prints: its own fields, then the automatic ones its texts name. A sheet gives any
-        // of them its value; an empty one shows what the project or the sheet already says.
-        let defined: BTreeSet<String> = tb.iter().flat_map(|t| t.fields.iter()).map(|f| f.key.to_ascii_uppercase()).collect();
-        let mut auto_keys = Vec::new();
-        if let Some(t) = tb {
-            for key in t.texts.iter().flat_map(|text| bimcraft_core::titleblock::keys_in(&text.text)) {
-                if bimcraft_core::titleblock::is_auto(&key) && !defined.contains(&key) && !auto_keys.contains(&key) {
-                    auto_keys.push(key);
-                }
-            }
-        }
-        grid(ui, ("sheet-title-block", id), |ui| {
-            let label = ui.label(t("Title Block"));
-            let shown = match chosen.as_str() {
-                "" => automatic.clone(),
-                bimcraft_core::titleblock::NONE => none.to_string(),
-                _ => chosen.clone(),
-            };
-            let r =
-                ComboBox::from_id_salt(("sheet-title-block-pick", id)).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, String::new(), automatic.clone());
-                    // No border, title box or folding marks, for one drawn on the sheet itself.
-                    ui.selectable_value(&mut chosen, bimcraft_core::titleblock::NONE.to_string(), none);
-                    for n in model.title_blocks.keys() {
-                        ui.selectable_value(&mut chosen, n.clone(), n);
-                    }
-                });
-            r.response.labelled_by(label.id);
-            ui.end_row();
-            for f in tb.iter().flat_map(|tb| tb.fields.iter()).filter(|f| f.scope == bimcraft_core::titleblock::Scope::Sheet) {
-                let key = f.key.to_ascii_uppercase();
-                let label = ui.label(f.shown());
-                let current = sheet.fields.get(&key).cloned().unwrap_or_default();
-                let hint = values.get(&key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
-                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
-                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
-                    change = Some(json!({"id": id, "fields": {key: v}}));
-                }
-                ui.end_row();
-            }
-            for key in &auto_keys {
-                let label = ui.label(auto_field_label(key));
-                let current = sheet.fields.get(key).cloned().unwrap_or_default();
-                let hint = values.get(key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
-                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
-                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
-                    change = Some(json!({"id": id, "fields": {key: v}}));
-                }
-                ui.end_row();
-            }
-        });
-        if chosen != sheet.title_block {
-            change = Some(json!({"id": id, "title_block": chosen}));
-        }
-        if let Some(p) = change {
-            self.run("modify", p);
-        }
-        ui.horizontal(|ui| {
-            let name = model.title_block_of(sheet).map(|(n, _)| n.to_string());
-            if ui.button(t("Edit Title Blocks…")).clicked() {
-                self.open_title_blocks(name.as_deref());
             }
         });
     }
@@ -5158,6 +5007,19 @@ impl BimApp {
                     }
                     if let Some(ramp) = &mut d.ramp {
                         ramp.show(tb, &model);
+                    }
+                    // A sheet type's title block, and so its sheets' paper.
+                    if let Some((now, _)) = &mut d.title_block {
+                        tb.group("Graphics");
+                        tb.row(t("Title Block"), |ui, l| {
+                            let none = t("None").to_string();
+                            let options: Vec<String> =
+                                crate::select_title_block::choices(&model).into_iter().chain(std::iter::once(none.clone())).collect();
+                            let shown = if now.is_empty() { none.clone() } else { now.clone() };
+                            if let Some(n) = combo(ui, (0, "sheet-type-title-block"), l, &shown, &options) {
+                                *now = if n == none { String::new() } else { n };
+                            }
+                        });
                     }
                     let f = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &f);

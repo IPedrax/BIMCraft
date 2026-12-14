@@ -1930,9 +1930,11 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
     let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
-    Ok((name.unwrap_or(stem), family))
+    // A `.bimf` is named by its file, as Revit's `.rfa` is and as loading it names it; another file keeps the name it holds.
+    let by_file = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(bimcraft_core::files::FAMILY)) && !stem.is_empty();
+    Ok((if by_file { stem } else { name.unwrap_or(stem) }, family))
 }
 
 impl BimApp {
@@ -2216,6 +2218,18 @@ impl BimApp {
                             .add_filter(t("BIMCraft family"), &[bimcraft_core::files::FAMILY])
                             .set_file_name(bimcraft_core::files::file_name(&name, bimcraft_core::files::FAMILY));
                         self.ask_file(ctx, dialog, true, move |app, path| {
+                            // Named after the file it's saved as, as Revit's: the file holds that name, which loading it gives.
+                            let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).filter(|s| !s.is_empty());
+                            let name = match stem {
+                                Some(stem) if stem != name => match draft.execute("family", &json!({"name": name, "rename": stem})) {
+                                    Ok(_) => stem,
+                                    Err(text) => {
+                                        app.status = Status { text, error: true };
+                                        return;
+                                    }
+                                },
+                                _ => name,
+                            };
                             match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
                                 // tab is active, and Save writes to this file from now on; closed, the file is all there is.

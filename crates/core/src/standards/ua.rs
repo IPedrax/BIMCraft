@@ -15,7 +15,6 @@ use crate::headings::{
 use crate::pen::{LineWeights, Pen};
 use crate::styles::ObjectStyle;
 use crate::text::TextType;
-use crate::titleblock::{Align as TbAlign, Field, Scope, Stroke, Text, TitleBlock};
 use crate::units::Units;
 
 /// The name the preset gives its owned types.
@@ -74,128 +73,6 @@ pub(super) fn dimension_style() -> DimensionStyle {
         witness_overshoot_mm: 2.0,
         witness_gap_mm: 1.0,
         text_height_mm: 2.5,
-    }
-}
-
-/// ДСТУ Б А.2.4-4:2009, додаток Д, форма 3: the 185 × 55 mm basic inscription for sheets of main sets of working
-/// drawings. The right 120 mm carries the designation, the object, the building, the sheet's images and the organization;
-/// the left 65 mm carries the change table's headings (graphs 14–19) and the people who made, checked and approved it
-/// (graphs 10–13); the bottom 5 mm carries "Копировал" and the paper size. The 10/15/10/15/5 mm rows follow the form.
-pub(super) fn title_block() -> TitleBlock {
-    let line = |points: Vec<crate::geom::P2>, pen: Pen| Stroke { points, closed: false, pen, color: None };
-    let mut lines = vec![
-        Stroke {
-            points: vec![crate::geom::P2(0.0, 0.0), crate::geom::P2(185.0, 0.0), crate::geom::P2(185.0, 55.0), crate::geom::P2(0.0, 55.0)],
-            closed: true,
-            pen: Pen::BORDER,
-            color: None,
-        },
-        // The left table and the bottom row.
-        line(vec![crate::geom::P2(65.0, 0.0), crate::geom::P2(65.0, 55.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(0.0, 5.0), crate::geom::P2(185.0, 5.0)], Pen::PROJECTION),
-        // The right 120 mm: rows 10, 15, 10, 15 and 5 mm.
-        line(vec![crate::geom::P2(65.0, 45.0), crate::geom::P2(185.0, 45.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(65.0, 30.0), crate::geom::P2(185.0, 30.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(65.0, 20.0), crate::geom::P2(185.0, 20.0)], Pen::PROJECTION),
-        // Stage, sheet and sheet count, above their values.
-        line(vec![crate::geom::P2(135.0, 20.0), crate::geom::P2(135.0, 30.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(150.0, 20.0), crate::geom::P2(150.0, 30.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(165.0, 20.0), crate::geom::P2(165.0, 30.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(135.0, 25.0), crate::geom::P2(185.0, 25.0)], Pen::FINE),
-        // The organization, and the "Копировал" / "Формат" row.
-        line(vec![crate::geom::P2(135.0, 5.0), crate::geom::P2(135.0, 20.0)], Pen::PROJECTION),
-    ];
-    // The left 65 mm: the change table's 10, 10, 10, 10, 15, 10 mm columns, and its 5 mm rows.
-    for x in [10.0, 20.0, 30.0, 40.0, 55.0] {
-        lines.push(line(vec![crate::geom::P2(x, 45.0), crate::geom::P2(x, 55.0)], Pen::PROJECTION));
-    }
-    for x in [20.0, 40.0, 55.0] {
-        lines.push(line(vec![crate::geom::P2(x, 5.0), crate::geom::P2(x, 45.0)], Pen::PROJECTION));
-    }
-    for y in [10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0] {
-        lines.push(line(vec![crate::geom::P2(0.0, y), crate::geom::P2(65.0, y)], Pen::PROJECTION));
-    }
-    let text = |x: f64, y: f64, value: &str, size: f64, align: TbAlign| Text {
-        at: crate::geom::P2(x, y),
-        text: value.to_string(),
-        size,
-        angle: 0.0,
-        align,
-        color: None,
-        width_factor: 1.0,
-        wrap: None,
-    };
-    let wrapped = |x: f64, y: f64, value: &str, size: f64, align: TbAlign, width: f64, height: f64| Text {
-        wrap: Some([width, height]),
-        ..text(x, y, value, size, align)
-    };
-    let mut texts = vec![
-        wrapped(125.0, 50.0, "{PROJECT_NUMBER}", 5.0, TbAlign::Center, 110.0, 8.0),
-        wrapped(125.0, 37.5, "{PROJECT}", 5.0, TbAlign::Center, 110.0, 13.0),
-        wrapped(100.0, 25.0, "{BUILDING}", 4.0, TbAlign::Center, 66.0, 8.0),
-        text(142.5, 27.0, "Стадія", 1.8, TbAlign::Center),
-        text(157.5, 27.0, "Аркуш", 1.8, TbAlign::Center),
-        text(175.0, 27.0, "Аркушів", 1.8, TbAlign::Center),
-        text(142.5, 22.0, "{STAGE}", 2.5, TbAlign::Center),
-        text(157.5, 22.0, "{SHEET_INDEX}", 2.5, TbAlign::Center),
-        text(175.0, 22.0, "{SHEET_COUNT}", 2.5, TbAlign::Center),
-        wrapped(100.0, 12.5, "{SHEET_NAME}", 4.0, TbAlign::Center, 66.0, 13.0),
-        wrapped(160.0, 12.5, "{ORGANIZATION}", 4.0, TbAlign::Center, 46.0, 13.0),
-        text(2.0, 2.5, "Копіював", 2.0, TbAlign::Left),
-        wrapped(21.0, 2.5, "{COPIED_BY}", 2.0, TbAlign::Left, 42.0, 4.0),
-        text(66.0, 2.5, "Формат", 2.0, TbAlign::Left),
-        wrapped(85.0, 2.5, "{PAPER}", 2.0, TbAlign::Left, 90.0, 4.0),
-    ];
-    // The change table's headings.
-    for (x, label) in [(5.0, "Зм."), (15.0, "Кільк."), (25.0, "Арк."), (35.0, "№док."), (47.5, "Підп."), (60.0, "Дата")]
-    {
-        texts.push(text(x, 46.0, label, 1.8, TbAlign::Center));
-    }
-    // Graphs 10–13: who made, checked, approved it, and when.
-    for (y, role, by, signature, date) in [
-        (42.0, "Розробив", "DEVELOPED_BY", "DEVELOPED_SIGNATURE", "DEVELOPED_DATE"),
-        (37.0, "Перевірив", "CHECKED_BY", "CHECKED_SIGNATURE", "CHECKED_DATE"),
-        (32.0, "Н. контр.", "NORMCHECK_BY", "NORMCHECK_SIGNATURE", "NORMCHECK_DATE"),
-        (27.0, "Затв.", "APPROVED_BY", "APPROVED_SIGNATURE", "APPROVED_DATE"),
-    ] {
-        texts.push(wrapped(2.0, y, role, 2.5, TbAlign::Left, 17.0, 4.0));
-        texts.push(wrapped(21.5, y, &format!("{{{by}}}"), 2.5, TbAlign::Left, 17.0, 4.0));
-        texts.push(wrapped(41.5, y, &format!("{{{signature}}}"), 2.5, TbAlign::Left, 12.5, 4.0));
-        texts.push(wrapped(56.5, y, &format!("{{{date}}}"), 2.5, TbAlign::Left, 7.5, 4.0));
-    }
-    let field = |key: &str, label: &str, default: &str| Field {
-        key: key.to_string(),
-        label: label.to_string(),
-        scope: Scope::Sheet,
-        default: default.to_string(),
-    };
-    TitleBlock {
-        width: 185.0,
-        height: 55.0,
-        font: crate::text::LETTERING.to_string(),
-        drawing_area: None,
-        template_border: false,
-        sizes: ["A0", "A1", "A2", "A3", "A4"].into_iter().map(str::to_string).collect(),
-        lines,
-        fills: Vec::new(),
-        logos: Vec::new(),
-        texts,
-        fields: vec![
-            field("STAGE", "Стадія", "Р"),
-            field("DEVELOPED_BY", "Розробив — ПІБ", ""),
-            field("DEVELOPED_SIGNATURE", "Розробив — підпис", ""),
-            field("DEVELOPED_DATE", "Розробив — дата", ""),
-            field("CHECKED_BY", "Перевірив — ПІБ", ""),
-            field("CHECKED_SIGNATURE", "Перевірив — підпис", ""),
-            field("CHECKED_DATE", "Перевірив — дата", ""),
-            field("NORMCHECK_BY", "Н. контр. — ПІБ", ""),
-            field("NORMCHECK_SIGNATURE", "Н. контр. — підпис", ""),
-            field("NORMCHECK_DATE", "Н. контр. — дата", ""),
-            field("APPROVED_BY", "Затв. — ПІБ", ""),
-            field("APPROVED_SIGNATURE", "Затв. — підпис", ""),
-            field("APPROVED_DATE", "Затв. — дата", ""),
-            field("COPIED_BY", "Копіював", ""),
-        ],
     }
 }
 
@@ -387,8 +264,8 @@ pub(super) fn definition() -> StandardDefinition {
         text_types,
         text_type_name: Some(format!("{NAME} – 2.5")),
         annotation_families: annotation_families(),
-        title_block_name: Some(format!("{NAME} – Title Block")),
-        title_block: Some(title_block()),
+        title_block_name: None,
+        title_block: None,
     }
 }
 
@@ -410,20 +287,6 @@ mod tests {
         assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
         assert!(!a4.folding_marks);
         assert!(sheet_margins("A0").folding_marks);
-    }
-
-    #[test]
-    fn the_ukrainian_title_block_is_form_3() {
-        let block = title_block();
-        assert_eq!((block.width, block.height), (185.0, 55.0));
-        block.check("UA – Title Block").unwrap_or_else(|e| panic!("{e}"));
-        assert!(block.undefined().is_empty(), "{:?}", block.undefined());
-        assert!(block.texts.iter().any(|t| t.text == "{PROJECT}"));
-        assert!(block.texts.iter().any(|t| t.text == "{SHEET_INDEX}"));
-        assert!(block.texts.iter().any(|t| t.text == "Стадія"));
-        assert!(block.texts.iter().any(|t| t.text == "Копіював"));
-        assert!(!block.texts.iter().any(|t| t.text.contains("Копировал")));
-        assert!(block.fields.iter().any(|f| f.key == "STAGE" && f.default == "Р"));
     }
 
     #[test]

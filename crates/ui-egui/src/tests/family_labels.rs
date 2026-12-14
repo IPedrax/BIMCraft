@@ -345,3 +345,47 @@ fn a_selected_multi_line_label_is_lit_whole_as_it_is_drawn() {
     assert!(f64::from(lit_top.abs_diff(top)) < tall * 0.15, "lit from its first line: {lit_top} against {top}");
     assert!(f64::from(lit_bottom.abs_diff(bottom)) < tall * 0.15, "to its last: {lit_bottom} against {bottom}");
 }
+
+#[test]
+fn a_title_blocks_project_parameters_are_the_sheets_or_the_project_informations() {
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().run("parameter", serde_json::json!({"name": "Drawn By", "kind": "text", "categories": ["sheet"]}));
+    h.state_mut().run("parameter", serde_json::json!({"name": "Contract", "kind": "text", "categories": ["project"]}));
+    h.state_mut().run("parameter", serde_json::json!({"name": "Fire Rating", "kind": "text", "categories": ["wall"]}));
+    h.state_mut().new_family(Category::TitleBlock);
+    h.run();
+    press(&mut h, "Create");
+    h.get_all_by_label("Label").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
+    h.run();
+    click_family(&mut h, [200.0, 100.0, 0.0]);
+    // The family's own: no sheet's or project's there, and no choice between them.
+    assert!(h.query_by_label("Sheet Number").is_none() && h.query_by_label("Sheet").is_none());
+    list_from(&mut h, "Project Parameters");
+    // The sheet's: its built-in parameters and the project's for sheets, not the walls'.
+    for name in ["Sheet Number", "Sheet Name", "Scale", "Created By", "Approved By", "Revision", "Date", "Drawn By"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    assert!(h.query_by_label("Contract").is_none() && h.query_by_label("Fire Rating").is_none());
+    h.get_by_label("Sheet Name").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    // The project information's: its built-in ones and the project's for it.
+    pick(&mut h, Role::RadioButton, "Project Information");
+    for name in ["Project Name", "Client Name", "Contract"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    assert!(h.query_by_label("Drawn By").is_none() && h.query_by_label("Sheet Number").is_none());
+    // Below the built-in ones: scrolled to, as a user would.
+    h.get_by_label("Contract").scroll_to_me();
+    h.run();
+    h.get_by_label("Contract").click();
+    h.run();
+    press(&mut h, "Add Parameter to Label");
+    press(&mut h, "OK");
+    assert_eq!(label(&h, 0).1, "{Sheet Name} {Contract}");
+    // A built-in one is the sheet's, not the family's; the project's comes in shared, as the project fills it in.
+    let f = editor(&h).draft_family().unwrap();
+    assert!(!f.parameters.iter().any(|p| p.name == "Sheet Name"));
+    assert!(family_parameter(&h, "Contract").shared.is_some());
+}

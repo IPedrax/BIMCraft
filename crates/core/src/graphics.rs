@@ -2145,6 +2145,8 @@ mod tests {
                 .unwrap()
                 .iter()
                 .map(|e| e["id"].as_u64().unwrap())
+                // A sheet's title block is on its sheet, in none of the model's views.
+                .filter(|id| s.model.elements.get(*id).is_none_or(|e| s.model.parameter_category(e) != "titleblock"))
                 .collect()
         };
         let section = ids(&mut s, "sections")[0];
@@ -2449,6 +2451,7 @@ mod tests {
         house(&mut s);
         run(&mut s, "sheet", json!({"name": "Views"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "{3D}", "scale": 200}));
+        // The sheet, the 3D view and its viewport.
         let (sheet, vp) = (100006, 100008);
         let shaded = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
@@ -2585,6 +2588,7 @@ mod tests {
         let walls = house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
+        // The sheet and the viewport.
         let (sheet, vp) = (100006, 100007);
         let at = |s: &Session, p: P2| {
             let (v, (ox, oy)) = crate::sheet::frame(&s.model, vp).unwrap();

@@ -255,6 +255,7 @@ mod opening_subcategory_tests;
 mod openings_past_top_tests;
 #[cfg(test)]
 mod oracle_tests;
+pub mod orient;
 #[cfg(test)]
 mod origin_tests;
 pub mod osm;
@@ -380,13 +381,7 @@ mod timber;
 #[cfg(test)]
 mod title_block_family_tests;
 #[cfg(test)]
-mod title_favorites_tests;
-pub mod title_starters;
-pub mod titleblock;
-#[cfg(test)]
-mod titleblock_logos_tests;
-#[cfg(test)]
-mod titleblock_tests;
+mod title_block_sheet_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

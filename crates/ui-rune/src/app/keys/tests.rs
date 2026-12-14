@@ -288,7 +288,6 @@ fn the_shortcuts_of_the_managers_open_the_manager_not_the_generic_form() {
         ("VT", Source::ViewTemplates),
         ("CI", Source::Classification),
         ("LO", Source::Locations),
-        ("TB", Source::TitleBlocks),
         ("PH", Source::Phases),
     ] {
         let mut app = App::sample();

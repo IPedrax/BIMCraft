@@ -265,7 +265,8 @@ fn cad_drawn(m: &Model, id: Id, drawn: &[Option<Id>], seen: Option<[P2; 2]>) -> 
 
 /// The category of each element in `drawn`.
 fn categories(m: &Model, drawn: &[Option<Id>]) -> BTreeMap<Id, &'static str> {
-    drawn.iter().flatten().filter_map(|id| Some((*id, m.elements.get(*id)?.category()))).collect()
+    // A title block on a sheet is on a layer of its own, `titleblock`, as its project parameters' category is.
+    drawn.iter().flatten().filter_map(|id| Some((*id, m.parameter_category(m.elements.get(*id)?)))).collect()
 }
 
 impl Paged {
@@ -476,7 +477,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
-            let own = m.sheet(id).and_then(|s| s.paper());
+            let own = m.sheet_paper(id);
             let (drawing, traced) = crate::sheet::draw_traced(m, id).ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
             for (i, element) in traced {

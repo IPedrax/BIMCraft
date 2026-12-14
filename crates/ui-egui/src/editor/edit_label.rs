@@ -54,6 +54,8 @@ pub(crate) struct EditLabel {
     pub(crate) parts: Vec<LabelPart>,
     /// Where Category Parameters lists from, and the file typed or picked for a dictionary.
     pub(crate) source: Source,
+    /// A title block's Project Parameters: the sheet's (true) or the project's information's.
+    pub(crate) sheet: bool,
     /// The dictionary file read, and what it held or why not.
     read: Option<(String, Result<Vec<Row>, String>)>,
     /// Browse… pressed: the window asks for a dictionary's file.
@@ -81,6 +83,7 @@ impl EditLabel {
             symbol,
             parts,
             source: Source::Family,
+            sheet: true,
             read: None,
             browse: false,
             picked: None,
@@ -109,18 +112,27 @@ impl EditLabel {
     }
 
     /// The parameters Category Parameters lists from its source: the family's `own`, the project `base`'s, or a dictionary's.
-    fn rows(&mut self, own: &[Row], base: &Model) -> Result<Vec<Row>, String> {
+    /// A `title_block`'s project parameters are the sheet's or the project information's, as `sheet` says: the built-in ones
+    /// every sheet or project has, then the project's parameters of that category.
+    fn rows(&mut self, own: &[Row], base: &Model, title_block: bool) -> Result<Vec<Row>, String> {
+        let (built_in, category): (Vec<&str>, Option<&str>) = match (title_block, self.sheet) {
+            (false, _) => (Vec::new(), None),
+            (true, true) => (bimcraft_core::family::title_block::SHEET.to_vec(), Some("sheet")),
+            (true, false) => (bimcraft_core::family::title_block::project(), Some("project")),
+        };
         match &self.source {
             Source::Family => Ok(own.to_vec()),
-            Source::Project => Ok(base
-                .parameters
-                .iter()
-                .filter_map(|(name, p)| {
-                    let guid = definition(base, name)?.guid?;
-                    let kind = family_kind(p.kind);
-                    let instance = Some(p.scope == Scope::Instance);
-                    Some(Row { name: name.clone(), kind, shared: Some(guid), of: None, instance })
-                })
+            Source::Project => Ok(built_in
+                .into_iter()
+                .map(|n| Row { name: n.to_string(), kind: Holds::Text, shared: None, of: None, instance: Some(true) })
+                .chain(base.parameters.iter().filter(|(_, p)| category.is_none_or(|c| p.categories.iter().any(|x| x == c))).filter_map(
+                    |(name, p)| {
+                        let guid = definition(base, name)?.guid?;
+                        let kind = family_kind(p.kind);
+                        let instance = Some(p.scope == Scope::Instance);
+                        Some(Row { name: name.clone(), kind, shared: Some(guid), of: None, instance })
+                    },
+                ))
                 .filter(|r| r.kind != Holds::FamilyType)
                 .collect()),
             Source::File(path) => {
@@ -189,7 +201,10 @@ impl FamilyEditor {
             .filter(|p| !p.derived && !p.name.trim().is_empty())
             .map(|p| Row { name: p.name.trim().to_string(), kind: p.kind, shared: None, of: None, instance: Some(p.instance) })
             .collect();
-        let rows = d.rows(&own, base);
+        // A title block's labels may show what a sheet has and the project's information, as Revit's Title Blocks category
+        // does, filled in where it is placed: Project Parameters lists one or the other.
+        let title_block = self.category == Category::TitleBlock;
+        let rows = d.rows(&own, base, title_block);
         let dictionaries: Vec<(String, String)> = base.dictionaries.iter().map(|(n, r)| (n.clone(), r.path.clone())).collect();
         let (mut ok, mut cancel) = (false, false);
         let r = Modal::new(UiId::new("family-edit-label"), t("Edit Label")).width(980.0).show(ctx, |ui| {
@@ -197,7 +212,7 @@ impl FamilyEditor {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(LEFT_WIDTH);
-                        category_parameters(ui, &mut d, &rows, &dictionaries);
+                        category_parameters(ui, &mut d, &rows, &dictionaries, title_block);
                     });
                     ui.add_space(8.0);
                     ui.vertical(|ui| {
@@ -297,10 +312,27 @@ const LEFT_WIDTH: f32 = 260.0;
 const COLUMNS: [f32; 5] = [150.0, 90.0, 120.0, 90.0, 44.0];
 
 /// Category Parameters: where they come from, the parameters there, one picked; New Parameter under them.
-fn category_parameters(ui: &mut Ui, d: &mut EditLabel, rows: &Result<Vec<Row>, String>, dictionaries: &[(String, String)]) {
+fn category_parameters(
+    ui: &mut Ui,
+    d: &mut EditLabel,
+    rows: &Result<Vec<Row>, String>,
+    dictionaries: &[(String, String)],
+    title_block: bool,
+) {
     ui.label(RichText::new(t("Category Parameters")).strong());
     ui.label(RichText::new(t("Select parameters to add to the label.")).color(pal().muted));
     source_picker(ui, d, dictionaries);
+    // A title block's project parameters: the sheet's, or the project information's.
+    if title_block && d.source == Source::Project {
+        ui.horizontal(|ui| {
+            let before = d.sheet;
+            ui.radio_value(&mut d.sheet, false, t("Project Information"));
+            ui.radio_value(&mut d.sheet, true, t("Sheet"));
+            if d.sheet != before {
+                d.picked = None;
+            }
+        });
+    }
     egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4).show(ui, |ui| {
         ui.set_min_height(LIST_HEIGHT);
         ScrollArea::vertical().id_salt("edit-label-category").max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {

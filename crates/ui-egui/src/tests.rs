@@ -25,6 +25,13 @@ mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
+/// A script line that loads the tests' title block family, `Test Title Block` (types A3, A1 and A4 Portrait, a border, a
+/// title box and labels of the sheet's and the project's built-in parameters), the core's tests' too.
+fn title_block_family() -> String {
+    let f: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/title_block.json")).unwrap();
+    format!("family {f}")
+}
+
 fn app(script: &str) -> Harness<'static, BimApp> {
     app_at(script, 0.25)
 }
@@ -715,6 +722,8 @@ fn a_flick_on_a_sheets_view_selects_it_and_does_not_move_it() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press(&mut h, "Place View");
     press(&mut h, "Floor Plan: Level 1");
@@ -2813,6 +2822,8 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     let sheets = ids(&h, "sheet");
     assert_eq!((sheets.len(), field(&h, sheets[0], "number")), (1, json!("A101")));
     assert_eq!(h.state().sheet, Sheet::Paper(sheets[0]));
@@ -2841,6 +2852,8 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     let mut h = app(BOX);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     let sheet = ids(&h, "sheet")[0];
     press(&mut h, "View");
     press(&mut h, "Place View");
@@ -3527,6 +3540,8 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     let mut h = app(&script);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     for name in &names {
         press(&mut h, "View");
         press(&mut h, "Place View");
@@ -3561,6 +3576,8 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     let mut h = app_at(&format!("{BOX}\nroom {{\"point\": [4000, 3000], \"name\": \"Hall\"}}"), 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     for view in ["Schedule: Room Schedule", "3D View: {3D}"] {
         press(&mut h, "View");
         press(&mut h, "Place View");
@@ -5123,6 +5140,8 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     // On a sheet, Place View offers it; a double click on it there opens it.
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press(&mut h, "Place View");
     press(&mut h, "Schedule: Room Areas");
@@ -6610,6 +6629,8 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
         if tool == "Place View" {
             // It places a view on a sheet that is open.
             press(&mut h, "Sheet");
+            // New Sheet: the title block picked, the project's first.
+            press(&mut h, "OK");
         }
         from_list(&mut h, panel, tool);
         if h.query_by_label(choice).is_none() {
@@ -7509,8 +7530,8 @@ mod start;
 mod steel;
 mod templates;
 mod themes;
+mod title_block_sheets;
 mod titlebar;
-mod titleblocks;
 mod tools;
 mod triad;
 mod trim;
@@ -7519,6 +7540,7 @@ mod typeprops;
 mod underlay;
 mod vertical_tools;
 mod view_controls;
+mod view_house;
 mod wall_shapes;
 mod window;
 mod work_plane_based;

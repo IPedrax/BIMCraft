@@ -123,23 +123,20 @@ fn paper_in(values: &BTreeMap<String, Val>) -> Result<P2, String> {
     Ok(P2(side(SHEET_WIDTH)?, side(SHEET_HEIGHT)?))
 }
 
-/// A new title block family in the active standard of `m`: one type of its default paper, landscape, named for it; reference
-/// planes on the paper's right and top edges, each held by a dimension labelled with Sheet Width or Sheet Height so they
-/// follow every type; the standard's border at its margins and its title box in the border's bottom right corner, drawn in
-/// Wide Lines, each corner a formula of the paper's width and height; its drawing area the border's inside over the box.
+/// The most symbols a title block family draws: a whole sheet's border, box and lettering, a CAD drawing read into one.
+pub const MAX_SYMBOLS: usize = 20_000;
+
+/// How far in from each edge of the paper a new title block's drawing area is, mm.
+pub const DRAWING_MARGIN: f64 = 10.0;
+
+/// A new title block family in the active standard of `m`, as the title block template is: one type of the standard's
+/// paper, landscape, named for it; reference planes on the paper's right and top edges, each held by a dimension labelled
+/// with Sheet Width or Sheet Height so they follow every type; nothing drawn on the paper; and its drawing area
+/// [`DRAWING_MARGIN`] in from each edge.
 pub fn starter(m: &Model) -> Result<Family, String> {
     let size = m.standard().default_sheet_size();
     let P2(w, h) = crate::model::paper(size).unwrap_or(P2(420.0, 297.0));
     let name = crate::model::named_paper(size).map_or_else(|| format!("{w} x {h}"), str::to_string);
-    let margins = m.standard_margins(size);
-    let (l, b, r, t) = (margins.left, margins.bottom, margins.right, margins.top);
-    let box_w = margins.title_width.min(w - l - r).max(0.0);
-    let box_h = margins.title_height.min(h - b - t).max(0.0);
-    let right = format!("{SHEET_WIDTH} - {r}");
-    let top = format!("{SHEET_HEIGHT} - {t}");
-    let box_left = format!("{SHEET_WIDTH} - {}", r + box_w);
-    let box_top = b + box_h;
-    let wide = "Wide Lines";
     let (on_right, on_top) = (crate::ids::Guid::new(), crate::ids::Guid::new());
     let family = json!({
         "category": "title_block",
@@ -156,13 +153,139 @@ pub fn starter(m: &Model) -> Result<Family, String> {
             {"view": "plan", "refs": [{"plane": CENTER_LEFT_RIGHT}, {"plane": on_right}], "at": [0.0, -25.0, 0.0], "label": SHEET_WIDTH},
             {"view": "plan", "refs": [{"plane": CENTER_FRONT_BACK}, {"plane": on_top}], "at": [-25.0, 0.0, 0.0], "label": SHEET_HEIGHT},
         ],
-        "symbols": [
-            {"line": [[l, b], [&right, b], [&right, &top], [l, &top], [l, b]], "style": wide},
-            {"line": [[&box_left, b], [&box_left, box_top], [&right, box_top]], "style": wide},
-        ],
     });
     let mut f: Family = serde_json::from_value(family).map_err(|e| e.to_string())?;
-    f.drawing_area = Some([[Expr::Number(l), Expr::Number(box_top)], [Expr::Formula(right), Expr::Formula(top)]]);
+    let d = DRAWING_MARGIN;
+    f.drawing_area = Some([
+        [Expr::Number(d), Expr::Number(d)],
+        [Expr::Formula(format!("{SHEET_WIDTH} - {d}")), Expr::Formula(format!("{SHEET_HEIGHT} - {d}"))],
+    ]);
     f.check(&|_| true)?;
     Ok(f)
+}
+
+/// The sheet's parameters every title block reads without having them, as Revit's title block category's: the sheet's
+/// built-in ones ([`crate::model::SHEET_FIELDS`]) and its place in the set, worked out where it is drawn ([`values_on`]).
+pub const SHEET: &[&str] = &[
+    msg!("Sheet Number"),
+    msg!("Sheet Name"),
+    msg!("Scale"),
+    msg!("Created By"),
+    msg!("Approved By"),
+    msg!("Revision"),
+    msg!("Date"),
+    msg!("Scale Override"),
+    msg!("Sheet Index"),
+    msg!("Sheet Count"),
+];
+
+/// The project's information every title block reads without having it: the project's name and each field of
+/// [`crate::project_info::FIELDS`].
+pub fn project() -> Vec<&'static str> {
+    std::iter::once(PROJECT_NAME).chain(crate::project_info::FIELDS.iter().map(|(_, n)| *n)).collect()
+}
+
+/// The project's name, as a title block's label names it.
+pub const PROJECT_NAME: &str = msg!("Project Name");
+
+/// Whether `name` is one of the parameters every title block reads without having them ([`SHEET`], [`project`]).
+pub fn is_built_in(name: &str) -> bool {
+    SHEET.contains(&name) || project().contains(&name)
+}
+
+/// Whose value a title block placed on a sheet reads of project parameter `name`, when it isn't the title block's own:
+/// `sheet` for a parameter for sheets, `project` for one of the project's information, and not for title blocks. None
+/// for any other element, or a parameter the title block holds itself.
+pub fn read_from(m: &Model, e: &crate::model::Element, name: &str) -> Option<&'static str> {
+    if m.parameter_category(e) != "titleblock" {
+        return None;
+    }
+    let p = m.parameters.get(name)?;
+    let is = |c: &str| p.categories.iter().any(|x| x == c);
+    if is("titleblock") {
+        None
+    } else if is("sheet") {
+        Some("sheet")
+    } else if is("project") {
+        Some("project")
+    } else {
+        None
+    }
+}
+
+/// What sheet `sheet` says of each of [`SHEET`] and the project of each of [`project`], by name, as a title block on it
+/// letters them: Scale its views' or its override ([`crate::sheet::scale_text`]), its index among the project's sheets by
+/// number and their count two digits each.
+pub fn built_in_values(m: &Model, sheet: crate::ids::Guid) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Some(sh) = m.sheet(sheet) else { return out };
+    for (name, key) in crate::model::SHEET_FIELDS {
+        let v = match *key {
+            "scale" => crate::sheet::scale_text(m, sheet),
+            k => sh.field(k).unwrap_or("").to_string(),
+        };
+        out.insert((*name).to_string(), v);
+    }
+    let mut numbers: Vec<&str> = m.sheets().into_iter().filter_map(|id| Some(m.sheet(id)?.number.as_str())).collect();
+    numbers.sort_by(|a, b| crate::schedule::natural_text(a, b));
+    let index = numbers.iter().position(|n| *n == sh.number).map_or(0, |i| i + 1);
+    out.insert(msg!("Sheet Index").into(), format!("{index:02}"));
+    out.insert(msg!("Sheet Count").into(), format!("{:02}", numbers.len()));
+    out.insert(PROJECT_NAME.into(), m.name.clone());
+    let info = m.project_info().map(|(_, i)| i);
+    for (key, name) in crate::project_info::FIELDS {
+        out.insert(name.to_string(), info.and_then(|i| i.get(key)).unwrap_or("").to_string());
+    }
+    out
+}
+
+/// What title block `a` (of family `f`) is drawn with on its sheet: its parameters' values, its own and its type's, and over
+/// them each built-in parameter's ([`built_in_values`]), the sheet's value of each of its parameters for sheets (its own, or
+/// its sheet type's) and the project's of those of the project's information ([`read_from`]).
+pub fn values_on(m: &Model, a: &crate::model::Annotation, f: &Family) -> Result<BTreeMap<String, Val>, String> {
+    let own: BTreeMap<String, serde_json::Value> =
+        a.params.iter().filter(|(k, _)| f.parameters.iter().any(|p| p.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut values = f.values(&a.type_name, &own)?;
+    let Some(sheet) = m.elements.get(a.view) else { return Ok(values) };
+    if !matches!(sheet, crate::model::Element::Sheet(_)) {
+        return Ok(values);
+    }
+    for (name, v) in built_in_values(m, a.view) {
+        values.insert(name, Val::Text(v));
+    }
+    let info = m.project_info().map(|(_, i)| i);
+    for (name, pp) in m.parameters.iter() {
+        let is = |c: &str| pp.categories.iter().any(|x| x == c);
+        let given = if is("titleblock") && f.parameters.iter().any(|p| p.name == *name) {
+            continue;
+        } else if is("sheet") {
+            crate::parameters::value_of(m, sheet, name, pp)
+        } else if is("project") {
+            info.and_then(|i| i.params.get(name))
+        } else {
+            continue;
+        };
+        let v = match given {
+            Some(serde_json::Value::String(t)) => Val::Text(t.clone()),
+            Some(serde_json::Value::Number(n)) => n.as_f64().map_or(Val::Text(n.to_string()), Val::Number),
+            Some(serde_json::Value::Bool(b)) => Val::Number(if *b { 1.0 } else { 0.0 }),
+            _ => Val::Text(String::new()),
+        };
+        values.insert(name.clone(), v);
+    }
+    Ok(values)
+}
+
+/// What the title block on sheet `sheet` letters, label by label as drawn: nothing for a sheet with none.
+pub fn lettered(m: &Model, sheet: impl crate::model::Key) -> Result<Vec<String>, String> {
+    let Some((_, a)) = m.title_block_on(sheet) else { return Ok(Vec::new()) };
+    let f = m.families.get(&a.family).ok_or_else(|| format!("there's no family `{}`", a.family))?;
+    let values = values_on(m, a, f)?;
+    Ok(super::annotation::marks_indexed(f, &values)?
+        .into_iter()
+        .filter_map(|(_, mark)| match mark {
+            super::annotation::PaperMark::Label { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect())
 }

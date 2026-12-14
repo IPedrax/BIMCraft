@@ -1949,6 +1949,25 @@ fn a_family_loads_from_its_file() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A `.bimf` family file loads under its file's name, as Revit's `.rfa` does, whatever name the family was saved under (a
+/// new family's `Family1`, a file renamed since); `name` still names it otherwise.
+#[test]
+fn a_bimf_file_loads_under_its_files_name() {
+    let mut s = Session::new();
+    desk(&mut s);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Office Desk.bimf");
+    run(&mut s, "family", json!({"name": "Work Desk", "rename": "Family1"}));
+    run(&mut s, "family", json!({"name": "Family1", "save": path.to_string_lossy()}));
+    let mut other = Session::new();
+    let dry = run(&mut other, "family", json!({"path": path, "dry_run": true}));
+    assert_eq!(dry["name"], json!("Office Desk"), "{dry}");
+    assert_eq!(run(&mut other, "family", json!({"path": path}))["name"], json!("Office Desk"));
+    assert!(other.model.families.contains_key("Office Desk") && !other.model.families.contains_key("Family1"));
+    run(&mut other, "family", json!({"path": path, "name": "Writing Table"}));
+    assert!(other.model.families.contains_key("Writing Table"));
+}
+
 /// Reading a family is a read: no undo step, no file, and every form there with its id and GUID.
 #[test]
 fn reading_a_family_adds_no_undo_step() {
@@ -3124,6 +3143,14 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [
@@ -3895,10 +3922,10 @@ fn sheets_hold_views_at_a_scale_and_print_to_pdf() {
     let e = s.execute("place", &json!({"sheet": "A101", "view": 100000})).unwrap_err();
     assert!(e.contains("A101"), "{e}");
     // The section on a second sheet, at 1 : 50.
-    let two = run(&mut s, "sheet", json!({"name": "Sections", "size": "A2"}))["id"].as_u64().unwrap();
+    let two = run(&mut s, "sheet", json!({"name": "Sections"}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, two)["number"], "A102");
     run(&mut s, "place", json!({"sheet": two, "view": section, "scale": 50}));
-    assert!(s.execute("sheet", &json!({"size": "B5"})).unwrap_err().contains("A4"));
+    assert!(s.execute("sheet", &json!({"size": "A2"})).unwrap_err().contains("title block"));
     // A sheet renders as a PNG, or a PDF page; saving to .pdf prints every sheet, a page each.
     assert!(run(&mut s, "render", json!({"view": "A101"}))["pngBase64"].as_str().unwrap().starts_with("iVBORw0KGgo"));
     let pdf = temp("set.pdf");
@@ -6360,7 +6387,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
         (json!({"action": "save", "path": file}), "`name` is required"),
         (json!({"action": "delete", "name": "Nothing", "path": file}), "no favorite"),
         (json!({"action": "keep", "path": file}), "list, save, load or delete"),
-        (json!({"kind": "texture", "path": file}), "material, family or title_block"),
+        (json!({"kind": "texture", "path": file}), "material or family"),
     ] {
         let e = b.execute("favorite", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
@@ -6570,6 +6597,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
     match &s.model.elements[&id] {
         crate::model::Element::Floor(f) => s.model.elements.id(f.level).unwrap(),
         other => panic!("{other:?} isn't a floor"),
+    }
+}
+
+#[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
     }
 }
 
@@ -7270,7 +7332,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
     // the next release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    // 22 is title block families' (a sheet's title block a family placed on it); 23 sheet types (its title block its type's).
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7847,27 +7910,10 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
-    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
-    assert_eq!(block_name, "UA – Title Block");
-    assert_eq!((block.width, block.height), (185.0, 55.0));
-    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
-    run(
-        &mut s,
-        "modify",
-        json!({"id": sheet, "fields": {
-            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
-            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
-            "ORGANIZATION": "Проектний інститут"
-        }}),
-    );
-    let values = crate::sheet::title_values(&s.model, sheet);
-    assert_eq!(values["STAGE"], "П");
-    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
-    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
-    assert_eq!(values["BUILDING"], "Житловий будинок");
-    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    // The standard owns no title block: a sheet that names none has none, on the standard's paper.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan"}))["id"].as_u64().unwrap();
+    assert!(s.model.title_block_on(sheet).is_none());
+    assert!(!s.model.families.values().any(|f| f.is_title_block()));
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");
@@ -7976,8 +8022,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert!(margins_a1.folding_marks);
 
     // Sheets can be created in both ISO and Arch/ANSI formats
-    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa", "size": "A1"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_a1).unwrap().size, "A1");
+    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa"}))["id"].as_u64().unwrap();
 
     // Switch to ANSI (United States)
     let ansi = run(&mut s, "standard", json!({"set": "ansi", "adapt_all": true}));
@@ -7986,8 +8031,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert_eq!(s.model.units, crate::units::Units::FeetInches, "ANSI adapts units to Imperial");
 
     // Creating US Architectural sheet Arch D
-    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans", "size": "ARCH D"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_arch_d).unwrap().size, "ARCH D");
+    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans"}))["id"].as_u64().unwrap();
 
     // Drawing sheet works with both formats
     let drawing = crate::sheet::draw(&s.model, sh_a1);

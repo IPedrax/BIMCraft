@@ -1,6 +1,6 @@
 //! Title block families in the desktop (stage 1 of `docs/titleblock-families-plan.md`): New Family > Title Blocks opens the
-//! Family Editor on one type of the standard's paper, its border and title box drawn and its edges reference planes held to
-//! it; the paper is its Sheet Width and Sheet Height, changed in Family Types as any family's parameters, another size another
+//! Family Editor on one type of the standard's paper, an empty sheet with a drawing area 10 mm in, its edges reference planes
+//! held to it; the paper is its Sheet Width and Sheet Height, changed in Family Types as any family's parameters, another size another
 //! type; its canvas is the paper, outlined whatever tool is on and snapped to, never printed, its drawing area dashed; Family
 //! Category and Parameters has its Folding Marks and Drawing Area; and it loads into a project.
 use super::family_views::{click_family, editor};
@@ -25,13 +25,14 @@ fn draft(h: &Harness<BimApp>) -> bimcraft_core::family::Family {
 }
 
 #[test]
-fn a_new_title_block_opens_on_the_standards_paper_with_its_border_and_its_edges_planes() {
+fn a_new_title_block_opens_on_the_standards_paper_empty_with_its_edges_planes() {
     let h = opened();
     let f = draft(&h);
     assert_eq!(f.category, Category::TitleBlock);
     assert_eq!(f.types.keys().collect::<Vec<_>>(), ["A3"], "one type, the standard's paper");
     assert_eq!(f.paper("A3"), Some(P2(420.0, 297.0)));
-    assert_eq!(f.symbols.len(), 2, "the border and the title box");
+    assert!(f.symbols.is_empty(), "an empty sheet");
+    assert_eq!(f.drawing_area_of("A3").unwrap(), Some([P2(10.0, 10.0), P2(410.0, 287.0)]), "10 mm in from each edge");
     for name in [SHEET_RIGHT, SHEET_TOP] {
         assert!(f.planes.iter().any(|p| p.name == name), "{name}: a plane on the paper's edge");
     }
@@ -55,17 +56,8 @@ fn its_paper_is_changed_in_family_types_and_another_size_is_another_type() {
     let f = draft(&h);
     assert_eq!(f.paper("A3"), Some(P2(594.0, 841.0)), "the first type's paper, changed");
     assert_eq!(f.paper("A1"), Some(P2(841.0, 594.0)), "a type of its own size");
-    // The border follows each: its top right corner under the paper's.
-    let v = f.values("A1", &Default::default()).unwrap();
-    let marks = bimcraft_core::family::annotation::marks_indexed(&f, &v).unwrap();
-    let far = marks
-        .iter()
-        .filter_map(|(_, m)| match m {
-            bimcraft_core::family::annotation::PaperMark::Line { pts, .. } => pts.iter().map(|p| p.0).reduce(f64::max),
-            _ => None,
-        })
-        .fold(0.0, f64::max);
-    assert!(far > 800.0 && far < 841.0, "the border's right side inside A1's: {far}");
+    // The drawing area follows each, 10 mm in.
+    assert_eq!(f.drawing_area_of("A1").unwrap(), Some([P2(10.0, 10.0), P2(831.0, 584.0)]));
 }
 
 #[test]

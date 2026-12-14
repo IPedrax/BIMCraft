@@ -4,8 +4,8 @@
 of a chosen size and orientation, draw lines, regions and text on it, put in pictures and a CAD drawing, nest generic
 annotation symbols, and place **labels** that show the sheet's and the project's information. Load it into a project, pick
 it for a sheet, and the sheet takes its paper size from it, named or custom, and fills its labels in. A sheet has no size
-of its own any more. It replaces today's title block
-(`titleblock.rs`, the View > Title Blocks dialog), including reading a title block from a DXF or DWG.
+of its own any more. It replaced the old title block (`titleblock.rs`, the View > Title Blocks dialog, both gone); reading
+one from a DXF or DWG comes back with stage 6.
 
 This file is the plan for the work and the record of what Revit does and what BIMCraft does now. Each stage below is a
 pull request of its own on `main`.
@@ -40,9 +40,11 @@ families or help text.
 - **From a CAD drawing.** Export the old title block from the CAD program, open a title block template, Import CAD, explode
   or keep it, delete the placeholder texts and put labels in their place.
 
-## What BIMCraft has now
+## What BIMCraft had before
 
-### Title blocks (`titleblock.rs`, `title_starters.rs`, `crates/ui-egui/src/titleblocks.rs`)
+Stages 1, 2 and 8 replaced what this section describes; it stays as the record of where the work started.
+
+### Title blocks (`titleblock.rs`, `title_starters.rs`, `crates/ui-egui/src/titleblocks.rs`, all removed)
 
 - A `TitleBlock` is a **stamp in the bottom right corner**, `width` × `height` mm, not the whole sheet. The border and the
   folding marks are drawn by the technical standard, unless `template_border` says the stamp draws its own.
@@ -261,11 +263,31 @@ every later stage needs first.
    done with it. Changed in review: no size dialog and no Sheet Size or Orientation; a type's paper is its Sheet Width and
    Sheet Height, length type parameters edited in Family Types (Revit's own), a new family one type of the standard's
    paper; the paper's edges reference planes held by labelled dimensions, snapped and dimensioned to.*
-2. **Sheets use a title block family.** `Sheet::title_block` takes `{family, type}`; the sheet's paper is the type's;
-   `sheet::draw` draws the family; the Default Title Block made from the standard; New Sheet asks for a type; Properties'
-   Type Selector picks it and the Size and Orientation drop-downs go; a sheet with none is as big as what is on it;
-   selecting the title block on the paper. The old `TitleBlock` and a sheet's own size still work beside it until stage
-   7, so `main` keeps opening every project.
+2. **Sheets use a title block family, and the old title block goes** (changed in review, 2026-12-10: stages 2 and 7
+   together, the old title block dropped entirely rather than kept beside the new one).
+   - A sheet's title block is a title block family placed on it (an `Annotation` element, as Revit's is a family instance
+     on the sheet), at the paper's origin, one a sheet at most; it can't be moved, turned or mirrored. The sheet's paper is
+     its type's Sheet Width and Sheet Height; a sheet with none keeps its own `size` and `orientation`.
+   - View > Title Block (TB) opens **Select Title Block**: the project's title block types, and None; OK places the one
+     picked on the open sheet, in place of the one it has. New Sheet asks the same. Properties' Type Selector changes it.
+   - `title_block {sheet, type}` places it (`"Family: Type"`, or `none` to take it off); `sheet {title_block, size,
+     orientation}` places one as it makes the sheet, the type with that paper, made (Revit's New Size) when the family has
+     none. A project with no title block family gets the **Default Title Block**, made from the standard (stage 1's
+     starter) with labels in its box.
+   - Labels read the sheet: a title block family's built-in parameters (Revit's category parameters: Sheet Number, Sheet
+     Name, Scale, Project Name, Client Name, Current Revision, …) are worked out from the sheet and the project's
+     information where it is drawn.
+   - **Project parameters for Sheets and Title Blocks.** Two new categories, `sheet` and `titleblock`. A title block
+     family's parameter of the same name as one of them is that parameter: for Title Blocks, its value is the placed title
+     block's, for Sheets the sheet's (Properties of the sheet), and for Project Information the project's; its label
+     shows it.
+   - **Gone:** `Model::title_blocks` and `title_values`, a sheet's `title_block` name and `fields`, `titleblock.rs`'s
+     drawing, the built-in title box drawn by `sheet.rs`, View > Title Blocks' dialog, the `title_values` command, and
+     favorites of the old kind. FORMAT 22: `Model::migrate` turns each old title block into a family of that name (lines,
+     fills and texts as symbols, `{KEY}` as labels, sheet fields as instance parameters, project fields as parameters with
+     the project's value; logos wait for pictures in families, stage 4), and each sheet's title block into one placed on it.
+     A DXF read by `title_block {path}` and the starters (`title_starters.rs`, the Ukrainian standard's) become families the
+     same way.
 3. **Labels.** In two parts:
    - **3a, in its own PR:** a label's parts, Edit Label, New Parameter, and `{…}` texts opened as labels in annotation
      families. This fixes problems 1 to 3 under *Labels today*.
@@ -276,10 +298,20 @@ every later stage needs first.
    editor, parameter bindings.
 6. **CAD into a title block family.** `from_dxf` makes symbols and labels; Insert > Import CAD in the Family Editor; Make
    Label; `title_block {path}` makes a family.
-7. **Replace the old title block.** The FORMAT bump and migration (title blocks to families, a sheet's size and
-   orientation to a type, both fields gone), starters, the Ukrainian standard, favorites, the `title_block` command on
-   families, the View > Title Blocks dialog retired, docs moved into
-   [views and graphics](areas/views-and-graphics.md) and [annotation families](areas/annotation-families.md).
+7. **Replace the old title block:** done in stage 2, by review.
+8. **Sheet types, and no built-in title block** (2026-12-14, a breaking change, FORMAT 23). A sheet is of a **sheet type**
+   (`Types::sheet`), whose type setting is its title block (`Family: Type`, or none: `No Title Block`), so the sheet's
+   paper: a sheet has no `size` or `orientation`, and one with none is on the standard's paper. Changing a sheet type's
+   title block swaps it on every sheet of it; New Sheet and TB pick a sheet type (or a title block, which makes one).
+   `sheet` is a category for project parameters, instance or type (the sheet type's). Every sheet has the built-in
+   instance parameters Sheet Number, Sheet Name, Created By, Approved By, Revision, Date and Scale Override, and Scale, worked
+   out from its views (one scale, or "As indicated"; schedules and legends left out) unless Scale Override says; schedules
+   list them and title block labels letter them. **Gone:** the Default Title Block, the starters (ISO 7200, ASME Y14.1, NBR
+   16752), the Ukrainian standard's title block, `title_block {name, starter, path}` and the migration of FORMAT 21's title
+   blocks, which are left out. The template (`title_block::starter`) is an empty sheet with a drawing area 10 mm in. Edit
+   Label lists, under Project Parameters, the sheet's or the project information's parameters, by two radio buttons. A
+   FORMAT 22 file opens with a sheet type for each title block its sheets have. A basic title block family to load is
+   still to come.
 
 **Done in stage 1, found along the way:** the Family Editor's canvas for an annotation family is framed and lettered as a building
 plan. It shows the four elevation marks, and `family::views::Staged::fitted` zooms out until they fit, down to 5% of the
