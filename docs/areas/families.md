@@ -1484,7 +1484,8 @@ piece leaves the result untagged. Placed, mirrored or nested pieces keep their t
 A form's faces may be painted, each by its key: `Form::paint`, a list of `{face, material}` (`FormPaint`, unknown keys
 refused), written only where a form has some. `face` is a `FormFace` and `material` a material of the library or a material
 parameter of the family, the same rule as the form's own `material` (a type's value of the parameter is what a build paints).
-`Family::check` refuses a face painted twice, an empty or unknown material, more than `MAX_PAINT` faces, and paint on a void.
+`Family::check` refuses a face painted twice, an empty or unknown material, and more than `MAX_PAINT` faces; the `paint`
+edit refuses a void, and paint a form has when it becomes a void is dead, dropped as below.
 The materials go wherever a form's material goes: `Family::materials` (so a favorite family, Insert from File and
 `adopt_materials` bring them), `material_refs_mut` (a file holds the material's GUID), `rename_material` and
 `rename_parameter`, and a material painted on a face is in use.
@@ -1497,7 +1498,7 @@ colour and a texture per triangle (`skins`, from `view3d::piece_skins`), so the 
 show it, and a project's paint of a whole component lies over it. Cut patterns and edges, IFC and schedules keep the form's
 material; a painted face's surface pattern in projection is below.
 
-Whether a form still has a face is read from the family alone, with no build (`Family::has_face`): a side's line, and the path
+Whether a form still has a face is read from the family alone, with no build (`Family::has_face`): a void has none; a side's line, and the path
 line it goes along, is still a line of the form; an edge's place is still in its lines; a cut's void still cuts it (one listed
 after it that cuts forms) and still has the face the key names; a cap or the whole form always. What a build makes hangs on a
 placed instance's values too, so a face only some instances have (a void an instance parameter lowers into the form) keeps its
@@ -1511,7 +1512,10 @@ still read strictly. FORMAT stays 21 (its note in `model.rs`).
 
 `family {name, paint: {form, face, material}}` paints one face (the form by id or GUID; refused unless the form has that face),
 `material: null` takes that face's paint off and `face: null` with it all the form's; a form patch's `paint` gives the list
-whole. `Model::component_face` names the face of a component under a point on its surface (its nearest triangle facing that
+whole. Paint the engine drops from a family is said in the command's reply, as a component's is: `paint_dropped` holds
+`{family, at}`, `at` the paint's place (`/forms/0/paint/1`). Paint that names a face the form has but no build of it shows is
+kept, by the rule above: `"all"` on a form that isn't a mesh (whose faces are its caps and sides), or a side of a line whose
+form became another kind that makes no such side. `Model::component_face` names the face of a component under a point on its surface (its nearest triangle facing that
 way), what a click in a 3D view finds. The family document has Paint (PT) and Remove Paint on the Modify tab's Geometry panel
 (`editor/paint.rs`): {3D} opens, the Options Bar picks the material, and a click on a form's face paints it (a part {3D} stages
 keeps its form's GUIDs), one step of the document's history. Tests: `family_paint_tests.rs`, `tests/family_paint.rs`.

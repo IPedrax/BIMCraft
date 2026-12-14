@@ -159,6 +159,14 @@ impl Family {
             }
             out.forms.push(c);
         }
+        // Each copy's paint names its own lines (and a copied void's faces), as the copy now has them.
+        let guids = out.guids.clone();
+        let to = |g: Guid| guids.get(&g).copied().unwrap_or(g);
+        for c in &mut out.forms {
+            for p in &mut c.paint {
+                p.face = p.face.renamed(&to);
+            }
+        }
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
             out.symbols.push(Symbol { id: 0, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });

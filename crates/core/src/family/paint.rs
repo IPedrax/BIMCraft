@@ -43,13 +43,10 @@ impl Family {
     }
 
     /// Whether `form`'s paint is sound: at most [`MAX_PAINT`] faces, each once, each a material (`material_ok` asks of one of
-    /// the library), on a solid form.
+    /// the library). A void's paint is dead, not wrong: it is dropped as a face that is gone is ([`Family::has_face`]).
     pub(crate) fn check_paint(&self, form: &Form, who: &str, material_ok: &dyn Fn(&str, &str) -> Result<(), String>) -> Result<(), String> {
         if form.paint.is_empty() {
             return Ok(());
-        }
-        if form.void {
-            return Err(format!("{who}: a void is never seen, so it takes no paint; take its `paint` away"));
         }
         if form.paint.len() > MAX_PAINT {
             return Err(format!("{who}: it paints {} faces, more than {MAX_PAINT}", form.paint.len()));
@@ -76,7 +73,8 @@ impl Family {
     /// hangs on a placed instance's values too, so a face that only some instances have keeps its paint: paint on one that
     /// none has paints nothing.
     pub fn has_face(&self, i: usize, key: &FormFace) -> bool {
-        self.has_face_in(i, key, 0)
+        // A void is never seen, so it has no face to paint (a void's faces in a key under `cut` are its, below).
+        self.forms.get(i).is_some_and(|f| !f.void) && self.has_face_in(i, key, 0)
     }
 
     fn has_face_in(&self, i: usize, key: &FormFace, depth: usize) -> bool {

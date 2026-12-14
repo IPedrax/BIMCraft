@@ -384,7 +384,12 @@ fn edge_keyed_paint_goes_when_the_lines_without_guids_are_put_in_or_reordered() 
             json!({"name": "Cabinet", "nest": {"definition": handle_def(&order, json!([{"face": {"edge": 0}, "material": "Red"}])), "name": "Handle", "overwrite": "version"}}),
         );
         assert!(faces(&s.model, id).is_empty(), "{what}: the project's paint went");
-        assert_eq!(r["paint_dropped"][0]["face"], json!({"edge": 0}), "{what}: {r}");
+        let said = r["paint_dropped"].as_array().cloned().unwrap_or_default();
+        assert!(said.iter().any(|e| e["id"] == json!(id) && e["face"] == json!({"edge": 0})), "{what}: the component's said: {r}");
+        assert!(
+            said.iter().any(|e| e["family"] == json!("Cabinet") && e["at"] == json!("/nested/0/family/forms/0/paint/0")),
+            "{what}: and the family's: {r}"
+        );
         let nested = &s.model.families["Cabinet"].nested_family("Handle").unwrap().family;
         assert!(nested.forms[0].paint.is_empty(), "{what}: the family's went: {:?}", nested.forms[0].paint);
     }
@@ -652,4 +657,30 @@ fn paint_goes_through_co_work_the_clipboard_a_mixed_delete_a_pin_and_undo() {
     assert_eq!(faces(&back, id), painted);
     assert!(back.pinned.contains(&back.elements.guid(id).unwrap()));
     assert_eq!(back.families["Box"].forms[0].paint, s.model.families["Box"].forms[0].paint);
+}
+
+/// Insert from File brings a component with its family: the family is new to the project, so no line of it can have moved,
+/// and paint keyed by a GUID-less line's place (`{"edge": i}`) comes in with it.
+#[test]
+fn insert_from_file_keeps_edge_keyed_paint_on_a_family_it_brings() {
+    let (mut s, id) = guidless_cabinet();
+    let path = [instance(&s)];
+    run(&mut s, "paint", json!({"id": id, "form": gstr(HANDLE), "nested": path, "face": {"edge": 0}, "material": "Red"}));
+    assert_eq!(faces(&s.model, id).len(), 1);
+    let file = std::env::temp_dir().join(format!("bimcraft-edge-paint-insert-{}.bimc", std::process::id()));
+    run(&mut s, "save", json!({"path": file.to_string_lossy()}));
+    let mut fresh = Session::new();
+    let r = run(&mut fresh, "insert", json!({"path": file.to_string_lossy()}));
+    let _ = std::fs::remove_file(&file);
+    assert!(r.get("paint_dropped").is_none(), "{r}");
+    let painted: Vec<_> = fresh
+        .model
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Component(c) if c.family == "Cabinet" => Some(c.face_paint.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(painted, [1], "the inserted cabinet keeps its handle's edge paint");
 }

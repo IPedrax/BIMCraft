@@ -988,7 +988,9 @@ impl Session {
                     }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
-                // away, in its step: a file never holds a key that names nothing.
+                // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
+                // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
+                let mut family_dropped: Vec<Value> = Vec::new();
                 if cmd.undoable && !self.model.families.same_allocation(&before.families) {
                     let painted: Vec<String> = self
                         .model
@@ -1005,13 +1007,17 @@ impl Session {
                             gone.extend(f.drop_moved_edges(was));
                         }
                         if !gone.is_empty() {
+                            family_dropped.extend(gone.iter().map(|at| json!({"family": name, "at": at})));
                             self.model_mut().families.insert(name, f);
                         }
                     }
                 }
                 // A component's paint of a face its family no longer has (the form, its line or its cutter gone, or the
                 // component now of another family) goes in the same step, and the reply says so.
-                let dropped = if cmd.undoable { self.drop_dead_face_paint(&before) } else { Vec::new() };
+                let mut dropped = family_dropped;
+                if cmd.undoable {
+                    dropped.extend(self.drop_dead_face_paint(&before));
+                }
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);

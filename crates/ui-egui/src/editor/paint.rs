@@ -15,16 +15,7 @@ pub(crate) fn key_back(key: FormFace, staged: &Family, family: &Family) -> FormF
         back.insert(g.guid, f.guid);
         back.extend(g.all_lines().zip(f.all_lines()).map(|(a, b)| (a.guid, b.guid)));
     }
-    fn mapped(key: FormFace, back: &BTreeMap<Guid, Guid>) -> FormFace {
-        let g = |x: Guid| back.get(&x).copied().unwrap_or(x);
-        match key {
-            FormFace::Side { line, along } => FormFace::Side { line: g(line), along: along.map(g) },
-            FormFace::TopSide(t) => FormFace::TopSide(g(t)),
-            FormFace::Cut { by, face } => FormFace::Cut { by: g(by), face: Box::new(mapped(*face, back)) },
-            k => k,
-        }
-    }
-    mapped(key, &back)
+    key.renamed(&|g| back.get(&g).copied().unwrap_or(g))
 }
 
 impl FamilyEditor {
