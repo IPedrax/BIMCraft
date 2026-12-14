@@ -2613,7 +2613,10 @@ impl BimApp {
                     refs.clear();
                 }
             } else if let Some(first) = ed.views.aligning {
-                ed.views.aligning = first.map(|_| None);
+                // A first pick (a reference, or a symbol's line) let go; with none, Align put down.
+                let picked = first.is_some() || ed.views.align_line.is_some();
+                ed.views.aligning = picked.then_some(None);
+                ed.views.align_line = None;
                 ed.views.align_lock = None;
             } else if ed.selected_dimension().is_some() {
                 ed.let_everything_go();

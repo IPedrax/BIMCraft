@@ -152,6 +152,18 @@ there is as far along as the cursor, or the step's multiple with the switch on; 
 (`views::family_found`, which every snap in the family's plan and sketches goes through). Each lands
 on a micron, so a pixel's floating noise is no length.
 
+What a point snaps to among the symbols is one list for every tool in the plan (`views::snap_targets`, from the core's
+`Family::snap_shapes`): a line by its ends, middles and along it; an arc as an arc, by its ends, middle, centre and
+quadrants (not the chords it is drawn with); a dot as its circle; a region by its rings; a text's or a label's point
+(the Snaps dialog's annotation switch); an array's items, and nested instances. The Line tool, Move, Copy, Rotate, Mirror,
+Scale, Array and Measure take it, and mark what the point would land on, named, as the project's snaps do; a line's or a
+region's grip snaps to it while it is dragged (to everything but its own symbol), and a sketch on Ref. Level (Filled and
+Masking Region) has it too (`Targets::curves`, `anchors`). A press on a symbol lying on a datum takes the symbol, selected
+or not, so a symbol drawn round the origin drags (its whole group with it, moving as it goes) instead of the datum, which
+never moves. Align takes a symbol's straight line (a line's or a region's edge): as the reference where nothing else is
+under the pointer, and as what moves, its whole symbol (its whole group) sliding square onto the reference, which it must
+run along (`align_symbol`).
+
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
 grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
 the start, middle and end of an arc. Drag a grip to change only it, or the symbol as a whole to move

@@ -1462,10 +1462,13 @@ impl FamilyEditor {
             || super::modify::snaps_points(s.edit)
             || s.pasting.is_some();
         let snap = |s: &FormSketch, raw: P2| -> bimcraft_core::snap::Found {
-            let own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
-            let (traces, segments) = s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
+            // Its own lines, and the plan's symbols where it lies on a level.
+            let mut own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
+            let (traces, segments, anchors) =
+                s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice(), t.anchors.as_slice())).unwrap_or_default();
+            own.extend(s.targets.iter().flat_map(|(_, t)| t.curves.iter().cloned()));
             let reach = bimcraft_core::snap::Reach { point: reach, line: reach };
-            let found = bimcraft_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps);
+            let found = bimcraft_core::snap::among_points(traces, segments, &own, anchors, raw, reach, &s.points, square, &snaps);
             super::views::family_found(found, raw, step)
         };
         let found = response.hover_pos().and_then(at).filter(|_| snapping).map(|raw| snap(s, raw));

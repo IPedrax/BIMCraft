@@ -900,6 +900,29 @@ pub enum Mark {
     Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
+/// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
+/// quadrants and along it; or a point an annotation is placed by, which the Snaps dialog's annotation switch turns off.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapShape {
+    Curve(crate::curves::Curve),
+    Anchor(P2),
+}
+
+impl SnapShape {
+    /// The same shape moved without turning it over (a rigid motion: an array's step): its points through `f`.
+    pub fn moved(&self, f: impl Fn(P2) -> P2) -> SnapShape {
+        use crate::curves::Curve;
+        match self {
+            SnapShape::Anchor(p) => SnapShape::Anchor(f(*p)),
+            SnapShape::Curve(Curve::Poly { points, arcs, closed }) => {
+                SnapShape::Curve(Curve::Poly { points: points.iter().map(|p| f(*p)).collect(), arcs: arcs.clone(), closed: *closed })
+            }
+            SnapShape::Curve(Curve::Circle { centre, radius }) => SnapShape::Curve(Curve::Circle { centre: f(*centre), radius: *radius }),
+            SnapShape::Curve(c) => SnapShape::Curve(c.clone()),
+        }
+    }
+}
+
 /// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
 /// it (none, the element's).
 pub type Tagged = (Mark, Option<&'static str>, Option<[u8; 3]>);
@@ -3078,6 +3101,84 @@ impl Family {
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
         Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
+    }
+
+    /// What a point picked on the family's plan snaps to among its symbols, each by its place in the list: a line by its
+    /// points, an arc as an arc (its ends, middle, centre and quadrants, not the chords it is drawn with), a dot as its
+    /// circle, a region by its rings, a text or a label by its point; an array's items with its first. Then its nested
+    /// instances' marks, which are no symbol's (`None`). A symbol its Visible leaves out lends nothing.
+    pub fn snap_shapes<'a>(&'a self, values: &BTreeMap<String, Val>) -> Result<Vec<(Option<usize>, SnapShape)>, String> {
+        use crate::curves::Curve;
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        let of_mark = |mark: &Mark| -> Vec<SnapShape> {
+            match mark {
+                Mark::Line(pts) if pts.len() >= 2 => {
+                    vec![SnapShape::Curve(Curve::Poly { points: pts.clone(), arcs: Vec::new(), closed: false })]
+                }
+                Mark::Line(_) => Vec::new(),
+                Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
+                Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
+                Mark::Fill { rings, .. } => rings
+                    .iter()
+                    .filter(|r| r.len() >= 2)
+                    .map(|r| SnapShape::Curve(Curve::Poly { points: r.clone(), arcs: Vec::new(), closed: true }))
+                    .collect(),
+            }
+        };
+        for i in 0..self.symbols.len() {
+            let sym = &self.symbols[i];
+            let said = |e: String| format!("symbol {}: {e}", i + 1);
+            let shapes = match self.symbol_read(i, values, None, &mut read)? {
+                // An arc by its centre and its two angles, which its chords would lose.
+                Some(_) if let Some(c) = &sym.arc => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
+                    let at = |deg: f64| {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        P2(centre.0 + r * c, centre.1 + r * s)
+                    };
+                    if (to - from).abs() >= 360.0 - 1e-9 {
+                        vec![SnapShape::Curve(Curve::Circle { centre, radius: r })]
+                    } else {
+                        vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
+                    }
+                }
+                Some((mark, ..)) => of_mark(&mark),
+                // An annotation family's region, which `annotation::marks` draws: its rings as they stand.
+                None if self.is_paper()
+                    && let Some(f) = &sym.fill =>
+                {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    let mut rings = Vec::with_capacity(f.rings.len());
+                    for l in &f.rings {
+                        let mut ring = Vec::with_capacity(l.len());
+                        for [a, b] in l {
+                            ring.push(P2(n(a)?, n(b)?));
+                        }
+                        rings.push(ring);
+                    }
+                    of_mark(&Mark::Fill { rings, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
+                }
+                None => continue,
+            };
+            if let Some(motions) = copies.get(&sym.guid) {
+                for r in motions {
+                    out.extend(shapes.iter().map(|s| (Some(i), s.moved(|p| r.map(p)))));
+                }
+            }
+            out.extend(shapes.into_iter().map(|s| (Some(i), s)));
+        }
+        for (mark, ..) in self.nested_marks(values, None, &mut nested::Meter::default())? {
+            out.extend(of_mark(&mark).into_iter().map(|s| (None, s)));
+        }
+        Ok(out)
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
