@@ -147,6 +147,184 @@ fn local_envelope(m: &Model, c: &Component) -> Option<[[f64; 3]; 2]> {
     family.conservative_bounds(&values)
 }
 
+/// One face of a piece that faces up within a degree, as a plan sees it: the piece it is of (its place in the pieces), its
+/// key, its family's paint of it (empty, none), its height, and what it covers in plan, as its triangles (convex, for cutting
+/// what stands over it out) and as the rings round them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct UpFace {
+    pub(crate) piece: usize,
+    pub(crate) face: crate::family::FormFace,
+    pub(crate) paint: String,
+    pub(crate) z: f64,
+    pub(crate) tris: Vec<Vec<P2>>,
+    pub(crate) rings: Vec<Vec<P2>>,
+    /// What of it a plan sees: less what a higher piece, or a higher face of its own piece, covers.
+    pub(crate) shown: Vec<Vec<P2>>,
+}
+
+impl UpFace {
+    /// What of it a plan sees among `pieces` (the ones it draws, its own at its place): less what the other pieces higher
+    /// than it cover, and its own piece's faces among `up` higher than it.
+    fn seen(&self, pieces: &[Piece], up: &[UpFace]) -> Vec<Vec<P2>> {
+        let meets = |ring: &[P2]| self.rings.iter().any(|r| boxes_meet(r, ring));
+        // What a higher piece covers seen from above: its triangles that face up and reach over this face (so a hole through
+        // it covers nothing); a piece of no triangles (a plan's), its outline less its holes.
+        let z = self.z;
+        let covers = |q: &Piece| -> Vec<Vec<P2>> {
+            if q.tris.is_empty() {
+                return q.holes.iter().fold(vec![q.outline.clone()], |rings, h| crate::walls::minus(&rings, h));
+            }
+            let tris: Vec<Vec<P2>> = q
+                .tris
+                .iter()
+                .filter(|t| {
+                    use crate::view3d::{cross, sub};
+                    cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] > 1e-9 && t.iter().any(|p| p[2] > z + 1e-6)
+                })
+                .map(|t| t.iter().map(|p| P2(p[0], p[1])).collect())
+                .collect();
+            // Joined into the rings round them (few, where they were many), outer ones less the holes in them: each hole taken
+            // from the smallest outer ring round it only, so an island standing in a hole (itself an outer ring) still covers.
+            let rings = boundary(&tris);
+            let (outer, holes): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| crate::geom::area(r) > 0.0);
+            let mut left: Vec<Vec<Vec<P2>>> = outer.iter().map(|r| vec![r.clone()]).collect();
+            for h in &holes {
+                let mut h = h.clone();
+                h.reverse();
+                // Round it: holding most of its corners (a corner may touch the ring it is a hole in).
+                let round = |r: &[P2]| 2 * h.iter().filter(|p| crate::geom::contains(r, **p)).count() > h.len();
+                let around = outer
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| round(r))
+                    .min_by(|(_, a), (_, b)| crate::geom::area(a).total_cmp(&crate::geom::area(b)))
+                    .map(|(i, _)| i);
+                // None found round it (it shouldn't be), it is taken from them all, as before.
+                for (i, parts) in left.iter_mut().enumerate() {
+                    if around.is_none_or(|k| k == i) {
+                        *parts = crate::walls::minus(parts, &h);
+                    }
+                }
+            }
+            left.into_iter().flatten().collect()
+        };
+        let over: Vec<Vec<P2>> = pieces
+            .iter()
+            .enumerate()
+            .filter(|(j, q)| *j != self.piece && q.top > z + 1e-6)
+            .flat_map(|(_, q)| covers(q))
+            .chain(up.iter().filter(|v| v.piece == self.piece && v.z > z + 1e-6).flat_map(|v| v.tris.iter().cloned()))
+            .filter(|ring| meets(ring))
+            .collect();
+        if over.is_empty() {
+            return self.rings.clone();
+        }
+        over.iter().fold(self.tris.clone(), |left, ring| crate::walls::minus(&left, ring))
+    }
+}
+
+/// Whether the boxes round two sets of points overlap.
+fn boxes_meet(a: &[P2], b: &[P2]) -> bool {
+    let bounds = |pts: &[P2]| {
+        pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
+            (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+        })
+    };
+    let ((alo, ahi), (blo, bhi)) = (bounds(a), bounds(b));
+    alo.0 <= bhi.0 && blo.0 <= ahi.0 && alo.1 <= bhi.1 && blo.1 <= ahi.1
+}
+
+/// How near straight up a face's normal is to be for a plan to draw its pattern: within a degree.
+pub(crate) fn facing(n: [f64; 3], toward: [f64; 3]) -> bool {
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    len > 1e-12 && (n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2]) / len >= 1f64.to_radians().cos()
+}
+
+/// The faces of `pieces` that face up within a degree ([`UpFace`]), each piece's by its key; a piece with no keys, its
+/// triangles one face, `all`.
+pub(crate) fn up_faces(pieces: &[Piece]) -> Vec<UpFace> {
+    use crate::view3d::{cross, sub};
+    let mut out: Vec<UpFace> = Vec::new();
+    for (i, p) in pieces.iter().enumerate() {
+        let tagged = p.faces.len() == p.tris.len();
+        let mut by: BTreeMap<u32, usize> = BTreeMap::new();
+        for (j, t) in p.tris.iter().enumerate() {
+            if !facing(cross(sub(t[1], t[0]), sub(t[2], t[0])), [0.0, 0.0, 1.0]) {
+                continue;
+            }
+            let k = if tagged { p.faces[j] } else { u32::MAX };
+            let at = *by.entry(k).or_insert_with(|| {
+                let face = if tagged {
+                    p.keys.get(k as usize).cloned().unwrap_or(crate::family::FormFace::All)
+                } else {
+                    crate::family::FormFace::All
+                };
+                let paint = if tagged { p.paint.get(k as usize).cloned().unwrap_or_default() } else { String::new() };
+                out.push(UpFace { piece: i, face, paint, z: f64::NEG_INFINITY, tris: Vec::new(), rings: Vec::new(), shown: Vec::new() });
+                out.len() - 1
+            });
+            let u = &mut out[at];
+            u.z = u.z.max(t[0][2]).max(t[1][2]).max(t[2][2]);
+            let mut ring: Vec<P2> = t.iter().map(|q| P2(q[0], q[1])).collect();
+            if crate::geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            u.tris.push(ring);
+        }
+    }
+    for u in &mut out {
+        u.rings = boundary(&u.tris);
+    }
+    // What a plan sees of each among them.
+    let shown: Vec<Vec<Vec<P2>>> = out.iter().map(|u| u.seen(pieces, &out)).collect();
+    for (u, shown) in out.iter_mut().zip(shown) {
+        u.shown = shown;
+    }
+    out
+}
+
+/// The rings round triangles `tris` (each counter-clockwise), which share their edges' ends exactly: each edge no other
+/// triangle has the other way round, joined end to end. The triangles themselves where they don't join up into rings.
+fn boundary(tris: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    type Corner = (u64, u64);
+    let key = |p: P2| -> Corner { (p.0.to_bits(), p.1.to_bits()) };
+    // Ordered maps, so the rings come out the same every time the same triangles are joined.
+    let mut edges: BTreeMap<(Corner, Corner), (P2, P2)> = BTreeMap::new();
+    for t in tris {
+        for e in 0..t.len() {
+            let (a, b) = (t[e], t[(e + 1) % t.len()]);
+            if edges.remove(&(key(b), key(a))).is_none() {
+                edges.insert((key(a), key(b)), (a, b));
+            }
+        }
+    }
+    let mut next: BTreeMap<Corner, Vec<(P2, P2)>> = BTreeMap::new();
+    for (a, b) in edges.into_values() {
+        next.entry(key(a)).or_default().push((a, b));
+    }
+    let mut rings = Vec::new();
+    while let Some(start) = next.keys().next().copied() {
+        let mut ring = Vec::new();
+        let mut at = start;
+        loop {
+            let Some((a, b)) = next.get_mut(&at).and_then(Vec::pop) else { return tris.to_vec() };
+            if next.get(&at).is_some_and(Vec::is_empty) {
+                next.remove(&at);
+            }
+            ring.push(a);
+            at = key(b);
+            if at == start {
+                break;
+            }
+            if ring.len() > 4 * tris.len() + 4 {
+                return tris.to_vec();
+            }
+        }
+        rings.push(ring);
+    }
+    rings
+}
+
 pub(crate) struct Components<'a> {
     model: &'a Model,
     local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,

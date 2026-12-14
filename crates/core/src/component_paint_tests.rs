@@ -9,6 +9,7 @@ use crate::engine::Session;
 use crate::family::FormFace;
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model};
+use crate::render::Rgb;
 
 pub(crate) fn gstr(n: u32) -> String {
     format!("9e01c000-0000-4000-8000-{n:012}")
@@ -270,6 +271,29 @@ fn a_click_names_the_form_the_nested_path_and_the_face() {
 
 const HANDLE: u32 = 600;
 
+/// A cabinet (one box 600 x 400 x 800) placing a handle (one box, its form `HANDLE`), shared or not, at (100, 50) on its top,
+/// and a component of the cabinet at the origin.
+fn cabinet(shared: bool) -> (Session, Id) {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Red", "color": [220, 30, 30]}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "category": "furniture", "types": {"Small": {}},
+               "forms": [{"guid": gstr(BOX), "sketch": rect(1, 0.0, 0.0, 600.0, 400.0), "from": 0, "to": 800}]}),
+    );
+    let handle = json!({"category": "generic", "shared": shared, "types": {"Lever": {}},
+                        "forms": [{"guid": gstr(HANDLE), "sketch": rect(61, 0.0, 0.0, 40.0, 20.0), "from": 0, "to": 30}]});
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": handle, "name": "Handle"}}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "nested_instance": {"family": "Handle", "type": "Lever", "at": [100, 50], "offset": 800}}),
+    );
+    let id = run(&mut s, "component", json!({"family": "Cabinet", "type": "Small", "at": [0, 0]}))["id"].as_u64().unwrap();
+    (s, id)
+}
+
 fn instance(s: &Session) -> Guid {
     s.model.families["Cabinet"].nested_instances[0].guid
 }
@@ -322,8 +346,7 @@ fn handle_def(order: &[usize], paint: Value) -> Value {
            "forms": [{"guid": gstr(HANDLE), "sketch": handle_lines(order), "from": 0, "to": 30, "paint": paint}]})
 }
 
-/// A cabinet (one box 600 x 400 x 800) placing a handle (one box, its form `HANDLE`, its lines without GUIDs) at (100, 50) on
-/// its top, and a component of the cabinet at the origin.
+/// [`cabinet`]'s, its handle's lines without GUIDs.
 fn guidless_cabinet() -> (Session, Id) {
     let mut s = Session::new();
     run(&mut s, "material", json!({"name": "Red", "color": [220, 30, 30]}));
@@ -418,4 +441,169 @@ fn a_files_repeated_face_and_paint_past_the_cap_are_left_out_by_place() {
     want.extend((cap + 1..total).map(|i| format!("/elements/{id}/face_paint/{i}")));
     assert_eq!(left_out, want);
     back.check().unwrap();
+}
+
+#[test]
+fn copy_mirror_array_and_groups_keep_it() {
+    let (mut s, id) = project();
+    paint(&mut s, id, json!({"side": gstr(2)}), json!("Red"));
+    let want = faces(&s.model, id);
+    let copied = run(&mut s, "copy", json!({"ids": [id], "by": [3000, 0]}));
+    let copy = copied["ids"][0].as_u64().unwrap_or_else(|| panic!("{copied}"));
+    assert_eq!(faces(&s.model, copy), want, "a copy");
+    // An array: copies one after another, as the window's Array makes them.
+    for k in 1..=3 {
+        let made = run(&mut s, "copy", json!({"ids": [id], "by": [0, 2000 * k]}));
+        assert_eq!(faces(&s.model, made["ids"][0].as_u64().unwrap()), want, "array copy {k}");
+    }
+    // Mirrored in place and as a copy: the key is the line's GUID, which a mirror keeps.
+    run(&mut s, "mirror", json!({"ids": [id], "axis": [[-500, 0], [-500, 1000]]}));
+    assert_eq!(faces(&s.model, id), want, "mirrored");
+    let mirrored = run(&mut s, "mirror", json!({"ids": [copy], "axis": [[0, -2000], [1000, -2000]], "copy": true}));
+    let mcopy = mirrored["ids"][0].as_u64().unwrap_or_else(|| panic!("{mirrored}"));
+    assert_eq!(faces(&s.model, mcopy), want, "a mirrored copy");
+    // The mirrored one's side 2 is still red in the 3D view.
+    assert!(reds(&s.model, id) > 0);
+    // A model group and a copy of it placed.
+    let g = run(&mut s, "create_group", json!({"ids": [copy], "name": "G"}));
+    let placed = run(&mut s, "model_group", json!({"type": "G", "at": [20000, 0]}));
+    let members: Vec<Id> = s
+        .model
+        .elements
+        .iter()
+        .filter(|(i, e)| e.category() == "component" && ![id, copy, mcopy].contains(i) && component(&s.model, **i).at.0 > 15000.0)
+        .map(|(i, _)| *i)
+        .collect();
+    assert!(!members.is_empty(), "the placed group's component: {g} {placed}");
+    for m in members {
+        assert_eq!(faces(&s.model, m), want, "the group's copy");
+    }
+}
+
+/// How many triangles of component `id` the 3D scene shows red.
+fn reds(m: &Model, id: Id) -> usize {
+    let scene = crate::view3d::Scene::new(m);
+    let look = crate::graphics::Look::of_3d(m);
+    scene.facets(&look).filter(|t| t.owner == id && t.color == Rgb(220, 30, 30)).count()
+}
+
+#[test]
+fn a_type_change_in_the_family_keeps_it_and_one_to_another_family_drops_and_lists_it() {
+    let (mut s, id) = project();
+    paint(&mut s, id, json!({"side": gstr(2)}), json!("Red"));
+    let r = run(&mut s, "modify", json!({"id": id, "type": "B"}));
+    assert_eq!(faces(&s.model, id).len(), 1, "type B of the same family: kept");
+    assert!(r.get("paint_dropped").is_none(), "{r}");
+    assert!(reds(&s.model, id) > 0, "and shown on type B's wider box");
+    let before = faces(&s.model, id);
+    let r = run(&mut s, "modify", json!({"id": id, "family": "Other", "type": "X"}));
+    assert!(faces(&s.model, id).is_empty(), "another family's: dropped");
+    assert_eq!(r["paint_dropped"], json!([{"id": id, "form": gstr(BOX), "face": {"side": gstr(2)}}]), "{r}");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(faces(&s.model, id), before, "one undo puts back the family and its paint");
+}
+
+#[test]
+fn a_void_that_splits_the_box_keeps_the_side_painted_on_both_parts() {
+    let (mut s, id) = project();
+    paint(&mut s, id, json!({"side": gstr(1)}), json!("Red"));
+    // A void across the box's middle, from y below to above it: two parts, each with a piece of side 1.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Box", "forms": [boxed(), {"guid": gstr(VOID), "sketch": rect(21, 450.0, -100.0, 550.0, 600.0), "from": -10, "to": 310, "void": true}]}),
+    );
+    assert_eq!(faces(&s.model, id).len(), 1, "kept");
+    let scene = crate::view3d::Scene::new(&s.model);
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let red: Vec<_> = scene.facets(&look).filter(|t| t.owner == id && t.color == Rgb(220, 30, 30)).collect();
+    let left = red.iter().any(|t| t.corners.iter().all(|q| q[0] <= 450.0 + 1e-6));
+    let right = red.iter().any(|t| t.corners.iter().all(|q| q[0] >= 550.0 - 1e-6));
+    assert!(left && right, "both parts' side 1 red");
+    assert!(red.iter().all(|t| t.corners.iter().all(|q| q[1].abs() < 1e-6)), "only side 1, at y = 0");
+}
+
+/// The colour the 3D scene gives component `id`'s triangles whose corners all pass `on`.
+fn colour(m: &Model, id: Id, on: impl Fn(&[f64; 3]) -> bool) -> Vec<Rgb> {
+    let scene = crate::view3d::Scene::new(m);
+    let look = crate::graphics::Look::of_3d(m);
+    let mut out: Vec<Rgb> = scene.facets(&look).filter(|t| t.owner == id && t.corners.iter().all(&on)).map(|t| t.color).collect();
+    out.dedup();
+    out
+}
+
+#[test]
+fn a_face_painted_in_the_project_wins_over_all_over_the_familys_over_the_material() {
+    let (mut s, id) = project();
+    let top = |q: &[f64; 3]| (q[2] - 300.0).abs() < 1e-6;
+    let bottom = |q: &[f64; 3]| q[2].abs() < 1e-6;
+    let concrete = s.model.materials["Concrete"].color;
+    let concrete = Rgb(concrete[0], concrete[1], concrete[2]);
+    let (red, blue, green) = (Rgb(220, 30, 30), Rgb(30, 40, 220), Rgb(30, 200, 40));
+    assert_eq!(colour(&s.model, id, top), [concrete], "the form's material");
+    // The family paints the top and the bottom green.
+    run(&mut s, "family", json!({"name": "Box", "paint": {"form": gstr(BOX), "face": "end", "material": "Green"}}));
+    run(&mut s, "family", json!({"name": "Box", "paint": {"form": gstr(BOX), "face": "start", "material": "Green"}}));
+    assert_eq!(colour(&s.model, id, top), [green], "the family's paint over the material");
+    // The project's `all` over the family's.
+    run(&mut s, "paint", json!({"id": id, "face": "all", "material": "Blue"}));
+    assert_eq!(colour(&s.model, id, top), [blue]);
+    assert_eq!(colour(&s.model, id, bottom), [blue]);
+    // The project's face paint over `all`: the top red, the bottom still `all`'s.
+    paint(&mut s, id, json!("end"), json!("Red"));
+    assert_eq!(colour(&s.model, id, top), [red]);
+    assert_eq!(colour(&s.model, id, bottom), [blue]);
+    // Without `all`, the bottom is the family's again, the top still the project's.
+    run(&mut s, "paint", json!({"id": id, "face": "all", "material": null}));
+    assert_eq!(colour(&s.model, id, top), [red]);
+    assert_eq!(colour(&s.model, id, bottom), [green]);
+    // glTF writes what the scene shows: a material of red's.
+    let out = crate::gltf::export(&s.model).unwrap();
+    let len = u32::from_le_bytes(out.bytes[12..16].try_into().unwrap()) as usize;
+    let file: Value = serde_json::from_slice(&out.bytes[20..20 + len]).unwrap();
+    let colours: Vec<Value> =
+        file["materials"].as_array().unwrap().iter().map(|m| m["pbrMetallicRoughness"]["baseColorFactor"].clone()).collect();
+    let near = |c: &Value, rgb: [f64; 3]| (0..3).all(|k| c[k].as_f64().is_some_and(|v| (v - rgb[k]).abs() < 0.02));
+    let srgb = |v: f64| {
+        let v = v / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let red_lin = [srgb(220.0), srgb(30.0), srgb(30.0)];
+    let red_raw = [220.0 / 255.0, 30.0 / 255.0, 30.0 / 255.0];
+    assert!(colours.iter().any(|c| near(c, red_lin) || near(c, red_raw)), "a red material in the glTF: {colours:?}");
+}
+
+#[test]
+fn a_nested_instances_face_is_painted_by_its_path_and_a_shared_ones_on_its_own_element() {
+    // Not shared: the handle is part of the cabinet, its faces painted through the cabinet with the path to it.
+    let (mut s, id) = cabinet(false);
+    let path = vec![instance(&s)];
+    let top = [120.0, 60.0, 830.0];
+    let at = s.model.component_face(id, top, [0.0, 0.0, 1.0]).unwrap();
+    assert_eq!((at.form, at.nested.clone(), at.face.clone()), (guid(HANDLE), path.clone(), FormFace::End));
+    run(&mut s, "paint", json!({"id": id, "form": gstr(HANDLE), "nested": [path[0]], "face": "end", "material": "Red"}));
+    assert_eq!(faces(&s.model, id), [(guid(HANDLE), path.clone(), FormFace::End, "Red".to_string())]);
+    assert!(colour(&s.model, id, |q| (q[2] - 830.0).abs() < 1e-6) == [Rgb(220, 30, 30)], "the handle's top red");
+    let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(faces(&back, id), faces(&s.model, id));
+
+    // Shared: the handle is an element of its own, and its faces are painted on it, held by the cabinet under the same path.
+    let (mut s, id) = cabinet(true);
+    let path = vec![instance(&s)];
+    let handle = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Nested(_))).map(|(i, _)| *i).unwrap();
+    // Through the host's path it is refused, naming the element to paint.
+    let e =
+        s.execute("paint", &json!({"id": id, "form": gstr(HANDLE), "nested": [path[0]], "face": "end", "material": "Red"})).unwrap_err();
+    assert!(e.contains("shared") && e.contains(&handle.to_string()), "{e}");
+    // On the nested element itself.
+    run(&mut s, "paint", json!({"id": handle, "form": gstr(HANDLE), "face": "end", "material": "Red"}));
+    assert_eq!(faces(&s.model, id), [(guid(HANDLE), path.clone(), FormFace::End, "Red".to_string())], "held by its host");
+    assert!(colour(&s.model, id, |q| (q[2] - 830.0).abs() < 1e-6) == [Rgb(220, 30, 30)], "the handle's top red");
+    // What a click on it names leads to that element.
+    let at = s.model.component_face(id, top, [0.0, 0.0, 1.0]).unwrap();
+    assert_eq!(s.model.face_owner(id, &at.nested), Some((handle, vec![])));
+    // Taken off on the element too.
+    run(&mut s, "paint", json!({"id": handle, "form": gstr(HANDLE), "face": "end", "material": null}));
+    assert!(faces(&s.model, id).is_empty());
 }

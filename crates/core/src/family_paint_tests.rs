@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::engine::Session;
 use crate::family::{Family, FormFace, Piece};
 use crate::ids::Guid;
+use crate::render::Rgb;
 
 fn gstr(n: u32) -> String {
     format!("9e01c000-0000-4000-8000-{n:012}")
@@ -430,4 +431,54 @@ fn paint_a_file_cant_be_read_by_or_whose_material_is_missing_is_left_out_and_the
         .execute("family", &json!({"name": "Box", "form": {"guid": gstr(BOX), "paint": [{"face": "end", "material": "Gold"}]}}))
         .unwrap_err();
     assert!(e.contains("paint on \"end\"") && e.contains("Gold"), "{e}");
+}
+
+/// The colour of the 3D view's picture of `s` at model point `p`, and what it picks there.
+fn seen(s: &Session, p: [f64; 3]) -> (Rgb, Option<u64>) {
+    use crate::view3d::{Camera, Scene};
+    let scene = Scene::new(&s.model);
+    let fitted = scene.fit(30.0, 30.0, 800, 600);
+    let cam = Camera { target: p, scale: 0.5, ..fitted };
+    let img = scene.render(&cam, &[]);
+    let (x, y, _) = cam.project(p);
+    (img.color(x, y), img.pick(x, y))
+}
+
+#[test]
+fn the_3d_view_shows_a_painted_face_in_its_material() {
+    let (mut s, id) = project(json!([]));
+    // The box's top, beside the void.
+    let top = [200.0, 250.0, 300.0];
+    let (bare, picked) = seen(&s, top);
+    assert_eq!(picked, Some(id));
+    run(&mut s, "family", json!({"name": "Box", "paint": {"form": gstr(BOX), "face": "end", "material": "Blue"}}));
+    let (blue, _) = seen(&s, top);
+    assert!(blue.2 > blue.0 + 60 && blue.2 > blue.1 + 60, "blue where it was {bare:?}: {blue:?}");
+    // Its triangles: the top's blue, the rest as the form's material.
+    let scene = crate::view3d::Scene::new(&s.model);
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let concrete = s.model.materials["Concrete"].color;
+    let own: Vec<_> = scene.facets(&look).filter(|t| t.owner == id).collect();
+    let up = |t: &&crate::view3d::Facet| t.corners.iter().all(|q| q[2] == 300.0);
+    assert!(own.iter().filter(up).all(|t| t.color == Rgb(30, 40, 220)));
+    assert!(own.iter().filter(|t| !up(t)).all(|t| t.color == Rgb(concrete[0], concrete[1], concrete[2])));
+    // Project paint over the whole component lies over the family's.
+    run(&mut s, "paint", json!({"id": id, "face": "all", "material": "Red"}));
+    let (red, _) = seen(&s, top);
+    assert!(red.0 > red.2 + 60, "{red:?}");
+}
+
+#[test]
+fn gltf_writes_a_painted_triangle_in_its_material() {
+    let (mut s, _) = project(json!([]));
+    let colours = |s: &Session| -> Vec<Value> {
+        let out = crate::gltf::export(&s.model).unwrap();
+        let len = u32::from_le_bytes(out.bytes[12..16].try_into().unwrap()) as usize;
+        let json: Value = serde_json::from_slice(&out.bytes[20..20 + len]).unwrap();
+        json["materials"].as_array().unwrap().iter().map(|m| m["pbrMetallicRoughness"]["baseColorFactor"].clone()).collect()
+    };
+    let before = colours(&s).len();
+    run(&mut s, "family", json!({"name": "Box", "paint": {"form": gstr(BOX), "face": "end", "material": "Blue"}}));
+    let after = colours(&s);
+    assert_eq!(after.len(), before + 1, "a material of the paint's: {after:?}");
 }
