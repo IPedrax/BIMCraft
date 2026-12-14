@@ -23023,6 +23023,29 @@ fn reload_parameter_names(m: &mut Model, name: &str, incoming: &crate::family::F
 /// or take one away. The whole change is worked out and checked before the model is touched, so
 /// reading and `dry_run` leave the project as they found it, and a family [`Model::check`] would
 /// refuse is never put in it: every error it has comes back at once, its warnings with them.
+/// Whether two families differ at most in their parts' id numbers, which may change when an element comes in from another
+/// file. Their GUIDs, which never change, are compared.
+fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
+    fn strip(v: &mut Value) {
+        match v {
+            Value::Object(map) => {
+                if map.contains_key("guid") {
+                    map.remove("id");
+                }
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(list) => list.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fn without_ids(f: &crate::family::Family) -> Option<Value> {
+        let mut v = serde_json::to_value(f).ok()?;
+        strip(&mut v);
+        Some(v)
+    }
+    a == b || without_ids(a).is_some_and(|x| without_ids(b) == Some(x))
+}
+
 fn family(s: &mut Session, p: &Value) -> R {
     let c = "family";
     let overwrite = match p.get("overwrite") {
@@ -23125,7 +23148,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             if let Some(old) = s.model.families.get(name) {
                 let incoming =
                     if policy == "no" { old.clone() } else { serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))? };
-                if policy == "no" || incoming == *old {
+                if policy == "no" || same_but_ids(&incoming, old) {
                     let (_, mut warnings) = old.problems(&|m| s.model.materials.contains_key(m));
                     warnings.extend(left_out);
                     let mut reply = family_reply(name, old, &warnings);
