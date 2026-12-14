@@ -32273,3 +32273,31 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Framing Systems"
 msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:527
+msgid "Build Shell for These…"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:528
+msgid "Build Shell for the buildings this import made or updated"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:269
+msgid "Give the area first: the systems offered are the ones for its place."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:229
+msgid "No site location is set. Draw the area on the map, or type a box of degrees: the site is placed at its centre."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:106
+msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Project Location > Location first."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:284
+msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings."
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:435
+msgid "{} used the default height"
+msgstr ""

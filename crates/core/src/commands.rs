@@ -15951,6 +15951,10 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         }
         detail_report = Some(report);
     }
+    // The data's credit, kept in the project itself so it goes with the file and its IFC: the licence asks it of what is published.
+    if made + updated > 0 {
+        credit_data(s.model_mut(), OSM_CREDIT, "OpenStreetMap contributors").map_err(|why| bad(c, why))?;
+    }
     let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
     for (_, why) in &skipped {
         *reasons.entry(why.split(" (").next().unwrap_or(why).to_string()).or_default() += 1;
@@ -15965,7 +15969,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         "entrances": entrances_placed, "entrances_by_kind": by_kind, "entrances_unplaced": entrances_unplaced.len(),
         "entrances_unplaced_list": entrances_unplaced.iter().take(20).collect::<Vec<_>>(), "entrances_dropped": entrances_dropped,
         "ids": ids, "ids_truncated": truncated,
-        "attribution": "Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright",
+        "attribution": OSM_CREDIT,
     });
     if let Some(d) = detail_report {
         out["detail"] = d;
@@ -16048,6 +16052,35 @@ fn roof_peak(m: &Model, r: &Roof) -> Result<f64, String> {
     let base = m.elevation(r.level) + r.offset;
     let top = m.roof_faces(r)?.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(f64::MIN, f64::max);
     if top.is_finite() { Ok(top - base) } else { Err("it has no slopes".into()) }
+}
+
+/// OpenStreetMap's credit, as `import_osm` says it and the project keeps it.
+const OSM_CREDIT: &str =
+    "Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright";
+/// The project parameter, on the project's information, that keeps the credits of data brought into the project.
+const DATA_ATTRIBUTION: &str = "Data Attribution";
+
+/// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
+/// it names `who` already; what else it says stays.
+fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+    declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
+    let id = match m.project_info() {
+        Some((id, _)) => id,
+        None => m.insert(Element::ProjectInfo(crate::project_info::ProjectInfo::default())),
+    };
+    let Some(Element::ProjectInfo(info)) = m.elements.get_mut(id) else { return Err("the project's information is gone".into()) };
+    let had = info.params.get(DATA_ATTRIBUTION).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if had.contains(who) {
+        return Ok(());
+    }
+    let text = if had.is_empty() { credit.to_string() } else { format!("{had}; {credit}") };
+    if text.chars().count() > MAX_TEXT {
+        return Err(format!(
+            "the project parameter `{DATA_ATTRIBUTION}` has no room for the data's credit ({MAX_TEXT} characters at most): shorten it"
+        ));
+    }
+    info.params.insert(DATA_ATTRIBUTION.into(), json!(text));
+    Ok(())
 }
 
 /// A text project parameter for `category`, declared if the project has none of the name.
