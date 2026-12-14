@@ -22089,11 +22089,11 @@ fn material(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "material": mat}))
 }
 
-/// The pictures no material's texture or image fill and no title block's logo is made of, taken out of the project.
+/// Take unused pictures and their PDF page data out of the project.
 fn prune_images(m: &mut Model) {
-    let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
-    used.extend(m.title_blocks.values().flat_map(|t| t.logos.iter().map(|l| l.image.clone())));
-    m.images.retain(|id, _| used.contains(id));
+    let used = m.library_uses();
+    m.images.retain(|id, _| used.contains_key(&(LibKind::Picture, id.clone())));
+    m.pdfs.retain(|id, _| m.images.contains_key(id));
 }
 
 /// A title block's `logos` as `title_block` takes them: `[{path | image, at, width?, height?}, …]`, null for none. A `path`
