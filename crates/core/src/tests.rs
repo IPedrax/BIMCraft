@@ -3124,6 +3124,14 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [
@@ -6570,6 +6578,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
     match &s.model.elements[&id] {
         crate::model::Element::Floor(f) => s.model.elements.id(f.level).unwrap(),
         other => panic!("{other:?} isn't a floor"),
+    }
+}
+
+#[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
     }
 }
 

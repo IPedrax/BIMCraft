@@ -6,7 +6,7 @@
 //! its edits in `adaptive/edit.rs`); Undo here steps back through this editor's edits, and Apply or OK makes the family the
 //! project's.
 use crate::lang::t;
-use crate::orbit::{Cube, Input, Orbit};
+use crate::orbit::{Input, Orbit};
 use crate::style::pal;
 use bimcraft_core::adaptive::{
     Definition, Evaluated, Evaluation, Frame, Host, Operation, Picked, Plane, PointType, Show, WorkPlane, gizmo_end,
@@ -65,6 +65,8 @@ pub(crate) struct Modeller {
     pub(crate) picking_plane: bool,
     /// Work Plane > Show: the work plane drawn, tinted, with a grid on it.
     pub(crate) show_work_plane: bool,
+    /// The view house's colours, the window's (House Colors).
+    pub(crate) house: crate::view_house::Colours,
 }
 
 impl Modeller {
@@ -95,6 +97,7 @@ impl Default for Modeller {
             work_plane: WorkPlane::default(),
             picking_plane: false,
             show_work_plane: false,
+            house: Default::default(),
         }
     }
 }
@@ -386,7 +389,7 @@ pub(crate) fn show(
                 })
                 .map(|k| (id.clone(), k, *o))
         });
-        let on_cube = Orbit::cube_rect(rect).contains(origin);
+        let on_cube = crate::view_house::on(rect, crate::view_house::corner(rect), origin);
         // Else the view's navigation turns or pans it (below).
         m.drag = match (primary && !on_cube, m.tool == Draw::Modify, on_arrow) {
             (true, true, Some((id, k, o))) => Some(Drag::Axis(id, k, origin, o)),
@@ -461,13 +464,18 @@ pub(crate) fn show(
         r.pick_plane(planes, &|o, n| cam.on(px(at), o, n), &|p| cam.project(p).2, half, room(&r))
     };
     let lit = if m.picking_plane { hover.and_then(plane_at) } else { None };
-    // The ViewCube: a face clicked looks at the family from that side; the house, Revit's default 3D view.
-    let on_cube = response.clicked().then(|| response.interact_pointer_pos()).flatten().filter(|at| Orbit::on_cube(rect, *at));
+    // The view house: a zone clicked looks at the family from there; Home, Revit's default 3D view.
+    let corner = crate::view_house::corner(rect);
+    let on_cube =
+        response.clicked().then(|| response.interact_pointer_pos()).flatten().filter(|at| crate::view_house::on(rect, corner, *at));
     if let Some(at) = on_cube {
-        match Orbit::cube_click(&cam, rect, at) {
-            Some(Cube::Home) => m.camera = None,
-            Some(Cube::Look(azimuth, elevation)) => m.camera = Some(Camera { azimuth, elevation, ..cam }),
-            None => {}
+        if let Some(house) = crate::view_house::rect(rect, corner) {
+            if crate::view_house::home_rect(house).contains(at) {
+                m.camera = None;
+            } else if let Some(zone) = crate::view_house::zone_at(&cam, house, at) {
+                let (azimuth, elevation) = crate::view_house::look(zone);
+                m.camera = Some(Camera { azimuth, elevation, ..cam });
+            }
         }
     } else if m.picking_plane
         && response.clicked()
@@ -902,8 +910,13 @@ fn draw(
             p.arrow(base, end - base, Stroke::new(2.0, color));
         }
     }
-    // The ViewCube, as Revit's: the faces turned to the eye, named, the one under the pointer lit; the house over its corner.
-    Orbit::draw_cube(&p, cam, rect, hover);
+    // The view house, as Revit's ViewCube: the zone under the pointer lit, the sides named while it is over it; Home over its corner.
+    let corner = crate::view_house::corner(rect);
+    if let Some(house) = crate::view_house::rect(rect, corner) {
+        let over = hover.filter(|h| crate::view_house::on(rect, corner, *h));
+        let names = ui.ctx().animate_bool_with_time(ui.id().with("adaptive-house-names"), over.is_some(), 0.15);
+        crate::view_house::draw(&p, cam, house, over, names, &m.house);
+    }
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
     if all.order.is_empty() {
         p.text(
