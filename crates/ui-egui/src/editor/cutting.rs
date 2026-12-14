@@ -91,10 +91,10 @@ impl CutTool {
 }
 
 impl FamilyEditor {
-    /// Why the tools can't be used now, if they can't: an adaptive family has no forms to cut, a sketch is a form's own mode.
+    /// Why the tools can't be used now, if they can't: adaptive and paper families have no forms to cut. A sketch edits one form.
     pub(crate) fn cutting_blocked(&self) -> Option<String> {
-        if self.adaptive.is_some() {
-            return Some(t("Cut and Join work on the forms of a family that isn't adaptive.").to_string());
+        if self.category.is_paper() || self.adaptive.is_some() {
+            return Some(t("Cut and Join require a model family with editable forms.").to_string());
         }
         if self.sketch.is_some() {
             return Some(t("Finish or cancel the sketch first: Cut and Join work on forms, not on a sketch's lines.").to_string());

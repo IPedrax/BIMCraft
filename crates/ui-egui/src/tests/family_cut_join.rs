@@ -574,3 +574,18 @@ fn a_family_with_a_dimension_naming_a_form_stages_in_3d_with_or_without_a_cut_or
     assert_eq!(editor(&h).problem, None);
     assert!(editor(&h).scene3d.is_some());
 }
+
+#[test]
+fn paper_families_do_not_offer_cut_or_join() {
+    use bimcraft_core::family::Category;
+    for category in [Category::Annotation, Category::TitleBlock] {
+        let mut h = app("");
+        h.state_mut().new_family(category);
+        h.run();
+        for action in ["Cut Geometry", "Uncut Geometry", "Join Geometry", "Switch Join Order", "Unjoin Geometry"] {
+            assert!(!h.state().family_find_actions().contains(&action));
+            h.state_mut().family_find_action(action);
+            assert!(mode(&h).is_none());
+        }
+    }
+}

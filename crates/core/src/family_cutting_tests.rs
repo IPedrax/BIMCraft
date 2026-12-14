@@ -51,6 +51,40 @@ fn with(mut form: Value, key: &str, list: &[u32]) -> Value {
     form
 }
 
+#[test]
+fn loading_the_same_definition_twice_keeps_each_familys_cutter_relationships() {
+    let ignored = 4;
+    let mut early = hole(HOLE);
+    early["profile"] = json!([[150, 150], [250, 150], [250, 250], [150, 250]]);
+    let mut later = hole(ignored);
+    later["profile"] = json!([[700, 700], [800, 700], [800, 800], [700, 800]]);
+    let target = with(with(with(slab(SLAB), "cut_by", &[HOLE]), "uncut_by", &[ignored]), "joined_by", &[BLOCK]);
+    let definition = json!({"category": "generic", "types": {"A": {}}, "forms": [early, target, later, block(BLOCK)]});
+
+    let mut s = Session::new();
+    for name in ["Timber", "Steel"] {
+        s.execute("material", &json!({"name": name, "color": [180, 140, 80]})).unwrap();
+    }
+    for name in ["Z Original", "A Copy"] {
+        s.execute("family", &json!({"name": name, "definition": &definition})).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+
+    let original = &s.model.families["Z Original"];
+    let copied = &s.model.families["A Copy"];
+    assert_eq!(original.forms.iter().map(|form| form.guid).collect::<Vec<_>>(), [g(HOLE), g(SLAB), g(ignored), g(BLOCK)]);
+    for (first, second) in original.forms.iter().zip(&copied.forms) {
+        assert_ne!(first.guid, second.guid);
+    }
+    for family in [original, copied] {
+        let [early, target, later, block] = family.forms.as_slice() else { panic!("four forms") };
+        assert_eq!(target.cut_by, [early.guid]);
+        assert_eq!(target.uncut_by, [later.guid]);
+        assert_eq!(target.joined_by, [block.guid]);
+        assert_eq!(family.cutters(1), [0, 3]);
+    }
+    s.model.check().unwrap();
+}
+
 const WHOLE: f64 = 1e8;
 const HOLED: f64 = 1e8 - 200.0 * 200.0 * 100.0;
 

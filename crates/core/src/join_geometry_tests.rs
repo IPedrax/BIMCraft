@@ -79,19 +79,24 @@ fn the_first_cuts_the_second_in_section_and_in_3d_and_switch_and_unjoin_take_it_
 }
 
 #[test]
-fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_21() {
+fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_22() {
     let (mut s, w, f) = crossing();
     join(&mut s, w, f).unwrap();
     let path = std::env::temp_dir().join(format!("bimcraft-join-{}.bimc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let text = std::fs::read_to_string(&path).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
-    // FORMAT 21: a reader of 20 refuses the file (it would open the floor whole, the join left out), as it refuses any newer.
-    assert_eq!(FORMAT, 21);
-    assert_eq!(file["format"], json!(21));
+    // Readers through 21 refuse a project of 22 as newer. Earlier projects need no join data.
+    assert_eq!(FORMAT, 22);
+    assert_eq!(file["format"], json!(22));
     let mut older = file.clone();
-    older["format"] = json!(20);
-    assert!(crate::model::Model::read(&older.to_string()).is_ok(), "a file of 20 needs no step");
+    older["format"] = json!(21);
+    for element in older["elements"].as_object_mut().unwrap().values_mut() {
+        element.as_object_mut().unwrap().remove("joined_by");
+    }
+    let (loaded, left_out) = crate::model::Model::read(&older.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    loaded.check().unwrap();
     assert!(text.contains("joined_by"));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

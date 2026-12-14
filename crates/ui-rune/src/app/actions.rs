@@ -1,5 +1,5 @@
 //! The ribbon's tabs of buttons that do something where a tool would be held: open a dialog (Reinforce, Detail, the quantities), run a command on the
-//! selection (Frame, Remove Framing) or open a command's form (Create Circuit, Panel Schedule, Load AREI Symbols). They are egui's Structure panels
+//! selection (Frame, Remove Framing) or open a command's form (Create Circuit, Panel Schedule, Load IEC 60617 Symbols). They are egui's Structure panels
 //! Reinforcement, Quantities and Framing and its Electrical panels, as two tabs after the tools'; the ribbon draws them as it draws a plugin's tabs
 //! (`plugin_tabs`), a button's id being `action:<id>`. A child of `app` so it reaches the private fields.
 
@@ -31,7 +31,7 @@ const ACTION_TABS: &[(&str, &[Group])] = &[
         "Circuits",
         &[
             ("Electrical", &[("circuit", "Create Circuit"), ("panel_schedule", "Panel Schedule")]),
-            ("Symbols", &[("symbol_set", "Load AREI Symbols")]),
+            ("Symbols", &[("symbol_set", "Load IEC 60617 Symbols")]),
         ],
     ),
 ];
