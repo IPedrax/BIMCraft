@@ -1508,7 +1508,8 @@ piece leaves the result untagged. Placed, mirrored or nested pieces keep their t
 A form's faces may be painted, each by its key: `Form::paint`, a list of `{face, material}` (`FormPaint`, unknown keys
 refused), written only where a form has some. `face` is a `FormFace` and `material` a material of the library or a material
 parameter of the family, the same rule as the form's own `material` (a type's value of the parameter is what a build paints).
-`Family::check` refuses a face painted twice, an empty or unknown material, more than `MAX_PAINT` faces, and paint on a void.
+`Family::check` refuses a face painted twice, an empty or unknown material, and more than `MAX_PAINT` faces; the `paint`
+edit refuses a void, and paint a form has when it becomes a void is dead, dropped as below.
 The materials go wherever a form's material goes: `Family::materials` (so a favorite family, Insert from File and
 `adopt_materials` bring them), `material_refs_mut` (a file holds the material's GUID), `rename_material` and
 `rename_parameter`, and a material painted on a face is in use.
@@ -1521,9 +1522,11 @@ colour and a texture per triangle (`skins`, from `view3d::piece_skins`), so the 
 show it, and a project's paint of a whole component lies over it. Cut patterns and edges, IFC and schedules keep the form's
 material; a painted face's surface pattern in projection is below.
 
-Whether a form still has a face is read from the family alone, with no build (`Family::has_face`): a side's line, and the path
-line it goes along, is still a line of the form; an edge's place is still in its lines; a cut's void or solid still cuts it by the order or the
-explicit relationships and still has the original face the key names. A cap or the whole form always qualifies. What a build makes hangs on a
+A face key must still match its role in the form (`Family::has_face`). A profile side names a profile line, and a sweep
+side can also name the path line it follows. A top side names a line of the second profile. A positional edge names a
+profile line without a GUID. A mesh has only `all`. A blend's unnamed top lines and a cutter without a GUID can also
+produce `all`. A cut face requires a void or solid that still cuts the form by order or by an explicit relationship.
+The face named in the key must belong to the cutter's original geometry. What a build makes hangs on a
 placed instance's values too, so a face only some instances have (a void an instance parameter lowers into the form) keeps its
 paint, and Paint lays it from a click on that instance; paint on a face no instance has paints nothing. Paint on a face the form
 no longer has is dropped, never kept: the engine drops it after any command that changed a painted family
@@ -1535,7 +1538,10 @@ still read strictly. FORMAT stays 21 (its note in `model.rs`).
 
 `family {name, paint: {form, face, material}}` paints one face (the form by id or GUID; refused unless the form has that face),
 `material: null` takes that face's paint off and `face: null` with it all the form's; a form patch's `paint` gives the list
-whole. `Model::component_face` names the face of a component under a point on its surface (its nearest triangle facing that
+whole. Paint the engine drops from a family is said in the command's reply, as a component's is: `paint_dropped` holds
+`{family, at}`, `at` the paint's place (`/forms/0/paint/1`). Paint that names a face the form has but no build of it shows is
+kept, by the rule above: `"all"` on a form that isn't a mesh (whose faces are its caps and sides), or a side of a line whose
+form became another kind that makes no such side. `Model::component_face` names the face of a component under a point on its surface (its nearest triangle facing that
 way), what a click in a 3D view finds. The family document has Paint (PT) and Remove Paint on the Modify tab's Geometry panel
 (`editor/paint.rs`): {3D} opens, the Options Bar picks the material, and a click on a form's face paints it (a part {3D} stages
 keeps its form's GUIDs), one step of the document's history. Tests: `family_paint_tests.rs`, `tests/family_paint.rs`.
@@ -1573,7 +1579,7 @@ shared part of it), and `Model::component_face` names all three of the face unde
   form, nested?, face}` (the member by the id it has in the type), whether or not a group of it is placed. `{"edge": i}` names
   a line without a GUID by its place in the form's sketch, so where a command leaves that form's lines otherwise than they were
   (one put in or taken out, the order turned, or one moved: `Family::edge_print`), the paint keyed so, a project's
-  (`paint::edges_moved`) and a family's (`Family::drop_moved_edges`), is dropped in the same step, rather than kept on what may
+  (`paint::edges_moved`) and a family's (`Family::drop_paint_since`), is dropped in the same step, rather than kept on what may
   be another line. The desktop doesn't show a command's reply, so `paint_dropped` is for scripts and agents.
 - **A file.** `Model::read` leaves out, and lists in `left_out` by its place in the file's list (`/elements/100004/face_paint/1`),
   an entry it can't read (a face key or a field of a newer build's: `paint::unread_face_paint` makes it an entry naming nothing
@@ -1589,13 +1595,14 @@ shared part of it), and `Model::component_face` names all three of the face unde
 Cut patterns stay the form's material's, and an unpainted face shows none, as before. A face a component's paint covers (its
 own paint, `all` or its family's) shows its material's surface pattern where it faces the view within a degree:
 
-- *Plans*, at Fine detail, as a floor's top shows its own (`render::painted_tops`): a face facing up between the cut and the
+- *Plans*, at Fine detail, as a floor's top shows its own (`render::PaintedTops`): a face facing up between the cut and the
   view depth, the fill pattern (or the material's built-in surface hatch) over it, less what a higher piece of the component
   (its triangles that face up and reach over the face, so a hole through it covers nothing, and an island in that hole still
   does; a piece of no triangles, its outline less its holes), or a higher face of its own piece, covers
-  (`component_geometry::up_faces`). An upright component's lattice starts at its family's zero and turns with it. The faces
-  are found from the pieces the plan draws, at each drawing, and only for a painted component one of whose pieces meets the
-  view.
+  (`component_geometry::up_faces`). An upright component's lattice starts at its family's zero and turns with it.
+  A plan checks the material and the view range before clipping. During a single draw it can reuse visible rings in family
+  coordinates for upright copies with the same shape, base elevation and paint. When the view omits a piece, the component tilts or a project void cuts it,
+  the plan uses the placed pieces. The cache holds at most 128 entries and 64,000 points.
 - *Sections and elevations*, over the hidden-line picture of what lies past the cut (`render::painted_fronts`): a face facing
   the viewer, its material's surface fill pattern, laid on the model's lattice in the view's plane, inked only on the pixels
   whose triangle (`Image::hit`) is one of that face's, so a nearer element hides it. Each triangle of a component carries the
@@ -1986,11 +1993,12 @@ component makes (`engine.rs`, under `cfg(test)`).
 
 Where some of a host's shared instances can't be worked out for now (a shared instance's values or place fail, or the
 nested builds run out: `Family::shared_instances_whole` says which paths), the rest are made and brought up to date as
-usual, and the elements under the failing paths are kept as they were, with their tags; one whose instance is really gone,
-or its `visible` off, goes. A failing instance of a family that isn't shared is none of these. Where a component's own
-values fail, all of its elements are kept but those whose instance its family no longer places. On reading a file, which
-holds none of these elements, those under a failing path aren't made until they work out again; the tags on them are kept,
-pointing at the GUID the element will have, and find it again then.
+usual (a shared instance that stands though what it nests can't be placed is brought up to date), and the elements under
+the failing paths are kept as they were, with their tags; one whose instance is really gone, or its `visible` off, goes. A
+failing instance of a family that isn't shared is none of these. Where a component's own values fail, all of its elements
+are kept but those whose instance its family no longer places. Such a state only passes: a command that leads to it is
+refused by the model's checks, which build each component (a value under which a nested instance can't be worked out is
+refused, and the elements and tags stay as they were), so a file, and what a Co-Work host sends whole, never holds it.
 
 - **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
   (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is

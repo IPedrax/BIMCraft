@@ -1461,7 +1461,7 @@ msgstr "Zarovnaná kóta (DI): vyberte rovnoběžné líce stěn, konce stěn, d
 msgid "Aligned Dimension in 3D"
 msgstr "Zarovnaná kóta ve 3D"
 
-#: crates/ui-egui/src/orbit.rs:2036
+#: crates/ui-egui/src/orbit.rs:2044
 msgid "Aligned dimension: {}"
 msgstr "Zarovnaná kóta: {}"
 
@@ -1925,7 +1925,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Pero poznámek {}"
 
-#: crates/ui-egui/src/orbit.rs:2004
+#: crates/ui-egui/src/orbit.rs:2012
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -2145,7 +2145,7 @@ msgstr ""
 msgid "Area {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4075
+#: crates/core/src/family.rs:4076
 msgid "Arm Width"
 msgstr "Šířka područky"
 
@@ -2679,7 +2679,7 @@ msgstr "Pruty"
 msgid "Base"
 msgstr "Základna"
 
-#: crates/core/src/family.rs:4119
+#: crates/core/src/family.rs:4120
 msgid "Base Cabinet"
 msgstr "Spodní skříňka"
 
@@ -2758,7 +2758,7 @@ msgstr ""
 msgid "Bathroom Volumes"
 msgstr ""
 
-#: crates/core/src/family.rs:4173
+#: crates/core/src/family.rs:4174
 msgid "Bathtub"
 msgstr "Vana"
 
@@ -2772,7 +2772,7 @@ msgstr "Průvlak"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Průvlak (BM): klikněte na jeho počátek a konec; řetězec kliknutí vytvoří průvlak pro každý krok"
 
-#: crates/core/src/family.rs:4060
+#: crates/core/src/family.rs:4061
 msgid "Bed"
 msgstr "Postel"
 
@@ -3071,7 +3071,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3053
-#: crates/ui-egui/src/orbit.rs:2239
+#: crates/ui-egui/src/orbit.rs:2247
 msgid "Building 3D view…"
 msgstr ""
 
@@ -3551,7 +3551,7 @@ msgstr "Karta: {}"
 msgid "Carry the stringers on round the free edges of each landing, so a landing is framed like its flights."
 msgstr ""
 
-#: crates/core/src/family.rs:4362
+#: crates/core/src/family.rs:4363
 msgid "Casement Window"
 msgstr "Křídlové okno"
 
@@ -3773,7 +3773,7 @@ msgstr ""
 msgid "Chain: {} lines"
 msgstr ""
 
-#: crates/core/src/family.rs:4045
+#: crates/core/src/family.rs:4046
 msgid "Chair"
 msgstr "Židle"
 
@@ -5488,7 +5488,7 @@ msgid "Conceptual Mass"
 msgstr "Koncepční objem"
 
 #: crates/core/src/codes.rs:499
-#: crates/core/src/family.rs:3984
+#: crates/core/src/family.rs:3985
 msgid "Concrete"
 msgstr "Beton"
 
@@ -5978,7 +5978,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3057
-#: crates/ui-egui/src/orbit.rs:2243
+#: crates/ui-egui/src/orbit.rs:2251
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -6628,8 +6628,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7834
-#: crates/core/src/render.rs:8350
+#: crates/core/src/render.rs:7944
+#: crates/core/src/render.rs:8460
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -7077,7 +7077,7 @@ msgstr "Závislý"
 msgid "Depends on: {}"
 msgstr ""
 
-#: crates/core/src/family.rs:3982
+#: crates/core/src/family.rs:3983
 #: crates/ui-egui/src/editor/extrusion.rs:334
 #: crates/ui-egui/src/editor/sketch.rs:1837
 #: crates/ui-egui/src/framing_diagram.rs:50
@@ -7150,7 +7150,7 @@ msgstr "Varianty návrhu"
 msgid "Design Options (DO): sets of options for a part of the design, and the one new elements are made in"
 msgstr "Varianty návrhu (DO): sady variant pro část návrhu a varianta, ve které se vytvářejí nové prvky"
 
-#: crates/core/src/family.rs:4091
+#: crates/core/src/family.rs:4092
 msgid "Desk"
 msgstr "Pracovní stůl"
 
@@ -7674,7 +7674,7 @@ msgstr ""
 msgid "Dotted"
 msgstr "Tečkovaná"
 
-#: crates/core/src/family.rs:4269
+#: crates/core/src/family.rs:4270
 msgid "Double Door"
 msgstr "Dvoukřídlé dveře"
 
@@ -9092,7 +9092,7 @@ msgstr ""
 msgid "FRONT"
 msgstr ""
 
-#: crates/core/src/family.rs:3984
+#: crates/core/src/family.rs:3985
 msgid "Fabric"
 msgstr "Textilie"
 
@@ -9772,7 +9772,7 @@ msgstr "Pevné"
 msgid "Fixed Grid"
 msgstr ""
 
-#: crates/core/src/family.rs:4337
+#: crates/core/src/family.rs:4338
 msgid "Fixed Window"
 msgstr "Fixní okno"
 
@@ -10202,15 +10202,15 @@ msgstr "Čtyřbodový panel: rodina převedená na adaptivní, jako panel na čt
 msgid "Frame"
 msgstr ""
 
-#: crates/core/src/family.rs:4209
+#: crates/core/src/family.rs:4210
 msgid "Frame Depth"
 msgstr "Hloubka rámu"
 
-#: crates/core/src/family.rs:4211
+#: crates/core/src/family.rs:4212
 msgid "Frame Material"
 msgstr "Materiál rámu"
 
-#: crates/core/src/family.rs:4209
+#: crates/core/src/family.rs:4210
 msgid "Frame Width"
 msgstr "Šířka rámu"
 
@@ -10516,7 +10516,7 @@ msgstr ""
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
-#: crates/core/src/family.rs:4211
+#: crates/core/src/family.rs:4212
 msgid "Glass"
 msgstr "Sklo"
 
@@ -10869,7 +10869,7 @@ msgstr ""
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr ""
 
-#: crates/core/src/family.rs:4053
+#: crates/core/src/family.rs:4054
 msgid "Headboard Height"
 msgstr "Výška čela"
 
@@ -11074,7 +11074,7 @@ msgstr "Zvýraznit prvek pod kurzorem"
 msgid "Home"
 msgstr "Domů"
 
-#: crates/ui-egui/src/orbit.rs:3469
+#: crates/ui-egui/src/orbit.rs:3478
 msgid "Home View"
 msgstr "Výchozí pohled"
 
@@ -12538,11 +12538,11 @@ msgstr ""
 msgid "Leader/Border Offset"
 msgstr "Odsazení odkazu/rámečku"
 
-#: crates/core/src/family.rs:4211
+#: crates/core/src/family.rs:4212
 msgid "Leaf Material"
 msgstr "Materiál křídla"
 
-#: crates/core/src/family.rs:4209
+#: crates/core/src/family.rs:4210
 msgid "Leaf Thickness"
 msgstr "Tloušťka křídla"
 
@@ -12598,7 +12598,7 @@ msgstr "Vynecháno: {}."
 msgid "Left/Right"
 msgstr "Levý/pravý"
 
-#: crates/core/src/family.rs:3983
+#: crates/core/src/family.rs:3984
 msgid "Leg Width"
 msgstr "Šířka nohy"
 
@@ -12627,7 +12627,7 @@ msgstr "Půjčit"
 msgid "Lend your AI key?"
 msgstr "Půjčit váš klíč AI?"
 
-#: crates/core/src/family.rs:3982
+#: crates/core/src/family.rs:3983
 #: crates/ui-egui/src/framing_members.rs:134
 #: crates/ui-egui/src/framing_ui.rs:499
 #: crates/ui-egui/src/framing_ui.rs:519
@@ -13188,7 +13188,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3279
-#: crates/ui-egui/src/orbit.rs:2532
+#: crates/ui-egui/src/orbit.rs:2540
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -13947,7 +13947,7 @@ msgstr "Síť podél šířky"
 msgid "Meshes"
 msgstr ""
 
-#: crates/core/src/family.rs:4211
+#: crates/core/src/family.rs:4212
 msgid "Metal"
 msgstr "Kov"
 
@@ -14679,7 +14679,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:5815
+#: crates/core/src/render.rs:5819
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -17099,11 +17099,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Vyberte kružnici nebo oblouk a potom klikněte do místa kóty."
 
-#: crates/ui-egui/src/orbit.rs:2040
+#: crates/ui-egui/src/orbit.rs:2048
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Vyberte roh, hranu nebo plochu modelu pro vytvoření kóty."
 
-#: crates/ui-egui/src/orbit.rs:3302
+#: crates/ui-egui/src/orbit.rs:3311
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -17111,7 +17111,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Vyberte zakřivenou stěnu nebo oblouk."
 
-#: crates/ui-egui/src/orbit.rs:3250
+#: crates/ui-egui/src/orbit.rs:3259
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Vyberte plochu stěny, podlahy, podhledu nebo střechy, na kterou se má umístit."
 
@@ -17648,12 +17648,12 @@ msgid "Place Centre"
 msgstr "Umístit střed"
 
 #: crates/ui-egui/src/lib.rs:2710
-#: crates/ui-egui/src/orbit.rs:2055
+#: crates/ui-egui/src/orbit.rs:2063
 msgid "Place Column"
 msgstr "Umístit sloup"
 
 #: crates/ui-egui/src/lib.rs:2712
-#: crates/ui-egui/src/orbit.rs:2057
+#: crates/ui-egui/src/orbit.rs:2065
 msgid "Place Component"
 msgstr "Umístit komponentu"
 
@@ -17840,7 +17840,7 @@ msgid "Place Voice Outlet"
 msgstr "Umístit telefonní zásuvku"
 
 #: crates/ui-egui/src/lib.rs:2677
-#: crates/ui-egui/src/orbit.rs:2054
+#: crates/ui-egui/src/orbit.rs:2062
 msgid "Place Wall"
 msgstr "Umístit stěnu"
 
@@ -18156,7 +18156,7 @@ msgstr ""
 msgid "Polyline: one line through every point clicked; Enter finishes it, the first point again closes it"
 msgstr "Křivka: souvislá čára procházející každým kliknutým bodem; klávesa Enter ji ukončí, opětovné kliknutí na první bod ji uzavře"
 
-#: crates/core/src/family.rs:3984
+#: crates/core/src/family.rs:3985
 msgid "Porcelain"
 msgstr "Porcelán"
 
@@ -18774,7 +18774,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:5815
+#: crates/core/src/render.rs:5819
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -21056,7 +21056,7 @@ msgstr ""
 msgid "Search…"
 msgstr "Hledat…"
 
-#: crates/core/src/family.rs:3983
+#: crates/core/src/family.rs:3984
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
@@ -22018,7 +22018,7 @@ msgstr "Jednoduché čáry"
 msgid "Simulate placement frames"
 msgstr ""
 
-#: crates/core/src/family.rs:4247
+#: crates/core/src/family.rs:4248
 msgid "Single Door"
 msgstr "Jednokřídlé dveře"
 
@@ -22188,11 +22188,11 @@ msgstr ""
 msgid "Sliding"
 msgstr "Posuvné"
 
-#: crates/core/src/family.rs:4296
+#: crates/core/src/family.rs:4297
 msgid "Sliding Door"
 msgstr "Posuvné dveře"
 
-#: crates/core/src/family.rs:4393
+#: crates/core/src/family.rs:4394
 msgid "Sliding Window"
 msgstr "Posuvné okno"
 
@@ -22359,7 +22359,7 @@ msgstr "Přichycení: k čemu se vybraný bod přichytí (konce, polovice, průs
 msgid "Snaps: what this family's plans stick to while its symbols are drawn"
 msgstr ""
 
-#: crates/core/src/family.rs:4077
+#: crates/core/src/family.rs:4078
 msgid "Sofa"
 msgstr "Pohovka"
 
@@ -23524,7 +23524,7 @@ msgstr ""
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4024
+#: crates/core/src/family.rs:4025
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/classification.rs:517
 #: crates/ui-egui/src/classification.rs:794
@@ -24982,7 +24982,7 @@ msgstr "Rovinu náčrtu vidíte z boku: otočte pohled, abyste na ní mohli vyb�
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2026
+#: crates/ui-egui/src/orbit.rs:2034
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Pohled směřuje podél kóty: otočte jej, abyste mohli umístit její čáru."
 
@@ -25221,7 +25221,7 @@ msgstr ""
 msgid "They follow the cursor over the view's work plane; click where they go"
 msgstr ""
 
-#: crates/core/src/family.rs:3983
+#: crates/core/src/family.rs:3984
 #: crates/core/src/takeoff.rs:320
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:51
@@ -25604,7 +25604,7 @@ msgstr ""
 msgid "Tile Windows: show this family's open views together"
 msgstr ""
 
-#: crates/core/src/family.rs:3984
+#: crates/core/src/family.rs:3985
 msgid "Timber"
 msgstr "Dřevo"
 
@@ -26259,8 +26259,8 @@ msgstr "Typ:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7834
-#: crates/core/src/render.rs:8350
+#: crates/core/src/render.rs:7944
+#: crates/core/src/render.rs:8460
 msgid "UP"
 msgstr "NAHORU"
 
@@ -27209,7 +27209,7 @@ msgstr "Objem (m³)"
 msgid "W A S D fly, Q rises, E falls, the mouse looks round, the wheel sets the speed, Shift flies faster; Esc leaves fly mode"
 msgstr ""
 
-#: crates/core/src/family.rs:4133
+#: crates/core/src/family.rs:4134
 msgid "WC"
 msgstr "WC"
 
@@ -27316,7 +27316,7 @@ msgstr ""
 msgid "Walls: {}"
 msgstr ""
 
-#: crates/core/src/family.rs:4105
+#: crates/core/src/family.rs:4106
 msgid "Wardrobe"
 msgstr "Šatní skříň"
 
@@ -27329,7 +27329,7 @@ msgstr ""
 msgid "Warnings ({}):"
 msgstr ""
 
-#: crates/core/src/family.rs:4152
+#: crates/core/src/family.rs:4153
 msgid "Washbasin"
 msgstr "Umyvadlo"
 
@@ -27844,7 +27844,7 @@ msgstr "Pracovní rovina kolmá k ose {}"
 msgid "Working…"
 msgstr ""
 
-#: crates/core/src/family.rs:4117
+#: crates/core/src/family.rs:4118
 msgid "Worktop"
 msgstr "Pracovní deska"
 
@@ -28076,7 +28076,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3649
 #: crates/ui-egui/src/editor/document.rs:1893
-#: crates/ui-egui/src/orbit.rs:3472
+#: crates/ui-egui/src/orbit.rs:3481
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
 msgid "Zoom to Fit"
@@ -28486,11 +28486,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3397
+#: crates/ui-egui/src/orbit.rs:3406
 msgid "click on the floor's top"
 msgstr "klikněte na horní líc podlahy"
 
-#: crates/ui-egui/src/orbit.rs:3279
+#: crates/ui-egui/src/orbit.rs:3288
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -29195,8 +29195,8 @@ msgstr "parametr `{}` již existuje"
 msgid "there's no detail group yet: select detail lines and Create Group"
 msgstr "zatím neexistuje žádná skupina detailů: vyberte čáry detailu a zvolte Vytvořit skupinu"
 
-#: crates/ui-egui/src/editor/paint.rs:58
-#: crates/ui-egui/src/editor/paint.rs:60
+#: crates/ui-egui/src/editor/paint.rs:49
+#: crates/ui-egui/src/editor/paint.rs:51
 #: crates/ui-egui/src/orbit.rs:1945
 msgid "there's no face to paint there"
 msgstr "zde není žádná plocha k aplikaci barvy"
@@ -29218,7 +29218,7 @@ msgstr "tento počítač"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3269
+#: crates/ui-egui/src/orbit.rs:3278
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:742
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -29973,7 +29973,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7951
-#: crates/ui-egui/src/orbit.rs:3038
+#: crates/ui-egui/src/orbit.rs:3046
 msgid "{} of {} {}"
 msgstr "{}: {} {}"
 
@@ -30463,11 +30463,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2068
+#: crates/ui-egui/src/orbit.rs:2076
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: ve 3D pohledu se prvek staví na vodorovnou plochu (horní líc podlahy, ploché střechy nebo podlaží): ukažte na některou"
 
-#: crates/ui-egui/src/orbit.rs:2064
+#: crates/ui-egui/src/orbit.rs:2072
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: ve 3D pohledu se body umisťují na vodorovnou plochu (horní líc podlahy, sloupu, ploché střechy nebo podlaží): ukažte na některou"
 

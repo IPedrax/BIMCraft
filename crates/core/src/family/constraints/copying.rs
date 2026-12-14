@@ -92,11 +92,9 @@ impl Copies {
 
 impl Copies {
     /// The copied forms' cutting lists (FE-16) as their copies' own, where `originals` are the family's forms and `taken`
-    /// the places of those copied, in the order of `self.forms`. Both ends copied: the list names the copy. Only one: the
-    /// reference is dropped, as an Align lock is. But a copy lands after the family's own forms, so the voids listed after
-    /// the original, which cut it, would be listed before the copy and cut it no longer: each is named in the copy's `cut_by`
-    /// (a copy of one listed after the copy cuts it by the order); a copy lands beside its original in the editor, where they
-    /// are redundant, and [`Family::tidy_cutting`] takes them out. `uncut_by` is kept the same way.
+    /// the places of those copied, in the order of `self.forms`. Remap copied pairs. A solid left behind loses its
+    /// relationship to the copy. A void that cut the original still cuts the copy, even when the copy lands after it.
+    /// The editor can place a copy beside its original, where [`Family::tidy_cutting`] removes redundant references.
     fn carry_cuts(&mut self, originals: &[Form], taken: &[usize]) {
         let taken: Vec<usize> = taken.iter().copied().filter(|i| originals.get(*i).is_some()).collect();
         let pos: BTreeMap<Guid, usize> =
@@ -108,7 +106,12 @@ impl Copies {
             // A copy of a void listed after the copy cuts it by the order, so naming it would be redundant.
             let redundant =
                 |g: &Guid| originals.iter().any(|v| v.guid == *g && v.void && v.cuts().forms()) && pos.get(g).is_some_and(|p| *p > k);
-            let mut by: Vec<Guid> = f.cut_by.iter().filter(|g| !redundant(g)).filter_map(copy_of).collect();
+            let mut by: Vec<Guid> = f
+                .cut_by
+                .iter()
+                .filter(|g| !redundant(g))
+                .filter_map(|g| copy_of(g).or_else(|| originals.iter().any(|v| v.guid == *g && v.void && v.cuts().forms()).then_some(*g)))
+                .collect();
             let joined: Vec<Guid> = f.joined_by.iter().filter_map(copy_of).collect();
             // What it was told not to be cut by stays off the copy: a copy of a void listed after the copy (a copy of one before
             // it cuts nothing of it), and a void that isn't copied, which an editor that puts the copy beside the original
@@ -149,8 +152,7 @@ impl Copies {
                     return copy.cut_by.contains(by)
                         && (source.has_face(i, key)
                             || destination.is_some_and(|f| {
-                                !matches!(face.as_ref(), FormFace::Cut { .. })
-                                    && f.forms.iter().position(|v| v.guid == *by).is_some_and(|m| f.has_face(m, face))
+                                f.forms.iter().any(|v| v.guid == *by && v.void && v.cuts().forms() && v.has_original_face(face))
                             }));
                 }
                 source.has_face(i, key)
@@ -161,29 +163,11 @@ impl Copies {
                 .filter(|p| alive(&p.face))
                 .cloned()
                 .map(|mut p| {
-                    rekey_face(&mut p.face, &self.guids);
+                    p.face = p.face.renamed(&|g| self.guids.get(&g).copied().unwrap_or(g));
                     p
                 })
                 .collect();
         }
-    }
-}
-
-fn rekey_face(face: &mut FormFace, guids: &BTreeMap<Guid, Guid>) {
-    let mapped = |g: &mut Guid| *g = guids.get(g).copied().unwrap_or(*g);
-    match face {
-        FormFace::Side { line, along } => {
-            mapped(line);
-            along.iter_mut().for_each(mapped);
-        }
-        FormFace::TopSide(line) => mapped(line),
-        FormFace::Cut { by, face } => {
-            if let Some(new) = guids.get(by) {
-                *by = *new;
-                rekey_face(face, guids);
-            }
-        }
-        _ => {}
     }
 }
 

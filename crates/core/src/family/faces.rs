@@ -43,6 +43,17 @@ impl FormFace {
         FormFace::Side { line, along: None }
     }
 
+    /// This key with each GUID it names (a side's line and path line, a top side's line, a cut's form, at every depth) given
+    /// to `to`, which may put another in its place: as a copy of the form, or a staged copy of the family, names it.
+    pub fn renamed(&self, to: &dyn Fn(Guid) -> Guid) -> FormFace {
+        match self {
+            FormFace::Side { line, along } => FormFace::Side { line: to(*line), along: along.map(to) },
+            FormFace::TopSide(t) => FormFace::TopSide(to(*t)),
+            FormFace::Cut { by, face } => FormFace::Cut { by: to(*by), face: Box::new(face.renamed(to)) },
+            k => k.clone(),
+        }
+    }
+
     /// This side as it goes along path line `path`: a side keeps its line and takes the path's; anything else stays.
     pub fn along(self, path: Option<Guid>) -> FormFace {
         match (self, path) {

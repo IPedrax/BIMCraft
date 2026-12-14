@@ -706,3 +706,75 @@ fn a_shared_nested_element_goes_only_with_its_host_and_reads_its_hosts_values() 
     run(&mut s, "delete", json!({"ids": [host, id]}));
     assert_eq!(nested(&s.model).len(), 1);
 }
+
+/// A plane `Right` on the shared handle, at `R` (60) from its centre left/right by a labelled dimension: a negative `R` can't
+/// flex it, though it is a value the handle takes.
+fn with_right(h: &mut Value) {
+    const RIGHT: &str = "11111111-1111-4111-8111-000000000002";
+    h["parameters"].as_array_mut().unwrap().push(json!({"name": "R", "kind": "length", "value": 60}));
+    h["planes"] = json!([{"guid": RIGHT, "name": "Right", "start": [60, -100, 0], "end": [60, 100, 0], "up": [0, 0, 1]}]);
+    h["dimensions"] = json!([{"view": "plan", "refs": [{"plane": crate::family::CENTER_LEFT_RIGHT}, {"plane": RIGHT}],
+        "at": [0, -50, 0], "label": "R"}]);
+}
+
+/// Three levels, where the handle's own flexing fails (its `R` made negative), as a family whose nested values changed in a
+/// way no command takes leaves it: the handle still stands, so its element moves with the cabinet, and its knobs, which it
+/// can't place, are kept as they were; no id is given anew, and a full pass then finds nothing to do.
+#[test]
+fn a_shared_parent_moves_when_its_own_flex_cannot_place_its_children() {
+    let mut h = handle_with_knobs();
+    with_right(&mut h);
+    let (s, cabinet) = cabinet_with(h);
+    let (handle_id, handle) = of_family(&s.model, "Handle").pop().unwrap();
+    let knobs = of_family(&s.model, "Knob");
+    assert_eq!(knobs.len(), 2);
+    let mut m = (*s.model).clone();
+    let next_id = m.next_id;
+    m.families.get_mut("Cabinet").unwrap().nested_instances[0].params.insert("R".into(), crate::family::Expr::Number(-60.0));
+    let (definition, values) = m.nested_definition(&handle).unwrap();
+    assert!(definition.flexed(&values).is_err(), "a negative length can't flex the dimension");
+    let Some(Element::Component(c)) = m.elements.get_mut(cabinet) else { panic!("the cabinet") };
+    c.at.0 += 1000.0;
+    assert!(m.sync_nested());
+    let Some(Element::Nested(moved)) = m.elements.get(handle_id) else { panic!("the same handle") };
+    assert!((moved.origin[0] - handle.origin[0] - 1000.0).abs() < 1e-6 || (moved.origin[1] - handle.origin[1]).abs() > 999.0, "it moved");
+    for (id, before) in knobs {
+        assert!(matches!(m.elements.get(id), Some(Element::Nested(n)) if *n == before), "knob {id} kept");
+    }
+    assert_eq!(nested(&m).len(), 3, "each element once");
+    assert_eq!(m.next_id, next_id, "no id given anew");
+    assert!(m.nested_changes().is_none(), "a full pass finds nothing more to do");
+}
+
+/// A component can't set a value under which a shared nested instance can't be worked out (the cabinet's `HR` driving the
+/// handle's `R` negative): the command is refused, the elements and the tag on the knob stay as they were. So a project saved,
+/// opened or sent whole to a Co-Work guest never holds a tag waiting for an element that can't be worked out; that state is
+/// only ever passing, inside a command its checks then take back, or a family changed by hand.
+#[test]
+fn a_value_under_which_a_shared_nested_instance_cant_be_worked_out_is_refused() {
+    let mut h = handle_with_knobs();
+    with_right(&mut h);
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "category": "furniture",
+               "parameters": [{"name": "Width", "value": 600}, {"name": "HR", "kind": "length", "value": 60, "instance": true}],
+               "types": {"Small": {"Width": 600}},
+               "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 400], [0, 400]], "to": 800}]}),
+    );
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": h, "name": "Handle"}}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "nested_instance": {"family": "Handle", "type": "Lever", "at": [100, 50], "params": {"R": "HR"}}}),
+    );
+    let host = run(&mut s, "component", json!({"family": "Cabinet", "type": "Small", "at": [5000, 0]}))["id"].as_u64().unwrap();
+    let knob = of_family(&s.model, "Knob")[0].0;
+    let tag = run(&mut s, "tag", json!({"ids": [knob]}))["ids"][0].as_u64().unwrap();
+    let before = s.model.clone();
+    let e = err(&mut s, "modify", json!({"id": host, "params": {"HR": -60}}));
+    assert!(e.contains("labelled length is above 0"), "{e}");
+    assert!(Arc::ptr_eq(&before, &s.model));
+    assert!(s.model.elements.get(knob).is_some() && s.model.elements.get(tag).is_some());
+}

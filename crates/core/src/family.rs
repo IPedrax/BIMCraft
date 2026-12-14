@@ -1071,7 +1071,8 @@ pub struct Form {
     #[serde(skip)]
     pub cutting_only: bool,
     /// Materials laid over some of its faces, each named by its face key ([`FormFace`]), one entry a face. Paint is
-    /// surface only: the 3D view and glTF show it, while plans, sections, IFC and schedules keep `material`.
+    /// surface only: the 3D view and glTF show it, and plans, sections and elevations draw a painted face's surface pattern
+    /// in projection, while cut patterns, IFC and schedules keep `material`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paint: Vec<FormPaint>,
 }

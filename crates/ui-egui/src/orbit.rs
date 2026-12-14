@@ -1958,6 +1958,14 @@ impl BimApp {
     /// none of its own, the whole component's, as Remove Paint took off before.
     pub(crate) fn paint_component_face(&mut self, id: bimcraft_core::model::Id, at: bimcraft_core::paint::FaceAt, remove: bool) {
         let model = Arc::clone(&self.session.model);
+        // An imported object's material parts can have form GUIDs after a library sync. They still
+        // belong to one imported object, so a click paints the whole component as before.
+        if let Some(bimcraft_core::model::Element::Component(c)) = model.elements.get(id)
+            && model.families.get(&c.family).and_then(|f| f.family_at(&at.nested)).is_some_and(|f| f.source.is_some())
+        {
+            self.paint_face(id, Some("all"), remove);
+            return;
+        }
         let Some((target, rest)) = model.face_owner(id, &at.nested) else { return };
         let own = matches!(model.elements.get(id), Some(bimcraft_core::model::Element::Component(c))
             if c.face_paint.iter().any(|p| p.form == at.form && p.nested == at.nested && p.face == at.face));
@@ -3237,7 +3245,8 @@ impl BimApp {
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
-            Some(Some(id)) if paint || unpaint => match component_face.filter(|(on, _)| *on == id) {
+            // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
+            Some(Some(id)) if paint || unpaint => match component_face.filter(|(on, at)| *on == id && !at.form.is_nil()) {
                 Some((_, at)) => self.paint_component_face(id, at, unpaint),
                 None => self.paint_face(id, face, unpaint),
             },

@@ -200,12 +200,15 @@ impl Model {
                             .and_then(|c| self.families.get(&c.family))
                             .is_some_and(|f| n.path.first().is_some_and(|g| f.nested_instances.iter().any(|i| i.guid == *g))))
             };
-            if host.is_some() && (!in_scope(&n.host) || frozen.get(&n.host).is_some_and(|f| f.iter().any(under))) {
+            if host.is_some() && !in_scope(&n.host) {
                 continue;
             }
+            // What worked out is brought up to date, under a failing path or not (a shared instance that stands though what
+            // it nests can't be placed); what didn't is kept where it is under one, and goes where it isn't.
             match want.remove(&guid) {
                 Some(w) if w == *n => {}
                 Some(w) => c.changed.push((guid, w)),
+                None if host.is_some() && frozen.get(&n.host).is_some_and(|f| f.iter().any(under)) => {}
                 None => c.stale.push(guid),
             }
         }
