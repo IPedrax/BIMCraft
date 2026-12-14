@@ -1778,7 +1778,7 @@ impl BimApp {
                         Node::leaf(ty, Act::Pick(category, ty.to_string()), on)
                             .with_menu(vec![
                                 (msg!("Edit Type"), Act::EditType(category, ty.to_string())),
-                                (msg!("New Type"), Act::NewType(category)),
+                                ("New Type", Act::NewType(category)),
                             ])
                             .renamed(Ren::Type { category: Some(category), family: None, name: ty.to_string() })
                     })
