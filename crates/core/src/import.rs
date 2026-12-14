@@ -4062,6 +4062,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 params: BTreeMap::new(),
                 host: None,
                 panel: None,
+                face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));

@@ -31,6 +31,7 @@ mod kernel_tests;
 pub mod nested;
 mod options;
 mod origin;
+mod paint;
 mod planes;
 pub mod purge;
 pub(crate) mod reload;
@@ -51,6 +52,7 @@ pub use faces::FormFace;
 pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
+pub use paint::unread_paint;
 pub use visibility::Visibility;
 
 /// A resolved model line and its project subcategory.
@@ -1054,7 +1056,23 @@ pub struct Form {
     /// What a void cuts (F10d): none, [`Cuts::Both`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuts: Option<Cuts>,
+    /// Materials laid over some of its faces, each named by its face key ([`FormFace`]), one entry a face. Paint is
+    /// surface only: the 3D view and glTF show it, while plans, sections, IFC and schedules keep `material`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paint: Vec<FormPaint>,
 }
+
+/// One face of a form painted: its key, and a material of the library or a material parameter of the family, as
+/// a form's own `material` is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormPaint {
+    pub face: FormFace,
+    pub material: String,
+}
+
+/// How many faces of one form may be painted.
+pub const MAX_PAINT: usize = 1000;
 
 /// What a void cuts (F10d): the solid forms listed before it that it reaches, and in a door's or a window's family the wall
 /// it stands in where it reaches into it, whatever its place in the list (`both`, a void's unless said); the wall alone
@@ -1138,6 +1156,8 @@ struct FormIn {
     visibility: Option<Visibility>,
     #[serde(default)]
     cuts: Option<Cuts>,
+    #[serde(default)]
+    paint: Vec<FormPaint>,
 }
 
 impl TryFrom<FormIn> for Form {
@@ -1187,6 +1207,7 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            paint: f.paint,
         })
     }
 }
@@ -1457,6 +1478,13 @@ pub struct Piece {
     pub faces: Vec<u32>,
     /// The face keys `faces` index ([`FormFace`]), each once.
     pub keys: Vec<FormFace>,
+    /// The material each of `keys` is painted, in step with it (an empty name, unpainted); empty, nothing is.
+    pub paint: Vec<String>,
+    /// The GUID of the form it is of (nil, of none: a door's generated equipment, an imported mesh's).
+    pub form: crate::ids::Guid,
+    /// The nested instances it is part of, by their GUIDs from the family's down to its own, shared or not (`nested`
+    /// is the shared ones' part of it); empty for the family's own forms. What a project's face paint names it by.
+    pub path: Vec<crate::ids::Guid>,
 }
 
 /// Where one form lies before any void cuts it: its box in the family's own axes (x along a
@@ -2139,6 +2167,12 @@ impl Family {
         for form in self.forms.iter_mut().filter(|x| !x.material.is_empty() && !params.contains(&x.material)) {
             f(&mut form.material);
         }
+        // Its forms' paint, as their own materials.
+        for paint in
+            self.forms.iter_mut().flat_map(|x| x.paint.iter_mut()).filter(|p| !p.material.is_empty() && !params.contains(&p.material))
+        {
+            f(&mut paint.material);
+        }
         // Its nested families' own, at every depth, and the materials its instances name that are no parameter of its.
         for i in 0..self.nested_instances.len() {
             let materials = self.instance_materials(i);
@@ -2200,6 +2234,9 @@ impl Family {
             form.visible.iter_mut().for_each(&mut expr);
             if form.material == old {
                 form.material = new.to_string();
+            }
+            for paint in form.paint.iter_mut().filter(|p| p.material == old) {
+                paint.material = new.to_string();
             }
         }
         for sym in &mut self.symbols {
@@ -2272,6 +2309,7 @@ impl Family {
             out.extend(self.types.values().filter_map(|t| t.get(&p.name)).filter_map(Value::as_str));
         }
         out.extend(self.forms.iter().filter(|f| !self.material_parameter(&f.material)).map(|f| f.material.as_str()));
+        out.extend(self.forms.iter().flat_map(|f| &f.paint).filter(|p| !self.material_parameter(&p.material)).map(|p| p.material.as_str()));
         if let Some(d) = &self.adaptive {
             out.extend(
                 d.nodes
@@ -2314,6 +2352,11 @@ impl Family {
             }
         }
         self.forms.iter_mut().filter(|f| f.material == from && !params.contains(&f.material)).for_each(|f| f.material = to.into());
+        self.forms
+            .iter_mut()
+            .flat_map(|f| f.paint.iter_mut())
+            .filter(|p| p.material == from && !params.contains(&p.material))
+            .for_each(|p| p.material = to.into());
         for i in 0..self.nested_instances.len() {
             let materials = self.instance_materials(i);
             for (k, e) in self.nested_instances[i].params.iter_mut() {
@@ -2648,6 +2691,7 @@ impl Family {
             if !self.parameters.iter().any(|p| p.name == form.material && p.kind == Kind::Material) {
                 material_ok(&who, &form.material)?;
             }
+            self.check_paint(form, &who, &material_ok)?;
             let mut exprs = form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible);
             if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
@@ -3182,12 +3226,15 @@ impl Family {
         cuts: &mut csg::Meter,
     ) -> Result<Vec<Piece>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
+        // The form each solid is of, as its place in the list: invisible forms have no solid, so the two differ.
+        let mut of: Vec<usize> = Vec::new();
         for (i, form) in self.forms.iter().enumerate() {
             let Some(solid) = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
             if !form.void {
                 solids.push(solid);
+                of.push(i);
             } else if form.cuts().forms() {
                 voids.push((i, solids.len(), kernel.cutter(form, solid)));
             }
@@ -3198,7 +3245,12 @@ impl Family {
                 kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
             }
         }
-        Ok(solids.into_iter().map(Into::into).filter(|p: &Piece| !p.tris.is_empty()).collect())
+        // Each piece names the material each face its form paints is painted.
+        let pieces = solids.into_iter().map(Into::into).zip(of).map(|(mut p, form): (Piece, usize)| {
+            p.paint = self.paint_of(form, &p.keys, values);
+            p
+        });
+        Ok(pieces.filter(|p| !p.tris.is_empty()).collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
@@ -3251,6 +3303,9 @@ impl Family {
                 nested: Vec::new(),
                 faces,
                 keys,
+                paint: Vec::new(),
+                form: crate::ids::Guid::default(),
+                path: Vec::new(),
             }
         } else {
             let (regions, edges) = form.loops_tagged(&mut num)?;
@@ -3282,6 +3337,9 @@ impl Family {
                         nested: Vec::new(),
                         faces,
                         keys,
+                        paint: Vec::new(),
+                        form: crate::ids::Guid::default(),
+                        path: Vec::new(),
                     }
                 }
                 None => {
@@ -3311,11 +3369,14 @@ impl Family {
                         nested: Vec::new(),
                         faces,
                         keys,
+                        paint: Vec::new(),
+                        form: crate::ids::Guid::default(),
+                        path: Vec::new(),
                     }
                 }
             }
         };
-        let mut piece = Piece { vis: form.visibility, ..piece };
+        let mut piece = Piece { vis: form.visibility, form: form.guid, ..piece };
         // It names only the faces it has: a full turn's ends, say, out.
         faces::prune(&mut piece.faces, &mut piece.keys);
         Ok(Some(piece))
@@ -3838,6 +3899,9 @@ fn mesh(tris: &[[P3; 3]], material: String) -> Result<Piece, String> {
         nested: Vec::new(),
         faces: vec![0; tris.len()],
         keys: vec![FormFace::All],
+        paint: Vec::new(),
+        form: crate::ids::Guid::default(),
+        path: Vec::new(),
     })
 }
 
