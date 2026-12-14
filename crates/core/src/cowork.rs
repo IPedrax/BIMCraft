@@ -150,6 +150,10 @@ pub(crate) fn leased(s: &Session, before: &Model) -> Result<(), String> {
         if now == was && s.model.elements.guid(id) == before.elements.guid(id) {
             continue;
         }
+        // A shared nested instance's element follows its host and its family, which are held on their own.
+        if matches!(now.or(was), Some(Element::Nested(_))) {
+            continue;
+        }
         let Some(guid) = s.model.elements.guid(id).or_else(|| before.elements.guid(id)) else { continue };
         if let Some(who) = s.held.get(&guid).filter(|who| !mine(who)) {
             let what = now.or(was).map_or("element", |e| e.category());

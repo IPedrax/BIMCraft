@@ -5314,7 +5314,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         extra.insert("room_bounding".into(), json!(room_bounding));
     }
     // Its family's OmniClass number and title, where it has one.
-    if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
+    if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
         extra.insert("omniclass".into(), json!(o));
     }
     if m.is_pinned(id) {
@@ -25287,7 +25287,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "give `roof_slope_mode: all` or explicit `slopes`, not both"));
     }
     let m = &s.model;
-    let ids = ids_param(c, m, p)?;
+    let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
     nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
     let mut rescaled = Vec::new();
@@ -25588,7 +25588,7 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
 
 fn pin(s: &mut Session, p: &Value) -> R {
     let c = "pin";
-    let ids = ids_param(c, &s.model, p)?;
+    let ids = with_hosts_carried(&s.model, &ids_param(c, &s.model, p)?);
     nested_apart(c, &s.model, &ids, "pin")?;
     let added: Vec<Guid> = ids.iter().filter(|id| !s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
     if !added.is_empty() {
@@ -26689,6 +26689,9 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         .copied()
         .filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_))) && !tags_nested(id))
         .collect();
+    if kept.is_empty() && ids.iter().any(tags_nested) {
+        return Err(bad(c, "a tag on a shared nested instance stays with it: copy the instance's host, and tag the copy's"));
+    }
     if kept.is_empty() && !ids.is_empty() {
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }

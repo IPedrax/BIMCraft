@@ -747,3 +747,20 @@ component {"family": "Cabinet", "type": "Small", "at": [8000, 0]}"#,
     assert_eq!(nested(&copy).len(), 1);
     assert!(marked(&copy), "the guest's copy has their plan marks too");
 }
+
+/// A guest's lease on a shared nested instance's element doesn't hold up its host: the element follows from it.
+#[test]
+fn a_lease_on_a_shared_nested_element_doesnt_hold_its_host() {
+    let mut host = Session::new();
+    host.script(
+        r#"family {"name": "Cabinet", "category": "furniture", "parameters": [{"name": "Width", "value": 600}], "types": {"Small": {"Width": 600}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 400], [0, 400]], "to": 800}]}
+family {"name": "Cabinet", "nest": {"name": "Handle", "definition": {"category": "generic", "shared": true, "types": {"Lever": {}}, "forms": [{"profile": [[0, 0], [40, 0], [40, 20], [0, 20]], "to": 30}]}}}
+family {"name": "Cabinet", "nested_instance": {"family": "Handle", "type": "Lever", "at": [100, 50]}}
+component {"family": "Cabinet", "type": "Small", "at": [5000, 0]}"#,
+    )
+    .unwrap();
+    let cabinet = host.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Component(_))).map(|(id, _)| *id).unwrap();
+    let handle = host.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Nested(_))).map(|(id, _)| *id).unwrap();
+    host.held.insert(host.model.guid(handle), "Ana".into());
+    by(&mut host, "Bo", "move", json!({"ids": [cabinet], "by": [1000, 0]})).unwrap();
+}

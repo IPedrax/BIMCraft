@@ -692,6 +692,12 @@ fn a_shared_nested_element_goes_only_with_its_host_and_reads_its_hosts_values() 
     let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [host, id]}));
     assert_eq!(clip["count"], json!(1), "{clip}");
     assert!(clip["left_out"].to_string().contains("part of its host"), "{clip}");
+    // Named with its host, `pin` pins the host; a tag on it alone isn't copied, saying why.
+    run(&mut s, "pin", json!({"ids": [host, id]}));
+    assert!(s.model.is_pinned(host) && !s.model.is_pinned(id));
+    run(&mut s, "unpin", json!({"ids": [host]}));
+    let tag = run(&mut s, "tag", json!({"ids": [id]}))["ids"][0].as_u64().unwrap();
+    assert!(err(&mut s, "copy", json!({"ids": [tag], "by": [1000, 0, 0]})).contains("tag on a shared nested instance"));
     // With its host: copied, the copy's own element is worked out; deleted, it goes too.
     let copied = run(&mut s, "copy", json!({"ids": [host, id], "by": [3000, 0, 0]}));
     let made: Vec<u64> = copied["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
