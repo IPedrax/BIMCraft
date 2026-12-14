@@ -3,7 +3,8 @@
 //! names are those printed in its Dutch and French versions, and a symbol is drawn at about 30 mm per drawing point, so a
 //! socket is about 25 cm wide on a plan. Their drawings are in `data/iec-60617-symbols.json`, in the families' own `symbols`
 //! schema (mm, y up). Switches, push buttons, sockets, heaters and water heaters are parametric families, their variants
-//! types; every family has an instance `Circuit` label it shows on `Show Circuit`, beside it as `Label Position` says; the
+//! types; every family has an instance `Circuit` label it shows on `Show Circuit`, beside it as `Label Position` says, and
+//! `Symbol Offset X` and `Y` that move the plan symbol, label and all, off the component's point in its own axes; the
 //! socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator, freezer) have 3D forms and a
 //! power connector. `arei` is the set's old name, still taken. A device's `Circuit` follows the circuits it is on
 //! ([`circuit_labels`] and [`write_labels`], which the engine runs after every command).
@@ -99,6 +100,9 @@ pub fn families(set: &str, names: Names) -> Vec<(String, Family)> {
                 add(&mut parameters, json!({"name": "Show Circuit 2", "kind": "yesno", "instance": true, "value": false}));
             }
             add(&mut parameters, json!({"name": "Label Position", "kind": "integer", "instance": true, "value": 0}));
+            for offset in [crate::family::SYMBOL_OFFSET_X, crate::family::SYMBOL_OFFSET_Y] {
+                add(&mut parameters, json!({"name": offset, "kind": "length", "instance": true, "value": 0.0}));
+            }
             let types = v.get("types").cloned().unwrap_or_else(|| json!({"Standard": {}}));
             let mut syms = v.get("symbols")?.as_array()?.clone();
             syms.push(json!({

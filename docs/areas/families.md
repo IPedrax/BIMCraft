@@ -1696,7 +1696,7 @@ kinds and the others are placed with the Component tool.
 Switch, Push button, Socket, Heater and Water heater are parametric: what the source draws as separate symbols are their types
 (single-, two- and three-pole, two-way, intermediate, with locator or signal lamp, dimmer, pull cord, delayed; a socket's
 count, protective contact, child protection and switch), the strokes switched by the type's values through each symbol's
-`visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
+`visible`; the other families have one type, `Standard`. Every family has instance parameters `symbol_set.rs` adds:
 `Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
 (0 right, 1 above, 2 left, 3 below), where it goes (in the desktop, Ctrl+Space steps it round for the selected symbols, and
 Space does where it has nothing else to do: [shortcuts](shortcuts.md#fixed-keys-in-modify)); a switch has a second label,
@@ -1716,6 +1716,19 @@ type's: writing one would be a group conflict that refuses the circuit command).
 socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
 freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
 only, and a family without a connector raises no warning in `inspect`.
+(0 right, 1 above, 2 left, 3 below), where it goes; a switch has a second label, `Circuit 2` and `Show Circuit 2`, for a
+switch that serves two. Every family also has `Symbol Offset X` and `Symbol Offset Y` (instance lengths, 0 mm), which move the
+plan symbol, its labels with it, off the component's point (a device's symbol clear of the wall it is on, say), in the
+component's own axes (`family::symbol_offset`; x along it, y to its left), so they turn with it and y flips when it is
+mirrored: `Model::component_marks_at` adds them before the marks are mirrored and placed. Everything that reads the marks
+follows: the plan's drawing and so its picking and highlight, the plan's extent and snaps (`Model::symbol_origin` lets a snap
+find a component whose symbol is far from its point); the component's point, 3D forms, connectors and host stay. A family
+without a parameter by either name is not moved, and a distance past `MAX_COORD` is refused by `Model::check` as an unusable
+symbol point is (a component the checks never saw, a tool's preview, draws unmoved). An appliance drawn with a lead has an
+instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The socket and the large appliances (washing machine, tumble dryer,
+dishwasher, refrigerator with or without a freezer compartment, freezer upright or chest) have 3D forms sized by their
+parameters and a power connector with their load; the rest are symbols only, and a family without a connector raises no
+warning in `inspect`.
 
 `iec60617` is IEC 60617's graphical symbols for installation plans as Table 2.23 of the Belgian AREI/RGIE (FOD Economie,
 Book 1) prints them, redrawn originally; `arei`, the set's old name, still loads it. The names are those printed in the

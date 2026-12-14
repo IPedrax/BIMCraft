@@ -2694,7 +2694,9 @@ pub static ALL: &[Command] = &[
          parametric, their variants types; the others have one type `Standard`. The socket and the large appliances \
          (washing machine, tumble dryer, dishwasher, refrigerator, freezer) have 3D forms and a power connector; the rest are \
          symbols only. Every family has instance parameters `Circuit` (text) and `Show Circuit` (yes/no), a label beside the \
-         symbol, and `Label Position` (0 right, 1 above, 2 left, 3 below); switches also `Circuit 2` and `Show Circuit 2`; \
+         symbol, and `Label Position` (0 right, 1 above, 2 left, 3 below), and `Symbol Offset X` and `Symbol Offset Y` (mm, \
+         0), which move the plan symbol and its labels off the component's point in its own axes (x along it, y to its left, \
+         flipped when mirrored) while its 3D forms, connectors and point stay; switches also `Circuit 2` and `Show Circuit 2`; \
          appliances drawn with a lead have `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). `names` is the language of their \
          names, English, Dutch or French as the source prints them; as given none, French in a French project, Dutch in a \
          Dutch one and English otherwise. A family the project has by that name stays as it is, so loading twice changes \

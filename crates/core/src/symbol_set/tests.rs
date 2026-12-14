@@ -314,8 +314,149 @@ fn appliances_have_a_form_and_a_power_connector_and_switches_a_second_circuit_la
         assert!(switch.parameters.iter().any(|x| x.name == p && x.instance), "{p}");
     }
     assert!(!all["Cooker"].parameters.iter().any(|x| x.name == "Circuit 2"), "only switches have two");
-    // Nothing here moves the symbol off the component's point yet: no parameter would act.
-    assert!(all.values().all(|f| f.parameters.iter().all(|x| !x.name.starts_with("Symbol Offset"))));
+    // Every symbol can be moved off the component's point on the plan, at no distance until asked.
+    for (name, f) in &all {
+        for p in [crate::family::SYMBOL_OFFSET_X, crate::family::SYMBOL_OFFSET_Y] {
+            assert!(
+                f.parameters.iter().any(|x| x.name == p
+                    && x.instance
+                    && x.kind == crate::family::Kind::Length
+                    && x.value.as_f64() == Some(0.0)
+                    && x.formula.is_none()),
+                "{name}: {p}"
+            );
+        }
+    }
+}
+
+/// Every point component `id` draws in the plan, in order: its lines' and its fills'.
+fn points(s: &Session, id: u64) -> Vec<P2> {
+    let (lines, fills) = ink(s, id);
+    lines.into_iter().chain(fills).flatten().collect()
+}
+
+/// A switch with its circuit label shown, placed at (1000, 1000) as `extra` says, and the same with `offset` as its Symbol Offset.
+fn switch_pair(extra: Value, offset: [f64; 2]) -> (Session, u64, u64) {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let mut ask = json!({"family": "Switch (IEC 60617)", "at": [1000, 1000], "params": {"Show Circuit": true, "Circuit": "C1"}});
+    for (k, v) in extra.as_object().unwrap() {
+        ask[k] = v.clone();
+    }
+    let plain = run(&mut s, "component", ask.clone())["id"].as_u64().unwrap();
+    ask["params"]["Symbol Offset X"] = json!(offset[0]);
+    ask["params"]["Symbol Offset Y"] = json!(offset[1]);
+    let moved = run(&mut s, "component", ask)["id"].as_u64().unwrap();
+    (s, plain, moved)
+}
+
+/// That every point `moved` draws is where `plain` draws it, moved by `by`, the circuit label's strokes among them.
+fn moved_by(s: &Session, plain: u64, moved: u64, by: P2) {
+    let (a, b) = (points(s, plain), points(s, moved));
+    assert!(a.len() > 20, "the symbol and its label: {}", a.len());
+    assert_eq!(a.len(), b.len());
+    for (p, q) in a.iter().zip(&b) {
+        assert!(q.dist(*p + by) < 3.0, "{q:?} isn't {p:?} moved by {by:?}");
+    }
+}
+
+#[test]
+fn a_symbol_offset_moves_the_plan_symbol_and_its_label_in_the_components_own_axes() {
+    // Unturned: along plan x and y.
+    let (s, plain, moved) = switch_pair(json!({}), [300.0, 200.0]);
+    moved_by(&s, plain, moved, P2(300.0, 200.0));
+    // Turned a quarter: its own x is north, its own y west.
+    let (s, plain, moved) = switch_pair(json!({"angle": 90}), [300.0, 200.0]);
+    moved_by(&s, plain, moved, P2(-200.0, 300.0));
+    // Mirrored: its y flips, as its symbol does.
+    let (s, plain, moved) = switch_pair(json!({"mirrored": true}), [300.0, 200.0]);
+    moved_by(&s, plain, moved, P2(300.0, -200.0));
+    let (s, plain, moved) = switch_pair(json!({"angle": 90, "mirrored": true}), [300.0, 200.0]);
+    moved_by(&s, plain, moved, P2(200.0, 300.0));
+    // The label is among what moved: its strokes, right of the symbol, are drawn that far on too.
+    let (s, plain, moved) = switch_pair(json!({}), [0.0, 500.0]);
+    let label: Vec<P2> = points(&s, plain).into_iter().filter(|p| p.0 > 1330.0).collect();
+    assert!(label.len() > 4, "the label's strokes: {label:?}");
+    let shifted = points(&s, moved);
+    assert!(label.iter().all(|p| shifted.iter().any(|q| q.dist(*p + P2(0.0, 500.0)) < 3.0)));
+}
+
+#[test]
+fn a_moved_symbol_is_picked_and_snapped_to_where_it_is_drawn_and_the_component_stays() {
+    use crate::snap::{Reach, Snaps};
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let id = run(&mut s, "component", json!({"family": "Socket (IEC 60617)", "at": [1000, 1000]}))["id"].as_u64().unwrap();
+    let Some(crate::model::Element::Component(before)) = s.model.elements.get(id).cloned() else { panic!() };
+    let pieces = format!("{:?}", s.model.component_pieces(&before));
+    let connectors = format!("{:?}", s.model.component_connectors(&before));
+    let old = points(&s, id);
+    let by = P2(0.0, 600.0);
+    run(&mut s, "modify", json!({"id": id, "params": {"Symbol Offset X": by.0, "Symbol Offset Y": by.1}}));
+    let Some(crate::model::Element::Component(after)) = s.model.elements.get(id).cloned() else { panic!() };
+    // Its point, its 3D forms and its connectors are where they were: only the plan symbol moved.
+    assert_eq!((after.at, after.angle, after.level, after.offset), (before.at, before.angle, before.level, before.offset));
+    assert_eq!(format!("{:?}", s.model.component_pieces(&after)), pieces);
+    assert_eq!(format!("{:?}", s.model.component_connectors(&after)), connectors);
+    // A click on the symbol where it is now picks it; on where it was, nothing.
+    let view = crate::render::View { angle: 0.0, scale: 0.5, cx: 1000.0, cy: 1000.0, width: 1000, height: 800 };
+    let d = crate::render::draw(&s.model, 100000, view);
+    let lone = old.iter().copied().find(|p| p.dist(P2(1000.0, 1000.0)) > 60.0).unwrap();
+    assert_eq!(d.pick(view.px(lone + by), 3.0), Some(id));
+    assert_eq!(d.pick(view.px(lone), 3.0), None);
+    // A snap finds the symbol's lines where they are drawn, far from the component's point.
+    let reach = Reach { point: 60.0, line: 30.0 };
+    let found = crate::snap::snap(&s.model, 100000, lone + by + P2(5.0, 5.0), reach, &[], false, &Snaps::default());
+    assert_eq!(found.source, Some(id), "{found:?}");
+}
+
+#[test]
+fn a_family_without_the_offset_draws_its_symbol_where_it_did() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tick", "category": "generic", "types": {"Standard": {}}, "symbols": [{"line": [[0, 0], [100, 0]]}]}),
+    );
+    let id = run(&mut s, "component", json!({"family": "Tick", "at": [1000, 1000], "angle": 90}))["id"].as_u64().unwrap();
+    let Some(crate::model::Element::Component(c)) = s.model.elements.get(id).cloned() else { panic!() };
+    let marks: Vec<_> = s.model.component_marks(&c).into_iter().map(|(m, _)| m).collect();
+    assert_eq!(marks, [crate::family::Mark::Line(vec![P2(1000.0, 1000.0), P2(1000.0, 1100.0)])]);
+    // A value by the name means nothing to a family that has no such parameter: it is refused, as any other unknown one.
+    assert!(s.execute("modify", &json!({"id": id, "params": {"Symbol Offset X": 500}})).is_err());
+}
+
+#[test]
+fn an_unusable_symbol_offset_is_refused_and_never_breaks_the_plan() {
+    let mut s = Session::new();
+    run(&mut s, "symbol_set", json!({"set": "iec60617"}));
+    let id = run(&mut s, "component", json!({"family": "Switch (IEC 60617)", "at": [1000, 1000]}))["id"].as_u64().unwrap();
+    let before = s.model.clone();
+    for bad in [json!(1e308), json!(-1e12), json!("NaN"), json!("far"), json!([1, 2]), json!({"x": 1})] {
+        for p in ["Symbol Offset X", "Symbol Offset Y"] {
+            let r = s.execute("modify", &json!({"id": id, "params": {p: bad}}));
+            assert!(r.is_err(), "{p} = {bad}");
+            assert_eq!(s.model, before, "{p} = {bad}: rolled back");
+        }
+    }
+    let r = s.execute("component", &json!({"family": "Switch (IEC 60617)", "at": [0, 0], "params": {"Symbol Offset Y": 1e308}}));
+    assert!(r.unwrap_err().contains("Symbol Offset Y"));
+    // One the checks never saw (a tool's preview, say) draws where an unmoved one does.
+    let Some(crate::model::Element::Component(mut c)) = s.model.elements.get(id).cloned() else { panic!() };
+    let plain = s.model.component_marks(&c);
+    let Some(on) = plain.iter().find_map(|(m, _)| match m {
+        crate::family::Mark::Line(pts) => pts.first().copied(),
+        _ => None,
+    }) else {
+        panic!("{plain:?}")
+    };
+    c.params.insert("Symbol Offset X".into(), json!(1e308));
+    c.params.insert("Symbol Offset Y".into(), json!(-1e308));
+    assert_eq!(s.model.component_marks(&c), plain);
+    let mut m = (*s.model).clone();
+    m.elements.insert(id, crate::model::Element::Component(c));
+    let view = crate::render::View { angle: 0.0, scale: 0.5, cx: 1000.0, cy: 1000.0, width: 1000, height: 800 };
+    assert_eq!(crate::render::draw(&m, 100000, view).pick(view.px(on), 3.0), Some(id));
 }
 
 /// A board on 230/400 V, and the `Circuit` and `Show Circuit` a component holds of its own (none where it holds no value).
