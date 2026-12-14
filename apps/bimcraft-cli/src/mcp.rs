@@ -24,6 +24,10 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
+/// The size every tool declares for its answers, in characters. Claude Code saves an answer of more than 50,000 to a file and
+/// tells the model to read it there, unless the tool declares a size of its own (500,000 at most).
+const MAX_ANSWER: u64 = 500_000;
+
 const INSTRUCTIONS: &str = "BIMCraft is a BIM modeler, a Revit-class building model. Lengths are millimetres; x east, y north, z up; \
 the model starts with Level 1 (0) and Level 2 (3000). Model with execute: wall {points: [[0,0],[8000,0],[8000,6000],[0,6000]], \
 closed: true}, door {at: [2000, 0]}, window {at: [8000, 3000]}, room {point: [4000, 3000], name: \"Living\"}, floor {} (open \
@@ -298,6 +302,10 @@ fn tools() -> Value {
     if let Some(a) = all.as_array_mut() {
         a.extend(crate::pyaddins::tools());
         a.extend(central::tools());
+    }
+    // Each tool, whichever list it comes from.
+    for tool in all.as_array_mut().into_iter().flatten() {
+        tool["_meta"] = json!({"anthropic/maxResultSizeChars": MAX_ANSWER});
     }
     all
 }
@@ -876,6 +884,18 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!(by("undo")["menu"], json!(null), "a shortcut with no place in the ribbon");
         let filtered = tool(&mut s, "list_commands", json!({"filter": "family"}));
         assert!(filtered.as_array().is_some_and(|a| a.iter().any(|c| c["menu"] == json!("Manage > Family Editor"))), "{filtered}");
+    }
+
+    #[test]
+    fn every_tool_declares_the_size_of_its_answers() {
+        let list = call(&mut Server::new(), 1, "tools/list", json!({}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        // The server's own tools, the PyAddins' and the central folder's: each one listed, and each one declared.
+        let (pyaddins, central) = (crate::pyaddins::tools().len(), central::tools().len());
+        assert_eq!(tools.len(), core_tools().as_array().map_or(0, Vec::len) + pyaddins + central);
+        let named = |prefix: &str| tools.iter().filter(|t| t["name"].as_str().is_some_and(|n| n.starts_with(prefix))).count();
+        assert_eq!((named("pyaddin_"), named("central_")), (pyaddins, central));
+        assert!(central > 0 && tools.iter().all(|t| t["_meta"]["anthropic/maxResultSizeChars"] == 500_000), "{tools:?}");
     }
 
     #[test]
