@@ -427,9 +427,17 @@ fn a_swapped_shared_instance_keeps_its_element_guid_and_tag() {
 }
 
 #[test]
-fn a_file_with_family_type_values_says_format_21() {
+fn a_file_with_family_type_values_says_format_21_and_holds_them() {
     let mut s = cabinet(false);
     run(&mut s, "family", json!({"name": "Cabinet", "types": {"Big": {"Handle": choice("Knob", "K")}}}));
+    // What a build of 21 from before family type values refuses to open: a family type parameter holding one, here its
+    // default (filled when the instance was labelled) and a type's.
+    let held = |f: &Value| -> Vec<Value> {
+        let p = f["parameters"].as_array().unwrap().iter().find(|p| p["name"] == "Handle").unwrap().clone();
+        vec![p["value"].clone(), f["types"]["Big"]["Handle"].clone()]
+    };
+    let f = serde_json::to_value(&s.model.families["Cabinet"]).unwrap();
+    assert!(held(&f).iter().all(|v| v.is_object()), "{:?}", held(&f));
     assert_eq!(crate::model::FORMAT, 21);
     let text = s.model.to_json().unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();

@@ -1214,9 +1214,7 @@ impl Row<'_> {
             };
         }
         // A family's own first: where a project parameter has the name too, the family's is tied to it, and is its value here.
-        if let Some((family, _)) = self.e.family()
-            && let Some(p) = m.families.get(family).and_then(|f| f.parameters.iter().find(|p| p.name == name))
-        {
+        if let Some(p) = m.family_of(self.e).and_then(|f| f.parameters.iter().find(|p| p.name == name)) {
             let v = j.get("values").and_then(|v| v.get(name)).cloned().unwrap_or(Value::Null);
             return match (p.kind, v.as_f64()) {
                 (family::Kind::YesNo, Some(x)) => Value::Bool(x != 0.0),
@@ -1291,7 +1289,7 @@ impl Row<'_> {
                 .map(|l| l.material.clone()),
             None => match (m.run_type(e), e.family()) {
                 (Some(t), _) => Some(t.material.clone()),
-                (None, Some((family, _))) => m.families.get(family).and_then(|f| {
+                (None, Some(_)) => m.family_of(e).and_then(|f| {
                     f.parameters
                         .iter()
                         .filter(|p| p.kind == family::Kind::Material)

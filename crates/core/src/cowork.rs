@@ -195,7 +195,9 @@ pub fn place(command: &str, params: &Value) -> Place {
 /// The whole of `m`, for a guest that joins or has lost step.
 pub fn whole(m: &Model) -> Result<Delta, String> {
     let links = m.loaded.iter().map(|(path, l)| Ok((path.clone(), l.to_json()?))).collect::<Result<_, String>>()?;
-    Ok(Delta::Whole { model: m.to_json()?, links })
+    // With its shared nested instances' elements, by the host's ids: worked out on the guest's side, they would take ids of its
+    // own, and the next delta wouldn't fit.
+    Ok(Delta::Whole { model: m.to_json_with_derived()?, links })
 }
 
 /// An element as it is now, with the id and GUID it has.
@@ -281,6 +283,7 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             let mut m = copy.clone();
             put_settings(&mut m, settings, links, entries, dropped)?;
             let mut m = put_elements(m, *next_id, put, gone)?;
+            derived_again(&mut m, copy);
             // A library read holds its entries, not the index of the parts the model's settings and elements hold (a group's
             // members, a type's layers), which a setting's change moves without changing an entry: it is made again from them, as
             // a file's read makes it. The entries and the parts' ids are the host's, so none is given anew.
@@ -290,7 +293,8 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             return Ok(m);
         }
     };
-    let m = put_elements(copy.clone(), next_id, put, gone)?;
+    let mut m = put_elements(copy.clone(), next_id, put, gone)?;
+    derived_again(&mut m, copy);
     m.check_changed(copy)?;
     Ok(m)
 }
@@ -348,6 +352,15 @@ fn put_settings(
         }
     }
     Ok(())
+}
+
+/// What the host's shared nested instances' elements (`crate::nested_elements`) leave out when they travel, their plan marks,
+/// worked out again on `m` for those the delta put: in place, by the ids the host gave them. None is made or taken away here;
+/// the host's deltas do that.
+fn derived_again(m: &mut Model, copy: &Model) {
+    if let Some(c) = m.nested_changes_since(Some(copy)) {
+        m.apply_nested(c.changed_only());
+    }
 }
 
 /// `m` with the elements of a delta put in and taken out, and the next id it gives.

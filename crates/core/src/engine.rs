@@ -1013,7 +1013,7 @@ impl Session {
                 // component now of another family) goes in the same step, and the reply says so.
                 let dropped = if cmd.undoable { self.drop_dead_face_paint(&before) } else { Vec::new() };
                 // Each component's shared nested instances as the elements they are now (T6b).
-                if let Some(c) = self.model.nested_changes() {
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
                 }
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
@@ -1100,7 +1100,7 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 self.model_mut().sync_library();
-                if let Some(c) = self.model.nested_changes() {
+                if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
                 }
                 self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
