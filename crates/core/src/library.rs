@@ -722,8 +722,8 @@ impl<'de> Deserialize<'de> for Library {
 }
 
 /// What Purge Unused may take out, as a command names it: `type` (every kind of type, and a family's types), `family`, `material`,
-/// `picture`, `filter` and `template`.
-pub const PURGE_KINDS: [&str; 7] = ["type", "family", "material", "picture", "filter", "template", "titleblock"];
+/// `picture`, `filter` and `template`. A title block is a family, purged as one.
+pub const PURGE_KINDS: [&str; 6] = ["type", "family", "material", "picture", "filter", "template"];
 
 impl Model {
     /// How many times something names each library entry: an element its type or family, a type's layer its material, a material

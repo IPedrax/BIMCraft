@@ -177,10 +177,20 @@ impl BimApp {
 
     /// Document `id` saved to file `path` as draft `saved`: clean as against it, and its file from now on, which Save writes
     /// to without asking. Nothing, when it was closed meanwhile.
+    /// Saved to file `path`, the document takes the file's name, as Revit's: Load into Project then loads it under the name
+    /// loading the file gives it.
     pub(super) fn family_saved_to(&mut self, id: DocId, saved: super::document::Draft, path: PathBuf) {
         let Some(d) = self.doc_mut(id) else { return };
         if let Some(ed) = d.ed.as_mut() {
-            ed.saved_as(saved);
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.trim().is_empty());
+            match stem {
+                // What changed meanwhile stays unsaved; the name is the file's, saved.
+                Some(stem) if stem != ed.name.trim() => {
+                    ed.saved_as(saved.renamed(&stem));
+                    ed.name = stem;
+                }
+                _ => ed.saved_as(saved),
+            }
         }
         d.path = Some(path);
     }
