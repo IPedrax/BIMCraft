@@ -713,3 +713,47 @@ fn explicit_openings_follow_the_material_owners_in_one_shared_assembly() {
         }
     }
 }
+
+#[test]
+fn a_project_cut_splits_a_painted_face_without_painting_the_new_sides() {
+    use crate::component_paint_tests::{gstr, paint, project};
+    use crate::render::Rgb;
+    let (mut s, target) = project();
+    paint(&mut s, target, json!({"side": gstr(1)}), json!("Red"));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Slot", "category": "generic", "types": {"A": {}}, "options": {"cut_with_voids_when_loaded": true},
+            "forms": [{"void": true, "profile": [[450, -100], [550, -100], [550, 600], [450, 600]], "from": -10, "to": 310}]}),
+    );
+    let tool = place(&mut s, "Slot", [0.0, 0.0]);
+    cut(&mut s, target, tool).unwrap();
+    let scene = crate::view3d::Scene::new(&s.model);
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let mut red = [false; 2];
+    let mut hole = false;
+    for t in scene.facets(&look).filter(|t| t.owner == target) {
+        let painted = t.color == Rgb(220, 30, 30);
+        let side = t.corners.iter().all(|q| q[1].abs() < 1e-6);
+        assert_eq!(painted, side, "only the original face is red");
+        if side {
+            red[0] |= t.corners.iter().all(|q| q[0] <= 450.0 + 1e-6);
+            red[1] |= t.corners.iter().all(|q| q[0] >= 550.0 - 1e-6);
+        }
+        hole |= t.corners.iter().all(|q| (q[0] - 450.0).abs() < 1e-6);
+    }
+    assert!(hole && red == [true, true]);
+
+    // A project void creates sides with no family face key. Whole-component paint covers those too,
+    // while the surviving parts of the individually painted face still take precedence.
+    run(&mut s, "paint", json!({"id": target, "face": "all", "material": "Blue"}));
+    let scene = crate::view3d::Scene::new(&s.model);
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let mut blue_cut = false;
+    for t in scene.facets(&look).filter(|t| t.owner == target) {
+        let side = t.corners.iter().all(|q| q[1].abs() < 1e-6);
+        assert_eq!(t.color, if side { Rgb(220, 30, 30) } else { Rgb(30, 40, 220) }, "{:?}", t.corners);
+        blue_cut |= t.corners.iter().all(|q| (q[0] - 450.0).abs() < 1e-6);
+    }
+    assert!(blue_cut);
+}

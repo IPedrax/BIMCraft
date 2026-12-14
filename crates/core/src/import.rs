@@ -4078,6 +4078,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -5498,6 +5499,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             host: None,
             panel: None,
             void_cuts: Vec::new(),
+            face_paint: Vec::new(),
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
