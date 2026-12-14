@@ -7104,17 +7104,41 @@ impl Model {
         if !placed.upright {
             return Vec::new();
         }
-        let marks = f.values(&c.type_name, &c.params).and_then(|v| match detail {
-            Some(d) => f.marks_in(&v, d),
-            None => f.marks_tagged(&v),
+        // An offset the checks would refuse (a tool's preview isn't checked) moves nothing.
+        let marks = f.values(&c.type_name, &c.params).and_then(|v| {
+            let by = crate::family::symbol_offset(&v).unwrap_or(P2(0.0, 0.0));
+            match detail {
+                Some(d) => f.marks_in(&v, d),
+                None => f.marks_tagged(&v),
+            }
+            .map(|m| (m, by))
         });
-        let Ok(marks) = marks else { return Vec::new() };
+        let Ok((marks, by)) = marks else { return Vec::new() };
         let flip = if c.mirrored { -1.0 } else { 1.0 };
+        // Its Symbol Offset moves the symbols in its own axes before they are mirrored, turned and placed with it.
         let place = |q: P2| {
-            let p = placed.place([q.0, flip * q.1, 0.0]);
+            let p = placed.place([q.0 + by.0, flip * (q.1 + by.1), 0.0]);
             P2(p[0], p[1])
         };
         marks.iter().map(|(k, _, color)| (k.map(place), *color)).collect()
+    }
+
+    /// Where component `c`'s plan symbols have their origin, when its Symbol Offset ([`crate::family::SYMBOL_OFFSET_X`]) moves
+    /// them off its point; none where it doesn't, or its family has no symbols to draw there.
+    pub fn symbol_origin(&self, c: &Component) -> Option<P2> {
+        let f = self.families.get(&c.family)?;
+        let named = |n: &str| f.parameters.iter().any(|p| p.name == n);
+        if f.symbols.is_empty() || !(named(crate::family::SYMBOL_OFFSET_X) || named(crate::family::SYMBOL_OFFSET_Y)) {
+            return None;
+        }
+        let placed = self.component_placement(c);
+        let by = f.values(&c.type_name, &c.params).ok().and_then(|v| crate::family::symbol_offset(&v).ok())?;
+        if !placed.upright || by == P2(0.0, 0.0) {
+            return None;
+        }
+        let flip = if c.mirrored { -1.0 } else { 1.0 };
+        let p = placed.place([by.0, flip * by.1, 0.0]);
+        Some(P2(p[0], p[1]))
     }
 
     /// The lines dimensions measure to on component `c` in plan, as Revit's dimension a family instance: its family's
@@ -7278,6 +7302,12 @@ impl Model {
     /// whole read must take (from before pens, of a newer format, not an object, or with an element that fails even so), so its
     /// error, and what it leaves out, are what they always were. The other way is the oracle (`a_file_read_on_every_core_..`).
     pub(crate) fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+        Self::read_parts(text, budget)?.map(|parts| Self::after_read(parts, budget)).transpose()
+    }
+
+    /// The budgeted project reader before migration or repairs. A same-build central
+    /// checkpoint must restore the model exactly, even when a value looks like a legacy default.
+    pub(crate) fn read_parts(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
         use crate::lenient;
         use rayon::prelude::*;
         use serde_json::Value;
@@ -7357,7 +7387,7 @@ impl Model {
         }
         let Ok(mut rest) = Model::read_rest(&mut v, left_out, budget) else { return Ok(None) };
         rest.0.elements = elements;
-        Model::after_read(rest, budget).map(Some)
+        Ok(Some(rest))
     }
 
     /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into.
@@ -14113,7 +14143,11 @@ impl Model {
                     placement.check().map_err(|e| format!("{who}: {e}"))?;
                 }
                 // Its shape, built once for each family, type and values the project's components have.
-                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.pieces(&v).and(f.marks(&v))).map(|_| ());
+                let build = || {
+                    f.values(&c.type_name, &c.params)
+                        .and_then(|v| f.pieces(&v).and(f.marks(&v)).and(crate::family::symbol_offset(&v)))
+                        .map(|_| ())
+                };
                 let built = shapes.entry(self.shape_key(c)).or_insert_with(build).clone();
                 built.map_err(|e| format!("{who}: {e}"))?;
             }

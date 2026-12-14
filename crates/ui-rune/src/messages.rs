@@ -202,7 +202,7 @@ pub const ALL: &[&str] = &[
     bimcraft_i18n::ui_msg!("Line to line"),
     bimcraft_i18n::ui_msg!("Line to neutral"),
     bimcraft_i18n::ui_msg!("Lines"),
-    bimcraft_i18n::ui_msg!("Load AREI Symbols"),
+    bimcraft_i18n::ui_msg!("Load IEC 60617 Symbols"),
     bimcraft_i18n::ui_msg!("Locations"),
     bimcraft_i18n::ui_msg!("Make Adaptive"),
     bimcraft_i18n::ui_msg!("Make Family Adaptive"),

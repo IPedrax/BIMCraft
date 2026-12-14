@@ -180,3 +180,19 @@ fn opening_a_project_draws_it_once_and_without_what_the_last_one_hid_for_now() {
     assert!(!app.tempview_active() && drawn(&app, &[walls(&app)[0]]) > 0, "all of the new project's walls are drawn");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn hh_and_hc_hide_a_selected_camera_as_they_hide_a_wall() {
+    let mut app = App::sample();
+    assert!(app.run("camera", &serde_json::json!({"eye": [2000, 2000, 1600], "target": [5000, 3000, 1200]})), "{:?}", app.message);
+    let camera = app.session.model.elements.iter().find_map(|(id, e)| matches!(e, Element::View3D(v) if v.camera.is_some()).then_some(*id));
+    let camera = camera.expect("a camera");
+    assert!(drawn(&app, &[camera]) > 0, "its mark is on the plan");
+    for (letters, at) in [("HH", 0.0), ("HC", 10.0)] {
+        app.select(vec![camera]);
+        type_letters(&mut app, letters, at);
+        assert_eq!(drawn(&app, &[camera]), 0, "{letters}: hidden for now: {:?}", app.message);
+        type_letters(&mut app, "HR", at + 5.0);
+        assert!(drawn(&app, &[camera]) > 0, "{letters}: reset, it is back");
+    }
+}

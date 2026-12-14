@@ -316,7 +316,7 @@ Options Bar follow) as it already gave up a paste waiting for its click. Replaci
 **The tabs of the other disciplines.** The ribbon had Architecture, Structure, Plumbing and Electrical with a few tools each. Structure now has Floor: Structural, the floor tool asking for a slab with `structural`. It also has the tools of egui's Plumbing (Pipe Fitting, Pipe Accessory), Electrical (Electrical Equipment, Wire),
 Lightning Protection (Air Terminal, Down Conductor, Earthing Electrode, Earthing Conductor, Inspection Box) and Data (Data Outlet, Voice Outlet, Rack, Patch Panel, Cabling) tabs: a run is a tool of the same machine as a beam (`wire`,
 `cabling`, `down_conductor`, `ground_conductor`: two clicks, the Options Bar's justification and height), a fixture is the first family of its kind at the click, as Outlet and Lighting Fixture are. Two tabs of buttons follow
-the tools' tabs (`app/actions.rs`): Reinforcement (Reinforce, Detail, Materials, Steel List, Cut Plan, Frame, Remove Framing) and Circuits (Create Circuit, Panel Schedule, Load AREI Symbols). A button opens the dialog, runs Frame or
+the tools' tabs (`app/actions.rs`): Reinforcement (Reinforce, Detail, Materials, Steel List, Cut Plan, Frame, Remove Framing) and Circuits (Create Circuit, Panel Schedule, Load IEC 60617 Symbols). A button opens the dialog, runs Frame or
 Remove Framing on the selected walls, floors and roofs (one step, the core's words when it cannot), or opens the command's form.
 
 **The audit: what egui's Structure, Plumbing, Electrical, Lightning Protection and Data tabs have that this window lacks** (read from `structure.rs`, `mep.rs`, `reinforce.rs`, `steel.rs` and `rebar_detail.rs` against `discipline/`, `tools.rs` and `tooling.rs`).
@@ -324,7 +324,7 @@ Remove Framing on the selected walls, floors and roofs (one step, the core's wor
 1. Structure: Frame offers the project's framing types in a drop-down (the button frames with the default).
 2. Structure: the Options Bar of an isolated footing (thickness, top offset) and the chain check of a run's tools; a run's contextual tab title and the status line's hint of the next click.
 3. Reinforce does not keep what was typed for the next host of the same kind; Quantities' Create Schedules does not open the schedule it made (`Host::show_made` is there for it).
-4. Create Circuit, Panel Schedule and Load AREI Symbols open the command's generic form, where egui's buttons act on the selected devices and board and on the library at once.
+4. Create Circuit, Panel Schedule and Load IEC 60617 Symbols open the command's generic form, where egui's buttons act on the selected devices and board and on the library at once.
 5. Fixture tools place the first family of the kind where the click is: no Space to turn it, no ghost before the click (only a structural column and a footing have one), no hosting on a wall (devices, boards, panels), a roof (air terminal), a pipe's height (fittings, accessories) or the level's depth (electrode, inspection box).
 6. Runs have no ghost before the second click (`render::sketch` draws no run), Down Conductor's upright form (the same point twice with two heights) and Earthing Conductor's depth under the level are the command's defaults, and a run's ends cannot be lifted in a 3D view.
 7. Cable Tray is in the Electrical tab only (egui has it in Data as well).
@@ -351,7 +351,7 @@ and other runs, and of components.
 - **A dialog does not outlive its project** (`forget_old_project` closes the discipline dialog, and one out working when its own command replaces the project is not put back): ids begin at the same number in every project,
   so a Reinforce left open would have armed another project's element. Tests also read a dialog over a model that something else (the Assistant's tools, a plugin) changed: the core's refusal is said in the dialog.
 
-Still open from the audit above: Frame's drop-down of framing types; Create Circuit, Panel Schedule and Load AREI Symbols acting on the selection and the library at once (they open the command's form); a fixture's Space turn
+Still open from the audit above: Frame's drop-down of framing types; Create Circuit, Panel Schedule and Load IEC 60617 Symbols acting on the selection and the library at once (they open the command's form); a fixture's Space turn
 and its hosting on a wall, a roof or a pipe's height; Down Conductor's upright form and Earthing Conductor's depth; lifting a run's ends in a 3D view; Cable Tray in the Data tab; the fixtures' shortcuts, which wait for the
 shared registry.
 

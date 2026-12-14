@@ -465,6 +465,11 @@ impl<'a> Scene<'a> {
                         }
                         None => (p.dist(c.at), near(&[c.at])),
                     };
+                    // Symbols moved off its point by a Symbol Offset are found near where they are drawn too.
+                    let (distance, hit) = match m.symbol_origin(c) {
+                        Some(o) if near(&[o]) => (distance.min(p.dist(o)), true),
+                        _ => (distance, hit),
+                    };
                     hit.then_some((distance, *id))
                 })
                 .collect();
