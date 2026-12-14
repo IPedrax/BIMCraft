@@ -1793,7 +1793,17 @@ them. It is named by `host` (the component's GUID) and `path` (the GUIDs of the 
 to it); its GUID is worked out from those (`nested_elements::guid_of`), so a tag or anything else that holds it finds it
 after the file is saved and opened again, and FORMAT is unchanged; its id is given anew each time, as an element from
 another file's may be. Its geometry is its host's: each piece says which shared instance it is part of (`Piece::nested`),
-and `Model::nested_pieces` reads the host's pieces that are its own.
+and `Model::nested_pieces` reads the host's pieces that are its own. Its values and its class are its family's as its host's
+family nests it, with what each host on the way binds (`Model::nested_definition`, `Family::nested_values`), never a family of
+the project's that has the same name: schedules, the element's reply and IFC read them there.
+
+After a command that changed elements only, only the components it touched, and those pointing at what it touched (their level,
+the plane or face they stand on), are worked out again (`Model::nested_changes_since`); a family or a setting changed, every
+component is. With 401 cabinets each with a shared handle, a debug build took 0.9 ms for a whole pass; a move of one cabinet,
+which now works out that one, took 10.6 ms in all, about what placing a note took (10.3 ms), which works out none. Where a host's shared instances can't be worked out for now (its
+family's values or a nested instance's place fail, or the nested builds run out: `Family::shared_instances_whole`), its
+elements and the tags on them are kept as they were; only an instance that is really gone, or its `visible` off, takes its
+element away.
 
 - **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
   (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is
@@ -1821,7 +1831,13 @@ and `Model::nested_pieces` reads the host's pieces that are its own.
   its body the pieces that are its own (taken out of its host's body), and aggregated into its host with the
   `IfcRelAggregates` that reinforcing bars use; a part isn't in the storey's `IfcRelContainedInSpatialStructure`.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
-  it and its tags. Moved, turned, mirrored or deleted apart from its host, it is refused, saying it is part of it.
+  it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
+  refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
+  has its own worked out. Copy to Clipboard leaves it and the tags on it out, saying why.
+- **Co-Work and Central.** A host sending a guest the whole model sends these elements too, by its ids
+  (`Model::to_json_with_derived`), so the guest's copy holds the host's ids and the next delta fits; a guest works out only
+  their plan marks, which never travel (`cowork::apply`). Central leaves them out of what a batch conflicts by: they follow
+  from their host and its family, which conflict on their own.
 
 - **Three levels and deeper.** A shared family nested in a shared nested family (a knob on a cabinet's handle) is an
   element too, its path the handle's instance's GUID then the knob's. So each instance inside a nested definition holds a
@@ -1867,8 +1883,9 @@ the cabinet's type picks what stands on its shared plate. The element of a share
 (its path is instance GUIDs, `guid_of`), with its tags, which show its new type; one shared inside it that the new family
 hasn't goes, with its tags; a swap to a family that isn't shared takes its element and tags away. Renaming the parameter renames
 labels and formulas (`Family::rename_parameter`); deleting it while it labels, or a nested family a value holds, is refused.
-FORMAT 21 holds `label` and these values (0.12 reads up to 20, so it refuses the file rather than leave the label out and
-refuse every command over the values); a file of 20 holds neither. Tests: `family_type_param_tests.rs`.
+FORMAT 21 holds `label` and these values. 0.12, which reads up to 20, refuses the file as newer; a build of 21 from before
+them refuses to open a file in which a family type parameter holds a value or a formula (labelling fills its values, so a
+labelled file holds one). A file of 20 holds neither. Tests: `family_type_param_tests.rs`.
 The desktop's editing of them (a picker in Family Types, a Label on the Options Bar, an editable Properties row) is to come;
 until then Properties shows a component's choice read only, `Family : Type`.
 
