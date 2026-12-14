@@ -3,6 +3,8 @@
 //! written to IFC aggregated into its host, and found again by its GUID after the file is saved and read; nothing of it is
 //! in the file. An instance of a family that isn't shared stays part of its host.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
 use crate::engine::Session;
@@ -593,4 +595,68 @@ fn a_plan_picks_the_host_then_b_then_c() {
     // (35, 22) in the handle's axes, inside the knob, 2 past the handle: (135, 72) in the cabinet's, turned about (5000, 0).
     let at = view.px(crate::geom::P2(4928.0, 135.0));
     assert_eq!(d.pick_all(at, 3.0), vec![host, handle, knob]);
+}
+
+/// Where a host's shared nested instances can't be worked out for a while (here its nested family has lost the type the
+/// instance shows), their elements and the tags on them are kept as they were, not taken away; once they work out again they
+/// follow, and only an instance really gone takes its element away.
+#[test]
+fn elements_that_cant_be_worked_out_for_now_are_kept_with_their_tags() {
+    let (mut s, _) = cabinet(true);
+    let (id, before) = nested(&s.model)[0].clone();
+    let tag = run(&mut s, "tag", json!({"ids": [id]}))["ids"][0].as_u64().unwrap();
+    let mut m = (*s.model).clone();
+    let kept = m.families["Cabinet"].clone();
+    let cabinet = m.families.get_mut("Cabinet").unwrap();
+    let lever = cabinet.nested.iter_mut().find(|n| n.name == "Handle").unwrap();
+    let t = lever.family.types.remove("Lever").unwrap();
+    lever.family.types.insert("Other".into(), t);
+    assert!(!m.sync_nested(), "nothing changed");
+    assert!(matches!(m.elements.get(id), Some(Element::Nested(n)) if *n == before), "the element kept as it was");
+    assert!(m.elements.get(tag).is_some(), "and its tag");
+    // Worked out again, it follows.
+    m.families.insert("Cabinet".into(), kept);
+    assert!(!m.sync_nested());
+    assert!(m.elements.get(id).is_some() && m.elements.get(tag).is_some());
+    // The instance gone: its element goes, with its tag.
+    m.families.get_mut("Cabinet").unwrap().nested_instances.clear();
+    assert!(m.sync_nested());
+    assert!(m.elements.get(id).is_none() && m.elements.get(tag).is_none());
+}
+
+fn err(s: &mut Session, id: &str, p: Value) -> String {
+    s.execute(id, &p).err().unwrap_or_else(|| panic!("{id} {p} was taken"))
+}
+
+/// A shared nested instance's element goes only with its host: deleted or copied with it, never changed, pinned or copied
+/// alone, and Copy to Clipboard leaves it out, saying why. Its values are those its host binds, and IFC writes it as its
+/// family as the host nests it.
+#[test]
+fn a_shared_nested_element_goes_only_with_its_host_and_reads_its_hosts_values() {
+    let (mut s, host) = cabinet(true);
+    let (id, _) = nested(&s.model)[0].clone();
+    // W is a tenth of the cabinet's 600, not the handle's own 40.
+    assert_eq!(crate::commands::element_json(&s.model, id)["values"]["W"], json!(60.0));
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.lines().any(|l| l.contains("'Handle:Lever'") && !l.starts_with("IFCBUILDINGELEMENTPROXY")), "its family's class");
+    for (cmd, p) in [
+        ("modify", json!({"id": id, "params": {"Comments": "x"}})),
+        ("pin", json!({"ids": [id]})),
+        ("copy", json!({"ids": [id], "by": [1000, 0, 0]})),
+        ("delete", json!({"ids": [id]})),
+    ] {
+        let before = s.model.clone();
+        assert!(err(&mut s, cmd, p).contains("part of component"), "{cmd}");
+        assert!(Arc::ptr_eq(&before, &s.model), "{cmd} changed nothing");
+    }
+    let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [host, id]}));
+    assert_eq!(clip["count"], json!(1), "{clip}");
+    assert!(clip["left_out"].to_string().contains("part of its host"), "{clip}");
+    // With its host: copied, the copy's own element is worked out; deleted, it goes too.
+    let copied = run(&mut s, "copy", json!({"ids": [host, id], "by": [3000, 0, 0]}));
+    let made: Vec<u64> = copied["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
+    assert!(made.iter().all(|m| s.model.elements.get(*m).is_some()), "{copied}");
+    assert_eq!(nested(&s.model).len(), 2);
+    run(&mut s, "delete", json!({"ids": [host, id]}));
+    assert_eq!(nested(&s.model).len(), 1);
 }

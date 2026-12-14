@@ -5530,7 +5530,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
             extra.insert("host_component".into(), json!(m.elements.id(n.host)));
-            if let Some(v) = m.families.get(&n.family).and_then(|f| f.values(&n.type_name, &BTreeMap::new()).ok()) {
+            if let Some((_, v)) = m.nested_definition(n) {
                 extra.insert("values".into(), values_json(v));
             }
         }
@@ -25288,6 +25288,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
     }
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
+    nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
     let mut rescaled = Vec::new();
     // Footings the command changes itself, and the ones that follow their wall's base as it goes up or down.
@@ -25588,6 +25589,7 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
 fn pin(s: &mut Session, p: &Value) -> R {
     let c = "pin";
     let ids = ids_param(c, &s.model, p)?;
+    nested_apart(c, &s.model, &ids, "pin")?;
     let added: Vec<Guid> = ids.iter().filter(|id| !s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
     if !added.is_empty() {
         s.model_mut().pinned.extend(added);
@@ -26675,9 +26677,18 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
         return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
     }
+    // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
+    // isn't copied.
+    let ids = with_hosts_carried(m, ids);
+    nested_apart(c, m, &ids, "copy")?;
+    let tags_nested =
+        |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
-    let kept: Vec<Id> =
-        ids.iter().copied().filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_)))).collect();
+    let kept: Vec<Id> = ids
+        .iter()
+        .copied()
+        .filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_))) && !tags_nested(id))
+        .collect();
     if kept.is_empty() && !ids.is_empty() {
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }
@@ -28821,17 +28832,29 @@ fn with_finishes(s: &Session, p: &Value) -> Result<Option<Value>, String> {
 }
 
 /// Refused for the project's information, which a project keeps: emptied, it says nothing; and for a shared nested instance's
-/// element (T6b), which is part of its host and goes only with it.
+/// element (T6b) whose host isn't deleted with it, as it is part of its host and goes only with it.
 fn deletable(c: &str, m: &Model, ids: &[Id]) -> Result<(), String> {
     if let Some(id) = ids.iter().find(|id| matches!(m.elements.get(**id), Some(Element::ProjectInfo(_)))) {
         return Err(bad(c, format!("{id} is the project's information, which a project keeps; empty its fields with `project_info`")));
     }
+    nested_apart(c, m, &with_hosts_carried(m, ids), "delete")
+}
+
+/// `ids` less the shared nested instances' elements (T6b) whose host is among them: the host takes them along.
+fn with_hosts_carried(m: &Model, ids: &[Id]) -> Vec<Id> {
+    let hosts: BTreeSet<Guid> = ids.iter().filter_map(|id| m.elements.guid(*id)).collect();
+    ids.iter().copied().filter(|id| !matches!(m.elements.get(*id), Some(Element::Nested(n)) if hosts.contains(&n.host))).collect()
+}
+
+/// Refused where `ids` names a shared nested instance's element (T6b): it is worked out from its host, so it can't be `verb`ed
+/// on its own.
+fn nested_apart(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
     match ids.iter().find_map(|id| match m.elements.get(*id) {
         Some(Element::Nested(n)) => Some((*id, n.host)),
         _ => None,
     }) {
         Some((id, host)) => {
-            Err(bad(c, format!("element {id} is part of component {}: delete its host, or the instance in its family", m.shown(host))))
+            Err(bad(c, format!("element {id} is part of component {}: {verb} its host, or the instance in its family", m.shown(host))))
         }
         None => Ok(()),
     }
@@ -28839,7 +28862,7 @@ fn deletable(c: &str, m: &Model, ids: &[Id]) -> Result<(), String> {
 
 fn delete_indexed(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
-    let ids = ids_param("delete", m, p)?;
+    let ids = with_hosts_carried(m, &ids_param("delete", m, p)?);
     deletable("delete", m, &ids)?;
     let lookup = m.lookup();
     let mut gone: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
@@ -29046,7 +29069,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
 fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     let c = "delete";
     let m = &s.model;
-    let ids = ids_param(c, m, p)?;
+    let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
     deletable(c, m, &ids)?;
     let mut gone: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // What hangs on what goes, goes: a wall's doors and windows, and their tags.
