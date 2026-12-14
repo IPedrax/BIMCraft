@@ -451,6 +451,9 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
         if let Some(title) = ed.sketch_title() {
             return Some(title);
         }
+        if ed.drawing_lines() {
+            return Some(if ed.category.is_paper() { msg!("Modify | Place Lines") } else { msg!("Modify | Place Symbolic Lines") });
+        }
         if ed.editing_2d() && ed.views.drawing.is_some() && ed.views.drawing_line {
             return Some(msg!("Modify | Place Reference Line"));
         }
@@ -797,43 +800,35 @@ impl BimApp {
                     use super::views::SymbolKind;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
                         let drawing = ed.views.symbol.as_ref().map(|d| d.kind);
-                        let tip = msg!("Line: click its points in the plan; Enter or a double-click closes it");
-                        if big_button(ui, Icon::Line, msg!("Line"), drawing == Some(SymbolKind::Line), tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Line, "");
-                        }
-                        let tip = msg!("Arc: click its start and its end, then a point the arc passes through");
-                        if big_button(ui, Icon::Arc, msg!("Arc"), drawing == Some(SymbolKind::Arc), tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Arc, "");
+                        // The project's Detail Line: the Draw panel's shapes, each made as its points are clicked.
+                        let tip = msg!("Line: lines and arcs drawn with the Draw panel's shapes, in the Line Style chosen");
+                        if big_button(ui, Icon::Line, msg!("Line"), drawing == Some(SymbolKind::Lines), tip).clicked() {
+                            ed.start_line_tool();
                         }
                         let tip = msg!("Text: click where plain text goes, then type it in Properties");
                         if big_button(ui, Icon::Text, "Text", drawing == Some(SymbolKind::Text), tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Text, "");
+                            ed.start_symbol_draw(SymbolKind::Text);
                         }
                         let tip = msg!("Label: click where a label reading a parameter goes");
                         if big_button(ui, Icon::Tag, msg!("Label"), drawing == Some(SymbolKind::Label), tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Label, "");
+                            ed.start_symbol_draw(SymbolKind::Label);
                         }
                         let tip = msg!("Dot: click where a filled circle goes");
                         if big_button(ui, Icon::PointElement, msg!("Dot"), drawing == Some(SymbolKind::Dot), tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Dot, "");
+                            ed.start_symbol_draw(SymbolKind::Dot);
                         }
-                        let drawing_fill = ed
-                            .views
-                            .symbol
-                            .as_ref()
-                            .is_some_and(|d| d.kind == SymbolKind::Fill && !d.fill_type.eq_ignore_ascii_case("Masking"));
-                        let tip = msg!("Filled Region: click its ring's corners, then its first corner again or Enter");
-                        if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), drawing_fill, tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Fill, "");
+                        // The project's sketched regions: closed loops drawn with the Draw panel, Finish making them one.
+                        let tip = msg!("Filled Region: sketch its outline and holes as closed loops, then Finish");
+                        if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), false, tip).clicked()
+                            && let Err(e) = ed.region_sketch(None, "")
+                        {
+                            self.status = Status { text: e, error: true };
                         }
-                        let drawing_mask = ed
-                            .views
-                            .symbol
-                            .as_ref()
-                            .is_some_and(|d| d.kind == SymbolKind::Fill && d.fill_type.eq_ignore_ascii_case("Masking"));
-                        let tip = msg!("Masking Region: a filled region that hides the model under it");
-                        if big_button(ui, Icon::MaskingRegion, msg!("Masking Region"), drawing_mask, tip).clicked() {
-                            ed.start_symbol_draw(SymbolKind::Fill, "Masking");
+                        let tip = msg!("Masking Region: a region that hides what is under it, sketched as closed loops");
+                        if big_button(ui, Icon::MaskingRegion, msg!("Masking Region"), false, tip).clicked()
+                            && let Err(e) = ed.region_sketch(None, bimcraft_core::fills::MASKING)
+                        {
+                            self.status = Status { text: e, error: true };
                         }
                     });
                 } else if !adaptive {
@@ -841,16 +836,13 @@ impl BimApp {
                     // their numbers. They are plan marks, not annotation paper.
                     use super::Part;
                     ribbon::panel(ui, msg!("Detail"), |ui| {
-                        let tip = msg!("Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)");
-                        let r = big_button(ui, Icon::Line, msg!("Symbolic Line"), false, tip);
-                        ribbon::choices(ui, &r, false, |ui| {
-                            for (part, label) in [(Part::Line, msg!("Line")), (Part::Arc, msg!("Arc"))] {
-                                if ui.button(t(label)).clicked() {
-                                    ed.add_symbol(part);
-                                    ui.close();
-                                }
-                            }
-                        });
+                        // The project's Detail Line in the family's plan: the Draw panel's shapes, in the Line Style chosen.
+                        let tip = msg!(
+                            "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
+                        );
+                        if big_button(ui, Icon::Line, msg!("Symbolic Line"), ed.drawing_lines(), tip).clicked() {
+                            ed.start_line_tool();
+                        }
                         let tip = msg!("Text: a label the family's plans draw");
                         if big_button(ui, Icon::Text, "Text", false, tip).clicked() {
                             ed.add_symbol(Part::Text);
@@ -871,7 +863,7 @@ impl BimApp {
                         let tip = msg!("Filled Region: an area the family's plans fill, under their lines, sketched as closed loops");
                         let on = ed.sketch.as_ref().is_some_and(|s| s.region.is_some());
                         if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), on, tip).clicked()
-                            && let Err(e) = ed.region_sketch(None)
+                            && let Err(e) = ed.region_sketch(None, "")
                         {
                             self.status = Status { text: e, error: true };
                         }
@@ -1015,6 +1007,10 @@ impl BimApp {
                 if tab == DocTab::Context && drawing {
                     draw_panel(ui, ed);
                     work_plane_panel(ui, ed);
+                }
+                // Line and Symbolic Line: Line Style and Draw first, as the project's Modify | Place Detail Lines.
+                if tab == DocTab::Context && ed.drawing_lines() {
+                    self.line_tool_panels(ui, ed);
                 }
                 // The project's Clipboard panel, for the family's clipboard: done on the next frame, where the window's context
                 // reaches the system clipboard. An adaptive family's Paste stays greyed.
@@ -1169,15 +1165,15 @@ impl BimApp {
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
-                    // A component's fill's rings sketched again (an annotation's are dragged by their grips).
-                    let fill = |i: &usize| !ed.category.is_paper() && ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
+                    // A fill's rings sketched again (an annotation's may be dragged by their grips too).
+                    let fill = |i: &usize| ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
                     if let Some(i) = ed.selected_symbol().filter(fill) {
                         let mut edit = false;
                         ribbon::panel(ui, msg!("Mode"), |ui| {
                             let tip = "Edit Boundary: sketch its outline and holes again";
                             edit = big_button(ui, Icon::Line, "Edit Boundary", false, tip).clicked();
                         });
-                        if edit && let Err(e) = ed.region_sketch(Some(i)) {
+                        if edit && let Err(e) = ed.region_sketch(Some(i), "") {
                             self.status = Status { text: e, error: true };
                         }
                     }
@@ -1949,6 +1945,12 @@ impl BimApp {
         ui.horizontal(|ui| {
             ui.set_min_height(24.0);
             ui.label(t(name));
+            // The line tool's Chain, Sides, Radius and Offset.
+            if ed.drawing_lines() {
+                ui.separator();
+                super::line_tool::options_bar(ui, &mut ed.views.lines);
+                return;
+            }
             // A Modify tool's options.
             let views = &mut ed.views;
             if let Some(m) = views.modify.as_mut() {

@@ -1,0 +1,134 @@
+//! The project's Detail Line and sketched regions in the Family Editor (`editor/line_tool.rs`, `editor/sketch.rs`): Line
+//! (an annotation family's) and Symbolic Line (a component's) draw the Draw panel's shapes into the family's symbols, each
+//! made as its points are clicked, in the Line Style chosen; Filled Region and Masking Region sketch closed loops that Finish
+//! makes one region.
+use super::family_views::{click_family, editor};
+use super::*;
+use bimcraft_core::family::views::Which;
+use bimcraft_core::family::{Category, Expr, Symbol};
+use egui_kittest::kittest::NodeT;
+
+fn family(category: Category) -> Harness<'static, BimApp> {
+    let mut h = app("line_style {\"name\": \"Blue Lines\", \"pen\": 2, \"color\": [0, 0, 255]}");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().new_family(category);
+    h.run();
+    h
+}
+
+fn shape(h: &mut Harness<BimApp>, label: &str) {
+    h.get_all_by_label(label).find(|n| n.accesskit_node().role() == Role::Button).expect("the shape's button").click();
+    h.run();
+}
+
+fn symbols(h: &Harness<BimApp>) -> Vec<Symbol> {
+    editor(h).draft_family().unwrap().symbols
+}
+
+fn num(e: &Expr) -> f64 {
+    match e {
+        Expr::Number(x) => *x,
+        _ => f64::NAN,
+    }
+}
+
+fn line_tool(h: &mut Harness<BimApp>, label: &str) {
+    press(h, "Annotate");
+    h.get_all_by_label(label).find(|n| n.accesskit_node().role() == Role::Button).expect("the tool's button").click();
+    h.run();
+}
+
+#[test]
+fn an_annotation_familys_line_draws_the_draw_panels_shapes_in_the_style_chosen() {
+    let mut h = family(Category::Annotation);
+    line_tool(&mut h, "Line");
+    assert!(editor(&h).drawing_lines());
+    assert!(h.query_all_by_label("Modify | Place Lines").count() > 0, "its contextual tab");
+    assert!(h.query_by_label("Arc").is_none(), "no Arc button of its own: the Draw panel's arcs");
+    // Line Style, from the project's.
+    h.get_by_label("Line Style").click();
+    h.run();
+    h.get_all_by_label("Blue Lines").last().unwrap().click();
+    h.run();
+    // Lines chain: two clicks a line, the third another from where it ended; Enter ends the chain.
+    click_family(&mut h, [0.0, 0.0, 0.0]);
+    click_family(&mut h, [40.0, 0.0, 0.0]);
+    click_family(&mut h, [40.0, 30.0, 0.0]);
+    key(&mut h, egui::Key::Enter);
+    let made = symbols(&h);
+    assert_eq!(made.len(), 2, "a line for each two points");
+    assert!(made.iter().all(|y| y.style.as_deref() == Some("Blue Lines")), "in the style chosen");
+    assert_eq!(made[1].line.first().map(|p| [num(&p[0]), num(&p[1])]), Some([40.0, 0.0]), "chained");
+    // A rectangle is four lines.
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [60.0, 0.0, 0.0]);
+    click_family(&mut h, [100.0, 20.0, 0.0]);
+    assert_eq!(symbols(&h).len(), 6);
+    // A circle, with Radius on the Options Bar: one click, an arc all the way round.
+    shape(&mut h, "Circle");
+    h.get_by_role_and_label(Role::CheckBox, "Radius").click();
+    h.run();
+    click_family(&mut h, [20.0, 50.0, 0.0]);
+    let all = symbols(&h);
+    let c = all.last().and_then(|y| y.arc.clone()).expect("an arc");
+    assert_eq!((num(&c.centre[0]), num(&c.centre[1]), num(&c.radius), num(&c.to) - num(&c.from)), (20.0, 50.0, 50.0, 360.0));
+    // Start-End-Radius Arc: start, end, then a point it passes through.
+    shape(&mut h, "Start-End-Radius Arc");
+    click_family(&mut h, [100.0, 50.0, 0.0]);
+    click_family(&mut h, [140.0, 50.0, 0.0]);
+    click_family(&mut h, [120.0, 70.0, 0.0]);
+    let a = symbols(&h).last().and_then(|y| y.arc.clone()).expect("an arc");
+    assert!((num(&a.radius) - 20.0).abs() < 0.5, "a half circle: {}", num(&a.radius));
+    // Escape ends the chain, then puts the tool down.
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    assert!(!editor(&h).drawing_lines());
+}
+
+#[test]
+fn a_component_familys_symbolic_line_draws_in_its_plan() {
+    let mut h = family(Category::Generic);
+    line_tool(&mut h, "Symbolic Line");
+    assert!(editor(&h).drawing_lines());
+    assert_eq!(editor(&h).views.shown, Some(Which::Plan), "drawn in the plan");
+    assert!(h.query_all_by_label("Modify | Place Symbolic Lines").count() > 0);
+    click_family(&mut h, [0.0, 0.0, 0.0]);
+    click_family(&mut h, [600.0, 0.0, 0.0]);
+    let made = symbols(&h);
+    assert_eq!(made.len(), 1);
+    let ends: Vec<[f64; 2]> = made[0].line.iter().map(|p| [num(&p[0]), num(&p[1])]).collect();
+    assert_eq!(ends.len(), 2);
+    assert!((ends[1][0] - ends[0][0] - 600.0).abs() < 15.0, "{ends:?}");
+}
+
+#[test]
+fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
+    let mut h = family(Category::Annotation);
+    press(&mut h, "Annotate");
+    press(&mut h, "Masking Region");
+    assert!(editor(&h).sketching(), "sketch mode");
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().region_type, "Masking");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [0.0, 0.0, 0.0]);
+    click_family(&mut h, [50.0, 30.0, 0.0]);
+    h.get_by_role_and_label(Role::Button, "Finish Edit Mode").click();
+    h.run();
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let made = symbols(&h);
+    let fill = made[0].fill.as_ref().expect("a region");
+    assert_eq!(fill.type_name.as_deref(), Some("Masking"));
+    assert_eq!(fill.rings.len(), 1);
+    assert_eq!(fill.rings[0].len(), 4);
+    // Filled Region: its type picked in Properties while it is sketched.
+    press(&mut h, "Annotate");
+    press(&mut h, "Filled Region");
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().region_type, "");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [100.0, 0.0, 0.0]);
+    click_family(&mut h, [150.0, 30.0, 0.0]);
+    h.get_by_role_and_label(Role::Button, "Finish Edit Mode").click();
+    h.run();
+    let made = symbols(&h);
+    assert_eq!(made.len(), 2);
+    assert_eq!(made[1].fill.as_ref().unwrap().type_name, None, "the default type");
+}

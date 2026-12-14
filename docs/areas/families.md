@@ -162,8 +162,8 @@ plane or line, a dimension or a nested instance, its own. The forms and the plan
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
 Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
-Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot; Filled Region, sketched),
-each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
+Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, the project's Detail Line in the plan: `editor/line_tool.rs`, as an
+annotation family's Line; Text; Dot; Filled Region, sketched), each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
 sketch forms (below). Each of the six has an icon of its own (`icons.rs`: a block rising, a square base under a
@@ -224,11 +224,13 @@ Extrusion and the like draw it again, and its dimensions flex it; Properties hav
 the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
 centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's rings, one point a line and a blank
 line between rings, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
-unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a component's fill's Edit Boundary).
+unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a fill's Edit Boundary).
 Annotate > Filled Region is sketch mode (`FormSketch::region`, `region_sketch`) on Ref. Level in a plan (the plan shown, unless
 one is): the Draw panel's shapes, without Depth, Align, Dimension or Work Plane, since a symbol keeps no locks; Finish checks the
 lines as a filled region's sketch (`sketch::solve`) and writes each loop as its points, an arc as its chords, to a new `fill`
-symbol, selected, or to the one Edit Boundary sketched again, which keeps its pattern, colour and the rest. Symbols draw in plan only, so their numbers are
+symbol, selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
+while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sketched again, which keeps its pattern, colour and
+the rest. Symbols draw in plan only, so their numbers are
 typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
@@ -1975,6 +1977,8 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
+- `editor/line_tool.rs`: Line and Symbolic Line, the project's Detail Line in the family's plan: the Draw panel's shapes made
+  into line and arc symbols as their points are clicked, the Line Style panel and the Options Bar.
 - `editor/own_styles.rs`: Manage > Additional Settings, the project's Line Styles and Fill Patterns dialogs on the family's own
   ([styles a family carries](annotation-families.md#styles-a-family-carries)).
 - `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in

@@ -262,11 +262,15 @@ fn a_symbols_rows_are_tied_through_the_dialog_adaptive_rows_and_form_visibility_
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(bimcraft_core::family::Category::Generic);
     h.run();
-    // Annotate > Detail > Symbolic Line's Arc: made selected, its rows in Properties.
+    // Annotate > Detail > Symbolic Line, its Start-End-Radius Arc drawn in the plan: made selected, its rows in Properties.
     press(&mut h, "Annotate");
     press(&mut h, "Symbolic Line");
-    press(&mut h, "Arc");
+    press(&mut h, "Start-End-Radius Arc");
+    for p in [[-300.0, 0.0, 0.0], [300.0, 0.0, 0.0], [0.0, 300.0, 0.0]] {
+        super::family_views::click_family(&mut h, p);
+    }
     assert_eq!(h.state().active_family().unwrap().selected_symbol(), Some(0));
+    h.run();
     // Its radius tied to Width: greyed, showing what Width comes to.
     associate(&mut h, "Associate Family Parameter: Symbol Radius 1");
     press(&mut h, "Width");

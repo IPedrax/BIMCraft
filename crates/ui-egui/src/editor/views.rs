@@ -51,27 +51,28 @@ pub(super) mod erased {
     }
 }
 
-/// A symbol the plan is drawing: a line, an arc or a fill by its clicks, or a label, text or dot where one is clicked.
+/// A symbol the plan is drawing: lines and arcs by the Draw panel's shapes (`line_tool.rs`), or a label, text or dot where
+/// one is clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SymbolKind {
-    Line,
-    Arc,
-    Fill,
+    Lines,
     Label,
     Text,
     Dot,
 }
 
+/// What is drawing: the shape's points clicked so far, and where the last shape made ended and the way it ran there (a
+/// tangent arc leaves along it).
 #[derive(Clone, Debug)]
 pub(crate) struct SymbolDraw {
     pub(crate) kind: SymbolKind,
     pub(crate) points: Vec<P2>,
-    pub(crate) fill_type: String,
+    pub(crate) last: Option<(P2, P2)>,
 }
 
 impl SymbolDraw {
     pub(crate) fn new(kind: SymbolKind) -> SymbolDraw {
-        SymbolDraw { kind, points: Vec::new(), fill_type: "Solid Black".into() }
+        SymbolDraw { kind, points: Vec::new(), last: None }
     }
 }
 
@@ -139,13 +140,6 @@ fn fit_arc(a: P2, b: P2, c: P2) -> Option<(P2, f64, f64, f64)> {
     // Counter-clockwise when the middle point lies between the ends that way; clockwise when it lies the other.
     let to = if to_b <= to_c { fa + to_c } else { fa - (360.0 - to_c) };
     Some((centre, r, fa, to))
-}
-
-/// Points along the arc through `a`, `b` and `c`, for a preview or a drag, at most a turn.
-fn arc_points(a: P2, b: P2, c: P2) -> Option<Vec<P2>> {
-    let (centre, r, from, to) = fit_arc(a, b, c)?;
-    let steps = (((to - from).abs() / 5.0).ceil() as usize).clamp(8, 96);
-    Some((0..=steps).map(|k| on_arc(centre, r, from + (to - from) * k as f64 / steps as f64)).collect())
 }
 
 /// A symbol moved by `d`, or one grip of it moved alone: the same as a drag, for Copy.
@@ -259,8 +253,10 @@ pub(crate) struct Views {
     still: bool,
     /// Where a plane's drag began, snapped: Shift keeps its axis from here, while `drag` follows the last frame.
     drag_origin: Option<P2>,
-    /// A symbolic line, an arc, a fill, a text, a label or a dot being drawn in the plan.
+    /// Lines, a text, a label or a dot being drawn in the plan.
     pub(crate) symbol: Option<SymbolDraw>,
+    /// The line tool's shape, style and Options Bar, kept for the session.
+    pub(crate) lines: super::line_tool::LineTool,
     /// A symbol being dragged: its place in the list, the grip taken (none, the whole symbol), and where the pointer was.
     pub(crate) symbol_drag: Option<(usize, Option<SymbolNode>, P2)>,
     /// A selected extrusion's Start or End (true) being dragged by its handle (F5): where the pointer was, in the view's
@@ -1016,7 +1012,6 @@ impl FamilyEditor {
             }
         };
         let hover = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at);
-        let close_reach = 8.0 / view.scale.max(1e-9);
         if let Some(f) = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view) {
             let found = snap_at(f, &draw.points);
             crate::canvas::snap_mark(
@@ -1029,27 +1024,25 @@ impl FamilyEditor {
                 found.kind.name().to_string(),
             );
         }
-        // The preview: the line so far and to the pointer, the fill's ring, where the label would go, or the arc through the
-        // start, the pointer and the end.
-        if draw.kind == SymbolKind::Arc {
-            match (draw.points.as_slice(), hover) {
-                ([a], Some(b)) => {
-                    painter.line_segment([screen(*a), screen(b)], Stroke::new(1.5, PICKED));
+        // What Pick Lines picks and a tangent arc leaves along: the planes' traces and the lines drawn.
+        let lines: Vec<(P2, P2)> = traces.iter().chain(&segments).copied().collect();
+        // The preview: what the shape would make with the pointer as its next point, or the line Pick Lines would copy.
+        if draw.kind == SymbolKind::Lines
+            && let Some(h) = hover
+        {
+            if self.views.lines.shape == bimcraft_core::draw::Shape::PickLines {
+                let raw = response.hover_pos().map(at_view).unwrap_or(h);
+                let near = lines
+                    .iter()
+                    .map(|(a, b)| (bimcraft_core::geom::dist_to_segment(raw, *a, *b), *a, *b))
+                    .filter(|(d, _, _)| *d <= reach.line)
+                    .min_by(|x, y| x.0.total_cmp(&y.0));
+                if let Some((_, a, b)) = near {
+                    painter.line_segment([screen(a), screen(b)], Stroke::new(2.5, PICKED));
                 }
-                ([a, b], Some(t)) => match arc_points(*a, t, *b) {
-                    Some(pts) => {
-                        painter.add(egui::Shape::line(pts.iter().map(|p| screen(*p)).collect(), Stroke::new(1.5, PICKED)));
-                    }
-                    None => {
-                        painter.line_segment([screen(*a), screen(*b)], Stroke::new(1.0, pal().muted));
-                    }
-                },
-                _ => {}
             }
-        } else {
-            let preview = draw.points.iter().copied().chain(hover.filter(|_| !draw.points.is_empty())).collect::<Vec<_>>();
-            if preview.len() >= 2 {
-                painter.add(egui::Shape::line(preview.iter().map(|p| screen(*p)).collect(), Stroke::new(1.5, PICKED)));
+            for c in self.line_preview(&draw, h, &lines) {
+                painter.add(egui::Shape::line(c.points().iter().map(|p| screen(*p)).collect(), Stroke::new(1.5, PICKED)));
             }
         }
         for p in &draw.points {
@@ -1067,18 +1060,17 @@ impl FamilyEditor {
         {
             painter.circle_stroke(screen(p), view.scale as f32, Stroke::new(1.0, PICKED));
         }
-        let mut close = false;
         // A click that only puts the pointer in the view — just after a ribbon button — may arrive as a release without egui's
-        // `clicked`; take it too, so the first point after switching tools lands.
-        let released = ui.input(|i| i.pointer.primary_released()) && ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| pane.contains(p));
+        // `clicked`; take it too, so the first point after switching tools lands. Not one on a dialog or a list over the view.
+        let released = ui.input(|i| i.pointer.primary_released())
+            && ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| pane.contains(p))
+            && response.contains_pointer();
         let clicked = response.clicked() || released;
         let pointer = response.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos()));
-        if response.double_clicked()
-            && let Some(p) = response.interact_pointer_pos().map(at_view).map(|q| snap_at(q, &draw.points).at)
-        {
-            if draw.kind == SymbolKind::Line {
-                draw.points.push(p);
-                close = true;
+        if response.double_clicked() {
+            // A double-click ends a chain: its first click made the line.
+            if draw.kind == SymbolKind::Lines {
+                draw.points.clear();
             }
         } else if clicked && let Some(p) = pointer.filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at) {
             match draw.kind {
@@ -1094,47 +1086,27 @@ impl FamilyEditor {
                     self.place_dot(p);
                     return None;
                 }
-                SymbolKind::Arc => match draw.points.as_slice() {
-                    // Start, then end, then a point the arc passes through.
-                    [] | [_] => draw.points.push(p),
-                    [a, b] => {
-                        if fit_arc(*a, p, *b).is_some() {
-                            self.place_arc(*a, *b, p);
-                            return None;
-                        }
-                        self.views.status = Some(t("Arc: click the third point off the line through the first two").to_string());
-                    }
-                    _ => {}
-                },
-                SymbolKind::Line => draw.points.push(p),
-                SymbolKind::Fill => {
-                    let first = draw.points.first().copied();
-                    if draw.points.len() >= 3 && first.is_some_and(|q| q.dist(p) <= close_reach) {
-                        close = true;
-                    } else {
-                        draw.points.push(p);
-                    }
+                SymbolKind::Lines => {
+                    // Pick Lines takes the line under the pointer itself, not where it snaps.
+                    let at =
+                        if self.views.lines.shape == bimcraft_core::draw::Shape::PickLines { pointer.map(at_view).unwrap_or(p) } else { p };
+                    self.views.status = self.line_click(&mut draw, at, &lines, reach.line);
                 }
             }
         }
+        // Enter ends a chain; Escape too, and with none going puts the tool down.
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            close = true;
+            draw.points.clear();
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.views.symbol = None;
-            return None;
-        }
-        if close {
-            match draw.kind {
-                SymbolKind::Line if draw.points.len() >= 2 => self.place_line(&draw.points),
-                SymbolKind::Fill if draw.points.len() >= 3 => self.place_fill(&draw.points, &draw.fill_type),
-                SymbolKind::Label | SymbolKind::Text | SymbolKind::Dot | SymbolKind::Arc => {}
-                _ => self.views.symbol = Some(draw),
+            if draw.kind == SymbolKind::Lines && !draw.points.is_empty() {
+                draw.points.clear();
+            } else {
+                self.views.symbol = None;
+                return None;
             }
-            self.views.symbol = None;
-        } else {
-            self.views.symbol = Some(draw);
         }
+        self.views.symbol = Some(draw);
         None
     }
 
@@ -1263,13 +1235,9 @@ impl FamilyEditor {
         self.views.witnessing = None;
     }
 
-    pub(crate) fn start_symbol_draw(&mut self, kind: SymbolKind, fill_type: &str) {
-        let mut draw = SymbolDraw::new(kind);
-        if !fill_type.is_empty() {
-            draw.fill_type = fill_type.to_string();
-        }
+    pub(crate) fn start_symbol_draw(&mut self, kind: SymbolKind) {
         self.begin_plan_tool();
-        self.views.symbol = Some(draw);
+        self.views.symbol = Some(SymbolDraw::new(kind));
     }
 
     fn drag_symbol(&mut self, i: usize, node: Option<SymbolNode>, d: P2) {
@@ -1308,41 +1276,6 @@ impl FamilyEditor {
             }
             PaperMark::Dot { .. } | PaperMark::Label { .. } => {}
         }
-    }
-
-    /// A line through `points` as a symbolic line, selected.
-    fn place_line(&mut self, points: &[P2]) {
-        use super::Part;
-        let mut t = super::SymbolText::blank(Part::Line);
-        t.line = points.iter().map(|p| format!("{}, {}", p.0, p.1)).collect::<Vec<_>>().join("\n");
-        self.symbols.push(t);
-        let i = self.symbols.len() - 1;
-        self.select_symbol(i);
-    }
-
-    /// The arc from `start` to `end` through `through`, as a symbolic arc, selected.
-    fn place_arc(&mut self, start: P2, end: P2, through: P2) {
-        use super::Part;
-        let Some((centre, radius, from, to)) = fit_arc(start, through, end) else { return };
-        let mut t = super::SymbolText::blank(Part::Arc);
-        t.centre = [format!("{}", centre.0), format!("{}", centre.1)];
-        t.radius = format!("{radius}");
-        t.from = format!("{from}");
-        t.to = format!("{to}");
-        self.symbols.push(t);
-        let i = self.symbols.len() - 1;
-        self.select_symbol(i);
-    }
-
-    /// The ring `points` as a filled region of `type_name`, selected.
-    fn place_fill(&mut self, points: &[P2], type_name: &str) {
-        use super::Part;
-        let mut t = super::SymbolText::blank(Part::Fill);
-        t.fill = points.iter().map(|p| format!("{}, {}", p.0, p.1)).collect::<Vec<_>>().join("\n");
-        t.fill_type = type_name.to_string();
-        self.symbols.push(t);
-        let i = self.symbols.len() - 1;
-        self.select_symbol(i);
     }
 
     /// A label at `at`, in the text type new texts take, Edit Label open on it to pick what it shows.

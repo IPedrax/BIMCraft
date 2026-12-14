@@ -151,6 +151,9 @@ pub(crate) struct FormSketch {
     /// A fill symbol's rings sketched rather than a form (Annotate > Filled Region, on Ref. Level in a plan): the symbol
     /// they are of, none a new one.
     pub(crate) region: Option<Option<usize>>,
+    /// A new annotation region's filled region type (Masking Region's `Masking`; blank, the default), a new component
+    /// region's pattern (blank, solid): what Properties picks while it is sketched.
+    pub(crate) region_type: String,
 }
 
 /// A Sweep's or a Swept Blend's Sketch Path or Edit Profile, open: the part it draws, its lines as it began (what its
@@ -912,6 +915,7 @@ impl FamilyEditor {
             pasting: None,
             nested: None,
             region: None,
+            region_type: String::new(),
         }));
         self.let_everything_go();
         self.views.drawing = None;
@@ -994,10 +998,11 @@ impl FamilyEditor {
         self.commit_form(index, form, &before)
     }
 
-    /// Annotate > Filled Region (`index` none) or a region symbol's Edit Boundary (`index` it): sketch mode on Ref. Level, in
-    /// the plan (shown, unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin
-    /// with. Finish makes the loops the region's.
-    pub(crate) fn region_sketch(&mut self, index: Option<usize>) -> Result<(), String> {
+    /// Annotate > Filled Region or Masking Region (`index` none, a new region of `fill_type`: an annotation's region type, a
+    /// component's pattern) or a region symbol's Edit Boundary (`index` it): sketch mode on Ref. Level, in the plan (shown,
+    /// unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin with. Finish
+    /// makes the loops the region's.
+    pub(crate) fn region_sketch(&mut self, index: Option<usize>, fill_type: &str) -> Result<(), String> {
         self.last_tool = None;
         if self.adaptive.is_some() {
             return Ok(());
@@ -1018,6 +1023,7 @@ impl FamilyEditor {
         self.start_form_sketch(None, FormKind::Extrusion, false, PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), lines);
         if let Some(s) = self.sketch.as_mut() {
             s.region = Some(index);
+            s.region_type = fill_type.to_string();
         }
         Ok(())
     }
@@ -1051,6 +1057,7 @@ impl FamilyEditor {
             ));
         }
         let text = super::loops_text(&loops);
+        let fill_type = std::mem::take(&mut s.region_type);
         self.sketch = None;
         match index.filter(|i| *i < self.symbols.len()) {
             Some(i) => {
@@ -1059,7 +1066,9 @@ impl FamilyEditor {
                 self.select_symbol(i);
             }
             None => {
-                self.symbols.push(SymbolText { fill: text, ..SymbolText::blank(super::Part::Fill) });
+                // An annotation's region is of a filled region type, a component's of a pattern.
+                let (fill_type, pattern) = if self.category.is_paper() { (fill_type, String::new()) } else { (String::new(), fill_type) };
+                self.symbols.push(SymbolText { fill: text, fill_type, pattern, ..SymbolText::blank(super::Part::Fill) });
                 self.select_symbol(self.symbols.len() - 1);
             }
         }
@@ -2245,9 +2254,33 @@ impl BimApp {
         let mut materials = vec![String::new()];
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
+        let choices = StyleChoices::of(&ed.styles, &self.session.model);
+        let paper = ed.category.is_paper();
         let Some(s) = ed.sketch.as_mut() else { return };
-        if s.region.is_some() {
-            ui.label(RichText::new(t("Filled Region")).strong());
+        if let Some(index) = s.region {
+            let masking = s.region_type.eq_ignore_ascii_case("Masking");
+            ui.label(RichText::new(t(if masking { "Masking Region" } else { "Filled Region" })).strong());
+            // A new region's type (an annotation's) or pattern (a component's); one edited keeps its own, in its Properties.
+            if index.is_none() {
+                ui.add_space(6.0);
+                document::group(ui, msg!("Graphics"), |ui| {
+                    let (label, names, none) = if paper {
+                        (msg!("Fill Type"), &choices.region_types, t(msg!("<Default>")).to_string())
+                    } else {
+                        ("Pattern", &choices.fill_patterns, t(bimcraft_core::fills::SOLID_FILL).to_string())
+                    };
+                    let l = ui.label(t(label));
+                    let shown = if s.region_type.trim().is_empty() { none.clone() } else { s.region_type.clone() };
+                    let c = ComboBox::from_id_salt("sketch-region-type").selected_text(shown).width(140.0).truncate().show_ui(ui, |ui| {
+                        ui.selectable_value(&mut s.region_type, String::new(), &none);
+                        for n in names {
+                            ui.selectable_value(&mut s.region_type, n.clone(), n);
+                        }
+                    });
+                    c.response.labelled_by(l.id);
+                    ui.end_row();
+                });
+            }
             return;
         }
         let what = match (s.kind, s.void) {

@@ -91,10 +91,14 @@ family document's title.
 
 In Annotate:
 
-- **Line** — click its points in the plan; Enter or a double-click ends it.
-- **Arc** — the first click sets the start, the second the end, the third a point the arc passes
-  through; the centre and radius are computed. The start, middle and end are grips: drag one and the
-  arc is rebuilt through the other two.
+- **Line** — the project's Detail Line (`editor/line_tool.rs`): its contextual tab "Modify | Place Lines" has Line Style
+  (the family's own and the project's) and the Draw panel's shapes (Line, Rectangle, Inscribed and Circumscribed Polygon,
+  Circle, Start-End-Radius, Center-ends and Tangent End Arc, Pick Lines), the Options Bar Chain, Sides, Radius and Offset.
+  Each shape is made the moment it has its points: a straight run is a line symbol, an arc or a circle an arc symbol (a
+  circle all the way round). Chained, the next starts where the last ended; Enter, a double-click or Escape ends a chain,
+  and Escape again puts the tool down. Pick Lines copies the reference plane, reference line or line clicked. The family
+  holds no spline or ellipse, so the gallery has none, as a form's sketch hasn't. An arc's start, middle and end are grips:
+  drag one and the arc is rebuilt through the other two.
 - **Text** — a click places a text in the text type new texts take and opens it for writing where it stands, as a
   project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
   left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
@@ -124,7 +128,9 @@ In Annotate:
   takes in as its own the project's text types its texts name, and a family with none the project's default text type, so
   a new Generic Annotation family starts with the type the project's notes are written in.
 - **Dot** — a click places a dot; it is drawn as a disc (1 mm radius by default).
-- **Filled Region** — click the contour's corners; the first corner again or Enter closes the fill.
+- **Filled Region** — the project's sketched region: sketch mode on the plan (`region_sketch`), its outline and holes drawn
+  with the Draw panel's shapes and Finish making them one region, of the Fill Type its Properties pick while it is sketched.
+  A selected region's Edit Boundary sketches its loops again; its corners also drag by their grips.
 - **Masking Region** — the same with the `Masking` type: it hides the model under it.
 - A filled region's boundary is invisible in a project (as in Revit); the family editor shows it as
   a dashed hint. That line never reaches the family, a sheet or the project.

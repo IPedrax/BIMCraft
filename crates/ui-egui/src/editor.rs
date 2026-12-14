@@ -15,6 +15,7 @@ mod extrusion;
 mod find_replace;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
+pub(crate) mod line_tool;
 pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
