@@ -1348,6 +1348,7 @@ fn computed(
     let mut text = match value {
         Some(Val::Number(x)) => crate::properties::family_shown(kind, &format!("{x}"), units, show_units, display),
         Some(Val::Text(t)) => t.clone(),
+        Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
         None => "?".into(),
     };
     let r =

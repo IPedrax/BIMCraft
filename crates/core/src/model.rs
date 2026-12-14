@@ -276,6 +276,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// of 21. A build of 21 from before them leaves a family's `model_lines` out and lists them as left out; a dimension measuring
 /// to a model line, though, makes it refuse the file, as a dimension's reference takes no key it doesn't know. A file of 20 needs
 /// no step: its families hold none.
+/// 21 also: a nested family may be chosen by a family type parameter. A nested instance may hold a `label` (the host's family
+/// type parameter that picks its family and type), and a family type parameter holds `{"family", "type"}` (or null) as its
+/// default, in a type and in a component's `params`. A build that reads up to 20 refuses the file as saved by a newer
+/// BIMCraft; one of 21 from before them would leave a `label` out and refuse every command over such a value. A file of 20
+/// needs no step: its family type values are null and its nested instances hold no labels.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -6914,6 +6919,8 @@ impl Model {
             if p.reporting {
                 return Err(format!("{who}: `{k}` is a reporting parameter: its dimension says what it is, and nothing sets it"));
             }
+            // A family type, a family it nests of its category (T24).
+            f.choice_ok(p, v).map_err(|e| format!("{who}: {e}"))?;
             // A pivot's swing within its limits (F7d).
             if let crate::family::Val::Number(n) = crate::family::read(p, v).map_err(|e| format!("{who}: {e}"))? {
                 f.pivot_value_ok(k, n).map_err(|e| format!("{who}: {e}"))?;
