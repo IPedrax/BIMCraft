@@ -16,7 +16,7 @@ const TITLE_HEIGHT: f32 = 59.0;
 const FOOTER_HEIGHT: f32 = 61.0;
 
 /// A window this short (the least a window can be is 560) keeps its dialogs' bars lower, so the form still has room.
-fn short(ctx: &Context) -> bool {
+pub(crate) fn short(ctx: &Context) -> bool {
     ctx.content_rect().height() < 700.0
 }
 
@@ -43,8 +43,15 @@ fn footer_height(ctx: &Context) -> f32 {
 pub(crate) const PAD: f32 = 24.0;
 const TITLE_SIZE: f32 = 22.0;
 /// What a dialog leaves of its window: a margin round it and the room its frame takes (the theme's window margin and stroke).
-const FRAME_MARGIN: f32 = 26.0;
+fn frame_margin(ctx: &Context) -> f32 {
+    // A tall window leaves a clear band above and below the dialog; a short one (the least a window can be) needs the room.
+    if short(ctx) { 26.0 } else { 64.0 }
+}
 /// Where a dialog leaves its own minimum height for its `body`, under its content's id.
+/// The least a dialog is narrowed to by its bottom edge.
+const MIN_USER_HEIGHT: f32 = 460.0;
+/// Where the dialog on top leaves the tallest it may be, which `body_room` reads.
+const HEIGHT_CAP: &str = "popup-height-cap";
 const MIN_HEIGHT: &str = "popup-min-height";
 /// Where the dialog on top leaves the y of its title's hairline, for a form that runs from it.
 const TITLE_LINE: &str = "popup-title-line";
@@ -64,11 +71,12 @@ pub(crate) struct Modal {
     width: f32,
     min_height: f32,
     closable: bool,
+    resizable: bool,
 }
 
 impl Modal {
     pub(crate) fn new(id: Id, title: impl Into<String>) -> Self {
-        Self { id, title: title.into(), icon: None, width: 580.0, min_height: 0.0, closable: true }
+        Self { id, title: title.into(), icon: None, width: 580.0, min_height: 0.0, closable: true, resizable: false }
     }
 
     /// The icon in the tinted square before the title, as the Studio dialogs have it.
@@ -88,6 +96,13 @@ impl Modal {
     }
 
     /// An in-progress import or installation cannot be dismissed while it replaces the project or application.
+    /// The dialog's height can be narrowed by dragging its bottom edge (a double click gives it the window's again); the
+    /// choice is kept while the app runs. It never goes below `MIN_USER_HEIGHT` nor above what the window leaves.
+    pub(crate) fn resizable_height(mut self) -> Self {
+        self.resizable = true;
+        self
+    }
+
     pub(crate) fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
         self
@@ -116,7 +131,7 @@ impl Modal {
             bottom: 0,
         });
         let response = egui::Modal::new(self.id).area(area).frame(frame).show(ctx, |ui| {
-            ui.set_width(self.width.min((ctx.content_rect().width() - FRAME_MARGIN).max(120.0)));
+            ui.set_width(self.width.min((ctx.content_rect().width() - 26.0).max(120.0)));
             // The Studio dialogs' buttons are white with a hairline on the white window, not the grey of the ribbon's.
             ui.visuals_mut().widgets.inactive.weak_bg_fill = pal().surface;
             // Their buttons are 32 high with 11 of padding, and their fields as tall.
@@ -125,9 +140,13 @@ impl Modal {
             // At most the window less a margin; above that the body scrolls (`body`). At least the dialog's own minimum,
             // which `body` fills, so its buttons stay at the bottom: never what the area measured last frame, or a dialog
             // that was once tall would stay tall.
-            let most = (ctx.content_rect().height() - FRAME_MARGIN).max(80.0);
+            let room = (ctx.content_rect().height() - frame_margin(ctx)).max(80.0);
+            let user_id = self.id.with("user-height");
+            let user = if self.resizable { ctx.data(|d| d.get_temp::<f32>(user_id)) } else { None };
+            let most = user.map_or(room, |h| h.clamp(MIN_USER_HEIGHT.min(room), room));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new(HEIGHT_CAP), most));
             ui.set_max_height(most);
-            let least = self.min_height.min((ctx.content_rect().height() - FRAME_MARGIN).max(0.0));
+            let least = self.min_height.min(most);
             ui.set_min_height(least);
             ui.data_mut(|d| d.insert_temp(ui.id().with(MIN_HEIGHT), least));
             let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), title_height(ctx)), Sense::hover());
@@ -171,7 +190,23 @@ impl Modal {
             ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
             ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
             ui.add_space(gap(ctx));
-            content(ui)
+            let result = content(ui);
+            if self.resizable {
+                // The bottom edge: a strip to drag. The dialog is centred, so its edge follows the pointer at half the height's change.
+                let bottom = ui.min_rect().bottom();
+                let strip = egui::Rect::from_min_max(egui::pos2(left, bottom - 5.0), egui::pos2(right, bottom));
+                let grip = ui.interact(strip, self.id.with("grip"), Sense::click_and_drag()).on_hover_cursor(CursorIcon::ResizeVertical);
+                if grip.dragged() && grip.drag_delta().y != 0.0 {
+                    let now = ui.min_rect().height();
+                    let wanted = (now + 2.0 * grip.drag_delta().y).clamp(MIN_USER_HEIGHT.min(room), room);
+                    ctx.data_mut(|d| d.insert_temp(user_id, wanted));
+                    ctx.request_repaint();
+                }
+                if grip.double_clicked() {
+                    ctx.data_mut(|d| d.remove_temp::<f32>(user_id));
+                }
+            }
+            result
         });
         if previous.is_some_and(|rect| (rect.size() - response.response.rect.size()).length() > 0.5) {
             ctx.request_repaint();
@@ -232,7 +267,8 @@ pub(crate) fn body_salted<R>(ui: &mut Ui, salt: impl Hash + std::fmt::Debug, add
 /// dialog that fills the window, as Materials does, lays its columns out this tall.
 pub(crate) fn body_room(ui: &Ui) -> f32 {
     let footer = footer_height(ui.ctx()) + gap(ui.ctx());
-    (ui.ctx().content_rect().height() - FRAME_MARGIN - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
+    let cap = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(HEIGHT_CAP)));
+    (cap.unwrap_or(ui.ctx().content_rect().height() - frame_margin(ui.ctx())) - title_height(ui.ctx()) - footer - gap(ui.ctx())).max(40.0)
 }
 
 /// The hairlines that set a dialog's header and footer apart: lighter than a field's border.
@@ -258,10 +294,15 @@ pub(crate) fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let row = vec2(ui.available_width(), footer_height(ui.ctx()));
     let layout = *ui.layout();
     let out = ui.allocate_ui_with_layout(row, layout, |ui| {
+        // The whole footer's height, so the buttons stand in the middle of it and not against the window's bottom.
+        ui.set_min_height(footer_height(ui.ctx()));
         // The footer's buttons are 34 high and at least 82 wide, 8 apart.
         ui.spacing_mut().interact_size = vec2(82.0, 34.0);
         ui.spacing_mut().item_spacing.x = 8.0;
-        add(ui)
+        // The buttons stand in a row of their own height, centred in the footer: a row that took the footer's whole height would
+        // put those laid out from the top against its hairline.
+        ui.add_space(((footer_height(ui.ctx()) - 34.0) / 2.0).max(0.0));
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), layout, |ui| add(ui)).inner
     });
     let (left, right) = (ui.max_rect().left() - PAD, ui.max_rect().right() + PAD);
     let edge = egui::CornerRadius { nw: 0, ne: 0, sw: crate::style::WINDOW_RADIUS - 1, se: crate::style::WINDOW_RADIUS - 1 };

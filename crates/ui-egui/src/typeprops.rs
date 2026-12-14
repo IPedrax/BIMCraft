@@ -20,13 +20,16 @@ pub(crate) const WIDTH: f32 = 580.0;
 /// How tall a row of the table is.
 const ROW: f32 = 31.0;
 
+/// A row's height in a short window, where the table gets the room the Studio dialog's rows would use: Revit's 26.
+const ROW_SHORT: f32 = 26.0;
+
 /// How tall the table's body is, where the window has room, as Revit's is: every Type Properties dialog is one size, whatever
 /// its type's parameters, and the size is known from the first frame (a body that fitted its rows would grow over a few, and a
 /// click meant for one row land on another).
-const BODY: f32 = 360.0;
+const BODY: f32 = 430.0;
 
 /// The labels' column, a share of the table's width.
-const SPLIT: f32 = 0.45;
+const SPLIT: f32 = 0.41;
 
 /// A width each of the buttons beside the type, so they line up.
 const SIDE: f32 = 100.0;
@@ -153,10 +156,12 @@ pub(crate) fn head(
 pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut Table)) {
     crate::style::section(ui, t("Type Parameters"));
     let body = dialog_room(ui, below + dialog_row(ui) + 26.0).min(BODY);
-    let width = ui.available_width();
-    let split = (width * SPLIT).round();
+    // The scroll bar takes room of its own, so that it never lies over the fields at the right.
+    ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
     ScrollArea::vertical().id_salt((salt, "rows")).max_height(body).min_scrolled_height(body).auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
+        // The labels' share, and the 8 of gap the Studio dialog sets between a label and its field.
+        let split = (ui.available_width() * SPLIT).round() + 8.0;
         let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true };
         add(&mut table);
     });
@@ -164,8 +169,9 @@ pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut T
 
 /// A group's title, which folds it: its name, a hairline running on from it and a chevron at the right.
 fn group_bar(ui: &mut Ui, group: &str, open: bool) -> bool {
-    ui.add_space(8.0);
-    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let short = crate::popup::short(ui.ctx());
+    ui.add_space(if short { 0.0 } else { 8.0 });
+    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), if short { 22.0 } else { 26.0 }), Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, group));
     let p = ui.painter();
     let ink = if response.hovered() { pal().accent_ink } else { pal().text };
@@ -210,7 +216,10 @@ impl Table<'_> {
         if !self.open {
             return None;
         }
-        let r = Rect::from_min_size(self.ui.cursor().min, vec2(self.ui.available_width(), ROW));
+        let r = Rect::from_min_size(
+            self.ui.cursor().min,
+            vec2(self.ui.available_width(), if crate::popup::short(self.ui.ctx()) { ROW_SHORT } else { ROW }),
+        );
         self.ui.advance_cursor_after_rect(r);
         let x = r.left() + self.split;
         let name = Rect::from_x_y_ranges(r.left()..=x - 6.0, r.y_range());
