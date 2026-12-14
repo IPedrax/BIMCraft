@@ -417,6 +417,16 @@ impl BimApp {
             chain_tabbed = self.canvas.chain_active;
         }
         let hovered = self.canvas.chain_seed().or(hovered);
+        // Tab over a component reaches its shared nested instances after it (T6b), as in a plan.
+        let nested = crate::nested_tab::seen(&model, hovered, &self.selection, &|p| render::section_px(&model, id, source, p));
+        let nested_turn = tab && !chain_tabbed && !self.canvas.chain_active;
+        let hovered = if self.tool == Tool::Modify && !self.canvas.chain_active {
+            self.nested_tab.step(hovered, &nested, local.map(unproject), nested_turn)
+        } else {
+            hovered
+        };
+        // What Tab reached inside a component, which a click there takes.
+        let nested_hit = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Nested(_))));
         if tab
             && !chain_tabbed
             && let (Some(q), Some(wall)) = (local, hovered)
@@ -510,6 +520,7 @@ impl BimApp {
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
         }
+        crate::nested_tab::outline(&p, &nested, hovered, &self.selection, &|q| place.pos(q));
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -702,7 +713,9 @@ impl BimApp {
                 // A member of a group is picked as its group, as in a plan; a chain Tab lit is taken whole.
                 let chain = self.canvas.chain_members();
                 let found: Vec<Id> = if chain.is_empty() {
-                    let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
+                    // Where the cursor is, what Tab has reached there.
+                    let reached = nested_hit.filter(|_| Some(q) == local);
+                    let found: Vec<Id> = reached.or_else(|| pick(&self.cut, &d, q)).into_iter().collect();
                     self.group_picks(&self.session.model, &found, true)
                 } else {
                     self.group_picks(&self.session.model, &chain, true)

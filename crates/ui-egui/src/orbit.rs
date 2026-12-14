@@ -2644,6 +2644,22 @@ impl BimApp {
             }
         }
         let hovered = self.canvas.chain_seed().or(hovered);
+        // Tab over a component reaches its shared nested instances after it (T6b), as in a plan: seen through the camera, in
+        // the view's points from its corner.
+        let project = |p: [f64; 3]| {
+            let (x, y, _) = cam.project(p);
+            (x.is_finite() && y.is_finite()).then_some((x as f32 / ppp, y as f32 / ppp))
+        };
+        let nested = crate::nested_tab::seen(&model, hovered, &selection, &project);
+        let nested_turn = tabbed && !railing_tabbed && !member_tabbed && self.curtain_part.is_none() && !self.canvas.chain_active;
+        let hovered = if modify && !self.canvas.chain_active {
+            let at = hover.map(|h| (h.x - rect.min.x, h.y - rect.min.y));
+            self.nested_tab.step(hovered, &nested, at, nested_turn)
+        } else {
+            hovered
+        };
+        // What Tab reached inside a component, which a click there takes.
+        let nested_hit = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Nested(_))));
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         // A group selected lights its members, and one under the pointer (as a click would take it) does too; a curtain wall
         // selected stays as it is drawn, for the part Tab picks to be seen on it.
@@ -2699,6 +2715,7 @@ impl BimApp {
                 ));
             }
         };
+        crate::nested_tab::outline(&p, &nested, hovered, &selection, &|(x, y)| rect.min + vec2(x, y));
         draw_marks(&marks, &|owner, c| {
             if selection.contains(&owner) {
                 canvas_pal().accent
@@ -3141,9 +3158,12 @@ impl BimApp {
             .filter(|_| modify && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
             .and_then(|at| points.iter().find(|(_, c)| c.distance(at) <= 10.0))
             .and_then(|(pt, _)| pt.id(&model));
-        let clicked = click
-            .filter(|_| sketch_z.is_none() && !picking && point_hit.is_none())
-            .map(|at| dim_at(at).filter(|_| modify).or_else(|| pick(&o.picker, at).map(|h| h.id)));
+        let clicked = click.filter(|_| sketch_z.is_none() && !picking && point_hit.is_none()).map(|at| {
+            dim_at(at).filter(|_| modify).or_else(|| {
+                // Where the cursor is, what Tab has reached there.
+                nested_hit.filter(|_| modify && Some(at) == hover).or_else(|| pick(&o.picker, at).map(|h| h.id))
+            })
+        });
 
         let dim_click = click.filter(|_| dimming).map(|at| (px(at), dim_pick(at)));
         let measure_click = click.filter(|_| measuring).map(measure_pick);

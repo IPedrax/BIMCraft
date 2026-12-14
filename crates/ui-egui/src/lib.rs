@@ -85,6 +85,7 @@ mod mep;
 mod mesh;
 mod minimap;
 mod motion;
+mod nested_tab;
 mod notes;
 mod objectstyles;
 mod opening;
@@ -1177,6 +1178,8 @@ pub struct BimApp {
     tab_cycle: bool,
     /// Shift+Tab pressed over the plan: cycle the lines of the wall under the pointer, mid-chain or before the first point.
     face_cycle: bool,
+    /// What Tab steps through over a component in a section or the 3D view: it, then its shared nested instances (T6b).
+    nested_tab: nested_tab::Cycle,
     /// What a window handed over that `pace` kept back for the frames after the one it came in.
     held: Vec<Event>,
     /// The Keyboard Shortcuts dialog is open (KS); the Manage tab drops its Project Units menu open
@@ -2273,6 +2276,7 @@ impl BimApp {
             link_box: None,
             tab_cycle: false,
             face_cycle: false,
+            nested_tab: nested_tab::Cycle::default(),
             held: Vec::new(),
             show_shortcuts: false,
             shortcuts: shortcuts::Shortcuts::default(),

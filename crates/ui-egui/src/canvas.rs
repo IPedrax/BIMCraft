@@ -2569,8 +2569,17 @@ impl BimApp {
             (Tool::Modify, Some(q)) if !sketching => {
                 let ranked = d.pick_all_ranked(q, PICK);
                 let picked = picks(&ranked.iter().map(|(id, _)| *id).collect::<Vec<_>>(), false);
+                // Shared nested instances (T6b) keep the drawing's order among themselves: the shallower first, then the nearest.
+                let nested: Vec<Id> =
+                    ranked.iter().map(|(id, _)| *id).filter(|id| matches!(model.elements.get(*id), Some(Element::Nested(_)))).collect();
                 let ranked: BTreeMap<Id, f64> = ranked.into_iter().collect();
-                crate::chain::order_under(&model, key, view.mm(q), picked, &ranked)
+                let mut under = crate::chain::order_under(&model, key, view.mm(q), picked, &ranked);
+                let slots: Vec<usize> = (0..under.len()).filter(|i| nested.contains(&under[*i])).collect();
+                let kept: Vec<Id> = nested.into_iter().filter(|id| under.contains(id)).collect();
+                for (slot, id) in slots.into_iter().zip(kept) {
+                    under[slot] = id;
+                }
+                under
             }
             _ => Vec::new(),
         };
@@ -3385,6 +3394,18 @@ impl BimApp {
                 } else {
                     ring.extend(ring.first().copied());
                     p.extend(Shape::dashed_line(&ring, Stroke::new(2.0, accent), 6.0, 4.0));
+                }
+            }
+        }
+        // A shared nested instance (T6b), selected or under the cursor: its outlines, which its host's lines draw.
+        for (i, id) in lit.iter().enumerate() {
+            for n in d.nested.iter().filter(|n| n.id == *id) {
+                let accent = if i < hover_lit { canvas_pal().hover } else { canvas_pal().accent };
+                for ring in &n.rings {
+                    p.add(Shape::closed_line(ring.iter().map(|q| d.place.pos(*q)).collect(), Stroke::new(2.0, accent)));
+                }
+                for line in &n.lines {
+                    p.add(Shape::line(line.iter().map(|q| d.place.pos(*q)).collect(), Stroke::new(2.0, accent)));
                 }
             }
         }

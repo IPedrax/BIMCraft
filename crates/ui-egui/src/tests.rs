@@ -7494,6 +7494,7 @@ mod scale;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
+mod shared_nested;
 mod sheets;
 mod shortcuts_kept;
 mod site;
