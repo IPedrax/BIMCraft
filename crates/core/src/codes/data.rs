@@ -20,6 +20,7 @@ files! {
     "architectural/jis.json",
     "architectural/it-dm-1975.json",
     "architectural/it-fvg.json",
+    "architectural/ua-dbn.json",
     "structural/generic.json",
     "structural/nbr-6118.json",
     "structural/eurocode.json",

@@ -148,7 +148,11 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --manifest-path crates/plugin/tests/sample-plugin/Cargo.toml --target wasm32-unknown-unknown --release
 
+      # No debug info: the arm64 runner stopped answering in the middle of this build (2026-12-08), which debug info makes large.
       - name: Test
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
         run: cargo test --workspace
 
       - name: Build and package
@@ -261,8 +265,10 @@ jobs:
             echo "deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports $suite main universe restricted multiverse"
           done | sudo tee /etc/apt/sources.list.d/riscv64.list
           sudo apt-get update
+          # Multi-Arch wants one libc6 version on both, and the ports archive can be an update ahead of the runner's amd64 mirror.
+          libc="$(dpkg-query -W -f='${Version}' libc6:amd64)"
           sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-            libc6-dev-riscv64-cross libc6-dev:riscv64 qemu-user pkg-config desktop-file-utils appstream \
+            libc6-dev-riscv64-cross libc6:riscv64="$libc" libc6-dev:riscv64="$libc" qemu-user pkg-config desktop-file-utils appstream \
             libxkbcommon-dev:riscv64 libwayland-dev:riscv64 libx11-dev:riscv64 libxrandr-dev:riscv64 \
             libxi-dev:riscv64 libgl1-mesa-dev:riscv64
           packaging/linux/install-nfpm.sh amd64

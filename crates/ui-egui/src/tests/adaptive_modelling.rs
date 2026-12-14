@@ -461,22 +461,21 @@ fn a_box_dragged_selects_what_is_inside_it_or_what_it_touches_as_in_revit() {
 }
 
 #[test]
-fn the_viewcube_looks_from_the_face_clicked_and_its_house_goes_home_as_in_revit() {
+fn the_view_house_looks_from_the_side_clicked_and_home_goes_home_as_in_revit() {
     let mut h = modelling();
     let (cam, rect) = {
         let m = &h.state().active_family().unwrap().modeller;
         (m.camera.expect("a camera"), m.rect)
     };
-    let faces = crate::orbit::Orbit::cube_faces(&cam, rect);
-    let front = faces.iter().find(|(_, label, ..)| *label == "FRONT").expect("the front face shows");
-    let centre = front.0.iter().fold(Pos2::ZERO, |a, q| a + q.to_vec2() / 4.0);
-    click_at(&mut h, centre);
+    let house = crate::view_house::rect(rect, crate::view_house::corner(rect)).expect("the view house shows");
+    let front = crate::view_house::zone_points(&cam, house, [0, -1, 0]);
+    click_at(&mut h, front[0]);
     let now = h.state().active_family().unwrap().modeller.camera.unwrap();
     assert_eq!((now.azimuth, now.elevation), (-90., 0.), "seen from the front");
-    click_at(&mut h, crate::orbit::Orbit::home_rect(rect).center());
+    click_at(&mut h, crate::view_house::home_rect(house).center());
     let home = h.state().active_family().unwrap().modeller.camera.unwrap();
     assert_eq!((home.azimuth, home.elevation), (bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION), "home again");
-    assert!(definition(&h).nodes.is_empty(), "the cube's clicks select and place nothing");
+    assert!(definition(&h).nodes.is_empty(), "the house's clicks select and place nothing");
 }
 
 #[test]

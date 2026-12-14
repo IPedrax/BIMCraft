@@ -301,11 +301,7 @@ impl BimApp {
 
     /// The selected elements views draw.
     pub(crate) fn drawn_selection(&self, m: &Model) -> Vec<Id> {
-        self.selection
-            .iter()
-            .copied()
-            .filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
-            .collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
     }
 
     /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
@@ -1379,7 +1375,7 @@ fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
         let drawn: Vec<Id> = selection
             .iter()
             .copied()
-            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
+            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(model, e)))
             .collect();
         if ui.add_enabled(!drawn.is_empty(), Button::new(t("Add Selected"))).clicked() {
             d.listed.extend(drawn);

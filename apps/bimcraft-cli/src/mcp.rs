@@ -1,5 +1,5 @@
 //! BIMCraft's MCP server: JSON-RPC 2.0 over stdio, one message per line (MCP's stdio transport).
-//! Its tools run the same commands as the CLI and scripts, on a headless session, or, with `--connect`, on the session of a window
+//! Its tools run the same commands as the CLI and scripts, on a headless session, a central folder replica, or, with `--connect`, on a window
 //! (`window.rs`): the project the user has open. With `--read-only` the agent may only read the project: the headless session is
 //! read-only (`Session::read_only`), and a window is asked to run each request read-only. Either way, or when the window lets agents
 //! only read, the PyAddins tools only list and read (`pyaddins.rs`): a script's Python is beyond any session's read-only.
@@ -13,6 +13,8 @@ use bimcraft_pyaddins::{Store, run};
 use serde_json::{Value, json};
 
 use crate::window::Window;
+
+mod central;
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 const SUPPORTED: &[&str] = &[PROTOCOL_VERSION, "2025-03-26", "2024-11-05"];
@@ -47,18 +49,18 @@ and save it to a new file (.ifc, .pdf of its sheets, .png, a copy), but every co
 undo history, replace it or write over its file is refused. Of the user's PyAddins you may list and read the scripts and buttons, \
 never save, delete or run one, nor change a button.";
 
-/// Where the tools run: on a session of the server's own, or on a window's.
-// One for the server's whole life: the session's size costs nothing to keep in place.
+/// The project the tools are working on.
 #[allow(clippy::large_enum_variant)]
 enum Backend {
     Own(Session),
     Window(Window),
+    Replica(central::FolderSession),
 }
 
 impl Backend {
     fn desktop_context(&mut self) -> Result<Value, String> {
         match self {
-            Backend::Own(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
+            Backend::Own(_) | Backend::Replica(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
             Backend::Window(w) => w.ask(json!({"op": "context"})),
         }
     }
@@ -67,6 +69,7 @@ impl Backend {
         match self {
             Backend::Own(s) => s.execute(command, params),
             Backend::Window(w) => w.ask(json!({"op": "execute", "command": command, "params": params})),
+            Backend::Replica(r) => r.execute(command, params),
         }
     }
 
@@ -76,12 +79,14 @@ impl Backend {
             return match self {
                 Backend::Own(s) => s.script_dry_run(text),
                 Backend::Window(w) => w.ask(json!({"op": "script", "text": text, "dry_run": true})),
+                Backend::Replica(r) => r.script(text, true),
             };
         }
         let results = match self {
             Backend::Own(s) if atomic => s.script_atomic(text).map(Value::from),
             Backend::Own(s) => s.script(text).map(Value::from),
             Backend::Window(w) => w.ask(json!({"op": "script", "text": text, "atomic": atomic})),
+            Backend::Replica(r) => r.script(text, false),
         };
         results.map(|results| json!({ "results": results }))
     }
@@ -123,11 +128,7 @@ impl Backend {
                 bridge::run(s, &request, bridge::Access::Edit)
             }
             Backend::Window(w) => {
-                let action = match action {
-                    Lifecycle::Save => "save",
-                    Lifecycle::New => "new",
-                    Lifecycle::Open => "open",
-                };
+                let action = lifecycle_name(action);
                 w.ask(json!({
                     "op": "lifecycle",
                     "action": action,
@@ -138,6 +139,9 @@ impl Backend {
                     "compress": compress,
                 }))
             }
+            Backend::Replica(_) => {
+                Err(format!("`{}` is refused because {}. Use the central tools", lifecycle_name(action), central::ACTIVE))
+            }
         }
     }
 
@@ -145,6 +149,7 @@ impl Backend {
     fn own(&mut self) -> Result<&mut Session, String> {
         match self {
             Backend::Own(s) => Ok(s),
+            Backend::Replica(_) => Err(format!("replacing the project is refused because {}. Use the central tools", central::ACTIVE)),
             Backend::Window(_) => Err("that would replace the project the window has open, which is the user's: an agent never starts \
                  or opens a project in a window; the user does, with File > New and File > Open (or run `bimcraft-cli mcp` without \
                  --connect for a project of the agent's own)"
@@ -157,7 +162,16 @@ impl Backend {
         match self {
             Backend::Own(s) => Ok(s.catalog()),
             Backend::Window(w) => w.ask(json!({"op": "catalog"})),
+            Backend::Replica(_) => Ok(bimcraft_core::engine::catalog()),
         }
+    }
+}
+
+fn lifecycle_name(action: Lifecycle) -> &'static str {
+    match action {
+        Lifecycle::Save => "save",
+        Lifecycle::New => "new",
+        Lifecycle::Open => "open",
     }
 }
 
@@ -180,11 +194,7 @@ impl crate::pyaddins::Target for Backend {
                     w.ask(json!({"op": "script", "text": text, "atomic": atomic, "dry_run": dry_run}))
                 }
                 Request::Lifecycle { action, file, name, overwrite, discard_current, compress, .. } => {
-                    let action = match action {
-                        Lifecycle::Save => "save",
-                        Lifecycle::New => "new",
-                        Lifecycle::Open => "open",
-                    };
+                    let action = lifecycle_name(*action);
                     w.ask(json!({
                         "op": "lifecycle",
                         "action": action,
@@ -196,6 +206,9 @@ impl crate::pyaddins::Target for Backend {
                     }))
                 }
             }),
+            Backend::Replica(_) => {
+                run::Outcome { error: Some(format!("running a PyAddin is refused because {}", central::ACTIVE)), ..run::Outcome::default() }
+            }
         }
     }
 }
@@ -284,6 +297,7 @@ fn tools() -> Value {
     let mut all = core_tools();
     if let Some(a) = all.as_array_mut() {
         a.extend(crate::pyaddins::tools());
+        a.extend(central::tools());
     }
     all
 }
@@ -293,16 +307,17 @@ fn core_tools() -> Value {
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
-            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. list_commands shows them all with their parameters.",
+            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands shows all commands with their parameters.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
             Name a line `@name = command {json}`; later whole-string values `@name`, `$last`, `$-2` stand for an earlier result's id; \
             a field path such as `@walls.ids.0` reads that field or array item. Names are unique within one script; comments and blank lines do not count. \
             Double a leading @ or $ for literal text (`@@home`, `$$last`); strings are not interpolated. \
             Expanded params are limited per line to 16 MiB (128 bytes/value plus UTF-8 string/key bytes) and 128 levels deep, checked before copying references. \
+            On a central folder a script always runs atomically and edits stay pending until central_push. \
             With `atomic`, all or nothing: a failing line takes back the lines before it, and a script that goes through is one undo step. \
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
-            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A dry run refuses a line that names a file or would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
+            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
         {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label or shortcut.",
          "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}}},
@@ -351,6 +366,7 @@ impl Server {
         match &mut self.backend {
             Backend::Own(s) => s.read_only = Some(READ_ONLY_HOW),
             Backend::Window(w) => w.read_only = true,
+            Backend::Replica(r) => r.read_only = true,
         }
     }
 
@@ -361,6 +377,7 @@ impl Server {
             Backend::Own(s) => s.read_only,
             Backend::Window(w) if w.window_read_only => Some(bridge::LET_EDIT),
             Backend::Window(w) => w.read_only.then_some(bridge::ASKED),
+            Backend::Replica(r) => r.read_only.then_some(READ_ONLY_HOW),
         }
     }
 
@@ -422,7 +439,12 @@ impl Server {
                 let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION);
                 let version = if SUPPORTED.contains(&asked) { asked } else { PROTOCOL_VERSION };
                 let mut instructions = match self.backend {
-                    Backend::Own(_) => INSTRUCTIONS.to_string(),
+                    Backend::Own(_) => format!(
+                        "{INSTRUCTIONS} Use central_open or central_create to work on a shared central folder. Then execute and script record pending work, and central_push publishes it. Use central_status to see pending work."
+                    ),
+                    Backend::Replica(_) => format!(
+                        "{INSTRUCTIONS} This session is on a central folder. Use central_status to see pending work, central_push to publish it, and central_pull to take in new versions. Undo drops the last pending line. Replaying the remaining lines assigns new GUIDs to newly created elements."
+                    ),
                     Backend::Window(_) => format!(
                         "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. save, new and open are available. They work on files: open and new first save the current project to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Generic execute/script cannot replace the project. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
                     ),
@@ -467,6 +489,12 @@ impl Server {
         }
         let read_only = self.read_only_how();
         let b = &mut self.backend;
+        if name.starts_with("central_") {
+            return central::call(name, &args, b, read_only);
+        }
+        if matches!(b, Backend::Replica(_)) && name.starts_with("pyaddin_") && !matches!(name, "pyaddin_list" | "pyaddin_read") {
+            return Ok(tool_error(&format!("`{name}` is refused because {}", central::ACTIVE)));
+        }
         if let Some(result) = crate::pyaddins::call(name, &args, self.pyaddins.as_ref(), b, read_only) {
             return Ok(match result {
                 Ok(v) => text(&v),
@@ -610,6 +638,127 @@ mod tests {
         let r = call(s, 9, "tools/call", json!({"name": name, "arguments": args}));
         assert_eq!(r["result"]["isError"], json!(true), "{name} should have failed: {r}");
         r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string()
+    }
+
+    #[test]
+    fn central_replica_keeps_pending_work_until_it_is_undone_pushed_or_discarded() {
+        let folder = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let disk_project = other.path().join("project.bimc");
+        let mut s = Server::new();
+        let opened = tool(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor"}));
+        assert_eq!(opened["version"], 0);
+
+        tool(&mut s, "script", json!({"text": "level {\"elevation\": 6000}\nlevel {\"elevation\": 9000}"}));
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 2);
+        assert!(tool_err(&mut s, "central_create", json!({"folder": other.path(), "author": "Editor"})).contains("pending"));
+        assert!(tool_err(&mut s, "save", json!({"file": disk_project})).contains("central folder"));
+        assert!(tool_err(&mut s, "new_model", json!({})).contains("central folder"));
+        assert!(tool_err(&mut s, "execute", json!({"command": "redo"})).contains("central folder"));
+        let save_line = format!("save {}", json!({"path": disk_project}));
+        assert!(tool_err(&mut s, "script", json!({"text": save_line})).contains("central folder"));
+        assert!(!disk_project.exists());
+        assert!(!other.path().join("HEAD").exists());
+        tool(&mut s, "execute", json!({"command": "undo"}));
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 1);
+        assert_eq!(tool(&mut s, "central_push", json!({}))["accepted"]["version"], 1);
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["level"], 3);
+
+        let preview = tool(&mut s, "script", json!({"text": "level {\"elevation\": 9000}", "dry_run": true}));
+        assert_eq!(preview["made"].as_array().unwrap().len(), 1);
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+        tool(&mut s, "execute", json!({"command": "level", "params": {"elevation": 9000}}));
+        tool(&mut s, "central_discard", json!({}));
+        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["level"], 3);
+    }
+
+    #[test]
+    fn central_create_uses_a_saved_project_and_reports_changes_by_kind() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("seed.bimc");
+        let folder = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [4000, 0]]}}));
+        assert!(tool_err(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor"})).contains("unsaved"));
+        tool(&mut s, "save", json!({"file": project}));
+        tool(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor", "from": project}));
+        let walls = tool(&mut s, "query_elements", json!({"category": "wall"}));
+        let guid = &walls["elements"][0]["guid"];
+        assert!(guid.is_string());
+        assert_eq!(tool(&mut s, "central_lease", json!({"guids": [guid]}))["version"], 1);
+        assert_eq!(tool(&mut s, "central_release", json!({"guids": [guid]}))["version"], 2);
+        let leases = tool(&mut s, "central_changes", json!({"since": 0, "kind": "lease"}));
+        assert_eq!(leases["changes"].as_array().unwrap().len(), 1);
+        assert_eq!(leases["changes"][0]["version"], 1);
+        assert_eq!(leases["changes"][0]["kind"], "lease");
+        let bad = call(&mut s, 9, "tools/call", json!({"name": "central_lease", "arguments": {"guids": [guid], "seconds": 1}}));
+        assert_eq!(bad["error"]["code"], INVALID_PARAMS);
+    }
+
+    #[test]
+    fn central_mesh_imports_require_embedded_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        for (name, data) in [
+            ("external.obj", "mtllib palette.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+            ("external.gltf", r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}]}"#),
+            ("texture.gltf", r#"{"asset":{"version":"2.0"},"images":[{"uri":"a.png"}]}"#),
+        ] {
+            std::fs::write(root.path().join("links").join(name), data).unwrap();
+            let args = json!({"command":"import_mesh","params":{"path":format!("links/{name}")}});
+            assert!(tool_err(&mut s, "execute", args).contains(".glb"));
+        }
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+    }
+
+    #[test]
+    fn central_dry_run_can_read_linked_and_published_files_without_recording_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        let pattern = b"*Preview Diagonal, test pattern\n45, 0,0, 0,3.175\n";
+        let digest = bimcraft_core::central::folder::content_name(pattern, "pat").unwrap();
+        for path in ["links/pattern.pat".into(), format!("files/{digest}")] {
+            std::fs::write(root.path().join(&path), pattern).unwrap();
+            let script = format!("import_fill_patterns {}", json!({"path":path}));
+            let report = tool(&mut s, "script", json!({"text":script,"dry_run":true}));
+            assert_eq!(report["dry_run"], true);
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+            tool(&mut s, "script", json!({"text":script}));
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 1);
+            tool(&mut s, "central_discard", json!({}));
+        }
+    }
+
+    #[test]
+    fn failed_central_create_leaves_existing_files_and_no_partial_project() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::write(path.join("links"), b"keep").unwrap();
+        let mut s = Server::new();
+        tool_err(&mut s, "central_create", json!({"folder": path, "author":"Writer"}));
+        assert_eq!(std::fs::read(path.join("links")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(path).unwrap().count(), 1);
+        let fresh = path.join("new");
+        tool_err(&mut s, "central_create", json!({"folder": fresh, "author":"Writer", "from": path.join("missing.bimc")}));
+        assert!(!fresh.exists());
+        tool(&mut s, "central_create", json!({"folder": fresh, "author":"Writer"}));
+        assert!(fresh.join("snapshots/00000000000000000000.json").is_file());
+    }
+
+    #[test]
+    fn read_only_mcp_cannot_create_or_join_a_central_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        s.read_only();
+        let args = json!({"folder": folder.path(), "author": "Reader"});
+        assert!(tool_err(&mut s, "central_create", args.clone()).contains("read-only"));
+        assert!(tool_err(&mut s, "central_open", args).contains("read-only"));
+        assert!(tool_err(&mut s, "central_status", json!({})).contains("read-only"));
+        assert!(tool_err(&mut s, "central_changes", json!({"since": 0})).contains("read-only"));
+        assert!(std::fs::read_dir(folder.path()).unwrap().next().is_none());
     }
 
     #[test]
@@ -963,6 +1112,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         match &s.backend {
             Backend::Own(session) => session.dirty(),
             Backend::Window(_) => false,
+            Backend::Replica(r) => r.pending_lines() != 0,
         }
     }
 

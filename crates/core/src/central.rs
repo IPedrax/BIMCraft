@@ -9,8 +9,12 @@
 //! commands that made it: a copy catches up by applying the deltas, never by replaying the commands, so a later version that
 //! would run an old command differently can't make two copies differ. The commands stay for history.
 //!
-//! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. Nothing here is saved: the
-//! versions, the log and the models kept live only in memory, and no file holds them.
+//! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. [`folder`] publishes
+//! prepared changesets to a shared directory. The in-memory authority can still be used alone.
+
+pub mod folder;
+mod replica;
+use folder::{Kind, Ownership};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -56,8 +60,13 @@ pub enum Batch {
 }
 
 /// A batch the authority took, as its log holds it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Changeset {
+    /// A model edit or an ownership change. Both advance the same version counter.
+    pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ownership: Option<Ownership>,
     /// The version it made.
     pub version: u64,
     /// The version its author submitted it against.
@@ -74,12 +83,49 @@ pub struct Changeset {
     /// What it changed besides the elements, each setting by entry ([`settings_touched`]): `types/wall/Generic 200`,
     /// `materials/Concrete`, `library/-7`, `units`.
     pub settings: BTreeSet<String>,
-    /// What it changed, as a copy at its base version takes it in ([`crate::cowork::apply`]); none once the entry is compacted.
+    /// What it changed, as a copy at the previous version takes it in ([`crate::cowork::apply`]).
+    /// The delta is absent when the entry is compacted or when [`folder::Folder::catch_up`] resolves it from shared files.
     pub delta: Option<Arc<Delta>>,
 }
 
+impl Changeset {
+    fn compact(&mut self) {
+        self.batch = None;
+        self.results = Vec::new();
+        self.delta = None;
+    }
+}
+
+/// A log entry's metadata for listing changes and ownership updates.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ChangeSummary {
+    pub kind: Kind,
+    pub ownership: Option<Ownership>,
+    pub version: u64,
+    pub base: u64,
+    pub author: String,
+    pub made_in: MadeIn,
+    pub touched: BTreeSet<Guid>,
+    pub settings: BTreeSet<String>,
+}
+
+impl From<&Changeset> for ChangeSummary {
+    fn from(change: &Changeset) -> Self {
+        Self {
+            kind: change.kind,
+            ownership: change.ownership.clone(),
+            version: change.version,
+            base: change.base,
+            author: change.author.clone(),
+            made_in: change.made_in.clone(),
+            touched: change.touched.clone(),
+            settings: change.settings.clone(),
+        }
+    }
+}
+
 /// What [`Central::submit`] says of a batch it took.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Accepted {
     /// The version it made; the head's version when it changed nothing (no version is made for that).
     pub version: u64,
@@ -91,7 +137,7 @@ pub struct Accepted {
 }
 
 /// Why [`Central::submit`] did not take a batch. The head is unchanged in each case.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Rejected {
     /// The base is later than the head: no such version was given.
     Base { base: u64, head: u64 },
@@ -119,6 +165,12 @@ pub struct VersionDiff {
     pub settings: BTreeSet<String>,
 }
 
+/// Preparation leaves the authority unchanged until the durable log slot is won.
+struct Prepared {
+    reply: Accepted,
+    change: Option<(Changeset, Arc<Model>)>,
+}
+
 /// The authority: the head model, its version, the log of batches it took, and the models of the latest versions.
 pub struct Central {
     head: Arc<Model>,
@@ -144,19 +196,24 @@ impl Central {
     /// [`Central::new`] keeping what `limits` says.
     pub fn with_limits(model: Model, limits: Limits) -> Result<Central, String> {
         model.check()?;
+        Ok(Self::resume(model, 0, limits))
+    }
+
+    /// The caller has already checked the model when loading the snapshot.
+    fn resume(model: Model, version: u64, limits: Limits) -> Self {
         let head = Arc::new(model);
         let limits = Limits { retain: limits.retain.max(1), full: limits.full, log: limits.log.max(1) };
-        Ok(Central {
-            models: BTreeMap::from([(0, Arc::clone(&head))]),
+        Central {
+            models: BTreeMap::from([(version, Arc::clone(&head))]),
             head,
-            version: 0,
-            floor: 0,
+            version,
+            floor: version,
             log: Vec::new(),
             limits,
             held: BTreeMap::new(),
             #[cfg(test)]
             check: Model::check,
-        })
+        }
     }
 
     pub fn version(&self) -> u64 {
@@ -215,19 +272,38 @@ impl Central {
     /// It runs on the head (never on the base), so a batch from an older version is rebased by running it again; what it
     /// changed is read off the result, the cascade's changes with it.
     pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Accepted, Rejected> {
+        let prepared = self.prepare(author, base, made_in, batch, None, None)?;
+        if let Some((entry, after)) = prepared.change {
+            self.commit(entry, after);
+        }
+        Ok(prepared.reply)
+    }
+
+    fn prepare(
+        &self,
+        author: &str,
+        base: u64,
+        made_in: MadeIn,
+        batch: Batch,
+        foreign: Option<BTreeMap<Guid, String>>,
+        root: Option<&std::path::Path>,
+    ) -> Result<Prepared, Rejected> {
         if base > self.version {
             return Err(Rejected::Base { base, head: self.version });
         }
         if base < self.floor {
             return Err(Rejected::Stale { base, floor: self.floor });
         }
-        admit(&batch)?;
+        admit(&batch, root)?;
         let later = &self.log[(base - self.floor) as usize..];
-        let since = || later.iter().map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
+        let since = || later.iter().filter(|c| c.kind == Kind::Commit).map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
         let mut scratch = Session::new();
         scratch.adopt((*self.head).clone());
         scratch.author = Some(author.to_string());
         scratch.no_files = true;
+        if let Some(root) = root {
+            folder::files::configure(&mut scratch, root);
+        }
         scratch.make_in(made_in.clone());
         let results = scratch
             .transaction("Script", |s| match &batch {
@@ -241,17 +317,27 @@ impl Central {
             .map_err(|error| Rejected::Invalid { error, since: since() })?;
         let (ids, changed_settings) = scratch.model.diff(&self.head);
         if ids.is_empty() && !changed_settings {
-            return Ok(Accepted {
-                version: self.version,
-                touched: BTreeSet::new(),
-                settings: BTreeSet::new(),
-                results,
-                rebased_over: since(),
+            return Ok(Prepared {
+                change: None,
+                reply: Accepted {
+                    version: self.version,
+                    touched: BTreeSet::new(),
+                    settings: BTreeSet::new(),
+                    results,
+                    rebased_over: since(),
+                },
             });
         }
         // Ownership: Co-Work's own rule, over what the whole batch changed, the cascade's changes with it.
-        if !self.held.is_empty() {
+        if let Some(held) = foreign {
+            // The folder has already excluded this writer. An equal display name
+            // on a second machine must not grant ownership to the first machine.
+            scratch.author = None;
+            scratch.held = held;
+        } else {
             scratch.held = self.held.clone();
+        }
+        if !scratch.held.is_empty() {
             crate::cowork::leased(&scratch, &self.head).map_err(|error| Rejected::Held { error })?;
         }
         let after = scratch.model;
@@ -269,23 +355,33 @@ impl Central {
             let both = with.iter().flat_map(|c| overlap(&c.settings, &settings)).collect();
             return Err(Rejected::Conflict { with: with.iter().map(|c| (c.version, c.author.clone())).collect(), guids, settings: both });
         }
-        self.full_check(&after).map_err(|error| Rejected::Invalid { error, since: since() })?;
-        let rebased_over = since();
-        self.commit(
-            Changeset {
-                version: self.version + 1,
-                base,
-                author: author.to_string(),
-                made_in,
-                batch: Some(batch),
-                results: results.clone(),
-                touched: touched.clone(),
-                settings: settings.clone(),
-                delta: Some(Arc::new(delta)),
-            },
-            after,
-        );
-        Ok(Accepted { version: self.version, touched, settings, results, rebased_over })
+        if let Err(mut error) = self.full_check(&after) {
+            if let Err(why) = self.full_check(&self.head) {
+                error = match self.log.iter().rev().find(|entry| entry.kind == Kind::Commit) {
+                    Some(entry) => format!("version {} by {} left the head invalid: {why}", entry.version, entry.author),
+                    None => format!("the head is invalid, with no model commit in retained history: {why}"),
+                };
+            }
+            return Err(Rejected::Invalid { error, since: since() });
+        }
+        let version = self
+            .version
+            .checked_add(1)
+            .ok_or_else(|| Rejected::Invalid { error: "the central version number is exhausted".into(), since: since() })?;
+        let entry = Changeset {
+            kind: Kind::Commit,
+            ownership: None,
+            version,
+            base,
+            author: author.to_string(),
+            made_in,
+            batch: Some(batch),
+            results: results.clone(),
+            touched: touched.clone(),
+            settings: settings.clone(),
+            delta: Some(Arc::new(delta)),
+        };
+        Ok(Prepared { reply: Accepted { version, touched, settings, results, rebased_over: since() }, change: Some((entry, after)) })
     }
 
     /// `after` the head, one version on, logged as `entry`; then what the limits keep.
@@ -298,9 +394,7 @@ impl Central {
             self.models.pop_first();
         }
         if let Some(old) = self.log.len().checked_sub(self.limits.full.saturating_add(1)).and_then(|i| self.log.get_mut(i)) {
-            old.batch = None;
-            old.results = Vec::new();
-            old.delta = None;
+            old.compact();
         }
         if self.log.len() > self.limits.log {
             // A quarter at a time, so the log isn't shifted on every batch.
@@ -324,6 +418,9 @@ impl Central {
     pub fn catch_up(model: &Model, came: &[Changeset]) -> Result<Model, String> {
         let mut m = model.clone();
         for c in came {
+            if c.kind != Kind::Commit {
+                continue;
+            }
             let delta = c.delta.as_ref().ok_or_else(|| format!("version {} no longer keeps what it changed: read the head", c.version))?;
             m = crate::cowork::apply(&m, delta).map_err(|e| format!("version {}: {e}", c.version))?;
         }
@@ -487,9 +584,10 @@ fn overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
 
 /// Whether a shared batch may hold each of its commands ([`Rejected::Refused`] when not). A script's line that doesn't read is
 /// left for the run to report. The session's own fence ([`Session::no_files`]) stays on as the backstop.
-pub(crate) fn admit(batch: &Batch) -> Result<(), Rejected> {
+fn admit(batch: &Batch, root: Option<&std::path::Path>) -> Result<(), Rejected> {
+    let folder = root.is_some();
     match batch {
-        Batch::Commands(list) => list.iter().try_for_each(|(id, p)| admit_one(id, p, false)),
+        Batch::Commands(list) => list.iter().try_for_each(|(id, p)| admit_one(id, p, false, folder)),
         Batch::Script(text) => {
             for line in text.lines() {
                 let Ok(Some(l)) = script_line(line) else { continue };
@@ -501,7 +599,7 @@ pub(crate) fn admit(batch: &Batch) -> Result<(), Rejected> {
                         Err(_) => continue,
                     }
                 };
-                admit_one(l.command, &params, true)?;
+                admit_one(l.command, &params, true, folder)?;
             }
             Ok(())
         }
@@ -513,7 +611,7 @@ fn is_reference(v: &Value) -> bool {
     v.as_str().is_some_and(|s| (s.starts_with('@') && !s.starts_with("@@")) || (s.starts_with('$') && !s.starts_with("$$")))
 }
 
-fn admit_one(id: &str, params: &Value, script: bool) -> Result<(), Rejected> {
+fn admit_one(id: &str, params: &Value, script: bool, folder: bool) -> Result<(), Rejected> {
     let refused = |why: String| Err(Rejected::Refused { command: id.to_string(), why });
     let Some(c) = find(id) else {
         return refused("not one of BIMCraft's own commands: a shared batch holds no plugin's or unknown command".into());
@@ -525,7 +623,13 @@ fn admit_one(id: &str, params: &Value, script: bool) -> Result<(), Rejected> {
         return refused("it works on a session's own state (undo, Edit Group), which no batch carries".into());
     }
     if let Some(what) = dry_run_refuses(c, params) {
-        return refused(format!("it would {what}, which a shared batch never does"));
+        if folder {
+            if let Err(why) = folder::files::check(c.id, params) {
+                return refused(why);
+            }
+        } else {
+            return refused(format!("it would {what}, which a shared batch never does"));
+        }
     }
     if script && c.files == Files::Conditional && map.values().any(is_reference) {
         return refused("a reference in the params of a command that may touch a file".into());
@@ -546,6 +650,7 @@ struct Line {
 /// element the pending work made is named through the reply that gave it, never by the id it got here.
 pub struct Replica {
     pub author: String,
+    staging: Option<folder::files::Staging>,
     version: u64,
     session: Session,
     /// The head this copy was taken from.
@@ -571,6 +676,7 @@ impl Replica {
         session.no_files = true;
         Replica {
             author: author.to_string(),
+            staging: None,
             version: central.version(),
             session,
             base: central.head(),
@@ -612,8 +718,18 @@ impl Replica {
     /// changed the copy or what the session makes things in. A number or GUID naming an element the pending work made is sent
     /// as a reference to the reply that gave it; one no reply holds is refused, since the authority will give it anew.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, String> {
-        admit(&Batch::Commands(vec![(id.to_string(), params.clone())])).map_err(refusal)?;
-        let sent = self.rewrite(params, &|s: &str| {
+        let result = (|| {
+            let mut params = params.clone();
+            self.stage_params(id, &mut params, false)?;
+            self.run_staged(id, &params)
+        })();
+        self.prune_staging();
+        result
+    }
+
+    fn run_staged(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+        admit_one(id, params, false, self.session.central_root.is_some()).map_err(refusal)?;
+        let sent = self.rewrite(params, folder::files::names_by_stem(id), &|s: &str| {
             if s.starts_with('@') || s.starts_with('$') { Some(format!("{}{s}", &s[..1])) } else { None }
         })?;
         let (before, made_in) = (Arc::clone(&self.session.model), self.session.made_in());
@@ -631,7 +747,16 @@ impl Replica {
     /// Runs a script on the copy, all or nothing, and keeps its lines as pending work when it changed anything. Its names are
     /// kept apart from other scripts' (`@a` becomes `@s0_a`), so two scripts may use the same ones.
     pub fn script(&mut self, text: &str) -> Result<Vec<Value>, String> {
-        admit(&Batch::Script(text.to_string())).map_err(refusal)?;
+        if self.session.central_root.is_none() {
+            return self.script_staged(text);
+        }
+        let result = self.stage_script(text).and_then(|staged| self.script_staged(&staged));
+        self.prune_staging();
+        result
+    }
+
+    fn script_staged(&mut self, text: &str) -> Result<Vec<Value>, String> {
+        admit(&Batch::Script(text.to_string()), self.session.central_root.as_deref()).map_err(refusal)?;
         let k = self.scripts;
         let mut parsed = Vec::new();
         for (n, line) in text.lines().enumerate() {
@@ -653,7 +778,8 @@ impl Replica {
         let mut lines = Vec::new();
         for (i, (name, command, params)) in parsed.into_iter().enumerate() {
             let name = name.map_or_else(|| format!("r{}", self.lines.len() + i), |n| format!("s{k}_{n}"));
-            lines.push(Line { name, command, params: self.rewrite(&params, &rename)? });
+            let params = self.rewrite(&params, folder::files::names_by_stem(&command), &rename)?;
+            lines.push(Line { name, command, params });
         }
         let (before, made_in) = (Arc::clone(&self.session.model), self.session.made_in());
         let replies = self.session.script_atomic(text)?;
@@ -670,10 +796,22 @@ impl Replica {
     /// The batches taken since this copy's version; then the copy is the head with the pending work run again on it. When the
     /// pending work no longer runs there, the copy stays as it was, and the error says why.
     pub fn pull(&mut self, central: &Central) -> Result<Vec<Changeset>, String> {
+        self.pull_with(central, |replica| {
+            replica.refresh(central);
+            Ok(())
+        })
+        .map(<[Changeset]>::to_vec)
+    }
+
+    fn pull_with<'a>(
+        &mut self,
+        central: &'a Central,
+        refresh: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<&'a [Changeset], String> {
         if self.version > central.version() {
             return Err(format!("this copy is at version {}, later than the authority's {}", self.version, central.version()));
         }
-        let Some(came) = central.changes_since(self.version).map(<[Changeset]>::to_vec) else {
+        let Some(came) = central.changes_since(self.version) else {
             if !self.lines.is_empty() {
                 return Err(format!(
                     "the authority no longer keeps the batches between version {} and {}, so the pending work cannot be checked \
@@ -682,16 +820,16 @@ impl Replica {
                     central.floor()
                 ));
             }
-            self.refresh(central);
-            return Ok(central.history().to_vec());
+            refresh(self)?;
+            return Ok(central.history());
         };
         if self.lines.is_empty() {
-            self.refresh(central);
+            refresh(self)?;
             return Ok(came);
         }
         let (model, base, version, made_in) =
             (Arc::clone(&self.session.model), Arc::clone(&self.base), self.version, self.session.made_in());
-        self.refresh(central);
+        refresh(self)?;
         self.session.make_in(self.pending_in.clone().unwrap_or_default());
         match self.session.script_atomic(&self.pending()) {
             Ok(replies) => {
@@ -720,6 +858,7 @@ impl Replica {
         self.pending_in = None;
         self.scripts = 0;
         self.remap();
+        self.prune_staging();
         Ok(accepted)
     }
 
@@ -733,6 +872,7 @@ impl Replica {
         self.scripts = 0;
         self.refresh(central);
         self.remap();
+        self.prune_staging();
     }
 
     /// The copy caught up with the head: the deltas since its version applied to the head it was taken from
@@ -744,9 +884,13 @@ impl Replica {
             .and_then(|came| Central::catch_up(&self.base, came).ok())
             .map(Arc::new);
         let head = caught.unwrap_or_else(|| central.head());
+        self.adopt_head(head, central.version());
+    }
+
+    fn adopt_head(&mut self, head: Arc<Model>, version: u64) {
         self.session.adopt((*head).clone());
         self.base = head;
-        self.version = central.version();
+        self.version = version;
     }
 
     /// Whether the copy or what it makes things in changed since `before` and `made_in`.
@@ -806,7 +950,7 @@ impl Replica {
 
     /// `params` as a pending line holds them: an element the pending work made named by its reference, and every other string
     /// as `string` says (escaped for a command, renamed for a script), or itself.
-    fn rewrite(&self, params: &Value, string: &dyn Fn(&str) -> Option<String>) -> Result<Value, String> {
+    fn rewrite(&self, params: &Value, literal_name: bool, string: &dyn Fn(&str) -> Option<String>) -> Result<Value, String> {
         let unnamed = |what: String| {
             Err(format!(
                 "{what} was made by this copy's pending work and no reply names it, so the authority would give it anew: push first, \
@@ -827,10 +971,23 @@ impl Replica {
                     None => string(s).map_or_else(|| params.clone(), Value::String),
                 }
             }
-            Value::Array(a) => Value::Array(a.iter().map(|x| self.rewrite(x, string)).collect::<Result<_, _>>()?),
-            Value::Object(o) => {
-                Value::Object(o.iter().map(|(k, x)| Ok((k.clone(), self.rewrite(x, string)?))).collect::<Result<_, String>>()?)
-            }
+            Value::Array(a) => Value::Array(a.iter().map(|x| self.rewrite(x, false, string)).collect::<Result<_, _>>()?),
+            Value::Object(o) => Value::Object(
+                o.iter()
+                    .map(|(k, x)| {
+                        let value = if literal_name
+                            && k == "name"
+                            && let Some(name) = x.as_str()
+                        {
+                            // A file stem can match a pending element's number or GUID.
+                            string(name).map_or_else(|| x.clone(), Value::String)
+                        } else {
+                            self.rewrite(x, false, string)?
+                        };
+                        Ok((k.clone(), value))
+                    })
+                    .collect::<Result<_, String>>()?,
+            ),
             _ => params.clone(),
         })
     }

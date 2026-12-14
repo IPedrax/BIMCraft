@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::family::DocId;
+use crate::family::doc::FamilyDoc;
 use crate::family::exists::{Asking, Choice, Overwrite};
 
 impl App {
@@ -74,7 +75,11 @@ impl App {
             Err(why) => return self.family_result(Err(why)),
         };
         if self.session.model.families.contains_key(name.as_str()) {
-            if self.family_loads_unchanged(&params) {
+            // As egui: the project's family opened as a document may already be this draft, so loading it changes nothing.
+            let same = FamilyDoc::from_project(id, &self.session.model, &name)
+                .and_then(|p| p.definition())
+                .is_ok_and(|d| params["definition"] == d);
+            if same || self.family_loads_unchanged(&params) {
                 if close {
                     self.families.remove(id);
                 }
