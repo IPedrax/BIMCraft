@@ -7788,7 +7788,7 @@ fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>,
 fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
-        Some(e) if !graphics::drawn(e.category()) => {
+        Some(e) if !graphics::draws(m, e) => {
             Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
         }
         Some(_) => Ok(m.guid(id)),

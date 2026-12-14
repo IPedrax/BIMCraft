@@ -492,6 +492,7 @@ Visibility/Graphics lists each tab's categories alphabetically by the name the i
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
+The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) among them.
 Styles hold `foreground` and `background` as optional `{pattern: name | null, color: [r,g,b]}` layers, alongside the existing
 `fill` colour. Element, filter and category precedence resolves each layer separately. Plans, reflected ceiling plans, section
 cuts and regions draw the layers with the same bounded pattern renderer as filled region types; the pattern's drafting/model
@@ -556,7 +557,12 @@ view on a sheet whose view has a camera shows its name alone. A camera edit whil
 camera (`Orbit::camera`), so the next frame stands the view from the model and the settled hand has nothing old to write back. A
 camera view's mark is drawn on its level's plan
 (`render::camera_mark`, the level from `Model::camera_level`): a symbol at its eye, a dashed line to what it looks at, pickable so a right
-click opens the view (`Action::OpenView`) or a double click does. Orbiting, panning or zooming a camera view writes its eye and target back
+click opens the view (`Action::OpenView`) or a double click does. The mark is of the annotation category `camera`, Cameras in
+Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it to a `View3D` with a camera, while `Element::category`
+stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
+`graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
+neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
+`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`. Orbiting, panning or zooming a camera view writes its eye and target back
 once the hand and the wheel have let it be (`view3d` reads the on-screen `Camera::eye` back into the view), so leaving it and returning comes
 back to where it was left. A camera moved elsewhere — its mark dragged on a plan, a command, undo — moves the view already showing
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the

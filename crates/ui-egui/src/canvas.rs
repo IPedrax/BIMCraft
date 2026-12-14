@@ -2120,9 +2120,9 @@ impl BimApp {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
         // Drafting a stair, the stairs there offer only their location lines' corners; Tab's wall face holds while the pointer is on it.
         let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
-        // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye.
+        // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye, where the plan draws it.
         if snaps.endpoint
-            && let Some((id, eye)) = render::camera_at(m, level, v, at)
+            && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
         {
             return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
         }
@@ -2158,7 +2158,7 @@ impl BimApp {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
         let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
         if snaps.endpoint
-            && let Some((id, eye)) = render::camera_at(m, level, v, at)
+            && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
             && !avoid.contains(&id)
         {
             return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
