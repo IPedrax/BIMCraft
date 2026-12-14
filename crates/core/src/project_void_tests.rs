@@ -328,7 +328,24 @@ fn the_tool_picks_a_void_only_cutter_by_its_outline_and_a_sleeping_tie_by_its_pl
 }
 
 #[test]
-fn cut_geometry_refuses_a_curtain_wall_and_a_file_with_such_a_cut_opens_without_it() {
+fn a_void_must_reach_the_wall_where_it_leans_at_the_cut_height() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "height": 3000, "slant": 30}))["ids"][0].as_u64().unwrap();
+    cutter_family(&mut s, "Cutter", true);
+    // At 1200 the wall has leant 693 mm. The void's nearest edge is 300 mm from the foot.
+    let c = place(&mut s, "Cutter", [3000.0, 700.0]);
+    let section = |s: &mut Session| filled(s, w, [0.0, 700.0], [8000.0, 700.0]);
+    assert!(section(&mut s)(3000.0, 1200.0));
+    cut(&mut s, w, c).unwrap();
+    assert!(!section(&mut s)(3000.0, 1200.0));
+    assert!(section(&mut s)(2000.0, 1200.0));
+    // At the foot's centre line, the same void ends before the solid even at its lowest height.
+    let miss = place(&mut s, "Cutter", [2000.0, 0.0]);
+    assert!(cut(&mut s, w, miss).is_err());
+}
+
+#[test]
+fn cut_geometry_refuses_a_curtain_wall() {
     let mut s = Session::new();
     run(
         &mut s,
@@ -340,13 +357,6 @@ fn cut_geometry_refuses_a_curtain_wall_and_a_file_with_such_a_cut_opens_without_
     let c = place(&mut s, "Cutter", [3000.0, 0.0]);
     let e = cut(&mut s, cw, c).unwrap_err();
     assert!(e.contains("is a curtain wall"), "{e}");
-    // As a build before it was refused could save it: the curtain wall naming the cutter.
-    let g = s.model.guid(c);
-    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    file["elements"][cw.to_string()]["void_cuts"] = json!([g]);
-    let (m, left_out) = crate::model::Model::read(&file.to_string()).unwrap();
-    assert!(m.wall(cw).unwrap().void_cuts.is_empty(), "the cut is left out");
-    assert_eq!(left_out, vec![format!("/elements/{cw}/void_cuts/0")]);
 }
 
 #[test]
@@ -360,6 +370,7 @@ fn a_cut_kept_after_its_wall_became_a_curtain_one_is_warned_of_and_uncut_takes_i
     let w = wall(&mut s);
     cutter_family(&mut s, "Cutter", true);
     let c = place(&mut s, "Cutter", [3000.0, 0.0]);
+    let plain = s.model.wall(w).unwrap().type_name.clone();
     // Cut while the wall is a plain one: no warning.
     cut(&mut s, w, c).unwrap();
     assert!(!s.model.warnings().iter().any(|x| x.contains("Cut Geometry")), "{:?}", s.model.warnings());
@@ -369,6 +380,14 @@ fn a_cut_kept_after_its_wall_became_a_curtain_one_is_warned_of_and_uncut_takes_i
     let said: Vec<String> = s.model.warnings().into_iter().filter(|x| x.contains("Cut Geometry")).collect();
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("is a curtain wall") && said[0].contains("`uncut_geometry`"), "{said:?}");
+    // A guest can open this project too, then restore the plain wall and its cut.
+    let mut guest = Session::new();
+    guest.model = crate::cowork::apply(&guest.model, &crate::cowork::whole(&s.model).unwrap()).unwrap().into();
+    assert_eq!(guest.model.wall(w).unwrap().void_cuts, [guest.model.guid(c)]);
+    assert!(guest.model.hosted_voids(w).is_empty());
+    run(&mut guest, "modify", json!({"id": w, "type": plain, "location": "centre"}));
+    assert!(!solid_at(&mut guest, w, 3000.0));
+    assert!(solid_at(&mut guest, w, 2000.0));
     // Uncut Geometry takes it off, and the warning goes with it.
     run(&mut s, "uncut_geometry", json!({"target": w, "cutter": c}));
     assert!(s.model.wall(w).unwrap().void_cuts.is_empty());

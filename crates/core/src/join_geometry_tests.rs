@@ -370,17 +370,40 @@ fn a_curtain_wall_and_a_wall_in_its_panel_are_refused_and_unjoin_still_takes_one
 }
 
 #[test]
-fn a_file_with_a_join_of_a_curtain_wall_opens_without_it_and_says_so() {
+fn a_slanted_wall_cuts_the_floor_where_the_wall_reaches_it() {
     let mut s = Session::new();
-    let cw = curtain_wall(&mut s);
-    let f = floor(&mut s, 300.0);
-    // As a build before they were refused could save it: the floor cut by the curtain wall.
-    let g = s.model.guid(cw);
-    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    file["elements"][f.to_string()]["joined_by"] = json!([g]);
-    let (m, left_out) = crate::model::Model::read(&file.to_string()).unwrap();
-    assert!(m.elements.get(f).unwrap().joined_by().is_empty(), "the join is left out");
-    assert_eq!(left_out, vec![format!("/elements/{f}/joined_by/0")]);
+    let w = run(&mut s, "wall", json!({"points": [[0, 1000], [6000, 1000]], "height": 3000, "slant": 30}))["ids"][0].as_u64().unwrap();
+    let f = floor(&mut s, 1300.0);
+    join(&mut s, w, f).unwrap();
+    // At mid-slab the wall has leant 693 mm from its base.
+    assert!(!solid(&mut s, f, 1690.0, 3000.0, 1200.0));
+    assert!(solid(&mut s, f, 1000.0, 3000.0, 1200.0));
+}
+
+#[test]
+fn a_join_suspended_by_a_curtain_type_survives_reload_and_cowork() {
+    for wall_cuts in [true, false] {
+        let (mut host, w, f) = crossing();
+        let plain = host.model.wall(w).unwrap().type_name.clone();
+        let (a, b) = if wall_cuts { (w, f) } else { (f, w) };
+        join(&mut host, a, b).unwrap();
+        run(
+            &mut host,
+            "type",
+            json!({"category": "wall", "name": "CW", "curtain": {"columns": {"segments": [2000]}, "rows": {"segments": [1000]}}}),
+        );
+        run(&mut host, "modify", json!({"id": w, "type": "CW", "location": "exterior-finish"}));
+        let (reopened, left_out) = crate::model::Model::read(&host.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(reopened.elements.get(b).unwrap().joined_by(), &[reopened.guid(a)]);
+        let mut guest = Session::new();
+        guest.model = crate::cowork::apply(&guest.model, &crate::cowork::whole(&host.model).unwrap()).unwrap().into();
+        assert_eq!(joined(&guest, b), vec![a]);
+        assert!(solid(&mut guest, f, 2000.0, 1000.0, 200.0));
+        run(&mut guest, "modify", json!({"id": w, "type": plain, "location": "centre"}));
+        assert_eq!(joined(&guest, b), vec![a]);
+        assert!(!solid(&mut guest, b, 2000.0, 1000.0, 200.0));
+    }
 }
 
 #[test]

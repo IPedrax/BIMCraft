@@ -366,7 +366,7 @@ msgstr "Registro de gaveta"
 
 #: crates/core/src/family.rs:4086
 #: crates/core/src/model.rs:5047
-#: crates/core/src/view3d.rs:2647
+#: crates/core/src/view3d.rs:2650
 msgid "Glass"
 msgstr "Vidro"
 
@@ -598,7 +598,7 @@ msgstr "Manta impermeável"
 #: crates/core/src/commands.rs:25053
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4086
-#: crates/core/src/model.rs:9006
+#: crates/core/src/model.rs:8970
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"

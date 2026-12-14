@@ -1855,9 +1855,8 @@ pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Re
     Ok(removed > 1000.0)
 }
 
-/// Element `id`'s own solids, each as the triangles of one closed mesh, before anything cuts it: a wall's prisms round its
-/// doors' and windows' rectangles, a floor's, a ceiling's or a roof's slabs ([`slab_solids`]); none for another kind. A
-/// wall's neighbours are found through `index` where there is one.
+/// The closed meshes used for cutting and joining, before other elements cut them. Use the same wall lofts
+/// as the view, including the ends of upright walls that follow a slanted neighbour.
 pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Vec<[P3; 3]>> {
     if let Some(Element::Component(c)) = m.elements.get(id) {
         let place = m.component_placement(c);
@@ -1880,7 +1879,11 @@ pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
             })
             .collect();
     }
+    let valid = |v: &Vec<[P3; 3]>| !v.is_empty() && v.iter().flatten().all(|p| p.iter().all(|x| x.is_finite()));
     let solids: Vec<Solid> = match m.elements.get(id) {
+        Some(Element::Wall(_)) if walls::slant::lofted(m, id, index) => {
+            return walls::slant::pieces(m, id, true, index).into_iter().filter(valid).collect();
+        }
         Some(Element::Wall(_)) => walls::prisms_in(m, id, true, index)
             .into_iter()
             .map(|p| Solid::Prism {
@@ -1905,7 +1908,7 @@ pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
             s.tris(&mut made);
             made.into_iter().map(|t| t.p).collect::<Vec<[P3; 3]>>()
         })
-        .filter(|v| !v.is_empty() && v.iter().flatten().all(|p| p.iter().all(|x| x.is_finite())))
+        .filter(valid)
         .collect()
 }
 

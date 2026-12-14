@@ -3031,7 +3031,7 @@ msgstr "Espaçamento do travamento entre vigotas"
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7511
+#: crates/core/src/model.rs:7478
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -18972,7 +18972,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7479
+#: crates/core/src/model.rs:7446
 msgid "Reading elements"
 msgstr ""
 
@@ -19022,7 +19022,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7523
+#: crates/core/src/model.rs:7490
 msgid "Reading the project"
 msgstr ""
 

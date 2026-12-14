@@ -139,6 +139,57 @@ fn moving_and_mirroring_a_selection_preserves_both_relations() {
 }
 
 #[test]
+fn excluding_model_group_members_omits_their_relations_until_restored() {
+    let (mut s, slab) = cut_and_join();
+    let group = id_of(&run(&mut s, "create_group", json!({"ids": slab.ids(), "name": "Joined slab"})));
+    slab.check_relations(&s.model);
+
+    let excluded = run(&mut s, "exclude_member", json!({"id": slab.cutter}));
+    assert_eq!(excluded["excluded"], json!([slab.cutter]));
+    let floor = s.model.elements.get(slab.floor).unwrap();
+    assert!(floor.void_cuts().unwrap().is_empty());
+    assert_eq!(floor.joined_by(), &[s.model.guid(slab.wall)]);
+    assert_eq!(openings(&s, slab.floor, 2000.0, 0.0), [true, false, false]);
+
+    let excluded = run(&mut s, "exclude_member", json!({"id": slab.wall}));
+    assert_eq!(excluded["excluded"], json!([slab.wall]));
+    run(&mut s, "move", json!({"id": group, "by": [0, 6000]}));
+    let floor = s.model.elements.get(slab.floor).unwrap();
+    assert!(floor.void_cuts().unwrap().is_empty());
+    assert!(floor.joined_by().is_empty());
+    assert_eq!(openings(&s, slab.floor, 2000.0, 6000.0), [false, false, false]);
+
+    let restored = run(&mut s, "restore_excluded", json!({"id": group}));
+    assert_eq!(restored["restored"], 2);
+    let floor = s.model.elements.get(slab.floor).unwrap();
+    assert_eq!(floor.void_cuts().unwrap().len(), 1);
+    assert_eq!(floor.joined_by().len(), 1);
+    assert_eq!(openings(&s, slab.floor, 2000.0, 6000.0), [true, true, false]);
+}
+
+#[test]
+fn editing_a_group_with_an_excluded_cutter_keeps_the_cut_and_saves_an_unjoin() {
+    let (mut s, slab) = cut_and_join();
+    let group = id_of(&run(&mut s, "create_group", json!({"ids": slab.ids(), "name": "Joined slab", "origin": [0, 0]})));
+    let other = run(&mut s, "model_group", json!({"type": "Joined slab", "at": [0, 6000]}));
+    let other_floor = other["members"][0].as_u64().unwrap();
+    assert_eq!(openings(&s, other_floor, 2000.0, 6000.0), [true, true, false]);
+
+    run(&mut s, "exclude_member", json!({"id": slab.cutter}));
+    run(&mut s, "edit_group", json!({"id": group}));
+    run(&mut s, "unjoin_geometry", slab.join_command());
+    run(&mut s, "finish_group", json!({}));
+    assert_eq!(openings(&s, slab.floor, 2000.0, 0.0), [false, false, false]);
+    assert_eq!(openings(&s, other_floor, 2000.0, 6000.0), [false, true, false]);
+
+    run(&mut s, "restore_excluded", json!({"id": group}));
+    let floor = s.model.elements.get(slab.floor).unwrap();
+    assert_eq!(floor.void_cuts().unwrap().len(), 1);
+    assert!(floor.joined_by().is_empty());
+    assert_eq!(openings(&s, slab.floor, 2000.0, 0.0), [false, true, false]);
+}
+
+#[test]
 fn central_refuses_a_stale_cut_on_the_slab_another_author_joined() {
     let (s, slab) = slab();
     let mut central = Central::new((*s.model).clone()).unwrap();

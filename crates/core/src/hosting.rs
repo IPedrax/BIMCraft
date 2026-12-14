@@ -655,6 +655,11 @@ impl Model {
                 _ => None,
             })
             .collect();
+        // A wall that changed to a curtain type keeps its explicit cuts, even across a reload.
+        // Leave them dormant until its own solid is back.
+        if !cuts.is_empty() && self.curtain_refusal(host).is_some() {
+            return out;
+        }
         for (id, voids) in self.explicit_voids(cuts, !matches!(e, Element::Wall(_))) {
             if !out.iter().any(|(by, _)| *by == id) {
                 out.push((id, voids));

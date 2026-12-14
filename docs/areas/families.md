@@ -1672,7 +1672,8 @@ the first pick, then exits the tool. Cut Plan keeps its shortcut CU.
 `cut_geometry {target, cutter}` takes element ids or GUIDs. Enable Cut with Voids When Loaded in the cutter's family
 and give it a void whose `cuts` is `host` or `both`. Together the voids must remove more than one cubic centimetre of
 the remaining material. A void already cutting its face host needs no explicit cut. Curtain walls and walls used as
-curtain panels cannot be cut this way.
+curtain panels cannot be cut this way. Changing a cut wall to a curtain type suspends the cut until the wall
+has a plain type again. You can still remove a suspended cut with Uncut Geometry.
 
 The target stores each cutter's GUID once in `void_cuts`. Moving a cutter away or disabling that family option suspends
 its cut until it applies again. A component supplies its own authored voids even when another component cuts its solids.

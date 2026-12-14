@@ -40,6 +40,8 @@ Pick the element that keeps its volume first, then the element it cuts. Tab cycl
 shows the picks and the status bar reports the result. Inspect the cut in a section or 3D. A section omits the seam
 where matching materials meet and draws it where they differ. Switch Join Order reverses the cut. Unjoin Geometry
 removes the relationship. A curtain wall or a wall used as a curtain panel cannot be joined.
+Changing a joined wall to a curtain type suspends the join and shows a warning. The join survives reopening and
+Co-Work sync. Switching back to a plain wall restores it, unless you use Unjoin Geometry to remove it.
 
 The commands `join_geometry`, `switch_join_order` and `unjoin_geometry` take `first` and `second` by id or GUID.
 A join stores the cutting element's GUID in the other element's `joined_by`. A cycle is refused. Moving the elements
