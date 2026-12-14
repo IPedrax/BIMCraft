@@ -240,6 +240,46 @@ fn openrouter_reads_its_model_list_from_the_router_and_offers_it() {
 }
 
 #[test]
+fn litellm_reads_the_proxys_chat_models_once_there_is_a_key_and_offers_them() {
+    let info = json!({"data": [
+        {"model_name": "gpt-4.1-mini", "model_info": {"mode": "chat"}},
+        {"model_name": "claude-sonnet", "model_info": {"mode": "chat"}},
+        {"model_name": "emb-small", "model_info": {"mode": "embedding"}},
+    ]})
+    .to_string();
+    let (mut h, net) = open(app, Fake::default().reply(200, info));
+    h.state_mut().assistant.provider = bimcraft_assistant::Provider::LiteLLM;
+    // No key yet: the proxy would only refuse, so nothing is asked.
+    settings(&mut h);
+    assert!(net.seen().is_empty(), "no request without a key");
+    assert!(h.state().assistant.catalog.is_none());
+    close_settings(&mut h);
+
+    h.state_mut().assistant.env = |name| match name {
+        "LITELLM_API_KEY" => Some("sk-litellm-0123456789".into()),
+        "LITELLM_API_BASE" => Some("http://localhost:4000/v1".into()),
+        _ => None,
+    };
+    settings(&mut h);
+    let until = Instant::now() + Duration::from_secs(20);
+    while h.state().assistant.catalog.is_none() {
+        assert!(Instant::now() < until, "the model list was not read: {:?}", h.state().assistant.catalog_problem);
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+    let seen = net.seen();
+    assert_eq!(seen[0].url, "http://localhost:4000/model/info", "the proxy from LITELLM_API_BASE, /v1 or not");
+    assert!(seen[0].headers.contains(&("Authorization".into(), "Bearer sk-litellm-0123456789".into())));
+    assert_eq!(
+        h.state().assistant.catalog.as_deref(),
+        Some(&["claude-sonnet".to_string(), "gpt-4.1-mini".to_string()][..]),
+        "chat models only, sorted"
+    );
+    h.get_by_label("Refresh");
+}
+
+#[test]
 fn a_window_that_lets_agents_only_read_lets_the_assistant_only_read() {
     let (mut h, _net) = open(app, wall_then_done());
     h.state_mut().agents.edit = false;
