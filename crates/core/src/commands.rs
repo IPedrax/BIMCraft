@@ -25,8 +25,8 @@ use crate::memory;
 use crate::model::{
     Annotation, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind,
     Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem,
-    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT,
-    Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
+    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE,
+    MAX_TEXT, Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
     Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
     RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot,
     Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading,
@@ -45,6 +45,8 @@ use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod cut_geometry;
+mod join_geometry;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -402,6 +404,52 @@ pub static ALL: &[Command] = &[
         work_plane::reference_plane,
     )
     .menu("Architecture > Reference Plane"),
+    edit(
+        "cut_geometry",
+        ui_msg!("Cut Geometry"),
+        &["GU"],
+        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Cut Geometry: the component's voids that cut a host (its family's \
+         void forms whose `cuts` is `both` or `host`) cut the target from now on, wherever the component stands: in plan, in section, \
+         in 3D and as an IFC opening. The family must be set to Cut with Voids When Loaded (`family` options \
+         `cut_with_voids_when_loaded`) and the voids must pass into the target when cut. The target keeps the cut while both stand \
+         (it lists the component in `void_cuts`); it does nothing while the flag is off or the voids miss the target, and goes \
+         with either's deletion. Uncut with `uncut_geometry`",
+        cut_geometry::cut_geometry,
+    ),
+    edit(
+        "uncut_geometry",
+        ui_msg!("Uncut Geometry"),
+        &[],
+        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Uncut Geometry: the component no longer cuts the target, as \
+         `cut_geometry` made it",
+        cut_geometry::uncut_geometry,
+    ),
+    edit(
+        "join_geometry",
+        ui_msg!("Join Geometry"),
+        &["JO"],
+        "{first, second} (each a wall, floor, roof or ceiling, by id or GUID) Join Geometry: `first` cuts `second` from now on, \
+         which loses what `first`'s own solids take of it, in section and in 3D (plans are as they were). They must meet: overlap, \
+         or share a face. `second` lists `first` in its `joined_by`; the join is kept while both stand, cutting nothing after an \
+         edit parts them (`warnings` says so), and goes with either's deletion. A pair is joined one way at a time \
+         (`switch_join_order` flips it), and a join that would close a loop of joins is refused, naming it. IFC: IfcRelConnectsElements, both bodies whole. Returns {first, second}",
+        join_geometry::join_geometry,
+    ),
+    edit(
+        "switch_join_order",
+        ui_msg!("Switch Join Order"),
+        &[],
+        "{first, second} (a joined pair, either way round) Switch Join Order: the one that was cut cuts the other. Returns \
+         {first, second}, `first` the one that cuts now",
+        join_geometry::switch_join_order,
+    ),
+    edit(
+        "unjoin_geometry",
+        ui_msg!("Unjoin Geometry"),
+        &[],
+        "{first, second} (a joined pair, either way round) Unjoin Geometry: neither cuts the other, as before `join_geometry`",
+        join_geometry::unjoin_geometry,
+    ),
     edit(
         "edit_work_plane",
         ui_msg!("Edit Work Plane"),
@@ -2562,7 +2610,7 @@ pub static ALL: &[Command] = &[
          component is in (else its insertion point's: `elements` says `room`, IFC references it in that space beside its storey); `cut_in_views` \
          overrides whether sections cut its forms, which by default its category says; `omniclass` is a number of digits and \
          dots (`23.30.20.17`) and a title, which IFC writes as a classification reference on its type; work_plane_based (off), \
-         always_vertical (on) and cut_with_voids_when_loaded (off) are kept for later and change nothing yet; shared (off) makes it a \
+         always_vertical (on); cut_with_voids_when_loaded (off) lets `cut_geometry` use its components' voids on a selected target; shared (off) makes it a \
          shared nested family (below); \
          a reply's `options` has them all), rename?, delete?: true, dry_run?, path?, definition?, save?, overwrite?: no|version|version_and_values, \
          shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
@@ -12334,6 +12382,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             params: BTreeMap::new(),
             host: None,
             panel: None,
+            void_cuts: Vec::new(),
         }));
         families.push(name);
         components.push(id);
@@ -14456,6 +14505,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
         .filter_map(|seg| match seg {
             [a, b] => Some(m.insert(Element::Wall(Wall {
                 params: Default::default(),
+                void_cuts: Vec::new(),
                 type_name: type_name.clone(),
                 level,
                 start: *a,
@@ -14470,6 +14520,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 attach_base,
                 room_bounding,
                 join: true,
+                joined_by: Vec::new(),
                 curtain: None,
                 panel_of: None,
                 slant,
@@ -14857,6 +14908,8 @@ fn floor(s: &mut Session, p: &Value) -> R {
         framing_angle: None,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
     }));
     let mut reply = json!({"id": id, "area_m2": area});
     if let Some(face) = outline {
@@ -14902,6 +14955,8 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         openings,
         offset,
         sketch,
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
     }));
     Ok(json!({"id": id, "area_m2": area}))
 }
@@ -16200,6 +16255,8 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 shape: Default::default(),
                 framing: None,
                 imported: None,
+                void_cuts: Vec::new(),
+                joined_by: Vec::new(),
             };
             let mut slope = 0.0;
             if plan.shape != crate::shell::Shape::Flat {
@@ -19868,6 +19925,8 @@ fn roof(s: &mut Session, p: &Value) -> R {
         extrusion,
         sketch,
         shape: Default::default(),
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
         framing: None,
     };
     // Its sketch lines' slopes are its edges', unless it is given `slopes`.
@@ -20011,12 +20070,15 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         extrusion: None,
         sketch: Vec::new(),
         shape: Default::default(),
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
         framing: None,
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {
         Element::Wall(Wall {
             params: Default::default(),
+            void_cuts: Vec::new(),
             type_name: type_name.clone(),
             level,
             start,
@@ -20031,6 +20093,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             attach_base: Some(host),
             room_bounding: true,
             join: true,
+            joined_by: Vec::new(),
             curtain: None,
             panel_of: None,
             slant: 0.0,
@@ -26808,8 +26871,23 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         hosts.insert(m.guid(from), m.guid(id));
         made.push(id);
     }
-    // Copied walls attached to roofs or floors copied with them attach to the copies.
+    // Copied walls attached to roofs or floors copied with them attach to the copies, and are cut by the copies of the
+    // components that cut them (Cut Geometry, T23).
     for id in &made {
+        let wall = m.wall(*id).is_some();
+        if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
+            cuts.retain_mut(|g| match hosts.get(g) {
+                Some(copy) => {
+                    *g = *copy;
+                    true
+                }
+                None => wall, // Preserve the established copy behavior for wall ties.
+            });
+        }
+        // Copied with what cuts it, a copy is cut by that one's copy; copied alone, by nothing.
+        if let Some(list) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
+            list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
+        }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
@@ -28955,6 +29033,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .iter()
         .flat_map(|g| lookup.referrers(g))
         .filter(|id| match m.elements.get(*id) {
+            Some(e)
+                if e.void_cuts().is_some_and(|cuts| cuts.iter().any(|g| gone.contains(g)))
+                    || e.joined_by().iter().any(|g| gone.contains(g)) =>
+            {
+                true
+            }
             Some(Element::Wall(w)) => w.attach_top.is_some_and(|g| gone.contains(&g)) || w.attach_base.is_some_and(|g| gone.contains(&g)),
             Some(Element::Column(col) | Element::StructuralColumn(col)) => {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
@@ -29027,6 +29111,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         }
     }
     for id in ties {
+        if let Some(joins) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
+            joins.retain(|g| !gone.contains(g));
+        }
+        if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
+            cuts.retain(|g| !gone.contains(g));
+        }
         match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => {
                 if w.attach_top.is_some_and(|g| gone.contains(&g)) {
@@ -29223,8 +29313,15 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
     }
-    // Walls attached to a roof or a floor that goes come loose, and roofs running into one end nowhere.
+    // Walls attached to a roof or a floor that goes come loose, and roofs running into one end nowhere; a wall forgets the
+    // voids that cut it and go.
     for e in m.elements.values_mut() {
+        if let Some(cuts) = e.void_cuts_mut() {
+            cuts.retain(|g| !gone.contains(g));
+        }
+        if let Some(list) = e.joined_by_mut() {
+            list.retain(|g| !gone.contains(g));
+        }
         let ties = match e {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],
             Element::Column(col) | Element::StructuralColumn(col) => vec![&mut col.attach_top, &mut col.attach_base],

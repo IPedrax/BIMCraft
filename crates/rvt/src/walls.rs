@@ -376,6 +376,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             let (start, end, arc) = if flip == Some(true) { (end, start, -arc) } else { (start, end, arc) };
             let wall = Wall {
                 params: Default::default(),
+                void_cuts: Vec::new(),
                 type_name,
                 level,
                 start,
@@ -390,6 +391,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 attach_base: None,
                 room_bounding: true,
                 join: true,
+                joined_by: Vec::new(),
                 curtain: None,
                 panel_of: None,
                 slant: 0.0,

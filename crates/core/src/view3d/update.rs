@@ -453,6 +453,8 @@ fn copy_of(
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Option<ComponentInstance> {
     match e {
+        // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
+        Element::Component(c) if !c.void_cuts.is_empty() => None,
         Element::Component(c) => {
             let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
             let shape = match keys.get(&key) {

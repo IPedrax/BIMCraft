@@ -1479,7 +1479,8 @@ family is on a plane is refused by the project on Load into Project, said in the
   when `component` is given no `offset` (Revit's Default Elevation); finite and within `MAX_COORD`. A component placed keeps
   its offset, so changing it moves nothing. An adaptive one (`Model::placed_by_points`, by `component` or `adaptive_place`)
   never takes it: Revit places it by its points alone.
-- `cut_with_voids_when_loaded` (off) is stored only: a project's voids cutting a component will read it (T23).
+- `cut_with_voids_when_loaded` (off): its components' voids that cut a host may cut a selected project element, once Cut Geometry
+  names them (*Cut Geometry in the project*, below); while it is off, the cuts made sleep.
 - `shared` (off) makes the family a shared nested family when another nests it (*Nested families*, below).
 - `cut_in_views`: none, a section cuts the family's forms as its category says (`Category::cut`); `true` or `false`
   overrides that. `Family::cuts_in_views` is the one place that decides, for a component's solids in the 3D scene
@@ -1626,7 +1627,7 @@ rule, as a door's in its wall; `Family::face_voids`), and reaches into its host 
 there; a `forms` void cuts the family's own forms alone. Before, a `both` void listed after a solid it overlapped cut the
 face no more (T22's order rule, which F10d dropped for walls only); Place on Face came with 18, so no file needs a step.
 There is no option: any face-hosted component's such voids cut, whatever
-`cut_with_voids_when_loaded` says, which is about the project's voids cutting a component; and a work plane-based family's
+`cut_with_voids_when_loaded` says, which is about a component cutting what it doesn't stand on (*Cut Geometry in the project*); and a work plane-based family's
 void that cuts none of its forms is not warned of as cutting nothing. `Model::face_voids` gives a component's voids placed
 where it stands (mirrored, on its face's frame), `Model::hosted_voids` those of everything on a host's faces (found through
 the lookup's referrers, so an edit of the component or the host makes the other again in the 3D scene). A wall's go with its
@@ -1640,7 +1641,27 @@ top face (`render::slab_holes`), its edge and the floor's surface pattern left o
 ceiling's underside; a plan's cut through a wall clears it where it passes through the voids, as a door's do. IFC writes an
 `IfcOpeningElement` for each component whose voids reach its host (`view3d::reaching_voids`), its body the voids as closed
 face sets in the host's frame, and an `IfcRelVoidsElement` to the `IfcSlab`, `IfcRoof`, `IfcCovering` or `IfcWall`. Nothing
-new is in a file. A void family placed alone (T23) and Cut Geometry are not here.
+new is in a file.
+
+### Cut Geometry in the project
+
+In Modify > Geometry choose Cut Geometry (GU). In a plan select a wall, floor, roof, ceiling or component, then the
+component that supplies the voids. The tool draws the cutters' outlines and insertion marks so that a family made only
+of voids can be picked. Uncut Geometry removes a cut even when the cutter no longer intersects the target. Esc releases
+the first pick, then exits the tool. Cut Plan keeps its shortcut CU.
+
+`cut_geometry {target, cutter}` takes element ids or GUIDs. Enable Cut with Voids When Loaded in the cutter's family
+and give it a void whose `cuts` is `host` or `both`. Together the voids must remove more than one cubic centimetre of
+the remaining material. A void already cutting its face host needs no explicit cut. Curtain walls and walls used as
+curtain panels cannot be cut this way.
+
+The target stores each cutter's GUID once in `void_cuts`. Moving a cutter away or disabling that family option suspends
+its cut until it applies again. A component supplies its own authored voids even when another component cuts its solids.
+`uncut_geometry {target, cutter}` or deleting either element removes the relationship. Copying both elements together
+links the copies. Saving, reopening and undo preserve the relationship.
+
+IFC writes an opening on each product whose material the tool removes, including shared parts of an assembly. Import
+keeps the opening on that product even when another occurrence occupies exactly the same space.
 
 ## Plan symbols
 

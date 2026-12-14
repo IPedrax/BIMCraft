@@ -79,7 +79,13 @@ impl ComponentInstance {
 
 impl SharedComponents {
     pub(crate) fn key(model: &Model, c: &Component) -> Key {
-        model.shape_key(c)
+        let mut key = model.shape_key(c);
+        if !c.void_cuts.is_empty() {
+            // A cutter acts in world coordinates. Identical types can have different holes, even with the same cutter.
+            let place = model.component_placement(c);
+            key.3.push_str(&serde_json::to_string(&(place.origin, place.axes, &c.void_cuts)).unwrap_or_default());
+        }
+        key
     }
 
     /// Build each local shape once. No triangles are placed or copied for the instances here.
@@ -187,7 +193,7 @@ impl<'a> Components<'a> {
 
     /// [`Components::heights`] of a component of the model's.
     pub(crate) fn heights_of(&mut self, c: &'a Component) -> (f64, f64) {
-        if !c.params.is_empty() || c.host.is_some() {
+        if !c.params.is_empty() || c.host.is_some() || !c.void_cuts.is_empty() {
             return self.heights(c);
         }
         let base = self.model.elevation(c.level) + c.offset;
@@ -204,15 +210,21 @@ impl<'a> Components<'a> {
     }
 
     fn key(&self, c: &Component) -> Key {
-        self.model.shape_key(c)
+        SharedComponents::key(self.model, c)
     }
 
     /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
     fn local(&mut self, c: &Component) -> &[Piece] {
         let model = self.model;
-        self.local
-            .entry(self.key(c))
-            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
+        self.local.entry(self.key(c)).or_insert_with_key(|key| {
+            let build = || model.component_family_pieces(c);
+            if c.void_cuts.is_empty() {
+                return model.derived.shape(&model.families, key, build);
+            }
+            // Only the uncut family shape survives a change of model. A tool can move without changing its target.
+            let own = model.derived.shape(&model.families, &model.shape_key(c), build);
+            crate::project_geometry::cut_pieces(model, c, &own).map(std::sync::Arc::new).unwrap_or(own)
+        })
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
