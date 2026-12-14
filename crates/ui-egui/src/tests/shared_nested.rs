@@ -70,6 +70,45 @@ fn in_an_elevation_tab_reaches_a_shared_nested_instance_after_its_host() {
 }
 
 #[test]
+fn elevation_tab_steps_from_the_host_to_its_nested_instance_then_to_the_concealed_owner() {
+    let mut h = app(&format!(
+        "{FRONT}\n{}\n{}",
+        r#"family {"name":"Rear Box","category":"generic","types":{"Standard":{}},"forms":[{"profile":[[0,0],[600,0],[600,400],[0,400]],"to":800}]}"#,
+        r#"component {"family":"Rear Box","type":"Standard","at":[5000,600]}"#
+    ));
+    let cabinet = find(&h, |e| matches!(e, Element::Component(c) if c.family == "Cabinet"));
+    let rear = find(&h, |e| matches!(e, Element::Component(c) if c.family == "Rear Box"));
+    let handle = handle(&h);
+    let front = find(&h, |e| matches!(e, Element::Elevation(_)));
+    h.state_mut().open_sheet(Sheet::Section(front));
+    h.run();
+    h.run();
+    let at = h.state().screen(P2(FRONT_HANDLE[0] - 4000.0, FRONT_HANDLE[2]));
+
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [cabinet]);
+    h.hover_at(at);
+    h.run();
+
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().project_tab.current(), Some(handle));
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [handle]);
+
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().project_tab.current(), Some(rear));
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [rear]);
+
+    h.state_mut().face_cycle = true;
+    h.run();
+    assert_eq!(h.state().project_tab.current(), Some(handle));
+    key(&mut h, Key::Escape);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [cabinet]);
+}
+
+#[test]
 fn in_3d_tab_reaches_a_shared_nested_instance_after_its_host() {
     let mut h = app(FRONT);
     let cabinet = find(&h, |e| matches!(e, Element::Component(_)));

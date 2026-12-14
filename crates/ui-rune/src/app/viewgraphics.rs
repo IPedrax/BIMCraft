@@ -38,7 +38,7 @@ impl App {
         };
         let m = std::sync::Arc::clone(&self.session.model);
         let picked: Vec<Id> =
-            self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| graphics::drawn(e.category()))).collect();
+            self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| graphics::draws(&m, e))).collect();
         if picked.is_empty() {
             self.message = Some(t("select what to hide first").to_string());
             return true;

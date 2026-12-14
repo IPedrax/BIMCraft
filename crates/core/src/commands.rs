@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
-use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry, TitleBlockEntry};
+use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
 use crate::geom::{self, P2};
 use crate::graphics::{self, Graphics, Group, Look, Override, ViewTemplate};
@@ -183,8 +183,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Insert from File"),
         &[],
         "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
-         (their ids there), else all of them, and what they point at that this project hasn't (a level they stand on is \
-         this project's of the same name, where it has one). Each keeps its id unless this project has that id, and its GUID \
+         (their ids there), else all of them, and what they point at that this project hasn't (a level not asked for is \
+         this project's of the same name, where it has one). A whole file reuses a level of the same name only at the same \
+         elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
+         Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
          copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
          types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
@@ -455,7 +457,7 @@ pub static ALL: &[Command] = &[
         "import_mesh",
         ui_msg!("Import Mesh"),
         &[],
-        "{path, level?, at?: [x, y], units?, up?} brings in the 3D objects of an OBJ (with the MTL library it names) or a glTF \
+        "{path, name?, level?, at?: [x, y], units?, up?} uses `name` for otherwise unnamed families and brings in the 3D objects of an OBJ (with the MTL library it names) or a glTF \
          2.0 (`.gltf` with its buffers, or `.glb`): each object of the file (an OBJ's `o` or `g`, a glTF's node with a mesh) a \
          Generic Model family of its name, made of its triangles grouped by material, and placed where the file has it, on \
          `level` (the lowest by default) with the file's origin on `at` (the project's origin unless given). `units` of an \
@@ -503,7 +505,7 @@ pub static ALL: &[Command] = &[
         "image",
         ui_msg!("Image"),
         &[],
-        "{path | picture, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture in the plans of `level` (the \
+        "{path | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
          first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG or JPEG file (`path`, taken into \
@@ -1964,57 +1966,38 @@ pub static ALL: &[Command] = &[
         ui_msg!("Sheet"),
         &[],
         "{number?, name?, size?: ISO A0–A4|ISO B1–B4|ARCH A–E|ARCH E1–E3|ANSI A–E|SUPER B|width x height in mm, \
-         orientation?: landscape|portrait, title_block?, fields?: {KEY: text}} a sheet of paper (A3 landscape by default), \
-         with a title block: the built-in one, or the project's `title_block` of that name (see `title_block`), its sheet \
-         fields filled in from `fields`, or with `title_block` \"none\" (or false) none at all: no border, title box or \
-         folding marks, for one drawn on the sheet itself; named sizes landscape, custom ones as given, 100 to 1219.2 mm a \
-         side and, with a title block, wide enough for the standard's title block and margins (210 mm, 211.75 under ANSI); \
-         `portrait` swaps the paper's width and height and keeps the views where they are; numbers run A101, A102…. \
-         `modify` changes them later: `orientation` (landscape or portrait), `title_block` (\"\" or true for the built-in, \
-         \"none\" or false for none), `fields` (a key's value null to clear it)",
+         orientation?: landscape|portrait, title_block?, params?} a sheet, with a title block family placed on it at its \
+         paper's origin, as Revit's: `title_block` \"Family: Type\" (or the family's name), the project's first title block \
+         family without one (the Default Title Block, made from the standard, when it has none), or \"none\" (or false) for \
+         none at all. Its paper is the title block type's Sheet Width and Sheet Height: `size` and `orientation` pick the \
+         family's type of that paper (the standard's by default), and make one (Revit's New Size) when it has none. A sheet \
+         with no title block is on paper of its own `size` and `orientation` (A3 landscape by default): named sizes \
+         landscape, custom ones as given, 100 to 1219.2 mm a side; `portrait` swaps the paper's width and height and keeps \
+         the views where they are. `params` are its values of the project parameters for sheets, which its title block's \
+         labels of them letter (`modify` changes them later). Numbers run A101, A102…. Returns {id, number, title_block: \
+         \"Family: Type\" or null}",
         new_sheet,
     ),
     edit_files(
         "title_block",
-        ui_msg!("Title Blocks"),
-        &[],
-        "{name?, like?, starter?, rename?, delete?: true, path?, units?: auto|mm|cm|m|in|ft, width?, height?, font?, drawing_area?, template_border?, sizes?, \
-         lines?, fills?, texts?, fields?} a title block of the project's own, as Revit's title block families with labels, which a sheet names to be \
-         drawn with it in its bottom right corner, inside the border, in place of the built-in title box. Without `name`, the \
-         project's title blocks, its title fields' values and the automatic fields. drawing_area [[left,bottom],[right,top]] is in sheet mm for automatic placement; template_border:true omits the standard frame and keeps fold marks. Other lengths are mm on paper from the title \
-         block's bottom left corner: `width` and `height` its box; `font` what letters its texts (Arial unless told; any the system has); `lines` [{points: [[x, y], …], closed?, pen?: 0 to 16 (1)}]; \
-         `fills` [{rings: [[[x, y], …], …]}], filled through (a logo); `texts` [{at: [x, y] on the baseline, text, size?: \
-         capitals mm (2.5), angle?: degrees, align?: left|center|right, width_factor?: 0.1 to 10 (1), color?: [r, g, b], \
-         wrap?: [width, height] mm, which wraps its words and shrinks it until it fits that box}]. A text may name fields as `{KEY}`: the automatic ones \
-         (PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE, DATE, SHEET_INDEX, SHEET_COUNT, REVISION) or the title block's `fields` \
-         [{key, label?, scope?: sheet|project, default?}]: a project field has one value for every sheet (`title_values`), a \
-         sheet field each sheet's own (`sheet`'s and `modify`'s `fields`). `path` reads a DXF (or a DWG, which the desktop and the \
-         command line read as DXF) drawn at full size on paper, in `units` (auto: the file's own, else mm): its lines, arcs, \
-         circles and polylines as lines, its solid hatches as fills, its texts as texts, moved to its extents' corner, which \
-         become its box; each key its texts name becomes a sheet field, or keeps the field it was. A new one starts as the \
-         built-in title box drawn as one (`like` another, or a `starter`: a ready-made one with the project's information in it, which the \
-         listing names: ISO 7200, ASME Y14.1 and NBR 16752 each for small papers and large ones, original layouts with their labels in the \
-         project's language), and what's given goes over it. `sizes` [\"A3\", \"ANSI D\", …] are the papers it is for: a sheet that names no \
-         title block is drawn with the first of the project's, by name, that lists its paper, else the built-in one; a sheet's `elements` \
-         say it as `title_block_by_size`. A starter lists its papers, so loading one changes how the sheets of those papers are drawn \
-         (`sizes: []` leaves it for sheets that name it). `logos` [{path | image, at: [x, y], width?, height?}] places pictures in it, under its \
-         lines and lettering: a `path` is a PNG or a JPEG file (kept in the project once, as a texture's picture is; a transparent PNG \
-         is over white), an `image` a picture of the project's; `at` is its bottom left corner and `width` or `height` its size in mm \
-         from the title block's bottom left corner (one alone keeps its proportions; up to 250 mm a side, 8 to a title block); the \
-         list replaces the block's, `[]` or null takes them all away",
+        ui_msg!("Title Block"),
+        &["TB"],
+        "{sheet?, type?, name?, starter?, path?, units?: auto|mm|cm|m|in|ft, sizes?} title blocks, as Revit's: families of the \
+         `title_block` category (`family` makes and edits one in full). With `sheet` (an id or a number), puts the title block \
+         `type` (\"Family: Type\", or a family's name for its type of the standard's paper, else its first) on that sheet at \
+         its paper's origin, in place of the one it has, or with `type` \"none\" takes it off; the sheet's paper is the \
+         type's. With `name`, makes a title block family of that name from a `starter` (a ready-made one: ISO 7200, ASME \
+         Y14.1 and NBR 16752 each for small papers and large ones, its labels in the project's language), from a DXF `path` \
+         (or a DWG, which the desktop and the command line read as DXF) drawn at full size on paper, in `units` (auto: the \
+         file's own, else mm): its lines, arcs, circles and polylines as lines, its solid hatches as fills and its texts as \
+         labels, or the built-in box; what it draws stands in the bottom right corner inside the standard's border, and a \
+         `{KEY}` its texts name becomes a label of a parameter of that name, or of the built-in one it is (SHEET_NUMBER is \
+         Sheet Number). `sizes` [\"A3\", \"A1\", …] are its types' papers (A3 without). Without either, the project's title \
+         block families and their types' papers, the built-in parameters every title block's labels read (Sheet Number, Sheet \
+         Name, Scale, Project Name, Client Name, …), which a sheet and the project's information fill in, and the starters",
         title_block,
         // The DXF or DWG `path` names, when it names one.
         Files::Conditional,
-    ),
-    edit(
-        "title_values",
-        ui_msg!("Title Block Values"),
-        &[],
-        "{values?: {KEY: text or null}} the project's values of its title blocks' project fields (and of an automatic field, \
-         DATE say, to give every sheet that instead): a key's null clears it. A key of the project's information (CLIENT, \
-         PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR, ORGANIZATION, ORGANIZATION_DESCRIPTION, BUILDING) \
-         sets that field of it, as `project_info` does. Without `values`, what they are, the information's among them",
-        title_values,
     ),
     edit(
         "place",
@@ -2258,11 +2241,12 @@ pub static ALL: &[Command] = &[
         "favorite",
         ui_msg!("Favorites"),
         &[],
-        "{action?: list|save|load|delete, kind?: material|family|title_block, name?, as?, replace?, path?} the user's favorites, \
-         kept in a file of their own (`path`; by default in their configuration folder) for every project to use: `save` the \
-         project's material, family or title block `name` (a material with the picture its texture is made of, a family with \
-         the materials it is made of, a title block with the pictures of its logos), under another name with `as`; `load` a favorite into the project, under another name with `as`, or over \
-         one it has already with `replace`; `delete` one from the favorites; `list` them (the default)",
+        "{action?: list|save|load|delete, kind?: material|family, name?, as?, replace?, path?} the user's favorites, kept in a \
+         file of their own (`path`; by default in their configuration folder) for every project to use: `save` the project's \
+         material or family `name` (a material with the picture its texture is made of, a family with the materials it is \
+         made of; a title block is a family), under another name with `as`; `load` a favorite into the project, under another \
+         name with `as`, or over one it has already with `replace` (a title block an older version kept comes in as a title \
+         block family); `delete` one from the favorites; `list` them (the default)",
         favorite,
         Files::Conditional,
     )
@@ -2534,8 +2518,10 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
@@ -2709,13 +2695,20 @@ pub static ALL: &[Command] = &[
         "symbol_set",
         ui_msg!("Load Symbol Set"),
         &[],
-        "{set: arei, names?: en|nl|fr} loads a set of families that are plan symbols and nothing else, each of one type \
-         `Standard` with no forms: `arei` is the Belgian AREI/RGIE's graphical symbols (Table 2.23: switches, sockets, light \
-         points, appliances, sources, domotics, protection), 76 families, switches in the switch category, sockets in outlet, \
-         luminaires in lighting and the rest generic. `names` is the language of their names, English, Dutch or French as the \
-         source prints them; as given none, French in a French project and English otherwise. A family the project has by \
-         that name stays as it is, so loading twice changes nothing; the reply lists `loaded` and `kept`. Place them as \
-         components",
+        "{set: iec60617, names?: en|nl|fr} loads a set of families drawn as plan symbols: `iec60617` (`arei`, its old name, \
+         still works) is IEC 60617's graphical symbols as the Belgian AREI/RGIE prints them (Table 2.23: switches, sockets, \
+         light points, appliances, sources, domotics, protection), 54 families, switches in the switch category, sockets in \
+         outlet, luminaires in lighting and the rest generic. Switch, Push button, Socket, Heater and Water heater are \
+         parametric, their variants types; the others have one type `Standard`. The socket and the large appliances \
+         (washing machine, tumble dryer, dishwasher, refrigerator, freezer) have 3D forms and a power connector; the rest are \
+         symbols only. Every family has instance parameters `Circuit` (text) and `Show Circuit` (yes/no), a label beside the \
+         symbol, and `Label Position` (0 right, 1 above, 2 left, 3 below), and `Symbol Offset X` and `Symbol Offset Y` (mm, \
+         0), which move the plan symbol and its labels off the component's point in its own axes (x along it, y to its left, \
+         flipped when mirrored) while its 3D forms, connectors and point stay; switches also `Circuit 2` and `Show Circuit 2`; \
+         appliances drawn with a lead have `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). `names` is the language of their \
+         names, English, Dutch or French as the source prints them; as given none, French in a French project, Dutch in a \
+         Dutch one and English otherwise. A family the project has by that name stays as it is, so loading twice changes \
+         nothing; the reply lists `loaded` and `kept`. Place them as components",
         symbol_set,
     ),
     edit(
@@ -3934,6 +3927,21 @@ pub static ALL: &[Command] = &[
         section_box,
     ),
     edit(
+        "orient_to_view",
+        ui_msg!("Orient to View"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), to: a view's name or id, ceiling?: true | false, box?: true | false \
+         (true unless given)} turns a 3D view to look as view `to` does, as Orient to View on Revit's ViewCube menu: a floor \
+         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, a degree short of straight and facing \
+         north; a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
+         cuts the view to what `to` shows with its section box (see `section_box`): a plan's crop (the model's extent without \
+         one) from the bottom of its view range to its cut plane, a ceiling plan's from its cut plane to its top; a section's \
+         or an elevation's line from its near clip to its far clip (as far as the model reaches without one), as high as its \
+         crop. A section box is square to the axes, so a section at an angle, or another 3D view, leaves the box as it was. \
+         Returns the camera's `azimuth` and `elevation` (degrees, as `render` takes them) and the `section_box` set, or null",
+        orient_to_view,
+    ),
+    edit(
         "perspective",
         ui_msg!("Perspective"),
         &[],
@@ -4134,7 +4142,11 @@ pub static ALL: &[Command] = &[
              table, in mm²). {id, ...} changes one, merging fields; {id, add?: [ids], remove?: [ids]} its devices; {id, delete: true} \
              takes it away; {list: true} or {panel: id} lists the circuits, all or a board's, each with its devices, installed and \
              demand VA, current and the load of each pole. A device draws at its connector's voltage, within the band of the circuit's \
-             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. (2) The sizing: ",
+             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. A device of a symbol \
+             set (an instance `Circuit` and `Show Circuit`) is labelled by its circuits, after this and any command that changes one \
+             (`modify`, `delete` of it or its board): `Circuit` is their names (else numbers) by number, cleared when it leaves every \
+             circuit; `Show Circuit` turns on only where the device holds no value of it; `Circuit 2` and a group's members are \
+             not written. (2) The sizing: ",
             "{load, apparent?, demand?, power_factor?, phases?: FN|FF|3F|3FN, system?: 127/220|220/380|230/400, use?: lighting|power, length?, \
          method?, insulation?: pvc|epr, conductor?: flexible|rigid, ambient?, grouped?, bundle?, spacing?, soil?, section?, breaker?, \
          drop_limit?, reduced_neutral?} one electrical circuit sized as NBR 5410:2004 asks, for copper: `load` in W (or VA with \
@@ -5665,21 +5677,21 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
         }
         Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("orientation".into(), json!(sh.orientation));
-            extra.insert("paper".into(), json!(sh.paper()));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some((name, tb)) = m.title_block_of(sh) {
-                // Named by none, drawn with the one that lists its paper.
-                if sh.title_block.is_empty() {
-                    extra.insert("title_block_by_size".into(), json!(name));
+            // The title block family placed on it, `Family: Type`, and its id; none, null. Its paper is the type's.
+            match m.title_block_on(id) {
+                Some((tb, a)) => {
+                    extra.insert("title_block".into(), json!(format!("{}: {}", a.family, a.type_name)));
+                    extra.insert("title_block_id".into(), json!(tb));
+                    if let Ok(said) = crate::family::title_block::lettered(m, id) {
+                        extra.insert("lettered".into(), json!(said));
+                    }
                 }
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
+                None => {
+                    extra.insert("title_block".into(), Value::Null);
+                }
             }
+            extra.insert("orientation".into(), json!(sh.orientation));
+            extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));
@@ -6452,7 +6464,9 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
     // Read as `open` reads it, in a session of its own, or already read on another thread.
-    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let at = sources.source(s, &path)?;
+    let other = read_for(s, at).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
         Some(_) => ids_param(c, &other, p)?,
@@ -6470,7 +6484,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
 fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
-    let full = beside(s, path);
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     read_for(s, full)
 }
 
@@ -7143,8 +7158,8 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "3d" | "plan" | "elevation") {
         return Err(bad(c, format!("`mode` is 3d, plan or elevation, not `{mode}`")));
     }
-    // An annotation family is a drawing: its preview is the plan, at its own millimetres.
-    if family.is_annotation() {
+    // An annotation family (and a title block) is a drawing: its preview is the plan, at its own millimetres.
+    if family.is_paper() {
         mode = "plan".into();
     }
     let wall = num(c, p, "wall_thickness")?.unwrap_or(crate::family::DEFAULT_WALL);
@@ -7166,8 +7181,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
-        if shown.is_annotation() {
+        if shown.is_paper() {
             shown.scale_with_view = false;
+        }
+        // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
+        // families plan).
+        if shown.paper(&ty).is_some() {
+            shown.category = crate::family::Category::Annotation;
+            (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.clone(), shown);
         m.adopt_materials();
@@ -7192,7 +7213,17 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if family.is_annotation() {
+    } else if let Some(P2(w, h)) = family.paper(&ty) {
+        // A title block on a sheet of its own paper, its 0,0 the paper's corner.
+        made(
+            scratch.execute(
+                "sheet",
+                &json!({"number": "PREVIEW", "name": "Title Block Preview", "size": format!("{w} x {h}"), "title_block": "none"}),
+            ),
+            "a sheet of its paper",
+        )?;
+        made(scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [0.0, 0.0]})), "the title block")?;
+    } else if family.is_paper() {
         // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
         made(
             scratch
@@ -7236,7 +7267,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
                 for key in ["view", "azimuth", "elevation"] {
                     o.remove(key);
                 }
-                if family.is_annotation() {
+                if family.is_paper() {
                     o.insert("view".into(), json!("PREVIEW"));
                 }
             }
@@ -7772,7 +7803,7 @@ fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>,
 fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
-        Some(e) if !graphics::drawn(e.category()) => {
+        Some(e) if !graphics::draws(m, e) => {
             Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
         }
         Some(_) => Ok(m.guid(id)),
@@ -8111,6 +8142,53 @@ fn section_box(s: &mut Session, p: &Value) -> R {
     Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max}))
 }
 
+fn orient_to_view(s: &mut Session, p: &Value) -> R {
+    let c = "orient_to_view";
+    only(c, p, &["view", "to", "ceiling", "box"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let view = if default {
+        m.default_3d()
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; only a 3D view is oriented to another", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let to = match p.get("to") {
+        v if absent(v) => {
+            return Err(bad(c, "`to` is the view to orient to: a plan's, a section's, an elevation's or a 3D view's name or id"));
+        }
+        Some(v) => view_param(c, m, &json!({"view": v}), false)?,
+        None => return Err(bad(c, "`to` is the view to orient to")),
+    };
+    let flag = |key: &str| match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(v) => Err(bad(c, format!("`{key}` must be true or false, got {v}"))),
+        None => Ok(None),
+    };
+    let (ceiling, cut) = (flag("ceiling")?.unwrap_or(false), flag("box")?.unwrap_or(true));
+    let Some(o) = crate::orient::orient(m, to, ceiling) else {
+        return Err(bad(c, format!("{} can't be oriented to: only a plan, a section, an elevation or a 3D view", view_title(m, to))));
+    };
+    let boxed = o.section_box.filter(|_| cut);
+    let mut out = json!({"view": view, "to": to, "azimuth": o.azimuth, "elevation": o.elevation, "section_box": null});
+    if let Some((min, max)) = boxed {
+        let v = match view {
+            Some(v) => v,
+            None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        };
+        if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
+            v3.section_box = Some(SectionBox { min, max, on: true });
+        }
+        (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+    }
+    Ok(out)
+}
+
 fn perspective(s: &mut Session, p: &Value) -> R {
     let c = "perspective";
     let m = &s.model;
@@ -8321,7 +8399,7 @@ fn background(s: &mut Session, p: &Value) -> R {
                     if ext(std::path::Path::new(&path)) == "pdf" {
                         return Err(bad(c, "a background is a PNG or JPEG picture, not a PDF"));
                     }
-                    let (pic, _) = read_picture(c, s, &path, None)?;
+                    let (pic, _) = read_picture(c, s, &path, None, None)?;
                     let id = pic.id();
                     picture = Some(pic);
                     id
@@ -11637,7 +11715,14 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
             })?;
             (n, scan, false)
         }
-        (Some(paths), None) => {
+        (Some(mut paths), None) => {
+            // Keep the verified scan copies until the cloud reader has consumed every path.
+            let mut sources = crate::central::folder::files::ImportSources::default();
+            if s.central_root.is_some() {
+                for path in &mut paths {
+                    *path = sources.source(s, &path.to_string_lossy())?;
+                }
+            }
             let mut formats = Vec::with_capacity(paths.len());
             for path in &paths {
                 let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
@@ -12122,7 +12207,8 @@ fn beside(s: &Session, path: &str) -> PathBuf {
 /// The bytes of the DXF file `path` (a DWG's, read by the session's DWG reader, as the DXF it becomes) and notes on what a
 /// DWG's read left out, or why it can't be brought in.
 fn read_dxf_file(s: &Session, path: &str) -> Result<(Vec<u8>, Vec<String>), String> {
-    let full = beside(s, path);
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     match ext(&full).as_str() {
         "dxf" => {}
         "dwg" => {
@@ -12201,14 +12287,14 @@ fn off_layers(cad: &Cad) -> BTreeSet<String> {
 
 /// A DXF drawing brought in, or one the project holds placed again, as an element: Revit's Import CAD (and Link CAD).
 /// The 3D model at `path` read as `import_mesh` reads it, an OBJ in `units` with `up` its file's up axis.
-fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
+fn read_mesh(s: &Session, c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
     let format = ext(path);
     let beside = |name: &str| -> Option<Vec<u8>> {
         // Only a file beside it or under it: a name that climbs out (`..`) or is absolute is not read.
         let rel = Path::new(name);
         let ok = rel.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
         let dir = path.parent()?;
-        if !ok {
+        if !ok || s.central_root.is_some() {
             return None;
         }
         let f = dir.join(rel);
@@ -12231,13 +12317,16 @@ fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Res
                 Some(other) => return Err(bad(c, format!("`up` is y or z, not {other}"))),
             };
             let text = String::from_utf8_lossy(&bytes);
+            if s.central_root.is_some() && text.lines().any(|line| line.split_whitespace().next() == Some("mtllib")) {
+                return Err(bad(c, crate::mesh_in::EXTERNAL_MESH));
+            }
             crate::mesh_in::obj(&text, mm, up_is_y, |lib| beside(lib).map(|b| String::from_utf8_lossy(&b).into_owned()))
         }
         "gltf" | "glb" => {
             if units.is_some() || up.is_some() {
                 return Err(bad(c, "a glTF is in metres with y up, as its specification says: give no `units` or `up`"));
             }
-            crate::mesh_in::gltf(&bytes, beside)
+            if s.central_root.is_some() { crate::mesh_in::embedded_gltf(&bytes) } else { crate::mesh_in::gltf(&bytes, beside) }
         }
         other => return Err(bad(c, format!("bring in an .obj, .gltf or .glb, not `.{other}`"))),
     }
@@ -12283,14 +12372,21 @@ fn mesh_colours(m: &mut Model, known: &std::collections::HashSet<String>, colour
 fn import_mesh(s: &mut Session, p: &Value) -> R {
     use crate::family::{Category, Family, MAX_FORMS};
     let c = "import_mesh";
-    let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?);
+    let source = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let path = sources.source(s, &source)?;
     let level = level_param(c, &s.model, p, "level")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let (units, up) =
         if absent(p.get("units")) && absent(p.get("up")) { (None, None) } else { (string(c, p, "units")?, string(c, p, "up")?) };
-    let read = read_mesh(c, &path, units.as_deref(), up.as_deref())?;
+    let fallback = string(c, p, "name")?.filter(|name| !name.trim().is_empty());
+    let read = read_mesh(s, c, &path, units.as_deref(), up.as_deref())?;
     // Where it is kept, so Manage Links finds it whatever folder the project is later opened from.
-    let kept = std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned();
+    let kept = if s.central_root.is_some() {
+        source
+    } else {
+        std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned()
+    };
     let mut left_out: BTreeMap<String, usize> = read.left_out.clone();
     if read.objects.is_empty() {
         let why = if left_out.is_empty() { String::new() } else { format!(" (left out: {left_out:?})") };
@@ -12308,7 +12404,16 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             continue;
         }
         let forms = mesh_forms(&o, origin, &mut colours);
-        let stem = if o.name.trim().is_empty() { "Imported".to_string() } else { o.name.clone() };
+        // Preserve the object's original key for reload, even when its generated family takes the file's name.
+        let stem = if (o.name.trim().is_empty() || read.unnamed.contains(&o.name))
+            && let Some(name) = &fallback
+        {
+            name.clone()
+        } else if o.name.trim().is_empty() {
+            "Imported".to_string()
+        } else {
+            o.name.clone()
+        };
         let name = (1..=1000)
             .map(|n| if n == 1 { stem.clone() } else { format!("{} ({n})", stem.chars().take(MAX_TEXT - 8).collect::<String>()) })
             .find(|n| !m.families.contains_key(n))
@@ -12361,9 +12466,11 @@ fn reload_mesh(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("no family of the project was made from `{path}`")));
     };
     let read_from = from.clone().unwrap_or_else(|| path.clone());
-    let read_path = PathBuf::from(&read_from);
-    let read = read_mesh(c, &read_path, first.units.as_deref(), first.up.as_deref())?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let read_path = sources.source(s, &read_from)?;
+    let read = read_mesh(s, c, &read_path, first.units.as_deref(), first.up.as_deref())?;
     let kept = match &from {
+        Some(name) if s.central_root.is_some() => name.clone(),
         Some(_) => std::path::absolute(&read_path).unwrap_or(read_path.clone()).to_string_lossy().into_owned(),
         None => path.clone(),
     };
@@ -12391,8 +12498,15 @@ type PdfRead = (crate::pdf_in::PdfDoc, [f64; 2]);
 
 /// The picture of the PNG or JPEG file at `path`, as the project would hold it; of a PDF, a picture of its page `page` (the
 /// first unless given), and the page read as a drawing.
-fn read_picture(c: &str, s: &Session, path: &str, page: Option<u32>) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
-    let full = beside(s, path);
+fn read_picture(
+    c: &str,
+    s: &Session,
+    path: &str,
+    page: Option<u32>,
+    stem: Option<&str>,
+) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     let pdf = ext(&full) == "pdf";
     let most = if pdf { crate::pdf_in::MAX_BYTES } else { texture::MAX_BYTES as u64 };
     let size = std::fs::metadata(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?.len();
@@ -12403,7 +12517,10 @@ fn read_picture(c: &str, s: &Session, path: &str, page: Option<u32>) -> Result<(
         return Err(bad(c, "`page` is a PDF's: give a .pdf, or no `page`"));
     }
     let bytes = std::fs::read(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?;
-    let name = full.file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let name = match stem.filter(|name| !name.trim().is_empty()) {
+        Some(name) => format!("{name}.{}", ext(&full)),
+        None => full.file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned()),
+    };
     let at = |e: String| bad(c, format!("{}: {e}", full.display()));
     if pdf {
         let n = usize::try_from(page.unwrap_or(1)).unwrap_or(usize::MAX);
@@ -12452,7 +12569,7 @@ fn image(s: &mut Session, p: &Value) -> R {
             (held, None, None)
         }
         (Some(path), None) => {
-            let (picture, pdf) = read_picture(c, s, &path, page)?;
+            let (picture, pdf) = read_picture(c, s, &path, page, string(c, p, "name")?.as_deref())?;
             (picture, link.then_some(path), pdf)
         }
     };
@@ -12515,7 +12632,7 @@ fn reload_image(s: &mut Session, p: &Value) -> R {
     // A PDF's page: the one asked for, else the one it was.
     let pdf = ext(Path::new(&path)) == "pdf";
     let page = if pdf { page_param(c, p)?.or(was_page).or(Some(1)) } else { page_param(c, p)? };
-    let (picture, pdf) = read_picture(c, s, &path, page)?;
+    let (picture, pdf) = read_picture(c, s, &path, page, None)?;
     let new = picture.id();
     let m = s.model_mut();
     m.images.entry(new.clone()).or_insert(picture);
@@ -14289,7 +14406,9 @@ fn rotate_project_north(s: &mut Session, p: &Value) -> R {
     // What has a place in plan turns; what hasn't (levels, sheets, links worked out from the points) stays.
     let m = &s.model;
     let all: BTreeSet<Id> = m.elements.keys().copied().collect();
-    let ids: Vec<Id> = all.iter().copied().filter(|id| transformed(c, m, *id, &mo, &all).is_ok()).collect();
+    // A title block stands at its sheet's origin, as paper does.
+    let paper = |id: &Id| m.elements.get(*id).is_some_and(|e| m.parameter_category(e) == "titleblock");
+    let ids: Vec<Id> = all.iter().copied().filter(|id| !paper(id) && transformed(c, m, *id, &mo, &all).is_ok()).collect();
     relocate(c, s, &ids, &mo, None)?;
     let m = s.model_mut();
     let co = &mut m.coordinates;
@@ -14529,6 +14648,18 @@ fn unsupported(name: &str, id: Id, flag: &str, flips: Flips) -> String {
     format!("{name} {id} can't flip `{flag}`: it can flip {can}")
 }
 
+/// The flags of an explicitly selected opening after its requested turn.
+fn turned_opening(o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<bool>, facing: Option<bool>) -> (bool, bool) {
+    let (h, f) = (o.flip_hand, o.flip_facing);
+    match cycle {
+        Some(Cycle::Auto) if flips.hand => (!h, f ^ (h && flips.facing)),
+        Some(Cycle::Auto) => (h, f ^ flips.facing),
+        Some(Cycle::Hand) => (!h, f ^ h),
+        Some(Cycle::Facing) => (h, !f),
+        None => (hand.unwrap_or(h), facing.unwrap_or(f)),
+    }
+}
+
 /// Walls turned round about their location lines: they run the other way, so their exterior sides
 /// go to the other side; their doors and windows stay where they are, swinging and hinged as they were.
 /// Doors and windows in `ids` are turned over as `hand`, `facing` or `cycle` say.
@@ -14577,8 +14708,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A flipped wall's doors and windows turn round with it: a pinned one stops it.
     let guids: BTreeSet<Guid> = walls.iter().map(|id| m.guid(*id)).collect();
+    let carried = hosted_openings(m, &guids);
     let mut blocked = ids.clone();
-    blocked.extend(hosted_openings(m, &guids));
+    blocked.extend(&carried);
     refuse_pinned(c, m, &blocked, "flip")?;
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
     let flipped: BTreeMap<Id, Stair> = ids
@@ -14588,7 +14720,50 @@ fn flip(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
-    let explicit: BTreeSet<Id> = openings.iter().copied().collect();
+    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
+    let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
+    let mut dimensions = Vec::new();
+    let mut sides = Vec::new();
+    if !walls.is_empty() {
+        sides = face_hosted(m, &walls).1;
+        let lookup = m.lookup();
+        let candidates: BTreeSet<_> = guids.iter().chain(&opening_guids).flat_map(|g| lookup.referrers(g)).collect();
+        // The wall's faces and its openings' jambs swap. Centre lines without a particular end stay put.
+        let turn_ref = |r: Reference| {
+            let face = if guids.contains(&r.id) {
+                r.face.flipped()
+            } else if opening_guids.contains(&r.id) {
+                r.face.mirrored()
+            } else {
+                return r;
+            };
+            Reference { face, point: r.point.map(End::other), ..r }
+        };
+        for id in candidates {
+            if let Some(Element::Dimension(d)) = m.elements.get(id)
+                && d.refs.iter().any(|&r| turn_ref(r) != r)
+            {
+                dimensions.push((id, d.refs.iter().copied().map(turn_ref).collect::<Vec<_>>()));
+            }
+        }
+    }
+    let mut states = Map::new();
+    let mut turned = Vec::new();
+    for &id in openings.iter().chain(carried.iter().filter(|id| !capable.contains_key(id))) {
+        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { continue };
+        let offset = lengths.get(&o.host).map_or(o.offset, |length| length - o.offset);
+        // Explicitly selected openings take their own turn even when their host also flips.
+        let (h, f) = if let Some(&flips) = capable.get(&id) {
+            let (h, f) = turned_opening(o, flips, cycle, hand, facing);
+            states.insert(id.to_string(), json!({"hand": h, "facing": f}));
+            (h, f)
+        } else {
+            (!o.flip_hand, !o.flip_facing)
+        };
+        if (offset.to_bits(), h, f) != (o.offset.to_bits(), o.flip_hand, o.flip_facing) {
+            turned.push((id, offset, h, f));
+        }
+    }
     let m = s.model_mut();
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
@@ -14597,92 +14772,33 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A ramp climbs the other way along what was drawn.
     for id in &ids {
-        if let Some(Element::Ramp(r)) = m.elements.get_mut(id) {
+        if let Some(Element::Ramp(r)) = m.elements.get_mut(*id) {
             r.flipped = !r.flipped;
         }
     }
-    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
-    for (id, e) in m.elements.iter_mut() {
-        match e {
-            Element::Wall(w) if walls.contains(id) => {
-                std::mem::swap(&mut w.start, &mut w.end);
-                w.arc = -w.arc + 0.0;
-            }
-            Element::Door(o) | Element::Window(o) if lengths.contains_key(&o.host) => {
-                o.offset = lengths.get(&o.host).copied().unwrap_or_default() - o.offset;
-                // One listed as well takes its own flip below: the wall moves it, but doesn't turn it.
-                if !explicit.contains(id) {
-                    (o.flip_facing, o.flip_hand) = (!o.flip_facing, !o.flip_hand);
-                }
-            }
-            // On a side of the flipped wall: the same face, which is now its other side, as far from its other end.
-            Element::Component(cp) => {
-                if let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
-                    && let Some(length) = lengths.get(element)
-                {
-                    uv[0] = length - uv[0];
-                    *face = face.other_side();
-                }
-            }
-            _ => {}
+    for id in walls {
+        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
+            std::mem::swap(&mut w.start, &mut w.end);
+            w.arc = -w.arc + 0.0;
         }
     }
-    let hosts: BTreeMap<Guid, Guid> = m
-        .elements
-        .with_guids()
-        .filter_map(|(_, id, e)| match e {
-            Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-            _ => None,
-        })
-        .collect();
-    // Dimensions keep to the same lines: a flipped wall's left and right swap, and its start and end, and its doors' jambs'.
-    for e in m.elements.values_mut() {
-        if let Element::Dimension(d) = e {
-            for r in &mut d.refs {
-                // A flipped wall runs the other way, and across it in to out is out to in: an end swaps too.
-                if lengths.contains_key(&r.id) {
-                    r.face = r.face.flipped();
-                    r.point = r.point.map(End::other);
-                } else if hosts.get(&r.id).is_some_and(|h| lengths.contains_key(h)) {
-                    r.face = r.face.mirrored();
-                    r.point = r.point.map(End::other);
-                }
-            }
+    for (id, offset, h, f) in turned {
+        if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
+            (o.offset, o.flip_hand, o.flip_facing) = (offset, h, f);
         }
     }
-    // The listed openings turn by the rule asked for, their own where `cycle` is `auto`.
-    let mut states = Map::new();
-    for &id in &openings {
-        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) else { continue };
-        let flips = capable.get(&id).copied().unwrap_or_default();
-        match cycle {
-            Some(Cycle::Auto) => {
-                if flips.hand {
-                    let was = o.flip_hand;
-                    o.flip_hand = !was;
-                    if flips.facing {
-                        o.flip_facing ^= was;
-                    }
-                } else if flips.facing {
-                    o.flip_facing = !o.flip_facing;
-                }
-            }
-            Some(Cycle::Hand) => {
-                let was = o.flip_hand;
-                o.flip_hand = !was;
-                o.flip_facing ^= was;
-            }
-            Some(Cycle::Facing) => o.flip_facing = !o.flip_facing,
-            None => {
-                if let Some(hand) = hand {
-                    o.flip_hand = hand;
-                }
-                if let Some(facing) = facing {
-                    o.flip_facing = facing;
-                }
-            }
+    for id in sides {
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id)
+            && let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
+        {
+            uv[0] = lengths[element] - uv[0];
+            *face = face.other_side();
         }
-        states.insert(id.to_string(), json!({"hand": o.flip_hand, "facing": o.flip_facing}));
+    }
+    for (id, refs) in dimensions {
+        if let Some(Element::Dimension(d)) = m.elements.get_mut(id) {
+            d.refs = refs;
+        }
     }
     Ok(json!({"flipped": ids, "states": states}))
 }
@@ -16972,6 +17088,9 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
     })?;
+    if f.is_title_block() {
+        return Err(bad(c, format!("family `{family}` is a title block's: put it on a sheet with `title_block {{sheet, type}}`")));
+    }
     if !f.is_annotation() {
         return Err(bad(
             c,
@@ -21534,39 +21653,164 @@ fn view_title(m: &Model, id: impl Key) -> String {
 
 fn new_sheet(s: &mut Session, p: &Value) -> R {
     let c = "sheet";
+    only(c, p, &["number", "name", "size", "orientation", "title_block", "params"])?;
     let m = &s.model;
     let number = match string(c, p, "number")? {
         Some(n) => n,
         None => {
-            let taken: BTreeSet<&str> = m
-                .elements
-                .values()
-                .filter_map(|e| match e {
-                    Element::Sheet(sh) => Some(sh.number.as_str()),
-                    _ => None,
-                })
-                .collect();
+            let taken: BTreeSet<&str> = m.rare("sheet").into_iter().filter_map(|id| m.sheet(id).map(|sh| sh.number.as_str())).collect();
             (101..).map(|n| format!("A{n}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
         }
     };
     let name = string(c, p, "name")?.unwrap_or_else(|| m.language.word(msg!("Unnamed")).into());
+    let sized = p.get("size").is_some_and(|v| !v.is_null()) || p.get("orientation").is_some_and(|v| !v.is_null());
     let size = string(c, p, "size")?.map_or_else(|| "A3".into(), |z| z.trim().to_ascii_uppercase());
     let orientation = match p.get("orientation") {
         Some(v) if !matches!(v, Value::Null) => sheet_orientation(c, v)?,
         _ => SheetOrientation::Landscape,
     };
-    let title_block = match p.get("title_block") {
-        v if absent(v) => String::new(),
-        Some(v) => sheet_title_block(c, v)?,
-        None => String::new(),
+    let params: BTreeMap<String, Value> = match p.get("params") {
+        None | Some(Value::Null) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`params` is {{parameter: value}}, not {v}"))),
     };
-    let fields = match p.get("fields") {
-        v if absent(v) => BTreeMap::new(),
-        Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
-        None => BTreeMap::new(),
+    let which = TitleChoice::of(c, p.get("title_block"))?;
+    let sheet = Sheet { number: number.clone(), name, size, orientation, params, ..Sheet::default() };
+    let paper = sheet.paper().filter(|_| sized);
+    let id = s.model_mut().insert(Element::Sheet(sheet));
+    let placed = put_title_block(s.model_mut(), id, which, paper).map_err(|e| bad(c, e))?;
+    Ok(json!({"id": id, "number": number, "title_block": placed}))
+}
+
+/// What `sheet`'s `title_block` and `title_block`'s `type` say: the project's first title block family (left out, "" or
+/// true), none (`none`, or false), or a family by name, and a type of it (`Family: Type`).
+enum TitleChoice {
+    First,
+    None,
+    Named(String, Option<String>),
+}
+
+impl TitleChoice {
+    fn of(c: &str, v: Option<&Value>) -> Result<TitleChoice, String> {
+        match v {
+            None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(TitleChoice::First),
+            Some(Value::Bool(false)) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if crate::titleblock::means_none(n) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if n.trim().is_empty() => Ok(TitleChoice::First),
+            Some(Value::String(n)) => Ok(match n.split_once(':') {
+                Some((f, t)) if !t.trim().is_empty() => TitleChoice::Named(f.trim().to_string(), Some(t.trim().to_string())),
+                _ => TitleChoice::Named(n.trim().trim_end_matches(':').trim().to_string(), None),
+            }),
+            Some(v) => Err(bad(c, format!("a title block is \"Family: Type\", a family's name, or \"none\" (or false), not {v}"))),
+        }
+    }
+}
+
+/// Sheet `sheet` given the title block `which` says at its paper's origin, in place of the one it has (keeping its values
+/// the new one has a parameter for), or none: of `paper` where that's given, the family's type of that paper, made where it
+/// has none. A project with no title block family gets the Default Title Block for [`TitleChoice::First`]. What it has now,
+/// `Family: Type`, or null.
+fn put_title_block(m: &mut Model, sheet: Id, which: TitleChoice, paper: Option<P2>) -> Result<Value, String> {
+    use crate::family::title_block as tb;
+    let had = m.title_block_on(sheet).map(|(id, a)| (id, a.params.clone()));
+    let (family, ty) = match which {
+        TitleChoice::None => {
+            if let Some((id, _)) = had {
+                m.elements.remove(id);
+            }
+            return Ok(Value::Null);
+        }
+        TitleChoice::Named(family, ty) => {
+            let f = m.families.get(&family).ok_or_else(|| {
+                let there: Vec<&str> = m.families.iter().filter(|(_, f)| f.is_title_block()).map(|(n, _)| n.as_str()).collect();
+                format!("there's no title block family `{family}` (there are: {})", there.join(", "))
+            })?;
+            if !f.is_title_block() {
+                return Err(format!("family `{family}` isn't a title block's"));
+            }
+            if let Some(t) = &ty
+                && !f.types.contains_key(t)
+            {
+                let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+                return Err(format!("title block `{family}` has no type `{t}` (there are: {})", names.join(", ")));
+            }
+            (family, ty)
+        }
+        TitleChoice::First => {
+            let default = m.language.word(tb::DEFAULT).to_string();
+            let first = m
+                .families
+                .get_key_value(&default)
+                .filter(|(_, f)| f.is_title_block())
+                .map(|(n, _)| n.clone())
+                .or_else(|| m.families.iter().find(|(_, f)| f.is_title_block()).map(|(n, _)| n.clone()));
+            match first {
+                Some(n) => (n, None),
+                None => {
+                    let (name, f) = tb::default_family(m)?;
+                    let mut named = name.clone();
+                    let mut k = 2;
+                    while m.families.contains_key(&named) {
+                        named = format!("{name} {k}");
+                        k += 1;
+                    }
+                    m.families.insert(named.clone(), f);
+                    (named, None)
+                }
+            }
+        }
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
-    Ok(json!({"id": id, "number": number}))
+    let ty = match (ty, paper) {
+        (Some(t), _) => t,
+        (None, Some(paper)) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            match tb::type_of_paper(f, paper) {
+                Some(t) => t,
+                None => {
+                    let size = m.sheet(sheet).map(|sh| sh.size.clone()).unwrap_or_default();
+                    let mut f = f.clone();
+                    let t = tb::add_paper_type(&mut f, paper, &tb::type_name(&size, paper));
+                    f.check(&|_| true)?;
+                    m.families.insert(family.clone(), f);
+                    t
+                }
+            }
+        }
+        (None, None) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            // The type of the standard's paper, else the first.
+            let size = m.standard().default_sheet_size();
+            crate::model::paper(size)
+                .and_then(|p| tb::type_of_paper(f, p))
+                .or_else(|| f.types.keys().next().cloned())
+                .ok_or_else(|| format!("title block `{family}` has no type"))?
+        }
+    };
+    let f = m.families.get(&family).ok_or("the title block family went")?;
+    let params: BTreeMap<String, Value> = had
+        .as_ref()
+        .map(|(_, p)| p.iter().filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+    let a = crate::model::Annotation {
+        view: m.guid(sheet),
+        family: family.clone(),
+        type_name: ty.clone(),
+        at: P2(0.0, 0.0),
+        angle: 0.0,
+        mirrored: false,
+        params,
+    };
+    match had {
+        Some((id, _)) => {
+            if let Some(e) = m.elements.get_mut(id) {
+                *e = Element::Annotation(a);
+            }
+        }
+        None => {
+            m.insert(Element::Annotation(a));
+        }
+    }
+    Ok(json!(format!("{family}: {ty}")))
 }
 
 /// A sheet's `orientation` as `sheet` and `modify` take it: `landscape` (the default) or `portrait`.
@@ -21582,265 +21826,103 @@ fn sheet_orientation(c: &str, v: &Value) -> Result<SheetOrientation, String> {
     }
 }
 
-/// A sheet's `title_block` as `sheet` and `modify` take it: `""` or true the built-in one, `none` in any case or false none
-/// at all ([`crate::titleblock::NONE`]), else the name of a title block of the project's (`Model::check` sees it's there).
-fn sheet_title_block(c: &str, v: &Value) -> Result<String, String> {
-    use crate::titleblock::{NONE, means_none};
-    match v {
-        Value::Bool(true) => Ok(String::new()),
-        Value::Bool(false) => Ok(NONE.into()),
-        Value::String(n) if means_none(n) => Ok(NONE.into()),
-        Value::String(n) => Ok(n.trim().to_string()),
-        _ => Err(bad(
-            c,
-            format!("`title_block` is a title block's name, \"\" (or true) for the built-in one or \"{NONE}\" (or false), not {v}"),
-        )),
-    }
-}
-
-/// `v`, fields' values by key (`{KEY: text or null}`), over `old`: each key uppercase, a null taking the key's value away.
-fn field_values(c: &str, key: &str, v: &Value, old: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
-    let o = v.as_object().ok_or_else(|| bad(c, format!("`{key}` is {{KEY: text or null}}, not {v}")))?;
-    let mut out = old.clone();
-    for (k, x) in o {
-        if !crate::titleblock::valid_key(k) {
-            return Err(bad(c, format!("`{k}` isn't a field's key: letters, digits and `_`, starting with a letter")));
-        }
-        let k = k.to_ascii_uppercase();
-        match x {
-            Value::Null => {
-                out.remove(&k);
-            }
-            Value::String(t) => {
-                out.insert(k, t.clone());
-            }
-            Value::Number(n) => {
-                out.insert(k, n.to_string());
-            }
-            _ => return Err(bad(c, format!("`{key}`'s `{k}` is text, or null to clear it, not {x}"))),
-        }
-    }
-    Ok(out)
-}
-
-fn title_values(s: &mut Session, p: &Value) -> R {
-    let c = "title_values";
-    only(c, p, &["values"])?;
-    match p.get("values") {
-        v if absent(v) => {}
-        Some(Value::Object(given)) => {
-            // A field of the project's information (CLIENT, PROJECT_NUMBER, …) goes to it, where title blocks read it; any other
-            // key is a title value.
-            let (mut info, mut rest) = (Vec::new(), Map::new());
-            for (k, v) in given {
-                match (crate::project_info::field_of_key(k), v) {
-                    (Some(f), Value::Null) => info.push((f, String::new())),
-                    (Some(f), Value::String(t)) => info.push((f, t.trim().to_string())),
-                    (Some(_), v) => return Err(bad(c, format!("`values`: `{k}` is text or null, not {v}"))),
-                    (None, v) => {
-                        rest.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            let values = field_values(c, "values", &Value::Object(rest), &s.model.title_values)?;
-            if values != s.model.title_values {
-                s.model_mut().title_values = values;
-            }
-            for (f, v) in info {
-                if s.model.project_info().and_then(|(_, i)| i.get(f)).unwrap_or("") != v {
-                    s.model_mut().set_info(f, v);
-                }
-            }
-        }
-        Some(v) => {
-            field_values(c, "values", v, &s.model.title_values)?;
-        }
-        None => {}
-    }
-    let mut all = s.model.title_values.clone();
-    all.extend(s.model.info_title_values().into_iter().filter(|(_, v)| !v.is_empty()));
-    Ok(json!({"values": all}))
-}
-
 fn title_block(s: &mut Session, p: &Value) -> R {
-    use crate::titleblock::{self, TitleBlock};
+    use crate::family::title_block as tb;
     let c = "title_block";
-    only(
-        c,
-        p,
-        &[
-            "name",
-            "like",
-            "starter",
-            "rename",
-            "delete",
-            "path",
-            "units",
-            "width",
-            "height",
-            "font",
-            "drawing_area",
-            "template_border",
-            "sizes",
-            "lines",
-            "fills",
-            "logos",
-            "texts",
-            "fields",
-        ],
-    )?;
-    // A starter, by name: a ready-made title block, its labels in the project's language, to start from.
-    let starter = match string(c, p, "starter")? {
-        None => None,
-        Some(n) => {
-            let made = crate::title_starters::make(&n, s.model.language).ok_or_else(|| {
-                bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", ")))
-            })?;
-            Some((n.trim().to_string(), made))
-        }
-    };
-    let name = match (name_param(c, p, "name")?, &starter) {
-        (Some(name), _) => name,
-        (None, Some((n, _))) => {
-            crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n)).map_or_else(|| n.clone(), str::to_string)
-        }
-        (None, None) => {
-            let auto: Map<String, Value> = titleblock::AUTO.iter().map(|(k, what)| ((*k).to_string(), json!(what))).collect();
-            return Ok(json!({
-                "title_blocks": s.model.title_blocks,
-                "values": s.model.title_values,
-                "auto": auto,
-                "starters": crate::title_starters::names(),
-            }));
-        }
-    };
-    if flag(c, p, "delete")? {
+    only(c, p, &["sheet", "type", "name", "starter", "path", "units", "sizes"])?;
+    // On a sheet: put one there, change it, or take it off.
+    if let Some(v) = p.get("sheet").filter(|v| !v.is_null()) {
         let m = &s.model;
-        if !m.title_blocks.contains_key(&name) {
-            return Err(bad(c, format!("there's no title block `{name}`")));
+        let sheet = match v {
+            Value::String(n) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
+            v => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
+        };
+        if p.get("type").is_none_or(Value::is_null) {
+            return Err(bad(c, "`type` is the title block to put on the sheet, \"Family: Type\", or \"none\" to take it off"));
         }
-        if let Some(sh) = m.elements.values().find_map(|e| match e {
-            Element::Sheet(sh) if sh.title_block == name => Some(sh),
-            _ => None,
-        }) {
-            return Err(bad(c, format!("sheet {} is drawn with `{name}`; give it another title block first", sh.number)));
-        }
-        s.model_mut().title_blocks.remove(&name);
-        prune_images(s.model_mut());
-        return Ok(json!({"deleted": name}));
+        let which = TitleChoice::of(c, p.get("type"))?;
+        let placed = put_title_block(s.model_mut(), sheet, which, None).map_err(|e| bad(c, e))?;
+        let id = s.model.title_block_on(sheet).map(|(id, _)| id);
+        return Ok(json!({"sheet": sheet, "title_block": placed, "id": id}));
     }
-    let m = &s.model;
-    let like = name_param(c, p, "like")?;
-    if starter.is_some() && like.is_some() {
-        return Err(bad(c, "`starter` and `like` both say what to start from; give one"));
-    }
-    let mut t = match (m.title_blocks.get(&name), like, starter) {
-        (Some(_), _, Some(_)) => {
-            return Err(bad(
-                c,
-                format!("there's already a title block `{name}`; give the starter another `name`, or change that one without `starter`"),
-            ));
-        }
-        (Some(t), ..) => t.clone(),
-        (None, Some(like), _) => {
-            m.title_blocks.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no title block `{like}` to start from")))?
-        }
-        (None, None, Some((_, made))) => made,
-        (None, None, None) => TitleBlock::default(),
+    // A starter's family is named for it unless told otherwise.
+    let starter = string(c, p, "starter")?
+        .map(|n| crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n.trim())).map_or(n.clone(), str::to_string));
+    let Some(name) = name_param(c, p, "name")?.or_else(|| starter.clone()) else {
+        let m = &s.model;
+        let families: Map<String, Value> = m
+            .families
+            .iter()
+            .filter(|(_, f)| f.is_title_block())
+            .map(|(n, f)| {
+                let types: Map<String, Value> = f.types.keys().map(|t| (t.clone(), json!(f.paper(t)))).collect();
+                (n.clone(), json!({"types": types}))
+            })
+            .collect();
+        return Ok(json!({
+            "title_blocks": families,
+            "built_in": tb::BUILT_IN.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            "starters": crate::title_starters::names(),
+        }));
     };
+    if s.model.families.contains_key(&name) {
+        return Err(bad(c, format!("there's a family `{name}` already; give another `name`, or change it with `family`")));
+    }
+    // Its papers: each a type; a starter's, those it is for.
+    let listed = starter.as_deref().and_then(|n| crate::title_starters::make(n, s.model.language)).map(|t| t.sizes);
+    let sizes: Vec<String> = match p.get("sizes") {
+        None | Some(Value::Null) => listed.filter(|l| !l.is_empty()).unwrap_or_else(|| vec!["A3".into()]),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(c, format!("`sizes` are papers' names, not {v}"))))
+            .collect::<Result<_, _>>()?,
+        Some(v) => return Err(bad(c, format!("`sizes` is [\"A3\", …], not {v}"))),
+    };
+    let mut papers: Vec<(String, P2)> = Vec::new();
+    for z in sizes.iter().take(crate::titleblock::MAX_SIZES) {
+        let paper = crate::model::paper(z).ok_or_else(|| bad(c, format!("`{z}` isn't a paper size")))?;
+        let n = tb::type_name(z, paper);
+        if !papers.iter().any(|(m, _)| *m == n) {
+            papers.push((n, paper));
+        }
+    }
     let mut notes = Vec::new();
     let mut left_out = BTreeMap::new();
-    if let Some(path) = string(c, p, "path")? {
-        let units = match string(c, p, "units")? {
-            None => None,
-            Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
-            Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
-        };
-        let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
-        notes = read_notes;
-        let titleblock::Read { title_block: read, left_out: out, note } =
-            titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
-        notes.extend(note);
-        if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
-            return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
-        }
-        // The fields it had keep their labels, whose and defaults where the drawing still names them.
-        let fields = read.fields.iter().map(|f| t.field(&f.key).cloned().unwrap_or_else(|| f.clone())).collect();
-        t = TitleBlock {
-            fields,
-            drawing_area: t.drawing_area,
-            template_border: t.template_border,
-            sizes: t.sizes.clone(),
-            logos: t.logos.clone(),
-            ..read
-        };
-        left_out = out;
-    } else if p.get("units").is_some() {
-        return Err(bad(c, "`units` is the unit of the DXF `path` names"));
-    }
-    // What's given goes over it, read as a file reads one: a key it hasn't is an error.
-    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e))?;
-    if let Some(o) = v.as_object_mut() {
-        for key in ["width", "height", "font", "drawing_area", "template_border", "sizes", "lines", "fills", "texts", "fields"] {
-            match p.get(key) {
-                None => {}
-                Some(Value::Null) => {
-                    o.remove(key);
-                }
-                Some(x) => {
-                    o.insert(key.into(), x.clone());
-                }
+    let old = match (starter, string(c, p, "path")?) {
+        (Some(_), Some(_)) => return Err(bad(c, "`starter` or `path`: what the title block is made from, not both")),
+        (Some(n), None) => crate::title_starters::make(&n, s.model.language)
+            .ok_or_else(|| bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", "))))?,
+        (None, Some(path)) => {
+            let units = match string(c, p, "units")? {
+                None => None,
+                Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
+                Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
+            };
+            let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
+            notes = read_notes;
+            let crate::titleblock::Read { title_block: read, left_out: out, note } =
+                crate::titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
+            notes.extend(note);
+            if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
+                return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
             }
+            left_out = out;
+            read
         }
-    }
-    let mut t: TitleBlock = serde_json::from_value(v).map_err(|e| bad(c, e))?;
-    for f in &mut t.fields {
-        f.key = f.key.trim().to_ascii_uppercase();
-    }
-    // Each paper once, as the sheets name it.
-    let mut papers: Vec<String> = Vec::new();
-    for z in &t.sizes {
-        let z = crate::model::paper_name(z);
-        if !papers.contains(&z) {
-            papers.push(z);
-        }
-    }
-    t.sizes = papers;
-    let m = s.model_mut();
-    // Its logos: the project's pictures by id, or files read in; each a picture, a place and a size.
-    if let Some(v) = p.get("logos") {
-        t.logos = logos_param(c, m, v)?;
-    }
-    let name = match name_param(c, p, "rename")? {
-        Some(to) if to != name => {
-            if m.title_blocks.contains_key(&to) {
-                return Err(bad(c, format!("there's already a title block `{to}`")));
+        (None, None) => {
+            if p.get("units").is_some_and(|v| !v.is_null()) {
+                return Err(bad(c, "`units` is the unit of the DXF `path` names"));
             }
-            m.title_blocks.remove(&name);
-            rename_entry(m, &LibKind::TitleBlock, &name, &to);
-            to
+            crate::titleblock::TitleBlock::default()
         }
-        _ => name,
     };
-    t.check(&name).map_err(|e| bad(c, e))?;
-    let undefined = t.undefined();
-    if m.title_blocks.get(&name) != Some(&t) {
-        m.title_blocks.insert(name.clone(), t.clone());
-    }
-    // A paper another title block lists too: of the two, the one named first is drawn on sheets that name none.
-    for z in &t.sizes {
-        if let Some((other, _)) =
-            m.title_blocks.iter().find(|(n, o)| **n != name && o.sizes.iter().any(|x| crate::model::paper_name(x) == *z))
-        {
-            notes.push(format!(
-                "paper {z} is also listed by title block `{other}`; of the two, the one named first is drawn on sheets that name none"
-            ));
-        }
-    }
-    let mut out = json!({"name": name, "title_block": t});
-    prune_images(m);
-    if !undefined.is_empty() {
-        out["undefined"] = json!(undefined);
+    old.check(&name).map_err(|e| bad(c, e))?;
+    let f = tb::from_old(&s.model, &old, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+    let types: Vec<String> = f.types.keys().cloned().collect();
+    s.model_mut().families.insert(name.clone(), f);
+    let mut out = json!({"name": name, "types": types});
+    if !old.logos.is_empty() {
+        notes.push("its pictures are left out: a title block family holds none yet".into());
     }
     if !left_out.is_empty() {
         out["left_out"] = json!(left_out);
@@ -22109,75 +22191,6 @@ fn prune_images(m: &mut Model) {
     let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
     used.extend(m.title_blocks.values().flat_map(|t| t.logos.iter().map(|l| l.image.clone())));
     m.images.retain(|id, _| used.contains(id));
-}
-
-/// A title block's `logos` as `title_block` takes them: `[{path | image, at, width?, height?}, …]`, null for none. A `path`
-/// is a PNG or a JPEG file, read into the project's pictures; an `image` is one the project holds. `at` is its bottom left
-/// corner and `width` and `height` its size in mm, from the title block's bottom left corner; one of them alone keeps the
-/// picture's proportions.
-fn logos_param(c: &str, m: &mut Model, v: &Value) -> Result<Vec<crate::titleblock::Logo>, String> {
-    use crate::titleblock::{Logo, MAX_LOGOS};
-    let list = match v {
-        Value::Null => return Ok(Vec::new()),
-        Value::Array(a) => a,
-        _ => return Err(bad(c, format!("`logos` is [{{path or image, at, width?, height?}}, …], not {v}"))),
-    };
-    if list.len() > MAX_LOGOS {
-        return Err(bad(c, format!("a title block holds up to {MAX_LOGOS} logos, not {}", list.len())));
-    }
-    let mut out = Vec::new();
-    for (i, e) in list.iter().enumerate() {
-        let o = e.as_object().ok_or_else(|| bad(c, format!("logo {i} is {{path or image, at, width?, height?}}, not {e}")))?;
-        if let Some(k) = o.keys().find(|k| !["path", "image", "at", "width", "height"].contains(&k.as_str())) {
-            return Err(bad(c, format!("logo {i}: `{k}` isn't one of path, image, at, width, height")));
-        }
-        let (path, image) = (o.get("path").filter(|v| !v.is_null()), o.get("image").filter(|v| !v.is_null()));
-        let (id, (pw, ph)) = match (path, image) {
-            (Some(_), Some(_)) => {
-                return Err(bad(
-                    c,
-                    format!("logo {i} names its picture by `path` (a file) or by `image` (one the project holds): give one"),
-                ));
-            }
-            (None, None) => return Err(bad(c, format!("logo {i} needs its file, `path`, or a picture of the project's, `image`"))),
-            (Some(path), None) => {
-                let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, format!("logo {i}: `path` is a file's path, not {path}")))?);
-                let len = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-                if len > texture::MAX_BYTES as u64 {
-                    return Err(bad(c, format!("{} is too large ({len} bytes)", path.display())));
-                }
-                let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let stem = path.file_stem().map_or_else(|| "logo".into(), |s| s.to_string_lossy().into_owned());
-                let picture = Picture::import(&stem, &bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let (id, size) = (picture.id(), picture.size());
-                if !m.images.contains_key(&id) && m.images.len() >= texture::MAX_IMAGES {
-                    return Err(bad(
-                        c,
-                        format!("the project holds {} pictures already; take a texture or a logo away first", m.images.len()),
-                    ));
-                }
-                m.images.insert(id.clone(), picture);
-                (id, size)
-            }
-            (None, Some(image)) => {
-                let id = image.as_str().ok_or_else(|| bad(c, format!("logo {i}: `image` is a picture's id, not {image}")))?.to_string();
-                let size =
-                    m.images.get(&id).map(Picture::size).ok_or_else(|| bad(c, format!("logo {i}: the project holds no picture `{id}`")))?;
-                (id, size)
-            }
-        };
-        let at = point_opt(c, e, "at")?
-            .ok_or_else(|| bad(c, format!("logo {i} needs `at`: [x, y] mm from the title block's bottom left corner")))?;
-        let aspect = ph as f64 / pw.max(1) as f64;
-        let (width, height) = match (num(c, e, "width")?, num(c, e, "height")?) {
-            (Some(w), Some(h)) => (w, h),
-            (Some(w), None) => (w, w * aspect),
-            (None, Some(h)) => (h / aspect.max(f64::MIN_POSITIVE), h),
-            (None, None) => return Err(bad(c, format!("logo {i} needs a `width` or a `height`, mm"))),
-        };
-        out.push(Logo { image: id, at, width, height });
-    }
-    Ok(out)
 }
 
 /// Two numbers, `[a, b]`, or one for both.
@@ -23040,6 +23053,29 @@ fn reload_parameter_names(m: &mut Model, name: &str, incoming: &crate::family::F
 /// or take one away. The whole change is worked out and checked before the model is touched, so
 /// reading and `dry_run` leave the project as they found it, and a family [`Model::check`] would
 /// refuse is never put in it: every error it has comes back at once, its warnings with them.
+/// Whether two families differ at most in their parts' id numbers, which may change when an element comes in from another
+/// file. Their GUIDs, which never change, are compared.
+fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
+    fn strip(v: &mut Value) {
+        match v {
+            Value::Object(map) => {
+                if map.contains_key("guid") {
+                    map.remove("id");
+                }
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(list) => list.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fn without_ids(f: &crate::family::Family) -> Option<Value> {
+        let mut v = serde_json::to_value(f).ok()?;
+        strip(&mut v);
+        Some(v)
+    }
+    a == b || without_ids(a).is_some_and(|x| without_ids(b) == Some(x))
+}
+
 fn family(s: &mut Session, p: &Value) -> R {
     let c = "family";
     let overwrite = match p.get("overwrite") {
@@ -23117,6 +23153,11 @@ fn family(s: &mut Session, p: &Value) -> R {
             "dimensions",
             "nested",
             "nested_instances",
+            "text_types",
+            "line_styles",
+            "line_patterns",
+            "fill_patterns",
+            "region_types",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -23138,7 +23179,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             if let Some(old) = s.model.families.get(name) {
                 let incoming =
                     if policy == "no" { old.clone() } else { serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))? };
-                if policy == "no" || incoming == *old {
+                if policy == "no" || same_but_ids(&incoming, old) {
                     let (_, mut warnings) = old.problems(&|m| s.model.materials.contains_key(m));
                     warnings.extend(left_out);
                     let mut reply = family_reply(name, old, &warnings);
@@ -23265,6 +23306,11 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "text_types",
+        "line_styles",
+        "line_patterns",
+        "fill_patterns",
+        "region_types",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -23436,11 +23482,30 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
+    // Its own text types, the whole map replaced: what its texts and labels are lettered in.
+    if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
+        f.text_types = serde_json::from_value(v.clone()).map_err(|e| field("text_types", e))?;
+    }
+    // Its own line styles, line patterns, fill patterns and filled region types, each map replaced whole.
+    if let Some(v) = p.get("line_styles").filter(|v| !v.is_null()) {
+        f.line_styles = serde_json::from_value(v.clone()).map_err(|e| field("line_styles", e))?;
+    }
+    if let Some(v) = p.get("line_patterns").filter(|v| !v.is_null()) {
+        f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?;
+    }
+    if let Some(v) = p.get("fill_patterns").filter(|v| !v.is_null()) {
+        f.fill_patterns = serde_json::from_value(v.clone()).map_err(|e| field("fill_patterns", e))?;
+    }
+    if let Some(v) = p.get("region_types").filter(|v| !v.is_null()) {
+        f.region_types = serde_json::from_value(v.clone()).map_err(|e| field("region_types", e))?;
+    }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
         patches.symbols_replaced = symbols.len();
         f.symbols = symbols;
+        // A label with parts says them as its `value`, for a build from before parts.
+        f.settle_labels();
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
@@ -23655,10 +23720,16 @@ fn family(s: &mut Session, p: &Value) -> R {
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
     }
-    let install = |m: &mut Model| -> Result<(), String> {
+    // What it carries that its symbols use comes into the project (`family/styles.rs`), the shared families it brings with it;
+    // the project's of the same name is kept, a warning where the family's differs.
+    let mut style_warnings = Vec::new();
+    let install = |m: &mut Model, said: &mut Vec<String>| -> Result<(), String> {
         if overwrite.is_some() {
             reload_parameter_names(m, &to, &f)?;
         }
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        *said = crate::family::styles::bring_in(m, &to, &brought);
         m.families.insert(to.clone(), f.clone());
         for (shared, definition) in &shared_takes {
             if *shared != to {
@@ -23676,10 +23747,17 @@ fn family(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
-            install(&mut preview).map_err(|e| bad(c, e))?;
+            install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
+        // What loading it would say of its styles, worked out on the project's styles alone.
+        let mut styles = Model::new("");
+        (styles.line_styles, styles.line_patterns, styles.fill_patterns, styles.region_types) =
+            (s.model.line_styles.clone(), s.model.line_patterns.clone(), s.model.fill_patterns.clone(), s.model.region_types.clone());
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        warnings.extend(crate::family::styles::bring_in(&mut styles, &to, &brought));
         let mut reply = family_reply(&to, &f, &warnings);
         reply["dry_run"] = json!(true);
         reply["ok"] = json!(true);
@@ -23705,7 +23783,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    install(m).map_err(|e| bad(c, e))?;
+    install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
+    warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
@@ -23873,19 +23952,19 @@ fn shown(key: &Value) -> String {
 }
 
 fn symbol_set(s: &mut Session, p: &Value) -> R {
-    use crate::symbol_set::{Names, SETS};
+    use crate::symbol_set::{Names, SETS, canonical_set};
     let c = "symbol_set";
     let set = string(c, p, "set")?.ok_or_else(|| bad(c, format!("`set` is required: {}", SETS.join(", "))))?;
-    if !SETS.contains(&set.as_str()) {
+    let Some(canonical) = canonical_set(&set) else {
         return Err(bad(c, format!("no symbol set `{set}`: there is {}", SETS.join(", "))));
-    }
+    };
     let names = match string(c, p, "names")? {
         Some(code) => Names::from_code(&code).ok_or_else(|| bad(c, format!("`names` is en, nl or fr, not `{code}`")))?,
         None => Names::of(s.model.language),
     };
     let m = s.model_mut();
     let (mut loaded, mut kept) = (Vec::new(), Vec::new());
-    for (name, family) in crate::symbol_set::families(&set, names) {
+    for (name, family) in crate::symbol_set::families(canonical, names) {
         if m.families.contains_key(&name) {
             kept.push(name);
         } else {
@@ -24230,8 +24309,11 @@ fn favorite(s: &mut Session, p: &Value) -> R {
     let c = "favorite";
     let action = string(c, p, "action")?.unwrap_or_else(|| "list".into());
     let kind = string(c, p, "kind")?.unwrap_or_else(|| "material".into());
-    if !matches!(kind.as_str(), "material" | "family" | "title_block") {
-        return Err(bad(c, format!("`kind` is material, family or title_block, not `{kind}`")));
+    if kind == "title_block" {
+        return Err(bad(c, "a title block is a family: its `kind` is family"));
+    }
+    if !matches!(kind.as_str(), "material" | "family") {
+        return Err(bad(c, format!("`kind` is material or family, not `{kind}`")));
     }
     let path = match string(c, p, "path")? {
         Some(path) => PathBuf::from(path),
@@ -24254,15 +24336,17 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 .iter()
                 .map(|(n, e)| json!({"name": n, "category": e.family.category, "types": e.family.types.keys().collect::<Vec<_>>()}))
                 .collect();
-            let title_blocks: Vec<Value> = kept
-                .title_blocks
-                .iter()
-                .map(|(n, e)| {
-                    let t = &e.title_block;
-                    json!({"name": n, "width": t.width, "height": t.height, "sizes": t.sizes, "logos": t.logos.len()})
-                })
+            // A title block an older version kept is listed with the families, as it loads.
+            let families: Vec<Value> = families
+                .into_iter()
+                .chain(
+                    kept.title_blocks
+                        .iter()
+                        .filter(|(n, _)| !kept.families.contains_key(*n))
+                        .map(|(n, e)| json!({"name": n, "category": "title_block", "types": e.title_block.sizes})),
+                )
                 .collect();
-            Ok(json!({"path": path, "materials": materials, "families": families, "title_blocks": title_blocks}))
+            Ok(json!({"path": path, "materials": materials, "families": families}))
         }
         "save" => {
             let name = need()?;
@@ -24272,14 +24356,10 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                     let entry = MaterialEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the library has no `{name}`")))?;
                     kept.materials.insert(kept_as.clone(), entry);
                 }
-                "family" => {
-                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
-                    kept.families.insert(kept_as.clone(), entry);
-                }
                 _ => {
-                    let entry =
-                        TitleBlockEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no title block `{name}`")))?;
-                    kept.title_blocks.insert(kept_as.clone(), entry);
+                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
+                    kept.title_blocks.remove(&kept_as);
+                    kept.families.insert(kept_as.clone(), entry);
                 }
             }
             kept.version = 1;
@@ -24290,8 +24370,7 @@ fn favorite(s: &mut Session, p: &Value) -> R {
             let name = need()?;
             let gone = match kind.as_str() {
                 "material" => kept.materials.remove(&name).is_some(),
-                "family" => kept.families.remove(&name).is_some(),
-                _ => kept.title_blocks.remove(&name).is_some(),
+                _ => kept.families.remove(&name).is_some() | kept.title_blocks.remove(&name).is_some(),
             };
             if !gone {
                 return Err(bad(c, format!("there's no favorite {} `{name}`", kind.replace('_', " "))));
@@ -24311,16 +24390,25 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 }
                 entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
                 prune_images(m);
-            } else if kind == "title_block" {
-                let entry = kept.title_blocks.get(&name).ok_or_else(|| bad(c, format!("there's no favorite title block `{name}`")))?;
-                if m.title_blocks.contains_key(&as_name) && !replace {
-                    return Err(bad(
-                        c,
-                        format!("the project has title block `{as_name}` already: load it `as` another name, or `replace` it"),
-                    ));
+            } else if !kept.families.contains_key(&name)
+                && let Some(entry) = kept.title_blocks.get(&name)
+            {
+                // A title block an older version kept, made a title block family as it comes in, a type for each of its papers.
+                if m.families.contains_key(&as_name) && !replace {
+                    return Err(bad(c, format!("the project has family `{as_name}` already: load it `as` another name, or `replace` it")));
                 }
-                entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
-                prune_images(m);
+                let sizes = &entry.title_block.sizes;
+                let sizes: Vec<&str> = if sizes.is_empty() { vec!["A3"] } else { sizes.iter().map(String::as_str).collect() };
+                let mut papers: Vec<(String, P2)> = Vec::new();
+                for z in sizes.into_iter().take(crate::titleblock::MAX_SIZES) {
+                    if let Some(paper) = crate::model::paper(z)
+                        && papers.iter().all(|(_, p)| *p != paper)
+                    {
+                        papers.push((crate::family::title_block::type_name(z, paper), paper));
+                    }
+                }
+                let f = crate::family::title_block::from_old(m, &entry.title_block, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+                m.families.insert(as_name.clone(), f);
             } else {
                 let entry = kept.families.get(&name).ok_or_else(|| bad(c, format!("there's no favorite family `{name}`")))?;
                 if m.families.contains_key(&as_name) && !replace {
@@ -25367,14 +25455,15 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
-                // A sheet's title block as `sheet` takes it: none as `none` or false, the built-in one as "" or true.
-                "title_block" if matches!(e, Element::Sheet(_)) => json!(sheet_title_block(c, val)?),
+                // A sheet's title block is a family placed on it, and its values of parameters its `params`.
+                "title_block" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's title block is a family placed on it: change it with `title_block {sheet, type}`"));
+                }
+                "fields" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's values are its `params`, of the project parameters for sheets"));
+                }
                 // A sheet's orientation as `sheet` takes it: landscape (the default) or portrait.
                 "orientation" if matches!(e, Element::Sheet(_)) => json!(sheet_orientation(c, val)?),
-                // A sheet's fields by their keys in capitals, as its title block names them, whatever case they're given in.
-                "fields" if matches!(e, Element::Sheet(_)) && val.is_object() => {
-                    Value::Object(val.as_object().into_iter().flatten().map(|(k, v)| (k.to_ascii_uppercase(), v.clone())).collect())
-                }
                 _ => val.clone(),
             };
             match obj.get_mut(k) {
@@ -26215,11 +26304,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     let moving: BTreeSet<Id> = ids.iter().copied().collect();
     let moving_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // A wall carries its doors and windows, or shifts them when its start moves: a pinned one stops the wall too.
-    let mut blocked = ids.to_vec();
+    let mut with_openings = ids.to_vec();
     if end != Some(false) {
-        blocked.extend(hosted_openings(m, &moving_guids));
+        with_openings.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    refuse_pinned(c, m, &with_openings, "move")?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -26636,31 +26725,37 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         m.elements.insert(id, e);
     }
     for id in flipped {
-        massing::mirrored(m, id);
+        massing::mirrored_with_lookup(m, id, &lookup);
     }
-    // Dimensions keep to the same lines of mirrored walls, which run the other way: their starts
-    // and ends swap, and their doors' and windows' jambs.
+    // The moved elements and the openings they carry keep their GUIDs. Only dimensions that point at
+    // them can need a different witness after the reflection.
     if mo.mirror && end.is_none() {
-        let hosts: BTreeMap<Guid, Guid> = m
-            .elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-                _ => None,
-            })
-            .collect();
-        let turned = |id: &Guid| moving_guids.contains(id) || hosts.get(id).is_some_and(|h| moving_guids.contains(h));
-        let columns: BTreeSet<Guid> = moving_guids
-            .iter()
-            .copied()
-            .filter(|g| matches!(m.elements.get(*g), Some(Element::Column(_) | Element::StructuralColumn(_))))
-            .collect();
-        for e in m.elements.values_mut() {
-            if let Element::Dimension(d) = e {
-                d.refs
-                    .iter_mut()
-                    .filter(|r| turned(&r.id))
-                    .for_each(|r| *r = if columns.contains(&r.id) { r.mirrored_column() } else { r.mirrored(hosts.contains_key(&r.id)) });
+        let turned: BTreeSet<Guid> = with_openings.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        let referrers: BTreeSet<Id> = turned.iter().flat_map(|target| lookup.referrers(target)).collect();
+        for id in referrers {
+            let Some(Element::Dimension(d)) = m.elements.get(id) else { continue };
+            let changes: Vec<_> = d
+                .refs
+                .iter()
+                .enumerate()
+                .filter_map(|(index, r)| {
+                    if !turned.contains(&r.id) {
+                        return None;
+                    }
+                    let mirrored = match m.elements.get(r.id) {
+                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
+                        _ => r.mirrored(false),
+                    };
+                    (mirrored != *r).then_some((index, mirrored))
+                })
+                .collect();
+            if !changes.is_empty()
+                && let Some(Element::Dimension(d)) = m.elements.get_mut(id)
+            {
+                for (index, mirrored) in changes {
+                    d.refs[index] = mirrored;
+                }
             }
         }
     }
@@ -30758,8 +30853,9 @@ fn import_fill_patterns(s: &mut Session, p: &Value) -> R {
         Some(v) if !v.is_null() => return Err(bad(c, "`text` must be the text of a PAT file")),
         _ => None,
     };
+    let mut sources = crate::central::folder::files::ImportSources::default();
     let read = match (string(c, p, "path")?, text) {
-        (Some(path), None) => crate::pat::read_file(&PathBuf::from(path)),
+        (Some(path), None) => crate::pat::read_file(&sources.source(s, &path)?),
         (None, Some(text)) => crate::pat::read(text),
         _ => return Err(bad(c, "give `path`, a PAT file, or its `text`")),
     }

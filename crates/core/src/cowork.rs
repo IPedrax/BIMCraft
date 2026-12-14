@@ -198,7 +198,7 @@ pub fn place(command: &str, params: &Value) -> Place {
 
 /// The whole of `m`, for a guest that joins or has lost step.
 pub fn whole(m: &Model) -> Result<Delta, String> {
-    let links = m.loaded.iter().map(|(path, l)| Ok((path.clone(), l.to_json()?))).collect::<Result<_, String>>()?;
+    let links = m.loaded.iter().map(|(path, l)| Ok((path.clone(), l.to_json_with_derived()?))).collect::<Result<_, String>>()?;
     // With its shared nested instances' elements, by the host's ids: worked out on the guest's side, they would take ids of its
     // own, and the next delta wouldn't fit.
     Ok(Delta::Whole { model: m.to_json_with_derived()?, links })
@@ -228,7 +228,7 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
     let mut links = BTreeMap::new();
     for (path, l) in &after.loaded {
         if before.loaded.get(path).is_none_or(|b| !Arc::ptr_eq(b, l) && b != l) {
-            links.insert(path.clone(), Some(l.to_json()?));
+            links.insert(path.clone(), Some(l.to_json_with_derived()?));
         }
     }
     links.extend(before.loaded.keys().filter(|p| !after.loaded.contains_key(*p)).map(|p| (p.clone(), None)));
@@ -462,7 +462,10 @@ pub fn import_for_guest(
     if name.trim_start_matches('.').is_empty() {
         return Err("the file has no name the host can keep it by".into());
     }
-    let dir = tempfile::Builder::new().prefix("bimcraft-cowork-").tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
+    // Give the temporary directory a content prefix. Importers still see the guest's sanitized file name.
+    let key = crate::central::folder::content_name(&bytes, "tmp")?;
+    let prefix = format!("bimcraft-cowork-{}-", &key[..12]);
+    let dir = tempfile::Builder::new().prefix(&prefix).tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let path = dir.path().join(&name);
     std::fs::write(&path, bytes).map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let mut params = params.clone();
