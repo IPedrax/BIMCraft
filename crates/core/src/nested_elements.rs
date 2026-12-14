@@ -12,7 +12,7 @@
 //! sections and 3D, so it is in every view as before, and it is selected apart only where the view lets it be picked.
 //! An instance of a nested family that isn't shared stays part of its host and nothing more.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -68,13 +68,16 @@ pub fn guid_of(host: Guid, path: &[Guid]) -> Guid {
 }
 
 impl Model {
-    /// The shared nested instances of component `c` (whose GUID is `host`), as the elements they are, worked out from it.
-    pub fn nested_of(&self, host: Guid, c: &Component) -> Vec<NestedElement> {
-        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
+    /// The shared nested instances of component `c` (whose GUID is `host`), as the elements they are, worked out from it. None
+    /// where they can't be worked out now (its family's values, a nested instance's values or place fail, or the nested builds
+    /// run out): its elements are then kept as they are, not taken away.
+    pub fn nested_of(&self, host: Guid, c: &Component) -> Option<Vec<NestedElement>> {
+        let f = self.families.get(&c.family)?;
         if !f.nested.iter().any(|n| n.family.shared) {
-            return Vec::new();
+            return Some(Vec::new());
         }
-        let Ok(values) = f.values(&c.type_name, &c.params) else { return Vec::new() };
+        let values = f.values(&c.type_name, &c.params).ok()?;
+        let shared = f.shared_instances_whole(&values).ok()?;
         let placed = self.component_placement(c);
         let flip = |p: P3| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
         let [a, b, z] = placed.axes;
@@ -89,20 +92,22 @@ impl Model {
             .filter(|(k, _)| matches!(k.as_str(), crate::phasing::CREATED | crate::phasing::DEMOLISHED | crate::phasing::OPTION))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        f.shared_instances(&values)
-            .into_iter()
-            .map(|s| NestedElement {
-                host,
-                origin: placed.place(flip(s.origin)),
-                axes: s.axes.map(|v| turn(flip(v))),
-                marks: if placed.upright { s.marks.iter().map(|m| m.map(plan)).collect() } else { Vec::new() },
-                path: s.path,
-                family: s.family,
-                type_name: s.type_name,
-                level: c.level,
-                params: params.clone(),
-            })
-            .collect()
+        Some(
+            shared
+                .into_iter()
+                .map(|s| NestedElement {
+                    host,
+                    origin: placed.place(flip(s.origin)),
+                    axes: s.axes.map(|v| turn(flip(v))),
+                    marks: if placed.upright { s.marks.iter().map(|m| m.map(plan)).collect() } else { Vec::new() },
+                    path: s.path,
+                    family: s.family,
+                    type_name: s.type_name,
+                    level: c.level,
+                    params: params.clone(),
+                })
+                .collect(),
+        )
     }
 
     /// Each component's shared nested instances made elements of their own, as they are now: one made for each that has
@@ -121,13 +126,51 @@ impl Model {
     /// What [`Model::sync_nested`] would change; none where the elements are as their hosts make them. It reads the model only,
     /// so a command that changed nothing of it isn't made to look as if it had.
     pub fn nested_changes(&self) -> Option<NestedChanges> {
+        self.nested_changes_since(None)
+    }
+
+    /// [`Model::nested_changes`] after a command that made this model of `before`: where only elements changed, only the
+    /// components it touched and those standing on what it touched are worked out again; a family or a setting changed, every
+    /// one is.
+    pub fn nested_changes_since(&self, before: Option<&Model>) -> Option<NestedChanges> {
         let any_shared = self.families.values().any(|f| f.nested.iter().any(|n| n.family.shared));
+        let any_nested = || self.elements.values().any(|e| matches!(e, Element::Nested(_)));
+        if !any_shared && !any_nested() {
+            return None;
+        }
+        let only: Option<BTreeSet<Guid>> = before.filter(|b| b.same_settings(self)).and_then(|b| match self.changed_since(b) {
+            crate::ids::Changed::Ids(ids) => Some(self.touched_hosts(b, &ids)),
+            crate::ids::Changed::All => None,
+        });
+        if only.as_ref().is_some_and(BTreeSet::is_empty) {
+            return None;
+        }
+        let in_scope = |host: &Guid| only.as_ref().is_none_or(|o| o.contains(host));
         let mut want: BTreeMap<Guid, NestedElement> = BTreeMap::new();
+        let mut frozen: BTreeSet<Guid> = BTreeSet::new();
         if any_shared {
-            for (_, guid, e) in self.elements.with_guids() {
-                if let Element::Component(c) = e {
-                    for n in self.nested_of(guid, c) {
-                        want.insert(guid_of(guid, &n.path), n);
+            let hosts: Vec<(Guid, &Component)> = match &only {
+                Some(o) => o
+                    .iter()
+                    .filter_map(|g| match self.elements.get(*g) {
+                        Some(Element::Component(c)) => Some((*g, c)),
+                        _ => None,
+                    })
+                    .collect(),
+                None => self
+                    .elements
+                    .with_guids()
+                    .filter_map(|(_, g, e)| match e {
+                        Element::Component(c) => Some((g, c)),
+                        _ => None,
+                    })
+                    .collect(),
+            };
+            for (guid, c) in hosts {
+                match self.nested_of(guid, c) {
+                    Some(list) => want.extend(list.into_iter().map(|n| (guid_of(guid, &n.path), n))),
+                    None => {
+                        frozen.insert(guid);
                     }
                 }
             }
@@ -135,6 +178,11 @@ impl Model {
         let mut c = NestedChanges::default();
         for (_, guid, e) in self.elements.with_guids() {
             let Element::Nested(n) = e else { continue };
+            let host_there = matches!(self.elements.get(n.host), Some(Element::Component(_)));
+            // Kept as it is: its host untouched, or not worked out now.
+            if host_there && (!in_scope(&n.host) || frozen.contains(&n.host)) {
+                continue;
+            }
             match want.remove(&guid) {
                 Some(w) if w == *n => {}
                 Some(w) => c.changed.push((guid, w)),
@@ -143,7 +191,7 @@ impl Model {
         }
         c.made = want.into_iter().collect();
         if !c.stale.is_empty() {
-            let gone: std::collections::BTreeSet<Guid> = c.stale.iter().copied().collect();
+            let gone: BTreeSet<Guid> = c.stale.iter().copied().collect();
             c.tags = self
                 .elements
                 .with_guids()
@@ -152,6 +200,29 @@ impl Model {
                 .collect();
         }
         (!(c.stale.is_empty() && c.changed.is_empty() && c.made.is_empty())).then_some(c)
+    }
+
+    /// The components whose shared nested instances elements `ids` (changed from `before`) may have moved or changed: those
+    /// among them, and those that point at one of them (their level, the plane or face they stand on).
+    fn touched_hosts(&self, before: &Model, ids: &BTreeSet<Id>) -> BTreeSet<Guid> {
+        let guids: BTreeSet<Guid> = ids.iter().filter_map(|id| self.elements.guid(*id).or_else(|| before.elements.guid(*id))).collect();
+        let mut out = BTreeSet::new();
+        let lookup = self.lookup();
+        for g in &guids {
+            if matches!(self.elements.get(*g), Some(Element::Component(_)))
+                || matches!(before.elements.get(*g), Some(Element::Component(_)))
+            {
+                out.insert(*g);
+            }
+            for r in lookup.referrers(g) {
+                if matches!(self.elements.get(r), Some(Element::Component(_)))
+                    && let Some(rg) = self.elements.guid(r)
+                {
+                    out.insert(rg);
+                }
+            }
+        }
+        out
     }
 
     /// `c` done: what [`Model::nested_changes`] found.
