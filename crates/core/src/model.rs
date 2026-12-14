@@ -278,9 +278,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// no step: its families hold none.
 /// 21 also: a nested family may be chosen by a family type parameter. A nested instance may hold a `label` (the host's family
 /// type parameter that picks its family and type), and a family type parameter holds `{"family", "type"}` (or null) as its
-/// default, in a type and in a component's `params`. A build that reads up to 20 refuses the file as saved by a newer
-/// BIMCraft; one of 21 from before them would leave a `label` out and refuse every command over such a value. A file of 20
-/// needs no step: its family type values are null and its nested instances hold no labels.
+/// default, in a type and in a component's `params`, or a formula over others. A build that reads up to 20 refuses the file as
+/// saved by a newer BIMCraft. A build of 21 from before them refuses to open it too wherever a family type parameter holds a
+/// value or a formula: its check of the families read (`Parameter::check_own`, and reading a family type value) allows only
+/// null, and labelling fills the label's values, so a file with a label holds one. A file of 20 needs no step: its family
+/// type values are null and its nested instances hold no labels.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
