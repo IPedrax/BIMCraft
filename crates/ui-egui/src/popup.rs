@@ -242,17 +242,21 @@ fn settled(size: Vec2, measured: Vec2, popup: bool) -> Vec2 {
 
 /// How big a dialog's window of its own must be to hold the dialog (`dialog`) and each popup open in it whole: egui keeps a
 /// popup inside the window (`window`), pushing it against an edge and cutting it there when the window is too small, so a
-/// popup against an edge asks for its own size more, below and to the right, where it would stand by what opened it; once
-/// it stands there, clear of the edge, the window holds it with a margin for its shadow and no more.
+/// popup against its bottom or top edge asks for its own height more, and one against its right edge its own width more,
+/// where it would stand by what opened it; once it stands there, clear of the edge, the window holds it with a margin for
+/// its shadow and no more. One against the left edge only, as a list opened by a button at the dialog's left stands, asks
+/// for nothing: a wider window would not move it, and grew by the list's width.
 fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
     const SHADOW: f32 = 12.0;
     let mut need = dialog;
     for p in popups {
         need = need.union(p.expand(SHADOW));
         let inside = window.shrink(1.0);
-        let pushed = p.min.x <= inside.min.x || p.min.y <= inside.min.y || p.max.x >= inside.max.x || p.max.y >= inside.max.y;
-        if pushed {
-            need = need.union(Rect::from_min_size(window.min, dialog.size() + p.size() + Vec2::splat(SHADOW)));
+        if p.max.x >= inside.max.x {
+            need.max.x = need.max.x.max(window.min.x + dialog.width() + p.width() + SHADOW);
+        }
+        if p.min.y <= inside.min.y || p.max.y >= inside.max.y {
+            need.max.y = need.max.y.max(window.min.y + dialog.height() + p.height() + SHADOW);
         }
     }
     need.max - window.min
@@ -353,5 +357,19 @@ mod settled_tests {
         assert_eq!(settled(small, big, true), big, "a popup grows it");
         assert_eq!(settled(big, small, true), big, "and while it is open the window doesn't shrink back, to shake");
         assert_eq!(settled(big, small, false), small, "closed, it holds what it holds");
+    }
+
+    #[test]
+    fn a_list_against_the_left_edge_doesnt_widen_a_dialogs_window() {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(575.0, 600.0));
+        let dialog = Rect::from_min_size(Pos2::ZERO, vec2(575.0, 560.0));
+        // New Pattern's list, under its button at the dialog's left, inside the window but for its left edge.
+        let list = Rect::from_min_size(egui::pos2(0.0, 300.0), vec2(100.0, 60.0));
+        assert_eq!(holding(window, dialog, &[list]), vec2(575.0, 560.0));
+        // Against the right edge, it asks for its width more; against the bottom, its height.
+        let right = Rect::from_min_size(egui::pos2(475.0, 300.0), vec2(100.0, 60.0));
+        assert_eq!(holding(window, dialog, &[right]).x, 575.0 + 100.0 + 12.0);
+        let low = Rect::from_min_size(egui::pos2(40.0, 540.0), vec2(100.0, 60.0));
+        assert_eq!(holding(window, dialog, &[low]).y, 560.0 + 60.0 + 12.0);
     }
 }
