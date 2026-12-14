@@ -1,0 +1,368 @@
+//! Groups and arrays in a family, as Revit's family document has them: Create Group makes some of its symbols one group,
+//! and Array repeats a group (Group and Associate) in a row, round a centre or in rows and columns, as the project's
+//! `array` lays its items out ([`crate::array::Array::motion`]).
+//!
+//! A group ([`Group`]) names its symbols by GUID; they stay the family's symbols, drawn and edited as any. Groups of one
+//! name are one type, each the same symbols moved, turned or mirrored: [`Family::regroup`] makes the others what the one
+//! edited now is, each where it stands. A copy of a whole group is another of its name. An array ([`GroupArray`]) repeats a group's symbols: its first item is the group itself, the
+//! others are worked out wherever the family is drawn ([`Family::arrayed`]), never stored. So its count and its spacing may
+//! be formulas of the family's parameters, as Revit labels an array's count: a type with another count draws another
+//! number of items.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use serde::{Deserialize, Serialize};
+
+use super::{Expr, Family, Symbol, Val};
+use crate::array::{Array, Fit, Kind, MAX_ITEMS, Rigid};
+use crate::geom::P2;
+use crate::ids::Guid;
+
+/// The most groups a family may hold, and the most arrays.
+pub const MAX_GROUPS: usize = 1000;
+
+/// A group of a family's symbols: its type's name and its symbols. Where it stands is where its symbols are: another of its
+/// name is the same symbols moved, turned or mirrored.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    #[serde(default, skip_serializing_if = "Guid::is_nil")]
+    pub guid: Guid,
+    pub name: String,
+    pub symbols: Vec<Guid>,
+}
+
+/// A group repeated, as Revit's Array with Group and Associate: the group is the first item, the others where its kind and
+/// `fit` lay them out from it. `count`, `rows`, the reach and the angle are numbers or formulas of the family's parameters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupArray {
+    #[serde(default, skip_serializing_if = "Guid::is_nil")]
+    pub guid: Guid,
+    /// The group repeated, by its GUID.
+    pub group: Guid,
+    #[serde(default)]
+    pub kind: Kind,
+    /// Items along it, the first among them (a matrix's columns).
+    pub count: Expr,
+    /// A matrix's rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Expr>,
+    #[serde(default, skip_serializing_if = "is_second")]
+    pub fit: Fit,
+    /// Linear and matrix: where `fit` says the items reach from the first, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<[Expr; 2]>,
+    /// A matrix's rows: where they reach from the first, as `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to2: Option<[Expr; 2]>,
+    /// Radial: the point the items turn round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centre: Option<[Expr; 2]>,
+    /// Radial: how far, degrees counter-clockwise, `fit` says the items reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Expr>,
+}
+
+impl Default for GroupArray {
+    fn default() -> GroupArray {
+        GroupArray {
+            guid: Guid::default(),
+            group: Guid::default(),
+            kind: Kind::Linear,
+            count: Expr::Number(2.0),
+            rows: None,
+            fit: Fit::Second,
+            to: None,
+            to2: None,
+            centre: None,
+            angle: None,
+        }
+    }
+}
+
+fn is_second(f: &Fit) -> bool {
+    *f == Fit::Second
+}
+
+impl GroupArray {
+    /// Its layout for `values`: the project's array of its numbers worked out, the first item at the origin.
+    pub fn layout(&self, values: &BTreeMap<String, Val>) -> Result<Array, String> {
+        let n = |e: &Expr| super::worth(e, values);
+        let whole = |x: f64, what: &str| -> Result<usize, String> {
+            let k = x.round();
+            if !(1.0..=MAX_ITEMS as f64).contains(&k) {
+                return Err(format!("its {what} comes to {x}; it takes 1 to {MAX_ITEMS}"));
+            }
+            Ok(k as usize)
+        };
+        let count = whole(n(&self.count)?, "count")?;
+        let rows = match &self.rows {
+            Some(r) if self.kind == Kind::Matrix => whole(n(r)?, "rows")?,
+            _ => 1,
+        };
+        let pair = |p: &Option<[Expr; 2]>| -> Result<P2, String> {
+            match p {
+                Some([x, y]) => Ok(P2(n(x)?, n(y)?)),
+                None => Ok(P2(0.0, 0.0)),
+            }
+        };
+        let (to, to2, centre) = (pair(&self.to)?, pair(&self.to2)?, pair(&self.centre)?);
+        let angle = match &self.angle {
+            Some(a) => n(a)?,
+            None => 0.0,
+        };
+        // A formula's number held to what a model can hold: no item off at infinity.
+        let far = |x: f64| !x.is_finite() || x.abs() > crate::model::MAX_COORD;
+        if [to.0, to.1, to2.0, to2.1, centre.0, centre.1].into_iter().any(far) || !angle.is_finite() || angle.abs() > 360.0 {
+            return Err(format!("its places come to more than {} mm, or its angle to more than 360°", crate::model::MAX_COORD));
+        }
+        Ok(Array { kind: self.kind, count, rows, fit: self.fit, to, to2, centre, angle, ..Array::default() })
+    }
+
+    /// What takes the first item to each of the others, for `values`.
+    pub fn motions(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Rigid>, String> {
+        let a = self.layout(values)?;
+        Ok((1..a.items()).map(|i| a.motion(i)).collect())
+    }
+
+    /// Whether it is sound as numbers go, whatever the values: a kind a family arrays by, each place it needs given.
+    fn check(&self) -> Result<(), String> {
+        match self.kind {
+            Kind::Linear if self.to.is_none() => Err("a linear array needs `to`, where its items reach".into()),
+            Kind::Matrix if self.to.is_none() || self.to2.is_none() || self.rows.is_none() => {
+                Err("a matrix needs `to` and `to2`, where its columns and rows reach, and `rows`".into())
+            }
+            Kind::Radial if self.centre.is_none() || self.angle.is_none() => {
+                Err("a radial array needs its `centre` and the `angle` its items reach".into())
+            }
+            Kind::Path => Err("a family's array is linear, radial or a matrix: it follows no path".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Family {
+    /// The group symbol `guid` is in, if any.
+    pub fn group_of(&self, guid: Guid) -> Option<&Group> {
+        if guid.is_nil() {
+            return None;
+        }
+        self.groups.iter().find(|g| g.symbols.contains(&guid))
+    }
+
+    /// For each symbol (by its GUID) of a group an array repeats, what takes it to each of the array's other items, for
+    /// `values`: what the family draws it again by.
+    pub fn arrayed(&self, values: &BTreeMap<String, Val>) -> Result<HashMap<Guid, Vec<Rigid>>, String> {
+        let mut out: HashMap<Guid, Vec<Rigid>> = HashMap::new();
+        for (k, a) in self.arrays.iter().enumerate() {
+            let Some(g) = self.groups.iter().find(|g| g.guid == a.group) else { continue };
+            let motions = a.motions(values).map_err(|e| format!("array {}: {e}", k + 1))?;
+            for s in &g.symbols {
+                out.entry(*s).or_default().extend(motions.iter().copied());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Groups and arrays checked: each group named, of symbols the family has (each in one group alone); groups of one name
+    /// holding as many symbols; each array of a group the family has, one array to a group, sound as numbers go.
+    pub(super) fn check_groups(&self) -> Result<(), String> {
+        if self.groups.len() > MAX_GROUPS || self.arrays.len() > MAX_GROUPS {
+            return Err(format!("a family holds up to {MAX_GROUPS} groups and as many arrays"));
+        }
+        let have: BTreeSet<Guid> = self.symbols.iter().map(|s| s.guid).filter(|g| !g.is_nil()).collect();
+        let mut taken: BTreeSet<Guid> = BTreeSet::new();
+        let mut sizes: BTreeMap<&str, usize> = BTreeMap::new();
+        for (i, g) in self.groups.iter().enumerate() {
+            let said = |e: &str| format!("group {} ({}): {e}", i + 1, g.name);
+            if g.name.trim().is_empty() || g.name.chars().count() > crate::graphics::MAX_NAME {
+                return Err(said(&format!("its name takes 1 to {} characters", crate::graphics::MAX_NAME)));
+            }
+            if g.symbols.is_empty() {
+                return Err(said("it holds no symbols"));
+            }
+            for s in &g.symbols {
+                if !have.contains(s) {
+                    return Err(said(&format!("it names a symbol the family hasn't: {s}")));
+                }
+                if !taken.insert(*s) {
+                    return Err(said(&format!("symbol {s} is in another group too")));
+                }
+            }
+            if let Some(n) = sizes.insert(g.name.as_str(), g.symbols.len())
+                && n != g.symbols.len()
+            {
+                return Err(said("groups of one name hold the same symbols, as many of them"));
+            }
+        }
+        let mut arrayed: BTreeSet<Guid> = BTreeSet::new();
+        for (k, a) in self.arrays.iter().enumerate() {
+            let said = |e: &str| format!("array {}: {e}", k + 1);
+            if !self.groups.iter().any(|g| g.guid == a.group && !g.guid.is_nil()) {
+                return Err(said("it repeats a group the family hasn't"));
+            }
+            if !arrayed.insert(a.group) {
+                return Err(said("its group is another array's already"));
+            }
+            a.check().map_err(|e| said(&e))?;
+        }
+        Ok(())
+    }
+
+    /// Its groups holding only the symbols it has: a group left with none goes, and an array of a group gone goes with it.
+    pub fn prune_groups(&mut self) {
+        let have: BTreeSet<Guid> = self.symbols.iter().map(|s| s.guid).filter(|g| !g.is_nil()).collect();
+        for g in &mut self.groups {
+            g.symbols.retain(|s| have.contains(s));
+        }
+        self.groups.retain(|g| !g.symbols.is_empty());
+        let groups: BTreeSet<Guid> = self.groups.iter().map(|g| g.guid).collect();
+        self.arrays.retain(|a| groups.contains(&a.group));
+    }
+
+    /// The other groups of group `edited`'s name made what it is now, `before` its symbols as they were: each other one
+    /// stood as `before` moved, turned or mirrored (its points matched in order), and is the edited one taken there. Their
+    /// symbols keep their GUIDs where the edited one has as many as before, by their order; else they are new. A point that
+    /// is a formula is worked out for `values`. What any array repeats follows, since it repeats the group.
+    pub fn regroup(&mut self, edited: Guid, before: &[Symbol], values: &BTreeMap<String, Val>) {
+        let Some(e) = self.groups.iter().find(|g| g.guid == edited).cloned() else { return };
+        let by_guid: HashMap<Guid, Symbol> = self.symbols.iter().filter(|s| !s.guid.is_nil()).map(|s| (s.guid, s.clone())).collect();
+        let members: Vec<Symbol> = e.symbols.iter().filter_map(|g| by_guid.get(g).cloned()).collect();
+        let from: Vec<P2> = before.iter().flat_map(|s| points(s, values)).collect();
+        let others: Vec<usize> =
+            (0..self.groups.len()).filter(|i| self.groups[*i].name == e.name && self.groups[*i].guid != edited).collect();
+        for i in others {
+            let g = self.groups[i].clone();
+            let theirs: Vec<Symbol> = g.symbols.iter().filter_map(|s| by_guid.get(s).cloned()).collect();
+            let to: Vec<P2> = theirs.iter().flat_map(|s| points(s, values)).collect();
+            let Some(m) = Affine::fit(&from, &to) else { continue };
+            let mut made: Vec<Symbol> = members.iter().map(|s| moved(s, &|p| m.map(p), m.turn(), values)).collect();
+            if made.len() == g.symbols.len() {
+                for (s, guid) in made.iter_mut().zip(&g.symbols) {
+                    s.guid = *guid;
+                    s.id = by_guid.get(guid).map(|o| o.id).unwrap_or_default();
+                }
+            } else {
+                for s in &mut made {
+                    (s.guid, s.id) = (Guid::new(), crate::ids::Id::default());
+                }
+            }
+            // Its symbols out, the new ones where its first stood.
+            let at = self.symbols.iter().position(|s| g.symbols.contains(&s.guid)).unwrap_or(self.symbols.len());
+            self.symbols.retain(|s| !g.symbols.contains(&s.guid));
+            let at = at.min(self.symbols.len());
+            let guids = made.iter().map(|s| s.guid).collect();
+            self.symbols.splice(at..at, made);
+            self.groups[i].symbols = guids;
+        }
+    }
+}
+
+/// The points symbol `s` is drawn through, as written, for `values`: what a group's place is matched by.
+fn points(s: &Symbol, values: &BTreeMap<String, Val>) -> Vec<P2> {
+    let n = |e: &Expr| super::worth(e, values).unwrap_or(0.0);
+    let p = |x: &Expr, y: &Expr| P2(n(x), n(y));
+    let mut out: Vec<P2> = s.line.iter().map(|[x, y]| p(x, y)).collect();
+    if let Some(c) = &s.arc {
+        let (centre, r) = (p(&c.centre[0], &c.centre[1]), n(&c.radius));
+        for a in [n(&c.from), n(&c.to)] {
+            let (sin, cos) = a.to_radians().sin_cos();
+            out.push(P2(centre.0 + r * cos, centre.1 + r * sin));
+        }
+        out.push(centre);
+    }
+    if let Some(d) = &s.dot {
+        out.push(p(&d.centre[0], &d.centre[1]));
+    }
+    if let Some(l) = &s.text {
+        out.push(p(&l.at[0], &l.at[1]));
+    }
+    if let Some(f) = &s.fill {
+        out.extend(f.rings.iter().flatten().map(|[x, y]| p(x, y)));
+    }
+    out
+}
+
+/// A map of the plan that keeps lengths: `x` and `y` where the axes go, `o` where the origin does. Mirrored where `x` turned
+/// a quarter left isn't `y`.
+#[derive(Clone, Copy, Debug)]
+struct Affine {
+    x: P2,
+    y: P2,
+    o: P2,
+}
+
+impl Affine {
+    fn map(&self, p: P2) -> P2 {
+        self.o + self.x * p.0 + self.y * p.1
+    }
+
+    /// How far it turns, degrees.
+    fn turn(&self) -> f64 {
+        self.x.1.atan2(self.x.0).to_degrees()
+    }
+
+    /// The map that takes points `a` to points `b`, one by one: worked out from the first, the one farthest from it, and the
+    /// one farthest off the line between those, so a mirror shows. None where they aren't as many, or are all one point.
+    fn fit(a: &[P2], b: &[P2]) -> Option<Affine> {
+        if a.len() != b.len() || a.is_empty() {
+            return None;
+        }
+        let far = (0..a.len()).max_by(|i, j| a[0].dist(a[*i]).total_cmp(&a[0].dist(a[*j])))?;
+        let len = a[0].dist(a[far]);
+        if len <= 1e-9 || (b[0].dist(b[far]) - len).abs() > 1e-3 * len.max(1.0) {
+            return None;
+        }
+        // Each side's own axes: along the first to the far point, and square to it.
+        let (ua, ub) = ((a[far] - a[0]).unit(), (b[far] - b[0]).unit());
+        let off = |q: &[P2], u: P2, k: usize| u.cross(q[k] - q[0]);
+        let side = (0..a.len()).max_by(|i, j| off(a, ua, *i).abs().total_cmp(&off(a, ua, *j).abs()))?;
+        let mirrored = off(a, ua, side).abs() > 1e-6 && off(a, ua, side).signum() != off(b, ub, side).signum();
+        let (va, vb) = (ua.perp(), if mirrored { ub.perp() * -1.0 } else { ub.perp() });
+        // A point's place along `ua` and `va` from a[0] is its place along `ub` and `vb` from b[0].
+        let x = ub * ua.0 + vb * va.0;
+        let y = ub * ua.1 + vb * va.1;
+        let o = b[0] - (x * a[0].0 + y * a[0].1);
+        Some(Affine { x, y, o })
+    }
+}
+
+/// Symbol `s` with its points taken through `f` and its text turned `turn` degrees more: a group placed elsewhere. A point
+/// that is a formula is worked out for `values`, a number: a group's copy doesn't follow the parameters its original's
+/// points name.
+pub fn moved(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, values: &BTreeMap<String, Val>) -> Symbol {
+    let num = |e: &Expr| super::worth(e, values).unwrap_or(0.0);
+    let to = |x: &Expr, y: &Expr| {
+        let p = f(P2(num(x), num(y)));
+        [Expr::Number(p.0), Expr::Number(p.1)]
+    };
+    let mut out = s.clone();
+    out.line = s.line.iter().map(|[x, y]| to(x, y)).collect();
+    if let Some(c) = &mut out.arc {
+        // Its start where `f` takes it, and its sweep the other way round where `f` mirrors.
+        let (centre, r, from, sweep) = (P2(num(&c.centre[0]), num(&c.centre[1])), num(&c.radius), num(&c.from), num(&c.to) - num(&c.from));
+        let (sin, cos) = from.to_radians().sin_cos();
+        let (c2, start) = (f(centre), f(P2(centre.0 + r * cos, centre.1 + r * sin)));
+        let o = f(P2(0.0, 0.0));
+        let kept = (f(P2(1.0, 0.0)) - o).cross(f(P2(0.0, 1.0)) - o) >= 0.0;
+        let from = (start.1 - c2.1).atan2(start.0 - c2.0).to_degrees();
+        c.centre = [Expr::Number(c2.0), Expr::Number(c2.1)];
+        c.from = Expr::Number(from);
+        c.to = Expr::Number(from + if kept { sweep } else { -sweep });
+    }
+    if let Some(d) = &mut out.dot {
+        d.centre = to(&d.centre[0], &d.centre[1]);
+    }
+    if let Some(l) = &mut out.text {
+        l.at = to(&l.at[0], &l.at[1]);
+        if turn != 0.0 {
+            let a = l.angle.as_ref().map(num).unwrap_or(0.0) + turn;
+            l.angle = Some(Expr::Number(a));
+        }
+    }
+    if let Some(fill) = &mut out.fill {
+        fill.rings = fill.rings.iter().map(|r| r.iter().map(|[x, y]| to(x, y)).collect()).collect();
+    }
+    out
+}

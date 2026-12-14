@@ -1685,6 +1685,8 @@ impl crate::model::Element {
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
             Element::ModelGroup(g) => f(&Kind::ModelGroup, &mut g.type_name),
+            Element::Array(a) if a.host.is_some() => {}
+            Element::Array(a) => f(if a.detail { &Kind::DetailGroup } else { &Kind::ModelGroup }, &mut a.group_type),
             Element::RepeatingDetail(r) => f(&Kind::DetailGroup, &mut r.type_name),
             Element::FilledRegion(r) => {
                 f(&Kind::FilledRegionType, &mut r.type_name);

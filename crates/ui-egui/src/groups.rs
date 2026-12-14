@@ -434,13 +434,13 @@ impl BimApp {
     /// The members Place Detail Group would put at `at` in view `view`.
     pub(crate) fn group_at(&self, m: &Model, view: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// The members Place Model Group would put at `at` on level `level`.
     pub(crate) fn model_group_at(&self, m: &Model, level: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_model_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// Place Detail Group's Options Bar: the type it places.

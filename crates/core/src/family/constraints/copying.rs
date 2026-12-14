@@ -48,6 +48,8 @@ pub struct Copies {
     pub symbols: Vec<Symbol>,
     pub connectors: Vec<Connector>,
     pub nested: Vec<NestedInstance>,
+    /// A group of the family's for each all of whose symbols are copied: of the same name (its type), its symbols the copies.
+    pub groups: Vec<crate::family::groups::Group>,
     pub dimensions: Vec<FamilyDimension>,
     /// The place in the family's dimensions of what each of `dimensions` copies.
     pub dimensions_of: Vec<usize>,
@@ -159,7 +161,15 @@ impl Family {
         }
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
-            out.symbols.push(Symbol { id: 0, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });
+            let guid = out.renew(s.guid);
+            out.symbols.push(Symbol { id: 0, guid, ..s.clone() });
+        }
+        // A group all of whose symbols are copied: another of its name, of the copies.
+        for g in &self.groups {
+            let mapped: Option<Vec<Guid>> = g.symbols.iter().map(|s| out.guids.get(s).copied()).collect();
+            if let Some(symbols) = mapped {
+                out.groups.push(crate::family::groups::Group { guid: Guid::new(), name: g.name.clone(), symbols });
+            }
         }
         for &i in &copying.connectors {
             let Some(c) = self.connectors.get(i) else { continue };

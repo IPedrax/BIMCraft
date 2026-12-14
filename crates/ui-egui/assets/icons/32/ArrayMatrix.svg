@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ArrayMatrix</title>
+<g transform="translate(-0.08 -0.08) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="3" width="4.6" height="4.6" rx="1" fill="#b3b3b1"/>
+<rect x="9.7" y="3" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="16.4" y="3" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="3" y="9.7" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="9.7" y="9.7" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="16.4" y="9.7" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="3" y="16.4" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="9.7" y="16.4" width="4.6" height="4.6" rx="1" fill="#f4f4f2"/>
+<rect x="16.4" y="16.4" width="4.6" height="4.6" rx="1" fill="#dededc"/>
+</g>
+</g>
+</svg>

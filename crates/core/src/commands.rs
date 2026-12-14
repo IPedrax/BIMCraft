@@ -2534,8 +2534,15 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols: [guid, …], \
+         at?: [x, y], angle?}] (Create Group: symbols by GUID, groups of one name one type, each standing at `at` turned \
+         `angle`), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, count, rows?, fit?: second|last|last_space, \
+         to?: [x, y], to2?: [x, y], centre?: [x, y], angle?}] (a group repeated, its first item the group: count, rows, to, \
+         to2, centre and angle numbers or formulas of its parameters, the items laid out as the `array` command's), \
+         symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
@@ -2919,6 +2926,37 @@ pub static ALL: &[Command] = &[
         crate::relevel::change_level,
     ),
     edit(
+        "array",
+        ui_msg!("Array"),
+        &["AR"],
+        "{ids, count, kind?: linear|radial|matrix|path|elevate, fit?: second|last|last_space, to?: [dx, dy], rows?, to2?: [dx, dy], \
+         centre?: [x, y], angle?, path?: {a line's fields} | path_of?: id, spacing?, rotate?, rise?, group?, name?} Revit's Array \
+         with Archicad's layouts: `count` items with the first (a matrix's columns, `rows` of them). `fit` says what the spacing \
+         measures to, as Revit's Move To: `second` (the default) the second item, `last` the last (the items spread between), \
+         `last_space` one space past the last (Archicad's Distribute -1). `linear`: `to` [dx, dy] from the first. `radial`: \
+         turned round `centre` by `angle` degrees counter-clockwise (a whole turn with `last` spreads round it). `matrix`: `to` \
+         along its columns and `to2` along its rows. `path`: along `path` (a line, an arc, a polyline, a spline: a curve's \
+         fields) or the line of element `path_of` (a wall, a grid, a reference plane, a detail line, a run), `spacing` mm apart \
+         along it from its start (or to its end, with `last`), each turned with it when `rotate`. `elevate`: `rise` mm up for \
+         each, the copies plain elements. With `group` (the default, Revit's Group and Associate), the selection becomes a \
+         group (`name`, or Model Group 1… / Group 1…; one group selected is used as it is) and each item a group of it, kept as \
+         an array: `edit_array` changes it, moving one item of a linear array or a matrix respaces the rest, moving all moves \
+         it, deleting one leaves its place empty. With `group: false` the copies are plain elements, `rise` mm higher each. At \
+         most 1000 items. Returns {id, groups, type} (with `group`) or {ids}",
+        crate::array::array,
+    ),
+    edit(
+        "edit_array",
+        ui_msg!("Edit Array"),
+        &[],
+        "{id, count?, rows?, fit?, to?, to2?, centre?, angle?, path? | path_of?, spacing?, rotate?, dissolve?} changes the array \
+         `id` names (the array, or any of its groups), as a click on its number on a plan does: a new `count` (or `rows`) adds \
+         items past the last or deletes those past the new end; `fit` second keeps the spacing, `last` the last item where it \
+         is; the other fields are `array`'s. `dissolve: true` takes the array away and leaves its groups as they stand. Returns \
+         {id, count, rows, groups, deleted} or {dissolved, groups}",
+        crate::array::edit_array,
+    ),
+    edit(
         "mirror",
         ui_msg!("Mirror"),
         &["MM", "DM"],
@@ -3202,11 +3240,13 @@ pub static ALL: &[Command] = &[
         "model_group",
         ui_msg!("Place Model Group"),
         &["MG"],
-        "{type, at: [x,y], angle?, mirrored?, level? | levels?: [level, …], flexible?} a model group of type `type` placed \
+        "{type, at: [x,y], angle?, mirrored?, level? | levels?: [level, …], flexible?, offset?} a model group of type `type` placed \
          with its origin at `at`, turned and mirrored as `detail_group`, on `level` (the lowest by default), or one on each of \
          `levels`, as Revit's Paste Aligned to Selected Levels. A member naming a level above the group's own names the level as \
          many storeys up from where it is placed. A group that isn't `flexible` is placed only where those storeys are as high \
-         as its type's; a flexible one anywhere, its members' tops reaching the levels there. Returns {id | ids, members}",
+         as its type's; a flexible one anywhere, its members' tops reaching the levels there. `offset` (mm, Revit's Origin Level \
+         Offset) stands it that far above its level, its members raised with it; `move` and `copy` with a dz change it. Returns \
+         {id | ids, members}",
         crate::groups::commands::model_group,
     ),
     edit(
@@ -5804,7 +5844,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .collect();
             extra.insert("followed_by".into(), json!(on));
         }
+        Element::Array(a) => {
+            extra.insert("groups".into(), json!(a.members.iter().map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+            extra.insert("items".into(), json!(a.items()));
+        }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
+            extra.insert("array".into(), json!(crate::array::of_group(m, id)));
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
             extra.insert(
                 "excluded".into(),
@@ -7128,8 +7173,8 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "3d" | "plan" | "elevation") {
         return Err(bad(c, format!("`mode` is 3d, plan or elevation, not `{mode}`")));
     }
-    // An annotation family is a drawing: its preview is the plan, at its own millimetres.
-    if family.is_annotation() {
+    // An annotation family (and a title block) is a drawing: its preview is the plan, at its own millimetres.
+    if family.is_paper() {
         mode = "plan".into();
     }
     let wall = num(c, p, "wall_thickness")?.unwrap_or(crate::family::DEFAULT_WALL);
@@ -7151,8 +7196,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
-        if shown.is_annotation() {
+        if shown.is_paper() {
             shown.scale_with_view = false;
+        }
+        // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
+        // families plan).
+        if shown.paper(&ty).is_some() {
+            shown.category = crate::family::Category::Annotation;
+            (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.clone(), shown);
         m.adopt_materials();
@@ -7177,7 +7228,17 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if family.is_annotation() {
+    } else if let Some(P2(w, h)) = family.paper(&ty) {
+        // A title block on a sheet of its own paper, its 0,0 the paper's corner.
+        made(
+            scratch.execute(
+                "sheet",
+                &json!({"number": "PREVIEW", "name": "Title Block Preview", "size": format!("{w} x {h}"), "title_block": "none"}),
+            ),
+            "a sheet of its paper",
+        )?;
+        made(scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [0.0, 0.0]})), "the title block")?;
+    } else if family.is_paper() {
         // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
         made(
             scratch
@@ -7221,7 +7282,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
                 for key in ["view", "azimuth", "elevation"] {
                     o.remove(key);
                 }
-                if family.is_annotation() {
+                if family.is_paper() {
                     o.insert("view".into(), json!("PREVIEW"));
                 }
             }
@@ -23086,6 +23147,13 @@ fn family(s: &mut Session, p: &Value) -> R {
             "dimensions",
             "nested",
             "nested_instances",
+            "text_types",
+            "line_styles",
+            "line_patterns",
+            "fill_patterns",
+            "region_types",
+            "groups",
+            "arrays",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -23231,6 +23299,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "text_types",
+        "line_styles",
+        "line_patterns",
+        "fill_patterns",
+        "region_types",
+        "groups",
+        "arrays",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -23383,11 +23458,37 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
+    // Its own text types, the whole map replaced: what its texts and labels are lettered in.
+    if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
+        f.text_types = serde_json::from_value(v.clone()).map_err(|e| field("text_types", e))?;
+    }
+    // Its own line styles, line patterns, fill patterns and filled region types, each map replaced whole.
+    if let Some(v) = p.get("line_styles").filter(|v| !v.is_null()) {
+        f.line_styles = serde_json::from_value(v.clone()).map_err(|e| field("line_styles", e))?;
+    }
+    if let Some(v) = p.get("line_patterns").filter(|v| !v.is_null()) {
+        f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?;
+    }
+    if let Some(v) = p.get("fill_patterns").filter(|v| !v.is_null()) {
+        f.fill_patterns = serde_json::from_value(v.clone()).map_err(|e| field("fill_patterns", e))?;
+    }
+    if let Some(v) = p.get("region_types").filter(|v| !v.is_null()) {
+        f.region_types = serde_json::from_value(v.clone()).map_err(|e| field("region_types", e))?;
+    }
+    // Its groups and arrays, each list replaced whole.
+    if let Some(v) = p.get("groups").filter(|v| !v.is_null()) {
+        f.groups = serde_json::from_value(v.clone()).map_err(|e| field("groups", e))?;
+    }
+    if let Some(v) = p.get("arrays").filter(|v| !v.is_null()) {
+        f.arrays = serde_json::from_value(v.clone()).map_err(|e| field("arrays", e))?;
+    }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
         patches.symbols_replaced = symbols.len();
         f.symbols = symbols;
+        // A label with parts says them as its `value`, for a build from before parts.
+        f.settle_labels();
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
@@ -23460,6 +23561,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         for v in list {
             patches.symbols_deleted.push(take_part(c, &name, &mut f.symbols, v, "symbol")?);
         }
+        // A symbol gone is gone from its group; a group left empty goes, with its array.
+        f.prune_groups();
     }
     // Its nested families and instances, before the planes go, so one command can move an instance off a plane first.
     nested_edits(c, &name, &mut f, &p, &mut patches)?;
@@ -23597,10 +23700,16 @@ fn family(s: &mut Session, p: &Value) -> R {
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
     }
-    let install = |m: &mut Model| -> Result<(), String> {
+    // What it carries that its symbols use comes into the project (`family/styles.rs`), the shared families it brings with it;
+    // the project's of the same name is kept, a warning where the family's differs.
+    let mut style_warnings = Vec::new();
+    let install = |m: &mut Model, said: &mut Vec<String>| -> Result<(), String> {
         if overwrite.is_some() {
             reload_parameter_names(m, &to, &f)?;
         }
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        *said = crate::family::styles::bring_in(m, &to, &brought);
         m.families.insert(to.clone(), f.clone());
         for (shared, definition) in &shared_takes {
             if *shared != to {
@@ -23618,10 +23727,17 @@ fn family(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
-            install(&mut preview).map_err(|e| bad(c, e))?;
+            install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
+        // What loading it would say of its styles, worked out on the project's styles alone.
+        let mut styles = Model::new("");
+        (styles.line_styles, styles.line_patterns, styles.fill_patterns, styles.region_types) =
+            (s.model.line_styles.clone(), s.model.line_patterns.clone(), s.model.fill_patterns.clone(), s.model.region_types.clone());
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        warnings.extend(crate::family::styles::bring_in(&mut styles, &to, &brought));
         let mut reply = family_reply(&to, &f, &warnings);
         reply["dry_run"] = json!(true);
         reply["ok"] = json!(true);
@@ -23647,7 +23763,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    install(m).map_err(|e| bad(c, e))?;
+    install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
+    warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
@@ -25685,6 +25802,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (g.at, g.angle) = turned(f, g.at, g.angle);
             g.mirrored ^= mo.mirror;
         }
+        // Its layout goes with it, and its groups follow (`array::keep`); a mirror image of it is its groups'.
+        Element::Array(_) if mo.mirror => {
+            return Err(bad(c, format!("array {id} isn't mirrored: mirror its groups after `edit_array {{id: {id}, dissolve: true}}`")));
+        }
+        // A door's or a window's array is along its wall: its items, moved, move it (`array::keep`).
+        Element::Array(a) if a.host.is_some() => {}
+        Element::Array(a) => *a = a.moved(f, 0.0),
         Element::RepeatingDetail(r) => {
             (r.start, r.end) = (f(r.start), f(r.end));
             r.mirrored ^= mo.mirror;
@@ -26590,10 +26714,13 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
 
 /// Copies of elements taken by `mo`, with the doors and windows of copied walls; the copies' ids.
 /// Copied dimensions and tags go onto the copies of what they measure and name, where there are.
-fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
+pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     let m = &s.model;
     if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
         return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
+    }
+    if let Some(id) = ids.iter().find(|id| matches!(m.elements.get(**id), Some(Element::Array(_)))) {
+        return Err(bad(c, format!("array {id} isn't copied: copy its groups, or array the first of them again")));
     }
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
     let kept: Vec<Id> =
@@ -27398,17 +27525,23 @@ fn levels_apart(m: &Model, ids: &[Id]) -> (Vec<Id>, Vec<Id>) {
 
 /// Each of `ids` raised by `dz` (`relevel::lifted`); a door or a window whose wall goes up with it stays on it as it is, and what
 /// has no height of its own stays. A group is refused: its members are its type's.
-fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
+pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
     if dz == 0.0 {
         return Ok(());
     }
     let m = &s.model;
     let raised: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    // A model group rises by its offset, its members with it as it places them.
+    let groups: Vec<Id> = ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::ModelGroup(_)))).collect();
+    let in_groups: BTreeSet<Id> = groups.iter().flat_map(|g| crate::groups::members(m, *g)).collect();
     let mut changed = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        if groups.contains(&id) || in_groups.contains(&id) {
+            continue;
+        }
         if crate::groups::instance(e).is_some() {
-            return Err(bad(c, format!("{} {id} is a group: it moves in plan; raise its members in Edit Group", e.category())));
+            return Err(bad(c, format!("{} {id} is a detail group: it moves in its view, not up or down", e.category())));
         }
         if let Element::Door(o) | Element::Window(o) = e
             && raised.contains(&o.host)
@@ -27425,7 +27558,22 @@ fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
             *slot = e;
         }
     }
+    for g in groups {
+        if let Some(Element::ModelGroup(x)) = s.model_mut().elements.get_mut(g) {
+            x.offset = micron_z(x.offset + dz);
+        }
+        let gone = crate::groups::regenerate(s.model_mut(), g).map_err(|e| bad(c, e))?;
+        let ids: Vec<Id> = gone.iter().filter_map(|g| s.model.elements.id(*g)).collect();
+        if !ids.is_empty() {
+            delete_ids(s, &ids)?;
+        }
+    }
     Ok(())
+}
+
+/// A height to the micron.
+fn micron_z(z: f64) -> f64 {
+    (z * 1e3).round() / 1e3 + 0.0
 }
 
 fn move_elements(s: &mut Session, p: &Value) -> R {

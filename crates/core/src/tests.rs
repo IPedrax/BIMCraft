@@ -101,11 +101,12 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
         };
         let kinds = ["path", "save", "texture.path"];
         // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under,
-        // and a framing system's `path` is the line its members run along.
+        // a framing system's `path` is the line its members run along, and an array's the line its items go along.
+        let lines = ["stair", "framing_system", "array", "edit_array"];
         let takes = kinds
             .iter()
             .find(|kind| paths.iter().any(|p| p == *kind))
-            .filter(|kind| command.id != "stair" && command.id != "framing_system" && !(command.id == "building_code" && **kind == "save"));
+            .filter(|kind| !lines.contains(&command.id) && !(command.id == "building_code" && **kind == "save"));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -2901,6 +2902,17 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [1000, 0]}], "sweep": {"profile": [{"start": [-1e300, 0], "end": [1e300, 0]}, {"start": [1e300, 0], "end": [0, 1e300]}, {"start": [0, 1e300], "end": [-1e300, 0]}], "nope": 1}}]}),
         json!({"name": "F", "options": "x"}),
         json!({"name": "F", "options": [null, 1]}),
+        // A family's own styles, hostile.
+        json!({"name": "S", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1, 0]], "style": "x".repeat(10_000)}],
+            "line_styles": {"": {"pen": -1}, "x": {"pen": 99999, "pattern": "\u{0}"}}, "line_patterns": {"Solid": [{"dash": f64::NAN}]},
+            "fill_patterns": {"F": {"lines": [{"angle": f64::INFINITY, "spacing": 0}]}}, "region_types": {"R": {"foreground": "Nope"}}}),
+        json!({"name": "S", "types": {"A": {}}, "line_styles": [1, 2], "line_patterns": "x", "fill_patterns": null, "region_types": {"R": 5}}),
+        // A title block's paper and options, hostile.
+        json!({"name": "T", "category": "title_block", "types": {"A": {"Sheet Width": 1e308, "Sheet Height": "x"}, "B": {"Sheet Width": "A".repeat(100_000)}},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": f64::NAN}, {"name": "Sheet Height", "kind": "length", "formula": "Sheet Width * 1e300"}],
+            "options": {"drawing_area": [[f64::MAX, "Sheet Width * 1e300"], ["Nope", null]], "folding_marks": "x"}}),
+        json!({"name": "T", "category": "title_block", "types": {"A": {}}, "options": {"drawing_area": [[0, 0], ["Sheet Width", "Sheet Height"], [1, 1]], "folding_marks": false},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": -1}, {"name": "Sheet Height", "kind": "length", "instance": true, "value": 297}]}),
         json!({"name": "", "delete": true, "rename": ""}),
         json!({"name": "Outlet", "parameter": {"name": "X", "kind": "familytype", "of": "nowhere", "shared": 5, "group": [], "rename": ""}}),
         json!({"name": "Outlet", "parameter": {"name": "Load", "instance": true, "rename": "Width", "reporting": true, "kind": "integer"}}),
@@ -3164,6 +3176,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
     targeted.extend(crate::groups::tests::sweep_payloads(&mut base));
+    // Two columns, one kept in an array of three groups, and the payloads that make, change and dissolve arrays of each kind.
+    targeted.extend(crate::array_tests::sweep_payloads(&mut base));
     // A framed wall with a window and a partition butting into it, and the payloads that frame, query and retype them.
     targeted.extend(crate::framing_tests::sweep_payloads(&mut base));
     // A framed floor with an opening over a beam, and the payloads that frame it at an angle, query it and retype it.

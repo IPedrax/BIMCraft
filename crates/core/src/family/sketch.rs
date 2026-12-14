@@ -543,6 +543,10 @@ const CREASE: f64 = 20.0;
 pub struct Targets {
     pub traces: Vec<(P2, P2)>,
     pub segments: Vec<(P2, P2)>,
+    /// The plan's symbols, on a sketch whose plane is level (a region's on Ref. Level): each as its curve (an arc by its
+    /// centre and quadrants as well as its ends) and a text's or a label's point (`anchors`).
+    pub curves: Vec<crate::curves::Curve>,
+    pub anchors: Vec<P2>,
 }
 
 /// The edges of solid `tris` as drawn: where two faces meet at more than [`CREASE`], or where a face has no neighbour.
@@ -625,6 +629,19 @@ impl super::Family {
             let ((p, _), (q, _)) = (f.local(a), f.local(b));
             if p.dist(q) > TOL {
                 t.segments.push((p, q));
+            }
+        }
+        // The symbols, drawn in the plan, on a level plane facing up (a region's sketch, a form's on a level): where they
+        // stand on it, turned and moved but never over.
+        if f.z[2] > 1.0 - 1e-9
+            && let Ok(shapes) = self.snap_shapes(values)
+        {
+            let on = |p: P2| f.local([p.0, p.1, f.origin[2]]).0;
+            for (_, shape) in shapes {
+                match shape.moved(on) {
+                    super::SnapShape::Curve(c) => t.curves.push(c),
+                    super::SnapShape::Anchor(p) => t.anchors.push(p),
+                }
             }
         }
         t

@@ -324,6 +324,7 @@ impl BimApp {
                 | Tool::Dimension(..)
                 | Tool::Move(_)
                 | Tool::Copy(_)
+                | Tool::Array(_)
                 | Tool::Level
                 | Tool::DetailLine(_)
                 | Tool::Trim(_)
@@ -681,7 +682,7 @@ impl BimApp {
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
-        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
+        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, (&d, place)) {
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);
             return;

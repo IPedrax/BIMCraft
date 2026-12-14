@@ -264,7 +264,11 @@ impl FamilyEditor {
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
         self.views.chain_clear();
         match (hit, How::of(mods)) {
-            (Some(p), how) => self.selection.apply(&[p], how),
+            (Some(p), how) => {
+                // A symbol in a group takes the whole group.
+                let taken = self.whole_groups(&[p]);
+                self.selection.apply(&taken, how)
+            }
             (None, How::Replace) => self.let_everything_go(),
             (None, _) => {}
         }
@@ -439,7 +443,7 @@ impl Scene<'_> {
                     return Vec::new();
                 }
                 // An annotation family draws paper marks, its fills included; the plan marks serve the other families.
-                if self.family.is_annotation()
+                if self.family.is_paper()
                     && let Ok(marks) = bimcraft_core::family::annotation::marks_indexed(self.family, self.values)
                     && let Some((_, mark)) = marks.into_iter().find(|(j, _)| *j == i)
                 {
@@ -465,8 +469,12 @@ impl Scene<'_> {
                                 .collect();
                             open(&ring)
                         }
-                        PaperMark::Label { at, height, text, align, .. } => {
-                            bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
+                        PaperMark::Label { .. } => {
+                            // What its lettering takes, in its text type: its frame's four sides.
+                            match bimcraft_core::render::annotation_label_corners(&self.staged.model, self.family, &mark) {
+                                Some(c) => open(&[c[0], c[1], c[2], c[3], c[0]]),
+                                None => Vec::new(),
+                            }
                         }
                     };
                 }
@@ -639,15 +647,23 @@ impl Scene<'_> {
         }
         let line = self.staged.line_at(self.which, q, self.reach()).and_then(|i| self.family.lines.get(i)).map(|l| Picked::Line(l.guid));
         let body = || self.body_hit(q);
-        let symbol = || {
-            selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(|s| {
-                self.pieces(*s).iter().any(|[a, b]| {
-                    let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
-                    bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
-                })
+        let on = |s: &Picked| {
+            self.pieces(*s).iter().any(|[a, b]| {
+                let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
+                bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
             })
         };
-        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected)).or_else(symbol)
+        // A selected symbol under the pointer is what a drag from there takes, over a plane or a line under it too: an
+        // annotation's lines sit on the datums, which never move.
+        if let Some(s) = selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(on) {
+            return Some(s);
+        }
+        // A datum is no more than the family's axes: a symbol on it is what is under the pointer.
+        let datum = plane.is_some_and(|g| bimcraft_core::family::datums().iter().any(|d| d.guid == g));
+        if datum && let Some(s) = (0..self.family.symbols.len()).map(Picked::Symbol).find(on) {
+            return Some(s);
+        }
+        line.or(plane.map(Picked::Plane)).or_else(body).or_else(|| self.held_face(q, selected))
     }
 
     /// What is selected, over the picture, as one selected alone is drawn: a form's and a nested instance's edges as seen, a
@@ -669,6 +685,19 @@ impl Scene<'_> {
                         painter.line_segment(s, Stroke::new(2.5, picked));
                     }
                 }
+                // An annotation family's symbols drawn again over the view, owned by one the canvas lights, as a project's
+                // canvas lights a selected element: a text in its own lettering in the selection's colour, a line at its weight.
+                Picked::Symbol(i) if self.family.is_paper() && matches!(self.which, Which::Plan | Which::Ceiling) => {
+                    let alone = bimcraft_core::render::annotation_symbols(
+                        self.drawing,
+                        &self.staged.model,
+                        self.family,
+                        self.values,
+                        &[*i],
+                        SELECTED_SYMBOL,
+                    );
+                    crate::canvas::paint(painter, crate::canvas::Place::at(self.min), &alone, &[SELECTED_SYMBOL], None, false, &[]);
+                }
                 Picked::Symbol(_) => {
                     for s in self.pieces(*p) {
                         painter.line_segment(s, Stroke::new(2.0, picked));
@@ -679,6 +708,10 @@ impl Scene<'_> {
         }
     }
 }
+
+/// The owner a selected symbol of an annotation family is drawn again as, which the canvas lights: no element's id
+/// (those count up from 100000, the library's down from 999999).
+const SELECTED_SYMBOL: bimcraft_core::model::Id = 1;
 
 /// Whether `at` is still where a box began at `from`: within the few pixels each way (`canvas::STILL`) the project's
 /// canvas lets a drag go and still be a click. A move of the selection and a plane's drag wait for the hand to leave it too.

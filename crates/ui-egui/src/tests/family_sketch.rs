@@ -584,8 +584,8 @@ fn a_symbols_properties_pick_a_regions_pattern_and_set_a_colour() {
     // A line's too.
     topmost(&mut h, "Annotate");
     topmost(&mut h, "Symbolic Line");
-    h.get_all_by_label("Line").last().expect("the drop-down's Line").click();
-    h.run();
+    super::family_views::click_family(&mut h, [-900.0, 300.0, 0.0]);
+    super::family_views::click_family(&mut h, [-500.0, 300.0, 0.0]);
     assert_eq!(editor(&h).selected_symbol(), Some(1));
     h.get_by_label("By Category 2").click();
     h.run();

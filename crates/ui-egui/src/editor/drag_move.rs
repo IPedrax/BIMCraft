@@ -397,6 +397,8 @@ impl FamilyEditor {
             moved.push(Picked::Symbol(self.symbols.len()));
             self.symbols.push(SymbolText::of(y));
         }
+        // A group all of whose symbols were copied: another of its name.
+        self.groups.extend(copies.groups.iter().cloned());
         origin.connectors = (self.connectors.len(), c.connectors.clone());
         for k in &copies.connectors {
             moved.push(Picked::Connector(self.connectors.len()));
