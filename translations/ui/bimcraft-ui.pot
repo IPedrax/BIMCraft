@@ -3594,6 +3594,10 @@ msgstr ""
 msgid "Canvas colour"
 msgstr ""
 
+#: crates/core/src/commands.rs:2810
+msgid "Capabilities"
+msgstr ""
+
 #: crates/ui-egui/src/mep.rs:271
 msgid "Capture & Descent"
 msgstr ""
@@ -10617,6 +10621,10 @@ msgstr ""
 
 #: crates/core/src/family.rs:3999
 msgid "Glass"
+msgstr ""
+
+#: crates/core/src/commands.rs:695
+msgid "Glazing"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:265
@@ -21025,6 +21033,10 @@ msgstr ""
 #: crates/ui-egui/src/browser.rs:1608
 #: crates/ui-rune/src/views.rs:530
 msgid "Schedules/Quantities (all)"
+msgstr ""
+
+#: crates/core/src/commands.rs:2788
+msgid "Schema"
 msgstr ""
 
 #: crates/core/src/commands.rs:953

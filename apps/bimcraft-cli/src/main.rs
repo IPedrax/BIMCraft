@@ -26,7 +26,15 @@ const USAGE: &str = "USAGE:
   bimcraft-cli info FILE         levels, element counts, types and warnings of a project or an IFC file; of a Revit .rvt or
                                  .rfa file, its release, last save, levels and element counts by category
   bimcraft-cli convert IN OUT    a project, an IFC file or a Revit .rvt file to .ifc, .glb, .svg, .png or .bimc
-  bimcraft-cli commands          every command and its parameters
+  bimcraft-cli commands [--search WORDS] [--docs] [--brief]
+                                 every command and its parameters; --search finds commands by id, label, menu, shortcut,
+                                 keyword or phrase (in English or Russian), --docs searches parameter text too, --brief gives
+                                 only id, label and menu
+  bimcraft-cli schema [CATEGORY | --command ID]
+                                 the fields a category takes in modify, or a command's parameters and example; with neither,
+                                 lists the categories and commands that have a schema
+  bimcraft-cli capabilities [TOPIC]
+                                 the capability index: task questions, commands and docs
   bimcraft-cli central probe FOLDER
                                  test exclusive publication and read visibility in an existing central folder
   bimcraft-cli mcp [--read-only] [FILE | --connect [PORT]]
@@ -131,10 +139,65 @@ fn cli(args: &[String], out: &mut impl Write) -> Result<(), String> {
             }
             print(out, &s.execute("save", &json!({ "path": to }))?)
         }
-        [cmd] if cmd == "commands" => {
+        [cmd, rest @ ..] if cmd == "commands" => {
+            let (mut search, mut docs, mut brief) = (None::<String>, false, false);
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--search" => {
+                        i += 1;
+                        let start = i;
+                        while i < rest.len() && !rest[i].starts_with("--") {
+                            i += 1;
+                        }
+                        if i == start {
+                            return Err("`--search` needs words to search for".into());
+                        }
+                        search = Some(rest[start..i].join(" "));
+                    }
+                    "--docs" => {
+                        docs = true;
+                        i += 1;
+                    }
+                    "--brief" => {
+                        brief = true;
+                        i += 1;
+                    }
+                    other => return Err(format!("unknown option `{other}` for commands\n\n{USAGE}")),
+                }
+            }
             let list = s.catalog();
+            let list = match search {
+                Some(query) => bimcraft_core::catalog::filter_catalog(&list, &query, docs, brief),
+                None if docs || brief => bimcraft_core::catalog::filter_catalog(&list, "", docs, brief),
+                None => list,
+            };
             note_plugins(&plugins, &mut seen);
             print_pretty(out, &list)
+        }
+        [cmd, rest @ ..] if cmd == "schema" => {
+            let p = match rest {
+                [] => json!({}),
+                [flag, value] if flag == "--category" => json!({"category": value}),
+                [flag, value] if flag == "--command" => json!({"command": value}),
+                [one] if bimcraft_core::schema::category(one).is_some() => json!({"category": one}),
+                [one] if bimcraft_core::engine::find(one).is_some() => json!({"command": one}),
+                [one] => json!({"category": one}),
+                _ => return Err("usage: bimcraft-cli schema [CATEGORY | --command ID]".into()),
+            };
+            let answer = s.execute("schema", &p)?;
+            note_plugins(&plugins, &mut seen);
+            print_pretty(out, &answer)
+        }
+        [cmd, rest @ ..] if cmd == "capabilities" => {
+            let p = match rest {
+                [] => json!({}),
+                [topic] => json!({"topic": topic}),
+                _ => return Err("usage: bimcraft-cli capabilities [TOPIC]".into()),
+            };
+            let answer = s.execute("capabilities", &p)?;
+            note_plugins(&plugins, &mut seen);
+            print_pretty(out, &answer)
         }
         [cmd] if cmd == "skill" => write!(out, "{}", skill::SKILL).map_err(|e| format!("stdout: {e}")),
         [cmd, sub, dir @ ..] if cmd == "skill" && sub == "install" && dir.len() <= 1 => {
@@ -431,6 +494,12 @@ modify {"id":"$last","mark":"Entry"}"#,
         assert!(cli_out(&["run", "--save"]).unwrap_err().contains("needs"));
         assert!(cli_out(&["run", "--cmd", r#"door {"at": [0, 0]}"#]).unwrap_err().contains("no wall"));
         assert!(cli_out(&["commands"]).unwrap().contains("\"wall\""));
+        let found: Value = serde_json::from_str(&cli_out(&["commands", "--search", "profile"]).unwrap()).unwrap();
+        assert!(found.as_array().is_some_and(|a| a.iter().any(|c| c["id"] == "edit_profile")), "{found}");
+        let schemas: Value = serde_json::from_str(&cli_out(&["schema", "wall"]).unwrap()).unwrap();
+        assert!(schemas["fields"].as_array().is_some_and(|a| a.iter().any(|f| f["name"] == "profile")), "{schemas}");
+        let caps: Value = serde_json::from_str(&cli_out(&["capabilities", "profile"]).unwrap()).unwrap();
+        assert!(caps.as_array().is_some_and(|a| !a.is_empty()), "{caps}");
     }
 
     #[test]
