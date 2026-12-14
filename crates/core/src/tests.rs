@@ -4918,8 +4918,8 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     assert_eq!(element(&mut s, room)["name"], "Ruimte");
     let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, sheet)["name"], "Naamloos");
-    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtelijst"}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, vp)["title"], "Ruimtelijst");
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtestaat"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Ruimtestaat");
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
