@@ -12,7 +12,8 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 }
 
 fn id_of(v: &Value) -> Id {
-    v["id"].as_u64().unwrap_or_else(|| panic!("{v} names no element"))
+    // A command that makes one element says `id`; one that makes several says `ids`.
+    v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("{v} names no element"))
 }
 
 /// A curtain wall 4000 by 6000, 2000 wide columns and 3000 high rows, on Level 1.
