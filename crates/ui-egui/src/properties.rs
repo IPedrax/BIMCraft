@@ -1718,7 +1718,9 @@ const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 17] = [
 ];
 
 /// A framing type's yes-or-no fields: its group, its key and its label.
-const FRAMING_FLAGS: [(&str, &str, &str); 3] = [
+const FRAMING_FLAGS: [(&str, &str, &str); 3 + cfg!(model_provider) as usize] = [
+    #[cfg(model_provider)]
+    crate::PROVIDER_FLAG,
     ("Floors and Roofs", "rim", msg!("Rim Joists and Eave Boards")),
     ("Floors", "under_partitions", msg!("Joists Under Partitions")),
     ("Roofs", "ridge", msg!("Ridge Board")),
@@ -2718,6 +2720,8 @@ impl BimApp {
             }
             self.curtain_part_panel(ui, &model);
             self.framing_member_panel(ui, &model);
+            #[cfg(model_provider)]
+            self.provider_properties(ui, &model);
             self.framing_edits_note(ui, &model);
             self.railing_part_panel(ui, &model);
             self.layer_picture(ui, &model);
@@ -4692,6 +4696,10 @@ impl BimApp {
         };
         let mut groups: BTreeMap<&str, Vec<(&String, &ProjectParameter)>> = BTreeMap::new();
         for (n, p) in &model.parameters {
+            #[cfg(model_provider)]
+            if crate::provider_hidden(n) {
+                continue;
+            }
             if cats.len() == 1 && p.categories.iter().any(|c| c == cat) && p.scope == Scope::Instance && !familys(n) {
                 groups.entry(p.group.as_ref().map_or("Project Parameters", |u| u.label())).or_default().push((n, p));
             }

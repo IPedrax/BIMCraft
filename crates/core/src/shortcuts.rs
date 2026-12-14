@@ -12,8 +12,6 @@ use std::sync::OnceLock;
 
 use bimcraft_i18n::ui_msg;
 
-use crate::commands::ALL;
-
 /// The desktop's own two-letter shortcuts and what they are called. A label that is a command's label is that command.
 pub const DESKTOP: &[(&str, &str)] = &[
     ("3D", ui_msg!("3D View")),
@@ -197,7 +195,7 @@ fn built() -> Vec<(&'static str, Target)> {
     let lists: [&[(&'static str, &'static str)]; 3] = [DESKTOP, EXTRA, FIXTURES];
     let mut out = Vec::new();
     // A command's own aliases first, each command followed by the codes the lists give its label, in the order of the command table.
-    for c in ALL {
+    for c in crate::engine::commands() {
         for &alias in c.aliases {
             claim(&mut out, alias, Target::Command(c.id));
         }

@@ -16,6 +16,9 @@ use crate::commands::bad;
 use crate::engine::Session;
 use crate::model::Model;
 
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/editing.rs"));
+
 /// The most edits a wall holds.
 pub const MAX_EDITS: usize = 4096;
 /// The longest a member's key is, in characters.
@@ -35,6 +38,12 @@ pub struct MemberEdit {
     pub guid: crate::ids::Guid,
     /// The member's key, as `framing` lists it.
     pub key: String,
+    #[cfg(model_provider)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub station: Option<f64>,
+    #[cfg(model_provider)]
+    #[serde(default, skip_serializing_if = "MemberData::empty")]
+    pub work: MemberData,
     /// One ply's section as sawn, mm, in place of the type's: [thickness, depth] as `framing` gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<[f64; 2]>,
@@ -48,6 +57,10 @@ pub struct MemberEdit {
 impl MemberEdit {
     /// Whether it changes nothing, so it goes.
     fn is_empty(&self) -> bool {
+        #[cfg(model_provider)]
+        if self.station.is_some() || !self.work.empty() {
+            return false;
+        }
         self.section.is_none() && self.plies.is_none() && !self.excluded
     }
 }
@@ -72,6 +85,8 @@ pub(crate) fn check(edits: &[MemberEdit]) -> Result<(), String> {
         if !keys.insert(e.key.as_str()) {
             return Err(format!("framing member `{}` is edited twice; one edit a member", e.key));
         }
+        #[cfg(model_provider)]
+        validate_member(e)?;
         if let Some(s) = e.section
             && !s.iter().all(|x| x.is_finite() && *x >= 1.0 && *x <= MAX_SECTION)
         {
@@ -196,7 +211,7 @@ fn resize(m: &mut Member, section: [f64; 2], plies: u32) {
 }
 
 /// Whether two members of one wall share more than a touch: their boxes along it, across it and up overlap.
-fn overlap(a: &Member, b: &Member) -> bool {
+pub(super) fn overlap(a: &Member, b: &Member) -> bool {
     let up = |m: &Member| (m.bottom[0].min(m.bottom[1]), m.top[0].max(m.top[1]));
     let ((a0, a1), (b0, b1)) = (up(a), up(b));
     let apart = |x: [f64; 2], y: [f64; 2]| x[1] <= y[0] + EPS || y[1] <= x[0] + EPS;
@@ -205,6 +220,10 @@ fn overlap(a: &Member, b: &Member) -> bool {
 
 /// `framing_member`: members of a framed wall given another section or plies, left out, taken back in, or reset.
 pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
+    #[cfg(model_provider)]
+    if let Some(result) = provider_edit(s, p) {
+        return result;
+    }
     let c = "framing_member";
     crate::commands::only(c, p, &["id", "key", "keys", "section", "plies", "exclude", "reset"])?;
     let m = &s.model;
@@ -354,8 +373,9 @@ pub fn in_plan(f: &Framing, q: crate::geom::P2, z: f64, reach: f64) -> Vec<Strin
 
 /// A member of framing `f` as its eight corners in the model, bottom four then top four: what a view outlines when it is picked.
 pub fn corners(f: &Framing, m: &Member) -> [[f64; 3]; 8] {
+    let [origin, x] = f.frame_of(m);
     let at = |s: f64, a: f64, z: f64| {
-        let p = f.at(s, a);
+        let p = origin + x * s + x.perp() * a;
         [p.0, p.1, z]
     };
     let [s0, s1] = m.s;

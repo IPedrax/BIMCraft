@@ -78,6 +78,29 @@ const fn other_files(id: &'static str, label: &'static str, params: &'static str
     Command { id, label, aliases: &[], params, run, undoable: false, menu: None, files }
 }
 
+#[cfg(model_provider)]
+include!(concat!(env!("BIMCRAFT_PROVIDER_ROOT"), "/commands.rs"));
+
+#[cfg(model_provider)]
+pub(crate) fn with_provider() -> &'static [Command] {
+    static ALL_COMMANDS: std::sync::LazyLock<Vec<Command>> = std::sync::LazyLock::new(|| {
+        let mut commands = ALL.to_vec();
+        let mut names: std::collections::BTreeSet<String> =
+            commands.iter().flat_map(|c| std::iter::once(c.id).chain(c.aliases.iter().copied()).map(str::to_ascii_lowercase)).collect();
+        for entry in PROVIDER_COMMANDS {
+            for name in std::iter::once(entry.id).chain(entry.aliases.iter().copied()) {
+                assert!(
+                    !name.trim().is_empty() && names.insert(name.to_ascii_lowercase()),
+                    "Invalid or duplicate provider command or alias: {name}"
+                );
+            }
+            commands.push(*entry);
+        }
+        commands
+    });
+    &ALL_COMMANDS
+}
+
 pub static ALL: &[Command] = &[
     edit(
         "pick_new_host",
@@ -3744,7 +3767,8 @@ pub static ALL: &[Command] = &[
     other(
         "framing",
         ui_msg!("Framing Members"),
-        "{id} a framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
+        "{id, include_plies?: bool} optionally add pieces (one row per physical ply, with member key, zero-based ply and eight \
+         model-space corners in mm, bottom four then top four). A framed wall's, floor's or roof's members and cut list, read and never built: {host, type, layer (the structure \
          layer's GUID), material, origin [x, y] (a wall's start; a floor's outline's first corner; a roof's first slope's), \
          x_axis (along the wall; the way the floor's joists run; up the roof's first slope), depth_axis (to its left), \
          members: [{key, role (bottom_plate, top_plate, stud, king, jack, cripple, header, sill, blocking; joist, rim, trimmer; \
@@ -25201,7 +25225,7 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
-fn modify(s: &mut Session, p: &Value) -> R {
+pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
     let roof_mode = string(c, p, "roof_slope_mode")?;

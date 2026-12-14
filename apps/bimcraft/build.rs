@@ -9,6 +9,7 @@ const RT_ICON: u16 = 3;
 const RT_GROUP_ICON: u16 = 14;
 
 fn main() -> Result<(), String> {
+    select_model_provider()?;
     println!("cargo:rerun-if-changed={ICO}");
     // ponytail: MSVC only, the toolchain the installer is built with. A windows-gnu build would need windres
     // to turn the .res into an object first.
@@ -59,3 +60,5 @@ fn add(res: &mut Vec<u8>, kind: u16, name: u16, data: &[u8]) {
     res.extend(data);
     res.resize(res.len().next_multiple_of(4), 0);
 }
+
+include!("../../build-support/model_provider.rs");
