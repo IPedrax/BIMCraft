@@ -16,6 +16,10 @@ tools run the same commands. Neither adds behaviour of its own: a feature is a c
   asks the window to run each request read-only. The refusals say what lets the agent edit, and the instructions say it may only read.
   Either way, or with a window that lets agents only read, the `pyaddin_*` tools only list and read: a script is Python that no
   session's read-only reaches, so saving, deleting, running one and changing a button are refused ([PyAddins](../docs/areas/pyaddins.md#agents)).
+- An MCP answer gives the headings first and the rest when asked (`mcp.rs`): `list_commands` gives headings (`HEADING`) unless a `filter`
+  narrows it to 40 commands or fewer, and `inspect_model` gives the library's lists (`LIBRARY`) by number and names; `details: true`
+  and `part: "all"` give the whole. A text after the JSON's says how. A client may cut a long answer, or save it to a file the agent
+  can't read, so a new tool that can answer long does the same. Each tool also declares the size it may take (`MAX_ANSWER`).
 - Both count what they allocate (`cap`, the global allocator) and read what the machine has free (`sysinfo`), and install that as
   the core's meter first thing in `main`, so a file opened is held to the memory there is (`bimcraft_core::memory`).
 - A release build on Windows has no console: a start that fails says so through `startup::note`, not `eprintln!` alone.

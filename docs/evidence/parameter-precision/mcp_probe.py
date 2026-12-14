@@ -50,7 +50,7 @@ def main():
             return tool("query_elements", {"category": "component"})["elements"][0]["values"]
 
         def wall():
-            return tool("inspect_model", {})["types"]["wall"]["Precision Wall"]
+            return tool("inspect_model", {"part": "types"})["types"]["wall"]["Precision Wall"]
 
         try:
             rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
