@@ -196,6 +196,9 @@ impl FamilyEditor {
         if let Some(tool) = super::modify::found(action) {
             return self.modify_tool_on(tool);
         }
+        if let Some(mode) = super::cutting::CutTool::of(action) {
+            return self.cutting_tool(mode);
+        }
         // The tools that draw or pick in a plan or an elevation (Align in {3D} too) say so elsewhere, as their buttons do.
         let in_2d = self.editing_2d() || (action == "Align" && self.aligns_in_3d());
         if !in_2d && action != "Component" {
@@ -248,6 +251,7 @@ impl FamilyEditor {
         self.modeller.picking_plane = false;
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -1088,6 +1092,61 @@ impl BimApp {
                             .on_disabled_hover_text(t("Measure works in a plan or an elevation, not while a form is sketched."));
                     }
                 });
+                // The family geometry commands share two menus on the Modify tab.
+                let mut cutting: Option<super::cutting::CutTool> = None;
+                ribbon::panel(ui, msg!("Geometry"), |ui| {
+                    use super::cutting::CutTool;
+                    let why = ed.cutting_blocked();
+                    let hand = ed.views.cutting.map(|c| c.mode);
+                    let cut = [(CutTool::Cut, msg!("Cut Geometry")), (CutTool::Uncut, msg!("Uncut Geometry"))];
+                    let join = [
+                        (CutTool::Join, msg!("Join Geometry")),
+                        (CutTool::Switch, msg!("Switch Join Order")),
+                        (CutTool::Unjoin, msg!("Unjoin Geometry")),
+                    ];
+                    let groups = [
+                        (
+                            cut.as_slice(),
+                            (Icon::CutGeometry, "Cut"),
+                            msg!("Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"),
+                        ),
+                        (
+                            join.as_slice(),
+                            (Icon::JoinGeometry, "Join Geometry"),
+                            msg!(
+                                "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
+                            ),
+                        ),
+                    ];
+                    for (tools, (icon, label), tip) in groups {
+                        let active = hand.filter(|m| tools.iter().any(|(t, _)| t == m));
+                        let icon = match active {
+                            Some(CutTool::Uncut) => Icon::UncutGeometry,
+                            Some(CutTool::Switch) => Icon::SwitchJoinOrder,
+                            Some(CutTool::Unjoin) => Icon::UnjoinGeometry,
+                            _ => icon,
+                        };
+                        let r = ui.add_enabled_ui(why.is_none(), |ui| crate::small_button(ui, icon, label, active.is_some(), tip));
+                        let button = match why.as_deref() {
+                            Some(why) => r.inner.on_disabled_hover_text(why),
+                            None => r.inner,
+                        };
+                        ribbon::choices(ui, &button, false, |ui| {
+                            for (mode, name) in tools {
+                                if ui.button(t(name)).clicked() {
+                                    cutting = Some(*mode);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                });
+                if let Some(mode) = cutting {
+                    match ed.cutting_tool(mode) {
+                        Ok(()) => self.status = Status::default(),
+                        Err(e) => self.status = Status { text: e, error: true },
+                    }
+                }
                 if tab == DocTab::Context {
                     if let Some(i) = ed.selected_nested() {
                         self.nested_mode_panel(ui, ed, i);
@@ -1607,7 +1666,13 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         match asked {
             // Selected, as Revit's browser selects what it lists: its Properties show.
-            Some(Asked::Form(i)) => ed.select_only_form(i),
+            Some(Asked::Form(i)) => match ed.cutting_click(Some(i)) {
+                // Cut, Join and their undoing tools in hand (FE-16b): the row is a pick, a void's too.
+                Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false },
+                Some(Err(e)) => self.status = Status { text: e, error: true },
+                Some(Ok(_)) => {}
+                None => ed.select_only_form(i),
+            },
             Some(Asked::Symbol(i)) => ed.select_symbol(i),
             Some(Asked::Move(i, by)) => ed.move_form(i, by),
             Some(Asked::DeleteForm(i)) => ed.remove_form(i),
@@ -1991,6 +2056,9 @@ impl BimApp {
             }
             return Some(super::sketch::prompt(s, &ed.views.modify_options));
         }
+        if let Some(text) = ed.cutting_prompt() {
+            return Some(text);
+        }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.
         if let (None, Some(m)) = (ed.adaptive.as_ref(), ed.views.modify.as_ref()) {
             return Some(super::modify::prompt(&m.tool, &ed.views.modify_options, false));
@@ -2110,6 +2178,7 @@ impl BimApp {
                 out.push("Measure");
             }
             out.push("Create Similar");
+            out.extend(super::cutting::CutTool::ALL.map(super::cutting::CutTool::action));
         }
         // Manage's (FE-19), outside a sketch.
         if !ed.sketching() {
@@ -2201,6 +2270,15 @@ impl BimApp {
                 match ed.modify_tool_on(tool) {
                     Ok(()) => self.status = Status::default(),
                     Err(text) => self.status = Status { text, error: true },
+                }
+            }
+            "Cut Geometry" | "Uncut Geometry" | "Join Geometry" | "Unjoin Geometry" | "Switch Join Order" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                if let Some(mode) = super::cutting::CutTool::of(action) {
+                    self.status = match ed.cutting_tool(mode) {
+                        Ok(()) => Status::default(),
+                        Err(text) => Status { text, error: true },
+                    };
                 }
             }
             "Measure" | "Create Similar" => {
@@ -2439,6 +2517,7 @@ impl BimApp {
                 || ed.views.pivoting.take().is_some()
                 || ed.modify_escape()
                 || ed.measure_escape()
+                || ed.cutting_escape()
                 || ed.views.witnessing.take().is_some()
             {
             } else if let Some(refs) = ed.views.dimensioning.as_mut() {
@@ -3044,6 +3123,22 @@ impl BimApp {
         if ed.sketching() {
             ed.views.hover3d = None;
             ed.connector_hover = None;
+        } else if ed.views.cutting.is_some() {
+            // Cut, Join and their undoing tools (FE-16b): the form clicked in the picture; a void is picked from the forms list.
+            ed.views.hover3d = None;
+            ed.connector_hover = None;
+            let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+            if let Some(p) = click.filter(|p| !crate::orbit::Orbit::on_cube(pane, *p) && !cube.hovered()) {
+                let form = match part_at(ed, p) {
+                    Some(bimcraft_core::family::views::Part::Form(i)) => Some(i),
+                    _ => None,
+                };
+                match ed.cutting_click(form) {
+                    Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false },
+                    Some(Err(e)) => self.status = Status { text: e, error: true },
+                    _ => {}
+                }
+            }
         } else if ed.views.modify.is_some() || ed.views.aligning.is_some() {
             ed.views.hover3d = None;
             ed.connector_hover = None;

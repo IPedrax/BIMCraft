@@ -648,6 +648,72 @@ pub fn form_at_among(
     best.map(|(_, i)| i)
 }
 
+/// The indexed, built form pieces in a scratch view, including the separate components for overridden or halftone forms.
+/// Those families keep the original form order, so an index names the same form in each component and in the editor.
+pub fn cutting_pieces(st: &Staged, which: Which) -> Vec<(usize, super::Piece)> {
+    let m = &st.model;
+    let Some(view) = st.view_id(which) else { return Vec::new() };
+    let look = crate::graphics::Look::of(m, view);
+    let detail = look.forms().detail;
+    let cut = st.cut();
+    let mut pieces = Vec::new();
+    for (_, e) in m.elements.iter().filter(|(id, _)| look.shows(**id)) {
+        let Some((name, type_name)) = e.family() else { continue };
+        let Some(f) = m.families.get(name) else { continue };
+        let (values, place) = match e {
+            Element::Component(c) => (f.values(type_name, &c.params), m.component_placement(c)),
+            Element::Door(o) | Element::Window(o) => {
+                let (Some(wall), Some(place)) = (m.wall(o.host), m.opening_placement(o)) else { continue };
+                (f.values_in(type_name, &o.params, m.thickness(wall)), place)
+            }
+            _ => continue,
+        };
+        let Ok(values) = values else { continue };
+        let Ok(flexed) = f.flexed(&values) else { continue };
+        let Ok(built) = flexed.build_indexed(&super::MeshKernel, &values, &mut HashMap::new(), &mut crate::csg::Meter::default()) else {
+            continue;
+        };
+        pieces.extend(built.into_iter().filter_map(|(i, piece)| {
+            let piece = place.solid(&piece);
+            (draws_piece(&piece, Some(which), detail, cut)
+                && (which != Which::Plan || st.seen.is_none_or(|(lo, hi)| piece.top > lo && piece.bottom < hi)))
+            .then_some((i, piece))
+        }));
+    }
+    pieces
+}
+
+/// A solid form picked by face or edge while editing cutting relationships, from the forms built for the scratch view.
+pub fn cutting_form_at(pieces: &[(usize, super::Piece)], st: &Staged, which: Which, at: P2, reach: f64) -> Option<usize> {
+    let view = |p: P3| {
+        let q = st.to_view(which, p);
+        let depth = match which {
+            Which::Plan => p[2],
+            Which::Ceiling => -p[2],
+            Which::Elevation(side) => -P2(p[0], p[1]).dot(side.looking()),
+        };
+        (q.0, q.1, depth)
+    };
+    let mut face = None;
+    let mut edge = None;
+    for (i, piece) in pieces {
+        for t in &piece.tris {
+            if let Some(depth) = depth_at(t.map(view), (at.0, at.1))
+                && face.is_none_or(|(best, _)| depth > best)
+            {
+                face = Some((depth, *i));
+            }
+        }
+        if face.is_none()
+            && let Some(distance) = edge_near(&piece.tris, st, which, at, reach)
+            && edge.is_none_or(|(best, _)| distance < best)
+        {
+            edge = Some((distance, *i));
+        }
+    }
+    face.or(edge).map(|(_, i)| i)
+}
+
 /// The nested instance of `family` drawn at point `at` of view `which` (sized by `values`), its place in `nested_instances`:
 /// the one nearest the eye there, as [`form_at`] finds a form, by the pieces the view draws of it (its Visibility Settings
 /// there). None where none is.

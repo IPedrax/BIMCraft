@@ -248,6 +248,8 @@ pub(crate) struct Views {
     pub(crate) drawing: Option<Option<P2>>,
     /// The Measure tool, on: its first click and the ruler last laid.
     pub(crate) measuring: Option<super::measure::Measuring>,
+    /// The geometry tool in hand and the first form picked.
+    pub(crate) cutting: Option<super::cutting::Cutting>,
     /// What `drawing` draws: a reference line on the view's work plane (FE-11), else a reference plane.
     pub(crate) drawing_line: bool,
     /// The plane being dragged: where the pointer was, in the view's millimetres, and the view as the drag began, which the
@@ -443,6 +445,8 @@ pub(super) struct Cached {
     pub(super) staged: Staged,
     pub(super) view: View,
     drawing: Drawing,
+    /// Form pieces for Cut and Join, built only when either tool queries this view.
+    cutting_pieces: std::cell::OnceCell<Vec<(usize, bimcraft_core::family::Piece)>>,
     /// An elevation's hidden-line picture, which its drawing is painted over; and the picture itself, kept for a test.
     texture: Option<TextureHandle>,
     #[cfg(test)]
@@ -691,14 +695,10 @@ impl FamilyEditor {
     /// Reference Plane's tool, or Reference Line's (`line`), on; the selection goes.
     fn datum_tool(&mut self, line: bool) {
         if self.editing_2d() {
+            self.drop_tools();
             self.last_tool = Some(if line { "Reference Line" } else { "Reference Plane" });
             self.views.drawing = Some(None);
             self.views.drawing_line = line;
-            self.views.picking = None;
-            self.views.modify = None;
-            self.views.pasting = None;
-            self.views.measuring = None;
-            self.let_everything_go();
         }
     }
 
@@ -740,23 +740,35 @@ impl FamilyEditor {
             Which::Ceiling | Which::Elevation(_) => bimcraft_core::model::CUT_HEIGHT,
         };
         let by_view = fv::hidden_in(&f, &values, Some(which), self.views.detail, cut);
-        // The forms the view draws apart, each a component of its own with graphics of its own (an override, or Reveal
-        // Hidden Elements' magenta), left out of the family's own component.
+        // The forms drawn apart for an override or Reveal Hidden Elements, and the forms drawn in halftone.
         let apart = self.apart_forms(Some(which), &f, &values, &by_view);
-        let hidden = |i: usize| self.temp_hidden_form(i) || editing == Some(i) || apart.iter().any(|(k, _)| *k == i);
-        let shown = temp_hide::without(&f, hidden).unwrap_or_else(|| f.clone());
-        let mut model = self.scratch(base, &shown)?;
+        let mut shown = f.clone();
+        let mut ghost = vec![false; shown.forms.len()];
+        for (i, form) in shown.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
+            if self.temp_only_form(i) || self.kept_hides_form(Some(which), i) || editing == Some(i) {
+                form.visible = Some(Expr::Number(0.0));
+                continue;
+            }
+            let in_type = form.visible.as_ref().is_some_and(|v| crate::adaptive_editor::worth(v, &values) == Some(0.0));
+            ghost[i] = !self.document.preview_visibility && (in_type || by_view[i]);
+            if ghost[i] {
+                form.visible = None;
+                form.visibility = None;
+            }
+        }
         let mut extra: Vec<(String, Family, Override)> = Vec::new();
-        if !self.document.preview_visibility
-            && let Some(g) = ghosts(&f, &values, hidden, &by_view)
-        {
+        if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
             extra.push((format!("{} {GHOST}", self.name.trim()), g, Override { halftone: true, ..Default::default() }));
         }
         for (i, o) in &apart {
-            if let Some(g) = apart_family(&f, &values, |k, _| k == *i) {
+            if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {
                 extra.push((format!("{} (form {})", self.name.trim(), i + 1), g, o.clone()));
             }
         }
+        for (i, form) in shown.forms.iter_mut().enumerate() {
+            form.cutting_only = ghost[i] || apart.iter().any(|(k, _)| *k == i);
+        }
+        let mut model = self.scratch(base, &shown)?;
         // Each placed beside the family, with its override; a door's or a window's where its family's axes are in the wall: its
         // opening's frame.
         let mut overrides: Vec<(bimcraft_core::ids::Guid, Override)> = Vec::new();
@@ -926,6 +938,7 @@ impl FamilyEditor {
                     staged,
                     view: shown.view,
                     drawing: shown.drawing,
+                    cutting_pieces: Default::default(),
                     texture,
                     #[cfg(test)]
                     picture: shown.picture,
@@ -1915,6 +1928,7 @@ impl FamilyEditor {
             connectors: &connector_marks,
             detail: self.views.detail,
             hidden: &hidden,
+            cutting_pieces: &c.cutting_pieces,
             by_face: self.selecting.by_face,
             drag_faces: self.selecting.drag_faces,
         });
@@ -2068,6 +2082,7 @@ impl FamilyEditor {
                             connectors: &connector_marks,
                             detail: self.views.detail,
                             hidden: &hidden,
+                            cutting_pieces: &c.cutting_pieces,
                             by_face: false,
                             drag_faces: false,
                         };
@@ -2307,12 +2322,14 @@ impl FamilyEditor {
         let mut on_dims: Option<(Clicked, Vec<f64>)> = None;
         let mut modify_at: Option<super::modify::Click> = None;
         let mut measure_at: Option<P2> = None;
+        let mut cut_at = None;
         let mut paste_at: Option<P2> = None;
         let mut clicked_any = false;
         // A double click on a form sketches it again, as Edit Extrusion or Edit Revolve does (F5).
         let edit = (editable
             && response.double_clicked()
             && self.views.measuring.is_none()
+            && self.views.cutting.is_none()
             && self.views.drawing.is_none()
             && self.views.picking.is_none()
             && self.views.modify.is_none()
@@ -2356,6 +2373,8 @@ impl FamilyEditor {
                     _ => snapped(p),
                 };
                 measure_at = Some(at);
+            } else if self.views.cutting.is_some() {
+                cut_at = Some(scene.as_ref().and_then(|s| s.form_pick(q)));
             } else if let Some(first) = self.views.drawing {
                 match first {
                     None => self.views.drawing = Some(Some(q)),
@@ -2469,6 +2488,7 @@ impl FamilyEditor {
         // doesn't begin on, `Scene::under`), or a selected symbol's strokes; never a handle, a grip or a padlock.
         let tools_free = editable
             && self.views.measuring.is_none()
+            && self.views.cutting.is_none()
             && self.views.drawing.is_none()
             && self.views.picking.is_none()
             && self.views.pivoting.is_none()
@@ -2543,6 +2563,7 @@ impl FamilyEditor {
         let free = editable
             && pressed.is_none()
             && self.views.measuring.is_none()
+            && self.views.cutting.is_none()
             && self.views.drawing.is_none()
             && self.views.picking.is_none()
             && self.views.pivoting.is_none()
@@ -2845,6 +2866,15 @@ impl FamilyEditor {
         {
             self.views.said = Some(text);
         }
+        if let Some(form) = cut_at
+            && let Some(done) = self.cutting_click(form)
+        {
+            match done {
+                Ok(said) if !said.is_empty() => self.views.said = Some(said),
+                Ok(_) => {}
+                Err(e) => problem = Some(e),
+            }
+        }
         // A Modify tool's click, and Rotate's Angle typed.
         if let Some((q, axis, offset)) = modify_at
             && let Some(e) =
@@ -3032,46 +3062,18 @@ pub(crate) fn work_plane_mark(f: &bimcraft_core::family::Frame, extents: ([f64; 
     Some(crate::workplane::plane_mark(p, step))
 }
 
-/// The solid forms the type previewed (`values`) hides, and those the view's Visibility Settings leave out (`by_view`, F8),
-/// alone: what a view draws halftone while Preview Visibility is off. Every other form, and each `hidden` for now, is left
-/// out. A door's or a window's is a generic family of its own, its wall's thickness a parameter, so it stands as a component
-/// beside the opening rather than a second opening in the wall. None when nothing is hidden.
-fn ghosts(
+/// The solids `on` selects to draw as a separate component. Every active cutter keeps its original form and position.
+/// A door or window's separate component uses a generic family with the wall thickness as a parameter.
+fn apart_family(
     f: &Family,
     values: &BTreeMap<String, bimcraft_core::family::Val>,
-    hidden: impl Fn(usize) -> bool,
-    by_view: &[bool],
+    salt: u64,
+    on: impl Fn(usize) -> bool,
 ) -> Option<Family> {
-    apart_family(f, values, |i, form| {
-        let in_type = form.visible.as_ref().is_some_and(|v| crate::adaptive_editor::worth(v, values) == Some(0.0));
-        !hidden(i) && (in_type || by_view.get(i).copied().unwrap_or(false))
-    })
-}
-
-/// Family `f` with only the solid forms `on` takes (by place and as they are) seen, whatever its type or their Visibility
-/// Settings say: what a view draws apart from the family (the ghost of what its type hides; the forms with graphics of
-/// their own). A door's or a window's made a generic family, its wall's thickness a parameter, so it stands beside the
-/// opening rather than as a second opening in the wall. None when it takes none.
-pub(super) fn apart_family(
-    f: &Family,
-    values: &BTreeMap<String, bimcraft_core::family::Val>,
-    on: impl Fn(usize, &bimcraft_core::family::Form) -> bool,
-) -> Option<Family> {
-    let mut g = f.clone();
-    let mut any = false;
-    for (i, form) in g.forms.iter_mut().enumerate() {
-        // Voids stay as the family has them, cutting what is drawn apart as they cut it in the family.
-        if form.void {
-            continue;
-        }
-        let off = on(i, form);
-        form.visible = if off { None } else { Some(Expr::Number(0.0)) };
-        form.visibility = None;
-        any |= off;
-    }
-    if !any {
+    if !f.forms.iter().enumerate().any(|(i, form)| !form.void && on(i)) {
         return None;
     }
+    let mut g = f.clone();
     if g.category.hosted() {
         let wall = match values.get(bimcraft_core::family::WALL) {
             Some(bimcraft_core::family::Val::Number(t)) => *t,
@@ -3085,11 +3087,23 @@ pub(super) fn apart_family(
     // Its symbols and nested instances are the family's, drawn as it draws them.
     g.symbols.clear();
     g.nested_instances.clear();
+    // Rekey before applying the scratch flags, which are excluded from serialization.
+    super::lit3d::rekey(&mut g, salt);
+    for (i, form) in g.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
+        form.cutting_only = !on(i);
+        if !form.cutting_only {
+            form.visibility = None;
+        }
+    }
     Some(g)
 }
 
 /// What the ghost family is called beside the family in a view's scratch model.
 const GHOST: &str = "(hidden in type)";
+
+#[cfg(test)]
+#[path = "views_cutting_tests.rs"]
+mod cutting_tests;
 
 /// The lines of drawing `d` (shown from `min` on screen) as segments on screen: what a padlock keeps off.
 pub(super) fn drawn_lines(d: &Drawing, min: egui::Pos2) -> Vec<[egui::Pos2; 2]> {

@@ -290,6 +290,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// A file of 20 has neither field. A build reading up to 20 refuses a file of 21 as newer. Earlier builds of 21
 /// list these fields as left out and open the affected elements without the explicit cuts and joins. Saving with
 /// one of those builds loses the relationships.
+/// 21 also: solid family forms may name cutting forms by GUID in `cut_by`, `uncut_by`, and `joined_by`.
+/// Older families have empty lists and retain the order-based rule: a void cuts the preceding solids when it cuts forms.
+/// A reader up to 20 refuses a file of 21 as newer. Earlier project readers of 21 list these three fields as left
+/// out. They apply the order rule alone and lose the explicit relationships if they save the project.
+/// See `family::cutting` for validation and cutter order.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

@@ -202,7 +202,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
     out
 }
 
-/// What the forms' boxes say, over every type: a void that reaches no solid before it (but a door's or a window's, which
+/// What the forms' boxes say, over every type: a void that reaches none of its targets (but a door's or a window's, which
 /// cuts its wall), a door's or
 /// a window's form wholly outside the opening it stands in, one thicker than the wall it's in, and
 /// a plan with nothing drawn on it. A fault every type has is one warning naming all of them.
@@ -219,6 +219,7 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
     if f.check_pivots().is_err() {
         return;
     }
+    let cutters: Vec<_> = (0..f.forms.len()).map(|i| f.cutters(i)).collect();
     let mut faults: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ty in f.types.keys() {
         // A type whose formulas don't work out has `Family::check`'s error to say so; its geometry is beyond telling.
@@ -229,7 +230,8 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
         for void in shapes.iter().filter(|s| s.void) {
             let cuts = f.forms.get(void.index).map(super::Form::cuts).unwrap_or_default();
-            let cut = cuts.forms() && shapes.iter().any(|solid| !solid.void && solid.index < void.index && void.over(solid));
+            let cut =
+                cuts.forms() && shapes.iter().any(|solid| !solid.void && cutters[solid.index].contains(&void.index) && void.over(solid));
             // A door's or a window's cuts its wall ([`Family::host_voids`]), where it reaches it, unless it cuts the forms alone.
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.

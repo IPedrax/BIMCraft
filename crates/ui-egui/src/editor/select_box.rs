@@ -365,6 +365,7 @@ pub(super) struct Scene<'a> {
     /// The forms the view leaves out, by place: Temporary Hide/Isolate's, and while Preview Visibility is on those their
     /// Visibility Settings hide there (F8). No box takes them, and no click or drag picks them.
     pub(super) hidden: &'a [bool],
+    pub(super) cutting_pieces: &'a std::cell::OnceCell<Vec<(usize, bimcraft_core::family::Piece)>>,
     /// Select Elements by Face (FE-20): a face selects what it is of, by a click and by a crossing box.
     pub(super) by_face: bool,
     /// Drag Elements on Selection: a drag from the face of a form or a nested instance not selected is the element's, as
@@ -579,6 +580,13 @@ impl Scene<'_> {
     pub(super) fn form_hit(&self, q: P2) -> Option<usize> {
         let face = if self.by_face { self.form_face(q) } else { None };
         face.or_else(|| self.form_edge(q, self.reach()))
+    }
+
+    /// The solid form a click at `q` takes with Cut or Join in hand (FE-16b): by its face or by an edge, whether faces select or
+    /// not, as the tool clicks a form rather than an element of any kind.
+    pub(super) fn form_pick(&self, q: P2) -> Option<usize> {
+        let pieces = self.cutting_pieces.get_or_init(|| fv::cutting_pieces(self.staged, self.which));
+        fv::cutting_form_at(pieces, self.staged, self.which, q, self.reach())
     }
 
     /// The nested instance whose face a click at `q` is on, while Select Elements by Face is on: what a click takes before

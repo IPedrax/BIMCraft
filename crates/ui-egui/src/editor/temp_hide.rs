@@ -313,6 +313,15 @@ impl BimApp {
 
     /// Whether the two letters in `typed` are one of the family document's shortcuts, which it then does.
     fn family_shortcut(&mut self) -> bool {
+        if let Some(mode) = super::cutting::CutTool::shortcut(&self.typed)
+            && let Some(ed) = self.active_family_mut()
+        {
+            self.status = match ed.cutting_tool(mode) {
+                Ok(()) => crate::Status::default(),
+                Err(text) => crate::Status { text, error: true },
+            };
+            return true;
+        }
         let action = self.shortcuts.action_for_text(&self.typed);
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"

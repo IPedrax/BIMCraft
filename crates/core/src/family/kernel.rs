@@ -23,6 +23,9 @@ pub(super) trait FormKernel {
     /// Keep just the geometry that subtraction needs.
     fn cutter(&self, solid: Self::Solid) -> Self::Cutter;
 
+    /// Capture an original solid as a cutter while retaining the solid for its own cuts.
+    fn solid_cutter(&self, solid: &Self::Solid) -> Self::Cutter;
+
     /// Subtract this void using the CSG budget shared by the family build.
     fn cut(&self, solid: &mut Self::Solid, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String>;
 }
@@ -45,6 +48,10 @@ impl FormKernel for MeshKernel {
 
     fn cutter(&self, solid: Piece) -> Self::Cutter {
         solid.tris
+    }
+
+    fn solid_cutter(&self, solid: &Piece) -> Self::Cutter {
+        solid.tris.clone()
     }
 
     fn cut(&self, solid: &mut Piece, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String> {

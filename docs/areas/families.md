@@ -80,6 +80,25 @@ as 17 drew it (`host_void_tests`' Shift window). Pick `both` or `host` on that v
 that reads up to 17 would leave `cuts` out and cut the wall with a `host` void listed after its frame no more. A family file
 carries no FORMAT, so it is read as 18 reads it.
 
+### Cut and Join family forms
+
+Open **Modify → Geometry** in an ordinary family document. **Cut Geometry** (`GU`) takes the target form first and its cutter
+second. Pick a solid in a plan, elevation, or 3D view, or pick a form by its row in the browser's **Forms** list. Use the list
+to pick a void cutter. **Uncut Geometry** removes a cut or exempts a solid from a void that cuts it by order.
+
+**Join Geometry** (`JO`) takes two solids. The second cuts the first where they overlap, keeping its material there.
+**Switch Join Order** reverses which solid cuts. **Unjoin Geometry** removes the relation. Each completed pair is one undo
+step, and the tool stays active for another pair. Escape clears the first pick, then exits the tool.
+
+File format 21 stores the relationships as form GUIDs in `cut_by`, `uncut_by`, and `joined_by`. Families with no lists
+retain their original behavior. A void with `cuts` set to `forms` or `both` cuts the solid forms listed before it. A void
+with `cuts` set to `host` or `both` can cut its host. Earlier project readers of FORMAT 21 report the new keys as left out.
+Saving in those builds discards the explicit relationships and keeps only the order rule.
+
+`family::cutting` validates the relationships, resolves cutter order with `Family::cutters`, and cleans references after
+deletion or reordering. The family builder keeps a cutter's original geometry, so cuts made to that cutter do not alter
+its effect on other forms. The desktop's `editor::cutting` handles paired picks and the editor's undo history.
+
 How a door or a window opens is its family's `operation` (`model::Operation`: swing, double-swing, sliding, double-sliding,
 folding, fixed, sectional, roller), or for one of the project's own types the type's (`OpeningType::operation`); none, a door swings. IFC writes
 it as the door's `OperationType` (`Operation::ifc_door`, its side from `flip_hand`: `SLIDING_TO_RIGHT`) and a window's
@@ -1641,7 +1660,7 @@ top face (`render::slab_holes`), its edge and the floor's surface pattern left o
 ceiling's underside; a plan's cut through a wall clears it where it passes through the voids, as a door's do. IFC writes an
 `IfcOpeningElement` for each component whose voids reach its host (`view3d::reaching_voids`), its body the voids as closed
 face sets in the host's frame, and an `IfcRelVoidsElement` to the `IfcSlab`, `IfcRoof`, `IfcCovering` or `IfcWall`. Nothing
-new is in a file.
+new is in a file for an automatic host cut. Cut Geometry in the Family Editor edits relationships between forms.
 
 ### Cut Geometry in the project
 
