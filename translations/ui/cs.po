@@ -2633,7 +2633,7 @@ msgstr "Zpět na výchozí pera projektu"
 msgid "Back to the project ({}D)"
 msgstr "Zpět do projektu ({}D)"
 
-#: crates/ui-egui/src/fillpatterns.rs:755
+#: crates/ui-egui/src/fillpatterns.rs:757
 msgid "Back to the type"
 msgstr "Zpět na typ"
 
@@ -9449,12 +9449,12 @@ msgstr "Barva výplně"
 msgid "Fill of the Visible Part"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:802
-#: crates/ui-egui/src/fillpatterns.rs:806
+#: crates/ui-egui/src/fillpatterns.rs:804
+#: crates/ui-egui/src/fillpatterns.rs:808
 msgid "Fill patterns"
 msgstr "Vzory výplně"
 
-#: crates/ui-egui/src/fillpatterns.rs:962
+#: crates/ui-egui/src/fillpatterns.rs:964
 msgid "Fill patterns exported to {}"
 msgstr "Vzory výplně byly exportovány do {}"
 
@@ -9755,7 +9755,7 @@ msgstr "Před opuštěním půdorysu dokončete nebo zrušte náčrt."
 msgid "Finish or cancel the sketch first."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:818
+#: crates/ui-egui/src/fillpatterns.rs:820
 msgid "Finish or cancel the sketch first: a pattern's lines are picked in the plan."
 msgstr "Nejprve dokončete nebo zrušte náčrt: čáry vzoru se vybírají v půdorysu."
 
@@ -15028,7 +15028,7 @@ msgstr "Nový nabízí prvních {} z nich; posuňte jednu nahoru, aby se zobrazi
 msgid "New name"
 msgstr "Nový název"
 
-#: crates/ui-egui/src/fillpatterns.rs:982
+#: crates/ui-egui/src/fillpatterns.rs:987
 msgid "New pattern from lines"
 msgstr "Nový vzor z čar"
 
@@ -16156,7 +16156,7 @@ msgstr "Otevřít pohled"
 msgid "Open Viewpoint"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:820
+#: crates/ui-egui/src/fillpatterns.rs:822
 msgid "Open a plan to pick the pattern's lines in: detail lines are drawn in plans."
 msgstr "Otevřete půdorys, ve kterém vyberete čáry vzoru: čáry detailu se kreslí v půdorysech."
 
@@ -16922,7 +16922,7 @@ msgstr "Název vzoru"
 msgid "Pattern offset"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:989
+#: crates/ui-egui/src/fillpatterns.rs:994
 msgid "Pattern preview"
 msgstr "Náhled vzoru"
 
@@ -17061,7 +17061,7 @@ msgstr "Fázování"
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "Fázování (PH): fáze projektu v pořadí, filtry fází, které je zobrazují, a způsob zobrazení jednotlivých fází filtrem"
 
-#: crates/ui-egui/src/fillpatterns.rs:1023
+#: crates/ui-egui/src/fillpatterns.rs:1028
 msgid "Pick Again"
 msgstr "Vybrat znovu"
 
@@ -21376,7 +21376,7 @@ msgstr ""
 msgid "Select the buildings (masses) first."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:848
+#: crates/ui-egui/src/fillpatterns.rs:850
 msgid "Select the detail lines the pattern is made of, then press Enter."
 msgstr "Vyberte čáry detailu, z nichž se vzor skládá, a stiskněte Enter."
 
@@ -25675,7 +25675,7 @@ msgstr ""
 msgid "Tokens used"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:1010
+#: crates/ui-egui/src/fillpatterns.rs:1015
 msgid "Too dense to preview at this size."
 msgstr "V této velikosti je příliš hustý na náhled."
 
@@ -29410,7 +29410,7 @@ msgstr "Šablona {}"
 msgid "{} across, {} up"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:958
+#: crates/ui-egui/src/fillpatterns.rs:960
 msgid "{} already exists: save under a name ending in .pat to replace it."
 msgstr "{} již existuje: chcete-li jej nahradit, uložte jej pod názvem s příponou .pat."
 
@@ -29842,7 +29842,7 @@ msgstr "{} opustil(a) relaci: {}"
 msgid "{} line families"
 msgstr "{} rodin čar"
 
-#: crates/ui-egui/src/fillpatterns.rs:986
+#: crates/ui-egui/src/fillpatterns.rs:991
 msgid "{} line families, repeating a tile {} × {} (outlined)."
 msgstr "Počet skupin čar: {}, opakují dlaždici {} × {} (označena obrysem)."
 
@@ -30009,7 +30009,7 @@ msgstr "{} px"
 msgid "{} ran."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:982
+#: crates/ui-egui/src/fillpatterns.rs:987
 msgid "{} redefined from lines"
 msgstr "Vzor {} předefinován z čar"
 
@@ -30548,7 +30548,7 @@ msgstr ""
 msgid "…and {} more"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:755
+#: crates/ui-egui/src/fillpatterns.rs:757
 msgid "‹ Back"
 msgstr "‹ Zpět"
 

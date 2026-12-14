@@ -737,6 +737,8 @@ impl BimApp {
         let units = self.session.model.units;
         let r = Modal::new(UiId::new("fill-patterns"), t(if editing { "Type Properties" } else { msg!("Fill Patterns") }))
             .width(width)
+            // Tall even with few patterns, so the New Pattern list opens inside it and doesn't grow its window.
+            .min_height(if editing && d.tab == 0 { 0.0 } else { MIN_HEIGHT })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     if let Some(made) = &d.made {
@@ -972,6 +974,9 @@ impl BimApp {
 
 /// How wide the dialog is: its list's columns, and the row of buttons under them.
 const WIDTH: f32 = 560.0;
+
+/// How tall the patterns' page is at least, a list of a few as well.
+const MIN_HEIGHT: f32 = 520.0;
 
 /// How tall the preview of a pattern made of lines is.
 const MADE_HEIGHT: f32 = 300.0;

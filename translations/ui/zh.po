@@ -2634,7 +2634,7 @@ msgstr "恢复项目初始的笔"
 msgid "Back to the project ({}D)"
 msgstr "返回项目（{}D）"
 
-#: crates/ui-egui/src/fillpatterns.rs:755
+#: crates/ui-egui/src/fillpatterns.rs:757
 msgid "Back to the type"
 msgstr "返回类型"
 
@@ -9450,12 +9450,12 @@ msgstr "填充颜色"
 msgid "Fill of the Visible Part"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:802
-#: crates/ui-egui/src/fillpatterns.rs:806
+#: crates/ui-egui/src/fillpatterns.rs:804
+#: crates/ui-egui/src/fillpatterns.rs:808
 msgid "Fill patterns"
 msgstr "填充图案"
 
-#: crates/ui-egui/src/fillpatterns.rs:962
+#: crates/ui-egui/src/fillpatterns.rs:964
 msgid "Fill patterns exported to {}"
 msgstr "填充图案已导出到 {}"
 
@@ -9756,7 +9756,7 @@ msgstr "离开草图所在平面之前，请先完成或取消草图。"
 msgid "Finish or cancel the sketch first."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:818
+#: crates/ui-egui/src/fillpatterns.rs:820
 msgid "Finish or cancel the sketch first: a pattern's lines are picked in the plan."
 msgstr "请先完成或取消草图：图案的线在平面图中选取。"
 
@@ -15029,7 +15029,7 @@ msgstr "“新建”列出其中前 {} 个；上移一个即可列出。样板�
 msgid "New name"
 msgstr "新名称"
 
-#: crates/ui-egui/src/fillpatterns.rs:982
+#: crates/ui-egui/src/fillpatterns.rs:987
 msgid "New pattern from lines"
 msgstr "由线生成的新图案"
 
@@ -16157,7 +16157,7 @@ msgstr "打开视图"
 msgid "Open Viewpoint"
 msgstr "打开视点"
 
-#: crates/ui-egui/src/fillpatterns.rs:820
+#: crates/ui-egui/src/fillpatterns.rs:822
 msgid "Open a plan to pick the pattern's lines in: detail lines are drawn in plans."
 msgstr "请打开平面图以选取图案的线：详图线绘制在平面图中。"
 
@@ -16923,7 +16923,7 @@ msgstr "图案名称"
 msgid "Pattern offset"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:989
+#: crates/ui-egui/src/fillpatterns.rs:994
 msgid "Pattern preview"
 msgstr "图案预览"
 
@@ -17062,7 +17062,7 @@ msgstr "阶段化"
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "阶段化 (PH)：项目的各个阶段（按顺序）、显示它们的阶段过滤器，以及过滤器如何绘制各阶段"
 
-#: crates/ui-egui/src/fillpatterns.rs:1023
+#: crates/ui-egui/src/fillpatterns.rs:1028
 msgid "Pick Again"
 msgstr "重新选取"
 
@@ -21377,7 +21377,7 @@ msgstr ""
 msgid "Select the buildings (masses) first."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:848
+#: crates/ui-egui/src/fillpatterns.rs:850
 msgid "Select the detail lines the pattern is made of, then press Enter."
 msgstr "选择构成图案的详图线，然后按 Enter。"
 
@@ -25676,7 +25676,7 @@ msgstr ""
 msgid "Tokens used"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:1010
+#: crates/ui-egui/src/fillpatterns.rs:1015
 msgid "Too dense to preview at this size."
 msgstr "图案过密，无法以此尺寸预览。"
 
@@ -29411,7 +29411,7 @@ msgstr "{}样板"
 msgid "{} across, {} up"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:958
+#: crates/ui-egui/src/fillpatterns.rs:960
 msgid "{} already exists: save under a name ending in .pat to replace it."
 msgstr "{}已存在：请用以 .pat 结尾的名称保存以替换它。"
 
@@ -29843,7 +29843,7 @@ msgstr "{} 离开了会话：{}"
 msgid "{} line families"
 msgstr "{} 组线"
 
-#: crates/ui-egui/src/fillpatterns.rs:986
+#: crates/ui-egui/src/fillpatterns.rs:991
 msgid "{} line families, repeating a tile {} × {} (outlined)."
 msgstr "{} 个线族，重复一个 {} × {} 的单元（已框出）。"
 
@@ -30010,7 +30010,7 @@ msgstr "{} px"
 msgid "{} ran."
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:982
+#: crates/ui-egui/src/fillpatterns.rs:987
 msgid "{} redefined from lines"
 msgstr "由线重新定义的 {}"
 
@@ -30549,7 +30549,7 @@ msgstr ""
 msgid "…and {} more"
 msgstr ""
 
-#: crates/ui-egui/src/fillpatterns.rs:755
+#: crates/ui-egui/src/fillpatterns.rs:757
 msgid "‹ Back"
 msgstr "‹ 返回"
 

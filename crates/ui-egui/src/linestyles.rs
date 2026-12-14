@@ -369,7 +369,7 @@ impl BimApp {
             Some(_) => Err(t("The lines are picked in a project's plan: make the pattern there.").to_string()),
             None => bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection),
         };
-        let r = Modal::new(UiId::new("line-styles"), t("Line Styles")).width(640.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("line-styles"), t("Line Styles")).width(640.0).min_height(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if editing {
                     ui.disable();
