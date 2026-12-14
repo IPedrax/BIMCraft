@@ -97,15 +97,13 @@ impl Share for FakeShare {
             return Ok(false);
         }
         if is_log && let Some((reply, hidden_reads)) = state.reply.take() {
-            if matches!(reply, PublishReply::Dropped) {
-                return Err("publication reply was lost".into());
+            if !matches!(reply, PublishReply::Dropped) {
+                state.files.insert(name.into(), bytes.to_vec());
+                state.invisible.insert(name.into(), hidden_reads);
             }
-            state.files.insert(name.into(), bytes.to_vec());
-            state.invisible.insert(name.into(), hidden_reads);
             return match reply {
                 PublishReply::Exists => Ok(false),
-                PublishReply::Lost => Err("publication reply was lost".into()),
-                PublishReply::Dropped => unreachable!(),
+                PublishReply::Lost | PublishReply::Dropped => Err("publication reply was lost".into()),
             };
         }
         state.files.insert(name.into(), bytes.to_vec());
