@@ -722,7 +722,8 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
         other => &types[other],
     };
-    &of[name]
+    // A type being made: what the first of its family has, until it is made.
+    of.get(name).or_else(|| of.as_object().and_then(|o| o.values().next())).unwrap_or(&Value::Null)
 }
 
 /// A ramp's slope three ways, each with its label.
@@ -2145,9 +2146,13 @@ impl TypeDialog {
             (t.is_some_and(|t| t.round), t.map(|t| t.material.clone()).unwrap_or_default())
         });
         let shape = match category {
-            "curtainpanel" => m.types.curtain_panel.get(&name).map(|t| (false, t.material.clone())),
-            "mullion" => m.types.mullion.get(&name).map(|t| (false, t.material.clone())),
-            "cornermullion" => m.types.corner_mullion.get(&name).map(|t| (false, t.material.clone())),
+            "curtainpanel" => {
+                m.types.curtain_panel.get(&name).or_else(|| m.types.curtain_panel.values().next()).map(|t| (false, t.material.clone()))
+            }
+            "mullion" => m.types.mullion.get(&name).or_else(|| m.types.mullion.values().next()).map(|t| (false, t.material.clone())),
+            "cornermullion" => {
+                m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
+            }
             _ => shape,
         };
         let curtain =
@@ -2646,6 +2651,18 @@ impl BimApp {
         let group_scope = self.session.group_scope();
         let held = bimcraft_core::groups::held(&model, &self.selection, group_scope.as_ref());
         ui.add_enabled_ui(held.is_none(), |ui| self.type_selector(ui, &model, subject));
+        // A wall in place of a curtain wall's panel, or a door or window that fills one: under the Type Selector, a way
+        // back to the Glazed panel (ТЗ-082).
+        if let Subject::Element(id) = subject {
+            let restore = match model.elements.get(id) {
+                Some(Element::Wall(w)) => w.panel_of.is_some(),
+                Some(Element::Door(o) | Element::Window(o)) => o.cell.is_some(),
+                _ => false,
+            };
+            if restore && ui.button(t("Restore Panel")).clicked() {
+                self.run("curtain_panel_restore", json!({"id": id}));
+            }
+        }
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
@@ -5254,8 +5271,9 @@ impl BimApp {
             let values = type_value_changes(&d.project, model.units);
             let unchanged =
                 TypeDialog::new(&model, d.category, d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units, false);
+            let exists = names.iter().any(|n| n == &d.name);
             let applied = match d.params(&d.name, model.units, false).and_then(|p| Ok((p, values?))) {
-                Ok((p, values)) if values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
+                Ok((p, values)) if exists && values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
                 Ok((p, values)) => {
                     let set = json!({"category": d.category, "type": d.name, "values": values});
                     let more = (!values.is_empty()).then_some(("type_parameter", set));

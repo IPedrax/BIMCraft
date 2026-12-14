@@ -589,7 +589,9 @@ pub static ALL: &[Command] = &[
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it. In a slanted \
-         wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same",
+         wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
+         curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
+         takes the cell's clear size (ТЗ-082); give `family` and `type`",
         door,
     )
     .menu("Architecture > Door"),
@@ -599,7 +601,8 @@ pub static ALL: &[Command] = &[
         &["WN"],
         "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, slanted?} like door; `sill` defaults to the \
          type's (a family's `Sill Height`) and must be under the wall's top, while its head may rise past the top, as Revit \
-         lets it (the wall is notched up to its top)",
+         lets it (the wall is notched up to its top). In a curtain wall, `wall` with `column` and `row` fills that panel with \
+         the window family, as a door does (ТЗ-082)",
         window,
     )
     .menu("Architecture > Window"),
@@ -827,6 +830,14 @@ pub static ALL: &[Command] = &[
          fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
+    ),
+    edit(
+        "curtain_panel_restore",
+        "Restore Panel",
+        &[],
+        "{id} a wall in a curtain wall's panel, or a door or window that fills a panel: delete it (and the openings in a panel \
+         wall) and have the panel back Glazed (ТЗ-082)",
+        curtain_panel_restore,
     ),
     edit(
         "floor_by_face",
@@ -14682,7 +14693,10 @@ fn window(s: &mut Session, p: &Value) -> R {
 
 fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
     let o = build_opening(&s.model, p, is_door)?;
-    let (host, offset, mark) = (s.model.elements.id(o.host), o.offset, o.mark.clone());
+    let (host, offset, mark, cell) = (s.model.elements.id(o.host), o.offset, o.mark.clone(), o.cell);
+    if let Some(cell) = cell {
+        s.model_mut().set_panel_opening(o.host, cell, true);
+    }
     let id = s.model_mut().insert(if is_door { Element::Door(o) } else { Element::Window(o) });
     Ok(json!({"id": id, "host": host, "offset": offset, "mark": mark}))
 }
@@ -14691,6 +14705,60 @@ fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
 /// the desktop sketches under the cursor.
 pub fn opening_of(m: &Model, p: &Value, is_door: bool) -> Result<Element, String> {
     build_opening(m, p, is_door).map(|o| if is_door { Element::Door(o) } else { Element::Window(o) })
+}
+
+/// The curtain wall cell under `along` and `up` on wall `w`, its clear box, for a door or window that fills it (ТЗ-082), or
+/// why it can't take one. The layout is that of the wall as it stands: a panel there, whole and rectangular.
+fn curtain_cell(
+    m: &Model,
+    w: &crate::model::Wall,
+    along: f64,
+    up: f64,
+    given: Option<(i64, i64)>,
+) -> Result<((i64, i64), [f64; 4]), String> {
+    use crate::curtain::Address;
+    let l = crate::curtain::layout(m, w);
+    let (column, row) = match given {
+        Some(cell) => cell,
+        None => {
+            let column = l
+                .columns
+                .iter()
+                .find(|s| along >= s.from - TOL && along <= s.to + TOL)
+                .map(|s| s.index)
+                .ok_or_else(|| format!("no curtain wall column is at {along:.0} mm"))?;
+            let row = l
+                .rows
+                .iter()
+                .find(|s| up >= s.from - TOL && up <= s.to + TOL)
+                .map(|s| s.index)
+                .ok_or_else(|| format!("no curtain wall row is at {up:.0} mm"))?;
+            (column, row)
+        }
+    };
+    let key = (column, row);
+    let at = Address::Cell { column, row };
+    if l.merged.keys().any(|k| *k == key) || l.merged.values().any(|v| *v == key) {
+        return Err("this is a merged panel: split it before putting a door or a window in it".into());
+    }
+    if l.openings.contains_key(&key) {
+        return Err("this panel already holds a door or a window".into());
+    }
+    if l.walls.iter().any(|h| (h.column, h.row) == key) {
+        return Err("a wall stands in this panel: delete it to have the panel back first".into());
+    }
+    let Some(part) = l.parts.iter().find(|p| p.address == at) else {
+        return Err("this cell has no panel to fill".into());
+    };
+    let Some(shape) = l.shapes.get(part.shape as usize) else { return Err("this cell has no panel to fill".into()) };
+    if shape.face.is_some() {
+        return Err(
+            "this panel is cut by the contour: a panel door or window here needs a shaped family, which this version doesn't have".into()
+        );
+    }
+    let [a, v, _] = shape.size.map(|x| x / 2.0);
+    let clear = [part.centre[0] - a, part.centre[0] + a, part.centre[1] - v, part.centre[1] + v];
+    Ok((key, clear))
 }
 
 fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
@@ -14744,7 +14812,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
     let sill = if is_door { 0.0 } else { num(c, p, "sill")?.unwrap_or(default_sill) };
     // Files and all geometry keep the sill relative to the host's own base. Only an explicitly requested different
     // level changes the placement datum; same-level raised walls keep their host-relative placement.
-    let sill = if let Some(level) = requested_level
+    let mut sill = if let Some(level) = requested_level
         && let Some(w) = m.wall(host)
         && level != w.level
     {
@@ -14752,6 +14820,29 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
     } else {
         sill
     };
+    let mut offset = offset;
+    let given = match (p.get("column").and_then(Value::as_i64), p.get("row").and_then(Value::as_i64)) {
+        (Some(column), Some(row)) => Some((column, row)),
+        (None, None) => None,
+        _ => return Err(bad(c, "give both `column` and `row`, or neither")),
+    };
+    let mut cell = None;
+    if let Some(w) = m.wall(host).filter(|w| crate::curtain::pattern(m, w).is_some()) {
+        if family.is_none() {
+            return Err(bad(
+                c,
+                "a door or window in a curtain wall's panel needs a family with `Width` and `Height`; give `family` and `type`",
+            ));
+        }
+        let along = at.map_or(offset, |a| along(w, a));
+        let up = if is_door { 0.0 } else { sill };
+        let ((column, row), clear) = curtain_cell(m, w, along, up, given).map_err(|e| bad(c, e))?;
+        offset = (clear[0] + clear[1]) / 2.0;
+        sill = clear[2];
+        cell = Some(crate::curtain::PanelCell { column, row });
+    } else if given.is_some() {
+        return Err(bad(c, "`column` and `row` place a door or a window in a curtain wall's panel; its host isn't a curtain wall"));
+    }
     let mark = match string(c, p, "mark")? {
         Some(mk) => mk,
         None => next_number(m.elements.values().filter_map(|e| match e {
@@ -14771,6 +14862,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         flip_facing: flag(c, p, "flip_facing")?,
         flip_hand: flag(c, p, "flip_hand")?,
         slanted: flag(c, p, "slanted")?,
+        cell,
     };
     Ok(o)
 }
@@ -15366,6 +15458,29 @@ fn curtain_parts(s: &mut Session, p: &Value) -> R {
     grids.extend(grid("horizontal", &laid.rows));
     let removed = w.curtain.as_ref().map_or(&[][..], |e| &e.removed[..]);
     Ok(json!({"wall": id, "parts": parts, "grids": grids, "edits": edits, "walls": walls, "removed": removed}))
+}
+
+fn curtain_panel_restore(s: &mut Session, p: &Value) -> R {
+    let c = "curtain_panel_restore";
+    let m = &s.model;
+    let id = element_id(c, m, p.get("id").ok_or_else(|| bad(c, "`id`, of a panel wall or a panel's opening, is required"))?)?;
+    // A wall in place of a panel, or a door/window that fills one: both give the cell a Glazed panel back.
+    let (host, cell) = match m.elements.get(id) {
+        Some(Element::Wall(w)) => {
+            let Some(panel) = w.panel_of else { return Err(bad(c, format!("{id} isn't a wall in a curtain wall's panel"))) };
+            (panel.host, crate::curtain::PanelCell { column: panel.column, row: panel.row })
+        }
+        Some(Element::Door(o) | Element::Window(o)) => {
+            let Some(cell) = o.cell else { return Err(bad(c, format!("{id} isn't a door or window in a curtain wall's panel"))) };
+            (o.host, cell)
+        }
+        Some(other) => return Err(bad(c, format!("{id} is a {}, not a panel wall or a panel's opening", other.category()))),
+        None => return Err(bad(c, format!("no element {id}"))),
+    };
+    // Delete it, and the doors and windows in a panel wall: the cell's panel comes back Glazed.
+    crate::commands::delete_ids(s, &[id])?;
+    s.model_mut().restore_glazed_panel(host, cell);
+    Ok(json!({"id": id, "panel": {"column": cell.column, "row": cell.row}}))
 }
 
 fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
@@ -28880,10 +28995,20 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Door(o) | Element::Window(o)) => o.cell.map(|cell| (o.host, cell)),
+            _ => None,
+        })
+        .collect();
     let m = s.model_mut();
     m.pinned.retain(|g| !gone.contains(g));
     for id in &gone {
         m.elements.remove(id);
+    }
+    for (host, cell) in panel_cells {
+        m.restore_glazed_panel(host, cell);
     }
     massing::forget(m, &gone);
     for id in views {
@@ -29062,6 +29187,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Door(o) | Element::Window(o)) => o.cell.map(|cell| (o.host, cell)),
+            _ => None,
+        })
+        .collect();
     let m = s.model_mut();
     m.pinned.retain(|g| !gone.contains(g));
     // A 3D view whose work plane's level goes sketches on the lowest level again.
@@ -29074,6 +29206,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     }
     for id in &gone {
         m.elements.remove(id);
+    }
+    for (host, cell) in panel_cells {
+        m.restore_glazed_panel(host, cell);
     }
     for (id, c) in unfed {
         m.elements.insert(id, Element::Component(c));

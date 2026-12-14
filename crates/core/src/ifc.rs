@@ -473,6 +473,50 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             by_material.entry(material).or_default().push(part);
         }
     }
+    // Doors and windows in the wall's panels (ТЗ-082): they fill a cell, so they are `IfcDoor`/`IfcWindow` in the wall's own
+    // coordinates, without an opening to void: the panel is gone.
+    let host = m.guid(id);
+    let mut panel_openings: Vec<u64> = m
+        .lookup()
+        .referrers(&host)
+        .filter_map(|oid| {
+            let e = m.elements.get(oid)?;
+            let (Element::Door(o) | Element::Window(o)) = e else { return None };
+            o.cell?;
+            let t = m.opening_dims(e).ok()?;
+            let tris: Vec<[P3; 3]> = m.opening_pieces(e).into_iter().flat_map(|p| p.tris).collect();
+            if tris.is_empty() {
+                return None;
+            }
+            let set = w.faceset(&tris);
+            let body = w.tessellated(&[set]);
+            let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+            let name = s(&o.type_name);
+            let made = if matches!(e, Element::Door(_)) {
+                let ent = w.add(format!(
+                    "IFCDOOR({},$,{name},$,{name},#{at},#{body},{},{h},{wd},.DOOR.,.SINGLE_SWING_LEFT.,$)",
+                    w.guid(ELEMENT, oid),
+                    s(&o.mark),
+                    h = real(t.height),
+                    wd = real(t.width)
+                ));
+                w.typed("IFCDOORTYPE", ".DOOR.", &o.type_name, ent);
+                ent
+            } else {
+                let ent = w.add(format!(
+                    "IFCWINDOW({},$,{name},$,{name},#{at},#{body},{},{h},{wd},.WINDOW.,.SINGLE_PANEL.,$)",
+                    w.guid(ELEMENT, oid),
+                    s(&o.mark),
+                    h = real(t.height),
+                    wd = real(t.width)
+                ));
+                w.typed("IFCWINDOWTYPE", ".WINDOW.", &o.type_name, ent);
+                ent
+            };
+            Some(made)
+        })
+        .collect();
+    parts.append(&mut panel_openings);
     for (i, (name, parts)) in by_material.iter().enumerate() {
         let material = w.material(m, name);
         w.add(format!(

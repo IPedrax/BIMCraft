@@ -4040,6 +4040,16 @@ impl BimApp {
                 self.canvas.chain_clear();
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
+            Tool::Door | Tool::Window
+                if hovered.is_some_and(|id| m.wall(id).is_some_and(|w| bimcraft_core::curtain::pattern(m, w).is_some())) =>
+            {
+                let door = matches!(self.tool, Tool::Door);
+                let host = hovered.unwrap_or_default();
+                let up = if door { 1.0 } else { 900.0 };
+                if !self.place_opening_in_panel(host, v.mm(at), up, door) {
+                    self.status = Status { text: t("Click a panel of the curtain wall to put the opening in.").into(), error: true };
+                }
+            }
             Tool::Door | Tool::Window => {
                 let door = matches!(self.tool, Tool::Door);
                 let cat = if door { "door" } else { "window" };

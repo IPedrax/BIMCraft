@@ -290,11 +290,27 @@ fn cg_as_and_pw_are_curtain_grid_add_remove_segments_and_replace_panel_with_wall
 }
 
 #[test]
-fn properties_replaces_the_picked_panel_with_a_wall_that_takes_a_door() {
+fn a_door_clicked_on_a_curtain_panel_fills_the_panel_with_the_family() {
+    let mut h = app(TALL);
+    tool(&mut h, "Door");
+    click(&mut h, P2(1000.0, 0.0));
+    let m = &h.state().session.model;
+    let wall = tall_wall(&h);
+    assert!(!walls(&h).iter().any(|x| x.1.panel_of.is_some()), "no panel wall stands there");
+    let door = m.elements.iter().find_map(|(_, e)| match e {
+        Element::Door(o) if o.host == m.guid(wall) && o.cell.is_some() => Some(o),
+        _ => None,
+    });
+    assert!(door.is_some(), "the door fills the panel: {}", h.state().status.text);
+    assert!(h.state().selection.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Door(_)))));
+}
+
+#[test]
+fn a_panel_wall_replaces_the_picked_panel_and_takes_a_door() {
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 1000.0, 1);
-    press(&mut h, "Replace with Wall");
+    h.state_mut().replace_panel_with_wall();
     let w = walls(&h);
     let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the cell");
     assert_eq!(wall.panel_of.unwrap().column, 0);
@@ -319,7 +335,7 @@ fn a_merged_panel_picked_is_replaced_with_one_wall_over_all_of_it() {
     // Over the second cell, Tab picks the merged panel, named by its first.
     tab_to(&mut h, 3000.0, 1);
     assert_eq!(h.state().curtain_part, Some((id, bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })));
-    press(&mut h, "Replace with Wall");
+    h.state_mut().replace_panel_with_wall();
     let w = walls(&h);
     let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the merged panel");
     assert_eq!(h.state().selection, [*made]);

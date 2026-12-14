@@ -271,7 +271,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
-pub const FORMAT: u32 = 21;
+/// 22 also: a door or window may fill a curtain wall's panel (`Opening.cell`), and the wall keeps the cells its panels leave in
+/// `CurtainEdits.openings`; a build that reads up to 21 would leave the cell out, standing the door in the curtain wall as a
+/// wall-hosted opening it cannot cut. A file of 21 holds neither, and needs no step.
+/// 23 also: a curtain wall type's `default_panel`, the typical panel every cell and every new cell takes; a build that reads up
+/// to 22 would leave it out and draw the pattern's own panels. A file of 22 holds none, and needs no step.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1224,6 +1229,10 @@ pub struct Opening {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The curtain wall cell it fills instead of a panel (ТЗ-082): its family takes the cell's clear size, and no panel is
+    /// drawn there. Its host is the curtain wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell: Option<crate::curtain::PanelCell>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7693,6 +7702,8 @@ impl Model {
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
         // 20 to 21 (north arrows) has no step: a file of 20 holds none.
+        // 21 to 22 (a door or window in a curtain panel) has no step: a file of 21 holds none, and `cell` defaults to none.
+        // 22 to 23 (a curtain wall type's typical panel) has no step: a file of 22 holds none, and `default_panel` defaults to none.
         self.format = FORMAT;
     }
 
@@ -8567,11 +8578,68 @@ impl Model {
         Some((name.as_str(), ty.as_str()))
     }
 
+    /// Whether curtain wall `host` draws a panel in `cell`, or an opening fills it: `open` adds or takes away the cell in its
+    /// edits, kept there so a layout doesn't look through the model (ТЗ-082).
+    pub fn set_panel_opening(&mut self, host: Guid, cell: crate::curtain::PanelCell, open: bool) {
+        let Some(id) = self.elements.id(host) else { return };
+        let Some(Element::Wall(w)) = self.elements.get_mut(id) else { return };
+        let key = (cell.column, cell.row);
+        let edits = w.curtain.get_or_insert_with(Default::default);
+        edits.openings.retain(|x| *x != key);
+        if open {
+            edits.openings.push(key);
+        }
+    }
+
+    /// Give curtain wall `host` its Glazed panel back in `cell` (ТЗ-082): the opening that filled it is gone, and the part is
+    /// edited to `Glazed`, whatever its pattern says.
+    pub fn restore_glazed_panel(&mut self, host: Guid, cell: crate::curtain::PanelCell) {
+        let Some(id) = self.elements.id(host) else { return };
+        let Some(Element::Wall(w)) = self.elements.get_mut(id) else { return };
+        let key = (cell.column, cell.row);
+        let at = crate::curtain::Address::Cell { column: cell.column, row: cell.row };
+        let edits = w.curtain.get_or_insert_with(Default::default);
+        edits.openings.retain(|x| *x != key);
+        if let Some(part) = edits.parts.iter_mut().find(|p| p.at == at) {
+            part.type_name = Some(crate::curtain::GLAZED.to_string());
+        } else {
+            edits.parts.push(crate::curtain::PartEdit { at, type_name: Some(crate::curtain::GLAZED.to_string()), ..Default::default() });
+        }
+    }
+
+    /// The clear box of the curtain wall cell door or window `o` fills: along from and to, up from and to, in its wall's
+    /// axes. None for one hosted in a wall, or whose cell holds no panel now.
+    pub fn opening_cell_box(&self, o: &Opening) -> Option<[f64; 4]> {
+        let cell = o.cell?;
+        let w = self.wall(o.host)?;
+        crate::curtain::pattern(self, w)?;
+        crate::curtain::layout(self, w).openings.get(&(cell.column, cell.row)).copied()
+    }
+
+    /// The values a panel opening's family is built with: its own, over the cell's `Width` and `Height` (ТЗ-082).
+    fn opening_seeds(&self, o: &Opening) -> BTreeMap<String, crate::family::Val> {
+        let mut seeds = BTreeMap::new();
+        if let Some([u0, u1, v0, v1]) = self.opening_cell_box(o) {
+            seeds.insert(crate::family::WIDTH.to_string(), crate::family::Val::Number((u1 - u0).max(0.0)));
+            seeds.insert(crate::family::HEIGHT.to_string(), crate::family::Val::Number((v1 - v0).max(0.0)));
+        }
+        seeds
+    }
+
     /// The size of a door or window and its default sill: its type's, or its family's `Width`, `Height` and
     /// `Sill Height` for the type it is, in its wall, with the values it holds of its own; or why it has none.
     pub fn opening_dims(&self, e: &Element) -> Result<OpeningType, String> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Err(format!("{} isn't a door or a window", e.category())) };
         let is_door = matches!(e, Element::Door(_));
+        // A panel opening takes the clear box of its curtain wall cell (ТЗ-082), whatever its type's size.
+        if let Some([u0, u1, v0, v1]) = self.opening_cell_box(o) {
+            return Ok(OpeningType {
+                width: (u1 - u0).max(0.0),
+                height: (v1 - v0).max(0.0),
+                sill: v0,
+                operation: self.door_operation(o.family.as_deref(), &o.type_name).flatten(),
+            });
+        }
         let Some(name) = &o.family else {
             let types = if is_door { &self.types.door } else { &self.types.window };
             return types.get(&o.type_name).copied().ok_or_else(|| {
@@ -8673,6 +8741,21 @@ impl Model {
     /// it the same whichever way the opening stands.
     fn opening_placement_as(&self, o: &Opening, slanted: bool) -> Option<crate::hosting::Placement> {
         let w = self.wall(o.host)?;
+        // A curtain panel opening stands on the grid plane, filling its cell (ТЗ-082).
+        if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
+            let along = (u0 + u1) / 2.0;
+            let axis = walls::Axis::of(w);
+            let u = axis.tangent(along);
+            let n = u.perp();
+            let at = axis.at(along, crate::curtain::grid_plane(self, w));
+            let insertion = [at.0, at.1, self.own_base(w) + v0];
+            return Some(crate::hosting::Placement::by_origin(
+                insertion,
+                [[u.0, u.1, 0.0], [n.0, n.1, 0.0], [0.0, 0.0, 1.0]],
+                true,
+                self.opening_origin(o),
+            ));
+        }
         let sill = self.own_base(w) + o.sill;
         let across = if slanted || w.slant == 0.0 { sill } else { sill + self.opening_rise(o) / 2.0 };
         let axis = walls::Axis::of(w);
@@ -8690,6 +8773,9 @@ impl Model {
 
     /// A door's or window's height, as its type or family says; 0 where neither does.
     fn opening_rise(&self, o: &Opening) -> f64 {
+        if let Some([_, _, v0, v1]) = self.opening_cell_box(o) {
+            return (v1 - v0).max(0.0);
+        }
         let Some(name) = &o.family else {
             return self.types.door.get(&o.type_name).or_else(|| self.types.window.get(&o.type_name)).map_or(0.0, |t| t.height);
         };
@@ -8727,6 +8813,9 @@ impl Model {
     /// its bottom is. Its family's datums, Center (Left/Right) and Ref. Level, are the opening's middle and bottom, so this is
     /// `offset` and `sill` until a plane of the family's own takes the origin over (O1).
     pub fn opening_middle(&self, o: &Opening) -> (f64, f64) {
+        if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
+            return ((u0 + u1) / 2.0, v0);
+        }
         let [x, _, z] = self.opening_origin(o);
         if x == 0.0 && z == 0.0 {
             return (o.offset, o.sill);
@@ -8747,7 +8836,8 @@ impl Model {
         let (Element::Door(o) | Element::Window(o)) = e else { return None };
         let (pieces, marks) = if let Some(name) = &o.family {
             let f = self.families.get(name)?;
-            let values = f.values_in(&o.type_name, &o.params, self.thickness(self.wall(o.host)?)).ok()?;
+            let wall = self.wall(o.host)?;
+            let values = f.values_seeded(&o.type_name, &o.params, self.thickness(wall), &self.opening_seeds(o)).ok()?;
             let marks = match detail {
                 Some(d) => f.marks_in(&values, d),
                 None => f.marks_tagged(&values),
@@ -8788,12 +8878,17 @@ impl Model {
     /// has none, or doesn't build, whose wall the rectangle of its width and height cuts.
     pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+        // A panel opening fills a cell; there is no wall there to cut.
+        if o.cell.is_some() {
+            return Vec::new();
+        }
         let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
         if !f.category.hosted() || !f.forms.iter().any(|x| x.void) {
             return Vec::new();
         }
         let Some(w) = self.wall(o.host) else { return Vec::new() };
-        let Ok(voids) = f.values_in(&o.type_name, &o.params, self.thickness(w)).and_then(|v| f.host_voids(&v)) else {
+        let Ok(voids) = f.values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o)).and_then(|v| f.host_voids(&v))
+        else {
             return Vec::new();
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
@@ -10708,6 +10803,10 @@ impl Model {
     /// plan of its wall's level, else from the wall's start and to its end. What its temporary dimensions measure to, as
     /// Revit's do to wall faces. None on a curved wall.
     pub fn opening_span(&self, o: &Opening) -> Option<(f64, f64)> {
+        // A panel opening fills its cell: it doesn't slide along its host.
+        if o.cell.is_some() {
+            return None;
+        }
         let host = self.wall(o.host).filter(|w| w.arc == 0.0)?;
         let axis = walls::Axis::of(host);
         let length = axis.length();
@@ -13112,50 +13211,92 @@ impl Model {
             }
             Element::Door(o) | Element::Window(o) => {
                 let w = self.wall(o.host).ok_or(format!("{who}: host wall {} doesn't exist", self.shown(o.host)))?;
-                let t = self.opening_dims(e).map_err(|e| format!("{who}: {e}"))?;
-                if let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) {
-                    self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
-                    let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
+                if let Some(cell) = o.cell {
+                    if crate::curtain::pattern(self, w).is_none() {
+                        return Err(format!("{who}: its host {} isn't a curtain wall, so it has no panel to fill", self.shown(o.host)));
+                    }
+                    if self.opening_cell_box(o).is_none() {
+                        return Err(format!(
+                            "{who}: its panel at column {}, row {} is gone: the curtain wall's grid no longer has a whole panel there",
+                            cell.column, cell.row
+                        ));
+                    }
+                    let Some(name) = &o.family else {
+                        return Err(format!("{who}: a door or window in a curtain panel needs a family with `Width` and `Height`"));
+                    };
+                    let f = self.families.get(name).ok_or(format!("{who}: family `{name}` doesn't exist"))?;
+                    if Some(f.category) != e.hosted_category() {
+                        return Err(format!("{who}: family `{name}` isn't a {} family", e.category()));
+                    }
+                    self.family_values_ok(&who, name, f, &o.params)?;
+                    let values = f
+                        .values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o))
+                        .map_err(|e| format!("{who}: {e}"))?;
                     f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
-                    size(&format!("{who} width"), t.width)?;
-                    size(&format!("{who} height"), t.height)?;
-                }
-                coord(&format!("{who} offset"), o.offset)?;
-                coord(&format!("{who} sill"), o.sill)?;
-                text(&who, "mark", &o.mark)?;
-                // Its opening, its family's datums' middle and bottom (`opening_middle`), in the wall.
-                let (middle, sill) = self.opening_middle(o);
-                let (a, b) = (middle - t.width / 2.0, middle + t.width / 2.0);
-                let length = crate::walls::Axis::of(w).length();
-                if a < -TOL || b > length + TOL {
-                    return Err(format!(
-                        "{who}: {} mm wide at offset {} doesn't fit wall {}, {length} mm long",
-                        t.width,
-                        o.offset,
-                        self.shown(o.host)
-                    ));
-                }
-                // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
-                // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
-                if sill < 0.0 {
-                    return Err(format!("{who}: sill {} is under wall {}'s base; give it a sill of 0 or more", sill, self.shown(o.host)));
-                }
-                let top =
-                    [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min) - self.own_base(w);
-                if sill > top - TOL {
-                    return Err(format!(
-                        "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
+                    let same = self
+                        .lookup()
+                        .referrers(&o.host)
+                        .filter(|other| {
+                            *other != id
+                                && matches!(self.elements.get(*other), Some(Element::Door(x) | Element::Window(x)) if x.cell == Some(cell))
+                        })
+                        .count();
+                    if same > 0 {
+                        return Err(format!("{who}: another door or window already fills its panel"));
+                    }
+                    coord(&format!("{who} offset"), o.offset)?;
+                    coord(&format!("{who} sill"), o.sill)?;
+                    text(&who, "mark", &o.mark)?;
+                } else {
+                    let t = self.opening_dims(e).map_err(|e| format!("{who}: {e}"))?;
+                    if let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) {
+                        self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
+                        let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
+                        f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
+                        size(&format!("{who} width"), t.width)?;
+                        size(&format!("{who} height"), t.height)?;
+                    }
+                    coord(&format!("{who} offset"), o.offset)?;
+                    coord(&format!("{who} sill"), o.sill)?;
+                    text(&who, "mark", &o.mark)?;
+                    // Its opening, its family's datums' middle and bottom (`opening_middle`), in the wall.
+                    let (middle, sill) = self.opening_middle(o);
+                    let (a, b) = (middle - t.width / 2.0, middle + t.width / 2.0);
+                    let length = crate::walls::Axis::of(w).length();
+                    if a < -TOL || b > length + TOL {
+                        return Err(format!(
+                            "{who}: {} mm wide at offset {} doesn't fit wall {}, {length} mm long",
+                            t.width,
+                            o.offset,
+                            self.shown(o.host)
+                        ));
+                    }
+                    // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
+                    // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
+                    if sill < 0.0 {
+                        return Err(format!(
+                            "{who}: sill {} is under wall {}'s base; give it a sill of 0 or more",
+                            sill,
+                            self.shown(o.host)
+                        ));
+                    }
+                    let top = [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min)
+                        - self.own_base(w);
+                    if sill > top - TOL {
+                        return Err(format!(
+                            "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
                          wall; lower its sill to {} or less, or raise the wall's top",
-                        sill,
-                        self.shown(o.host),
-                        (top * 100.0).round() / 100.0,
-                        ((top - TOL) * 100.0).round() / 100.0
-                    ));
+                            sill,
+                            self.shown(o.host),
+                            (top * 100.0).round() / 100.0,
+                            ((top - TOL) * 100.0).round() / 100.0
+                        ));
+                    }
+                    let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
+                    let list = spans.entry(o.host).or_default();
+                    let at = list.partition_point(|held| held.start <= a);
+                    list.insert(at, span);
                 }
-                let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
-                let list = spans.entry(o.host).or_default();
-                let at = list.partition_point(|held| held.start <= a);
-                list.insert(at, span);
             }
             Element::Room(r) => {
                 level_ok(r.level)?;
@@ -15375,6 +15516,7 @@ mod tests {
             flip_facing: false,
             flip_hand: false,
             slanted: false,
+            cell: None,
         })
     }
 
