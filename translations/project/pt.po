@@ -283,7 +283,7 @@ msgstr "Elétrica - Força"
 
 #: crates/core/src/commands.rs:20805
 #: crates/core/src/commands.rs:20833
-#: crates/core/src/commands.rs:26761
+#: crates/core/src/commands.rs:26764
 msgid "Elevation"
 msgstr "Elevação"
 
@@ -739,7 +739,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:6031
 #: crates/core/src/commands.rs:6066
-#: crates/core/src/engine.rs:1453
+#: crates/core/src/engine.rs:1467
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -848,7 +848,7 @@ msgid "Seat Height"
 msgstr "Altura do assento"
 
 #: crates/core/src/commands.rs:20693
-#: crates/core/src/commands.rs:26760
+#: crates/core/src/commands.rs:26763
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
