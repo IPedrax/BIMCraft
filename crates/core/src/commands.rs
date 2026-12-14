@@ -835,7 +835,7 @@ pub static ALL: &[Command] = &[
     ),
     edit(
         "curtain_panel_restore",
-        "Restore Panel",
+        ui_msg!("Restore Panel"),
         &[],
         "{id} a wall in a curtain wall's panel, or a door or window that fills a panel: delete it (and the openings in a panel \
          wall) and have the panel back Glazed (ТЗ-082)",

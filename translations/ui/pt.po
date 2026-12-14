@@ -19862,6 +19862,7 @@ msgstr "Restaurar todos os excluídos: todos os membros excluídos do grupo volt
 msgid "Restore Down"
 msgstr "Restaurar tamanho"
 
+#: crates/core/src/commands.rs:838
 #: crates/ui-egui/src/properties.rs:2637
 msgid "Restore Panel"
 msgstr ""

@@ -19862,6 +19862,7 @@ msgstr "Ripristina tutti gli esclusi: ogni membro escluso torna nel gruppo, come
 msgid "Restore Down"
 msgstr "Ripristina dimensioni"
 
+#: crates/core/src/commands.rs:838
 #: crates/ui-egui/src/properties.rs:2637
 msgid "Restore Panel"
 msgstr ""

@@ -19861,6 +19861,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "Verkleinern"
 
+#: crates/core/src/commands.rs:838
 #: crates/ui-egui/src/properties.rs:2637
 msgid "Restore Panel"
 msgstr ""
