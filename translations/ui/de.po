@@ -32316,3 +32316,7 @@ msgstr ""
 #: crates/ui-egui/src/groups.rs:388
 msgid "Place Group"
 msgstr ""
+
+#: crates/ui-egui/src/adaptive_view.rs:273
+msgid "Click to select, Tab for what's underneath, Ctrl adds; box: left to right inside, right to left touching; drag a point or arrow to move; Shift+middle orbits."
+msgstr ""
