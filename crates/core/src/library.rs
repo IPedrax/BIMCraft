@@ -1220,6 +1220,7 @@ impl Model {
         }
         for f in self.families.values_mut() {
             let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+            let symbols_were: Vec<Guid> = f.symbols.iter().map(|x| x.guid).collect();
             let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
             f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
             f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
@@ -1238,9 +1239,18 @@ impl Model {
             let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
             let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
             f.rehost(&planes, &lines);
-            // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+            // Groups and dimensions follow their parts when a copied family gets new GUIDs.
+            let symbols = moved(&symbols_were, f.symbols.iter().map(|x| x.guid).collect());
+            if !symbols.is_empty() {
+                for g in f.groups.iter_mut().flat_map(|g| &mut g.symbols) {
+                    if let Some((_, new)) = symbols.iter().find(|(old, _)| old == g) {
+                        *g = *new;
+                    }
+                }
+            }
             let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
             parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+            parts.extend(symbols);
             if !parts.is_empty() {
                 f.resolve_dimension_refs(&parts);
             }

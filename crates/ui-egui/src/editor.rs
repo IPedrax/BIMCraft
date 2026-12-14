@@ -477,7 +477,7 @@ impl SymbolText {
     fn blank(part: Part) -> SymbolText {
         let s = |x: &str| x.to_string();
         let base = SymbolText {
-            ident: Default::default(),
+            ident: (0, bimcraft_core::ids::Guid::new()),
             part,
             line: String::new(),
             centre: Default::default(),
@@ -866,7 +866,17 @@ impl FamilyEditor {
             replay: None,
             preview_params: BTreeMap::new(),
             associating: None,
-            symbols: f.symbols.iter().map(SymbolText::of).collect(),
+            symbols: f
+                .symbols
+                .iter()
+                .map(|y| {
+                    let mut symbol = SymbolText::of(y);
+                    if symbol.ident.1.is_nil() {
+                        symbol.ident.1 = bimcraft_core::ids::Guid::new();
+                    }
+                    symbol
+                })
+                .collect(),
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
@@ -1549,7 +1559,6 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// once, in order. One of the project's picked is kept in the family when it is saved or loaded (`family/styles.rs`).
 pub(crate) struct StyleChoices {
     pub(crate) line_styles: Vec<String>,
-    pub(crate) region_types: Vec<String>,
     pub(crate) fill_patterns: Vec<String>,
 }
 
@@ -1560,7 +1569,6 @@ impl StyleChoices {
         };
         StyleChoices {
             line_styles: names(own.line_styles.keys().collect(), project.line_styles.keys().collect()),
-            region_types: names(own.region_types.keys().collect(), project.region_types.keys().collect()),
             fill_patterns: names(
                 own.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
                 project.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
@@ -1617,20 +1625,8 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 ui.label(t("Line Style"));
                 pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
                 ui.end_row();
-            } else if annotation {
-                // An annotation's fill is one of the filled region types: the family's own, or the project's it then keeps.
-                ui.label(t("Fill Type"));
-                pick_name(
-                    ui,
-                    ("fe-symbol-fill-type", i),
-                    format!("{} {n}", t("Symbol Fill Type")),
-                    &mut y.fill_type,
-                    &choices.region_types,
-                    w,
-                );
-                ui.end_row();
-            } else {
-                // A component's is solid, or one of the project's fill patterns by name.
+            } else if !annotation && y.fill_type.is_empty() {
+                // Older component symbols may still use the original single-pattern fill.
                 ui.label(t("Pattern"));
                 let solid = t(bimcraft_core::fills::SOLID_FILL).to_string();
                 let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
@@ -1922,7 +1918,8 @@ impl FamilyEditor {
     /// Symbol `i` taken away.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
-            self.symbols.remove(i);
+            let gone = self.symbols.remove(i).ident.1;
+            self.forget_reference(gone);
             self.selection.taken_out(select_box::Picked::Symbol(i));
         }
     }

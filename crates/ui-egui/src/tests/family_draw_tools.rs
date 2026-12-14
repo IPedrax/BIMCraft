@@ -133,6 +133,46 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let made = symbols(&h);
     assert_eq!(made.len(), 2);
     assert_eq!(made[1].fill.as_ref().unwrap().type_name, None, "the default type");
+    let filled = made[1].guid;
+    press(&mut h, "Edit Boundary");
+    let s = editor(&h).sketch.as_ref().expect("the existing region in sketch mode");
+    assert_eq!(s.sketch.lines.len(), 4, "the original boundary is editable");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [110.0, 8.0, 0.0]);
+    click_family(&mut h, [130.0, 22.0, 0.0]);
+    press(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let made = symbols(&h);
+    assert_eq!(made.len(), 2);
+    assert_eq!(made[1].guid, filled);
+    assert_eq!(made[1].fill.as_ref().unwrap().rings.len(), 2, "the edit adds a hole to the same filled region");
+}
+
+#[test]
+fn a_component_region_uses_the_type_edited_during_placement() {
+    let mut h = family(Category::Generic);
+    press(&mut h, "Annotate");
+    press(&mut h, "Filled Region");
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Type Properties").is_some());
+    press(&mut h, "Duplicate…");
+    type_into(&mut h, "New type", "Family hatch");
+    press_near(&mut h, "Create", "New type");
+    choose(&mut h, "Foreground Pattern", "Diagonal Up");
+    choose(&mut h, "Background Pattern", "Solid fill");
+    press(&mut h, "OK");
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().region_type, "Family hatch");
+    let ty = &editor(&h).styles.region_types["Family hatch"];
+    assert_eq!(ty.foreground.as_deref(), Some("Diagonal Up"));
+    assert_eq!(ty.background.as_deref(), Some("Solid fill"));
+    assert!(!h.state().session.model.region_types.contains_key("Family hatch"));
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [400.0, 400.0, 0.0]);
+    click_family(&mut h, [950.0, 700.0, 0.0]);
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(symbols(&h)[0].fill.as_ref().unwrap().type_name.as_deref(), Some("Family hatch"));
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Type Properties").is_some());
 }
 
 #[test]

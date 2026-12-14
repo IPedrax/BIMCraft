@@ -556,9 +556,9 @@ fn annotates_filled_region_sketches_a_region_symbol_of_closed_loops() {
     assert_eq!(editor(&h).selected_symbol(), Some(0));
 }
 
-/// A selected symbol's Properties: a region's Pattern, and any symbol's Colour, By Category (the element's) until unticked.
+/// A selected symbol's Properties: a region's type, and any symbol's colour.
 #[test]
-fn a_symbols_properties_pick_a_regions_pattern_and_set_a_colour() {
+fn a_symbols_properties_pick_a_regions_type_and_set_a_colour() {
     let mut h = open();
     view(&mut h, Some(Which::Plan));
     topmost(&mut h, "Annotate");
@@ -566,13 +566,11 @@ fn a_symbols_properties_pick_a_regions_pattern_and_set_a_colour() {
     rectangle(&mut h, P2(-1000.0, -800.0), P2(-400.0, -200.0));
     button(&mut h, "Finish Edit Mode");
     assert_eq!(editor(&h).selected_symbol(), Some(0));
-    // The pattern, from the project's.
-    h.get_by_label("Pattern 1").click();
-    h.run();
-    h.get_all_by_label("Diagonal Up").last().expect("the project's pattern").click();
-    h.run();
+    // Pick a filled region type from the project's.
+    topmost(&mut h, "Type Selector");
+    topmost(&mut h, "Diagonal Up");
     let symbol = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().symbols[0].clone();
-    assert_eq!(symbol(&h).fill.unwrap().pattern.as_deref(), Some("Diagonal Up"));
+    assert_eq!(symbol(&h).fill.unwrap().type_name.as_deref(), Some("Diagonal Up"));
     // Its colour: By Category, until unticked; then the picker's.
     assert_eq!(symbol(&h).color, None);
     h.get_by_label("By Category 1").click();

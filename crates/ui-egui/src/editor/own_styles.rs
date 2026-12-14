@@ -43,6 +43,38 @@ enum Named {
     FillPattern,
 }
 
+/// The family region the Type Properties dialog assigns its chosen type to.
+#[derive(Clone, Copy)]
+pub(crate) enum RegionSubject {
+    Sketch,
+    Symbol(bimcraft_core::ids::Guid),
+}
+
+impl RegionSubject {
+    fn current(self, ed: &FamilyEditor) -> Option<&str> {
+        match self {
+            Self::Sketch => Some(&ed.sketch.as_ref()?.region_type),
+            Self::Symbol(g) => Some(&ed.symbols.iter().find(|y| y.ident.1 == g)?.fill_type),
+        }
+    }
+
+    fn set(self, ed: &mut FamilyEditor, name: String) {
+        match self {
+            Self::Sketch => {
+                if let Some(s) = &mut ed.sketch {
+                    s.region_type = name;
+                }
+            }
+            Self::Symbol(g) => {
+                if let Some(y) = ed.symbols.iter_mut().find(|y| y.ident.1 == g) {
+                    y.fill_type = name;
+                    y.pattern.clear();
+                }
+            }
+        }
+    }
+}
+
 impl FamilyEditor {
     /// What its Line Styles and Fill Patterns dialogs open on: its own, with a copy of each of the project's its symbols are
     /// drawn in and of the patterns those and its own name.
@@ -57,6 +89,17 @@ impl FamilyEditor {
         };
         bimcraft_core::family::styles::keep_used(&mut f, project);
         OwnStyles::of(&f)
+    }
+
+    fn region_dialog_styles(&self, project: &Model) -> OwnStyles {
+        let mut styles = self.carried_styles(project);
+        for (n, p) in &project.fill_patterns {
+            styles.fill_patterns.entry(n.clone()).or_insert_with(|| p.clone());
+        }
+        for (n, r) in &project.region_types {
+            styles.region_types.entry(n.clone()).or_insert_with(|| r.clone());
+        }
+        styles
     }
 
     /// Its symbols that name a `what` follow `renamed` (the name each had, the one it has); one that names a `what` neither
@@ -94,6 +137,45 @@ fn checked(next: OwnStyles) -> Result<OwnStyles, String> {
 }
 
 impl BimApp {
+    /// The same type selector and Type Properties entry point for a region being sketched or selected.
+    pub(super) fn region_type_head(&mut self, ui: &mut egui::Ui, ed: &mut FamilyEditor, subject: RegionSubject) {
+        let Some(current) = subject.current(ed) else { return };
+        let project = &self.session.model;
+        let current = if current.is_empty() { bimcraft_core::fills::SOLID_BLACK } else { current };
+        let mut selected = current.to_string();
+        let kind = |n: &str| ed.styles.region_types.get(n).or_else(|| project.region_types.get(n)).is_some_and(|r| r.masking);
+        let masking = kind(current);
+        let names = ed
+            .styles
+            .region_types
+            .keys()
+            .chain(project.region_types.keys())
+            .filter(|n| kind(n) == masking)
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let (icon, label) = if masking {
+            (crate::icons::Icon::MaskingRegion, "Masking Region")
+        } else {
+            (crate::icons::Icon::FilledRegion, "Filled Region")
+        };
+        if let Some(name) = super::text_types::type_selector(ui, icon, crate::lang::t(label), current, &names) {
+            selected.clone_from(&name);
+            subject.set(ed, name);
+        }
+        let mut edit = false;
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                edit = ui.add_enabled(!names.is_empty(), egui::Button::new(crate::lang::t("Edit Type"))).clicked();
+            });
+        });
+        if edit && let Some(doc) = self.active_doc() {
+            self.fill_patterns_dialog =
+                Some(FillPatternsDialog::edit_family_region(doc, &ed.region_dialog_styles(project), &selected, subject));
+        }
+    }
+
     /// Manage's Line Styles, Line Patterns or Fill Patterns from family document `doc`, `ed`: the dialog on what it carries.
     pub(super) fn family_styles_dialog(&mut self, ed: &FamilyEditor, doc: DocId, m: Manage) {
         let carried = ed.carried_styles(&self.session.model);
@@ -152,15 +234,22 @@ impl BimApp {
     pub(crate) fn apply_family_fill_patterns(&mut self, d: &mut FillPatternsDialog, doc: DocId, apply: bool) -> bool {
         let project = Arc::clone(&self.session.model);
         let Some(ed) = self.family_of_mut(doc) else { return true };
+        let subject = d.family_region;
         let carried = ed.carried_styles(&project);
-        let done = d.check(&carried.fill_patterns, &carried.region_types).and_then(|()| {
-            let draft = d.drafted_for_family();
+        let held = if subject.is_some() { ed.region_dialog_styles(&project) } else { carried.clone() };
+        let selected = d.selected_region_type().map(str::to_string);
+        let done = d.check(&held.fill_patterns, &held.region_types).and_then(|()| {
+            let mut draft = d.drafted_for_family();
+            if subject.is_some() {
+                draft.patterns.retain(|n, p| carried.fill_patterns.contains_key(n) || project.fill_patterns.get(n) != Some(p));
+                draft.types.retain(|n, r| carried.region_types.contains_key(n) || project.region_types.get(n) != Some(r));
+            }
             let next = OwnStyles { fill_patterns: draft.patterns, region_types: draft.types, ..carried.clone() };
             checked(next).map(|next| (next, draft.renamed_patterns, draft.renamed_types))
         });
         let reopened = match done {
             Ok((next, patterns, types)) => {
-                if next != carried {
+                if next != carried || subject.is_some() {
                     let (own_patterns, own_types): (Vec<String>, Vec<String>) =
                         (next.fill_patterns.keys().cloned().collect(), next.region_types.keys().cloned().collect());
                     ed.styles = next;
@@ -168,9 +257,21 @@ impl BimApp {
                         project.fill_patterns.contains_key(n)
                     });
                     ed.restyle(Named::RegionType, &types, &|n| own_types.iter().any(|k| k == n), &|n| project.region_types.contains_key(n));
+                    if let Some(s) = &mut ed.sketch
+                        && let Some((_, name)) = types.iter().find(|(old, _)| old == &s.region_type)
+                    {
+                        s.region_type.clone_from(name);
+                    }
                 }
-                let now = ed.carried_styles(&project);
-                Ok(FillPatternsDialog::for_family(doc, &now.fill_patterns, &now.region_types))
+                let mut fresh = if let (Some(subject), Some(name)) = (subject, selected) {
+                    subject.set(ed, name.clone());
+                    FillPatternsDialog::edit_family_region(doc, &ed.region_dialog_styles(&project), &name, subject)
+                } else {
+                    let now = ed.carried_styles(&project);
+                    FillPatternsDialog::for_family(doc, &now.fill_patterns, &now.region_types)
+                };
+                fresh.tab = d.tab;
+                Ok(fresh)
             }
             Err(e) => Err(e),
         };

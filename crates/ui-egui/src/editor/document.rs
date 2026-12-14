@@ -1495,6 +1495,9 @@ impl BimApp {
             // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
             if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part == Part::Text) {
                 self.text_type_head(ui, &mut ed, i);
+            } else if ed.symbols.get(i).is_some_and(|y| y.part == Part::Fill) {
+                let guid = ed.symbols[i].ident.1;
+                self.region_type_head(ui, &mut ed, super::own_styles::RegionSubject::Symbol(guid));
             } else {
                 selector(ui, Icon::Line, &ed.symbol_name(i));
             }
@@ -2627,9 +2630,7 @@ impl BimApp {
                 ed.views.corner = first.map(|_| None);
             } else if let Some(first) = ed.views.aligning {
                 // A first pick (a reference, or a symbol's line) let go; with none, Align put down.
-                let picked = first.is_some() || ed.views.align_line.is_some();
-                ed.views.aligning = picked.then_some(None);
-                ed.views.align_line = None;
+                ed.views.aligning = first.is_some().then_some(None);
                 ed.views.align_lock = None;
             } else if ed.selected_dimension().is_some() {
                 ed.let_everything_go();

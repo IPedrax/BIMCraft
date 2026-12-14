@@ -143,13 +143,15 @@ pub enum DimRef {
     Line(Guid, Face),
     /// A reference line's start or end (F7c): the line's GUID, which end.
     LinePoint(Guid, Spot),
+    /// A straight segment of a plan symbol, by GUID, optional fill ring, edge index and array item.
+    Symbol(Guid, Option<usize>, usize, usize),
 }
 
 impl DimRef {
     /// Whether it names `g`: as its plane, its form, its form's sketch line or its reference line.
     pub fn names(&self, g: Guid) -> bool {
         match *self {
-            DimRef::Plane(a) | DimRef::Form(a, _) | DimRef::Line(a, _) | DimRef::LinePoint(a, _) => a == g,
+            DimRef::Plane(a) | DimRef::Form(a, _) | DimRef::Line(a, _) | DimRef::LinePoint(a, _) | DimRef::Symbol(a, ..) => a == g,
             DimRef::Sketch(f, l) | DimRef::Point(f, l, _) => f == g || l == g,
         }
     }
@@ -170,6 +172,7 @@ impl std::fmt::Display for DimRef {
             DimRef::Point(g, l, s) => write!(f, "form {g}'s line {l}'s {}", s.said()),
             DimRef::Line(g, face) => write!(f, "line {g}'s {} face", face_said(*face)),
             DimRef::LinePoint(g, s) => write!(f, "line {g}'s {}", s.said()),
+            DimRef::Symbol(g, _, edge, item) => write!(f, "symbol {g}'s edge {} (item {})", edge + 1, item + 1),
         }
     }
 }
@@ -198,12 +201,31 @@ struct RawDimRef {
     point: Option<Spot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     face: Option<Face>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    symbol: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ring: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    edge: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<usize>,
 }
 
 impl TryFrom<RawDimRef> for DimRef {
     type Error = String;
     fn try_from(r: RawDimRef) -> Result<DimRef, String> {
-        match (r.plane, r.form, r.end, r.line, r.point, r.face) {
+        let ordinary = (r.plane, r.form, r.end, r.line, r.point, r.face);
+        if let (Some(g), Some(edge), (None, None, None, None, None, None)) = (r.symbol, r.edge, ordinary) {
+            let item = r.item.unwrap_or(0);
+            if edge >= super::MAX_LOOP_POINTS.max(super::MAX_PROFILE) || item >= crate::array::MAX_ITEMS {
+                return Err("a symbol's edge or array item is out of range".into());
+            }
+            return Ok(DimRef::Symbol(g, r.ring, edge, item));
+        }
+        if r.symbol.is_some() || r.ring.is_some() || r.edge.is_some() || r.item.is_some() {
+            return Err("a symbol reference needs a symbol GUID and an edge index, with a ring index for a fill".into());
+        }
+        match ordinary {
             (Some(g), None, None, None, None, None) => Ok(DimRef::Plane(g)),
             (None, Some(g), Some(e), None, None, None) => Ok(DimRef::Form(g, e)),
             (None, Some(g), None, Some(l), None, None) => Ok(DimRef::Sketch(g, l)),
@@ -230,6 +252,9 @@ impl From<DimRef> for RawDimRef {
             DimRef::Point(g, l, s) => RawDimRef { form: Some(g), line: Some(l), point: Some(s), ..none },
             DimRef::Line(l, face) => RawDimRef { line: Some(l), face: Some(face), ..none },
             DimRef::LinePoint(l, s) => RawDimRef { line: Some(l), point: Some(s), ..none },
+            DimRef::Symbol(g, ring, edge, item) => {
+                RawDimRef { symbol: Some(g), ring, edge: Some(edge), item: (item != 0).then_some(item), ..none }
+            }
         }
     }
 }
@@ -884,6 +909,18 @@ struct Seen {
     shape: Shape,
 }
 
+/// The two expression points defining a symbol edge. Fill rings close back to their first point.
+fn symbol_edge(f: &Family, g: Guid, ring: Option<usize>, edge: usize) -> Option<(&[Expr; 2], &[Expr; 2])> {
+    let y = f.symbols.iter().find(|y| y.guid == g)?;
+    match ring {
+        Some(i) => {
+            let points = y.fill.as_ref()?.rings.get(i)?;
+            Some((points.get(edge)?, points.get(edge + 1).or_else(|| points.first())?))
+        }
+        None => Some((y.line.get(edge)?, y.line.get(edge + 1)?)),
+    }
+}
+
 /// The working of one solve: what may move, where it is drawn, where the solve has got to (`at`, what non-linear rows are
 /// linearised about), and the sketches its references name, read for the type.
 struct Problem<'f> {
@@ -892,6 +929,7 @@ struct Problem<'f> {
     x0: Vec<f64>,
     at: Vec<f64>,
     layouts: BTreeMap<usize, Layout>,
+    symbol_edges: HashMap<DimRef, (P2, P2)>,
 }
 
 /// How deep reference lines drawn on reference lines are followed.
@@ -904,7 +942,7 @@ const ANGULAR_REFS: &str =
 impl<'f> Problem<'f> {
     /// Nothing to move yet, and nothing read: what only reads where things are drawn works from it.
     fn bare(family: &'f Family) -> Problem<'f> {
-        Problem { family, unknowns: Vec::new(), x0: Vec::new(), at: Vec::new(), layouts: BTreeMap::new() }
+        Problem { family, unknowns: Vec::new(), x0: Vec::new(), at: Vec::new(), layouts: BTreeMap::new(), symbol_edges: HashMap::new() }
     }
 
     /// Nothing to move yet; the sketches `refs` name read for `values`.
@@ -918,18 +956,35 @@ impl<'f> Problem<'f> {
     where
         'f: 'a,
     {
-        let mut layouts = BTreeMap::new();
+        let mut problem = Problem::bare(family);
         for r in refs {
+            if let DimRef::Symbol(g, ring, edge, item) = r
+                && let std::collections::hash_map::Entry::Vacant(slot) = problem.symbol_edges.entry(r)
+            {
+                let (a, b) = symbol_edge(family, g, ring, edge).ok_or_else(|| format!("{r}: the edge no longer exists"))?;
+                let mut point =
+                    |p: &'f [Expr; 2]| -> Result<P2, String> { Ok(P2(number(&p[0], values, read)?, number(&p[1], values, read)?)) };
+                let motion = family.symbol_array_motion(g, item, values).map_err(|e| format!("{r}: {e}"))?;
+                let (a, b) = (motion.map(point(a)?), motion.map(point(b)?));
+                if a.dist(b) <= 1e-6 {
+                    return Err(format!("{r}: it has no length"));
+                }
+                slot.insert((a, b));
+            }
             if let DimRef::Sketch(g, _) | DimRef::Point(g, _, _) = r
                 && let Some(i) = family.forms.iter().position(|f| f.guid == g)
-                && !layouts.contains_key(&i)
+                && !problem.layouts.contains_key(&i)
             {
                 let form: &'f Form = &family.forms[i];
                 let host = family.frame(&form.host).ok();
-                layouts.insert(i, layout(form, host.as_ref(), values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
+                problem.layouts.insert(i, layout(form, host.as_ref(), values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
             }
         }
-        Ok(Problem { layouts, ..Problem::bare(family) })
+        Ok(problem)
+    }
+
+    fn symbol_line(&self, r: &DimRef) -> Result<(P2, P2), String> {
+        self.symbol_edges.get(r).copied().ok_or_else(|| format!("{r}: the edge no longer exists"))
     }
 
     fn unknown(&self, u: Unknown) -> Option<usize> {
@@ -1172,6 +1227,11 @@ impl<'f> Problem<'f> {
             DimRef::Sketch(g, l) => Some(self.across(&self.seen(g, l)?)?),
             DimRef::Point(..) | DimRef::LinePoint(..) => None,
             DimRef::Line(g, face) => Some(self.family.frame(&PlaneRef::Line(g, face))?.z),
+            DimRef::Symbol(..) => {
+                let (a, b) = self.symbol_line(r)?;
+                let n = (b - a).unit().perp();
+                Some([n.0, n.1, 0.0])
+            }
         })
     }
 
@@ -1254,6 +1314,10 @@ impl<'f> Problem<'f> {
                 }
                 Ok(signed(fr.z, lin))
             }
+            DimRef::Symbol(..) => {
+                let (a, _) = self.symbol_line(r)?;
+                Ok(Lin::number(dot([a.0, a.1, 0.0], m)))
+            }
             DimRef::LinePoint(g, spot) => {
                 let (_, start, end, _) = self.line_ends(g, DEPTH)?;
                 let p = if spot == Spot::End { end } else { start };
@@ -1331,6 +1395,7 @@ impl<'f> Problem<'f> {
                 line_root(f, g).and_then(pivoted).into_iter().for_each(|i| add(Unknown::PlaneTurn(i)));
                 line(g, add);
             }
+            DimRef::Symbol(..) => {}
         }
     }
 
@@ -1418,6 +1483,10 @@ impl<'f> Problem<'f> {
                 let pb = self.sketch_point(&s, &self.vertex_ad(s.form, s.ends.1))?;
                 let way = vsub(&pb, &pa);
                 (pa, way)
+            }
+            DimRef::Symbol(..) if matches!(view, DimView::Plan | DimView::Ceiling) => {
+                let (a, b) = self.symbol_line(r)?;
+                (v3([a.0, a.1, 0.0]), v3([b.0 - a.0, b.1 - a.1, 0.0]))
             }
             _ => return Err(ANGULAR_REFS.into()),
         };
@@ -1606,7 +1675,7 @@ impl Family {
                             let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
                             seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
                         }
-                        DimRef::Sketch(..) => {}
+                        DimRef::Sketch(..) | DimRef::Symbol(..) => {}
                         _ => return Err(format!("{who}: {ANGULAR_REFS}")),
                     }
                 }
@@ -1734,6 +1803,9 @@ impl Family {
                 }
             }
             DimRef::Line(g, face) => self.frame(&PlaneRef::Line(g, face)).map(|_| ()),
+            DimRef::Symbol(g, ring, edge, _) => {
+                symbol_edge(self, g, ring, edge).map(|_| ()).ok_or_else(|| format!("{r}: the edge no longer exists"))
+            }
             DimRef::LinePoint(g, spot) => {
                 self.frame(&PlaneRef::Line(g, Face::Horizontal))?;
                 if spot == Spot::Centre {
@@ -1748,8 +1820,9 @@ impl Family {
     /// faces the way the dimension's other references do and is seen edge on in its view; a radial or diameter one's circle
     /// is seen flat in its view.
     pub(super) fn check_dimensions_for(&self, values: &BTreeMap<String, Val>) -> Result<(), String> {
-        let sketchy =
-            |d: &&FamilyDimension| d.refs.iter().any(|r| matches!(r, DimRef::Sketch(..) | DimRef::Point(..) | DimRef::LinePoint(..)));
+        let sketchy = |d: &&FamilyDimension| {
+            d.refs.iter().any(|r| matches!(r, DimRef::Sketch(..) | DimRef::Point(..) | DimRef::LinePoint(..) | DimRef::Symbol(..)))
+        };
         if !self.dimensions.iter().any(|d| sketchy(&d)) {
             return Ok(());
         }
@@ -2682,6 +2755,10 @@ impl Family {
                     DimRef::Form(g, _) => !self.forms.iter().any(|f| f.guid == g),
                     DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => !line(g, l),
                     DimRef::Line(g, _) | DimRef::LinePoint(g, _) => !self.lines.iter().any(|x| x.guid == g),
+                    DimRef::Symbol(g, ring, edge, item) => {
+                        symbol_edge(self, g, ring, edge).is_none()
+                            || (item != 0 && !self.group_of(g).is_some_and(|group| self.arrays.iter().any(|a| a.group == group.guid)))
+                    }
                 })
             })
             .map(|(i, _)| i)
@@ -2780,10 +2857,12 @@ impl Family {
                 PivotFrom::Drawn => {}
             }
         }
+        let symbol_ids: Vec<_> = self.symbols.iter().map(|y| (y.id, y.guid)).collect();
         for r in self.dimensions.iter_mut().flat_map(|d| d.refs.iter_mut()) {
             match r {
                 DimRef::Plane(g) => pick(&plane_ids, g),
                 DimRef::Form(g, _) => pick(&form_ids, g),
+                DimRef::Symbol(g, ..) => pick(&symbol_ids, g),
                 DimRef::Line(g, _) | DimRef::LinePoint(g, _) => pick(&line_ids, g),
                 DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => {
                     pick(&form_ids, g);
@@ -2793,7 +2872,7 @@ impl Family {
                 }
             }
             match r {
-                DimRef::Plane(g) | DimRef::Form(g, _) | DimRef::Line(g, _) | DimRef::LinePoint(g, _) => follow(g),
+                DimRef::Plane(g) | DimRef::Form(g, _) | DimRef::Line(g, _) | DimRef::LinePoint(g, _) | DimRef::Symbol(g, ..) => follow(g),
                 DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => {
                     follow(g);
                     follow(l);
@@ -3397,5 +3476,6 @@ pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, tar
             }
         }
         DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Ok(vec![Edit::Line(g, mul(m, at - was))]),
+        DimRef::Symbol(..) => Err("Align moves a symbol in its plan view".to_string().into()),
     }
 }

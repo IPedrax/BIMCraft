@@ -151,6 +151,22 @@ impl Family {
         self.groups.iter().find(|g| g.symbols.contains(&guid))
     }
 
+    /// The motion from a symbol to its array item. Item zero is the original symbol.
+    pub fn symbol_array_motion(&self, g: Guid, item: usize, values: &BTreeMap<String, Val>) -> Result<Rigid, String> {
+        if item == 0 {
+            return Ok(Rigid::NONE);
+        }
+        let array = self
+            .group_of(g)
+            .and_then(|group| self.arrays.iter().find(|a| a.group == group.guid))
+            .ok_or("the symbol no longer belongs to an array")?;
+        let layout = array.layout(values)?;
+        if item >= layout.items() {
+            return Err(format!("the array has no item {}", item + 1));
+        }
+        Ok(layout.motion(item))
+    }
+
     /// For each symbol (by its GUID) of a group an array repeats, what takes it to each of the array's other items, for
     /// `values`: what the family draws it again by.
     pub fn arrayed(&self, values: &BTreeMap<String, Val>) -> Result<HashMap<Guid, Vec<Rigid>>, String> {

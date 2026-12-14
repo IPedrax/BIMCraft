@@ -681,20 +681,17 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A filled area of a symbol (a mask, a solid block, a hatch, a luminaire's lit quadrants): closed `rings` of points (numbers
-/// or formulas, as a `line`'s; the last joins the first). An annotation family's is filled as the project's filled region
-/// type `type` says (none, `Solid Black`; a mask with `Masking`), the rings after the first its holes. Any other family's is
-/// drawn by its plans, under its lines, in the symbol's colour: its rings nested as a drafting filled region's sketch is (a
-/// ring inside another a hole in it, a ring inside a hole an island), filled with the project's fill pattern `pattern` names,
-/// drafting or model (none, or one the project lacks, solid).
+/// A filled area of a symbol: closed rings of points (numbers or formulas). The filled region type supplies
+/// its patterns, colours and masking, as it does for project regions. Older component symbols can carry a
+/// single pattern and use the symbol's colour.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fill {
     pub rings: Vec<Vec<[Expr; 2]>>,
-    /// An annotation family's alone.
+    /// The filled region type. An annotation without an explicit type uses Solid Black.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub type_name: Option<String>,
-    /// Any other family's alone.
+    /// The legacy single fill pattern of an untyped component symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
 }
@@ -897,7 +894,7 @@ pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
-    Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
+    Fill { rings: Vec<Vec<P2>>, type_name: Option<String>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
 /// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
@@ -934,8 +931,9 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
-            Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
+            Mark::Fill { rings, type_name, pattern, origin, x } => Mark::Fill {
                 rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+                type_name: type_name.clone(),
                 pattern: pattern.clone(),
                 origin: f(*origin),
                 x: f(*x),
@@ -2601,8 +2599,6 @@ impl Family {
             if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.pattern.is_some())) {
                 return Err("an annotation family's fill is drawn as its filled region `type` says: leave `pattern` out".into());
             }
-        } else if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.type_name.is_some())) {
-            return Err("a fill's `type` is an annotation family's: a component's fill takes a `pattern`".into());
         }
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
@@ -2790,6 +2786,20 @@ impl Family {
         for (i, y) in self.symbols.iter().enumerate() {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
+            }
+            if let Some(fill) = &y.fill
+                && let Some(name) = &fill.type_name
+            {
+                if fill.pattern.is_some() {
+                    return Err(format!("symbol {}: a fill uses either a region type or a fill pattern", i + 1));
+                }
+                if name.trim().is_empty() || name.chars().count() > crate::model::MAX_TEXT || name.chars().any(char::is_control) {
+                    return Err(format!(
+                        "symbol {}: its fill type is a name of up to {} characters on one line",
+                        i + 1,
+                        crate::model::MAX_TEXT
+                    ));
+                }
             }
             if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
                 && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
@@ -3164,7 +3174,7 @@ impl Family {
                         }
                         rings.push(ring);
                     }
-                    of_mark(&Mark::Fill { rings, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
+                    of_mark(&Mark::Fill { rings, type_name: None, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
                 }
                 None => continue,
             };
@@ -3248,7 +3258,8 @@ impl Family {
                 let name = |k: usize| format!("its fill's edge {}", k + 1);
                 return Err(said(crate::sketch::say(&problems, &name)));
             }
-            let mark = Mark::Fill { rings, pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            let mark =
+                Mark::Fill { rings, type_name: f.type_name.clone(), pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
             return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {

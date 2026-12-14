@@ -177,6 +177,58 @@ fn a_region_nests_its_loops_as_a_filled_regions_sketch_does() {
 }
 
 #[test]
+fn a_component_region_draws_both_layers_of_its_type() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({
+            "name": "Layers", "category": "generic", "types": {"A": {}},
+            "region_types": {"Tile on blue": {
+                "foreground": "Tile 300", "foreground_color": YELLOW,
+                "background": "Solid fill", "background_color": [0, 0, 150]
+            }},
+            "symbols": [{"fill": {
+                "rings": [[[-350, -350], [350, -350], [350, 350], [-350, 350]]],
+                "type": "Tile on blue"
+            }}]
+        }),
+    );
+    let id = place(&mut s, "Layers");
+    let d = plan(&s);
+    let prims = owned(&d, id);
+    let backing = prims.iter().position(|p| matches!(p, Prim::Fill { color: Rgb(0, 0, 150), .. })).expect("the background fill");
+    let hatch = prims.iter().position(|p| matches!(p, Prim::Line { color: Rgb(255, 210, 0), .. })).expect("the foreground hatch");
+    assert!(backing < hatch);
+}
+
+#[test]
+fn copying_a_family_remaps_dimensions_and_groups_to_its_new_symbol_guids() {
+    use crate::family::DimRef;
+    let mut s = Session::new();
+    let symbol = "73f4da1f-5917-4e27-b207-4176116fb016";
+    let group = "73f4da1f-5917-4e27-b207-4176116fb017";
+    let mut family = json!({
+        "name": "Original", "category": "annotation", "types": {"A": {}},
+        "symbols": [{"guid": symbol, "line": [[10, 20], [60, 20]]}],
+        "groups": [{"guid": group, "name": "Edges", "symbols": [symbol]}],
+        "arrays": [{"group": group, "count": 2, "to": [0, 15]}],
+        "dimensions": [{"refs": [
+            {"symbol": symbol, "edge": 0}, {"symbol": symbol, "edge": 0, "item": 1}
+        ], "at": [70, 25, 0]}]
+    });
+    run(&mut s, "family", family.clone());
+    family["name"] = json!("Copy");
+    run(&mut s, "family", family);
+    let original = &s.model.families["Original"];
+    let copied = &s.model.families["Copy"];
+    let g = copied.symbols[0].guid;
+    assert_ne!(g, original.symbols[0].guid);
+    assert_eq!(copied.groups[0].symbols, vec![g]);
+    assert_eq!(copied.dimensions[0].refs, vec![DimRef::Symbol(g, None, 0, 0), DimRef::Symbol(g, None, 0, 1)]);
+}
+
+#[test]
 fn a_region_that_crosses_itself_or_has_too_few_points_is_refused() {
     let mut s = Session::new();
     let family = |rings: Value| json!({"name": "Bad", "category": "generic", "types": {"A": {}}, "symbols": [{"fill": {"rings": rings}}]});
@@ -323,10 +375,9 @@ fn a_doors_region_in_opening_goes_with_doors_opening() {
     assert_eq!(fills(&s), 0, "hidden with Doors > Opening");
 }
 
-/// One `fill` for both kinds of family: an annotation's takes a filled region `type`, a component's a fill `pattern`, and a
-/// symbol's `color` draws either.
+/// A symbol's colour draws its fill. Both families accept region types, and component families can also use legacy patterns.
 #[test]
-fn an_annotations_fill_draws_in_its_colour_and_each_family_takes_its_own_key() {
+fn an_annotations_fill_draws_in_its_colour_and_components_also_accept_region_types() {
     let mut s = Session::new();
     let ring = json!([[[-2, -2], [2, -2], [2, 2], [-2, 2]]]);
     let family = |category: &str, fill: Value| json!({"name": category, "category": category, "types": {"A": {}}, "symbols": [{"fill": fill, "color": YELLOW}]});
@@ -336,8 +387,9 @@ fn an_annotations_fill_draws_in_its_colour_and_each_family_takes_its_own_key() {
     assert!(owned(&plan(&s), id).iter().any(|p| matches!(p, Prim::Fill { color, .. } if is_yellow(*color))));
     let e = s.execute("family", &family("annotation", json!({"rings": ring, "pattern": "Diagonal Up"}))).unwrap_err();
     assert!(e.contains("pattern"), "{e}");
-    let e = s.execute("family", &family("generic", json!({"rings": ring, "type": "Masking"}))).unwrap_err();
-    assert!(e.contains("`type`"), "{e}");
+    run(&mut s, "family", family("generic", json!({"rings": ring, "type": "Masking"})));
+    let e = s.execute("family", &family("generic", json!({"rings": ring, "type": "Masking", "pattern": "Diagonal Up"}))).unwrap_err();
+    assert!(e.contains("either a region type or a fill pattern"), "{e}");
 }
 
 /// A folder of its own for a test's files.

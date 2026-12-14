@@ -59,7 +59,7 @@ struct TypeRow {
 /// The Fill Patterns dialog: its tab, the types and patterns as edited.
 pub(crate) struct FillPatternsDialog {
     /// Edit Type's pages: the type (0), or the patterns (1), which are all Manage's dialog shows.
-    tab: usize,
+    pub(crate) tab: usize,
     types: Vec<TypeRow>,
     patterns: Vec<PatternRow>,
     /// Patterns deleted: their rows stay, so the types' indices do, and are skipped.
@@ -68,6 +68,7 @@ pub(crate) struct FillPatternsDialog {
     editing: Option<usize>,
     /// Edit Type's current row and the instances to assign it to; None opens Manage's table.
     subject: Option<(usize, Vec<Id>)>,
+    pub(crate) family_region: Option<crate::editor::own_styles::RegionSubject>,
     /// Edit Type's new name being typed, for a duplicate or a rename.
     naming: Naming,
     pub(crate) error: Option<String>,
@@ -146,6 +147,7 @@ impl FillPatternsDialog {
             gone,
             editing: None,
             subject: None,
+            family_region: None,
             naming: Naming::None,
             error: None,
             note: None,
@@ -227,6 +229,22 @@ impl FillPatternsDialog {
         d
     }
 
+    pub(crate) fn edit_family_region(
+        doc: crate::editor::tabs::DocId,
+        styles: &crate::editor::OwnStyles,
+        name: &str,
+        subject: crate::editor::own_styles::RegionSubject,
+    ) -> Self {
+        let mut d = Self::for_family(doc, &styles.fill_patterns, &styles.region_types);
+        let row = d.types.iter().position(|r| r.name == name).unwrap_or(0);
+        (d.subject, d.tab, d.family_region) = (Some((row, Vec::new())), 0, Some(subject));
+        d
+    }
+
+    pub(crate) fn selected_region_type(&self) -> Option<&str> {
+        self.types.get(self.subject.as_ref()?.0).map(|t| t.name.trim())
+    }
+
     /// What stops the draft being applied: a project that changed since it was opened (an agent's command, say), whose
     /// patterns and types the draft would undo or delete unseen; or a name left blank or used twice.
     pub(crate) fn check(&self, patterns: &BTreeMap<String, FillPattern>, types: &BTreeMap<String, FilledRegionType>) -> Result<(), String> {
@@ -259,17 +277,17 @@ impl FillPatternsDialog {
 
     /// The draft as a family holds it: its patterns and types, and the ones renamed (the name each had, the one it has).
     pub(crate) fn drafted_for_family(&self) -> crate::editor::own_styles::FillDraft {
-        let patterns = self.live().map(|(_, r)| (r.name.clone(), r.pattern.clone())).collect();
-        let types = self.types.iter().map(|r| (r.name.clone(), self.region_type(r))).collect();
-        let renamed_patterns = self.live().filter_map(|(_, r)| r.was.clone().map(|w| (w, r.name.clone()))).collect();
-        let renamed_types = self.types.iter().filter_map(|r| r.was.clone().map(|w| (w, r.name.clone()))).collect();
+        let patterns = self.live().map(|(_, r)| (r.name.trim().to_string(), r.pattern.clone())).collect();
+        let types = self.types.iter().map(|r| (r.name.trim().to_string(), self.region_type(r))).collect();
+        let renamed_patterns = self.live().filter_map(|(_, r)| r.was.clone().map(|w| (w, r.name.trim().to_string()))).collect();
+        let renamed_types = self.types.iter().filter_map(|r| r.was.clone().map(|w| (w, r.name.trim().to_string()))).collect();
         crate::editor::own_styles::FillDraft { patterns, types, renamed_patterns, renamed_types }
     }
 
     /// A type as the project would hold it, its patterns by their names in the draft.
     fn region_type(&self, r: &TypeRow) -> FilledRegionType {
         let name = |i: Option<usize>| {
-            i.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i)).map(|p| p.name.clone())
+            i.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i)).map(|p| p.name.trim().to_string())
         };
         FilledRegionType {
             foreground: name(r.foreground),

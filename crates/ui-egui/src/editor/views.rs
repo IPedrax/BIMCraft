@@ -34,20 +34,15 @@ pub(super) fn nearest_piece(pieces: &[(usize, (P2, P2))], q: P2, reach: f64) -> 
         .map(|(_, i, seg)| (i, seg))
 }
 
-/// Which pieces of the symbols a tool picks: straight ones (a line's, a region's edges: Align), or a line's and an arc's
-/// (Offset), or a line's alone (Trim/Extend, Split).
+/// The pieces of a line or an arc that Offset, Trim/Extend and Split can pick.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pieces {
-    Straight,
     Curves,
     Lines,
 }
 
 /// What a grip in hand has snapped to, and the guides it follows.
 type GripSnap = (bimcraft_core::snap::Found, Vec<bimcraft_core::alignment::AlignmentResult>);
-
-/// A straight line in a view, by its ends.
-type Segment = (P2, P2);
 
 /// What a point picked in a family's view snaps to (`snap_targets`): the planes' traces, straight edges, the symbols' curves
 /// (an arc by its centre and quadrants as well as its ends) and the points texts and labels stand on.
@@ -401,8 +396,6 @@ pub(crate) struct Views {
     pub(crate) dim_kind: bimcraft_core::family::DimKind,
     /// Align (AL): on, with the reference picked first once it is.
     pub(crate) aligning: Option<Option<DimRef>>,
-    /// Align's first pick when it was a symbol's straight line (in the plan's mm): what the next symbol's line moves onto.
-    pub(crate) align_line: Option<(P2, P2)>,
     /// The padlock Align leaves until the next click: the two references, where it shows (the view's mm), in which view.
     pub(crate) align_lock: Option<(DimRef, DimRef, P2, Which)>,
     /// Align's padlock in {3D}: the two references aligned, where the second was picked (the family's axes) and the
@@ -1286,12 +1279,6 @@ impl FamilyEditor {
         }
     }
 
-    /// The straight piece of a symbol nearest `q`, within `reach`: a line's (not an arc's chords) or a region's edge. Which
-    /// symbol, and the piece's ends.
-    pub(super) fn symbol_line_at(&self, q: P2, reach: f64) -> Option<(usize, (P2, P2))> {
-        self.symbol_piece_at(q, reach, Pieces::Straight)
-    }
-
     /// The straight line nearest `q` in view `which`, within `reach`, that Trim/Extend can take as its boundary: a
     /// symbol's, a reference line, a plane's trace, a form's edge.
     pub(super) fn boundary_at(&self, which: Which, q: P2, reach: f64) -> Option<(P2, P2)> {
@@ -1323,35 +1310,56 @@ impl FamilyEditor {
                 {
                     out.extend(pts.windows(2).map(|w| (i, (w[0], w[1]))));
                 }
-                PaperMark::Fill { rings, .. } if which == Pieces::Straight => {
-                    out.extend(rings.iter().flat_map(|r| (0..r.len()).map(move |k| (i, (r[k], r[(k + 1) % r.len()])))));
-                }
                 _ => {}
             }
         }
         out
     }
 
-    /// Align of a symbol: its line `line` moved square onto `onto`, which it must run along, its whole symbol (and every
-    /// symbol of its group) going with it.
-    pub(super) fn align_symbol(&mut self, i: usize, (a, b): (P2, P2), (c, d): (P2, P2)) -> Result<(), String> {
-        let (u, v) = ((b - a).unit(), (d - c).unit());
-        if (u.0 * v.1 - u.1 * v.0).abs() > 1e-6 {
-            return Err(t("Align takes two lines that run the same way: these two don't.").to_string());
+    /// The members that move with the edge under Align, unless they also own the fixed edge.
+    fn align_members(&self, reference: DimRef, target: Guid) -> Vec<usize> {
+        let Some(i) = self.symbols.iter().position(|y| y.ident.1 == target) else { return Vec::new() };
+        let members: Vec<usize> = self
+            .whole_groups(&[Picked::Symbol(i)])
+            .into_iter()
+            .filter_map(|p| if let Picked::Symbol(i) = p { Some(i) } else { None })
+            .collect();
+        if members.iter().any(|&i| reference.names(self.symbols[i].ident.1)) {
+            return Vec::new();
         }
-        // Square from the moving line to the one it goes onto.
-        let n = P2(-v.1, v.0);
-        let off = (c.0 - a.0) * n.0 + (c.1 - a.1) * n.1;
-        if off.abs() < 1e-9 {
-            return Ok(());
+        members
+    }
+
+    /// Align a symbol and the rest of its group with the same rigid motion as the project tool.
+    fn align_symbol(
+        &mut self,
+        reference: DimRef,
+        target: Guid,
+        item: usize,
+        placement: &bimcraft_core::align::Placement,
+    ) -> Result<(), String> {
+        let members = self.align_members(reference, target);
+        if members.is_empty() {
+            return Err(t("Pick a second line.").to_string());
         }
-        let by = P2(n.0 * off, n.1 * off);
-        for p in self.whole_groups(&[Picked::Symbol(i)]) {
-            if let Picked::Symbol(k) = p
-                && let Some(y) = self.symbols.get_mut(k)
-            {
-                shift_symbol(y, None, by);
+        let (f, values) = (self.family()?, self.values());
+        let item = f.symbol_array_motion(target, item, &values)?;
+        let map = |q| bimcraft_core::array::turned(placement.point(item.map(q)), item.about, -item.turn) - item.by;
+        let measured = f.dimensions.iter().any(|d| d.refs.iter().any(|r| members.iter().any(|&i| r.names(self.symbols[i].ident.1))));
+        let before = measured.then(|| self.symbols.clone());
+        for i in members {
+            if placement.angle.abs() < 1e-9 {
+                shift_symbol(&mut self.symbols[i], None, map(P2(0.0, 0.0)));
+            } else if let Some(y) = f.symbols.get(i) {
+                let turned = bimcraft_core::family::groups::transformed(y, &map, placement.angle, 1.0, &values);
+                self.symbols[i] = super::SymbolText::of(&turned);
             }
+        }
+        if let Some(before) = before
+            && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+        {
+            self.symbols = before;
+            return Err(tf("Align can't put it there: {}", &[&e]));
         }
         Ok(())
     }
@@ -1916,6 +1924,9 @@ impl FamilyEditor {
             if let Some(sd) = sketch_dims.as_ref() {
                 self.paint_sketch_dims(&painter, sd, &cache.staged, which, &mm_screen, base.units);
             }
+            if aligning && let Some(h) = response.hover_pos() {
+                self.sketch_align_preview(&cache.staged, which, at_view(h), reach, &on_screen, &painter);
+            }
             // The reference Align picked, and the padlocks, over the lines.
             if let Some((_, (a, b), _)) = self.sketch.as_ref().and_then(|s| s.align_from.as_ref())
                 && let (Some(a), Some(b)) = (on_screen(*a), on_screen(*b))
@@ -1955,6 +1966,57 @@ impl FamilyEditor {
                 .filter(|r| !gone.iter().any(|g| r.names(*g)))
         };
         // Its dimensions, the one being placed with them, over the picture: the selected one, and those that can't hold, picked.
+        let align_placement = |a: DimRef, b: DimRef| {
+            let f = family.as_ref()?;
+            let drawn = |r| dims::drawn_as(f, &values, &c.staged, which, &r);
+            let (fixed, target) = (drawn(a)?, drawn(b)?);
+            bimcraft_core::align::Placement::new(fixed, target).ok().map(|motion| (target, motion))
+        };
+        if let (Some(first), Some(h)) = (self.views.aligning, response.hover_pos())
+            && let Some(r) = reference_at(h).filter(|r| Some(*r) != first)
+            && let Some(f) = family.as_ref()
+        {
+            if let Some((a, motion)) = first.and_then(|fixed| align_placement(fixed, r)) {
+                let stroke = Stroke::new(1.5, PICKED);
+                match (first, r) {
+                    (Some(fixed), DimRef::Symbol(g, ..)) if f.group_of(g).is_none_or(|group| self.array_of(group.guid).is_none()) => {
+                        let members = self.align_members(fixed, g);
+                        let scene = self.symbol_marks();
+                        for (_, mark) in scene.into_iter().filter(|(i, _)| members.contains(i)) {
+                            let paint = |pts: &[P2], closed| {
+                                let mut pts: Vec<_> = pts.iter().map(|&p| screen(motion.point(p))).collect();
+                                if closed && let Some(p) = pts.first().copied() {
+                                    pts.push(p);
+                                }
+                                painter.add(egui::Shape::line(pts, stroke));
+                            };
+                            match mark {
+                                PaperMark::Line { pts, .. } => {
+                                    paint(&pts, false);
+                                }
+                                PaperMark::Fill { rings, .. } => {
+                                    for ring in rings {
+                                        paint(&ring, true);
+                                    }
+                                }
+                                PaperMark::Dot { centre, radius } => {
+                                    painter.circle_stroke(screen(motion.point(centre)), (radius * view.scale) as f32, stroke);
+                                }
+                                PaperMark::Label { .. } => {
+                                    if let Some(pts) = bimcraft_core::render::annotation_label_corners(base, f, &mark) {
+                                        paint(&pts, true);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        painter.line_segment([screen(motion.point(a.0)), screen(motion.point(a.1))], stroke);
+                    }
+                }
+            }
+            dims::paint_picked(&painter, f, &values, &c.staged, which, &r, &on_screen);
+        }
         let placing = match (&self.views.dimensioning, response.hover_pos(), family.as_ref()) {
             (Some(refs), Some(h), Some(f)) => dims::placing(f, &values, &c.staged, which, kind, refs, reference_at(h), at_view(h)),
             _ => None,
@@ -2600,11 +2662,7 @@ impl FamilyEditor {
         let mut align = None;
         // Trim/Extend to Corner's two picks, once it has both.
         let mut corner: Option<((usize, P2), (usize, P2))> = None;
-        // Align moving a symbol: which, the line of it picked, and the line it goes onto (`align_symbol`).
-        let mut align_symbol: Option<(usize, Segment, Segment)> = None;
-        if self.views.aligning.is_none() {
-            self.views.align_line = None;
-        }
+        let mut align_symbol = None;
         let mut on_dims: Option<(Clicked, Vec<f64>)> = None;
         let mut modify_at: Option<super::modify::Click> = None;
         let mut measure_at: Option<P2> = None;
@@ -2729,32 +2787,16 @@ impl FamilyEditor {
                         self.views.corner = Some(None);
                     }
                 }
-            } else if let Some(first) = self.views.aligning
-                && let reach_mm = 6.0 / view.scale.max(1e-9)
-                && let line = self.symbol_line_at(q, reach_mm).filter(|_| which == Which::Plan)
-                && (line.is_some() || self.views.align_line.is_some())
-            {
-                // Align with a symbol's straight line (a line's, a region's edge): picked as the reference where nothing
-                // else is under the pointer, and as what moves onto the reference, its whole symbol (its whole group) going.
-                let under = reference_at(p);
-                let onto = self.views.align_line.or_else(|| {
-                    let f = family.as_ref()?;
-                    let flexed = f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone());
-                    first.and_then(|r| dims::drawn_as(&flexed, &values, &c.staged, which, &r))
-                });
-                match (onto, line, under) {
-                    (None, _, Some(r)) => self.views.aligning = Some(Some(r)),
-                    (None, Some((_, seg)), None) => self.views.align_line = Some(seg),
-                    (Some(onto), Some((i, seg)), _) => {
-                        align_symbol = Some((i, seg, onto));
-                        (self.views.aligning, self.views.align_line) = (Some(None), None);
-                    }
-                    _ => problem = Some(t("Align moves a symbol's line onto the line picked first: pick a symbol's line.").to_string()),
-                }
             } else if let Some(first) = self.views.aligning {
                 // Align: the reference to align to, then what moves onto it.
                 match (reference_at(p), first) {
                     (Some(r), None) => self.views.aligning = Some(Some(r)),
+                    (Some(r @ DimRef::Symbol(g, _, _, item)), Some(a)) if a != r => {
+                        if let Some((_, motion)) = align_placement(a, r) {
+                            align_symbol = Some((a, g, item, motion));
+                            self.views.aligning = Some(None);
+                        }
+                    }
                     (Some(r), Some(a)) if r != a => {
                         align = Some((a, r, q));
                         self.views.aligning = Some(None);
@@ -3163,9 +3205,10 @@ impl FamilyEditor {
         {
             problem = Some(e);
         }
-        if let Some((i, line, onto)) = align_symbol
-            && let Err(e) = self.align_symbol(i, line, onto)
+        if let Some((reference, target, item, motion)) = align_symbol
+            && let Err(e) = self.align_symbol(reference, target, item, &motion)
         {
+            self.views.aligning = Some(Some(reference));
             problem = Some(e);
         }
         if let Some((hit, lengths)) = on_dims {

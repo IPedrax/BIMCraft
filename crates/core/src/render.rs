@@ -6018,8 +6018,9 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
     use crate::family::Mark;
     let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
     for (mark, color) in marks {
-        if let Mark::Fill { rings, pattern, origin, x } = mark {
-            fill_mark(d, m, rings, pattern.as_deref(), (*origin, *x), ink(color));
+        if let Mark::Fill { rings, type_name, pattern, origin, x } = mark {
+            let style = (type_name.as_deref(), pattern.as_deref());
+            fill_mark(d, m, rings, style, (*origin, *x), *color);
         }
     }
     for (mark, color) in marks {
@@ -6046,33 +6047,53 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
     }
 }
 
-/// A component family's fill symbol: its rings nested as a drafting filled region's sketch is (`family::fill_profile`), each
-/// outline less its holes filled with fill pattern `pattern` of the project (none, or one it doesn't have, solid) in `color`,
-/// the pattern from `placed`'s origin along its x. A fill takes the view's fill colour override, a pattern's lines its line
-/// colour, as a symbol's lines do; rings that don't solve draw nothing.
-fn fill_mark(d: &mut Drawing, m: &Model, rings: &[Vec<P2>], pattern: Option<&str>, placed: (P2, P2), color: Rgb) {
+/// Draw a component symbol's region with its type, or with the single pattern of an older symbol.
+fn fill_mark(
+    d: &mut Drawing,
+    m: &Model,
+    rings: &[Vec<P2>],
+    (type_name, pattern): (Option<&str>, Option<&str>),
+    (origin, x): (P2, P2),
+    color: Option<[u8; 3]>,
+) {
     let Ok(profile) = crate::family::fill_profile(rings) else { return };
     let solid = crate::fills::FillPattern::default();
-    let p = match pattern {
-        None => &solid,
-        Some(name) => m.fill_patterns.get(name).unwrap_or_else(|| {
-            let note = format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid");
-            if d.notes.len() < 32 && !d.notes.contains(&note) {
-                d.notes.push(note);
-            }
-            &solid
-        }),
+    let ink = color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    let style = type_name.and_then(|name| m.region_types.get(name));
+    let layers: Vec<_> = if let Some(t) = style {
+        [(&t.background, t.background_color), (&t.foreground, t.foreground_color)]
+            .into_iter()
+            .filter_map(|(name, rgb)| {
+                let p = m.fill_patterns.get(name.as_ref()?)?;
+                let [r, g, b] = color.unwrap_or(rgb);
+                Some((p, Rgb(r, g, b)))
+            })
+            .collect()
+    } else {
+        let p = pattern.map_or(&solid, |name| {
+            m.fill_patterns.get(name).unwrap_or_else(|| {
+                note_once(d, format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid"));
+                &solid
+            })
+        });
+        vec![(p, ink)]
     };
-    let (origin, x) = placed;
+    let masking = style.is_some_and(|t| t.masking);
     let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
-    let part = std::mem::replace(&mut d.part, Part::Projection);
+    let part = std::mem::replace(&mut d.part, if masking { Part::Pattern } else { Part::Projection });
     for region in &profile.regions {
         let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
         let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
-        if p.is_solid() {
-            d.fill(&pieces, color);
-        } else {
-            fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+        if masking {
+            d.fill(&pieces, PAPER);
+            regions::mask(d, &pieces);
+        }
+        for &(p, color) in &layers {
+            if p.is_solid() {
+                d.fill(&pieces, color);
+            } else {
+                fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+            }
         }
     }
     d.part = part;

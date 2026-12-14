@@ -652,6 +652,22 @@ pub(super) fn reader(values: &BTreeMap<String, Val>) -> impl FnMut(&Expr) -> Res
     move |e: &Expr| crate::adaptive_editor::worth(e, values).ok_or_else(|| tf("{} can't be worked out", &[&expr_text(e)]))
 }
 
+fn sketch_align_edge(lines: &[SketchLine], p: P2, reach: f64, skip: Option<usize>) -> Option<(usize, (P2, P2))> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| Some(*i) != skip && !is_axis(l))
+        .filter_map(|(i, l)| match &l.curve {
+            Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0) => {
+                let d = bimcraft_core::geom::dist_to_segment(p, points[0], points[1]);
+                (d <= reach).then_some((d, i, (points[0], points[1])))
+            }
+            _ => None,
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, i, line)| (i, line))
+}
+
 impl FamilyEditor {
     /// Whether a form is being sketched.
     pub(crate) fn sketching(&self) -> bool {
@@ -998,8 +1014,7 @@ impl FamilyEditor {
         self.commit_form(index, form, &before)
     }
 
-    /// Annotate > Filled Region or Masking Region (`index` none, a new region of `fill_type`: an annotation's region type, a
-    /// component's pattern) or a region symbol's Edit Boundary (`index` it): sketch mode on Ref. Level, in the plan (shown,
+    /// A new Filled Region or Masking Region, or an existing region's Edit Boundary: sketch mode on Ref. Level, in the plan (shown,
     /// unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin with. Finish
     /// makes the loops the region's.
     pub(crate) fn region_sketch(&mut self, index: Option<usize>, fill_type: &str) -> Result<(), String> {
@@ -1009,12 +1024,16 @@ impl FamilyEditor {
         }
         let mut lines = Vec::new();
         if let Some(i) = index {
+            let fill = self
+                .symbols
+                .get(i)
+                .filter(|y| y.part == super::Part::Fill)
+                .ok_or_else(|| t("That symbol is no longer there.").to_string())?;
             let values = self.values();
-            let f = self.family()?;
-            if let Some(bimcraft_core::family::Mark::Fill { rings, .. }) = f.symbol_mark(i, &values, None)? {
-                for ring in &rings {
-                    lines.extend(bimcraft_core::geom::ring_edges(ring).map(|(a, b)| SketchLine::new(a, b)));
-                }
+            let mut n = reader(&values);
+            for ring in super::text_loops(&fill.fill)? {
+                let points = ring.iter().map(|[x, y]| Ok(P2(n(x)?, n(y)?))).collect::<Result<Vec<_>, String>>()?;
+                lines.extend(bimcraft_core::geom::ring_edges(&points).map(|(a, b)| SketchLine::new(a, b)));
             }
         }
         if !matches!(self.views.shown, Some(Which::Plan | Which::Ceiling)) {
@@ -1023,7 +1042,13 @@ impl FamilyEditor {
         self.start_form_sketch(None, FormKind::Extrusion, false, PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), lines);
         if let Some(s) = self.sketch.as_mut() {
             s.region = Some(index);
-            s.region_type = fill_type.to_string();
+            s.region_type = if let Some(y) = index.and_then(|i| self.symbols.get(i)) {
+                y.fill_type.clone()
+            } else if fill_type.is_empty() && !self.category.is_paper() {
+                bimcraft_core::fills::SOLID_BLACK.to_string()
+            } else {
+                fill_type.to_string()
+            };
         }
         Ok(())
     }
@@ -1063,12 +1088,14 @@ impl FamilyEditor {
             Some(i) => {
                 let y = &mut self.symbols[i];
                 (y.part, y.fill) = (super::Part::Fill, text);
+                if y.fill_type != fill_type {
+                    y.fill_type = fill_type;
+                    y.pattern.clear();
+                }
                 self.select_symbol(i);
             }
             None => {
-                // An annotation's region is of a filled region type, a component's of a pattern.
-                let (fill_type, pattern) = if self.category.is_paper() { (fill_type, String::new()) } else { (String::new(), fill_type) };
-                self.symbols.push(SymbolText { fill: text, fill_type, pattern, ..SymbolText::blank(super::Part::Fill) });
+                self.symbols.push(SymbolText { fill: text, fill_type, ..SymbolText::blank(super::Part::Fill) });
                 self.select_symbol(self.symbols.len() - 1);
             }
         }
@@ -1438,6 +1465,7 @@ impl FamilyEditor {
                 s.targets = Some((key, targets));
             }
         }
+        let aligning = self.views.aligning.is_some();
         let snaps = self.snaps;
         let step = self.snap_to_coordinates.then_some(self.snap_step);
         let shift = ui.input(|i| i.modifiers.shift);
@@ -1484,7 +1512,8 @@ impl FamilyEditor {
         // Paste following the pointer: where the click puts the lines' middle.
         let mut paste_at: Option<P2> = None;
         // A picked line's end, dragged with Modify: the lines joined there follow it.
-        if s.tool.is_none()
+        if !aligning
+            && s.tool.is_none()
             && s.edit.is_none()
             && response.drag_started_by(PointerButton::Primary)
             && let Some(p) = ui.input(|i| i.pointer.press_origin()).and_then(at)
@@ -1498,7 +1527,8 @@ impl FamilyEditor {
             }
             s.sketch.drag = None;
         }
-        if response.clicked()
+        if !aligning
+            && response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
             match at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw }) {
@@ -1574,6 +1604,39 @@ impl FamilyEditor {
         problem
     }
 
+    /// The same candidate and draft change feed Align's preview and click.
+    fn aligned_sketch(
+        s: &FormSketch,
+        p: P2,
+        reach: f64,
+        reference: (P2, P2),
+        fixed: Option<usize>,
+    ) -> Option<(usize, Result<Vec<SketchLine>, String>)> {
+        let (i, line) = sketch_align_edge(&s.sketch.lines, p, reach, fixed)?;
+        Some((i, bimcraft_core::align::sketch_lines(&s.sketch.lines, i, reference, line, fixed)))
+    }
+
+    pub(super) fn sketch_align_preview(
+        &self,
+        st: &Staged,
+        which: Which,
+        q: P2,
+        reach: f64,
+        screen: &dyn Fn(P2) -> Option<Pos2>,
+        painter: &egui::Painter,
+    ) {
+        let Some(s) = &self.sketch else { return };
+        let Some((_, reference, fixed)) = s.align_from else { return };
+        let Some(p) = self.sketch_frame().and_then(|frame| on_plane(st, which, &frame, q)) else { return };
+        if let Some((_, Ok(lines))) = Self::aligned_sketch(s, p, reach, reference, fixed) {
+            let stroke = Stroke::new(1.5, crate::style::canvas_pal().accent);
+            for (line, _) in lines.iter().zip(&s.sketch.lines).filter(|(line, was)| line != was) {
+                let pts = line.curve.points().into_iter().filter_map(screen).collect();
+                painter.add(egui::Shape::line(pts, stroke));
+            }
+        }
+    }
+
     /// Align while a form is sketched (F7b), a click at `q` (the view's mm) in view `which`: first the reference (a line of
     /// the sketch, else `outside`, what the view shows there: a plane's trace, a reference line, another form's line, in
     /// the view's mm), then a line of the sketch, moved onto it with the lines joined to it, and its padlock offered.
@@ -1589,20 +1652,18 @@ impl FamilyEditor {
         let p = on_plane(st, which, &frame, q)?;
         let s = self.sketch.as_mut()?;
         s.offer = None;
-        let straight = |l: &SketchLine| matches!(&l.curve, Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0));
-        let own = s.sketch.line_at(p, reach).filter(|i| s.sketch.lines.get(*i).is_some_and(|l| straight(l) && !is_axis(l)));
         match s.align_from {
             None => {
-                let picked = match (own, outside) {
-                    (Some(i), _) => {
+                let picked = match (sketch_align_edge(&s.sketch.lines, p, reach, None), outside) {
+                    (Some((i, edge)), _) => {
                         let l = &mut s.sketch.lines[i];
                         if l.guid.is_nil() {
                             l.guid = Guid::new();
                         }
-                        Some((DimRef::Sketch(s.guid, l.guid), (l.start(), l.end()), Some(i)))
+                        Some((DimRef::Sketch(s.guid, l.guid), edge, Some(i)))
                     }
                     (None, Some((r, (a, b)))) => match (on_plane(st, which, &frame, a), on_plane(st, which, &frame, b)) {
-                        (Some(a), Some(b)) if a.dist(b) > 1.0 => Some((r, (a, b), None)),
+                        (Some(a), Some(b)) if a.dist(b) > 1e-6 => Some((r, (a, b), None)),
                         _ => None,
                     },
                     (None, None) => None,
@@ -1616,11 +1677,10 @@ impl FamilyEditor {
                 }
             }
             Some((reference, line, fixed)) => {
-                let Some(target) = own.filter(|i| Some(*i) != fixed) else {
+                let Some((target, moved)) = Self::aligned_sketch(s, p, reach, line, fixed) else {
                     return Some(t("Pick a straight line of the sketch: it moves onto the reference.").to_string());
                 };
-                let was = (s.sketch.lines[target].start(), s.sketch.lines[target].end());
-                match bimcraft_core::align::sketch_lines(&s.sketch.lines, target, line, was, fixed) {
+                match moved {
                     Ok(lines) => {
                         s.sketch.lines = lines;
                         s.sketch.changed();
@@ -1628,7 +1688,7 @@ impl FamilyEditor {
                         if l.guid.is_nil() {
                             l.guid = Guid::new();
                         }
-                        s.offer = Some(FamilyDimension {
+                        s.offer = s.region.is_none().then(|| FamilyDimension {
                             id: 0,
                             guid: Guid::new(),
                             view: DimView::of(which),
@@ -2259,35 +2319,11 @@ impl BimApp {
         let mut materials = vec![String::new()];
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
-        let choices = StyleChoices::of(&ed.styles, &self.session.model);
-        let paper = ed.category.is_paper();
-        let Some(s) = ed.sketch.as_mut() else { return };
-        if let Some(index) = s.region {
-            let masking = s.region_type.eq_ignore_ascii_case("Masking");
-            ui.label(RichText::new(t(if masking { "Masking Region" } else { "Filled Region" })).strong());
-            // A new region's type (an annotation's) or pattern (a component's); one edited keeps its own, in its Properties.
-            if index.is_none() {
-                ui.add_space(6.0);
-                document::group(ui, msg!("Graphics"), |ui| {
-                    let (label, names, none) = if paper {
-                        (msg!("Fill Type"), &choices.region_types, t(msg!("<Default>")).to_string())
-                    } else {
-                        ("Pattern", &choices.fill_patterns, t(bimcraft_core::fills::SOLID_FILL).to_string())
-                    };
-                    let l = ui.label(t(label));
-                    let shown = if s.region_type.trim().is_empty() { none.clone() } else { s.region_type.clone() };
-                    let c = ComboBox::from_id_salt("sketch-region-type").selected_text(shown).width(140.0).truncate().show_ui(ui, |ui| {
-                        ui.selectable_value(&mut s.region_type, String::new(), &none);
-                        for n in names {
-                            ui.selectable_value(&mut s.region_type, n.clone(), n);
-                        }
-                    });
-                    c.response.labelled_by(l.id);
-                    ui.end_row();
-                });
-            }
+        if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) {
+            self.region_type_head(ui, ed, super::own_styles::RegionSubject::Sketch);
             return;
         }
+        let Some(s) = ed.sketch.as_mut() else { return };
         let what = match (s.kind, s.void) {
             (FormKind::Extrusion, false) => t("Extrusion"),
             (FormKind::Revolve, false) => t("Revolve"),

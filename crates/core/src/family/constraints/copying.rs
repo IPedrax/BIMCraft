@@ -86,6 +86,9 @@ impl Copies {
             DimRef::Point(f, l, s) => DimRef::Point(m(f)?, m(l)?, s),
             DimRef::Line(g, face) => DimRef::Line(m(g)?, face),
             DimRef::LinePoint(g, s) => DimRef::LinePoint(m(g)?, s),
+            DimRef::Symbol(g, ring, edge, 0) => DimRef::Symbol(m(g)?, ring, edge, 0),
+            // A copy brings a group's symbols, so a dimension to a generated item has no matching copy.
+            DimRef::Symbol(..) => return None,
         })
     }
 }

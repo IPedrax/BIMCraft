@@ -114,6 +114,54 @@ fn align_takes_a_symbols_line_as_the_reference() {
 }
 
 #[test]
+fn align_previews_a_turn_onto_a_symbols_line_and_commits_it_on_click() {
+    let mut h = tag(r#"[{"line": [[10, 25], [60, 25]]}, {"line": [[50, 40], [50, 60]]}]"#);
+    let initial = lines(&h);
+    shortcut(&mut h, "AL");
+    click_family(&mut h, [30.0, 25.0, 0.0]);
+    let screen = |h: &Harness<BimApp>, x, y| editor(h).views.screen_of([x, y, 0.0]).unwrap();
+    let hover = screen(&h, 50.0, 50.0);
+    h.hover_at(hover);
+    h.run();
+    h.run();
+    let preview = [screen(&h, 40.0, 25.0), screen(&h, 60.0, 25.0)];
+    let near = |p: egui::Pos2, q: egui::Pos2| p.distance(q) < 1.0;
+    assert!(h.output().shapes.iter().any(|c| matches!(&c.shape, egui::Shape::Path(p)
+        if p.points.len() == 2 && preview.iter().all(|q| p.points.iter().any(|p| near(*p, *q))))));
+    assert_eq!(lines(&h), initial);
+    click_family(&mut h, [50.0, 50.0, 0.0]);
+    let after = lines(&h);
+    assert_eq!(after[0], initial[0]);
+    assert!(after[1].iter().all(|p| (p.1 - 25.0).abs() < 1e-8), "{:?}", after[1]);
+    assert!(((after[1][0].0 - after[1][1].0).abs() - 20.0).abs() < 1e-8, "{:?}", after[1]);
+}
+
+#[test]
+fn aligned_dimension_measures_two_symbols_and_follows_a_line_move() {
+    use bimcraft_core::family::DimRef;
+    let mut h = tag(r#"[{"line": [[10, 15], [55, 15]]}, {"line": [[10, 35], [55, 35]]}]"#);
+    shortcut(&mut h, "DI");
+    click_family(&mut h, [30.0, 15.0, 0.0]);
+    click_family(&mut h, [30.0, 35.0, 0.0]);
+    click_family(&mut h, [70.0, 25.0, 0.0]);
+    let d = editor(&h).dimensions.last().cloned().expect("a dimension between the two lines");
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(d.refs, f.symbols.iter().map(|y| DimRef::Symbol(y.guid, None, 0, 0)).collect::<Vec<_>>());
+    assert_eq!(editor(&h).dimension_length(d.guid), Some(20.0));
+    key(&mut h, Key::Escape);
+    click_family(&mut h, [30.0, 35.0, 0.0]);
+    let at = press_and_move(&mut h, [30.0, 35.0, 0.0], [0.0, 15.0, 0.0], Modifiers::NONE);
+    release(&mut h, at);
+    let moved = lines(&h);
+    let y = moved[1][0].1;
+    assert!(y > 40.0, "the second line moved: {moved:?}");
+    assert_eq!(editor(&h).dimension_length(d.guid), Some(y - moved[0][0].1));
+    click_family(&mut h, [30.0, y, 0.0]);
+    key(&mut h, Key::Delete);
+    assert!(editor(&h).dimensions.is_empty());
+}
+
+#[test]
 fn a_regions_sketch_snaps_to_the_symbols_drawn() {
     let mut h = tag(r#"[{"line": [[0, 0], [30, 0]]}, {"line": [[30, 0], [30, 30]]}]"#);
     press(&mut h, "Create");

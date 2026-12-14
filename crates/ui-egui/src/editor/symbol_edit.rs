@@ -148,6 +148,16 @@ impl FamilyEditor {
         for g in self.groups.iter_mut().filter(|g| g.symbols.contains(&y.guid)) {
             g.symbols.push(b.guid);
         }
+        for d in &mut self.dimensions {
+            for r in &mut d.refs {
+                if let bimcraft_core::family::DimRef::Symbol(g, None, edge, _) = r
+                    && *g == y.guid
+                    && *edge > k
+                {
+                    (*g, *edge) = (b.guid, *edge - k);
+                }
+            }
+        }
         self.put_symbol(i, &a);
         self.symbols.insert(i + 1, SymbolText::of(&b));
         Ok(())

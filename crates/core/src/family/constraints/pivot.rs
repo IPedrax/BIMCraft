@@ -930,6 +930,10 @@ impl Problem<'_> {
                 self.sketch_point(&s, &self.vertex_ad(s.form, v))?
             }
             DimRef::Line(g, face) => self.line_face(g, face, DEPTH)?.origin,
+            DimRef::Symbol(..) => {
+                let (a, _) = self.symbol_line(r)?;
+                v3([a.0, a.1, 0.0])
+            }
             DimRef::LinePoint(g, spot) => {
                 let (_, a, b, _) = self.line_ends(g, DEPTH)?;
                 if spot == Spot::End { b } else { a }
