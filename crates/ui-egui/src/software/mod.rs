@@ -12,7 +12,7 @@
 pub mod raster;
 pub mod window;
 
-use eframe::wgpu::{Backends, DeviceType};
+use eframe::wgpu::{Backend, Backends, DeviceType};
 
 /// What the window draws on, as the user chose it (Settings > Performance > Drawing).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,13 +63,13 @@ impl Choice {
 }
 
 /// What draws the window. `env` is `BIMCRAFT_RENDERER`, `setting` the user's Drawing, `last_rung` whether the starts before
-/// failed on every graphics backend, and `adapters` the adapters wgpu lists, by type and name (none where they couldn't be
-/// listed): asked only when nothing before decides.
+/// failed on every graphics backend, and `adapters` the adapters wgpu lists, by backend, type and name (none where they
+/// couldn't be listed): asked only when nothing before decides.
 pub fn choose(
     env: Option<&str>,
     setting: Drawing,
     last_rung: bool,
-    adapters: impl FnOnce() -> Option<Vec<(DeviceType, String)>>,
+    adapters: impl FnOnce() -> Option<Vec<(Backend, DeviceType, String)>>,
 ) -> Choice {
     match env.map(|e| e.trim().to_ascii_lowercase()).as_deref() {
         Some("software" | "processor" | "cpu") => return Choice::of(Renderer::Processor, "BIMCRAFT_RENDERER asks for the processor"),
@@ -87,17 +87,33 @@ pub fn choose(
     match adapters() {
         None => Choice::of(Renderer::Card, "the adapters couldn't be listed"),
         Some(list) if list.is_empty() => Choice::of(Renderer::Processor, "no graphics adapter found"),
-        Some(list) if list.iter().all(|(kind, name)| crate::pacing::software(*kind, name)) => {
-            let names: Vec<&str> = list.iter().map(|(_, n)| n.as_str()).collect();
+        Some(list) if list.iter().all(|(_, kind, name)| crate::pacing::software(*kind, name)) => {
+            let names: Vec<&str> = list.iter().map(|(_, _, n)| n.as_str()).collect();
             Choice::of(Renderer::Processor, format!("no graphics card found, only {}", names.join(", ")))
+        }
+        // egui's atlas goes to the card whole and then a glyph at a time, and wgpu's OpenGL backend was seen to draw the
+        // interface's letters as others altogether (issue: menus and panels in the wrong glyphs while the drawing is right):
+        // the processor draws them rightly, so a card reached through OpenGL alone is not used for the interface.
+        Some(list)
+            if list.iter().filter(|(_, kind, name)| !crate::pacing::software(*kind, name)).all(|(backend, ..)| *backend == Backend::Gl) =>
+        {
+            let names: Vec<&str> =
+                list.iter().filter(|(_, kind, name)| !crate::pacing::software(*kind, name)).map(|(_, _, n)| n.as_str()).collect();
+            Choice::of(
+                Renderer::Processor,
+                format!(
+                    "the graphics card is reached through wgpu's OpenGL backend only ({}), which draws the interface's letters wrongly",
+                    names.join(", ")
+                ),
+            )
         }
         Some(_) => Choice::of(Renderer::Card, "a graphics card was found"),
     }
 }
 
-/// The adapters wgpu lists on `backends`, by type and name: none where wgpu couldn't list them (it panicked, or didn't answer at
-/// once). Listing makes no device.
-pub fn adapters(backends: Backends) -> Option<Vec<(DeviceType, String)>> {
+/// The adapters wgpu lists on `backends`, by backend, type and name: none where wgpu couldn't list them (it panicked, or didn't
+/// answer at once). Listing makes no device.
+pub fn adapters(backends: Backends) -> Option<Vec<(Backend, DeviceType, String)>> {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
     std::panic::catch_unwind(|| {
@@ -111,7 +127,7 @@ pub fn adapters(backends: Backends) -> Option<Vec<(DeviceType, String)>> {
                 list.iter()
                     .map(|a| {
                         let info = a.get_info();
-                        (info.device_type, info.name)
+                        (info.backend, info.device_type, info.name)
                     })
                     .collect(),
             ),
@@ -126,29 +142,53 @@ pub fn adapters(backends: Backends) -> Option<Vec<(DeviceType, String)>> {
 mod tests {
     use super::*;
 
-    fn list(adapters: &[(DeviceType, &str)]) -> impl FnOnce() -> Option<Vec<(DeviceType, String)>> {
-        let v: Vec<(DeviceType, String)> = adapters.iter().map(|(t, n)| (*t, n.to_string())).collect();
+    fn list(adapters: &[(Backend, DeviceType, &str)]) -> impl FnOnce() -> Option<Vec<(Backend, DeviceType, String)>> {
+        let v: Vec<(Backend, DeviceType, String)> = adapters.iter().map(|(b, t, n)| (*b, *t, n.to_string())).collect();
         move || Some(v)
     }
 
     #[test]
     fn only_software_adapters_or_none_draw_on_the_processor_and_any_card_draws_on_it() {
-        let warp = [(DeviceType::Cpu, "Microsoft Basic Render Driver")];
+        let warp = [(Backend::Dx12, DeviceType::Cpu, "Microsoft Basic Render Driver")];
         assert_eq!(choose(None, Drawing::Auto, false, list(&warp)).renderer, Renderer::Processor);
         assert_eq!(choose(None, Drawing::Auto, false, list(&[])).renderer, Renderer::Processor);
-        let both = [(DeviceType::Cpu, "Microsoft Basic Render Driver"), (DeviceType::IntegratedGpu, "Intel(R) UHD Graphics")];
+        let both = [
+            (Backend::Dx12, DeviceType::Cpu, "Microsoft Basic Render Driver"),
+            (Backend::Dx12, DeviceType::IntegratedGpu, "Intel(R) UHD Graphics"),
+        ];
         assert_eq!(choose(None, Drawing::Auto, false, list(&both)).renderer, Renderer::Card);
-        assert_eq!(choose(None, Drawing::Auto, false, list(&[(DeviceType::Other, "llvmpipe (LLVM 19)")])).renderer, Renderer::Processor);
+        assert_eq!(
+            choose(None, Drawing::Auto, false, list(&[(Backend::Vulkan, DeviceType::Other, "llvmpipe (LLVM 19)")])).renderer,
+            Renderer::Processor
+        );
         assert_eq!(choose(None, Drawing::Auto, false, || None).renderer, Renderer::Card, "not listed: as before");
         let why = choose(None, Drawing::Auto, false, list(&warp)).why;
         assert!(why.contains("Microsoft Basic Render Driver"), "{why}");
     }
 
     #[test]
+    fn a_card_reached_through_opengl_alone_draws_the_interface_and_vulkan_or_directx_ones_the_card() {
+        let gl = [(Backend::Gl, DeviceType::Other, "NVC1")];
+        assert_eq!(choose(None, Drawing::Auto, false, list(&gl)).renderer, Renderer::Processor, "OpenGL draws the letters wrongly");
+        let why = choose(None, Drawing::Auto, false, list(&gl)).why;
+        assert!(why.contains("OpenGL") && why.contains("NVC1"), "{why}");
+        let vulkan = [(Backend::Vulkan, DeviceType::DiscreteGpu, "NVIDIA GeForce RTX 2060")];
+        assert_eq!(choose(None, Drawing::Auto, false, list(&vulkan)).renderer, Renderer::Card);
+        // The card is what counts: a software adapter of another backend beside it changes nothing.
+        let mixed = [(Backend::Gl, DeviceType::Other, "NVC1"), (Backend::Vulkan, DeviceType::Cpu, "llvmpipe")];
+        assert_eq!(choose(None, Drawing::Auto, false, list(&mixed)).renderer, Renderer::Processor);
+        let both_cards = [(Backend::Gl, DeviceType::Other, "NVC1"), (Backend::Vulkan, DeviceType::DiscreteGpu, "RTX 2060")];
+        assert_eq!(choose(None, Drawing::Auto, false, list(&both_cards)).renderer, Renderer::Card);
+        // The user's own choice still overrides it.
+        assert_eq!(choose(None, Drawing::Card, false, list(&gl)).renderer, Renderer::Card);
+        assert_eq!(choose(Some("gpu"), Drawing::Auto, false, list(&gl)).renderer, Renderer::Card);
+    }
+
+    #[test]
     fn the_environment_then_the_setting_then_the_ladder_override_the_adapters_both_ways() {
-        let card = [(DeviceType::DiscreteGpu, "NVIDIA GeForce RTX 2060")];
-        let warp = [(DeviceType::Cpu, "Microsoft Basic Render Driver")];
-        let never = || -> Option<Vec<(DeviceType, String)>> { panic!("not listed when something else decides") };
+        let card = [(Backend::Vulkan, DeviceType::DiscreteGpu, "NVIDIA GeForce RTX 2060")];
+        let warp = [(Backend::Dx12, DeviceType::Cpu, "Microsoft Basic Render Driver")];
+        let never = || -> Option<Vec<(Backend, DeviceType, String)>> { panic!("not listed when something else decides") };
         assert_eq!(choose(Some("software"), Drawing::Card, false, never).renderer, Renderer::Processor);
         assert_eq!(choose(Some(" GPU "), Drawing::Processor, true, never).renderer, Renderer::Card);
         assert_eq!(choose(None, Drawing::Processor, false, never).renderer, Renderer::Processor);
