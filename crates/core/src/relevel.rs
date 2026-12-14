@@ -77,6 +77,16 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
     e
 }
 
+/// `e` raised `dz` with its top tied to a level raised as far over it: as tall as it was, as a move up leaves it.
+fn kept_tall(mut e: Element, dz: f64) -> Element {
+    match &mut e {
+        Element::Wall(w) if w.top_level.is_some() => w.top_offset += dz,
+        Element::Column(c) | Element::StructuralColumn(c) if c.top_level.is_some() => c.top_offset += dz,
+        _ => {}
+    }
+    e
+}
+
 /// `change_level {ids, level}`: each element put on `level` where it stands.
 pub(crate) fn change_level(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "change_level";
@@ -149,7 +159,7 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Roof(_)
         | Element::PointCloud(_)
         | Element::Component(_)
-        | Element::Railing(_) => m.level_of(e).map(|l| moved(e, l, dz)),
+        | Element::Railing(_) => m.level_of(e).map(|l| kept_tall(moved(e, l, dz), dz)),
         e if e.run().is_some() => m.level_of(e).map(|l| moved(e, l, dz)),
         _ => None,
     }
