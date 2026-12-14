@@ -138,10 +138,12 @@ impl<S: Share> Folder<S> {
     }
 
     pub(super) fn remember_release(&mut self, requested: BTreeSet<Guid>, entry: Entry, bytes: Vec<u8>) {
+        // The entry's shape has already been checked before publication.
+        let Some(ownership) = entry.change.ownership else { return };
         self.pending_release = Some(PendingRelease {
             author: entry.change.author,
             requested,
-            grants: entry.change.ownership.expect("a release has ownership").grants,
+            grants: ownership.grants,
             version: entry.change.version,
             nonce: entry.nonce,
             bytes,
