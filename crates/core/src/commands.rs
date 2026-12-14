@@ -11626,8 +11626,9 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
             (n, scan, false)
         }
         (Some(mut paths), None) => {
+            // Keep the verified scan copies until the cloud reader has consumed every path.
+            let mut sources = crate::central::folder::files::ImportSources::default();
             if s.central_root.is_some() {
-                let mut sources = crate::central::folder::files::ImportSources::default();
                 for path in &mut paths {
                     *path = sources.source(s, &path.to_string_lossy())?;
                 }
