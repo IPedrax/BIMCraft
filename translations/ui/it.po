@@ -29,7 +29,7 @@ msgid "(Default)"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:333
-#: crates/ui-rune/src/family/dialogs/types.rs:207
+#: crates/ui-rune/src/family/dialogs/types.rs:208
 msgid "(default)"
 msgstr "(predefinito)"
 
@@ -54,8 +54,8 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:5410
 #: crates/ui-rune/src/discipline/subset.rs:22
 #: crates/ui-rune/src/family/dialogs/category.rs:326
-#: crates/ui-rune/src/family/dialogs/types.rs:213
-#: crates/ui-rune/src/family/dialogs/types.rs:613
+#: crates/ui-rune/src/family/dialogs/types.rs:214
+#: crates/ui-rune/src/family/dialogs/types.rs:614
 #: crates/ui-rune/src/family/props/connector.rs:86
 #: crates/ui-rune/src/family/props/form.rs:118
 msgid "(none)"
@@ -388,7 +388,7 @@ msgid "A distance round the project's origin"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:214
-#: crates/ui-rune/src/family/dialogs/types.rs:250
+#: crates/ui-rune/src/family/dialogs/types.rs:251
 msgid "A door or a window needs lengths named Width and Height; its formulas can read Wall Thickness, the wall's."
 msgstr "Una porta o una finestra ha bisogno di lunghezze chiamate Width e Height; le sue formule possono leggere Wall Thickness, lo spessore del muro."
 
@@ -764,7 +764,7 @@ msgid "A type needs a name"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:534
-#: crates/ui-rune/src/family/dialogs/types.rs:412
+#: crates/ui-rune/src/family/dialogs/types.rs:413
 msgid "A type needs a name."
 msgstr "Un tipo deve avere un nome."
 
@@ -2002,7 +2002,7 @@ msgstr "Vale per tutte le viste; aggancia alla griglia principale o secondaria a
 #: crates/ui-rune/src/discipline/underlayset.rs:149
 #: crates/ui-rune/src/discipline/viewrange.rs:270
 #: crates/ui-rune/src/family/dialogs/category.rs:399
-#: crates/ui-rune/src/family/dialogs/types.rs:692
+#: crates/ui-rune/src/family/dialogs/types.rs:693
 #: crates/ui-rune/src/ui/library.rs:120
 #: crates/ui-rune/src/ui/types.rs:69
 msgid "Apply"
@@ -2215,7 +2215,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:490
 #: crates/ui-egui/src/properties.rs:6262
-#: crates/ui-rune/src/family/dialogs/types.rs:294
+#: crates/ui-rune/src/family/dialogs/types.rs:295
 msgid "Ascending"
 msgstr "Crescente"
 
@@ -2326,11 +2326,11 @@ msgstr "Almeno {} caratteri"
 msgid "At the start and end"
 msgstr ""
 
-#: crates/core/src/model.rs:5606
+#: crates/core/src/model.rs:5608
 msgid "At wall centre line"
 msgstr "Sull'asse del muro"
 
-#: crates/core/src/model.rs:5607
+#: crates/core/src/model.rs:5609
 msgid "At wall finish"
 msgstr "Sulla finitura del muro"
 
@@ -3015,7 +3015,7 @@ msgstr ""
 msgid "Branch Panel"
 msgstr "Quadro secondario"
 
-#: crates/core/src/model.rs:6524
+#: crates/core/src/model.rs:6526
 msgid "Brick"
 msgstr "Mattone"
 
@@ -3031,7 +3031,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7344
+#: crates/core/src/model.rs:7346
 msgid "Bringing the project up to date"
 msgstr "Aggiornamento del progetto"
 
@@ -3452,8 +3452,8 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-rune/src/family/dialogs/purge.rs:137
 #: crates/ui-rune/src/family/dialogs/selection.rs:108
 #: crates/ui-rune/src/family/dialogs/selection.rs:197
-#: crates/ui-rune/src/family/dialogs/types.rs:690
-#: crates/ui-rune/src/family/dialogs/types.rs:692
+#: crates/ui-rune/src/family/dialogs/types.rs:691
+#: crates/ui-rune/src/family/dialogs/types.rs:693
 #: crates/ui-rune/src/family/dialogs/visibility.rs:140
 #: crates/ui-rune/src/family/dialogs/workplane.rs:110
 #: crates/ui-rune/src/ui/choose.rs:45
@@ -3754,7 +3754,7 @@ msgstr "Larghezza del cosciale centrale (facoltativa)"
 msgid "Centreline"
 msgstr "Asse"
 
-#: crates/core/src/model.rs:6532
+#: crates/core/src/model.rs:6534
 msgid "Ceramic tile"
 msgstr "Piastrella ceramica"
 
@@ -5487,7 +5487,7 @@ msgstr "Volume concettuale"
 msgid "Concrete"
 msgstr "Calcestruzzo"
 
-#: crates/core/src/model.rs:6526
+#: crates/core/src/model.rs:6528
 msgid "Concrete block"
 msgstr "Blocco in calcestruzzo"
 
@@ -5809,7 +5809,7 @@ msgstr "Copie"
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:6540
+#: crates/core/src/model.rs:6542
 msgid "Copper"
 msgstr "Rame"
 
@@ -5945,15 +5945,15 @@ msgstr ""
 msgid "Core"
 msgstr "Nucleo"
 
-#: crates/core/src/model.rs:678
+#: crates/core/src/model.rs:680
 msgid "Core Centreline"
 msgstr "Asse del nucleo"
 
-#: crates/core/src/model.rs:681
+#: crates/core/src/model.rs:683
 msgid "Core Face: Exterior"
 msgstr "Faccia del nucleo: esterna"
 
-#: crates/core/src/model.rs:682
+#: crates/core/src/model.rs:684
 msgid "Core Face: Interior"
 msgstr "Faccia del nucleo: interna"
 
@@ -6880,7 +6880,7 @@ msgid "Delete Option"
 msgstr "Elimina opzione"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:472
-#: crates/ui-rune/src/family/dialogs/types.rs:291
+#: crates/ui-rune/src/family/dialogs/types.rs:292
 msgid "Delete Parameter"
 msgstr "Elimina parametro"
 
@@ -6913,7 +6913,7 @@ msgstr "Eliminali anche"
 #: crates/core/src/commands.rs:3350
 #: crates/ui-egui/src/browser.rs:216
 #: crates/ui-egui/src/editor/types_dialog.rs:251
-#: crates/ui-rune/src/family/dialogs/types.rs:245
+#: crates/ui-rune/src/family/dialogs/types.rs:246
 msgid "Delete Type"
 msgstr "Elimina tipo"
 
@@ -7078,7 +7078,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:493
 #: crates/ui-egui/src/properties.rs:6262
-#: crates/ui-rune/src/family/dialogs/types.rs:295
+#: crates/ui-rune/src/family/dialogs/types.rs:296
 msgid "Descending"
 msgstr "Decrescente"
 
@@ -7645,11 +7645,11 @@ msgstr "Punteggiata"
 msgid "Double Door"
 msgstr "Porta a due battenti"
 
-#: crates/core/src/model.rs:5273
+#: crates/core/src/model.rs:5275
 msgid "Double Sliding"
 msgstr "Scorrevole doppia"
 
-#: crates/core/src/model.rs:5271
+#: crates/core/src/model.rs:5273
 msgid "Double Swing"
 msgstr "Doppio battente"
 
@@ -8026,7 +8026,7 @@ msgstr "Dispersore (EG): un picchetto infisso dal piano, dove clicchi; Spazio lo
 msgid "Earthing Electrodes"
 msgstr "Dispersori"
 
-#: crates/core/src/model.rs:3102
+#: crates/core/src/model.rs:3104
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -8189,7 +8189,7 @@ msgid "Edit Option: new elements are made in this option, and the view on screen
 msgstr "Modifica opzione: i nuovi elementi si creano in questa opzione, e la vista sullo schermo la mostra"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:451
-#: crates/ui-rune/src/family/dialogs/types.rs:290
+#: crates/ui-rune/src/family/dialogs/types.rs:291
 msgid "Edit Parameter"
 msgstr "Modifica parametro"
 
@@ -9170,7 +9170,7 @@ msgstr "Tipo di famiglia"
 
 #: crates/ui-egui/src/editor/document.rs:1210
 #: crates/ui-egui/src/editor/document.rs:2536
-#: crates/ui-rune/src/family/dialogs/types.rs:574
+#: crates/ui-rune/src/family/dialogs/types.rs:575
 msgid "Family Types"
 msgstr "Tipi di famiglia"
 
@@ -9627,11 +9627,11 @@ msgstr ""
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
-#: crates/core/src/model.rs:679
+#: crates/core/src/model.rs:681
 msgid "Finish Face: Exterior"
 msgstr "Faccia di finitura: esterna"
 
-#: crates/core/src/model.rs:680
+#: crates/core/src/model.rs:682
 msgid "Finish Face: Interior"
 msgstr "Faccia di finitura: interna"
 
@@ -9726,7 +9726,7 @@ msgstr ""
 msgid "Fit to page"
 msgstr "Adatta alla pagina"
 
-#: crates/core/src/model.rs:5275
+#: crates/core/src/model.rs:5277
 msgid "Fixed"
 msgstr "Fisso"
 
@@ -10013,7 +10013,7 @@ msgstr "Cartella {}"
 msgid "Folder: open the scripts folder in your file manager"
 msgstr ""
 
-#: crates/core/src/model.rs:5274
+#: crates/core/src/model.rs:5276
 msgid "Folding"
 msgstr "Pieghevole"
 
@@ -10109,7 +10109,7 @@ msgstr "Forme e ospite"
 #: crates/ui-egui/src/parameters.rs:1752
 #: crates/ui-egui/src/properties.rs:6189
 #: crates/ui-egui/src/properties.rs:6216
-#: crates/ui-rune/src/family/dialogs/types.rs:256
+#: crates/ui-rune/src/family/dialogs/types.rs:257
 msgid "Formula"
 msgstr "Formula"
 
@@ -10567,11 +10567,11 @@ msgstr "Scheda grafica"
 msgid "Graphics follow parent view {}"
 msgstr "La grafica segue la vista madre {}"
 
-#: crates/core/src/model.rs:6563
+#: crates/core/src/model.rs:6565
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:6565
+#: crates/core/src/model.rs:6567
 msgid "Gravel"
 msgstr ""
 
@@ -10757,10 +10757,10 @@ msgstr "Guide dalle griglie"
 msgid "Guides from the whole model"
 msgstr "Guide da tutto il modello"
 
-#: crates/core/src/model.rs:6531
-#: crates/core/src/model.rs:6650
+#: crates/core/src/model.rs:6533
 #: crates/core/src/model.rs:6652
-#: crates/core/src/model.rs:6663
+#: crates/core/src/model.rs:6654
+#: crates/core/src/model.rs:6665
 msgid "Gypsum board"
 msgstr "Cartongesso"
 
@@ -13199,7 +13199,7 @@ msgstr "Posizioni"
 #: crates/ui-egui/src/editor/sketch.rs:1888
 #: crates/ui-egui/src/editor/types_dialog.rs:268
 #: crates/ui-egui/src/editor/types_dialog.rs:390
-#: crates/ui-rune/src/family/dialogs/types.rs:257
+#: crates/ui-rune/src/family/dialogs/types.rs:258
 msgid "Lock"
 msgstr "Blocca"
 
@@ -13275,7 +13275,7 @@ msgstr "Ricerca di sessioni su questa rete…"
 msgid "Low"
 msgstr ""
 
-#: crates/core/src/model.rs:6585
+#: crates/core/src/model.rs:6587
 msgid "MDF"
 msgstr ""
 
@@ -13521,7 +13521,7 @@ msgstr ""
 msgid "Map {}"
 msgstr "Fai corrispondere {}"
 
-#: crates/core/src/model.rs:6596
+#: crates/core/src/model.rs:6598
 msgid "Marble"
 msgstr ""
 
@@ -13530,7 +13530,7 @@ msgid "Margin"
 msgstr "Margine"
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:2324
+#: crates/core/src/model.rs:2326
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
 msgstr "ID"
@@ -14441,7 +14441,7 @@ msgstr "Sposta punto adattivo"
 #: crates/ui-egui/src/editor/types_dialog.rs:487
 #: crates/ui-egui/src/project_templates.rs:321
 #: crates/ui-egui/src/properties.rs:6154
-#: crates/ui-rune/src/family/dialogs/types.rs:293
+#: crates/ui-rune/src/family/dialogs/types.rs:294
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
 msgid "Move Down"
 msgstr "Sposta giù"
@@ -14458,7 +14458,7 @@ msgstr "Sposta vista sottostante: clicca dove va quel punto"
 #: crates/ui-egui/src/editor/types_dialog.rs:484
 #: crates/ui-egui/src/project_templates.rs:321
 #: crates/ui-egui/src/properties.rs:6147
-#: crates/ui-rune/src/family/dialogs/types.rs:292
+#: crates/ui-rune/src/family/dialogs/types.rs:293
 #: crates/ui-rune/src/ui/family/panel/browser.rs:59
 msgid "Move Up"
 msgstr "Sposta su"
@@ -14601,7 +14601,7 @@ msgstr "N/S"
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
-#: crates/core/src/model.rs:2325
+#: crates/core/src/model.rs:2327
 #: crates/ui-egui/src/adaptive_editor.rs:665
 #: crates/ui-egui/src/adaptive_editor.rs:804
 #: crates/ui-egui/src/cad.rs:89
@@ -14638,7 +14638,7 @@ msgstr "NON CHIUSA"
 #: crates/ui-rune/src/discipline/pluginpanel.rs:505
 #: crates/ui-rune/src/discipline/pyaddins.rs:464
 #: crates/ui-rune/src/family/dialogs/selection.rs:271
-#: crates/ui-rune/src/family/dialogs/types.rs:303
+#: crates/ui-rune/src/family/dialogs/types.rs:304
 #: crates/ui-rune/src/family/dialogs/workplane.rs:60
 #: crates/ui-rune/src/ui/family/dims.rs:337
 #: crates/ui-rune/src/ui/workplane.rs:27
@@ -14684,7 +14684,7 @@ msgstr ""
 #: crates/ui-rune/src/discipline/pyaddins.rs:464
 #: crates/ui-rune/src/family/dialogs/param.rs:194
 #: crates/ui-rune/src/family/dialogs/param.rs:195
-#: crates/ui-rune/src/family/dialogs/types.rs:303
+#: crates/ui-rune/src/family/dialogs/types.rs:304
 #: crates/ui-rune/src/family/dialogs/workplane.rs:59
 #: crates/ui-rune/src/ui/family/panel/associate.rs:70
 #: crates/ui-rune/src/ui/family/panel/associate.rs:73
@@ -14798,7 +14798,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:964
 #: crates/ui-egui/src/parameters.rs:1527
 #: crates/ui-egui/src/parameters.rs:1977
-#: crates/ui-rune/src/family/dialogs/types.rs:289
+#: crates/ui-rune/src/family/dialogs/types.rs:290
 #: crates/ui-rune/src/ui/family/panel/associate.rs:52
 msgid "New Parameter"
 msgstr "Nuovo parametro"
@@ -14843,7 +14843,7 @@ msgstr "Nuovo stile"
 
 #: crates/ui-egui/src/browser.rs:1765
 #: crates/ui-egui/src/editor/types_dialog.rs:244
-#: crates/ui-rune/src/family/dialogs/types.rs:243
+#: crates/ui-rune/src/family/dialogs/types.rs:244
 msgid "New Type"
 msgstr "Nuovo tipo"
 
@@ -14956,7 +14956,7 @@ msgstr "Larghezza della rampa successiva"
 msgid "Next Unclassified"
 msgstr "Prossimo non classificato"
 
-#: crates/core/src/schedule.rs:1641
+#: crates/core/src/schedule.rs:1639
 #: crates/ui-egui/src/properties.rs:1373
 #: crates/ui-rune/src/props/panel.rs:458
 msgid "No"
@@ -15287,7 +15287,7 @@ msgstr "Parametro di curva normalizzato"
 msgid "Normalized Segment Length"
 msgstr "Lunghezza del segmento normalizzata"
 
-#: crates/core/src/model.rs:3100
+#: crates/core/src/model.rs:3102
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -15516,7 +15516,7 @@ msgstr "Niente di inutilizzato."
 #: crates/ui-egui/src/editor/document.rs:2686
 #: crates/ui-egui/src/editor/types_dialog.rs:300
 #: crates/ui-rune/src/family/dialogs/category.rs:264
-#: crates/ui-rune/src/family/dialogs/types.rs:283
+#: crates/ui-rune/src/family/dialogs/types.rs:284
 msgid "Nothing matches the search."
 msgstr "Nessun risultato per la ricerca."
 
@@ -15695,8 +15695,8 @@ msgstr ""
 #: crates/ui-rune/src/family/dialogs/purge.rs:137
 #: crates/ui-rune/src/family/dialogs/selection.rs:108
 #: crates/ui-rune/src/family/dialogs/selection.rs:195
-#: crates/ui-rune/src/family/dialogs/types.rs:690
-#: crates/ui-rune/src/family/dialogs/types.rs:692
+#: crates/ui-rune/src/family/dialogs/types.rs:691
+#: crates/ui-rune/src/family/dialogs/types.rs:693
 #: crates/ui-rune/src/family/dialogs/visibility.rs:140
 #: crates/ui-rune/src/family/dialogs/workplane.rs:110
 #: crates/ui-rune/src/ui/family/dims.rs:385
@@ -15705,8 +15705,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:6584
-#: crates/core/src/model.rs:6661
+#: crates/core/src/model.rs:6586
+#: crates/core/src/model.rs:6663
 msgid "OSB"
 msgstr ""
 
@@ -16548,7 +16548,7 @@ msgstr "Linee parallele con un angolo e un interasse, incrociate o no"
 #: crates/ui-egui/src/parameters.rs:1980
 #: crates/ui-egui/src/templates.rs:567
 #: crates/ui-egui/src/typeprops.rs:166
-#: crates/ui-rune/src/family/dialogs/types.rs:254
+#: crates/ui-rune/src/family/dialogs/types.rs:255
 msgid "Parameter"
 msgstr "Parametro"
 
@@ -16561,7 +16561,7 @@ msgid "Parameter Dictionary"
 msgstr "Dizionario di parametri"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:383
-#: crates/ui-rune/src/family/dialogs/types.rs:225
+#: crates/ui-rune/src/family/dialogs/types.rs:226
 msgid "Parameter Formula"
 msgstr "Formula del parametro"
 
@@ -16596,8 +16596,8 @@ msgid "Parameter Properties"
 msgstr "Proprietà del parametro"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:336
-#: crates/ui-rune/src/family/dialogs/types.rs:218
-#: crates/ui-rune/src/family/dialogs/types.rs:617
+#: crates/ui-rune/src/family/dialogs/types.rs:219
+#: crates/ui-rune/src/family/dialogs/types.rs:618
 msgid "Parameter Value"
 msgstr "Valore del parametro"
 
@@ -16806,7 +16806,7 @@ msgstr "I motivi compaiono in piante, piante dei controsoffitti, sezioni e retin
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Motivi da un file PAT, di AutoCAD o di Revit"
 
-#: crates/core/src/model.rs:6574
+#: crates/core/src/model.rs:6576
 msgid "Paving"
 msgstr ""
 
@@ -17404,10 +17404,10 @@ msgstr "Pezzi"
 msgid "Pin"
 msgstr "Blocca"
 
-#: crates/core/src/model.rs:6583
-#: crates/core/src/model.rs:6644
-#: crates/core/src/model.rs:6651
-#: crates/core/src/model.rs:6662
+#: crates/core/src/model.rs:6585
+#: crates/core/src/model.rs:6646
+#: crates/core/src/model.rs:6653
+#: crates/core/src/model.rs:6664
 msgid "Pine"
 msgstr ""
 
@@ -18840,7 +18840,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7312
+#: crates/core/src/model.rs:7314
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
@@ -18890,7 +18890,7 @@ msgstr "Lettura del file"
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7356
+#: crates/core/src/model.rs:7358
 msgid "Reading the project"
 msgstr "Lettura del progetto"
 
@@ -19528,7 +19528,7 @@ msgstr "Rinomina gruppo di opzioni"
 
 #: crates/core/src/commands.rs:3360
 #: crates/ui-egui/src/editor/types_dialog.rs:248
-#: crates/ui-rune/src/family/dialogs/types.rs:244
+#: crates/ui-rune/src/family/dialogs/types.rs:245
 msgid "Rename Type"
 msgstr "Rinomina tipo"
 
@@ -20058,7 +20058,7 @@ msgstr ""
 msgid "Roll back"
 msgstr ""
 
-#: crates/core/src/model.rs:5277
+#: crates/core/src/model.rs:5279
 msgid "Roller"
 msgstr "Avvolgibile"
 
@@ -20102,7 +20102,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:6533
+#: crates/core/src/model.rs:6535
 msgid "Roof tiles"
 msgstr "Tegole"
 
@@ -20821,7 +20821,7 @@ msgstr ""
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr ""
 
-#: crates/core/src/model.rs:6529
+#: crates/core/src/model.rs:6531
 msgid "Screed"
 msgstr "Massetto"
 
@@ -20887,7 +20887,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:209
 #: crates/ui-egui/src/parameters.rs:1613
-#: crates/ui-rune/src/family/dialogs/types.rs:247
+#: crates/ui-rune/src/family/dialogs/types.rs:248
 msgid "Search parameters"
 msgstr "Cerca parametri"
 
@@ -20911,7 +20911,7 @@ msgstr "Cerca:"
 #: crates/ui-egui/src/publisher.rs:884
 #: crates/ui-egui/src/shortcuts.rs:3093
 #: crates/ui-rune/src/family/dialogs/category.rs:260
-#: crates/ui-rune/src/family/dialogs/types.rs:247
+#: crates/ui-rune/src/family/dialogs/types.rs:248
 #: crates/ui-rune/src/ui/browser.rs:39
 msgid "Search…"
 msgstr "Cerca…"
@@ -20980,7 +20980,7 @@ msgstr ""
 msgid "Section: {}"
 msgstr "Sezione: {}"
 
-#: crates/core/src/model.rs:5276
+#: crates/core/src/model.rs:5278
 msgid "Sectional"
 msgstr "Sezionale"
 
@@ -21830,9 +21830,9 @@ msgstr "Lati"
 msgid "Sides:"
 msgstr "Lati:"
 
-#: crates/core/src/model.rs:6588
-#: crates/core/src/model.rs:6649
-#: crates/core/src/model.rs:6659
+#: crates/core/src/model.rs:6590
+#: crates/core/src/model.rs:6651
+#: crates/core/src/model.rs:6661
 msgid "Siding"
 msgstr ""
 
@@ -22044,7 +22044,7 @@ msgstr "Spessore della soletta"
 msgid "Slanted with Wall"
 msgstr ""
 
-#: crates/core/src/model.rs:5272
+#: crates/core/src/model.rs:5274
 msgid "Sliding"
 msgstr "Scorrevole"
 
@@ -22330,7 +22330,7 @@ msgstr "Fonte:"
 msgid "Source: {}"
 msgstr ""
 
-#: crates/core/src/model.rs:3101
+#: crates/core/src/model.rs:3103
 msgid "South"
 msgstr "Sud"
 
@@ -23149,7 +23149,7 @@ msgstr "Unione su percorso: un percorso di una linea o di un arco e un profilo a
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5270
+#: crates/core/src/model.rs:5272
 msgid "Swing"
 msgstr "Battente"
 
@@ -24084,7 +24084,7 @@ msgid "The family has a parameter named {} already."
 msgstr "La famiglia ha già un parametro chiamato {}."
 
 #: crates/ui-egui/src/editor/types_dialog.rs:536
-#: crates/ui-rune/src/family/dialogs/types.rs:415
+#: crates/ui-rune/src/family/dialogs/types.rs:416
 msgid "The family has a type named {} already."
 msgstr "La famiglia ha già un tipo chiamato {}."
 
@@ -24199,7 +24199,7 @@ msgid "The kinds of wire, by material and insulation, and the current each size 
 msgstr "I tipi di conduttore, per materiale e isolamento, e la portata di ogni sezione."
 
 #: crates/ui-egui/src/editor/types_dialog.rs:253
-#: crates/ui-rune/src/family/dialogs/types.rs:489
+#: crates/ui-rune/src/family/dialogs/types.rs:490
 msgid "The last type can't be deleted: a family needs a type to place."
 msgstr "L'ultimo tipo non si può eliminare: una famiglia ha bisogno di un tipo da posizionare."
 
@@ -25881,7 +25881,7 @@ msgstr "Due {} si chiamano {}."
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
-#: crates/core/src/model.rs:2326
+#: crates/core/src/model.rs:2328
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:724
 #: crates/ui-egui/src/editor/dimensions.rs:1126
@@ -25905,7 +25905,7 @@ msgid "Type Category from"
 msgstr "Categoria del tipo da"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:238
-#: crates/ui-rune/src/family/dialogs/types.rs:606
+#: crates/ui-rune/src/family/dialogs/types.rs:607
 msgid "Type Name"
 msgstr "Nome del tipo"
 
@@ -25960,7 +25960,7 @@ msgid "Type name"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:235
-#: crates/ui-rune/src/family/dialogs/types.rs:241
+#: crates/ui-rune/src/family/dialogs/types.rs:242
 msgid "Type name:"
 msgstr "Nome tipo:"
 
@@ -26502,7 +26502,7 @@ msgstr "VA"
 #: crates/ui-egui/src/templates.rs:567
 #: crates/ui-egui/src/titleblocks.rs:155
 #: crates/ui-egui/src/typeprops.rs:166
-#: crates/ui-rune/src/family/dialogs/types.rs:255
+#: crates/ui-rune/src/family/dialogs/types.rs:256
 msgid "Value"
 msgstr "Valore"
 
@@ -26997,7 +26997,7 @@ msgstr "Muro (WA): ogni clic costruisce un muro; Invio o Esc chiude la catena"
 msgid "Wall Centre Line"
 msgstr "Asse del muro"
 
-#: crates/core/src/model.rs:677
+#: crates/core/src/model.rs:679
 msgid "Wall Centreline"
 msgstr "Asse del muro"
 
@@ -27101,7 +27101,7 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
-#: crates/core/src/model.rs:6581
+#: crates/core/src/model.rs:6583
 msgid "Water"
 msgstr ""
 
@@ -27122,7 +27122,7 @@ msgstr "Peso"
 msgid "Weight per Metre"
 msgstr "Peso al metro"
 
-#: crates/core/src/model.rs:3103
+#: crates/core/src/model.rs:3105
 msgid "West"
 msgstr "Ovest"
 
@@ -27546,7 +27546,7 @@ msgstr "Distanza linea di richiamo dall'elemento"
 msgid "Witness Line Length"
 msgstr "Lunghezza linea di richiamo"
 
-#: crates/core/src/model.rs:6572
+#: crates/core/src/model.rs:6574
 msgid "Wood"
 msgstr ""
 
@@ -27683,7 +27683,7 @@ msgstr "Offset Y"
 msgid "Y axis"
 msgstr "Asse Y"
 
-#: crates/core/src/schedule.rs:1641
+#: crates/core/src/schedule.rs:1639
 #: crates/ui-egui/src/properties.rs:1372
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -28013,7 +28013,7 @@ msgid "`{}` is required"
 msgstr ""
 
 #: crates/ui-rune/src/family/props/connector.rs:136
-#: crates/ui-rune/src/family/props/nested.rs:166
+#: crates/ui-rune/src/family/props/nested.rs:167
 #: crates/ui-rune/src/family/props/num.rs:80
 #: crates/ui-rune/src/family/props/num.rs:96
 #: crates/ui-rune/src/family/props/own.rs:70
@@ -29145,10 +29145,10 @@ msgstr "{} (previsto)"
 msgid "{} (primary)"
 msgstr "{} (principale)"
 
-#: crates/core/src/schedule.rs:1587
-#: crates/core/src/schedule.rs:1588
-#: crates/core/src/schedule.rs:1599
-#: crates/core/src/schedule.rs:1600
+#: crates/core/src/schedule.rs:1585
+#: crates/core/src/schedule.rs:1586
+#: crates/core/src/schedule.rs:1597
+#: crates/core/src/schedule.rs:1598
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
@@ -29255,7 +29255,7 @@ msgid "{} came back to the session"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:480
-#: crates/ui-rune/src/family/dialogs/types.rs:525
+#: crates/ui-rune/src/family/dialogs/types.rs:526
 msgid "{} can't be deleted: {}"
 msgstr "Impossibile eliminare {}: {}"
 
