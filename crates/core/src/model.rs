@@ -285,9 +285,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// type values are null and its nested instances hold no labels.
 /// 21 also: a family's form may hold `paint`, its faces painted, each by its face key (`{"face", "material"}`), and a
 /// component `face_paint`, its single faces painted in the project (`{"form", "nested", "face", "material"}`), each written
-/// only where there is some. A build that reads up to 20 refuses such a file as saved by a newer BIMCraft; one of 21 from
-/// before them leaves either field out as one it doesn't know, lists it as left out, and opens the family or the component
-/// unpainted. A file of 20 needs no step: it holds neither.
+/// only where there is some. A build that reads up to 20 refuses such a file as saved by a newer BIMCraft. A build of 21 from
+/// before them opens it: it leaves each field out as one it doesn't know and lists it as left out (`/families/Box/forms/0/paint`,
+/// `/elements/100002/face_paint`), and the family and the component open unpainted; a save from that build then writes the file
+/// without them, so the paint is lost. A file of 20 needs no step: it holds neither.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

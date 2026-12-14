@@ -607,3 +607,49 @@ fn a_nested_instances_face_is_painted_by_its_path_and_a_shared_ones_on_its_own_e
     run(&mut s, "paint", json!({"id": handle, "form": gstr(HANDLE), "face": "end", "material": null}));
     assert!(faces(&s.model, id).is_empty());
 }
+
+/// What a component's face paint and its family's form paint go through whole: a Co-Work guest's copy, by the whole model and
+/// by each delta; the clipboard, copied and pasted; a delete of a selection of the component and a wall, and its undo; a pin
+/// kept across a save and a read.
+#[test]
+fn paint_goes_through_co_work_the_clipboard_a_mixed_delete_a_pin_and_undo() {
+    use crate::cowork::{Delta, apply, delta, whole};
+    let (mut s, id) = project();
+    let mut copy = apply(&Model::new("Project"), &whole(&s.model).unwrap()).unwrap();
+    let step = |s: &mut Session, copy: &mut Model, cmd: &str, p: Value| -> Value {
+        let before = std::sync::Arc::clone(&s.model);
+        let got = run(s, cmd, p);
+        let d = delta(&before, &s.model).unwrap();
+        let d: Delta = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        *copy = apply(copy, &d).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        assert_eq!(copy.to_json().unwrap(), s.model.to_json().unwrap(), "after {cmd}, the copy is the host's model");
+        got
+    };
+    step(&mut s, &mut copy, "paint", json!({"id": id, "form": gstr(BOX), "face": {"side": gstr(2)}, "material": "Red"}));
+    step(&mut s, &mut copy, "family", json!({"name": "Box", "paint": {"form": gstr(BOX), "face": "end", "material": "Blue"}}));
+    let painted = faces(&s.model, id);
+    assert_eq!(painted.len(), 1);
+    // A welcome is the whole model, paint and all.
+    let w = apply(&Model::new("Project"), &whole(&s.model).unwrap()).unwrap();
+    assert_eq!(faces(&w, id), painted);
+    assert_eq!(w.families["Box"].forms[0].paint.len(), 1);
+    // Copied and pasted: the copy keeps its face paint.
+    run(&mut s, "copy_to_clipboard", json!({"ids": [id]}));
+    let pasted = step(&mut s, &mut copy, "paste", json!({"by": [3000, 0], "view": 100000}));
+    let new = pasted["ids"].as_array().and_then(|a| a.first()).and_then(Value::as_u64).expect("an id pasted");
+    assert_eq!(faces(&s.model, new), painted);
+    // A wall beside it, both deleted at once, and undone: the paint comes back with the component.
+    let wall = s.model.next_id;
+    step(&mut s, &mut copy, "wall", json!({"points": [[0, 3000], [4000, 3000]]}));
+    step(&mut s, &mut copy, "delete", json!({"ids": [id, wall]}));
+    assert!(s.model.elements.get(id).is_none());
+    step(&mut s, &mut copy, "undo", json!({}));
+    assert_eq!(faces(&s.model, id), painted);
+    // Pinned, saved and read: the pin and the paint both stay.
+    step(&mut s, &mut copy, "pin", json!({"ids": [id]}));
+    let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(faces(&back, id), painted);
+    assert!(back.pinned.contains(&back.elements.guid(id).unwrap()));
+    assert_eq!(back.families["Box"].forms[0].paint, s.model.families["Box"].forms[0].paint);
+}
