@@ -16,6 +16,7 @@ const SOURCE_INPUTS: &[&str] = &[
     "crates/i18n/Cargo.toml",
     "crates/i18n/src",
     "translations/project",
+    "translations/ru.json",
 ];
 
 fn main() -> Result<(), String> {

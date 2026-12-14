@@ -13308,7 +13308,7 @@ impl Model {
                     };
                     if let Some(why) = why {
                         return Err(format!(
-                            "{who}: {why} shape can't be edited; reset its profile (`modify {{id, profile: []}}`) or make it straight, upright and unattached first"
+                            "{who}: {why} shape can't be edited; reset its profile (`modify {{id, profile: []}}`) or make it straight, upright and unattached first (an ordinary attached wall's profile waits for ТЗ-082; a curtain wall may be attached)"
                         ));
                     }
                     if w.profile.len() > MAX_POINTS || w.profile.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {

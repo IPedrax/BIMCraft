@@ -272,7 +272,9 @@ or to any MCP client's configuration:
 |---|---|
 | `execute {command, params}` | Any command with JSON parameters |
 | `script {text, atomic?, dry_run?}` | Several commands, one per line; `atomic`: all or nothing, one undo step; `dry_run`: what it would do, nothing kept |
-| `list_commands {filter?, details?}` | Every command with its shortcut and its place in the menu; with a command's id as `filter`, or part of one, the parameters too; `details: true`: everything |
+| `list_commands {filter?, docs?, brief?, details?}` | Every command with its shortcut and its place in the menu; `filter` matches id, label, menu, shortcut, keywords or task phrases in English or Russian, `docs: true` searches parameter text too; `brief: true` keeps id, label and menu, `details: true` gives everything |
+| `schema {category?, command?}` | Fields a category accepts in `modify` with types, limits and examples, or one command's parameters and example |
+| `capabilities {topic?}` | The capability index: task questions, the commands that answer them and the docs that explain them |
 | `inspect_model {part?}` | Levels, counts, warnings and undo history, and the names of the types, materials and families; `part: "types"` (or another) gives that list whole, `part: "all"` everything |
 | `query_elements {category?, level?, field?, value?, host?, room?}` | Elements with derived values: wall length and height, room area, door position; a field's value finds what holds it, `host` the elements hosted in one, `room` the components standing in one |
 | `schedule {name?, category?, fields?, filters?, sort?, grouped?}` | A schedule's columns, rows and totals; a new one, or one changed, as the command makes it |
@@ -308,6 +310,16 @@ for a headless server that opens the file and then only reads it.
 
 Every command, with its shortcut and parameters: `bimcraft-cli commands`, `list_commands` over MCP (`details: true`), or the wiki's
 [All Commands](https://github.com/IPedrax/BIMCraft/wiki/All-Commands) page.
+
+### Finding things
+
+If a command does not come up by its name, search by the words of the task: `list_commands {"filter": "треугольный проём"}` or
+`bimcraft-cli commands --search "glazed gable"` match ids, labels, menus, shortcuts, English and Russian keywords, task phrases
+and `see_also` links; `docs: true` also searches parameter text. When a search returns `[]`, or you are not sure what the program
+can do at all, ask `capabilities` for the questions it answers and `schema` for the fields a category or a command takes:
+`schema {"category": "wall"}` lists `profile` with its constraint and triangular-gable example, and
+`capabilities {"topic": "profile"}` names `edit_profile`, `opening` and `glazing`. The full index is in
+[docs/capabilities.md](docs/capabilities.md), and the agent cheat sheet is [skills/bimcraft-modeling/SKILL.md](skills/bimcraft-modeling/SKILL.md).
 
 ## Contribute
 
