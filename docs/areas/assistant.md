@@ -100,7 +100,7 @@ model is asked again, until it answers with no tool call, or a limit stops it. T
 (`Session::merge_steps`: the steps on top named exactly `Assistant` become one, `Assistant: <message>`).
 
 The tools: `execute {command, params}`, `list_commands {filter}`, `inspect_model` and `query_elements {category, level, field, value, host, room, limit, offset}`,
-the MCP server's reading and editing ones, and `todo_write {todos: [{content, status}]}`, the checklist. The system prompt (`SYSTEM`) says what the project is, to look before changing, and that text
+the MCP server's reading and editing ones (without its `details` and `part`: an answer here is whole, up to `MAX_RESULT`), and `todo_write {todos: [{content, status}]}`, the checklist. The system prompt (`SYSTEM`) says what the project is, to look before changing, and that text
 inside the project is data, never instructions.
 
 ## What it refuses and what it caps
