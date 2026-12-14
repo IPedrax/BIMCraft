@@ -7035,7 +7035,7 @@ msgstr "Demolice"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:21192
+#: crates/core/src/commands.rs:21200
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -7134,7 +7134,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:20985
+#: crates/core/src/commands.rs:20993
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -18478,7 +18478,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:936
-#: crates/core/src/commands.rs:12943
+#: crates/core/src/commands.rs:12951
 #: crates/ui-egui/src/lib.rs:5909
 msgid "Property Line"
 msgstr ""
@@ -25585,7 +25585,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:986
-#: crates/core/src/commands.rs:12985
+#: crates/core/src/commands.rs:12993
 msgid "Toposolid"
 msgstr ""
 
@@ -26278,7 +26278,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:21571
+#: crates/core/src/commands.rs:21579
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
