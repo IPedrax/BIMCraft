@@ -1,0 +1,628 @@
+//! File operations for a central folder on a local disk or a mounted file share.
+
+use super::{PublishError, Share};
+use crate::memory::Budget;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Barrier;
+use std::thread;
+use std::time::{Duration, Instant};
+
+const PROBE_ROUNDS: u64 = 24;
+const PROBE_VISIBILITY: Duration = Duration::from_secs(2);
+const PROBE_INTERVAL: Duration = Duration::from_millis(20);
+const MAX_REPORTED_STAGING: usize = 1024;
+const INITIAL_LAYOUT: [&str; 5] = ["log", "tmp", "live", "files", "links"];
+
+/// A central folder reached through standard filesystem operations.
+#[derive(Clone, Debug)]
+pub struct LocalShare {
+    root: PathBuf,
+}
+
+impl super::Folder<LocalShare> {
+    /// Build and probe privately, then publish the version-zero snapshot and its companion together.
+    pub fn initialize_at(path: &Path, model: crate::model::Model) -> Result<Self, String> {
+        let created = match fs::create_dir(path) {
+            Ok(()) => true,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => false,
+            Err(e) => return Err(file_error(path, e)),
+        };
+        let result = Self::initialize_in(path, model);
+        if created && result.is_err() {
+            let _ = fs::remove_dir(path);
+        }
+        result
+    }
+
+    fn initialize_in(path: &Path, model: crate::model::Model) -> Result<Self, String> {
+        let root = root_directory(path)?;
+        for name in ["HEAD", "snapshots"] {
+            let part = root.join(name);
+            match fs::symlink_metadata(&part) {
+                Ok(_) => return Err(format!("the central folder already contains {name}")),
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(file_error(&part, e)),
+            }
+        }
+        let mut has_tmp = false;
+        for name in INITIAL_LAYOUT {
+            let dir = root.join(name);
+            match check_directory(&dir) {
+                Ok(()) => {
+                    if name == "log" && fs::read_dir(&dir).map_err(|e| file_error(&dir, e))?.next().is_some() {
+                        return Err("the central folder already contains log entries".into());
+                    }
+                    has_tmp |= name == "tmp";
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(file_error(&dir, e)),
+            }
+        }
+
+        let staging = tempfile::Builder::new().prefix(".initialize-").tempdir_in(&root).map_err(|e| file_error(&root, e))?;
+        let mut folder = Self::create_at(staging.path(), model)?;
+        if has_tmp {
+            // A pre-existing tmp may have different permissions or be on another filesystem.
+            let probe = staging.path().join("probe");
+            stage_file(folder.writer(), &root.join("tmp"), b"central initialization probe")?
+                .persist_noclobber(&probe)
+                .map_err(|e| file_error(&probe, e.error))?;
+        }
+
+        // Every creator publishes a nonempty directory. A losing rename cannot replace it.
+        let snapshots = root.join("snapshots");
+        fs::rename(staging.path().join("snapshots"), &snapshots).map_err(|e| file_error(&snapshots, e))?;
+        // An opener can finish preparing the layout if initialization stops after publication.
+        for name in INITIAL_LAYOUT {
+            let dir = root.join(name);
+            ensure_directory(&dir).map_err(|e| format!("version zero is published. Retry central_open to complete the layout: {e}"))?;
+        }
+        folder.share = LocalShare::new(&root);
+        folder.hint();
+        Ok(folder)
+    }
+}
+
+impl LocalShare {
+    /// Point to an existing folder. Joining and publishing are separate operations.
+    pub fn new(root: &Path) -> Self {
+        Self { root: root.to_path_buf() }
+    }
+
+    pub(super) fn canonical_root(&self) -> Result<PathBuf, String> {
+        root_directory(&self.root)
+    }
+
+    /// Probe publication, prepare the layout, and clear this writer's own abandoned staged files.
+    pub fn join(&self, writer: &str) -> Result<(), String> {
+        validate_writer(writer)?;
+        let root = root_directory(&self.root)?;
+        probe(&root)?;
+        for name in ["log", "snapshots", "live", "files", "links"] {
+            ensure_directory(&root.join(name))?;
+        }
+        let staging = root.join("tmp");
+        for entry in fs::read_dir(&staging).map_err(|e| file_error(&staging, e))? {
+            let entry = entry.map_err(|e| file_error(&staging, e))?;
+            let name = entry.file_name();
+            // The final hyphen separates the writer from tempfile's alphanumeric suffix. A writer whose ID
+            // begins with this writer's ID still owns different files.
+            let own = name
+                .to_str()
+                .and_then(|n| n.rsplit_once('-'))
+                .is_some_and(|(owner, nonce)| owner == writer && !nonce.is_empty() && nonce.bytes().all(|b| b.is_ascii_alphanumeric()));
+            if own && staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_file()) {
+                let path = entry.path();
+                match fs::remove_file(&path) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    Err(e) => return Err(file_error(&path, e)),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn read_bounded(&self, name: &str, limit: u64, heartbeat: bool) -> Result<Option<Vec<u8>>, String> {
+        let name = relative(name)?;
+        let root = root_directory(&self.root)?;
+        let disk_path = root.join(name);
+        let open = || {
+            check_parent(&root, name)?;
+            check_file(&disk_path)?;
+            File::open(&disk_path)
+        };
+        let file = match open() {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(file_error(&disk_path, e)),
+        };
+        let metadata = file.metadata().map_err(|e| file_error(&disk_path, e))?;
+        if !metadata.is_file() {
+            return Err(format!("{} is not a regular file", disk_path.display()));
+        }
+        let too_large = || format!("{} exceeds the {limit}-byte read limit", disk_path.display());
+        let size = metadata.len();
+        if size > limit {
+            return if heartbeat { Ok(Some(Vec::new())) } else { Err(too_large()) };
+        }
+        let capacity = usize::try_from(size).map_err(|_| too_large())?;
+        let budget = Budget::start(size, 2)?.unwrap_or_else(Budget::none);
+        let mut data = Vec::new();
+        let allocation_error = |_| format!("not enough memory to read {}", disk_path.display());
+        data.try_reserve_exact(capacity).map_err(allocation_error)?;
+        let mut reader = file.take(limit.saturating_add(1));
+        let mut chunk = [0; 64 * 1024];
+        loop {
+            let count = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(file_error(&disk_path, e)),
+            };
+            if (data.len() as u64).saturating_add(count as u64) > limit {
+                return if heartbeat { Ok(Some(Vec::new())) } else { Err(too_large()) };
+            }
+            data.try_reserve(count).map_err(allocation_error)?;
+            data.extend_from_slice(&chunk[..count]);
+            budget.check()?;
+        }
+        Ok(Some(data))
+    }
+}
+
+impl Share for LocalShare {
+    fn project_root(&self) -> Result<Option<PathBuf>, String> {
+        self.canonical_root().map(Some)
+    }
+
+    fn prepare(&self, writer: &str) -> Result<(), String> {
+        self.join(writer)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
+        self.read_bounded(name, limit, false)
+    }
+
+    fn read_heartbeat(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        self.read_bounded(name, super::SMALL, true)
+    }
+
+    fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String> {
+        self.publish_entry(writer, name, bytes).map_err(|error| match error {
+            PublishError::Before(message) | PublishError::Uncertain(message) => message,
+        })
+    }
+
+    fn publish_entry(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, PublishError> {
+        let (staged, target) = self.stage(writer, name, bytes).map_err(PublishError::Before)?;
+        match staged.persist_noclobber(&target) {
+            Ok(_) => {
+                sync_parent(&target).map_err(PublishError::Uncertain)?;
+                Ok(true)
+            }
+            // Even AlreadyExists can be ambiguous if the server lost the reply. The caller checks the entry's nonce.
+            Err(e) if e.error.kind() == ErrorKind::AlreadyExists => Ok(false),
+            Err(e) => Err(PublishError::Uncertain(file_error(&target, e.error))),
+        }
+    }
+
+    fn replace(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let (staged, target) = self.stage(writer, name, bytes)?;
+        staged.persist(&target).map_err(|e| file_error(&target, e.error))?;
+        sync_parent(&target)
+    }
+}
+
+fn sync_parent(_target: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    if let Some(parent) = _target.parent() {
+        File::open(parent).and_then(|d| d.sync_all()).map_err(|e| file_error(parent, e))?;
+    }
+    Ok(())
+}
+
+impl LocalShare {
+    fn stage(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(tempfile::NamedTempFile, PathBuf), String> {
+        validate_writer(writer)?;
+        let name = relative(name)?;
+        let root = root_directory(&self.root)?;
+        let target = write_target(&root, name)?;
+        let staging = root.join("tmp");
+        check_directory(&staging).map_err(|e| file_error(&staging, e))?;
+        Ok((stage_file(writer, &staging, bytes)?, target))
+    }
+}
+
+fn stage_file(writer: &str, staging: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
+    let mut builder = tempfile::Builder::new();
+    // Tempfile defaults to owner-only. Let the shared group read the published files,
+    // subject to the directory's default ACL or the process umask.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o660));
+    }
+    let mut staged = builder.prefix(&format!("{writer}-")).tempfile_in(staging).map_err(|e| file_error(staging, e))?;
+    staged.write_all(bytes).and_then(|()| staged.as_file().sync_all()).map_err(|e| file_error(staged.path(), e))?;
+    Ok(staged)
+}
+
+/// Test a mounted folder using two handles that race to publish unique entries. Return up to 1024 paths relative to `tmp/`
+/// for staged files and other probe directories observed after the current probe has cleaned up its own directory.
+pub fn probe(root: &Path) -> Result<Vec<String>, String> {
+    let root = root_directory(root)?;
+    let staging = root.join("tmp");
+    ensure_directory(&staging)?;
+    let probes = staging.join("probe");
+    ensure_directory(&probes)?;
+    let sandbox = tempfile::Builder::new().prefix("race-").tempdir_in(&probes).map_err(|e| file_error(&probes, e))?;
+    for subdir in ["tmp", "log"] {
+        ensure_directory(&sandbox.path().join(subdir))?;
+    }
+    let a = LocalShare::new(sandbox.path());
+    let b = LocalShare::new(sandbox.path());
+    for round in 0..PROBE_ROUNDS {
+        probe_race(&a, &b, round)?;
+    }
+    sandbox.close().map_err(|e| file_error(&probes, e))?;
+
+    let mut leftovers = Vec::new();
+    for entry in fs::read_dir(&probes).map_err(|e| file_error(&probes, e))? {
+        let entry = entry.map_err(|e| file_error(&probes, e))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("race-") && staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_dir()) {
+            leftovers.push(format!("probe/{name}"));
+            if leftovers.len() >= MAX_REPORTED_STAGING {
+                break;
+            }
+        }
+    }
+    if leftovers.len() < MAX_REPORTED_STAGING {
+        for entry in fs::read_dir(&staging).map_err(|e| file_error(&staging, e))? {
+            let entry = entry.map_err(|e| file_error(&staging, e))?;
+            if staging_entry_kind(&entry)?.is_some_and(|kind| kind.is_file()) {
+                leftovers.push(entry.file_name().to_string_lossy().into_owned());
+                if leftovers.len() >= MAX_REPORTED_STAGING {
+                    break;
+                }
+            }
+        }
+    }
+    leftovers.sort_unstable();
+    Ok(leftovers)
+}
+
+fn probe_race(a: &LocalShare, b: &LocalShare, round: u64) -> Result<(), String> {
+    let name = format!("log/{round:020}.json");
+    let left = b"first writer's complete entry";
+    let right = b"second writer's complete entry";
+    let limit = left.len().max(right.len()) as u64;
+    for share in [a, b] {
+        // Warm a negative lookup as a reader may already have looked for the next log entry.
+        if share.read(&name, limit)?.is_some() {
+            return Err(format!("central folder probe: trial {round} already has an entry"));
+        }
+    }
+    let barrier = Barrier::new(2);
+    let (a_won, b_won) = thread::scope(|scope| {
+        let other = thread::Builder::new()
+            .spawn_scoped(scope, || {
+                barrier.wait();
+                a.publish("first", &name, left)
+            })
+            .map_err(|e| format!("central folder probe could not start a second writer: {e}"))?;
+        barrier.wait();
+        let b_won = b.publish("second", &name, right);
+        let a_won = other.join().map_err(|_| "central folder probe writer did not finish".to_string())?;
+        Ok::<_, String>((a_won?, b_won?))
+    })?;
+    let winner: &[u8] = match (a_won, b_won) {
+        (true, false) => left,
+        (false, true) => right,
+        _ => {
+            let winners = u8::from(a_won) + u8::from(b_won);
+            return Err(format!("central folder probe: trial {round} must have exactly one winner, got {winners}"));
+        }
+    };
+    let started = Instant::now();
+    for share in [a, b] {
+        loop {
+            match share.read(&name, limit)? {
+                Some(contents) if contents == winner => break,
+                Some(_) => return Err(format!("central folder probe: trial {round} did not retain the winning entry")),
+                None if started.elapsed() < PROBE_VISIBILITY => thread::sleep(PROBE_INTERVAL),
+                None => return Err(format!("central folder probe: trial {round} winner was still not visible after {PROBE_VISIBILITY:?}")),
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_writer(writer: &str) -> Result<(), String> {
+    if writer.len() <= 64 && valid_component(writer) && !writer.contains('.') {
+        Ok(())
+    } else {
+        Err("invalid writer ID for a central folder".into())
+    }
+}
+
+fn valid_component(part: &str) -> bool {
+    if part.is_empty()
+        || part.len() > 255
+        || part.starts_with('.')
+        || part.ends_with('.')
+        || !part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return false;
+    }
+    // Reserve device names on every platform so a share can be opened from Windows as well.
+    let stem = part.split('.').next().unwrap_or_default().as_bytes();
+    ![b"CON", b"PRN", b"AUX", b"NUL"].iter().any(|name| stem.eq_ignore_ascii_case(*name))
+        && !matches!(stem, [a, b, c, digit]
+            if digit.is_ascii_digit() && ([*a, *b, *c].eq_ignore_ascii_case(b"COM") || [*a, *b, *c].eq_ignore_ascii_case(b"LPT")))
+}
+
+fn relative(name: &str) -> Result<&Path, String> {
+    if name.len() <= 1024 && name.split('/').all(valid_component) {
+        Ok(Path::new(name))
+    } else {
+        Err("invalid relative file name for a central folder".into())
+    }
+}
+
+fn file_error(path: &Path, error: io::Error) -> String {
+    format!("{}: {error}", path.display())
+}
+
+fn staging_entry_kind(entry: &fs::DirEntry) -> Result<Option<fs::FileType>, String> {
+    match entry.file_type() {
+        Ok(kind) => Ok(Some(kind)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(file_error(&entry.path(), e)),
+    }
+}
+
+fn root_directory(path: &Path) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(path).map_err(|e| file_error(path, e))?;
+    check_directory(&root).map_err(|e| file_error(&root, e))?;
+    Ok(root)
+}
+
+fn ensure_directory(path: &Path) -> Result<(), String> {
+    match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => check_directory(path).map_err(|e| file_error(path, e)),
+        Err(e) => Err(file_error(path, e)),
+    }
+}
+
+fn check_parent(root: &Path, name: &Path) -> io::Result<()> {
+    let mut dir = root.to_path_buf();
+    if let Some(parent) = name.parent() {
+        for part in parent.components() {
+            dir.push(part.as_os_str());
+            check_directory(&dir)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_directory(path: &Path) -> io::Result<()> {
+    // Rust treats Windows junctions as symlinks. Non-redirecting reparse points retain their file type.
+    let m = fs::symlink_metadata(path)?;
+    if m.is_dir() { Ok(()) } else { Err(io::Error::other("expected a directory without filesystem links")) }
+}
+
+fn check_file(path: &Path) -> io::Result<()> {
+    let m = fs::symlink_metadata(path)?;
+    if m.is_file() { Ok(()) } else { Err(io::Error::other("expected a regular file without filesystem links")) }
+}
+
+fn write_target(root: &Path, name: &Path) -> Result<PathBuf, String> {
+    let target = root.join(name);
+    check_parent(root, name).map_err(|e| file_error(&target, e))?;
+    match check_file(&target) {
+        Ok(()) => Ok(target),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(target),
+        Err(e) => Err(file_error(&target, e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::central::folder::Folder;
+    use crate::model::Model;
+
+    #[test]
+    fn initialization_recovers_an_empty_log_and_preserves_existing_files() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        fs::create_dir(path.join("log")).unwrap();
+        fs::create_dir(path.join("tmp")).unwrap();
+        let existing = path.join("tmp/other-writer-staging");
+        fs::write(&existing, b"other writer").unwrap();
+
+        let log_entry = path.join("log/00000000000000000001.json");
+        fs::write(&log_entry, b"existing log").unwrap();
+        assert!(Folder::initialize_at(path, Model::new("New")).is_err());
+        assert_eq!(fs::read(&log_entry).unwrap(), b"existing log");
+        assert!(!path.join("snapshots").exists());
+        fs::remove_file(log_entry).unwrap();
+
+        let initialized = Folder::initialize_at(path, Model::new("Recovered")).unwrap();
+        assert_eq!(initialized.version(), 0);
+        assert_eq!(Folder::open_at(path).unwrap().central().head().name, "Recovered");
+        assert_eq!(fs::read(existing).unwrap(), b"other writer");
+        assert!(Folder::initialize_at(path, Model::new("Replacement")).is_err());
+        assert_eq!(Folder::open_at(path).unwrap().central().head().name, "Recovered");
+        assert!(!fs::read_dir(path).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".initialize-")));
+    }
+
+    #[test]
+    fn racing_initializers_publish_only_one_project() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let start = Barrier::new(2);
+        let (first, second) = thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                start.wait();
+                Folder::initialize_at(path, Model::new("First"))
+            });
+            start.wait();
+            let second = Folder::initialize_at(path, Model::new("Second"));
+            (first.join().unwrap(), second)
+        });
+        let winner = match (first, second) {
+            (Ok(_), Err(_)) => "First",
+            (Err(_), Ok(_)) => "Second",
+            _ => panic!("expected one successful initializer"),
+        };
+        let reopened = Folder::open_at(path).unwrap();
+        assert_eq!(reopened.central().head().name, winner);
+        assert!(!fs::read_dir(path).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".initialize-")));
+    }
+
+    #[test]
+    fn initialization_removes_a_new_destination_after_private_preparation_fails() {
+        let parent = tempfile::tempdir().unwrap();
+        let path = parent.path().join("share");
+        let mut model = Model::new("Invalid");
+        model.format += 1;
+
+        assert!(Folder::initialize_at(&path, model).is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn open_completes_the_layout_after_version_zero_is_published() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let staging = tempfile::tempdir_in(path).unwrap();
+        Folder::create_at(staging.path(), Model::new("Published")).unwrap();
+        fs::rename(staging.path().join("snapshots"), path.join("snapshots")).unwrap();
+        staging.close().unwrap();
+
+        let opened = Folder::open_at(path).unwrap();
+        assert_eq!(opened.version(), 0);
+        assert_eq!(opened.central().head().name, "Published");
+        for name in INITIAL_LAYOUT {
+            assert!(path.join(name).is_dir());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn initialization_probes_existing_tmp_before_publishing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let tmp = path.join("tmp");
+        fs::create_dir_all(tmp.join("probe")).unwrap();
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o500)).unwrap();
+        if tempfile::NamedTempFile::new_in(&tmp).is_ok() {
+            // Privileged processes can bypass the directory mode.
+            return;
+        }
+
+        let result = Folder::initialize_at(path, Model::new("Unpublishable"));
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(path).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(tmp).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn local_share_validates_paths_and_does_not_create_its_root() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("share");
+        let share = LocalShare::new(&root);
+        assert!(!root.exists());
+        assert!(share.join("writer-a").is_err());
+        assert!(matches!(share.publish_entry("writer-a", "HEAD", b"entry"), Err(PublishError::Before(_))));
+        assert!(!root.exists());
+
+        fs::create_dir(&root).unwrap();
+        for name in ["../escape", "log/../HEAD", "/HEAD", "log\\entry", "log//entry", "C:escape", "nul.json", "HEAD."] {
+            assert!(share.read(name, 10).is_err(), "read {name}");
+            assert!(share.publish("writer-a", name, b"entry").is_err(), "publish {name}");
+            assert!(share.replace("writer-a", name, b"hint").is_err(), "replace {name}");
+        }
+        for writer in ["", ".", "../writer", "writer/other", "writer.1", "COM1"] {
+            assert!(share.join(writer).is_err(), "join {writer}");
+            assert!(share.publish(writer, "HEAD", b"entry").is_err(), "publish {writer}");
+        }
+        assert!(!root.join("tmp").exists());
+        assert!(!parent.path().join("escape").exists());
+    }
+
+    #[test]
+    fn local_share_publishes_once_and_reads_within_the_limit() {
+        let root = tempfile::tempdir().unwrap();
+        for dir in ["tmp", "log"] {
+            fs::create_dir(root.path().join(dir)).unwrap();
+        }
+        let share = LocalShare::new(root.path());
+        let entry = "log/00000000000000000001.json";
+        assert_eq!(share.read(entry, 20).unwrap(), None);
+        assert!(share.publish("writer-a", entry, b"first").unwrap());
+        assert!(!share.publish("writer-b", entry, b"second").unwrap());
+        assert_eq!(share.read(entry, 5).unwrap(), Some(b"first".to_vec()));
+        assert!(share.read(entry, 4).is_err());
+        assert!(fs::read_dir(root.path().join("tmp")).unwrap().next().is_none());
+
+        share.replace("writer-a", "HEAD", b"one").unwrap();
+        share.replace("writer-a", "HEAD", b"two").unwrap();
+        assert_eq!(share.read("HEAD", 3).unwrap(), Some(b"two".to_vec()));
+    }
+
+    #[test]
+    fn local_share_probe_reports_staging_and_prepare_cleans_only_its_writer() {
+        let root = tempfile::tempdir().unwrap();
+        let staging = root.path().join("tmp");
+        let abandoned = staging.join("probe/race-abandoned");
+        fs::create_dir_all(&abandoned).unwrap();
+        fs::write(abandoned.join("entry"), b"abandoned probe").unwrap();
+        fs::write(staging.join("writer-a-own"), b"own").unwrap();
+        fs::write(staging.join("writer-a-other-mine"), b"other").unwrap();
+        let report = probe(root.path()).unwrap();
+        assert_eq!(report, ["probe/race-abandoned", "writer-a-other-mine", "writer-a-own"]);
+        assert!(staging.join("writer-a-own").exists());
+        assert_eq!(fs::read(abandoned.join("entry")).unwrap(), b"abandoned probe");
+        let share = LocalShare::new(root.path());
+        share.prepare("writer-a").unwrap();
+        assert!(!staging.join("writer-a-own").exists());
+        assert_eq!(fs::read(staging.join("writer-a-other-mine")).unwrap(), b"other");
+        assert_eq!(fs::read(abandoned.join("entry")).unwrap(), b"abandoned probe");
+        assert_eq!(staging.join("probe").read_dir().unwrap().count(), 1);
+        for dir in ["log", "snapshots", "live"] {
+            assert!(root.path().join(dir).is_dir());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_share_refuses_links_in_share_paths() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("tmp")).unwrap();
+        fs::write(outside.path().join("entry"), b"outside").unwrap();
+        symlink(outside.path(), root.path().join("log")).unwrap();
+        symlink(outside.path().join("entry"), root.path().join("HEAD")).unwrap();
+        let share = LocalShare::new(root.path());
+        assert!(share.read("log/entry", 10).is_err());
+        assert!(share.read("HEAD", 10).is_err());
+        assert!(share.replace("writer-a", "log/entry", b"hint").is_err());
+        assert!(share.replace("writer-a", "HEAD", b"hint").is_err());
+        assert!(share.publish("writer-a", "log/new", b"entry").is_err());
+        assert!(!outside.path().join("new").exists());
+        assert_eq!(fs::read(outside.path().join("entry")).unwrap(), b"outside");
+    }
+}

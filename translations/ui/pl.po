@@ -3031,7 +3031,7 @@ msgstr "Rozstaw przewiązek"
 msgid "Bring in renamed"
 msgstr "Uwzględnij elementy o zmienionych nazwach"
 
-#: crates/core/src/model.rs:7276
+#: crates/core/src/model.rs:7282
 msgid "Bringing the project up to date"
 msgstr "Aktualizowanie projektu"
 
@@ -7036,7 +7036,7 @@ msgstr "Wyburzenie"
 msgid "Density"
 msgstr "Gęstość"
 
-#: crates/core/src/commands.rs:21158
+#: crates/core/src/commands.rs:21200
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -7135,7 +7135,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:20951
+#: crates/core/src/commands.rs:20993
 #: crates/ui-egui/src/draw.rs:704
 #: crates/ui-egui/src/editor/document.rs:783
 #: crates/ui-egui/src/editor/document.rs:828
@@ -18479,7 +18479,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Właściwości nad Przeglądarką projektu po lewej stronie, wszystkie panele i narzędzia ponownie widoczne jak na początku"
 
 #: crates/core/src/commands.rs:936
-#: crates/core/src/commands.rs:12909
+#: crates/core/src/commands.rs:12951
 #: crates/ui-egui/src/lib.rs:5909
 msgid "Property Line"
 msgstr "Linia graniczna działki"
@@ -18825,7 +18825,7 @@ msgstr "Odczytywanie komponentów"
 msgid "Reading doors and windows"
 msgstr "Odczytywanie drzwi i okien"
 
-#: crates/core/src/model.rs:7244
+#: crates/core/src/model.rs:7250
 msgid "Reading elements"
 msgstr "Odczytywanie elementów"
 
@@ -18875,7 +18875,7 @@ msgstr "Odczytywanie pliku"
 msgid "Reading the points"
 msgstr "Odczytywanie punktów"
 
-#: crates/core/src/model.rs:7288
+#: crates/core/src/model.rs:7294
 msgid "Reading the project"
 msgstr "Odczytywanie projektu"
 
@@ -25586,7 +25586,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} trójkąty)"
 
 #: crates/core/src/commands.rs:986
-#: crates/core/src/commands.rs:12951
+#: crates/core/src/commands.rs:12993
 msgid "Toposolid"
 msgstr "Bryła topograficzna"
 
@@ -26279,7 +26279,7 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:21537
+#: crates/core/src/commands.rs:21579
 msgid "Unnamed"
 msgstr "Bez nazwy"
 

@@ -1,0 +1,193 @@
+//! Exercise the public client and actual filesystem through independent handles.
+
+use super::*;
+use crate::engine::Session;
+use crate::model::Id;
+use serde_json::{Value, json};
+use std::fs;
+
+fn example() -> (tempfile::TempDir, Folder, Id) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = Session::new();
+    let id = session.model.next_id;
+    session.execute("wall", &json!({"points":[[0,0],[3000,0]]})).unwrap();
+    let client = Folder::create_at(dir.path(), (*session.model).clone()).unwrap();
+    (dir, client, id)
+}
+
+fn step(id: Id) -> Batch {
+    Batch::Commands(vec![("move".into(), json!({"ids":[id],"by":[0,1]}))])
+}
+
+fn tamper(root: &Path, file: &str, modify: impl FnOnce(&mut Value)) {
+    let path = root.join(file);
+    let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    modify(&mut data);
+    fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
+}
+
+#[test]
+fn central_folder_reopens_the_snapshot_and_replays_later_changes() {
+    let (dir, mut client, id) = example();
+    let mut following = Folder::open_at(dir.path()).unwrap();
+    for version in 1..=EVERY + 1 {
+        let reply = client.submit("writer", version - 1, step(id)).unwrap().unwrap();
+        assert_eq!(reply.version, version);
+    }
+    assert!(dir.path().join(project(EVERY)).is_file());
+    let mut latest = Folder::open_at(dir.path()).unwrap();
+    assert_eq!(latest.central().floor(), EVERY);
+    following.refresh().unwrap();
+    assert_eq!(latest.version(), EVERY + 1);
+    assert_eq!(latest.central().head(), following.central().head());
+    assert_eq!(latest.central().head(), client.central().head());
+    // An edit based on the version before a checkpoint has the same conflict
+    // information whether we opened at that checkpoint or followed the log.
+    let before = EVERY - 1;
+    let clash = latest.submit("late", before, step(id)).unwrap();
+    assert!(matches!(clash, Err(Rejected::Conflict { .. })));
+    assert_eq!(clash, following.submit("late", before, step(id)).unwrap());
+    fs::remove_file(dir.path().join("HEAD")).unwrap();
+    let from_zero = Folder::open_at(dir.path()).unwrap();
+    assert_eq!(from_zero.central().floor(), 0);
+    assert_eq!(from_zero.central().head(), client.central().head());
+}
+
+#[test]
+fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
+    let (dir, mut client, id) = example();
+    let root = dir.path();
+    let current = fs::read(root.join("HEAD")).unwrap();
+    let marker = root.join("tmp/reader-unfinished");
+    fs::write(&marker, b"keep until a successful join").unwrap();
+    let refused = |field: &str| {
+        assert!(Folder::open(LocalShare::new(root), "reader").is_err(), "accepted invalid {field}");
+        assert!(marker.is_file());
+    };
+    for (field, value) in [("format", json!(FORMAT + 1)), ("folder_format", json!(2)), ("min_app", json!("different"))] {
+        tamper(root, "HEAD", |h| h[field] = value);
+        refused(field);
+        fs::write(root.join("HEAD"), &current).unwrap();
+    }
+    client.submit("first", 0, step(id)).unwrap().unwrap();
+    fs::write(root.join("HEAD"), &current).unwrap();
+    let original = fs::read(root.join(log(1))).unwrap();
+    for (field, value) in [
+        ("format", json!(FORMAT + 1)),
+        ("build", json!("another")),
+        ("version", json!(2)),
+        ("base", json!(1)),
+        ("prev", json!("incorrect")),
+        ("unexpected", json!(true)),
+    ] {
+        tamper(root, &log(1), |e| {
+            if matches!(field, "version" | "base") {
+                e["change"][field] = value;
+            } else {
+                e[field] = value;
+            }
+        });
+        refused(field);
+        fs::write(root.join(log(1)), &original).unwrap();
+    }
+    fs::remove_file(root.join("HEAD")).unwrap();
+    tamper(root, &record(0), |e| e["head"]["min_app"] = json!("another"));
+    refused("initial checkpoint build");
+}
+
+#[test]
+fn central_folder_detects_an_edited_predecessor_and_partial_json() {
+    let (dir, mut client, id) = example();
+    let root = dir.path();
+    client.submit("first", 0, step(id)).unwrap().unwrap();
+    client.submit("second", 1, step(id)).unwrap().unwrap();
+    let original = fs::read(root.join(log(1))).unwrap();
+    tamper(root, &log(1), |e| e["change"]["author"] = json!("changed"));
+    assert!(Folder::open_at(root).err().unwrap().contains("version 2"));
+    fs::write(root.join(log(1)), &original[..original.len() / 2]).unwrap();
+    assert!(Folder::open_at(root).is_err());
+    fs::remove_file(root.join(log(1))).unwrap();
+    assert!(Folder::open_at(root).is_err());
+}
+
+#[test]
+fn central_folder_skips_noops_and_names_the_author_of_a_bad_head() {
+    let (dir, mut client, id) = example();
+    let noop = client.submit("read", 0, Batch::Commands(Vec::new())).unwrap().unwrap();
+    assert_eq!(noop.version, 0);
+    assert!(!dir.path().join(log(1)).exists());
+    client.submit("first", 0, step(id)).unwrap().unwrap();
+    assert!(matches!(client.submit("other", 0, step(id)).unwrap(), Err(Rejected::Conflict { .. })));
+    assert!(!dir.path().join(log(2)).exists());
+    let mut reader = Folder::open_at(dir.path()).unwrap();
+    assert_ne!(client.writer(), reader.writer());
+    assert_eq!(reader.version(), 1);
+    // Fail both the commit check and the check of the prior head. Passing an
+    // invalid model to execute would trip its independent test oracle first.
+    reader.central.check = |_| Err("invalid settings".into());
+    let Err(Rejected::Invalid { error, .. }) = reader.submit("second", 1, step(id)).unwrap() else { panic!("expected rejection") };
+    assert!(error.contains("version 1 by first"), "{error}");
+    assert!(!dir.path().join(log(2)).exists());
+}
+
+#[test]
+fn central_folder_can_finish_an_interrupted_creation_only_for_the_same_project() {
+    let (dir, client, _) = example();
+    let root = dir.path();
+    let original = fs::read(root.join(project(0))).unwrap();
+    fs::remove_file(root.join(record(0))).unwrap();
+    fs::remove_file(root.join("HEAD")).unwrap();
+    assert!(Folder::open_at(root).is_err());
+    assert!(Folder::create_at(root, (*Session::new().model).clone()).is_err());
+    assert!(!root.join(record(0)).exists());
+    let recovered = Folder::create_at(root, (*client.central().head()).clone()).unwrap();
+    assert_eq!(fs::read(root.join(project(0))).unwrap(), original);
+    assert_eq!(recovered.central().head(), client.central().head());
+    assert_eq!(Folder::open_at(root).unwrap().central().head(), client.central().head());
+}
+
+#[test]
+fn central_folder_never_fills_a_gap_in_the_advertised_log() {
+    let (dir, mut writer, id) = example();
+    let mut follower = Folder::open_at(dir.path()).unwrap();
+    writer.submit("first", 0, step(id)).unwrap().unwrap();
+    fs::remove_file(dir.path().join(log(1))).unwrap();
+    assert!(follower.submit("other", 0, step(id)).is_err());
+    assert!(!dir.path().join(log(1)).exists());
+    assert_eq!(follower.version(), 0);
+}
+
+#[test]
+fn central_folder_reports_a_staging_failure_before_publication() {
+    let (dir, mut writer, id) = example();
+    let tmp = dir.path().join("tmp");
+    let keep = dir.path().join("kept");
+    fs::rename(&tmp, &keep).unwrap();
+    fs::write(&tmp, b"blocked").unwrap();
+    assert!(matches!(writer.submit("writer", 0, step(id)), Err(SubmitError::Failed(_))));
+    assert!(writer.pending.is_none());
+    assert!(!dir.path().join(log(1)).exists());
+    fs::remove_file(&tmp).unwrap();
+    fs::rename(keep, tmp).unwrap();
+    assert_eq!(writer.submit("writer", 0, step(id)).unwrap().unwrap().version, 1);
+}
+
+#[test]
+fn central_folder_recognizes_newer_head_with_unknown_fields() {
+    let (dir, _client, _) = example();
+    tamper(dir.path(), "HEAD", |h| {
+        h["folder_format"] = json!(FOLDER_FORMAT + 1);
+        h["new_field"] = json!(true);
+    });
+    let why = Folder::open_at(dir.path()).err().unwrap();
+    assert!(why.contains("saved by a newer BIMCraft"), "{why}");
+}
+
+#[test]
+fn central_folder_declines_history_beyond_the_recovery_window_before_reading() {
+    let (_dir, mut client, id) = example();
+    client.central.version = RECOVERY_ENTRIES + 1;
+    client.central.floor = client.central.version;
+    let reply = client.submit("late", 0, step(id)).unwrap();
+    assert!(matches!(reply, Err(Rejected::Stale { base: 0, floor }) if floor == RECOVERY_ENTRIES + 1));
+}

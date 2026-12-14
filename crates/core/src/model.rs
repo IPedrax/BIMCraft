@@ -7215,6 +7215,12 @@ impl Model {
     /// whole read must take (from before pens, of a newer format, not an object, or with an element that fails even so), so its
     /// error, and what it leaves out, are what they always were. The other way is the oracle (`a_file_read_on_every_core_..`).
     pub(crate) fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+        Self::read_parts(text, budget)?.map(|parts| Self::after_read(parts, budget)).transpose()
+    }
+
+    /// The budgeted project reader before migration or repairs. A same-build central
+    /// checkpoint must restore the model exactly, even when a value looks like a legacy default.
+    pub(crate) fn read_parts(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
         use crate::lenient;
         use rayon::prelude::*;
         use serde_json::Value;
@@ -7294,7 +7300,7 @@ impl Model {
         }
         let Ok(mut rest) = Model::read_rest(&mut v, left_out, budget) else { return Ok(None) };
         rest.0.elements = elements;
-        Model::after_read(rest, budget).map(Some)
+        Ok(Some(rest))
     }
 
     /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into.
