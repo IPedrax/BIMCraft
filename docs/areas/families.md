@@ -1806,11 +1806,12 @@ component makes (`engine.rs`, under `cfg(test)`).
 
 Where some of a host's shared instances can't be worked out for now (a shared instance's values or place fail, or the
 nested builds run out: `Family::shared_instances_whole` says which paths), the rest are made and brought up to date as
-usual, and the elements under the failing paths are kept as they were, with their tags; one whose instance is really gone,
-or its `visible` off, goes. A failing instance of a family that isn't shared is none of these. Where a component's own
-values fail, all of its elements are kept but those whose instance its family no longer places. On reading a file, which
-holds none of these elements, those under a failing path aren't made until they work out again; the tags on them are kept,
-pointing at the GUID the element will have, and find it again then.
+usual (a shared instance that stands though what it nests can't be placed is brought up to date), and the elements under
+the failing paths are kept as they were, with their tags; one whose instance is really gone, or its `visible` off, goes. A
+failing instance of a family that isn't shared is none of these. Where a component's own values fail, all of its elements
+are kept but those whose instance its family no longer places. Such a state only passes: a command that leads to it is
+refused by the model's checks, which build each component (a value under which a nested instance can't be worked out is
+refused, and the elements and tags stay as they were), so a file, and what a Co-Work host sends whole, never holds it.
 
 - **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
   (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is
