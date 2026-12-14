@@ -289,7 +289,7 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::VoiceOutlet => "voiceoutlet",
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
-        C::Annotation => "annotation",
+        C::Annotation | C::TitleBlock => "annotation",
         C::Door | C::Window => return None,
     })
 }

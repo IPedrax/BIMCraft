@@ -178,12 +178,17 @@ fn nested_drawn(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, wh
 pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
     // An annotation family is a sheet of paper: its frame is Width by Height, not the size of what happens to be drawn on it.
     // A symbol past that edge is clipped until Width or Height says otherwise, as a sheet's is.
-    if family.is_annotation() {
+    // A title block's is its type's paper, Sheet Width by Sheet Height.
+    if family.is_paper() {
         let size = |name: &str, default: f64| match values.get(name) {
             Some(Val::Number(x)) if x.is_finite() && *x > 1.0 => *x,
             _ => default,
         };
-        let (width, height) = (size("Width", 200.0), size("Height", 150.0));
+        let (width, height) = if family.is_title_block() {
+            (size(crate::family::title_block::SHEET_WIDTH, 420.0), size(crate::family::title_block::SHEET_HEIGHT, 297.0))
+        } else {
+            (size("Width", 200.0), size("Height", 150.0))
+        };
         return ([0.0, 0.0, 0.0], [width, height, 0.0]);
     }
     let mut every = family.clone();
@@ -228,7 +233,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
         }
     }
-    let room: (P3, P3) = if family.is_annotation() {
+    let room: (P3, P3) = if family.is_paper() {
         // Its paper, 20 mm around it: a click across the canvas makes a line of paper millimetres, not metres.
         ([lo[0] - 20.0, lo[1] - 20.0, lo[2] - 20.0], [hi[0] + 20.0, hi[1] + 20.0, hi[2] + 20.0])
     } else {
@@ -254,7 +259,9 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         planes.insert(m.insert(Element::RefPlane(plane)), p.guid);
     }
     let mut elevations = Vec::new();
-    for side in Side::ALL {
+    // A drawing on paper (an annotation family, a title block) has no sides to look at: no elevations, and no marks of them
+    // to frame its plan round.
+    for side in Side::ALL.into_iter().filter(|_| !family.is_paper()) {
         let (l, r) = (side.looking(), side.right());
         let corners = [P2(room.0[0], room.0[1]), P2(room.1[0], room.0[1]), P2(room.1[0], room.1[1]), P2(room.0[0], room.1[1])];
         let back = corners.iter().map(|c| c.dot(l)).fold(f64::INFINITY, f64::min) - OUTSIDE;
@@ -474,7 +481,11 @@ impl Staged {
     /// View `which` drawn as [`draw_lines`](Self::draw_lines) draws it, from frame `fitted` ([`fitted`](Self::fitted)), `zoom`
     /// times as close, moved `pan` mm.
     pub fn draw_lines_at(&mut self, which: Which, fitted: View, zoom: f64, pan: P2) -> Result<Lines, String> {
-        let n = (crate::sheet::DENSITY / fitted.scale).clamp(1.0, 1e5);
+        // A drawing on paper letters its planes' names one size on screen at any zoom, as Revit's does; a model family's, at
+        // the frame's scale, as a plan at its scale.
+        let paper = self.elevations.is_empty();
+        let shown = if paper { fitted.scale * zoom.clamp(0.05, 50.0) } else { fitted.scale };
+        let n = (crate::sheet::DENSITY / shown).clamp(1e-3, 1e5);
         if let Some(g) = self.view_id(which).and_then(|id| self.model.elements.get_mut(id)).and_then(crate::graphics::graphics_mut) {
             g.scale = Some(n);
         }

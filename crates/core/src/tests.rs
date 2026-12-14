@@ -2901,6 +2901,17 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [1000, 0]}], "sweep": {"profile": [{"start": [-1e300, 0], "end": [1e300, 0]}, {"start": [1e300, 0], "end": [0, 1e300]}, {"start": [0, 1e300], "end": [-1e300, 0]}], "nope": 1}}]}),
         json!({"name": "F", "options": "x"}),
         json!({"name": "F", "options": [null, 1]}),
+        // A family's own styles, hostile.
+        json!({"name": "S", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1, 0]], "style": "x".repeat(10_000)}],
+            "line_styles": {"": {"pen": -1}, "x": {"pen": 99999, "pattern": "\u{0}"}}, "line_patterns": {"Solid": [{"dash": f64::NAN}]},
+            "fill_patterns": {"F": {"lines": [{"angle": f64::INFINITY, "spacing": 0}]}}, "region_types": {"R": {"foreground": "Nope"}}}),
+        json!({"name": "S", "types": {"A": {}}, "line_styles": [1, 2], "line_patterns": "x", "fill_patterns": null, "region_types": {"R": 5}}),
+        // A title block's paper and options, hostile.
+        json!({"name": "T", "category": "title_block", "types": {"A": {"Sheet Width": 1e308, "Sheet Height": "x"}, "B": {"Sheet Width": "A".repeat(100_000)}},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": f64::NAN}, {"name": "Sheet Height", "kind": "length", "formula": "Sheet Width * 1e300"}],
+            "options": {"drawing_area": [[f64::MAX, "Sheet Width * 1e300"], ["Nope", null]], "folding_marks": "x"}}),
+        json!({"name": "T", "category": "title_block", "types": {"A": {}}, "options": {"drawing_area": [[0, 0], ["Sheet Width", "Sheet Height"], [1, 1]], "folding_marks": false},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": -1}, {"name": "Sheet Height", "kind": "length", "instance": true, "value": 297}]}),
         json!({"name": "", "delete": true, "rename": ""}),
         json!({"name": "Outlet", "parameter": {"name": "X", "kind": "familytype", "of": "nowhere", "shared": 5, "group": [], "rename": ""}}),
         json!({"name": "Outlet", "parameter": {"name": "Load", "instance": true, "rename": "Width", "reporting": true, "kind": "integer"}}),

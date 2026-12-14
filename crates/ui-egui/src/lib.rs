@@ -3269,6 +3269,17 @@ impl BimApp {
     }
 
     fn keys(&mut self, ctx: &Context) {
+        // A family's text being written on its canvas takes the keys as a note does (`editor/writing.rs`).
+        if self.text_type_dialog.is_none()
+            && !ctx.egui_wants_keyboard_input()
+            && self.active_family().is_some_and(|ed| ed.writing.is_some() && !ed.modal())
+        {
+            let model = std::sync::Arc::clone(&self.session.model);
+            if let Some(ed) = self.active_family_mut() {
+                ed.write_keys(ctx, &model);
+            }
+            return;
+        }
         // A note being written takes the keys, but for a field's that has them; another tool finishes it.
         if self.note_edit.is_some() {
             if !matches!(self.tool, Tool::Text | Tool::Modify) {
