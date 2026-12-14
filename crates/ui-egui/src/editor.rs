@@ -13,6 +13,7 @@ pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
 mod find_replace;
+pub(crate) mod groups;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
 pub(crate) mod line_tool;
@@ -717,6 +718,14 @@ pub(crate) struct FamilyEditor {
     pub(crate) writing: Option<writing::Writing>,
     /// Edit Label, open on one of its labels (`edit_label.rs`).
     pub(crate) label_dialog: Option<edit_label::EditLabel>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat them (`family/groups.rs`, `editor/groups.rs`).
+    pub(crate) groups: Vec<bimcraft_core::family::groups::Group>,
+    pub(crate) arrays: Vec<bimcraft_core::family::groups::GroupArray>,
+    /// Edit Group, on: the group edited, and the draft as it was when the edit began.
+    pub(crate) group_edit: Option<groups::GroupEdit>,
+    /// Array's dialog and what it holds, kept from one Array to the next as the project's; `array_asking` while it is open.
+    pub(crate) arraying: crate::array::Options,
+    pub(crate) array_asking: bool,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -902,6 +911,11 @@ impl FamilyEditor {
             text_type_open: false,
             writing: None,
             label_dialog: None,
+            groups: f.groups.clone(),
+            arrays: f.arrays.clone(),
+            group_edit: None,
+            arraying: Default::default(),
+            array_asking: false,
         };
         if f.category.is_paper() {
             // Its one view is the plan, drawn in its own millimetres.
@@ -1163,8 +1177,12 @@ impl FamilyEditor {
             line_patterns: self.styles.line_patterns.clone(),
             fill_patterns: self.styles.fill_patterns.clone(),
             region_types: self.styles.region_types.clone(),
+            groups: self.groups.clone(),
+            arrays: self.arrays.clone(),
             ..Family::default()
         };
+        // A symbol deleted is gone from its group; a group left empty goes, with its array.
+        family.prune_groups();
         self.options.apply(&mut family);
         Ok(family)
     }
@@ -1191,6 +1209,8 @@ impl FamilyEditor {
             map.insert("line_patterns".into(), json!(family.line_patterns));
             map.insert("fill_patterns".into(), json!(family.fill_patterns));
             map.insert("region_types".into(), json!(family.region_types));
+            map.insert("groups".into(), json!(family.groups));
+            map.insert("arrays".into(), json!(family.arrays));
             for (k, key) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
                 let v = map.remove(k).unwrap_or_else(|| json!([]));
                 map.insert(key.into(), v);
@@ -1845,6 +1865,29 @@ impl FamilyEditor {
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
+    }
+
+    /// The symbols as the browser lists them: one entry for each line style (a line's or an arc's; blank, Thin Lines), each
+    /// region's type (Masking Region on its own), and texts, labels and dots, each with the symbols in it by place. A family
+    /// made from a CAD drawing has thousands of lines: listed one by one, they buried the rest.
+    pub(crate) fn symbol_groups(&self) -> Vec<(String, Vec<usize>)> {
+        let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, y) in self.symbols.iter().enumerate() {
+            let named = |s: &str, none: &str| if s.trim().is_empty() { t(none).to_string() } else { s.to_string() };
+            let key = match y.part {
+                Part::Line | Part::Arc => named(&y.style, "Thin Lines"),
+                Part::Fill if y.fill_type == bimcraft_core::fills::MASKING => t("Masking Region").to_string(),
+                Part::Fill => {
+                    let kind = if y.fill_type.trim().is_empty() { &y.pattern } else { &y.fill_type };
+                    format!("{}: {}", t("Filled Region"), named(kind, "Solid fill"))
+                }
+                Part::Text if !y.parts.is_empty() => t("Label").to_string(),
+                Part::Text => t("Text").to_string(),
+                Part::Dot => t("Dot").to_string(),
+            };
+            out.entry(key).or_default().push(i);
+        }
+        out.into_iter().collect()
     }
 
     /// Form `i` taken one place up (`by` -1) or down (1) the list, which says what a void cuts (the forms listed above it),

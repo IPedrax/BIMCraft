@@ -115,7 +115,7 @@ impl Method {
         }
     }
 
-    fn fit(self) -> Fit {
+    pub(crate) fn fit(self) -> Fit {
         match self {
             Method::Increment | Method::Spread => Fit::Second,
             Method::Distribute => Fit::Last,
@@ -182,13 +182,150 @@ pub(crate) struct Numbers {
     pub angle: Option<f64>,
 }
 
+/// The fields of `o` read, lengths in `units`: the numbers its layout and method need, or what is wrong with them.
+pub(crate) fn numbers(o: &Options, units: bimcraft_core::units::Units) -> Result<Numbers, String> {
+    let whole = |s: &str, least: usize| s.trim().parse::<usize>().ok().filter(|n| *n >= least && *n <= core_array::MAX_ITEMS);
+    let spread = o.method == Method::Spread && o.mode != Mode::Elevate;
+    let count = if spread {
+        2
+    } else {
+        whole(&o.count, 2)
+            .ok_or_else(|| tf(msg!("The number is 2 to {}, the original among them."), &[&core_array::MAX_ITEMS.to_string()]))?
+    };
+    let rows = if o.mode == Mode::Matrix && !spread {
+        whole(&o.rows, 1).ok_or_else(|| t(msg!("The rows are a whole number, 1 or more.")).to_string())?
+    } else {
+        1
+    };
+    let spacing = match o.spacing.trim() {
+        "" => None,
+        s => Some(units.parse(s).filter(|d| d.is_finite() && d.abs() > TOL).ok_or_else(|| tf(msg!("`{}` is not a length"), &[s]))?),
+    };
+    let angle = match o.angle.trim().trim_end_matches('°') {
+        "" => None,
+        s => Some(
+            s.replace(',', ".")
+                .parse::<f64>()
+                .ok()
+                .filter(|a| a.is_finite() && a.abs() > 1e-6 && a.abs() <= 360.0)
+                .ok_or_else(|| tf(msg!("`{}` is not an angle from -360 to 360"), &[s]))?,
+        ),
+    };
+    match o.mode {
+        Mode::Elevate if spacing.is_none() => return Err(t(msg!("Type the rise: how much higher each copy is.")).into()),
+        Mode::Radial if spread && angle.is_none() => return Err(t(msg!("Type the angle between the items.")).into()),
+        Mode::Linear | Mode::Matrix | Mode::Path if spread && spacing.is_none_or(|s| s <= 0.0) => {
+            return Err(t(msg!("Type the spacing between the items.")).into());
+        }
+        _ => {}
+    }
+    if count.saturating_mul(rows) > core_array::MAX_ITEMS {
+        return Err(tf(msg!("At most {} items in all."), &[&core_array::MAX_ITEMS.to_string()]));
+    }
+    Ok(Numbers { count, rows, spacing, angle })
+}
+
+/// The Array dialog's form: the layouts `modes` offers and the methods as drawn tiles, the fields they need, Group and
+/// Associate, and what to click next. The project's Array and the Family Editor's share it.
+pub(crate) fn form(ui: &mut Ui, o: &mut Options, modes: &[Mode]) {
+    ui.label(RichText::new(t(msg!("Layout"))).strong());
+    ui.horizontal(|ui| {
+        for &mode in modes {
+            if tile(ui, o.mode == mode, t(mode.label()), t(mode.tip()), vec2(36.0, 36.0), |p, r, ink| {
+                crate::icons::paint(p, mode.icon(), r, ink)
+            })
+            .clicked()
+            {
+                o.mode = mode;
+                o.error = None;
+            }
+        }
+    });
+    if o.mode != Mode::Elevate {
+        ui.add_space(6.0);
+        ui.label(RichText::new(t(msg!("Method"))).strong());
+        ui.horizontal(|ui| {
+            for method in Method::ALL {
+                let mode = o.mode;
+                let label = format!("{}\n{}", t(method.label()), t(method.sub()));
+                if tile(ui, o.method == method, label, t(method.tip()), vec2(70.0, 40.0), |p, r, ink| diagram(p, r, mode, method, ink))
+                    .clicked()
+                {
+                    o.method = method;
+                    o.error = None;
+                }
+            }
+        });
+    }
+    ui.add_space(8.0);
+    let spread = o.method == Method::Spread && o.mode != Mode::Elevate;
+    egui::Grid::new("array-fields").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        if !spread {
+            let l = ui.label(t(msg!("Number:")));
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.count).id(egui::Id::new("array-count"))).labelled_by(l.id);
+            ui.end_row();
+        }
+        if o.mode == Mode::Matrix && !spread {
+            let l = ui.label(t(msg!("Rows:")));
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.rows).id(egui::Id::new("array-rows"))).labelled_by(l.id);
+            ui.end_row();
+        }
+        let spacing = match (o.mode, spread) {
+            (Mode::Elevate, _) => Some(msg!("Rise:")),
+            (Mode::Radial, _) => None,
+            (_, true) => Some(msg!("Spacing:")),
+            _ => None,
+        };
+        if let Some(label) = spacing {
+            let l = ui.label(t(label));
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.spacing).id(egui::Id::new("array-spacing"))).labelled_by(l.id);
+            ui.end_row();
+        }
+        if o.mode == Mode::Radial {
+            let label = match o.method {
+                Method::Increment | Method::Spread => msg!("Angle between:"),
+                Method::Distribute | Method::DistributeLess => msg!("Angle in all:"),
+            };
+            let l = ui.label(t(label));
+            ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.angle).id(egui::Id::new("array-angle")).hint_text("°"))
+                .labelled_by(l.id);
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.checkbox(&mut o.group, t(msg!("Group and Associate"))).on_hover_text(t(msg!(
+            "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
+        )));
+    if o.mode == Mode::Path {
+        ui.checkbox(&mut o.rotate, t(msg!("Rotate with Path")));
+    }
+    ui.add_space(4.0);
+    let next = match (o.mode, o.method) {
+        (Mode::Elevate, _) => msg!("OK makes the copies at once, each the rise above the one before."),
+        (Mode::Radial, Method::Spread) => msg!("Then click the centre, the angle's start and how far the items reach."),
+        (Mode::Radial, _) if !o.angle.trim().is_empty() => {
+            msg!("Then click the centre: the angle typed turns the items from where they are.")
+        }
+        (Mode::Radial, _) => msg!("Then click the centre, the angle's start and its end."),
+        (Mode::Matrix, _) => msg!("Then click a start point, a point along the columns, and one along the rows."),
+        (Mode::Path, Method::Increment) => msg!("Then click the line to follow, and where the second item goes on it."),
+        (Mode::Path, _) => msg!("Then click the line to follow: the items go along it from its end nearest the selection."),
+        (Mode::Linear, _) => msg!("Then click a start point, and where the spacing reaches."),
+    };
+    ui.add(egui::Label::new(RichText::new(t(next)).weak()).wrap());
+    if let Some(e) = &o.error {
+        ui.add_space(4.0);
+        ui.colored_label(pal().error, e);
+    }
+}
+
 /// The direction `v` turns, degrees counter-clockwise from east.
-fn heading(v: P2) -> f64 {
+pub(crate) fn heading(v: P2) -> f64 {
     v.1.atan2(v.0).to_degrees()
 }
 
 /// How many fit, `spacing` apart, in `reach`: the first and one for each spacing, at most the most an array holds.
-fn fitting(reach: f64, spacing: f64) -> usize {
+pub(crate) fn fitting(reach: f64, spacing: f64) -> usize {
     if !(reach.is_finite() && spacing > 0.0) {
         return 1;
     }
@@ -340,47 +477,7 @@ impl BimApp {
 
     /// The dialog's fields read: the numbers it needs for its layout and method, or what is wrong with them.
     pub(crate) fn array_numbers(&self) -> Result<Numbers, String> {
-        let o = &self.arraying;
-        let m = &self.session.model;
-        let whole = |s: &str, least: usize| s.trim().parse::<usize>().ok().filter(|n| *n >= least && *n <= core_array::MAX_ITEMS);
-        let spread = o.method == Method::Spread && o.mode != Mode::Elevate;
-        let count = if spread {
-            2
-        } else {
-            whole(&o.count, 2)
-                .ok_or_else(|| tf(msg!("The number is 2 to {}, the original among them."), &[&core_array::MAX_ITEMS.to_string()]))?
-        };
-        let rows = if o.mode == Mode::Matrix && !spread {
-            whole(&o.rows, 1).ok_or_else(|| t(msg!("The rows are a whole number, 1 or more.")).to_string())?
-        } else {
-            1
-        };
-        let spacing = match o.spacing.trim() {
-            "" => None,
-            s => Some(m.units.parse(s).filter(|d| d.is_finite() && d.abs() > TOL).ok_or_else(|| tf(msg!("`{}` is not a length"), &[s]))?),
-        };
-        let angle = match o.angle.trim().trim_end_matches('°') {
-            "" => None,
-            s => Some(
-                s.replace(',', ".")
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|a| a.is_finite() && a.abs() > 1e-6 && a.abs() <= 360.0)
-                    .ok_or_else(|| tf(msg!("`{}` is not an angle from -360 to 360"), &[s]))?,
-            ),
-        };
-        match o.mode {
-            Mode::Elevate if spacing.is_none() => return Err(t(msg!("Type the rise: how much higher each copy is.")).into()),
-            Mode::Radial if spread && angle.is_none() => return Err(t(msg!("Type the angle between the items.")).into()),
-            Mode::Linear | Mode::Matrix | Mode::Path if spread && spacing.is_none_or(|s| s <= 0.0) => {
-                return Err(t(msg!("Type the spacing between the items.")).into());
-            }
-            _ => {}
-        }
-        if count.saturating_mul(rows) > core_array::MAX_ITEMS {
-            return Err(tf(msg!("At most {} items in all."), &[&core_array::MAX_ITEMS.to_string()]));
-        }
-        Ok(Numbers { count, rows, spacing, angle })
+        numbers(&self.arraying, self.session.model.units)
     }
 
     /// The Array dialog, while it asks.
@@ -391,94 +488,7 @@ impl BimApp {
         let (mut ok, mut cancel) = (false, false);
         let o = &mut self.arraying;
         let r = Modal::new(egui::Id::new("array-how"), t("Array")).width(470.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(t(msg!("Layout"))).strong());
-                ui.horizontal(|ui| {
-                    for mode in Mode::ALL {
-                        if tile(ui, o.mode == mode, t(mode.label()), t(mode.tip()), vec2(36.0, 36.0), |p, r, ink| crate::icons::paint(p, mode.icon(), r, ink))
-                            .clicked()
-                        {
-                            o.mode = mode;
-                            o.error = None;
-                        }
-                    }
-                });
-                if o.mode != Mode::Elevate {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(t(msg!("Method"))).strong());
-                    ui.horizontal(|ui| {
-                        for method in Method::ALL {
-                            let mode = o.mode;
-                            let label = format!("{}\n{}", t(method.label()), t(method.sub()));
-                            if tile(ui, o.method == method, label, t(method.tip()), vec2(70.0, 40.0), |p, r, ink| diagram(p, r, mode, method, ink)).clicked() {
-                                o.method = method;
-                                o.error = None;
-                            }
-                        }
-                    });
-                }
-                ui.add_space(8.0);
-                let spread = o.method == Method::Spread && o.mode != Mode::Elevate;
-                egui::Grid::new("array-fields").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-                    if !spread {
-                        let l = ui.label(t(msg!("Number:")));
-                        ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.count).id(egui::Id::new("array-count"))).labelled_by(l.id);
-                        ui.end_row();
-                    }
-                    if o.mode == Mode::Matrix && !spread {
-                        let l = ui.label(t(msg!("Rows:")));
-                        ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.rows).id(egui::Id::new("array-rows"))).labelled_by(l.id);
-                        ui.end_row();
-                    }
-                    let spacing = match (o.mode, spread) {
-                        (Mode::Elevate, _) => Some(msg!("Rise:")),
-                        (Mode::Radial, _) => None,
-                        (_, true) => Some(msg!("Spacing:")),
-                        _ => None,
-                    };
-                    if let Some(label) = spacing {
-                        let l = ui.label(t(label));
-                        ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.spacing).id(egui::Id::new("array-spacing")))
-                            .labelled_by(l.id);
-                        ui.end_row();
-                    }
-                    if o.mode == Mode::Radial {
-                        let label = match o.method {
-                            Method::Increment | Method::Spread => msg!("Angle between:"),
-                            Method::Distribute | Method::DistributeLess => msg!("Angle in all:"),
-                        };
-                        let l = ui.label(t(label));
-                        ui.add_sized(vec2(90.0, 20.0), TextEdit::singleline(&mut o.angle).id(egui::Id::new("array-angle")).hint_text("°"))
-                            .labelled_by(l.id);
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(4.0);
-                ui.checkbox(&mut o.group, t(msg!("Group and Associate"))).on_hover_text(t(msg!(
-                    "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
-                )));
-                if o.mode == Mode::Path {
-                    ui.checkbox(&mut o.rotate, t(msg!("Rotate with Path")));
-                }
-                ui.add_space(4.0);
-                let next = match (o.mode, o.method) {
-                    (Mode::Elevate, _) => msg!("OK makes the copies at once, each the rise above the one before."),
-                    (Mode::Radial, Method::Spread) => msg!("Then click the centre, the angle's start and how far the items reach."),
-                    (Mode::Radial, _) if !o.angle.trim().is_empty() => {
-                        msg!("Then click the centre: the angle typed turns the items from where they are.")
-                    }
-                    (Mode::Radial, _) => msg!("Then click the centre, the angle's start and its end."),
-                    (Mode::Matrix, _) => msg!("Then click a start point, a point along the columns, and one along the rows."),
-                    (Mode::Path, Method::Increment) => msg!("Then click the line to follow, and where the second item goes on it."),
-                    (Mode::Path, _) => msg!("Then click the line to follow: the items go along it from its end nearest the selection."),
-                    (Mode::Linear, _) => msg!("Then click a start point, and where the spacing reaches."),
-                };
-                ui.add(egui::Label::new(RichText::new(t(next)).weak()).wrap());
-                if let Some(e) = &o.error {
-                    ui.add_space(4.0);
-                    ui.colored_label(pal().error, e);
-                }
-            });
+            crate::popup::body(ui, |ui| form(ui, o, &Mode::ALL));
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(UiLayout::right_to_left(Align::Min), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();

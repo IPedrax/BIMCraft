@@ -32,8 +32,9 @@ fn num(e: &Expr) -> f64 {
     }
 }
 
+/// Line on a 2D family's Create tab; Symbolic Line on a component's Annotate tab.
 fn line_tool(h: &mut Harness<BimApp>, label: &str) {
-    press(h, "Annotate");
+    press(h, if label == "Line" { "Create" } else { "Annotate" });
     h.get_all_by_label(label).find(|n| n.accesskit_node().role() == Role::Button).expect("the tool's button").click();
     h.run();
 }
@@ -45,6 +46,7 @@ fn an_annotation_familys_line_draws_the_draw_panels_shapes_in_the_style_chosen()
     assert!(editor(&h).drawing_lines());
     assert!(h.query_all_by_label("Modify | Place Lines").count() > 0, "its contextual tab");
     assert!(h.query_by_label("Arc").is_none(), "no Arc button of its own: the Draw panel's arcs");
+    assert!(h.query_by_label("Annotate").is_none(), "a 2D family has no Annotate tab: its tools are on Create");
     // Line Style, from the project's.
     h.get_by_label("Line Style").click();
     h.run();
@@ -104,7 +106,7 @@ fn a_component_familys_symbolic_line_draws_in_its_plan() {
 #[test]
 fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let mut h = family(Category::Annotation);
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     press(&mut h, "Masking Region");
     assert!(editor(&h).sketching(), "sketch mode");
     assert_eq!(editor(&h).sketch.as_ref().unwrap().region_type, "Masking");
@@ -120,7 +122,7 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     assert_eq!(fill.rings.len(), 1);
     assert_eq!(fill.rings[0].len(), 4);
     // Filled Region: its type picked in Properties while it is sketched.
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     press(&mut h, "Filled Region");
     assert_eq!(editor(&h).sketch.as_ref().unwrap().region_type, "");
     shape(&mut h, "Rectangle");
@@ -131,4 +133,16 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let made = symbols(&h);
     assert_eq!(made.len(), 2);
     assert_eq!(made[1].fill.as_ref().unwrap().type_name, None, "the default type");
+}
+
+#[test]
+fn a_line_along_a_guide_ends_where_clicked_with_snap_to_coordinates_off() {
+    let mut h = family(Category::Annotation);
+    line_tool(&mut h, "Line");
+    // Level from its start, on the horizontal guide: its end where the pointer is, not on a hidden 10 mm grid.
+    click_family(&mut h, [0.0, 60.0, 0.0]);
+    click_family(&mut h, [37.0, 60.0, 0.0]);
+    let made = symbols(&h);
+    let end = made[0].line.last().map(|p| num(&p[0])).unwrap();
+    assert!((end - 37.0).abs() < 0.5, "{end}");
 }

@@ -314,6 +314,22 @@ impl BimApp {
     /// Whether the two letters in `typed` are one of the family document's shortcuts, which it then does.
     fn family_shortcut(&mut self) -> bool {
         let action = self.shortcuts.action_for_text(&self.typed);
+        // Create Group, Array and Ungroup, on the symbols selected (`groups.rs`).
+        if matches!(self.typed.as_str(), "GP" | "AR" | "UG")
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.sketch.is_none()
+        {
+            let said = match self.typed.as_str() {
+                "GP" => ed.create_group().err(),
+                "AR" => ed.array_start().err(),
+                _ => ed.ungroup(),
+            };
+            if let Some(e) = said {
+                self.status = crate::Status { text: e, error: true };
+            }
+            return true;
+        }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)

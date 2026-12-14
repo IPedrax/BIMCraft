@@ -89,7 +89,7 @@ annotation family: it is two-dimensional.
 The category is called **Generic Annotation** everywhere: New Family, the Project Browser and the
 family document's title.
 
-In Annotate:
+On the Create tab (a 2D family has no Annotate tab), its Detail panel:
 
 - **Line** — the project's Detail Line (`editor/line_tool.rs`): its contextual tab "Modify | Place Lines" has Line Style
   (the family's own and the project's) and the Draw panel's shapes (Line, Rectangle, Inscribed and Circumscribed Polygon,
@@ -145,7 +145,12 @@ first change.
 otherwise rounds a free point to 10 mm, which is far too coarse in a family, so its Snaps has a
 separate **Snap to coordinates** with a **Step** in millimetres. The step is **1 mm** by default and
 the switch is off: with nothing to snap to, a point follows the cursor exactly. Turn it on to round
-free points to the chosen step.
+free points to the chosen step. The same holds on an angle guide (the dashed line along 0°, 45° and the
+rest from the last point), which the engine rounds to the nearest 10 mm along it: a family's point
+there is as far along as the cursor, or the step's multiple with the switch on; and in a sketch
+(Filled Region, Masking Region, a form's), whose free points had kept the engine's 10 mm
+(`views::family_found`, which every snap in the family's plan and sketches goes through). Each lands
+on a micron, so a pixel's floating noise is no length.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
 grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
@@ -153,6 +158,11 @@ the start, middle and end of an arc. Drag a grip to change only it, or the symbo
 all its grips. The selected symbol's Properties are shown in Properties. A label naming a parameter
 the family does not have no longer blanks the view: it draws `{Parameter}` as a placeholder, and
 Properties shows a red message listing the parameters that exist, under the Text field.
+
+A 2D family has no Annotate tab: Line, Text, Label, Dot, Filled Region and Masking Region are on its
+Create tab's Detail panel. Symbols group and array as the project's details do: Create Group (GP) and Array (AR), with Group and Associate an array
+whose Number may be a parameter of the family, so a tag's ticks or a north arrow's rays come in as many as its type says
+([groups and arrays](families.md)).
 
 **Move, Copy, Rotate, Mirror, Measure and Create Similar** in this branch are PR #598's tools; there
 are no copies of them here. Annotation symbols take part in its selection (click, box, highlight),

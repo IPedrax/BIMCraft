@@ -161,9 +161,15 @@ selected, the family's own (Identity Data, then Family Category and Parameters' 
 plane or line, a dimension or a nested instance, its own. The forms and the plan symbols of a family that isn't adaptive are
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
-Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
+Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Symbols are listed by kind, not one by one,
+since a family drawn from a CAD file has thousands of lines (`FamilyEditor::symbol_groups`): one entry for each line style (a
+line's or an arc's; none, Thin Lines), each region type (Masking Region apart), Text, Label and Dot, with how many it has
+("Solid Line (22)"), folded until it is opened; an entry's right-click menu has Select All Instances. Forms are made on the Create tab (Extrusion,
 Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, the project's Detail Line in the plan: `editor/line_tool.rs`, as an
-annotation family's Line; Text; Dot; Filled Region, sketched), each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
+annotation family's Line; Text; Dot; Filled Region, sketched). A 2D family (an annotation family, a title block: `Category::is_paper`)
+has no forms and no Annotate tab: its Create tab has its Detail panel in the Forms panel's place (`paper_detail_panel`: Line, Text,
+Label, Dot, Filled Region, Masking Region). The Modify tab's Modify panel is two rows, as the project's: Align, Offset, the two
+Mirrors, Split and Trim/Extend Single; then Move, Copy, Rotate, Scale, Array, Trim/Extend to Corner and Multiple, and Delete, each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
 sketch forms (below). Each of the six has an icon of its own (`icons.rs`: a block rising, a square base under a
@@ -231,7 +237,35 @@ lines as a filled region's sketch (`sketch::solve`) and writes each loop as its 
 symbol, selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
 while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sketched again, which keeps its pattern, colour and
 the rest. Symbols draw in plan only, so their numbers are
-typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
+typed rather than dragged in a view.
+
+Groups and arrays of symbols are the project's (`family/groups.rs` in the core, `editor/groups.rs` in the window). Create
+Group (GP, Modify's Create panel) makes the symbols selected one `Group`, named the next free "Group n", which names them by
+GUID (a symbol without one is given one); a symbol is in one group at most. A click, a box or a press on one of a group's
+symbols takes the whole group (`whole_groups`); the contextual tab is "Modify | Groups", with Edit Group and Ungroup (UG), and
+Properties name it and rename its type. Groups of one name are one type: a Copy (or Ctrl+drag) of a whole group is another
+of its name (`Copies::groups`), and Edit Group's Finish Edit Group makes every other of its name what the one edited now is,
+each where it stands, moved, turned or mirrored (`Family::regroup`: the map from the first symbol's points to the other's,
+found by matching their points). A selected group is framed as the project's, a dashed rectangle round its symbols and a
+cross at its middle (`paint_group_controls`), and an arrayed one shows its array's controls: its items lit, a dashed line
+through its first row (an arc round a radial array's centre), a dot at each item, the centre's cross and its count past the
+last. Properties' Array group has its Number, Layout, Move To (2nd, Last, Last −1: `set_array_fit`, its reach or angle
+scaled so every item stays where it stands for the type shown; a formula is multiplied), Select All Items (the group, its
+items lit with it, since they are worked out, not elements) and Dissolve Array (each item another group of its name where it
+stands). While a group is edited, its symbols are picked one by one, another group's not at all,
+and what is drawn meanwhile joins it at Finish; Cancel Edit Group puts back the draft as it was. Ungroup leaves its symbols
+plain; an array of it leaves its items as plain copies where the type shown draws them.
+
+Modify > Array (AR) asks how in the project's dialog (`array::form`), with Linear, Radial and Matrix and every method, then
+takes its clicks on the plan as the project's do (`array_layout`, the selection's copies drawn where they would stand and the
+count beside the cursor). With Group and Associate the selection is grouped (or the group selected used) and kept as a
+`GroupArray` of it: its first item is the group, the others are worked out wherever the family is drawn (`Family::arrayed`,
+in `marks_metered` and `annotation::marks_indexed`, each copy under its symbol's index so a click on it picks the group),
+never stored. So its Number (Properties' Array group, with the group selected) may be a parameter's name or a formula, Revit's
+labelled array count, and each type draws its own count; `Family::check` refuses a count that comes to less than 1 or more
+than `array::MAX_ITEMS` for any type. Without Group and Associate it makes plain copies. Deleting a group's symbols takes
+them from it, and a group left empty goes with its array (`Family::prune_groups`). The `family` command takes `groups` and
+`arrays`, each list replaced whole. Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
 {3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `BimApp::family_3d`): the document owns an `Orbit`, whose
@@ -1979,6 +2013,8 @@ In `crates/ui-egui`, the Family Editor:
   Options, View Range, Selection Box, Hide in View and Override Graphics.
 - `editor/line_tool.rs`: Line and Symbolic Line, the project's Detail Line in the family's plan: the Draw panel's shapes made
   into line and arc symbols as their points are clicked, the Line Style panel and the Options Bar.
+- `editor/groups.rs`: Create Group, Edit Group, Ungroup, the group's Properties, and Array with its dialog, clicks, preview
+  and Number; `family/groups.rs` in the core holds groups and arrays, their checks, `arrayed` and `regroup`.
 - `editor/own_styles.rs`: Manage > Additional Settings, the project's Line Styles and Fill Patterns dialogs on the family's own
   ([styles a family carries](annotation-families.md#styles-a-family-carries)).
 - `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in

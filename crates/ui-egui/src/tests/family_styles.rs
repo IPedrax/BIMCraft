@@ -12,7 +12,7 @@ fn a_line_picks_a_project_style_and_the_family_keeps_it_when_loaded() {
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Line").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, [0.0, 0.0, 0.0]);
@@ -38,7 +38,7 @@ fn the_family_editors_line_styles_edits_the_familys_own_and_its_lines_follow_a_r
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Line").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, [0.0, 0.0, 0.0]);

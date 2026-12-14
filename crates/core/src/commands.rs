@@ -2537,7 +2537,12 @@ pub static ALL: &[Command] = &[
          on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
-         names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols: [guid, …], \
+         at?: [x, y], angle?}] (Create Group: symbols by GUID, groups of one name one type, each standing at `at` turned \
+         `angle`), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, count, rows?, fit?: second|last|last_space, \
+         to?: [x, y], to2?: [x, y], centre?: [x, y], angle?}] (a group repeated, its first item the group: count, rows, to, \
+         to2, centre and angle numbers or formulas of its parameters, the items laid out as the `array` command's), \
+         symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
@@ -23147,6 +23152,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             "line_patterns",
             "fill_patterns",
             "region_types",
+            "groups",
+            "arrays",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -23297,6 +23304,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         "line_patterns",
         "fill_patterns",
         "region_types",
+        "groups",
+        "arrays",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -23466,6 +23475,13 @@ fn family(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("region_types").filter(|v| !v.is_null()) {
         f.region_types = serde_json::from_value(v.clone()).map_err(|e| field("region_types", e))?;
     }
+    // Its groups and arrays, each list replaced whole.
+    if let Some(v) = p.get("groups").filter(|v| !v.is_null()) {
+        f.groups = serde_json::from_value(v.clone()).map_err(|e| field("groups", e))?;
+    }
+    if let Some(v) = p.get("arrays").filter(|v| !v.is_null()) {
+        f.arrays = serde_json::from_value(v.clone()).map_err(|e| field("arrays", e))?;
+    }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
@@ -23545,6 +23561,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         for v in list {
             patches.symbols_deleted.push(take_part(c, &name, &mut f.symbols, v, "symbol")?);
         }
+        // A symbol gone is gone from its group; a group left empty goes, with its array.
+        f.prune_groups();
     }
     // Its nested families and instances, before the planes go, so one command can move an instance off a plane first.
     nested_edits(c, &name, &mut f, &p, &mut patches)?;

@@ -127,3 +127,6 @@ item `fit` measures to. Dragging the grip shows the items as they would stand, a
 Number, Rows, Move To (2nd, Last, Last −1, keeping the items where they stand), Spacing (kept as typed until Enter or a click
 away, `BimApp::field`) or Angle Between, Rotate with Path,
 Select All Items and Dissolve Array.
+
+The Family Editor's Array (AR) shares the dialog (`array::form`, `array::numbers`) with Linear, Radial and Matrix, and keeps an
+array of a group of symbols in the family itself, its count a number or a parameter's formula ([families](families.md)).

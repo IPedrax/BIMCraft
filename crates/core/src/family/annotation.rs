@@ -139,7 +139,44 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
         }
         out.push((i, PaperMark::Line { pts, style: sym.style.clone() }));
     }
-    Ok(out)
+    // An array's items but the first: its group's symbols drawn again where each stands, each under its first's place in the
+    // list, which picks it.
+    if family.arrays.is_empty() {
+        return Ok(out);
+    }
+    let copies = family.arrayed(values)?;
+    let mut all = Vec::with_capacity(out.len());
+    for (i, mark) in out {
+        if let Some(motions) = family.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+            all.extend(motions.iter().map(|r| (i, mark.moved(r))));
+        }
+        all.push((i, mark));
+    }
+    Ok(all)
+}
+
+impl PaperMark {
+    /// The same mark where motion `r` takes it: its points moved and turned, a label's lettering turned with it.
+    pub fn moved(&self, r: &crate::array::Rigid) -> PaperMark {
+        let f = |p: P2| r.map(p);
+        match self {
+            PaperMark::Line { pts, style } => PaperMark::Line { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
+            PaperMark::Dot { centre, radius } => PaperMark::Dot { centre: f(*centre), radius: *radius },
+            PaperMark::Label { at, height, text, align, text_type, valign, wrap, angle } => PaperMark::Label {
+                at: f(*at),
+                height: *height,
+                text: text.clone(),
+                align: *align,
+                text_type: text_type.clone(),
+                valign: *valign,
+                wrap: *wrap,
+                angle: angle + r.turn,
+            },
+            PaperMark::Fill { rings, type_name } => {
+                PaperMark::Fill { rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(), type_name: type_name.clone() }
+            }
+        }
+    }
 }
 
 /// The box round what the family draws for `values`, in its own millimetres: `[lo, hi]`, none when it draws nothing.

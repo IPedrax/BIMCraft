@@ -23,6 +23,7 @@ mod bounds;
 pub mod clipboard;
 pub mod constraints;
 pub mod forms;
+pub mod groups;
 pub mod handles;
 mod kernel;
 #[cfg(test)]
@@ -1452,6 +1453,12 @@ pub struct Family {
     pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat a group (`family/groups.rs`): an array's items but
+    /// the first are worked out wherever it is drawn, so its count may be a formula of its parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<groups::Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrays: Vec<groups::GroupArray>,
     /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
     /// project's, and never kept in a file.
     #[serde(skip)]
@@ -1496,6 +1503,8 @@ impl Default for Family {
             line_patterns: BTreeMap::new(),
             fill_patterns: BTreeMap::new(),
             region_types: BTreeMap::new(),
+            groups: Vec::new(),
+            arrays: Vec::new(),
             samples: false,
         }
     }
@@ -2771,6 +2780,7 @@ impl Family {
         }
         annotation::check_text_types(self)?;
         self.check_styles()?;
+        self.check_groups()?;
         if self.is_paper() {
             annotation::check(self)?;
         }
@@ -3045,8 +3055,14 @@ impl Family {
     ) -> Result<Vec<Tagged>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        // An array's items but the first: its group's symbols drawn again where each stands.
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
         for i in 0..self.symbols.len() {
-            out.extend(self.symbol_read(i, values, detail, &mut read)?);
+            let Some((mark, sub, colour)) = self.symbol_read(i, values, detail, &mut read)? else { continue };
+            if let Some(motions) = self.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+                out.extend(motions.iter().map(|r| (mark.map(|p| r.map(p)), sub, colour)));
+            }
+            out.push((mark, sub, colour));
         }
         out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)

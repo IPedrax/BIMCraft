@@ -82,7 +82,7 @@ fn a_paper_a_sheet_cant_take_is_refused_saying_so() {
 fn the_paper_stays_outlined_while_a_tool_draws_and_a_line_snaps_to_its_corner() {
     let mut h = opened();
     // A line from inside the paper to near its top right corner lands on the corner.
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Line").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     assert!(editor(&h).views.symbol.is_some(), "the line tool is on");
@@ -142,7 +142,7 @@ fn a_title_block_in_three_looks() {
         h.state_mut().new_family(Category::TitleBlock);
         h.run_steps(10);
         save(&mut h, "title-block-canvas");
-        press(&mut h, "Annotate");
+        press(&mut h, "Create");
         h.get_all_by_label("Text").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
         h.run_steps(5);
         save(&mut h, "title-block-text-tool");

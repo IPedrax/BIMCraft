@@ -264,7 +264,11 @@ impl FamilyEditor {
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
         self.views.chain_clear();
         match (hit, How::of(mods)) {
-            (Some(p), how) => self.selection.apply(&[p], how),
+            (Some(p), how) => {
+                // A symbol in a group takes the whole group.
+                let taken = self.whole_groups(&[p]);
+                self.selection.apply(&taken, how)
+            }
             (None, How::Replace) => self.let_everything_go(),
             (None, _) => {}
         }

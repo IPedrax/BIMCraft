@@ -1439,6 +1439,7 @@ impl FamilyEditor {
             }
         }
         let snaps = self.snaps;
+        let step = self.snap_to_coordinates.then_some(self.snap_step);
         let shift = ui.input(|i| i.modifiers.shift);
         let options = self.views.modify_options.clone();
         let mut moved: Vec<Guid> = Vec::new();
@@ -1464,7 +1465,8 @@ impl FamilyEditor {
             let own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
             let (traces, segments) = s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
             let reach = bimcraft_core::snap::Reach { point: reach, line: reach };
-            bimcraft_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps)
+            let found = bimcraft_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps);
+            super::views::family_found(found, raw, step)
         };
         let found = response.hover_pos().and_then(at).filter(|_| snapping).map(|raw| snap(s, raw));
         let hover = found.map(|f| f.at).or_else(|| response.hover_pos().and_then(at));

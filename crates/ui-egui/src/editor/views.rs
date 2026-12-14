@@ -59,6 +59,8 @@ pub(crate) enum SymbolKind {
     Label,
     Text,
     Dot,
+    /// Array's clicks (`groups.rs`): the selection's copies drawn as they would stand.
+    Array,
 }
 
 /// What is drawing: the shape's points clicked so far, and where the last shape made ended and the way it ran there (a
@@ -1001,15 +1003,7 @@ impl FamilyEditor {
         let snap_step = if self.snap_step.is_finite() && self.snap_step > 0.0 { self.snap_step } else { 1.0 };
         let snap_at = |q: P2, from: &[P2]| {
             let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, from, square, &snaps);
-            // The engine's last resort rounds to 10 mm: a paper millimetre grid in a family, too coarse to draw with. Off,
-            // a point with nothing to snap to stays where the cursor is; on, it rounds to the family's own step.
-            if found.kind == bimcraft_core::snap::Kind::Free {
-                let at =
-                    if snap_to_coordinates { P2((q.0 / snap_step).round() * snap_step, (q.1 / snap_step).round() * snap_step) } else { q };
-                bimcraft_core::snap::Found { at, ..found }
-            } else {
-                found
-            }
+            family_found(found, q, snap_to_coordinates.then_some(snap_step))
         };
         let hover = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view).map(|q| snap_at(q, &draw.points).at);
         if let Some(f) = response.hover_pos().filter(|p| pane.contains(*p)).map(at_view) {
@@ -1043,6 +1037,44 @@ impl FamilyEditor {
             }
             for c in self.line_preview(&draw, h, &lines) {
                 painter.add(egui::Shape::line(c.points().iter().map(|p| screen(*p)).collect(), Stroke::new(1.5, PICKED)));
+            }
+        }
+        // Array: the selection's copies where the click would put them.
+        if draw.kind == SymbolKind::Array
+            && let Some(h) = hover
+        {
+            let motions = self.array_preview(&draw.points, h);
+            let picked = self.picked_symbols();
+            let marks: Vec<PaperMark> = self.symbol_marks().into_iter().filter(|(i, _)| picked.contains(i)).map(|(_, m)| m).collect();
+            let stroke = Stroke::new(1.0, PICKED);
+            for r in motions.iter().take(crate::canvas::ARRAY_GHOSTS) {
+                for m in &marks {
+                    match m.moved(r) {
+                        PaperMark::Line { pts, .. } => {
+                            painter.add(egui::Shape::line(pts.iter().map(|p| screen(*p)).collect(), stroke));
+                        }
+                        PaperMark::Fill { rings, .. } => {
+                            for ring in rings {
+                                painter.add(egui::Shape::closed_line(ring.iter().map(|p| screen(*p)).collect(), stroke));
+                            }
+                        }
+                        PaperMark::Dot { centre, radius } => {
+                            painter.circle_stroke(screen(centre), (radius * view.scale) as f32, stroke);
+                        }
+                        PaperMark::Label { at, .. } => {
+                            painter.circle_stroke(screen(at), 3.0, stroke);
+                        }
+                    }
+                }
+            }
+            if let Some(n) = (!motions.is_empty()).then(|| motions.len() + 1) {
+                painter.text(
+                    screen(h) + vec2(12.0, 12.0),
+                    egui::Align2::LEFT_TOP,
+                    tf(msg!("{} items"), &[&n.to_string()]),
+                    egui::FontId::proportional(12.0),
+                    PICKED,
+                );
             }
         }
         for p in &draw.points {
@@ -1092,6 +1124,14 @@ impl FamilyEditor {
                         if self.views.lines.shape == bimcraft_core::draw::Shape::PickLines { pointer.map(at_view).unwrap_or(p) } else { p };
                     self.views.status = self.line_click(&mut draw, at, &lines, reach.line);
                 }
+                SymbolKind::Array => {
+                    let (made, said) = self.array_click(&mut draw.points, p);
+                    self.views.status = said;
+                    if made {
+                        // Made: the tool is put down, the selection kept.
+                        return None;
+                    }
+                }
             }
         }
         // Enter ends a chain; Escape too, and with none going puts the tool down.
@@ -1099,7 +1139,7 @@ impl FamilyEditor {
             draw.points.clear();
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if draw.kind == SymbolKind::Lines && !draw.points.is_empty() {
+            if matches!(draw.kind, SymbolKind::Lines | SymbolKind::Array) && !draw.points.is_empty() {
                 draw.points.clear();
             } else {
                 self.views.symbol = None;
@@ -1957,6 +1997,10 @@ impl FamilyEditor {
         if editable && let Some(scene) = scene.as_ref() {
             scene.paint_selected(&painter, self.selection.items());
         }
+        // A group selected: its frame, and its array's controls (`groups.rs`).
+        if which == Which::Plan {
+            self.paint_group_controls(&painter, &on_screen);
+        }
         // An annotation symbol selected: its grips, which the plan's clicks drag.
         if editable
             && annotation
@@ -2613,7 +2657,7 @@ impl FamilyEditor {
             });
         let boxed = super::select_box::track(&mut self.selection, ui, &response, &painter, pane, start);
         if let (Some((from, to)), Some(scene)) = (boxed, scene.as_ref()) {
-            let taken = scene.in_box(from, to);
+            let taken = self.whole_groups(&scene.in_box(from, to));
             self.selection.apply(&taken, super::select_box::How::of(crate::canvas::click_modifiers(ui)));
         }
         // The view's ways in the family's axes, for the move below (the view's drawing isn't read past here).
@@ -2624,10 +2668,11 @@ impl FamilyEditor {
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
         {
             if !self.selection.contains(hit) {
+                let whole = self.whole_groups(&[hit]);
                 match super::select_box::How::of(crate::canvas::click_modifiers(ui)) {
-                    super::select_box::How::Add => self.selection.apply(&[hit], super::select_box::How::Add),
+                    super::select_box::How::Add => self.selection.apply(&whole, super::select_box::How::Add),
                     super::select_box::How::Remove => {}
-                    super::select_box::How::Replace => self.selection.apply(&[hit], super::select_box::How::Replace),
+                    super::select_box::How::Replace => self.selection.apply(&whole, super::select_box::How::Replace),
                 }
             }
             let lone_plane =
@@ -3222,4 +3267,57 @@ fn holds(kept: &View, room: &View) -> bool {
 fn rectangle(c: [P2; 2]) -> [P2; 5] {
     let [P2(x0, y0), P2(x1, y1)] = c;
     [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)]
+}
+
+/// The snap engine's find made a family's. The engine rounds a free point to 10 mm, and a point on an angle guide to the
+/// nearest 10 mm along it: a paper millimetre grid in a family, too coarse to draw with. Here a free point is where the
+/// pointer is, and a point on a guide as far along it as the pointer; with Snap to coordinates on (`step`), each is
+/// rounded to the family's own step instead. A Shift-squared free point keeps the line it is held to; each lands on a micron.
+pub(crate) fn family_found(found: bimcraft_core::snap::Found, q: P2, step: Option<f64>) -> bimcraft_core::snap::Found {
+    use bimcraft_core::snap::Kind;
+    let step = step.filter(|s| s.is_finite() && *s > 0.0);
+    let round = |x: f64| step.map_or(x, |s| (x / s).round() * s);
+    let ten = |x: f64| (x / 10.0).round() * 10.0;
+    match (found.kind, found.guide) {
+        (Kind::Free, _) => {
+            // An axis the engine left at its 10 mm rounding is the pointer's; one a square step pins keeps its pin.
+            let axis = |at: f64, raw: f64| if (at - ten(raw)).abs() < 1e-9 { round(raw) } else { at };
+            // On a micron, as every snap of a family lands: a pixel's floating noise (630.0000627) is no length.
+            let at = bimcraft_core::geom::micron(P2(axis(found.at.0, q.0), axis(found.at.1, q.1)));
+            bimcraft_core::snap::Found { at, ..found }
+        }
+        (Kind::Angle, Some(g)) => {
+            let u = P2(g.angle.to_radians().cos(), g.angle.to_radians().sin());
+            let along = round((q - g.from).dot(u));
+            bimcraft_core::snap::Found { at: bimcraft_core::geom::micron(g.from + u * along), ..found }
+        }
+        _ => found,
+    }
+}
+
+#[cfg(test)]
+mod snap_tests {
+    use super::family_found;
+    use bimcraft_core::geom::P2;
+    use bimcraft_core::snap::{Found, Guide, Kind};
+
+    fn found(kind: Kind, at: P2, guide: Option<Guide>) -> Found {
+        Found { at, kind, guide, source: None, face: None }
+    }
+
+    #[test]
+    fn a_familys_free_point_and_a_point_on_a_guide_are_the_pointers_not_the_projects_10_mm() {
+        let q = P2(23.4, 7.2);
+        // Free: the engine's 10 mm rounding undone; with the family's step, rounded to it.
+        assert_eq!(family_found(found(Kind::Free, P2(20.0, 10.0), None), q, None).at, q);
+        assert_eq!(family_found(found(Kind::Free, P2(20.0, 10.0), None), q, Some(5.0)).at, P2(25.0, 5.0));
+        // A square step's pin is kept.
+        assert_eq!(family_found(found(Kind::Free, P2(20.0, 3.0), None), q, None).at, P2(23.4, 3.0));
+        // On a guide east from the origin: as far along it as the pointer, not the nearest 10 mm.
+        let g = Guide { from: P2(0.0, 0.0), angle: 0.0, corner: None };
+        let at = family_found(found(Kind::Angle, P2(20.0, 0.0), Some(g)), P2(23.4, 0.3), None).at;
+        assert!((at.0 - 23.4).abs() < 1e-6 && at.1.abs() < 1e-6, "{at:?}");
+        // A snap to something is the engine's.
+        assert_eq!(family_found(found(Kind::Endpoint, P2(20.0, 10.0), None), q, None).at, P2(20.0, 10.0));
+    }
 }
