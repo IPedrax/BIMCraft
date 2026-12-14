@@ -596,34 +596,45 @@ impl Family {
     /// family that isn't shared keeps what it nests to itself): what a project makes elements of. One whose
     /// `visible` leaves it out, or that doesn't work out, isn't there.
     pub fn shared_instances(&self, values: &BTreeMap<String, Val>) -> Vec<SharedInstance> {
-        self.shared_instances_whole(values).unwrap_or_else(|partial| partial)
+        self.shared_instances_whole(values).0
     }
 
-    /// [`Family::shared_instances`], or, where one of them doesn't work out (its family's values or its place fail, or the
-    /// nested builds run out), those that did, as an error: what a project keeps its elements as they were for, rather than
-    /// take away the ones it couldn't work out.
-    pub fn shared_instances_whole(&self, values: &BTreeMap<String, Val>) -> Result<Vec<SharedInstance>, Vec<SharedInstance>> {
-        let mut out = Vec::new();
-        match self.shared_into(values, &mut out, &mut Meter::default(), MAX_NESTING + 1) {
-            true => Ok(out),
-            false => Err(out),
-        }
+    /// [`Family::shared_instances`], and the paths of those that don't work out for now (a shared instance whose values or
+    /// place fail, or one past where the nested builds run out; an empty path where its own flexing fails, which is all of
+    /// them): a project keeps the elements under those as they are, rather than take them away. A failing instance of a family
+    /// that isn't shared is none of these: nothing of it is an element.
+    pub fn shared_instances_whole(&self, values: &BTreeMap<String, Val>) -> (Vec<SharedInstance>, Vec<Vec<Guid>>) {
+        let (mut out, mut failed) = (Vec::new(), Vec::new());
+        self.shared_into(values, &mut out, &mut failed, &mut Meter::default(), MAX_NESTING + 1);
+        (out, failed)
     }
 
-    /// Its shared nested instances into `out`; whether every one of them worked out.
-    fn shared_into(&self, values: &BTreeMap<String, Val>, out: &mut Vec<SharedInstance>, meter: &mut Meter, depth: usize) -> bool {
+    /// Its shared nested instances into `out`, and into `failed` the paths of those that don't work out.
+    fn shared_into(
+        &self,
+        values: &BTreeMap<String, Val>,
+        out: &mut Vec<SharedInstance>,
+        failed: &mut Vec<Vec<Guid>>,
+        meter: &mut Meter,
+        depth: usize,
+    ) {
         if depth == 0 || self.nested_instances.is_empty() {
-            return true;
+            return;
         }
-        let Ok(flexed) = self.flexed(values) else { return false };
-        let mut whole = true;
+        let Ok(flexed) = self.flexed(values) else {
+            failed.push(Vec::new());
+            return;
+        };
         for (i, inst) in flexed.nested_instances.iter().enumerate() {
-            // One its `visible` leaves out is gone; one that doesn't work out is unknown.
+            // One its `visible` leaves out is gone; a shared one that doesn't work out is unknown.
             let (nested, own, placed) = match flexed.placed_instance(i, values) {
                 Ok(Some(placed)) => placed,
                 Ok(None) => continue,
                 Err(_) => {
-                    whole = false;
+                    let (family, _) = flexed.chosen(inst, values);
+                    if flexed.nested_family(family).is_none_or(|n| n.family.shared) {
+                        failed.push(vec![inst.guid]);
+                    }
                     continue;
                 }
             };
@@ -631,7 +642,8 @@ impl Family {
                 continue;
             }
             if meter.spend().is_err() {
-                return false;
+                failed.extend(flexed.nested_instances[i..].iter().map(|n| vec![n.guid]));
+                return;
             }
             let to = |p: P2| {
                 let q = placed.point([p.0, p.1, 0.0]);
@@ -647,8 +659,9 @@ impl Family {
                 axes: [placed.x, placed.y, placed.z],
                 marks,
             });
-            let mut inner = Vec::new();
-            whole &= nested.shared_into(&own, &mut inner, meter, depth - 1);
+            let (mut inner, mut inner_failed) = (Vec::new(), Vec::new());
+            nested.shared_into(&own, &mut inner, &mut inner_failed, meter, depth - 1);
+            failed.extend(inner_failed.into_iter().map(|f| std::iter::once(inst.guid).chain(f).collect()));
             out.extend(inner.into_iter().map(|s| SharedInstance {
                 path: std::iter::once(inst.guid).chain(s.path).collect(),
                 origin: placed.point(s.origin),
@@ -657,7 +670,6 @@ impl Family {
                 ..s
             }));
         }
-        whole
     }
 
     /// The family the nested instance at `path` (GUIDs of nested instances from its own down) shows for `values`, and that
