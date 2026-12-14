@@ -724,9 +724,15 @@ pub struct Label {
     /// Where `at` sits in its lettering; the middle of the line unless it says.
     #[serde(default, skip_serializing_if = "VAlign::is_middle")]
     pub valign: VAlign,
-    /// A width, in the family's units, past which its text wraps; none, it never does.
+    /// Its box's width, in the family's units, past which its text wraps; none, it never does and its box is as wide as its
+    /// lettering. Its box stands on `at` as `align` and `valign` say: its left side, middle or right side on it, and its
+    /// top, middle or bottom (`annotation::text_box`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its box's height, in the family's units: what the Family Editor resizes, snaps to and aligns, the lettering placed in
+    /// it by `valign`; none, as tall as its lettering. An annotation family's only; nothing is drawn of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_height: Option<Expr>,
     /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
     /// family's only: a component's labels are always drawn upright.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -758,22 +764,45 @@ pub struct LabelPart {
 pub const MAX_LABEL_PARTS: usize = 32;
 
 impl Label {
-    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a space between two on a line and
-    /// a line's end after one that breaks.
+    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a line's end after one that breaks
+    /// and nothing else between two: a space between them is one a suffix or a prefix says.
     pub fn parts_value(parts: &[LabelPart]) -> String {
+        Self::parts_value_between(parts, "")
+    }
+
+    /// [`Label::parts_value`] with `between` put between two parts on a line: what an older build wrote, a space.
+    fn parts_value_between(parts: &[LabelPart], between: &str) -> String {
         let mut out = String::new();
         for (k, p) in parts.iter().enumerate() {
             if k > 0 {
-                out.push(if parts[k - 1].line_break { '\n' } else { ' ' });
+                out.push_str(if parts[k - 1].line_break { "\n" } else { between });
             }
             out.push_str(&format!("{}{{{}}}{}", p.prefix, p.parameter, p.suffix));
         }
         out
     }
 
+    /// Its parts as it letters them now: one an older build wrote, which put a space between two parts on a line, has that
+    /// space put at the end of the first one's suffix, so it letters as it did; and its `value` their `{Parameter}` text.
+    /// Its `value` says which build wrote it, so a label read again is left as it is.
+    pub fn settle(&mut self) {
+        if self.parts.is_empty() {
+            return;
+        }
+        let older = Self::parts_value_between(&self.parts, " ");
+        if self.value == older && self.value != Self::parts_value(&self.parts) {
+            let n = self.parts.len();
+            for p in self.parts.iter_mut().take(n.saturating_sub(1)).filter(|p| !p.line_break) {
+                p.suffix.push(' ');
+            }
+        }
+        self.value = Self::parts_value(&self.parts);
+    }
+
     /// The parts a `{Parameter}` text of an older family says, where parts say it the same ([`Label::parts_value`]): the
-    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the space or
-    /// the line's end between them, the rest the next one's prefix. None for one that names no parameter or can't be said so.
+    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the line's end
+    /// between them, or up to and with the first space, the rest the next one's prefix. None for one that names no parameter
+    /// or can't be said so.
     pub fn parts_of(value: &str) -> Option<Vec<LabelPart>> {
         let names = fields(value).ok()?;
         if names.is_empty() {
@@ -796,14 +825,15 @@ impl Label {
         }
         for k in 1..names.len() {
             let between = words[k];
-            let (cut, line_break) = match (between.find('\n'), between.find(' ')) {
-                (Some(n), _) => (n, true),
-                (None, Some(sp)) => (sp, false),
-                (None, None) => return None,
+            // A line's end is between them; else the first's suffix takes the words up to and with the first space.
+            let (suffix, prefix, line_break) = match (between.find('\n'), between.find(' ')) {
+                (Some(n), _) => (&between[..n], &between[n + 1..], true),
+                (None, Some(sp)) => (&between[..=sp], &between[sp + 1..], false),
+                (None, None) => (between, "", false),
             };
-            parts[k - 1].suffix = between[..cut].to_string();
+            parts[k - 1].suffix = suffix.to_string();
             parts[k - 1].line_break = line_break;
-            parts[k].prefix = between[cut + 1..].to_string();
+            parts[k].prefix = prefix.to_string();
         }
         (Label::parts_value(&parts) == value && parts.iter().all(|p| part_words(p).is_ok())).then_some(parts)
     }
@@ -826,17 +856,15 @@ impl Family {
     /// Each label with parts given its `value` as their `{Parameter}` text ([`Label::parts_value`]), which a build from
     /// before parts letters the same: what the `family` command does to what it is given.
     pub fn settle_labels(&mut self) {
-        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).filter(|l| !l.parts.is_empty()) {
-            l.value = Label::parts_value(&l.parts);
-        }
+        self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).for_each(Label::settle);
     }
 }
 
 /// What a label of no parameter says in the Family Editor.
 pub const EMPTY_LABEL: &str = "<Label>";
 
-/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
-/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), nothing
+/// else between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
 /// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
 /// and a label of nothing [`EMPTY_LABEL`].
 pub(crate) fn label_text(
@@ -866,8 +894,8 @@ pub(crate) fn label_text(
         if said.trim().is_empty() {
             continue;
         }
-        if let Some(b) = broke {
-            out.push(if b { '\n' } else { ' ' });
+        if broke == Some(true) {
+            out.push('\n');
         }
         out.push_str(&format!("{}{said}{}", p.prefix, p.suffix));
         broke = Some(p.line_break);
@@ -3156,7 +3184,26 @@ impl Family {
                         vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
                     }
                 }
-                Some((mark, ..)) => of_mark(&mark),
+                Some((mark, ..)) => {
+                    let mut shapes = of_mark(&mark);
+                    // An annotation family's text of a box given both ways: its sides and corners, as a rectangle's.
+                    if self.is_paper()
+                        && let Some(l) = &sym.text
+                        && let (Some(w), Some(h)) = (&l.wrap, &l.box_height)
+                    {
+                        let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                        let (w, h, at) = (n(w)?, n(h)?, P2(n(&l.at[0])?, n(&l.at[1])?));
+                        let angle = match &l.angle {
+                            Some(a) => n(a)?,
+                            None => 0.0,
+                        };
+                        if w > 0.0 && h > 0.0 {
+                            let points = annotation::text_box(at, l.align, l.valign, w, h, angle).to_vec();
+                            shapes.push(SnapShape::Curve(Curve::Poly { points, arcs: Vec::new(), closed: true }));
+                        }
+                    }
+                    shapes
+                }
                 // An annotation family's region, which `annotation::marks` draws: its rings as they stand.
                 None if self.is_paper()
                     && let Some(f) = &sym.fill =>

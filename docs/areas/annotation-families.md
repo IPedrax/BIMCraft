@@ -48,16 +48,22 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
 - `fill` — closed `rings` (a ring inside a ring is a hole), the project's fill type in `type`
   (`Masking`, `Solid Black`, a hatch). A mask hides the model under it, not other annotations.
 - `text` — a `{Parameter}` label; `text_type` is one of the family's text types (below), `align` (`left`, `center`,
-  `right`) and `valign` (`top`, `middle`, `bottom`) where its point is in its lettering, `wrap` the wrap width and `angle`
-  its Rotation, degrees counter-clockwise, each a number or a formula in family units. Without `text_type` the family's
-  stroke lettering is used at `height`, as before.
+  `right`) and `valign` (`top`, `middle`, `bottom`) where its point is in its box and its lettering, `wrap` its box's
+  width (where its text wraps), `box_height` its box's height and `angle` its Rotation, degrees counter-clockwise, each a
+  number or a formula in family units. Its box stands on its point as `align` and `valign` say (its left side, middle or
+  right side on it; its top, middle or bottom: `annotation::text_box`); without `wrap` it is as wide as its lettering, and
+  without `box_height` as tall. Nothing is drawn of the box; it is what the Family Editor resizes, snaps to and aligns.
+  Without `text_type` the family's stroke lettering is used at `height`, as before.
   A label lists its `parts`, as Revit's Edit Label does: each `{parameter, prefix?, suffix?, sample?, break?}`, the
-  parameter one of the family's (up to 32 parts; words on one line, without braces). Parts on a line are joined by a
-  space, and `break` starts the next one on a line of its own; a part whose parameter says nothing is left out, its
+  parameter one of the family's (up to 32 parts; words on one line, without braces). Parts on a line are joined by
+  nothing but their own words (a space between two is one a suffix or a prefix says), and `break` starts the next one on a
+  line of its own; a part whose parameter says nothing is left out, its
   prefix and suffix too. The Family Editor draws, as Revit's, each part's `sample`, else its parameter's name, and a label
   of no part `<Label>`, so it is seen and picked (`Family::samples`, never kept in a file). The
   `family` command gives a label with parts its `value` as their `{Parameter}` text (`Family::settle_labels`), which a
-  build from before parts letters the same, so a file with parts needed no new `format`. A parameter's rename follows into
+  build from before parts letters the same, so a file with parts needed no new `format`. A build before this one put a
+  space between two parts on a line, and wrote `value` so: a label whose `value` says that (`Label::settle`) has the space
+  put at the end of the first one's suffix when it is read, in a project and in a `.bimf` alike, so it letters as it did. A parameter's rename follows into
   its parts.
 - `dot` — a filled dot.
 
@@ -103,18 +109,27 @@ On the Create tab (a 2D family has no Annotate tab), its Detail panel:
   project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
   left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
   what it said. The view letters it in its type as it is typed, and the whole writing is one step of the family's Undo. A
-  label and a text in the family's own lettering are edited in Properties. Its alignment, wrap and
-  Rotation are in Properties.
+  label and a text in the family's own lettering are edited in Properties. Its Align, Vertical Align and Rotation are in
+  Properties, a label's too; changing Align or Vertical Align keeps a box of a size given where it is, its point moving to
+  where they stand it.
+- **A text's box** (`editor/text_box.rs`): a selected text or label shows its box dashed, its four corners and four sides
+  grips. A corner drags the two sides it joins and a side itself, along the box's own ways however it is turned, the other
+  sides staying, its point taken along; its width is where its text wraps, so Properties has no Wrap Width. A grip snaps
+  as a line's end does, and other symbols' points snap to the box's sides and corners (`Family::snap_shapes`). A box of
+  no size given takes its lettering's when a grip or Align first takes it, a width a little over it, which wraps nothing.
+  **Align** stretches a side onto a line: pick the line, then the side; the other sides stay, and a line not parallel to
+  it is refused. Move, Copy, Rotate and a drag of the text take its box with it. `render::annotation_label_box` gives the
+  box (`render::annotation_label_corners` the lettering's frame, which it is without a size).
 - A selected text is lit as a project's selected element is: its own lettering drawn again in the selection's colour
-  (`render::annotation_symbols`). It is picked and boxed by what its lettering takes in its type, turned with it
-  (`render::annotation_label_corners`), wherever its alignment puts it.
+  (`render::annotation_symbols`). It is picked and window-selected by its box, and by its lettering where that runs past
+  it, turned with it, wherever its alignment puts it.
 - **Label** — a click places a label in the text type new texts take and opens **Edit Label** on it
   (`editor/edit_label.rs`), as Revit's does: parameters on the left (Category Parameters, each with its kind), the
   label's parts on the right (Label Parameters: Parameter Name, Prefix, Sample Value, Suffix, Break; the Sample Value
   field greys its parameter's name, what is shown until it has one), Add (→) and Remove (←) between them, a double click
   on a parameter adding it, and Move Up and Move Down under the parts. The left lists, by its drop-down, the family's
-  parameters, the open project's (Project Parameters: one made there needs no dictionary), a dictionary the project has
-  loaded, or a Dictionary File (a `.bimparams`, table or shared parameters file, its path typed or browsed for). One
+  parameters, the open project's shared ones (Project Parameters: a dictionary's brought in, as one made in Project
+  Parameters alone has no GUID a family can share, and is left out), a dictionary the project has loaded, or a Dictionary File (a `.bimparams`, table or shared parameters file, its path typed or browsed for). One
   taken from the project or a dictionary comes into the family as a shared parameter of the same GUID, so a project fills
   it in; added again, it is the one the family has, and one named as a parameter of the family's own is refused.
   **New Parameter…**, offered while the family's parameters are listed, makes one of the family's (a name, its kind, Type or Instance) and picks it. OK with no part is
@@ -265,8 +280,9 @@ special: it is a family with types, as Revit's.
   sheet (its built-in parameters: Sheet Number, Sheet Name, Scale, Created By, Approved By, Revision, Date, Scale Override,
   Sheet Index, Sheet Count), the project's information and the project parameters for Sheets, the project and Title Blocks
   ([views and graphics](views-and-graphics.md#title-blocks)). Edit Label lists them under Project Parameters, the sheet's or
-  the project information's as its two radio buttons pick; a project parameter picked comes into the family as a shared
-  parameter, and a built-in one stays the sheet's or the project's. A sheet type names which title block its sheets have. Saved as a file of another name in the Family Editor (Save As),
+  the project information's as its two radio buttons pick: the built-in ones, then the project's shared ones of that
+  category (one not shared isn't listed); a project parameter picked comes into the family as a shared parameter, and a
+  built-in one stays the sheet's or the project's. A sheet type names which title block its sheets have. Saved as a file of another name in the Family Editor (Save As),
   a family takes the file's name, as Revit's, and the file holds it: `Office.bimf` loads as `Office`. A `.bimf` loads and
   opens under its file's name whatever name it holds (one saved as `Family1`, a file renamed since), as an `.rfa` does; a
   `.json` keeps the name it holds.

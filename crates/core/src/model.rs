@@ -7746,6 +7746,12 @@ impl Model {
                 }
             }
         }
+        // A label an older build wrote put a space between two parts on a line, which its parts' suffixes now say
+        // (`Label::settle`). Its `value` tells, as a `.bimf`'s does, which carries no format, so this needs none.
+        let older = |l: &crate::family::Label| !l.parts.is_empty() && l.value != crate::family::Label::parts_value(&l.parts);
+        if self.families.values().any(|f| f.symbols.iter().filter_map(|y| y.text.as_ref()).any(older)) {
+            self.families.values_mut().for_each(crate::family::Family::settle_labels);
+        }
         // 22 to 23: a sheet's title block is its sheet type's, and its paper the title block's. The old title blocks of 21 and
         // older are left out, a change that breaks them: their sheets have none (`title_blocks` and `title_values` go). A
         // sheet's paper and title block of 22 are made its type in `after_read`, once names are names (`sheet_types_of_22`).

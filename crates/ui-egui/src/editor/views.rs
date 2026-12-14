@@ -138,12 +138,18 @@ impl SymbolDraw {
     }
 }
 
-/// A grip a symbol's plan draws and a drag takes: a point of a line, a ring's point, or an arc's start, middle or end.
+/// A grip a symbol's plan draws and a drag takes: a point of a line, a ring's point, an arc's start, middle or end, or a
+/// corner or a side of a text's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SymbolNode {
     Line(usize),
-    Ring { ring: usize, point: usize },
+    Ring {
+        ring: usize,
+        point: usize,
+    },
     ArcGrip(usize),
+    /// A text's box: a corner (0 to 3) or a side (4 to 7), as `text_box::grips` numbers them.
+    Box(usize),
 }
 
 /// A symbol coordinate moved by `d`: a number by adding it, a formula by adding it to the formula, so the expression stays
@@ -264,12 +270,16 @@ fn shift_symbol(y: &mut super::SymbolText, node: Option<SymbolNode>, d: P2) {
                 y.fill = super::loops_text(&rings);
             }
         }
+        Part::Text if let Some(SymbolNode::Box(k)) = node => super::text_box::resize(y, k, d),
         _ => {
             y.centre[0] = shifted_text(&y.centre[0], d.0);
             y.centre[1] = shifted_text(&y.centre[1], d.1);
         }
     }
 }
+
+/// Align onto a side of a text's box: the text, the side (4 to 7), and the line it goes onto, if the reference is one.
+type Stretch = (usize, usize, Option<(P2, P2)>);
 
 /// What the family document's views keep for the session.
 #[derive(Default)]
@@ -1368,6 +1378,12 @@ impl FamilyEditor {
     /// A text is picked by what its lettering takes (`render::annotation_label_corners`), in its text type as `m`, the view's
     /// model, finds it.
     fn symbol_at(&self, m: &bimcraft_core::model::Model, q: P2, reach: f64) -> Option<(usize, Option<SymbolNode>)> {
+        // The selected text's box grips first: a corner or a side resizes it.
+        if let Some((i, grips)) = self.selected_box_grips(m)
+            && let Some(k) = grips.iter().position(|p| p.dist(q) <= reach)
+        {
+            return Some((i, Some(SymbolNode::Box(k))));
+        }
         let f = self.shown_family().ok()?;
         let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
         for (i, mark) in marks {
@@ -1402,10 +1418,16 @@ impl FamilyEditor {
                     }
                 }
                 PaperMark::Label { .. } => {
-                    let Some(c) = bimcraft_core::render::annotation_label_corners(m, &f, &mark) else { continue };
-                    let near = (0..4).any(|k| bimcraft_core::geom::dist_to_segment(q, c[k], c[(k + 1) % 4]) <= reach);
-                    if near || bimcraft_core::geom::contains(&c, q) {
-                        return Some((i, None));
+                    // By its box, and by its lettering where that runs past it.
+                    let rings = [
+                        bimcraft_core::render::annotation_label_box(m, &f, &mark),
+                        bimcraft_core::render::annotation_label_corners(m, &f, &mark),
+                    ];
+                    for c in rings.into_iter().flatten() {
+                        let near = (0..4).any(|k| bimcraft_core::geom::dist_to_segment(q, c[k], c[(k + 1) % 4]) <= reach);
+                        if near || bimcraft_core::geom::contains(&c, q) {
+                            return Some((i, None));
+                        }
                     }
                 }
             }
@@ -1441,7 +1463,7 @@ impl FamilyEditor {
     }
 
     /// A symbol over the picture: selected, its grips drawn.
-    fn paint_symbol(&self, painter: &egui::Painter, view: View, pane: Rect, mark: &PaperMark) {
+    fn paint_symbol(&self, m: &bimcraft_core::model::Model, painter: &egui::Painter, view: View, pane: Rect, mark: &PaperMark) {
         let screen = |q: P2| {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)
@@ -1469,7 +1491,18 @@ impl FamilyEditor {
                     ring.iter().copied().for_each(grip);
                 }
             }
-            PaperMark::Dot { .. } | PaperMark::Label { .. } => {}
+            PaperMark::Label { .. } => {
+                // Its box, dashed, and the grips that resize it.
+                let Some(i) = self.selected_symbol() else { return };
+                if let Some(c) = self.text_box_of(m, i) {
+                    let ring: Vec<egui::Pos2> = [c[0], c[1], c[2], c[3], c[0]].into_iter().map(screen).collect();
+                    painter.extend(egui::Shape::dashed_line(&ring, Stroke::new(1.0, PICKED), 5.0, 3.0));
+                }
+                if let Some((_, grips)) = self.selected_box_grips(m) {
+                    grips.into_iter().for_each(grip);
+                }
+            }
+            PaperMark::Dot { .. } => {}
         }
     }
 
@@ -2229,7 +2262,7 @@ impl FamilyEditor {
             && let Some(i) = self.selected_symbol()
             && let Some((_, mark)) = self.symbol_marks().into_iter().find(|(j, _)| *j == i)
         {
-            self.paint_symbol(&painter, view, pane, &mark);
+            self.paint_symbol(&c.staged.model, &painter, view, pane, &mark);
         }
         // A Modify tool: what of the selection the view shows and takes, the view's way into the family, the axis Mirror
         // - Pick Axis would take under the pointer, and what Offset takes where a click is.
@@ -2629,6 +2662,8 @@ impl FamilyEditor {
         // What a click selects (FE-1): an element, or (inner none) nothing.
         let mut select: Option<Option<Picked>> = None;
         let mut symbol_move: Option<(usize, Option<SymbolNode>, P2)> = None;
+        // A text's box first taken by a grip: given its lettering's size where it has none.
+        let mut settle: Option<usize> = None;
         let mut pin: Option<(Guid, (bimcraft_core::family::PivotPoint, bimcraft_core::family::PivotAt))> = None;
         let mut grip_moved: Option<super::pivot::GripMove> = None;
         // A grip pressed (F7d): the rotate grip, or a line's end; the drag is the grip's.
@@ -2663,6 +2698,8 @@ impl FamilyEditor {
         // Trim/Extend to Corner's two picks, once it has both.
         let mut corner: Option<((usize, P2), (usize, P2))> = None;
         let mut align_symbol = None;
+        // Align onto a side of a text's box: the text, the side, and the line it goes onto.
+        let mut stretch: Option<Stretch> = None;
         let mut on_dims: Option<(Clicked, Vec<f64>)> = None;
         let mut modify_at: Option<super::modify::Click> = None;
         let mut measure_at: Option<P2> = None;
@@ -2787,6 +2824,13 @@ impl FamilyEditor {
                         self.views.corner = Some(None);
                     }
                 }
+            } else if let Some(first) = self.views.aligning
+                && let Some(a) = first
+                && let Some((i, k)) = self.box_side_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9))
+            {
+                // Align onto a side of a text's box: that side stretches onto the reference, the others staying.
+                stretch = Some((i, k, family.as_ref().and_then(|f| dims::drawn_as(f, &values, &c.staged, which, &a))));
+                self.views.aligning = Some(None);
             } else if let Some(first) = self.views.aligning {
                 // Align: the reference to align to, then what moves onto it.
                 match (reference_at(p), first) {
@@ -2888,6 +2932,7 @@ impl FamilyEditor {
                     };
                     pts.into_iter().map(&on_screen).collect::<Vec<_>>()
                 })
+                .chain(self.selected_box_grips(&c.staged.model).into_iter().flat_map(|(_, g)| g).map(&on_screen))
                 .collect()
         } else {
             Vec::new()
@@ -3005,6 +3050,11 @@ impl FamilyEditor {
                 self.selection.apply(&[Picked::Symbol(i)], super::select_box::How::Replace);
                 // From the grip itself, which the press is within a few pixels of: its own end is what it snaps to there.
                 let grip = self.snap_in_view(&c.staged, which, &view, q, &[], false, &[]);
+                // A box as big as its lettering is given that size first (below, once the view is let go), so the drag
+                // resizes it from where it stands.
+                if matches!(node, SymbolNode::Box(_)) {
+                    settle = Some(i);
+                }
                 self.views.symbol_drag = Some((i, Some(node), grip));
             }
         }
@@ -3205,6 +3255,15 @@ impl FamilyEditor {
         {
             problem = Some(e);
         }
+        if let Some((i, k, line)) = stretch {
+            let done = match line {
+                Some(line) => self.stretch_box(base, i, k, line),
+                None => Err(t("Align stretches a side of a text's box onto a straight line.").to_string()),
+            };
+            if let Err(e) = done {
+                problem = Some(e);
+            }
+        }
         if let Some((reference, target, item, motion)) = align_symbol
             && let Err(e) = self.align_symbol(reference, target, item, &motion)
         {
@@ -3341,6 +3400,9 @@ impl FamilyEditor {
             let guid = Guid::new();
             self.lines.push(RefLine { guid, start, end, host, ..Default::default() });
             self.select_only(Picked::Line(guid));
+        }
+        if let Some(i) = settle {
+            self.settle_box(base, i);
         }
         if let Some((i, node, d)) = symbol_move {
             self.drag_symbol(i, node, d);

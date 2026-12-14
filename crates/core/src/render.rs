@@ -8694,6 +8694,7 @@ pub(crate) fn annotation_marks(
                 valign,
                 wrap,
                 angle: own_angle,
+                ..
             } => {
                 let anchor = place.text(*label_at);
                 let turned = text_angle + own_angle;
@@ -8789,6 +8790,29 @@ pub fn annotation_label_corners(m: &Model, family: &crate::family::Family, mark:
             Some([lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(turned))
         }
     }
+}
+
+/// The four corners of label `mark`'s box, standing at the family's origin unturned, in its millimetres (y up): bottom left,
+/// bottom right, top right and top left as it stands unturned. As wide as its wrap, else its lettering, and as tall as its
+/// box's height, else its lettering, standing on its point as its Align and Vertical Align say
+/// (`family::annotation::text_box`). What the Family Editor resizes by its grips, snaps to and picks a text by. None for a
+/// mark that isn't a label, or one whose lettering can't be laid out.
+pub fn annotation_label_box(m: &Model, family: &crate::family::Family, mark: &crate::family::annotation::PaperMark) -> Option<[P2; 4]> {
+    let crate::family::annotation::PaperMark::Label { at, align, valign, wrap, box_height, angle, .. } = mark else {
+        return None;
+    };
+    let size = || {
+        let c = annotation_label_corners(m, family, mark)?;
+        Some((c[0].dist(c[1]), c[1].dist(c[2])))
+    };
+    let (width, height) = match (wrap, box_height) {
+        (Some(w), Some(h)) => (*w, *h),
+        (w, h) => {
+            let (lw, lh) = size()?;
+            (w.unwrap_or(lw), h.unwrap_or(lh))
+        }
+    };
+    Some(crate::family::annotation::text_box(*at, *align, *valign, width, height, *angle))
 }
 
 /// Label `mark` of annotation family `family` as its text type lays it out, standing at the family's origin unturned: its

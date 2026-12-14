@@ -41,6 +41,8 @@ pub enum PaperMark {
         text_type: Option<String>,
         valign: VAlign,
         wrap: Option<f64>,
+        /// Its box's height; none, as tall as its lettering. Nothing is drawn of it.
+        box_height: Option<f64>,
         angle: f64,
     },
     Fill {
@@ -113,11 +115,13 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             if wrap.is_some_and(|w| w <= 0.0) {
                 return Err(said("its text wrap needs a width above zero".into()));
             }
+            let box_height = l.box_height.as_ref().map(&mut n).transpose()?;
+            if box_height.is_some_and(|h| h <= 0.0) {
+                return Err(said("its text box needs a height above zero".into()));
+            }
             let angle = l.angle.as_ref().map(&mut n).transpose()?.unwrap_or(0.0);
-            out.push((
-                i,
-                PaperMark::Label { at, height, text, align: l.align, text_type: l.text_type.clone(), valign: l.valign, wrap, angle },
-            ));
+            let (align, text_type, valign) = (l.align, l.text_type.clone(), l.valign);
+            out.push((i, PaperMark::Label { at, height, text, align, text_type, valign, wrap, box_height, angle }));
             continue;
         }
         let mut pts = Vec::new();
@@ -162,7 +166,7 @@ impl PaperMark {
         match self {
             PaperMark::Line { pts, style } => PaperMark::Line { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
             PaperMark::Dot { centre, radius } => PaperMark::Dot { centre: f(*centre), radius: *radius },
-            PaperMark::Label { at, height, text, align, text_type, valign, wrap, angle } => PaperMark::Label {
+            PaperMark::Label { at, height, text, align, text_type, valign, wrap, box_height, angle } => PaperMark::Label {
                 at: f(*at),
                 height: *height,
                 text: text.clone(),
@@ -170,6 +174,7 @@ impl PaperMark {
                 text_type: text_type.clone(),
                 valign: *valign,
                 wrap: *wrap,
+                box_height: *box_height,
                 angle: angle + r.turn,
             },
             PaperMark::Fill { rings, type_name } => {
@@ -177,6 +182,41 @@ impl PaperMark {
             }
         }
     }
+}
+
+/// A text's box `width` by `height` standing on its point `at` as `align` and `valign` say (its left side, middle or right
+/// side on it; its top, middle or bottom), turned `angle` degrees counter-clockwise about it: its corners, bottom left, bottom
+/// right, top right and top left as it stands unturned.
+pub fn text_box(at: P2, align: Align, valign: VAlign, width: f64, height: f64, angle: f64) -> [P2; 4] {
+    let x0 = match align {
+        Align::Left => 0.0,
+        Align::Center => -width / 2.0,
+        Align::Right => -width,
+    };
+    let y0 = match valign {
+        VAlign::Top => -height,
+        VAlign::Middle => -height / 2.0,
+        VAlign::Bottom => 0.0,
+    };
+    let (sin, cos) = angle.to_radians().sin_cos();
+    [(x0, y0), (x0 + width, y0), (x0 + width, y0 + height), (x0, y0 + height)]
+        .map(|(x, y)| P2(at.0 + x * cos - y * sin, at.1 + x * sin + y * cos))
+}
+
+/// Where a text's point stands in its box of corners `[x0, y0]` to `[x1, y1]`, unturned, as `align` and `valign` say: what
+/// [`text_box`] stands the box on.
+pub fn text_box_point(align: Align, valign: VAlign, [x0, y0]: [f64; 2], [x1, y1]: [f64; 2]) -> P2 {
+    let x = match align {
+        Align::Left => x0,
+        Align::Center => (x0 + x1) / 2.0,
+        Align::Right => x1,
+    };
+    let y = match valign {
+        VAlign::Top => y1,
+        VAlign::Middle => (y0 + y1) / 2.0,
+        VAlign::Bottom => y0,
+    };
+    P2(x, y)
 }
 
 /// The box round what the family draws for `values`, in its own millimetres: `[lo, hi]`, none when it draws nothing.
@@ -196,11 +236,17 @@ pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<
                 at(P2(centre.0 - radius, centre.1 - radius));
                 at(P2(centre.0 + radius, centre.1 + radius));
             }
-            PaperMark::Label { at: p, height, text, wrap, .. } => {
+            PaperMark::Label { at: p, height, text, wrap, box_height, align, valign, angle, .. } => {
                 let wide = wrap
                     .unwrap_or_else(|| lettering(&text, P2(0.0, 0.0), height, Align::Left).iter().flatten().fold(0.0, |w, q| w.max(q.0)));
-                at(p);
-                at(P2(p.0 + wide, p.1 + height));
+                match box_height {
+                    // A box given its height: its corners.
+                    Some(tall) => text_box(p, align, valign, wide, tall, angle).into_iter().for_each(&mut at),
+                    None => {
+                        at(p);
+                        at(P2(p.0 + wide, p.1 + height));
+                    }
+                }
             }
             PaperMark::Fill { rings, .. } => rings.into_iter().flatten().for_each(&mut at),
         }
@@ -277,6 +323,13 @@ pub fn check(family: &Family) -> Result<(), String> {
             }
             if l.wrap.as_ref().is_some_and(|w| matches!(w, Expr::Formula(f) if long(f))) {
                 return Err(said(format!("its wrap formula is longer than {MAX_FORMULA} characters")));
+            }
+            // A box's width and height given as numbers are above zero; a formula's is checked where it is worked out.
+            if [&l.wrap, &l.box_height].into_iter().flatten().any(|e| matches!(e, Expr::Number(x) if !(*x > 0.0 && x.is_finite()))) {
+                return Err(said("its text box needs a width and a height above zero".into()));
+            }
+            if l.box_height.as_ref().is_some_and(|w| matches!(w, Expr::Formula(f) if long(f))) {
+                return Err(said(format!("its box height formula is longer than {MAX_FORMULA} characters")));
             }
             if l.angle.as_ref().is_some_and(|a| matches!(a, Expr::Formula(f) if long(f))) {
                 return Err(said(format!("its rotation formula is longer than {MAX_FORMULA} characters")));

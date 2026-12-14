@@ -1,7 +1,8 @@
 //! Edit Label, as Revit's: parameters on the left (Category Parameters), the label's parts on the right (Label Parameters),
 //! each with its Prefix, Sample Value, Suffix and Break; Add and Remove between them, Move Up and Move Down, and New
 //! Parameter, which makes a parameter of the family's to show. The left lists the family's own parameters, the open
-//! project's (made in Project Parameters, no dictionary needed), or a dictionary's (one the project has loaded, or a
+//! project's shared ones (a dictionary's brought in; one made in Project Parameters alone has no GUID a family can share)
+//! and, for a title block, the sheet's or the project information's built-in ones, or a dictionary's (one the project has loaded, or a
 //! `.bimparams`, table or shared parameters file): one taken from the project or a dictionary comes into the family as a
 //! shared parameter of the same GUID, so the project fills it in. It opens when the Label tool places a label and on a
 //! double click of one, and Properties' Edit opens it too; OK gives the label its parts, and Cancel takes a new one away. The
@@ -111,7 +112,8 @@ impl EditLabel {
         None
     }
 
-    /// The parameters Category Parameters lists from its source: the family's `own`, the project `base`'s, or a dictionary's.
+    /// The parameters Category Parameters lists from its source: the family's `own`, the project `base`'s shared ones (a
+    /// dictionary's, brought in), or a dictionary's.
     /// A `title_block`'s project parameters are the sheet's or the project information's, as `sheet` says: the built-in ones
     /// every sheet or project has, then the project's parameters of that category.
     fn rows(&mut self, own: &[Row], base: &Model, title_block: bool) -> Result<Vec<Row>, String> {
@@ -125,14 +127,19 @@ impl EditLabel {
             Source::Project => Ok(built_in
                 .into_iter()
                 .map(|n| Row { name: n.to_string(), kind: Holds::Text, shared: None, of: None, instance: Some(true) })
-                .chain(base.parameters.iter().filter(|(_, p)| category.is_none_or(|c| p.categories.iter().any(|x| x == c))).filter_map(
-                    |(name, p)| {
-                        let guid = definition(base, name)?.guid?;
-                        let kind = family_kind(p.kind);
-                        let instance = Some(p.scope == Scope::Instance);
-                        Some(Row { name: name.clone(), kind, shared: Some(guid), of: None, instance })
-                    },
-                ))
+                // Only a shared one: a family's parameter is the project's by its dictionary's GUID, which one made in
+                // Project Parameters alone hasn't.
+                .chain(
+                    base.parameters
+                        .iter()
+                        .filter(|(_, p)| p.dictionary.is_some() && category.is_none_or(|c| p.categories.iter().any(|x| x == c)))
+                        .filter_map(|(name, p)| {
+                            let guid = definition(base, name)?.guid?;
+                            let kind = family_kind(p.kind);
+                            let instance = Some(p.scope == Scope::Instance);
+                            Some(Row { name: name.clone(), kind, shared: Some(guid), of: None, instance })
+                        }),
+                )
                 .filter(|r| r.kind != Holds::FamilyType)
                 .collect()),
             Source::File(path) => {
@@ -347,7 +354,9 @@ fn category_parameters(
             if rows.is_empty() {
                 let none = match d.source {
                     Source::Family => t("The family has no parameters yet: make one with New Parameter."),
-                    Source::Project => t("The project has no parameters: make them in Manage > Project Parameters."),
+                    Source::Project => {
+                        t("The project has no shared parameters: bring them in with Manage > Project Parameters > Import/Export.")
+                    }
                     Source::File(_) => t("No shared parameters here: pick a dictionary's file."),
                 };
                 ui.label(RichText::new(none).color(pal().muted));

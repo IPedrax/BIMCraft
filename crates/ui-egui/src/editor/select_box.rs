@@ -470,8 +470,8 @@ impl Scene<'_> {
                             open(&ring)
                         }
                         PaperMark::Label { .. } => {
-                            // What its lettering takes, in its text type: its frame's four sides.
-                            match bimcraft_core::render::annotation_label_corners(&self.staged.model, self.family, &mark) {
+                            // Its box: as its lettering takes, in its text type, unless it is given a size.
+                            match bimcraft_core::render::annotation_label_box(&self.staged.model, self.family, &mark) {
                                 Some(c) => open(&[c[0], c[1], c[2], c[3], c[0]]),
                                 None => Vec::new(),
                             }

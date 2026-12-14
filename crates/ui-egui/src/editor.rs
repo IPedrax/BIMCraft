@@ -35,6 +35,7 @@ mod sketch_dims;
 pub(crate) mod symbol_edit;
 pub(crate) mod tabs;
 mod temp_hide;
+mod text_box;
 pub(crate) mod text_types;
 mod types_dialog;
 pub(crate) mod view_graphics;
@@ -456,8 +457,10 @@ struct SymbolText {
     text_type: String,
     /// Where its point sits in its label.
     valign: bimcraft_core::family::VAlign,
-    /// A width past which its label wraps; blank, never.
+    /// Its box's width, past which its text wraps; blank, never, its box as wide as its lettering. Its grips resize it.
     wrap: String,
+    /// Its box's height; blank, as tall as its lettering. Its grips resize it.
+    box_height: String,
     /// Its Rotation, degrees, a number or a formula; blank, level.
     angle: String,
     /// A label's parts (Edit Label); none, a text, which `value` says.
@@ -492,6 +495,7 @@ impl SymbolText {
             text_type: String::new(),
             valign: bimcraft_core::family::VAlign::Middle,
             wrap: String::new(),
+            box_height: String::new(),
             angle: String::new(),
             parts: Vec::new(),
             visible: String::new(),
@@ -507,6 +511,28 @@ impl SymbolText {
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
         }
+    }
+
+    /// A text whose Align and Vertical Align were `was` keeps its box where it stood: its point moved to where they stand it
+    /// on the box now. Only a box given as numbers, its width for Align and its height for Vertical Align; a box as big as
+    /// its lettering goes with it, as before.
+    fn keep_box(&mut self, was: (LabelAlign, bimcraft_core::family::VAlign)) {
+        use bimcraft_core::family::annotation::{text_box, text_box_point};
+        let num = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+        let (Some(x), Some(y)) = (num(&self.centre[0]), num(&self.centre[1])) else { return };
+        let angle = if self.angle.trim().is_empty() { Some(0.0) } else { num(&self.angle) };
+        let Some(angle) = angle else { return };
+        let (w, h) = (num(&self.wrap), num(&self.box_height));
+        // Where the point goes in the box unturned, each way kept where no size says how far.
+        let (align, valign) = (if w.is_some() { self.align } else { was.0 }, if h.is_some() { self.valign } else { was.1 });
+        let (w, h) = (w.unwrap_or(0.0), h.unwrap_or(0.0));
+        let at = bimcraft_core::geom::P2(x, y);
+        let corners = text_box(at, was.0, was.1, w, h, 0.0);
+        let to = text_box_point(align, valign, [corners[0].0, corners[0].1], [corners[2].0, corners[2].1]);
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let d = bimcraft_core::geom::P2(to.0 - x, to.1 - y);
+        let moved = bimcraft_core::geom::P2(x + d.0 * cos - d.1 * sin, y + d.0 * sin + d.1 * cos);
+        self.centre = [mm_text(moved.0), mm_text(moved.1)];
     }
 
     fn of(y: &Symbol) -> SymbolText {
@@ -528,6 +554,7 @@ impl SymbolText {
             t.text_type = l.text_type.clone().unwrap_or_default();
             t.valign = l.valign;
             t.wrap = l.wrap.as_ref().map(expr_text).unwrap_or_default();
+            t.box_height = l.box_height.as_ref().map(expr_text).unwrap_or_default();
             t.angle = l.angle.as_ref().map(expr_text).unwrap_or_default();
             // A label's parts; an older family's `{Parameter}` text opens as the parts that say it the same, which Edit Label
             // edits, and a text with a brace parts can't say stays as it is.
@@ -566,6 +593,7 @@ impl SymbolText {
                     text_type: (!self.text_type.trim().is_empty()).then(|| self.text_type.clone()),
                     valign: self.valign,
                     wrap: (!self.wrap.trim().is_empty()).then(|| text_expr(&self.wrap)),
+                    box_height: (!self.box_height.trim().is_empty()).then(|| text_expr(&self.box_height)),
                     angle: (!self.angle.trim().is_empty()).then(|| text_expr(&self.angle)),
                 }),
                 ..base
@@ -1721,6 +1749,11 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 ui.label(RichText::new(said).color(pal().error));
                 ui.end_row();
             }
+        }
+        if y.part == Part::Text {
+            // A text's and a label's place in its box; the box's size is its grips' (a width given is where it wraps), and
+            // it stays where it is: its point goes where the box now stands it.
+            let was = (y.align, y.valign);
             ui.label(t("Align"));
             choice(
                 ui,
@@ -1743,9 +1776,9 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 w,
             );
             ui.end_row();
-            ui.label(t("Wrap Width"));
-            field(ui, format!("{} {n}", t("Symbol Wrap Width")), &mut y.wrap, w);
-            ui.end_row();
+            if (y.align, y.valign) != was {
+                y.keep_box(was);
+            }
         }
     });
     document::group(ui, msg!("Graphics"), |ui| {
@@ -1925,13 +1958,21 @@ impl FamilyEditor {
     }
 }
 
+/// A number of millimetres as a symbol's field holds it: to a millionth, so a box worked out by turning stays readable.
+pub(crate) fn mm_text(x: f64) -> String {
+    let r = (x * 1e6).round() / 1e6;
+    format!("{}", if r == 0.0 { 0.0 } else { r })
+}
+
 /// The family in the file at `path`: its name (its own, else the file's), and what it holds.
 fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
     let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
-    let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
+    let mut family: Family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
+    // Its labels as they letter now (an older build's space between two parts kept in their suffixes), as loading it does.
+    family.settle_labels();
     // A `.bimf` is named by its file, as Revit's `.rfa` is and as loading it names it; another file keeps the name it holds.
     let by_file = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(bimcraft_core::files::FAMILY)) && !stem.is_empty();
     Ok((if by_file { stem } else { name.unwrap_or(stem) }, family))
@@ -2556,6 +2597,7 @@ mod tests {
                 text_type: None,
                 valign: bimcraft_core::family::VAlign::Middle,
                 wrap: None,
+                box_height: None,
                 angle: None,
                 parts: vec![bimcraft_core::family::LabelPart { parameter: "Circuit".into(), prefix: "C".into(), ..Default::default() }],
             }),
