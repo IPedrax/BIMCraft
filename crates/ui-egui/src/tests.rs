@@ -25,6 +25,13 @@ mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
+/// A script line that loads the tests' title block family, `Test Title Block` (types A3, A1 and A4 Portrait, a border, a
+/// title box and labels of the sheet's and the project's built-in parameters), the core's tests' too.
+fn title_block_family() -> String {
+    let f: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/title_block.json")).unwrap();
+    format!("family {f}")
+}
+
 fn app(script: &str) -> Harness<'static, BimApp> {
     app_at(script, 0.25)
 }

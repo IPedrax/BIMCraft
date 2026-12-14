@@ -2570,8 +2570,8 @@ impl Family {
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
-            // A title block draws a whole sheet's stamp: as many as an old title block held.
-            ("symbols", self.symbols.len(), if self.is_title_block() { crate::titleblock::MAX_ITEMS } else { MAX_SYMBOLS }),
+            // A title block draws a whole sheet's stamp: as many as a CAD drawing read into one may hold.
+            ("symbols", self.symbols.len(), if self.is_title_block() { title_block::MAX_SYMBOLS } else { MAX_SYMBOLS }),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {

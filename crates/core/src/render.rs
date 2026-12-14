@@ -8997,11 +8997,6 @@ fn lettering_fallback(d: &mut Drawing, layout: &crate::text::Layout, frame: Note
     d.part = part;
 }
 
-/// Where lettering with its top left at paper point `top_left`, turned `angle` degrees counter-clockwise, lands in `d`.
-pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
-    NoteFrame { at: d.view.px(top_left), k: d.px(sheet::DENSITY as f32), angle: -(angle.to_radians() as f32) }
-}
-
 /// A spot elevation's mark at pixel `at`: the marker its type draws standing on the point, and the height it reads over a
 /// line beside it.
 fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, f32), anchor: P2) {

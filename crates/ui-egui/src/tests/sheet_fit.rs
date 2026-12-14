@@ -3,7 +3,10 @@ use super::*;
 
 #[test]
 fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
-    let mut h = app_at(r#"wall {"points": [[0,0],[60000,0],[60000,40000],[0,40000]], "closed": true}"#, 0.05);
+    let mut h = app_at(
+        &format!("{}\nwall {{\"points\": [[0,0],[60000,0],[60000,40000],[0,40000]], \"closed\": true}}", title_block_family()),
+        0.05,
+    );
     press(&mut h, "View");
     press(&mut h, "Sheet");
     // New Sheet: the title block picked, the project's first.
@@ -17,8 +20,11 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
     assert_eq!(vp.len(), 1);
     assert_eq!(field(&h, vp[0], "scale"), 250.0);
     let (frame, (x, y)) = bimcraft_core::sheet::frame(&h.state().session.model, vp[0]).unwrap();
-    assert!(x >= 125.0 && x + frame.width as f32 <= 2025.0, "the picture stays within the left and right borders");
-    assert!(y >= 75.0 && y + frame.height as f32 + 75.0 <= 1210.0, "the picture and its title stay above the title block");
+    // A3 at 5 px a mm: the title block's border 10 mm in (50 to 2050 px across, 50 to 1435 down), its title box the bottom
+    // right 180 by 50 mm (1150 to 2050 across, 1185 to 1435 down).
+    let (w, hgt) = (frame.width as f32, frame.height as f32);
+    assert!(x >= 50.0 && x + w <= 2050.0 && y >= 50.0 && y + hgt <= 1435.0, "the picture stays within the border: {x} {y} {w} {hgt}");
+    assert!(y + hgt <= 1185.0, "the picture stays above the title box, its drawing area: {x} {y} {w} {hgt}");
     assert_eq!(h.state().sheet, Sheet::Paper(page));
     // The placed view disappears from the choices, completing the same journey as other views.
     press(&mut h, "View");

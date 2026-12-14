@@ -382,8 +382,6 @@ mod timber;
 mod title_block_family_tests;
 #[cfg(test)]
 mod title_block_sheet_tests;
-pub mod title_starters;
-pub mod titleblock;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

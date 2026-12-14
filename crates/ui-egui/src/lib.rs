@@ -1408,8 +1408,6 @@ pub struct BimApp {
     rotate_after: bool,
     /// The Properties palette's folded groups.
     collapsed: BTreeSet<&'static str>,
-    /// A sheet whose Size is Custom… in Properties, even while its size is still a named one.
-    sheet_custom: Option<Id>,
     /// The names of Properties' groups a project's parameters make, kept for `collapsed`.
     collapse_keys: Vec<&'static str>,
     /// The groups the element's own fields headed in Properties this frame, which a component's instance parameters of the
@@ -2422,7 +2420,6 @@ impl BimApp {
             place_on_face: false,
             rotate_after: false,
             collapsed: BTreeSet::new(),
-            sheet_custom: None,
             collapse_keys: Vec::new(),
             headed: Vec::new(),
             view_rect: Rect::ZERO,

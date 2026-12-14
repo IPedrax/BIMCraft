@@ -255,20 +255,21 @@ special: it is a family with types, as Revit's.
 - **The starter** (`title_block::starter`, what New Family > Title Blocks opens): one type of the open project's standard's
   default paper; reference planes Sheet Right and Sheet Top on the paper's right and top edges, each held by a dimension
   labelled Sheet Width or Sheet Height from the centre datums (which are its left and bottom edges), so all four edges can be
-  dimensioned to and snapped to; the standard's border at its margins and its title box in the border's bottom right
-  corner, in Wide Lines; its drawing area the border's inside over the box.
+  dimensioned to and snapped to; no lines: an empty sheet, its drawing area 10 mm in from each edge
+  (`title_block::DRAWING_MARGIN`).
 - **The canvas** is the paper: no elevations, the view fitted to it, its edge outlined and the drawing area dashed, neither
   printed, both drawn whatever tool is on and snapped to (`Family::outlines`); the family's dimensions stay drawn while a
   symbol is drawn; the reference planes' names stay one size on screen at any zoom, for every paper family.
 - A preview (`render {family}`) draws the type on a sheet of its own paper.
 - **On a sheet** it is placed at the paper's origin, one to a sheet, and the sheet's paper is its type's; its labels read the
-  sheet, the project's information and the project parameters for Sheets and Title Blocks
-  ([views and graphics](views-and-graphics.md#title-blocks)). Saved as a file of another name in the Family Editor (Save As),
+  sheet (its built-in parameters: Sheet Number, Sheet Name, Scale, Created By, Approved By, Revision, Date, Scale Override,
+  Sheet Index, Sheet Count), the project's information and the project parameters for Sheets, the project and Title Blocks
+  ([views and graphics](views-and-graphics.md#title-blocks)). Edit Label lists them under Project Parameters, the sheet's or
+  the project information's as its two radio buttons pick; a project parameter picked comes into the family as a shared
+  parameter, and a built-in one stays the sheet's or the project's. A sheet type names which title block its sheets have. Saved as a file of another name in the Family Editor (Save As),
   a family takes the file's name, as Revit's, and the file holds it: `Office.bimf` loads as `Office`.
 
 ## Limitations
 
 - The number of rows and cells of a table is fixed by the template; there are no arrays or
   repeaters.
-- `title_block` remains its own mechanism; an annotation family does not replace it.
-- Sheet fields in labels (`SHEET_NUMBER` and the like) are a later stage.

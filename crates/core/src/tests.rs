@@ -3903,10 +3903,10 @@ fn sheets_hold_views_at_a_scale_and_print_to_pdf() {
     let e = s.execute("place", &json!({"sheet": "A101", "view": 100000})).unwrap_err();
     assert!(e.contains("A101"), "{e}");
     // The section on a second sheet, at 1 : 50.
-    let two = run(&mut s, "sheet", json!({"name": "Sections", "size": "A2"}))["id"].as_u64().unwrap();
+    let two = run(&mut s, "sheet", json!({"name": "Sections"}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, two)["number"], "A102");
     run(&mut s, "place", json!({"sheet": two, "view": section, "scale": 50}));
-    assert!(s.execute("sheet", &json!({"size": "B5"})).unwrap_err().contains("A4"));
+    assert!(s.execute("sheet", &json!({"size": "A2"})).unwrap_err().contains("title block"));
     // A sheet renders as a PNG, or a PDF page; saving to .pdf prints every sheet, a page each.
     assert!(run(&mut s, "render", json!({"view": "A101"}))["pngBase64"].as_str().unwrap().starts_with("iVBORw0KGgo"));
     let pdf = temp("set.pdf");
@@ -7313,8 +7313,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
     // the next release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it).
-    assert_eq!(FORMAT, 22);
+    // 22 is title block families' (a sheet's title block a family placed on it); 23 sheet types (its title block its type's).
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7891,19 +7891,10 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
-    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
-    assert_eq!(placed, "UA – Title Block");
-    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
-    // Its fields are the title block's parameters, the information's the project's.
-    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
-    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
-    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
-    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
-    {
-        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
-    }
+    // The standard owns no title block: a sheet that names none has none, on the standard's paper.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan"}))["id"].as_u64().unwrap();
+    assert!(s.model.title_block_on(sheet).is_none());
+    assert!(!s.model.families.values().any(|f| f.is_title_block()));
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");
@@ -8012,8 +8003,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert!(margins_a1.folding_marks);
 
     // Sheets can be created in both ISO and Arch/ANSI formats
-    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa", "size": "A1"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_a1).unwrap().size, "A1");
+    let sh_a1 = run(&mut s, "sheet", json!({"name": "Planta Baixa"}))["id"].as_u64().unwrap();
 
     // Switch to ANSI (United States)
     let ansi = run(&mut s, "standard", json!({"set": "ansi", "adapt_all": true}));
@@ -8022,8 +8012,7 @@ fn technical_standards_configure_line_weights_sheets_and_styles() {
     assert_eq!(s.model.units, crate::units::Units::FeetInches, "ANSI adapts units to Imperial");
 
     // Creating US Architectural sheet Arch D
-    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans", "size": "ARCH D"}))["id"].as_u64().unwrap();
-    assert_eq!(s.model.sheet(sh_arch_d).unwrap().size, "ARCH D");
+    let sh_arch_d = run(&mut s, "sheet", json!({"name": "Floor Plans"}))["id"].as_u64().unwrap();
 
     // Drawing sheet works with both formats
     let drawing = crate::sheet::draw(&s.model, sh_a1);
