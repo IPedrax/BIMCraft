@@ -3237,7 +3237,8 @@ impl BimApp {
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
-            Some(Some(id)) if paint || unpaint => match component_face.filter(|(on, _)| *on == id) {
+            // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
+            Some(Some(id)) if paint || unpaint => match component_face.filter(|(on, at)| *on == id && !at.form.is_nil()) {
                 Some((_, at)) => self.paint_component_face(id, at, unpaint),
                 None => self.paint_face(id, face, unpaint),
             },
