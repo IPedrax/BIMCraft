@@ -119,6 +119,7 @@ mod section;
 mod section_box;
 mod section_worker;
 mod sectiontypes;
+mod select_title_block;
 pub mod settings;
 mod shape;
 pub mod shortcuts;
@@ -141,11 +142,11 @@ mod templates;
 #[cfg(test)]
 mod tests;
 mod titlebar;
-mod titleblocks;
 mod triad;
 mod typeprops;
 mod underlay;
 mod updates;
+mod view_house;
 mod view_worker;
 pub mod window;
 mod workplane;
@@ -497,7 +498,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-const SHORTCUTS: [(&str, &str); 70] = [
+const SHORTCUTS: [(&str, &str); 69] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -558,8 +559,6 @@ const SHORTCUTS: [(&str, &str); 70] = [
     ("GD", "Graphic Display Options"),
     // Revit's fly has none; the 3D view's fly mode.
     ("FY", msg!("Fly Mode")),
-    // Revit has none for its title blocks; no command or tool takes TB.
-    ("TB", "Title Blocks"),
     // Revit has no building codes, and none of these for its stairs; letters it doesn't use.
     ("BC", "Building Codes"),
     ("CK", "Code Check"),
@@ -819,6 +818,11 @@ pub struct BimApp {
     /// Whether the 3D view's section box shows what it cuts filled (Settings > Performance): off, its faces are left hollow,
     /// which spares cutting the model each time the box moves.
     pub(crate) cut_fills_3d: bool,
+    /// The view house's colours (House Colors, kept in Settings), and whether House Colors is open.
+    pub(crate) house_colours: crate::view_house::Colours,
+    pub(crate) house_colours_open: bool,
+    /// Which gizmo the project's 3D views and the families' show in their corner, the view house or the triad.
+    pub(crate) gizmos: crate::view_house::Gizmos,
     /// Select Elements by Face, in a family document's plans and elevations (`editor/selection.rs`): on, a
     /// face selects what it is of; off, only an edge does. The user's, kept in the settings file.
     pub(crate) select_by_face: bool,
@@ -1290,8 +1294,8 @@ pub struct BimApp {
     object_styles_dialog: Option<objectstyles::ObjectStylesDialog>,
     /// Manage > Line Styles, while open.
     line_styles_dialog: Option<linestyles::LineStylesDialog>,
-    /// View > Title Blocks, while open.
-    title_blocks_dialog: Option<titleblocks::TitleBlocksDialog>,
+    /// Select Title Block (New Sheet, and the Title Block tool on a sheet), while open.
+    select_title_block: Option<select_title_block::SelectTitleBlock>,
     fill_patterns_dialog: Option<fillpatterns::FillPatternsDialog>,
     /// Sketch mode: the lines of an outline being drawn, until Finish or Cancel.
     pub sketch: Option<sketch::Sketch>,
@@ -2090,6 +2094,9 @@ impl BimApp {
             guide_style: style::GuideStyle::default(),
             compressed_save: false,
             cut_fills_3d: true,
+            house_colours: Default::default(),
+            house_colours_open: false,
+            gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
             orbit_modifier: crate::orbit::OrbitModifier::default(),
@@ -2356,7 +2363,7 @@ impl BimApp {
             line_weights_dialog: None,
             object_styles_dialog: None,
             line_styles_dialog: None,
-            title_blocks_dialog: None,
+            select_title_block: None,
             fill_patterns_dialog: None,
             sketch: None,
             mode_width: 0.0,
@@ -2704,7 +2711,7 @@ impl BimApp {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
                     _ => None,
                 }
-                .unwrap_or_else(|| lang::category(e.category(), true))
+                .unwrap_or_else(|| lang::category(m.parameter_category(e), true))
             })
             .collect();
         match categories.len() {
@@ -3275,6 +3282,17 @@ impl BimApp {
     }
 
     fn keys(&mut self, ctx: &Context) {
+        // A family's text being written on its canvas takes the keys as a note does (`editor/writing.rs`).
+        if self.text_type_dialog.is_none()
+            && !ctx.egui_wants_keyboard_input()
+            && self.active_family().is_some_and(|ed| ed.writing.is_some() && !ed.modal())
+        {
+            let model = std::sync::Arc::clone(&self.session.model);
+            if let Some(ed) = self.active_family_mut() {
+                ed.write_keys(ctx, &model);
+            }
+            return;
+        }
         // A note being written takes the keys, but for a field's that has them; another tool finishes it.
         if self.note_edit.is_some() {
             if !matches!(self.tool, Tool::Text | Tool::Modify) {
@@ -6381,19 +6399,19 @@ impl BimApp {
             });
         });
         panel(ui, msg!("Sheet Composition"), |ui| {
-            if big_button(ui, Icon::Sheet, "Sheet", false, "A new sheet, with a title block").clicked()
-                && let Some(id) = self.run("sheet", json!({})).and_then(|made| made["id"].as_u64())
-            {
-                self.open_sheet(Sheet::Paper(id));
-            }
-            let tip = msg!("Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in");
-            if big_button(ui, Icon::Sheet, "Title Blocks", self.title_blocks_dialog.is_some(), tip).clicked() {
-                self.open_title_blocks(None);
+            let open = self.select_title_block.as_ref().map(|d| d.sheet.is_some());
+            if big_button(ui, Icon::Sheet, "Sheet", open == Some(false), "A new sheet, with the title block you pick").clicked() {
+                self.open_select_title_block(None);
             }
             let sheet = match self.sheet {
                 Sheet::Paper(id) => Some(id),
                 _ => None,
             };
+            let tip = msg!("Title Block (TB): put a title block family on this sheet, in place of the one it has, or none");
+            let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::Sheet, "Title Block", open == Some(true), tip)).inner;
+            if r.clicked() {
+                self.title_block_tool();
+            }
             let tip = msg!("Put a view on this sheet: one not on a sheet yet");
             let r = ui.add_enabled_ui(sheet.is_some(), |ui| big_button(ui, Icon::PlaceView, "Place View", false, tip)).inner;
             if let Some(sheet) = sheet {
@@ -7352,7 +7370,11 @@ impl BimApp {
 
     /// Where a view's navigation bar starts: at its top right, or under the Options Bar when that reaches over it.
     pub(crate) fn nav_corner(&self, view: Rect) -> Pos2 {
-        let at = view.right_top() + vec2(-46.0, 14.0);
+        self.under_options(view, view.right_top() + vec2(-46.0, 14.0))
+    }
+
+    /// `at`, near the top of `view`, or under the Options Bar where the bar would cover it there.
+    pub(crate) fn under_options(&self, view: Rect, at: Pos2) -> Pos2 {
         let o = self.options_rect;
         if view.contains(o.left_top()) && o.right() > at.x - 6.0 && o.bottom() + 6.0 > at.y {
             return pos2(at.x, o.bottom() + 6.0);
@@ -8595,6 +8617,9 @@ impl BimApp {
         self.keep_to_group();
         self.family_type_properties(ctx);
         self.materials_window(ctx);
+        if self.house_colours_open {
+            self.house_colours_open = crate::view_house::colours_dialog(ctx, &mut self.house_colours);
+        }
         self.favorites_window(ctx);
         self.family_editor_window(ctx);
         self.sync_family_tab();
@@ -8629,7 +8654,7 @@ impl BimApp {
         self.line_weights_window(ctx);
         self.object_styles_window(ctx);
         self.line_styles_window(ctx);
-        self.title_blocks_window(ctx);
+        self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
         self.table_editor_window(ctx);

@@ -1747,42 +1747,51 @@ impl Session {
     /// A name the project no longer has is left out. A copy is made in them whatever it was copied from,
     /// and isn't taken down with its original; anything else holds the phase or the option it was given.
     fn stamp(&mut self, first: Id, copies: bool) {
+        use crate::phasing::{CREATED, DEMOLISHED, OPTION};
+
         if self.phase.is_none() && self.option.is_none() && self.demolish.is_none() || self.model.next_id <= first {
             return;
         }
-        let m = Arc::make_mut(&mut self.model);
-        let phase = self.phase.clone().filter(|p| m.phases.contains(p));
-        let option = self.option.clone().filter(|o| crate::phasing::option_exists(m, o));
-        let is_first = phase.as_ref() == m.phases.first();
-        let phases = m.phases.clone();
-        let demolish = self.demolish.clone().and_then(|d| phases.iter().position(|x| *x == d).map(|at| (d, at)));
-        for (_, e) in m.elements.range_mut(first..) {
+        let phases = &self.model.phases;
+        let phase = self.phase.as_ref().filter(|p| phases.contains(p));
+        let is_first = phase == phases.first();
+        let phase = phase.cloned().map(Value::String);
+        let option = self.option.as_ref().filter(|o| crate::phasing::option_exists(&self.model, o)).cloned().map(Value::String);
+        // Taken down in the session's phase, unless that comes before the phase it was made in.
+        let demolish = self.demolish.as_ref().and_then(|d| phases.iter().position(|x| x == d).map(|at| (Value::String(d.clone()), at)));
+        if phase.is_none() && option.is_none() && demolish.is_none() {
+            return;
+        }
+
+        // Granting mutable access advances an element's revision. Record actual field changes first.
+        let mut updates = Vec::new();
+        for (&id, e) in self.model.elements.range(first..) {
+            let Some(params) = e.params() else { continue };
             let follows = matches!(e, Element::Door(_) | Element::Window(_));
-            let Some(params) = e.params_mut() else { continue };
-            if let Some(p) = &phase
-                && (copies || !params.contains_key(crate::phasing::CREATED))
-            {
-                if is_first && !follows {
-                    params.remove(crate::phasing::CREATED);
+            let stamp_phase = phase.is_some() && (copies || !params.contains_key(CREATED));
+            let stamp_option = option.is_some() && (copies || !params.contains_key(OPTION));
+            let created = if is_first && !follows { None } else { phase.as_ref() };
+            // The phase it was made in, as stamped: what a demolition in the session's phase is checked against.
+            let made = if stamp_phase { created } else { params.get(CREATED) };
+            let made = made.and_then(Value::as_str).and_then(|n| phases.iter().position(|x| x == n));
+            let (stamp_demolish, demolished) = match &demolish {
+                Some((d, at)) if (copies || !params.contains_key(DEMOLISHED)) && made.unwrap_or(0) <= *at => (true, Some(d)),
+                _ => (stamp_phase && copies, None),
+            };
+            let fields =
+                [(CREATED, stamp_phase, created), (DEMOLISHED, stamp_demolish, demolished), (OPTION, stamp_option, option.as_ref())];
+            let changes = fields.map(|(key, applies, value)| (applies && params.get(key) != value).then_some((key, value)));
+            if changes.iter().any(Option::is_some) {
+                updates.push((id, changes));
+            }
+        }
+        for (id, changes) in updates {
+            let Some(params) = self.model_mut().elements.get_mut(id).and_then(Element::params_mut) else { continue };
+            for (key, value) in changes.into_iter().flatten() {
+                if let Some(value) = value {
+                    params.insert(key.into(), value.clone());
                 } else {
-                    params.insert(crate::phasing::CREATED.into(), json!(p));
-                }
-                if copies {
-                    params.remove(crate::phasing::DEMOLISHED);
-                }
-            }
-            if let Some(o) = &option
-                && (copies || !params.contains_key(crate::phasing::OPTION))
-            {
-                params.insert(crate::phasing::OPTION.into(), json!(o));
-            }
-            // Taken down in the session's phase, unless that comes before the phase it was made in.
-            if let Some((d, at)) = &demolish
-                && (copies || !params.contains_key(crate::phasing::DEMOLISHED))
-            {
-                let made = params.get(crate::phasing::CREATED).and_then(Value::as_str).and_then(|n| phases.iter().position(|x| x == n));
-                if made.unwrap_or(0) <= *at {
-                    params.insert(crate::phasing::DEMOLISHED.into(), json!(d));
+                    params.remove(key);
                 }
             }
         }
@@ -2302,6 +2311,68 @@ fn sync_oracle(m: &Model, before: &Model) -> Option<(Model, Model)> {
     let mut whole = m.clone();
     whole.sync_library_with(&mut counter());
     Some((incremental, whole))
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::Session;
+    use crate::{derived::Lookup, graphics::testing::run, phasing};
+    use serde_json::json;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn phased_walls_keep_the_inserted_ids_and_serialized_undo_history() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
+        run(&mut s, "option", json!({"now": "Facade: Glass"}));
+        let before = s.model.to_json().unwrap();
+        let _ = s.model.lookup();
+        let reply = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0], [4000, 3000]]}));
+        let ids: BTreeSet<_> = reply["ids"].as_array().unwrap().iter().map(|id| id.as_u64().unwrap()).collect();
+        assert_eq!(ids.len(), 2);
+        for id in &ids {
+            let params = s.model.elements.get(*id).unwrap().params().unwrap();
+            assert_eq!(params[phasing::CREATED], "New Construction");
+            assert_eq!(params[phasing::OPTION], "Facade: Glass");
+        }
+        let journal = s.model.elements.touched();
+        assert_eq!(*s.model.lookup(), Lookup::of(&s.model.elements));
+        let after = s.model.to_json().unwrap();
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), before);
+        run(&mut s, "redo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), after);
+        assert_eq!(journal, Some(ids), "the next lookup needs the two new wall ids");
+    }
+
+    #[test]
+    fn a_stamped_opening_keeps_its_host_reference_in_the_incremental_lookup() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "phase", json!({"now": "Existing"}));
+        let guid = s.model.guid(wall);
+        assert_eq!(s.model.lookup().referrers(&guid).count(), 0);
+        let door = run(&mut s, "door", json!({"wall": wall, "offset": 2000}))["id"].as_u64().unwrap();
+        let params = s.model.elements.get(door).unwrap().params().unwrap();
+        assert_eq!(params[phasing::CREATED], "Existing");
+        let lookup = s.model.lookup();
+        assert!(lookup.referrers(&guid).any(|id| id == door));
+        assert_eq!(*lookup, Lookup::of(&s.model.elements));
+        assert!(s.model.elements.touched().is_some_and(|ids| ids.contains(&door)), "the journal must name the opening");
+    }
+
+    #[test]
+    fn stamping_an_already_matching_wall_keeps_its_revision() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"now": "New Construction"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].as_u64().unwrap();
+        let revision = s.model.elements.revision(wall).unwrap();
+        for copies in [false, true] {
+            s.stamp(wall, copies);
+            assert_eq!(s.model.elements.revision(wall), Some(revision), "unchanged stamp, copies={copies}");
+        }
+    }
 }
 
 #[cfg(test)]

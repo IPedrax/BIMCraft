@@ -518,7 +518,12 @@ fn place_instance_loads_the_family_and_puts_an_instance_on_its_test_placement() 
     );
     // The family is in the project as the document has it: placing again asks nothing and places another.
     assert!(app.family_place_instance(), "{:?}", app.message);
-    assert!(app.families.asking.is_none());
+    assert!(
+        app.families.asking.is_none(),
+        "project {:?}\ndocument {:?}",
+        app.session.model.families.get("Family1").and_then(|f| serde_json::to_value(f).ok()),
+        app.families.active.and_then(|id| app.families.get(id)).and_then(|d| d.definition().ok())
+    );
     assert_eq!(instances(&app, "Family1").len(), 2);
     assert!(!app.family_apply_to_instance(), "a document opened on no instance has none to apply to");
 }

@@ -6,6 +6,8 @@ use crate::engine::Session;
 use crate::geom::P2;
 use crate::model::{Element, Flips, OpeningType, Operation};
 
+mod locality;
+
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
