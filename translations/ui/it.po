@@ -1112,7 +1112,7 @@ msgstr "Aggiungi riga"
 msgid "Add Scale:"
 msgstr "Aggiungi scala:"
 
-#: crates/ui-egui/src/linestyles/creator.rs:221
+#: crates/ui-egui/src/linestyles/creator.rs:225
 msgid "Add Segment"
 msgstr "Aggiungi segmento"
 
@@ -1730,7 +1730,7 @@ msgstr "Integrazioni:"
 msgid "Ampacity"
 msgstr "Portata"
 
-#: crates/ui-egui/src/linestyles/creator.rs:200
+#: crates/ui-egui/src/linestyles/creator.rs:203
 msgid "Amplitude"
 msgstr "Ampiezza"
 
@@ -3548,7 +3548,7 @@ msgstr "Annulla gruppo"
 msgid "Cancel New Parameter"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles/creator.rs:231
+#: crates/ui-egui/src/linestyles/creator.rs:235
 msgid "Cancel Pattern"
 msgstr "Annulla motivo"
 
@@ -6127,7 +6127,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:240
 #: crates/ui-egui/src/filter.rs:31
 #: crates/ui-egui/src/framing_ui.rs:519
-#: crates/ui-egui/src/linestyles/creator.rs:191
+#: crates/ui-egui/src/linestyles/creator.rs:194
 #: crates/ui-egui/src/reinforce.rs:50
 #: crates/ui-egui/src/reinforce.rs:58
 #: crates/ui-egui/src/reinforce.rs:82
@@ -6858,7 +6858,7 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:426
 #: crates/ui-egui/src/fillpatterns.rs:611
 #: crates/ui-egui/src/graphics.rs:527
-#: crates/ui-egui/src/linestyles/creator.rs:183
+#: crates/ui-egui/src/linestyles/creator.rs:186
 #: crates/ui-egui/src/linestyles.rs:251
 #: crates/ui-egui/src/linestyles.rs:286
 #: crates/ui-egui/src/lineweights.rs:57
@@ -7727,7 +7727,7 @@ msgid "Double-clicking a tab's name does the same; a click on a tab then shows i
 msgstr "Il doppio clic sul nome di una scheda fa lo stesso; poi un clic su una scheda ne mostra gli strumenti finché non se ne sceglie uno"
 
 #: crates/ui-egui/src/graphics.rs:1311
-#: crates/ui-egui/src/linestyles/creator.rs:179
+#: crates/ui-egui/src/linestyles/creator.rs:182
 msgid "Down"
 msgstr "Giù"
 
@@ -8754,7 +8754,7 @@ msgstr ""
 msgid "Enter a length in the project's units."
 msgstr "Scrivi una lunghezza nelle unità del progetto."
 
-#: crates/ui-egui/src/linestyles/creator.rs:242
+#: crates/ui-egui/src/linestyles/creator.rs:246
 #: crates/ui-egui/src/linestyles.rs:112
 msgid "Enter a name for every style and pattern."
 msgstr "Inserisci un nome per ogni stile e motivo."
@@ -10375,7 +10375,7 @@ msgstr ""
 msgid "Free Framing Members"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles/creator.rs:198
+#: crates/ui-egui/src/linestyles/creator.rs:201
 msgid "Frequency (cycles per segment)"
 msgstr "Frequenza (cicli per segmento)"
 
@@ -12647,7 +12647,7 @@ msgstr "Prestare la tua chiave IA?"
 #: crates/ui-egui/src/framing_ui.rs:812
 #: crates/ui-egui/src/framing_ui.rs:893
 #: crates/ui-egui/src/framing_ui.rs:905
-#: crates/ui-egui/src/linestyles/creator.rs:149
+#: crates/ui-egui/src/linestyles/creator.rs:152
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -20691,7 +20691,7 @@ msgstr "Salva famiglia con nome…"
 msgid "Save Family: the family to a file"
 msgstr "Salva famiglia: la famiglia in un file"
 
-#: crates/ui-egui/src/linestyles/creator.rs:232
+#: crates/ui-egui/src/linestyles/creator.rs:236
 msgid "Save Pattern"
 msgstr "Salva motivo"
 
@@ -21156,35 +21156,35 @@ msgid "Segment Length"
 msgstr "Lunghezza del segmento"
 
 #: crates/ui-egui/src/dimtypes.rs:315
-#: crates/ui-egui/src/linestyles/creator.rs:145
+#: crates/ui-egui/src/linestyles/creator.rs:147
 msgid "Segment {}"
 msgstr "Segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:201
+#: crates/ui-egui/src/linestyles/creator.rs:204
 msgid "Segment {} Amplitude"
 msgstr "Ampiezza segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:193
+#: crates/ui-egui/src/linestyles/creator.rs:196
 msgid "Segment {} Count"
 msgstr "Numero segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:199
+#: crates/ui-egui/src/linestyles/creator.rs:202
 msgid "Segment {} Frequency"
 msgstr "Frequenza segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:153
+#: crates/ui-egui/src/linestyles/creator.rs:156
 msgid "Segment {} Length"
 msgstr "Lunghezza segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:205
+#: crates/ui-egui/src/linestyles/creator.rs:208
 msgid "Segment {} Size"
 msgstr "Dimensione segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:195
+#: crates/ui-egui/src/linestyles/creator.rs:198
 msgid "Segment {} Spacing"
 msgstr "Interasse segmento {}"
 
-#: crates/ui-egui/src/linestyles/creator.rs:207
+#: crates/ui-egui/src/linestyles/creator.rs:210
 msgid "Segment {} Text"
 msgstr "Testo segmento {}"
 
@@ -21196,15 +21196,15 @@ msgstr "Il segmento {} è bloccato alla sua lunghezza: ciò che misura si sposta
 msgid "Segment {} is locked: unlock it to change its witness lines."
 msgstr ""
 
-#: crates/ui-egui/src/linestyles/creator.rs:183
+#: crates/ui-egui/src/linestyles/creator.rs:186
 msgid "Segment {}: Delete"
 msgstr "Segmento {}: Elimina"
 
-#: crates/ui-egui/src/linestyles/creator.rs:179
+#: crates/ui-egui/src/linestyles/creator.rs:182
 msgid "Segment {}: Down"
 msgstr "Segmento {}: Giù"
 
-#: crates/ui-egui/src/linestyles/creator.rs:174
+#: crates/ui-egui/src/linestyles/creator.rs:177
 msgid "Segment {}: Up"
 msgstr "Segmento {}: Su"
 
@@ -22057,7 +22057,7 @@ msgstr "Sito e clima"
 
 #: crates/ui-egui/src/editor/connectors.rs:153
 #: crates/ui-egui/src/editor/connectors.rs:284
-#: crates/ui-egui/src/linestyles/creator.rs:204
+#: crates/ui-egui/src/linestyles/creator.rs:207
 #: crates/ui-egui/src/properties.rs:405
 #: crates/ui-egui/src/titleblocks.rs:23
 #: crates/ui-egui/src/titleblocks.rs:212
@@ -22521,7 +22521,7 @@ msgstr "Spazio inverte il verso di apertura o il lato esterno; i comandi di inve
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/framing_diagram.rs:56
 #: crates/ui-egui/src/framing_ui.rs:807
-#: crates/ui-egui/src/linestyles/creator.rs:194
+#: crates/ui-egui/src/linestyles/creator.rs:197
 #: crates/ui-egui/src/properties.rs:1701
 #: crates/ui-egui/src/railingtype.rs:379
 #: crates/ui-egui/src/reinforce.rs:67
@@ -23832,7 +23832,7 @@ msgstr ""
 msgid "Text:"
 msgstr "Testo:"
 
-#: crates/ui-egui/src/linestyles/creator.rs:224
+#: crates/ui-egui/src/linestyles/creator.rs:228
 msgid "Text: IBM Plex Sans (bundled). Text scales down to fit its segment."
 msgstr "Testo: IBM Plex Sans (incluso). Il testo si riduce per stare nel suo segmento."
 
@@ -24470,7 +24470,7 @@ msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:248
 #: crates/ui-egui/src/fillpatterns.rs:464
-#: crates/ui-egui/src/linestyles/creator.rs:244
+#: crates/ui-egui/src/linestyles/creator.rs:248
 #: crates/ui-egui/src/linestyles.rs:115
 msgid "The name `{}` is already in use."
 msgstr "Il nome `{}` è già in uso."
@@ -26552,7 +26552,7 @@ msgid "Unused"
 msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1305
-#: crates/ui-egui/src/linestyles/creator.rs:174
+#: crates/ui-egui/src/linestyles/creator.rs:177
 msgid "Up"
 msgstr "Su"
 

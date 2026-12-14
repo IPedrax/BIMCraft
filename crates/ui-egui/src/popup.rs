@@ -220,15 +220,24 @@ impl Modal {
                 let layers = m.areas().visible_layer_ids();
                 layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
             });
-            (close || escape || asked, holding(all, dialog, &popups))
+            (close || escape || asked, (holding(all, dialog, &popups), !popups.is_empty()))
         });
-        let measured = measured.min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
+        let (measured, popup) = measured;
+        let measured = settled(size, measured, popup).min(room + vec2(2.0 * DIALOG_MARGIN, 0.0));
         if (measured - size).length() > 0.5 {
             ctx.data_mut(|d| d.insert_temp(size_id, measured));
             ctx.request_repaint();
         }
         Response { embedded: None, close, closable: self.closable }
     }
+}
+
+/// The size a dialog's window of its own takes, from its `size` now and what it `measured`: while a popup is open in it, it
+/// only grows. A popup pushed against an edge grows the window; in the bigger one it may stand on the other side of what
+/// opened it, where the window it needs is smaller, and shrunk, pushed again: the window shook, grown and shrunk each frame
+/// (the Fill Patterns' New Pattern list in a short dialog). It shrinks to what it holds once the popup closes.
+fn settled(size: Vec2, measured: Vec2, popup: bool) -> Vec2 {
+    if popup { measured.max(size) } else { measured }
 }
 
 /// How big a dialog's window of its own must be to hold the dialog (`dialog`) and each popup open in it whole: egui keeps a
@@ -332,4 +341,17 @@ pub(crate) fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         ui.ctx().request_repaint();
     }
     result
+}
+
+#[cfg(test)]
+mod settled_tests {
+    use super::*;
+
+    #[test]
+    fn a_dialogs_window_only_grows_while_a_popup_is_open_in_it() {
+        let (small, big) = (vec2(400.0, 300.0), vec2(400.0, 520.0));
+        assert_eq!(settled(small, big, true), big, "a popup grows it");
+        assert_eq!(settled(big, small, true), big, "and while it is open the window doesn't shrink back, to shake");
+        assert_eq!(settled(big, small, false), small, "closed, it holds what it holds");
+    }
 }
