@@ -34,6 +34,7 @@ pub mod dialogs;
 pub mod discipline;
 mod export;
 mod family;
+mod framing;
 mod groups;
 pub mod guard;
 mod keys;
@@ -254,6 +255,9 @@ pub struct App {
     pub assistant: crate::assistant::State,
     /// The Family Editor's documents, and the one the window shows, if any (`family/`, `app/family.rs`).
     pub families: crate::family::Families,
+    /// Framing systems: the contour being drawn, the member being placed by two clicks, and the rule Frame chose last
+    /// (`framing.rs`, `app/framing.rs`).
+    pub framing: crate::framing::Framing,
     /// How far the press now dragging has been followed, points.
     followed: (f32, f32),
 }
@@ -336,6 +340,7 @@ impl App {
             swapping: swap::Swapping::default(),
             assistant: crate::assistant::State::default(),
             families: crate::family::Families::default(),
+            framing: crate::framing::Framing::default(),
             followed: (0.0, 0.0),
         };
         app.settle();
@@ -520,6 +525,10 @@ impl App {
     /// Escape: gives up a drag of the selection or a level's grip held, else disarms Zoom In Region, else gives up a snap override waiting for its point, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
     /// when there was nothing to do.
     pub fn escape(&mut self) -> bool {
+        // A framing contour or a member being placed is given up first.
+        if self.framing_outline_cancel() || self.framing_place_cancel() {
+            return true;
+        }
         // A drag of the selection is given up first, the selection as it was.
         if self.drag_move_cancel() {
             return true;
@@ -838,6 +847,9 @@ impl App {
         let picked = crate::tools::id_of(id);
         self.tool = if picked == self.tool { None } else { picked };
         self.picked.clear();
+        // A framing contour or a member being placed is another tool: it goes.
+        self.framing.outline = None;
+        self.framing.place = None;
         self.cut.base = None;
         // An override typed was for a point of the tool that was in hand.
         self.snapper.once = None;

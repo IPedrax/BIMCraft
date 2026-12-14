@@ -32111,3 +32111,165 @@ msgstr "Superior"
 #: crates/ui-egui/src/mep.rs:207
 #~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
 #~ msgstr "Cargar símbolos AREI: los símbolos de planta del AREI/RGIE belga (tabla 2.23) como familias, con nombres en el idioma del proyecto; cargarlos otra vez no cambia nada"
+
+#: crates/ui-rune/src/app/types.rs:274
+msgid "A Framing System type needs a Framing Rule."
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:252
+msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:319
+msgid "A section's density is kg/m³."
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:297
+msgid "A section's depth is above zero."
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:308
+msgid "A section's plies are a whole number from 1 to 8."
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:286
+msgid "A section's width is above zero."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:316
+#: crates/ui-rune/src/discipline/framing_system.rs:320
+msgid "Along X"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:317
+#: crates/ui-rune/src/discipline/framing_system.rs:320
+msgid "Along Y"
+msgstr ""
+
+#: crates/ui-rune/src/app/framing.rs:131
+msgid "Contour finished: {} members made, {} kept."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:272
+msgid "Copied."
+msgstr ""
+
+#: crates/ui-rune/src/props/table.rs:127
+msgid "Density (kg/m³)"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:160
+msgid "Density: `{}` is not kg/m³"
+msgstr ""
+
+#: crates/ui-rune/src/app/framing.rs:122
+msgid "Draw at least three points for the contour."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:221
+msgid "Each member by its key: a key that stays keeps its id and GUID while its place and section change."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:325
+msgid "Framing system list {}"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:185
+#: crates/ui-rune/src/discipline/framing_system.rs:195
+#: crates/ui-rune/src/discipline/framing_system.rs:248
+msgid "Location X"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:186
+#: crates/ui-rune/src/discipline/framing_system.rs:196
+#: crates/ui-rune/src/discipline/framing_system.rs:249
+msgid "Location Y"
+msgstr ""
+
+#: crates/ui-rune/src/app/types.rs:237
+#: crates/ui-rune/src/ui/types.rs:96
+msgid "Mark a structural layer Framed before choosing a framing type."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:255
+msgid "No members yet: Insert Member adds one."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:266
+msgid "Prune members not listed"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:293
+msgid "Role of row {}"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:67
+msgid "Select a framing system, a framing member, a wall, a floor or a roof first."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:63
+msgid "Select a framing system, a wall, a floor or a roof first."
+msgstr ""
+
+#: crates/ui-rune/src/app/framing.rs:155
+msgid "The contour was cancelled."
+msgstr ""
+
+#: crates/ui-rune/src/app/framing.rs:78
+msgid "The framing system was not made."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/frame_rule.rs:19
+msgid "The project has no framing rule yet: Frame makes one."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/frame_rule.rs:43
+msgid "The rule picked stays for this window's Frame."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:172
+msgid "The system needs a name."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_system.rs:231
+msgid "What the system frames, the rule it is made to and its numbers. A manual system draws its own contour."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/frame_rule.rs:31
+msgid "Which framing rule the selected walls, floors and roofs are framed to."
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:134
+msgid "`{}` row {}: {} is not a length"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:159
+msgid "`{}`: density is kg/m³"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:142
+msgid "`{}`: plies is a whole number from 1 to 8"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:146
+msgid "`{}`: width and depth are lengths above zero"
+msgstr ""
+
+#: crates/ui-rune/src/discipline/framing_members.rs:355
+msgid "{} members made, {} changed, {} removed."
+msgstr ""
+
+#: crates/ui-rune/src/props/names.rs:55
+msgctxt "category"
+msgid "Framing System"
+msgstr ""
+
+#: crates/ui-rune/src/props/names.rs:56
+msgctxt "category-plural"
+msgid "Framing"
+msgstr ""
+
+#: crates/ui-rune/src/props/names.rs:55
+msgctxt "category-plural"
+msgid "Framing Systems"
+msgstr ""

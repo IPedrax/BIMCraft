@@ -213,6 +213,14 @@ impl App {
             self.open_view_range();
             return;
         }
+        if what == "Place Members" {
+            self.open_discipline(crate::discipline::Kind::FramingMembers);
+            return;
+        }
+        if what == "Framing System" {
+            self.open_discipline(crate::discipline::Kind::FramingSystem);
+            return;
+        }
         self.palette.refusal = Some(tf("{} is not in this window yet", &[what]));
     }
 }

@@ -397,6 +397,8 @@ impl Ctx<'_> {
             // More corners than a field shows would lose the rest when typed over: shown, and not typed.
             Outline if val.as_array().is_some_and(|a| a.len() > MAX_CORNERS) => read(cut(shown(kind, val, units), MAX_VALUE)),
             Range => (t("Edit…").to_string(), Editor::Seam("View Range")),
+            PlaceMembers => (t("Place Members").to_string(), Editor::Seam("Place Members")),
+            EditFramingSystem => (t("Edit").to_string(), Editor::Seam("Framing System")),
             Crop => {
                 let on = !val.is_null();
                 (t(if on { "Yes" } else { "No" }).to_string(), Editor::Check(on))

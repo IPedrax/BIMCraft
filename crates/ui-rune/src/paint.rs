@@ -22,7 +22,7 @@ mod viewgrips;
 pub use boxframe::{handle_squares, section_box as section_box_frame};
 pub use cowork::{eyes as cowork_eyes, pointers as cowork_pointers};
 pub use dims::{Placed, lines as dimension_lines, place as place_dimension};
-pub use handles::handles;
+pub use handles::{at as grips_at, handles};
 pub use levelends::level_grips;
 pub use preview::ghost;
 pub use snap::over;

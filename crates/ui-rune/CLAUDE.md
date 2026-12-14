@@ -98,6 +98,13 @@ One line per module. A new module adds its line here, not to the root.
   the press, the drag with the snap from the fixed end, the release; `paint/handles.rs`: the squares. Both are copies of egui's logic, in the area write-up's words ([the plan tools](../../docs/areas/rune-ui-tools.md)).
 - `tempdim.rs`: the temporary dimensions of the element selected alone as data (`dims`: a wall's length and clearances, an opening's stretches, a standing element's four) and `apply`, the command a typed
   length makes; `app/tempdim.rs`: the dimensions and the numbers typed into them (`App::temp`, `commit_dim`); `paint/dims.rs`: where each stands and its strokes; `ui/tempdim.rs`: the layer and a `TextInput` at each line's middle.
+- `framing.rs`: framing systems beside the project: the contour being drawn (`Outline`), Place by 2 Clicks (`Place`), the rule
+  Frame chose last, the names a type may take, the eight grips of a system's box, and the Markdown of a host's, a system's or a
+  member's report. `app/framing.rs`: its slice of `App` (`ensure_system_type`, the manual system and its contour, the two-click
+  member, the report, `rebuild_framing_systems` after a type or a rule changed). `discipline/framing_system.rs`,
+  `framing_members.rs` and `frame_rule.rs`: their dialogs; `typeprops.rs` and `app/types.rs` carry a Framing System type's rule,
+  a rule's Sections and a wall's, a floor's or a roof's Framing and Framed layers; `views.rs` lists Framing Rules, Framing System
+  Types and Framing Systems; `app/grips.rs` drags a system's eight grips.
 - `camera.rs`: pan, zoom and Zoom In Region of the plan, in the core's `View` (the history Previous Pan/Zoom walks back is `App`'s). `paint.rs`: a `Drawing`'s primitives as Rune shapes (dashes split,
   lettering through `text::triangles`, what cannot be drawn counted). `reading.rs`: the typed length and angle, and a shape's own numbers (what is typed, the point it makes) and `app/reading.rs` its slice of `App`; `options.rs`: the Options Bar as data and pure functions (the controls of each tool, the settings, how they join a click's params, the type picked for a tool); `app/options.rs` its slice of `App`; `ui/options_bar.rs` the bar over the plan. `stand.rs`: what stands before it is made, pure (a wall's outline by its type and location line, the door, window or column a click would make), which `App::stands` draws as the plan does. `props.rs` and `props/`: the Properties palette's logic with no window ([the palette](../../docs/areas/rune-ui-properties.md)): `kind.rs` the editor
   kinds, shown and typed in the project's units; `table.rs` the rows of each category as data; `names.rs` the categories' names; `panel.rs` `Panel::of`, the groups,
