@@ -1387,6 +1387,25 @@ pub enum Val {
     },
 }
 
+/// An authored input to a bound-choice trial, after reading it as its parameter's kind.
+/// A symbol can print the sign of zero, so the number's sign matters to validation.
+#[derive(Eq, Hash, PartialEq)]
+enum ChoiceTrialInput {
+    Number(u64),
+    Text(String),
+    Choice(String, String),
+}
+
+impl From<Val> for ChoiceTrialInput {
+    fn from(value: Val) -> Self {
+        match value {
+            Val::Number(n) => Self::Number(n.to_bits()),
+            Val::Text(text) => Self::Text(text),
+            Val::Choice { family, type_name } => Self::Choice(family, type_name),
+        }
+    }
+}
+
 impl Val {
     /// The family and type a family type parameter's value picks; none where it is no choice, or picks none.
     pub fn chosen(&self) -> Option<(&str, &str)> {
@@ -1923,20 +1942,20 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
             }
         }
         // A family the family nests and one of its types, or none: which, `Family::choice_ok` says.
-        Kind::FamilyType => {
-            fn shaped(s: &Value) -> Option<&str> {
-                s.as_str().filter(|t| t.chars().count() <= MAX_TEXT && !t.chars().any(char::is_control))
-            }
-            match v {
-                Value::Null => Ok(Val::no_choice()),
-                Value::Object(o) if o.len() == 2 => match (o.get("family").and_then(shaped), o.get("type").and_then(shaped)) {
-                    (Some(f), Some(t)) if !f.is_empty() => Ok(Val::Choice { family: f.to_string(), type_name: t.to_string() }),
-                    _ => Err(choice_shape(p, v)),
-                },
+        Kind::FamilyType => match v {
+            Value::Null => Ok(Val::no_choice()),
+            Value::Object(o) if o.len() == 2 => match (o.get("family").and_then(Value::as_str), o.get("type").and_then(Value::as_str)) {
+                (Some(f), Some(t)) if valid_choice_names(f, t) => Ok(Val::Choice { family: f.to_string(), type_name: t.to_string() }),
                 _ => Err(choice_shape(p, v)),
-            }
-        }
+            },
+            _ => Err(choice_shape(p, v)),
+        },
     }
+}
+
+/// Whether these two names can be supplied as a Family Type parameter value.
+fn valid_choice_names(family: &str, ty: &str) -> bool {
+    !family.is_empty() && [family, ty].into_iter().all(|name| name.chars().count() <= MAX_TEXT && !name.chars().any(char::is_control))
 }
 
 /// Why `v` isn't a value family type parameter `p` holds.
@@ -2699,7 +2718,9 @@ impl Family {
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
         let mut solving = constraints::Meter::default();
         let mut meter = nested::Meter::default();
-        for t in self.types.keys() {
+        let has_bindings = self.nested_instances.iter().any(|instance| !instance.params.is_empty());
+        let mut choice_triangles = HashMap::new();
+        for (t, set) in &self.types {
             let pieces = self
                 .values(t, &BTreeMap::new())
                 .and_then(|v| {
@@ -2707,7 +2728,34 @@ impl Family {
                     self.check_dimensions_for(&v)?;
                     self.check_pivot_values(&v)?;
                     // Its dimensions solved for the type: what they hold built where they put it.
-                    let mut pieces = match self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())? {
+                    let flexed = self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())?;
+                    if has_bindings {
+                        // A trial reads the type's authored inputs again with a different choice selected. Formula outputs
+                        // can change with that choice. An omitted input and its explicit default describe the same trial.
+                        let inputs: Vec<_> = self
+                            .parameters
+                            .iter()
+                            .filter(|p| !p.instance && p.formula.is_none())
+                            .map(|p| self::read(p, set.get(&p.name).unwrap_or(&p.value)).map(ChoiceTrialInput::from))
+                            .collect::<Result<_, _>>()?;
+                        match choice_triangles.entry(inputs) {
+                            std::collections::hash_map::Entry::Vacant(entry) => {
+                                let before = built;
+                                self.check_bound_choices(&flexed, t, &v, &mut meter, &mut built)?;
+                                entry.insert(built - before);
+                            }
+                            std::collections::hash_map::Entry::Occupied(entry) => {
+                                // The geometry still counts towards the total across all host types.
+                                built += *entry.get();
+                                if built > MAX_BUILT {
+                                    return Err(format!(
+                                        "its types and their bound family type choices build more than {MAX_BUILT} triangles together"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    let mut pieces = match flexed {
                         Cow::Borrowed(_) => {
                             let mut p = self.build(&MeshKernel, &v, &mut read, &mut cuts)?;
                             p.extend(self.nested_pieces(&v, &mut meter)?);
@@ -2728,6 +2776,8 @@ impl Family {
                 return Err(format!("its types build more than {MAX_BUILT} triangles together"));
             }
         }
+        #[cfg(test)]
+        meter.record_validation();
         Ok(())
     }
 

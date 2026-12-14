@@ -4,6 +4,8 @@
 //! with a nested family's own picks inside it. The derived element of a shared instance keeps its GUID, and its tags,
 //! through a swap.
 
+mod bound_choice_tests;
+
 use serde_json::{Value, json};
 
 use crate::engine::Session;
@@ -116,6 +118,108 @@ fn an_instance_value_in_the_project_swaps_the_component() {
     assert_eq!(component_top(&s.model, id), 850.0);
     // Its schedule shows it as Family : Type.
     assert_eq!(crate::schedule::field_text(&s.model, id, "Handle").as_deref(), Some("Knob : K"));
+}
+
+fn cabinet_with_recessed_pull() -> Session {
+    let mut s = cabinet(false);
+    run(&mut s, "family", json!({"name": "Cabinet", "parameter": {"name": "Handle", "instance": true}}));
+    let mut pull = part("generic", "Shallow", 40.0, 20.0, 10.0, false);
+    pull["parameters"] = json!([{"name": "Height", "value": 10}, {"name": "Recess", "value": 2}]);
+    pull["types"]["Deep"] = json!({"Height": 30});
+    pull["forms"][0]["to"] = json!("Height - Recess");
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"name": "Pull", "definition": pull}}));
+    run(&mut s, "family", json!({"name": "Cabinet", "parameter": {"name": "Inset", "value": 2, "instance": true}}));
+    let guid = s.model.families["Cabinet"].nested_instances[0].guid;
+    run(&mut s, "family", json!({"name": "Cabinet", "nested_instance": {"guid": guid, "params": {"Recess": "Inset"}}}));
+    s
+}
+
+#[test]
+fn a_binding_that_breaks_an_unselected_family_type_choice_is_refused() {
+    let mut s = cabinet_with_recessed_pull();
+    let selected = choice("Pull", "Shallow");
+    assert_eq!(top(&mut s, "Small", json!({})), 830.0);
+    assert_eq!(top(&mut s, "Small", json!({"Handle": selected})), 808.0);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Cabinet.bimf");
+    run(&mut s, "family", json!({"name": "Cabinet", "save": path}));
+    let lever = run(&mut s, "component", json!({"family": "Cabinet", "type": "Small", "at": [0, 0]}))["id"].as_u64().unwrap();
+    let guid = s.model.families["Cabinet"].nested_instances[0].guid;
+    let overrides = [("Handle".into(), selected.clone())].into();
+    let before = s.model.to_json().unwrap();
+    let edit = json!({"name": "Cabinet", "nested_instance": {"guid": guid, "params": {"Recess": 10}}});
+    let message = match s.execute("family", &edit) {
+        Err(e) => e,
+        Ok(_) => {
+            let f = &s.model.families["Cabinet"];
+            let values = f.values("Small", &overrides).unwrap();
+            panic!("family accepted the binding; the Shallow Pull preview has {} pieces", f.instance_pieces(0, &values).len());
+        }
+    };
+    assert_eq!(
+        message,
+        "family `Cabinet`: type `Big`: nested instance 1: parameter `Handle` picks `Pull`'s type `Shallow`: form 1: sweeps nothing: from 0 to 0"
+    );
+    assert_eq!(s.model.to_json().unwrap(), before, "the previous family and its choices survive the refused edit");
+    let f = &s.model.families["Cabinet"];
+    assert_eq!(f.instance_pieces(0, &f.values("Small", &overrides).unwrap()).len(), 1, "the Shallow Pull still builds");
+    assert_eq!(component_top(&s.model, lever), 830.0, "the placed default Lever survives");
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.get(lever).is_none(), "the next undo removes the preceding placement");
+    let mut reopened = Session::new();
+    run(&mut reopened, "family", json!({"path": path}));
+    assert_eq!(top(&mut reopened, "Small", json!({"Handle": selected})), 808.0, "the saved family keeps its Shallow Pull");
+}
+
+#[test]
+fn an_instance_specific_binding_builds_its_chosen_pull_or_reports_it_and_rolls_back() {
+    let mut s = cabinet_with_recessed_pull();
+    let deep = choice("Pull", "Deep");
+    let shallow = choice("Pull", "Shallow");
+    let id = run(&mut s, "component", json!({"family": "Cabinet", "type": "Small", "at": [0, 0], "params": {"Handle": deep, "Inset": 12}}))
+        ["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(component_top(&s.model, id), 818.0, "the Deep Pull builds with this component's inset");
+    let message = err(&mut s, "modify", json!({"id": id, "params": {"Handle": shallow}}));
+    for detail in ["Handle", "Pull", "Shallow", "sweeps nothing"] {
+        assert!(message.contains(detail), "{message}");
+    }
+    assert_eq!(component_top(&s.model, id), 818.0);
+    run(&mut s, "modify", json!({"id": id, "params": {"Handle": shallow, "Inset": 4}}));
+    assert_eq!(component_top(&s.model, id), 806.0, "the same choice with a valid override");
+}
+
+#[test]
+fn an_unlabelled_instance_forwarding_a_bad_choice_names_the_host_parameter() {
+    let mut s = cabinet_with_recessed_pull();
+    let mut cartridge = run(&mut s, "family", json!({"name": "Cabinet"}))["family"].clone();
+    cartridge["category"] = json!("casework");
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"name": "Cartridge", "definition": cartridge}}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "parameter": {
+            "name": "Accessory", "kind": "familytype", "of": "generic", "instance": true, "value": choice("Lever", "L")
+        }}),
+    );
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "parameter": {
+            "name": "Offered", "kind": "familytype", "of": "generic", "formula": "if(Width > 0, Accessory, Handle)"
+        }}),
+    );
+    // The active branch of Offered forwards Accessory to the Cartridge. A 10 mm inset fits the Lever and the Deep Pull.
+    let message = err(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "nested_instance": {
+            "family": "Cartridge", "type": "Small", "params": {"Handle": "Offered", "Inset": 10}
+        }}),
+    );
+    assert!(message.contains("parameter `Accessory` picks `Pull`'s type `Shallow`"), "{message}");
+    assert!(message.contains("sweeps nothing"), "{message}");
 }
 
 #[test]
@@ -509,6 +613,78 @@ fn a_hostile_choice_formula_and_association_are_worked_out_or_refused() {
     top(&mut s, "Big", json!({}));
 }
 
+fn host_with_labelled_pull_choices() -> Value {
+    let mut leaf = part("generic", "One", 20.0, 20.0, 10.0, false);
+    leaf["types"] = json!({"One": {}, "Two": {}, "Three": {}});
+    leaf["parameters"] = json!([{"name": "Depth", "value": 10}]);
+    leaf["forms"][0]["to"] = json!("Depth");
+    let types = (0..342)
+        .map(|i| {
+            let settings = if i % 2 == 0 { json!({}) } else { json!({"Pick": choice("Pull", "One")}) };
+            (format!("Host {i:03}"), settings)
+        })
+        .collect::<serde_json::Map<_, _>>();
+    json!({"name": "Cabinet", "types": types,
+        "parameters": [{"name": "Pick", "kind": "familytype", "of": "generic", "value": choice("Pull", "One")}],
+        "nested": [{"name": "Pull", "family": leaf}],
+        "nested_instances": [{"family": "Pull", "type": "One", "label": "Pick"}]})
+}
+
+#[test]
+fn identical_host_types_reuse_the_labelled_instances_bound_choice_checks() {
+    use crate::family::nested::take_validation_build_peak;
+
+    let mut host = host_with_labelled_pull_choices();
+    let validate = |host: &Value| {
+        take_validation_build_peak();
+        Session::new().execute("family", host).unwrap();
+        take_validation_build_peak()
+    };
+    let base = validate(&host);
+    host["nested_instances"][0]["params"] = json!({"Depth": 10});
+    let bound = validate(&host);
+    println!("342 labelled host types: {base} nested builds without the binding, {bound} with it");
+    assert!(bound <= base + 6, "{base} builds without a binding, {bound} for the same three choices across 342 host types");
+}
+
+#[test]
+fn bound_choice_trials_share_equivalent_yesno_inputs() {
+    use crate::family::nested::take_validation_build_peak;
+
+    let mut host = host_with_labelled_pull_choices();
+    host["nested_instances"][0]["params"] = json!({"Depth": 10});
+    for bit in 0..9 {
+        let name = format!("Flag{bit}");
+        host["parameters"].as_array_mut().unwrap().push(json!({"name":name,"kind":"yesno","value":true}));
+        for (mask, settings) in host["types"].as_object_mut().unwrap().values_mut().enumerate() {
+            settings[&name] = if mask & (1 << bit) == 0 { json!(true) } else { json!(1) };
+        }
+    }
+    take_validation_build_peak();
+    Session::new().execute("family", &host).unwrap();
+    let built = take_validation_build_peak();
+    println!("342 host types with mixed Yes/No encodings: {built} nested builds");
+    assert_eq!(built, 688);
+}
+
+#[test]
+fn bound_choice_trials_distinguish_signed_zero_in_symbol_text() {
+    let mut safe = part("generic", "Normal", 4.0, 4.0, 3.0, false);
+    safe["parameters"] = json!([{"name":"Amount","kind":"number","value":0.0}]);
+    let mut lettered = safe.clone();
+    lettered["parameters"].as_array_mut().unwrap().push(json!({"name":"Prefix","kind":"text","value":"a".repeat(255)}));
+    lettered["symbols"] = json!([{"text":{"at":[0,0],"height":10,"value":"{Prefix}{Amount}"}}]);
+    let mut host = json!({"name":"Labelled symbol", "types":{"A-positive":{"Amount":0.0}},
+        "parameters":[{"name":"Pick","kind":"familytype","of":"generic","value":choice("Safe","Normal")},
+                      {"name":"Amount","kind":"number","value":0.0}],
+        "nested":[{"name":"Safe","family":safe},{"name":"Lettered","family":lettered}],
+        "nested_instances":[{"family":"Safe","type":"Normal","label":"Pick","params":{"Amount":"Amount"}}]});
+    Session::new().execute("family", &host).unwrap();
+    host["types"]["B-negative"] = json!({"Amount":-0.0_f64});
+    let error = Session::new().execute("family", &host).expect_err("the alternate lettered choice spells negative zero with a sign");
+    assert!(error.contains("B-negative") && error.contains("its text is longer than 256 characters"), "{error}");
+}
+
 /// The association check compares every choice of the host with the nested family's once: four families of `n` types each,
 /// checked at two sizes, grow as the choices do, not as their square.
 #[test]
@@ -531,8 +707,11 @@ fn the_association_check_grows_with_the_choices_not_their_square() {
         s
     }
     let timed = |n: usize| {
+        use crate::family::nested::{MAX_NESTED_BUILDS, take_validation_build_peak};
+
+        take_validation_build_peak();
         let mut s = with_types(n);
-        (0..3)
+        let seconds = (0..3)
             .map(|i| {
                 let t = std::time::Instant::now();
                 run(
@@ -542,9 +721,19 @@ fn the_association_check_grows_with_the_choices_not_their_square() {
                 );
                 t.elapsed().as_secs_f64()
             })
-            .fold(f64::INFINITY, f64::min)
+            .fold(f64::INFINITY, f64::min);
+        let builds = take_validation_build_peak();
+        println!("4 × {n} types: peak {builds} nested builds per validation, {} below {MAX_NESTED_BUILDS}", MAX_NESTED_BUILDS - builds);
+        run(&mut s, "family", json!({"name":"Cabinet","parameter":{"name":"Pick","value":choice("F0","T0")}}));
+        let named_builds = take_validation_build_peak();
+        println!("4 × {n} types and a named default: peak {named_builds} nested builds with the empty choice checked");
+        assert!(named_builds <= builds * 2, "one extra empty trial is sufficient");
+        (seconds, builds, named_builds)
     };
-    let (small, large) = (timed(250), timed(1000));
+    let ((small, small_builds, small_named), (large, large_builds, large_named)) = (timed(250), timed(1000));
+    assert_eq!(small_named, large_named, "the empty trial does not enumerate the other named choices");
+    assert!(small_builds > 0, "the fixture validates a nested instance");
+    assert_eq!(large_builds, small_builds, "extra choices forwarded without geometric overrides need no more nested builds");
     assert!(large < 20.0, "4 × 1000 types took {large} s a command");
     assert!(large < small * 9.0 + 0.05, "four times the choices took {:.1} times as long ({small} s, {large} s)", large / small);
 }
