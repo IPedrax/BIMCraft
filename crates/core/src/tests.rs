@@ -2646,6 +2646,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100000, "view_range": [1, 2]}),
         json!({"name": "T", "from": 1, "scale": 1e300, "detail": 5, "visual_style": []}),
         json!({"name": "T", "controls": ["scale", "scale", "style"], "scale": null, "detail": "coarse"}),
+        json!({"name": "T", "controls": ["stairs"], "stairs": {"below": 5, "same": [], "above": "upside_down", "beyond": true}}),
+        json!({"name": "T", "stairs": "not_shown", "from": 100000}),
         json!({"view": 100000, "scale": [], "detail": {}, "style": 7}),
         json!({"id": 100000, "crop": [[5, 5], [0, 0]]}),
         json!({"view": 100000, "region": [[0, 0], [0, 0]]}),

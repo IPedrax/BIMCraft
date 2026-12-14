@@ -200,8 +200,8 @@ impl BimApp {
         let mut open = false;
         crate::properties::grid(ui, "background-properties", |ui| {
             let label = ui.label(t("Background"));
-            let r = ui
-                .button(tf("{}…", &[t(kind_name(now.fill.kind()))]))
+            // Across the value column, as every other row's button is, whatever it says.
+            let r = crate::properties::wide_button(ui, tf("{}…", &[t(kind_name(now.fill.kind()))]))
                 .labelled_by(label.id)
                 .on_hover_text(t("What the 3D view shows where the model doesn't: a colour, two colours, a gradient or a picture"));
             open = r.clicked();

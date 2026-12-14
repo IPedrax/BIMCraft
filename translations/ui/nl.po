@@ -32520,3 +32520,19 @@ msgstr "niet gedefinieerd"
 #: crates/ui-egui/src/properties.rs:4818
 msgid "{} (by paper size)"
 msgstr "{} (volgens papierformaat)"
+
+#: crates/ui-egui/src/stairdisplay.rs:99
+msgid "Each stair as its type's Floor Plan Display says"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:726
+msgid "How stairs show in this view on the level below them, their own and the level above: by each stair type's Floor Plan Display, or as this view says"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7951
+msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
+msgstr ""
+
+#: crates/ui-egui/src/groups.rs:388
+msgid "Place Group"
+msgstr ""
