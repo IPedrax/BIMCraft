@@ -107,8 +107,10 @@ A copy is new walls with new GUIDs, so a copied corner can run the other core th
 core reads as one. The cap is then five points, a step round the core (`walls::cap`), and plans and sections draw each
 layer to where it ends (`walls::layer_geometry`, `LayerGeometry::band`, `LayerGeometry::interfaces`).
 
-Room areas are measured at the walls' centre
-lines, run on or back to meet at joins (`walls::centre_line`). A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
+A project measures room areas at the walls' finish faces or centre lines (`Model::room_area`), or, with `By Wall`, as each
+wall's own `Wall::room_area` says (none: `Model::room_area_default`, the last centre/finish setting). A centre line is run
+on or back to meet at joins (`walls::centre_line`); a finish wall's face is run on to the chosen boundary of the wall it
+meets, so a mixed corner closes as one corner. A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
 would and nothing else: it is no edge of a floor, a ceiling or a roof (`Model::bounding_lines` takes it, `wall_lines` and
 `face_lines` don't; an end drawn to a wall's face runs on to its centre line there, so the line splits rooms measured at
 the centre lines too; a parallel continuation touching a straight wall's end cap joins across that cap to the centre line without
@@ -125,7 +127,7 @@ space is swept that tall. A room's colour on plans (its type's, `RoomType::colou
 rendering style extends; `Step::surface_style`, which a material's style shares), so a viewer shades the space in it. The import
 reads it back from the colour the space's body is styled in (`import::item_colours`) as a room type of that colour (`Model::coloured_room_type`), so a round trip keeps it and a space
 another program styled comes in filled in its colour; a room that isn't enclosed has no body, so no colour, in IFC. A frozen room (`frozen`, an instance parameter: `room {frozen}` or `modify {id, frozen}`) keeps the
-boundary it has when frozen, both ways it can be measured (`Room::kept`, given after the command that froze it by
+boundary it has when frozen, every way it can be measured (`Room::kept`, given after the command that froze it by
 `Model::keep_rooms`, which the engine calls after every command, and let go when it is thawed): `room_region_at` returns it
 and the plan draws it without finding the level's lines, so the walls are never searched for it again, which saves the time
 of many rooms; moved, rotated or mirrored, its boundary goes with it, and only a bounded room can be frozen. An `IfcSpace`
@@ -152,7 +154,10 @@ makes a new one for a room whose own was disconnected or deleted (a connected on
 room takes its connected floor and ceiling unless `keep_finishes`; a type that no longer names one takes it out. `elements` gives
 a connected floor's or ceiling's `room`. Walls and columns (and structural columns) bound
 rooms while their Room Bounding is on (`Wall::room_bounding`, `Column::room_bounding`, on unless set; `Model::room_bounding`,
-`bounding_columns`, `room_lines`): a column's outline either way rooms are measured, a free one an island. A wall with it off
+`bounding_columns`, `room_lines`): a column's outline either way rooms are measured, a free one an island. A wall's own
+`room_area` (Properties' Area Measured At) says whether it measures at its centre line or its finish face when the project is
+`By Wall`; in a project measuring every wall one way the row shows that way and cannot be changed, and the wall keeps its own
+value for when the project measures by wall again. A wall with Room Bounding off
 still bounds floors and roofs picked by their walls. Walls and columns bound a level's rooms where its
 Computation Height (`Level::computation_height`, 1200 mm unless set) cuts them. Their room-boundary joins use only walls
 that bound rooms at that height too, so a raised wall cannot change the room below it; physical wall joins still use

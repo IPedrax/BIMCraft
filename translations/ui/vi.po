@@ -32310,3 +32310,74 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_view.rs:273
 msgid "Click to select, Tab for what's underneath, Ctrl adds; box: left to right inside, right to left touching; drag a point or arrow to move; Shift+middle orbits."
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:200
+msgid "Area Measured At"
+msgstr ""
+
+#: crates/core/src/codes/checks.rs:304
+msgid "At the finish faces"
+msgstr ""
+
+#: crates/core/src/codes/checks.rs:305
+msgid "At the wall centre line"
+msgstr ""
+
+#: crates/core/src/model.rs:5611
+msgid "By Wall"
+msgstr ""
+
+#: crates/core/src/codes.rs:452
+msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows; where the code measures a room's area and a wall shared by two separate units."
+msgstr ""
+
+#: crates/core/src/codes/checks.rs:258
+#: crates/core/src/codes/checks.rs:303
+msgid "Not stated"
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1279
+msgid "The code states no method; the project measures each wall as it is set."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1281
+msgid "The code states no method; the project's Room Area Computation holds."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1287
+msgid "The project and the code both measure room areas at {}."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1292
+msgid "The project measures each wall as it is set: {} at the wall finish, {} at the wall centre line; this code measures rooms at {}."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1285
+msgid "The project measures each wall as it is set; every wall agrees with the code."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1301
+msgid "The project measures room areas at {}; this code at {}."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1314
+msgid "The shared-wall rule is the standard's convention until dwellings are modelled; the per-wall measurement is a separate setting."
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1307
+msgid "Use the Code's Measurement"
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1299
+msgid "by wall"
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1272
+#: crates/ui-egui/src/codes.rs:1297
+msgid "the wall centre lines"
+msgstr ""
+
+#: crates/ui-egui/src/codes.rs:1273
+#: crates/ui-egui/src/codes.rs:1298
+msgid "the wall finish"
+msgstr ""
