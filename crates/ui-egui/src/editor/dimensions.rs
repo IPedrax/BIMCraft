@@ -1232,7 +1232,7 @@ impl FamilyEditor {
 
 impl Views {
     /// The staged model of view `which`, while it is the one drawn.
-    fn staged_for(&self, which: Which) -> Option<&Staged> {
+    pub(super) fn staged_for(&self, which: Which) -> Option<&Staged> {
         self.cache.as_ref().filter(|c| c.which == which).map(|c| &c.staged)
     }
 }

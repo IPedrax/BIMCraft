@@ -26,11 +26,13 @@ pub(crate) mod origin_mark;
 pub(crate) mod own_styles;
 mod pivot;
 mod purge;
+pub(crate) mod rest_marks;
 pub(crate) mod select_box;
 pub(crate) mod selection;
 pub(crate) mod shape_handles;
 pub(crate) mod sketch;
 mod sketch_dims;
+pub(crate) mod symbol_edit;
 pub(crate) mod tabs;
 mod temp_hide;
 pub(crate) mod text_types;
@@ -920,6 +922,10 @@ impl FamilyEditor {
         if f.category.is_paper() {
             // Its one view is the plan, drawn in its own millimetres.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        }
+        // A 2D family is drawn at the size it prints: Offset's 300 mm would put a copy off the paper.
+        if ed.category.is_paper() {
+            ed.views.modify_options.offset = "2".into();
         }
         ed
     }

@@ -3650,7 +3650,7 @@ pub fn lettering(text: &str, at: P2, height: f64, align: Align) -> Vec<Vec<P2>> 
 }
 
 /// What `e` is worth for `values`: a number, or a formula worked out.
-pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
+pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
     number(e, values, &mut HashMap::new())
 }
 

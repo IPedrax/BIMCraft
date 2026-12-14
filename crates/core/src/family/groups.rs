@@ -332,6 +332,12 @@ impl Affine {
 /// that is a formula is worked out for `values`, a number: a group's copy doesn't follow the parameters its original's
 /// points name.
 pub fn moved(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, values: &BTreeMap<String, Val>) -> Symbol {
+    transformed(s, f, turn, 1.0, values)
+}
+
+/// [`moved`] by a map that also scales by `k` (Modify > Scale): an arc's radius, a dot's, a text's height and the width it
+/// wraps at grow with it. Its numbers are worked out for `values`, so a formula in a moved symbol becomes its number.
+pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: &BTreeMap<String, Val>) -> Symbol {
     let num = |e: &Expr| super::worth(e, values).unwrap_or(0.0);
     let to = |x: &Expr, y: &Expr| {
         let p = f(P2(num(x), num(y)));
@@ -348,14 +354,24 @@ pub fn moved(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, values: &BTreeMap<Stri
         let kept = (f(P2(1.0, 0.0)) - o).cross(f(P2(0.0, 1.0)) - o) >= 0.0;
         let from = (start.1 - c2.1).atan2(start.0 - c2.0).to_degrees();
         c.centre = [Expr::Number(c2.0), Expr::Number(c2.1)];
+        if k != 1.0 {
+            c.radius = Expr::Number(r * k);
+        }
         c.from = Expr::Number(from);
         c.to = Expr::Number(from + if kept { sweep } else { -sweep });
     }
     if let Some(d) = &mut out.dot {
         d.centre = to(&d.centre[0], &d.centre[1]);
+        if k != 1.0 {
+            d.radius = Expr::Number(num(&d.radius) * k);
+        }
     }
     if let Some(l) = &mut out.text {
         l.at = to(&l.at[0], &l.at[1]);
+        if k != 1.0 {
+            l.height = Expr::Number(num(&l.height) * k);
+            l.wrap = l.wrap.as_ref().map(|w| Expr::Number(num(w) * k));
+        }
         if turn != 0.0 {
             let a = l.angle.as_ref().map(num).unwrap_or(0.0) + turn;
             l.angle = Some(Expr::Number(a));

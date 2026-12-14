@@ -319,12 +319,20 @@ fn offset_copies_a_plane_toward_the_side_clicked_and_refuses_a_form() {
 #[test]
 fn trim_split_and_the_selection_tools_with_nothing_selected_say_why_outside_a_sketch() {
     let mut h = plan();
+    // In a plan Split and Trim/Extend work on the symbols' lines (`symbol_edit.rs`); in an elevation, a sketch's alone.
+    assert!(editor(&h).modify_blocked(&M::Split).is_none());
+    super::family_views::view(&mut h, Some(Which::Elevation(bimcraft_core::family::views::Side::Front)));
     for (name, said) in [
-        ("Split Element", "works on a sketch's lines"),
-        ("Trim/Extend Single Element", "works on a sketch's lines"),
-        ("Move", "Select what Move takes first"),
-        ("Rotate", "Select what Rotate takes first"),
+        ("Split Element", "works on a sketch's lines or a plan's symbols"),
+        ("Trim/Extend Single Element", "works on a sketch's lines or a plan's symbols"),
     ] {
+        h.state_mut().status = crate::Status::default();
+        command(&mut h, name);
+        assert!(status(&h).contains(said), "{name}: {}", status(&h));
+        assert_eq!(tool(&h), None);
+    }
+    super::family_views::view(&mut h, Some(Which::Plan));
+    for (name, said) in [("Move", "Select what Move takes first"), ("Rotate", "Select what Rotate takes first")] {
         h.state_mut().status = crate::Status::default();
         command(&mut h, name);
         assert!(status(&h).contains(said), "{name}: {}", status(&h));
@@ -568,6 +576,9 @@ fn the_ribbon_greys_a_tool_that_cant_be_used_and_its_button_picks_it() {
     pick(&mut h, &[Picked::Form(0)]);
     press(&mut h, "Rotate");
     assert!(matches!(tool(&h), Some(M::Rotate { .. })), "{}", status(&h));
+    // Split, on the plan's symbols' lines, but not in {3D}.
+    assert!(editor(&h).modify_blocked(&M::Split).is_none());
+    super::family_views::view(&mut h, None);
     assert!(editor(&h).modify_blocked(&M::Split).is_some());
 }
 

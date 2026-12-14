@@ -1061,11 +1061,19 @@ impl BimApp {
                                 {
                                     status = Some(e);
                                 }
-                                let why = t("Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first.");
+                                // In a plan, on the symbols' lines (`symbol_edit.rs`).
+                                let why = t("Trim/Extend to Corner works on a sketch's lines or a plan's symbols: open the plan, or edit a form's sketch.");
                                 let tip = msg!("Trim/Extend to Corner (TR): pick two lines, on the parts to keep");
-                                ui.add_enabled_ui(false, |ui| crate::small_button(ui, Icon::Trim, "Trim/Extend to Corner", false, tip))
+                                let can = ed.views.shown == Some(bimcraft_core::family::views::Which::Plan);
+                                let r = ui
+                                    .add_enabled_ui(can, |ui| {
+                                        crate::small_button(ui, Icon::Trim, "Trim/Extend to Corner", ed.views.corner.is_some(), tip)
+                                    })
                                     .inner
                                     .on_disabled_hover_text(why);
+                                if r.clicked() {
+                                    ed.corner_start();
+                                }
                                 if let Some(tool) = super::modify::tool_buttons(ui, ed, &[multiple]) {
                                     modify = Some(tool);
                                 }
@@ -2169,6 +2177,8 @@ impl BimApp {
             }
             (Some(_), false) if ed.views.drawing.is_some() => msg!("Click two points: a reference plane through them."),
             (Some(_), false) if ed.views.dimensioning.is_some() => dimension_prompt(ed.views.dim_kind),
+            (_, false) if ed.views.corner == Some(None) => msg!("Trim/Extend to Corner: click a line, on the part to keep."),
+            (_, false) if ed.views.corner.is_some() => msg!("Trim/Extend to Corner: click the other line, on the part to keep."),
             (_, false) if ed.views.aligning.as_ref().is_some_and(Option::is_none) => msg!("Click the reference to align to."),
             (_, false) if ed.views.aligning.is_some() => msg!("Click what moves onto it."),
             (Some(_), false) if ed.placing.is_some() => msg!("Click where the component goes, on the view's work plane."),
@@ -2612,6 +2622,9 @@ impl BimApp {
                 } else {
                     refs.clear();
                 }
+            } else if let Some(first) = ed.views.corner {
+                // Trim/Extend to Corner: the first line let go, then the tool.
+                ed.views.corner = first.map(|_| None);
             } else if let Some(first) = ed.views.aligning {
                 // A first pick (a reference, or a symbol's line) let go; with none, Align put down.
                 let picked = first.is_some() || ed.views.align_line.is_some();

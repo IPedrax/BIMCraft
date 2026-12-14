@@ -3253,20 +3253,7 @@ impl BimApp {
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
         self.show_pins(&marks);
         if let Some((center, progress)) = self.canvas.dwell_view.get() {
-            let ink = guide_ink();
-            let r = crate::guide_refs::RING;
-            p.circle_stroke(center, r, Stroke::new(1.0, ink.anchor.gamma_multiply(0.28)));
-            if progress > 0.0 {
-                let start = -std::f32::consts::FRAC_PI_2;
-                let n = 28;
-                let pts: Vec<Pos2> = (0..=n)
-                    .map(|i| {
-                        let a = start + std::f32::consts::TAU * progress * i as f32 / n as f32;
-                        center + vec2(a.cos(), a.sin()) * r
-                    })
-                    .collect();
-                p.add(Shape::line(pts, Stroke::new(2.0, ink.core)));
-            }
+            dwell_ring(&p, center, progress);
         }
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         self.underlay_pick(ui, &response, &p, rect, &view, key, Some(level));
@@ -7843,6 +7830,25 @@ impl BimApp {
 
 /// The shapes a view's marked references draw: a dot and a ring on a marked point, the line itself for a marked edge. A pin
 /// is never a square and never a filled block: the classic guide's blue square is the only square a guide shows.
+/// The ring a rest fills at `center` on screen, `progress` of the way round (0 to 1): a faint circle, the part filled
+/// over it from the top, clockwise.
+pub(crate) fn dwell_ring(p: &egui::Painter, center: Pos2, progress: f32) {
+    let ink = guide_ink();
+    let r = crate::guide_refs::RING;
+    p.circle_stroke(center, r, Stroke::new(1.0, ink.anchor.gamma_multiply(0.28)));
+    if progress > 0.0 {
+        let start = -std::f32::consts::FRAC_PI_2;
+        let n = 28;
+        let pts: Vec<Pos2> = (0..=n)
+            .map(|i| {
+                let a = start + std::f32::consts::TAU * progress * i as f32 / n as f32;
+                center + vec2(a.cos(), a.sin()) * r
+            })
+            .collect();
+        p.add(Shape::line(pts, Stroke::new(2.0, ink.core)));
+    }
+}
+
 pub(crate) fn pin_shapes(pins: &[crate::guide_refs::Pin], to: impl Fn(P2) -> Pos2, hair: f32) -> Vec<Shape> {
     let ink = guide_ink();
     let mut out = Vec::new();

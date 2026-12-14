@@ -125,3 +125,34 @@ fn a_regions_sketch_snaps_to_the_symbols_drawn() {
     let pts = editor(&h).sketch.as_ref().map(|s| s.points.clone()).unwrap_or_default();
     assert_eq!(pts.first().copied(), Some(bimcraft_core::geom::P2(30.0, 30.0)), "{pts:?}");
 }
+
+#[test]
+fn shift_keeps_a_dragged_end_level_with_the_lines_other_end() {
+    let mut h = tag(r#"[{"line": [[0, 0], [30, 0]]}]"#);
+    click_family(&mut h, [15.0, 0.0, 0.0]);
+    let at = press_and_move(&mut h, [30.0, 0.0, 0.0], [10.0, 3.0, 0.0], Modifiers::SHIFT);
+    release(&mut h, at);
+    let l = &lines(&h)[0];
+    assert!((l[1].0 - 40.0).abs() < 0.5 && l[1].1.abs() < 1e-9, "{l:?}");
+}
+
+#[test]
+fn a_rest_on_a_lines_end_marks_it_and_a_new_line_ends_on_its_guide() {
+    let mut h = tag(r#"[{"line": [[0, 0], [30, 0]]}]"#);
+    press(&mut h, "Create");
+    h.get_all_by_label("Line").find(|n| n.accesskit_node().role() == Role::Button).expect("Line").click();
+    h.run();
+    // Resting on the line's end: the ring fills, then the point is marked.
+    let end = editor(&h).views.screen_of([30.2, 0.3, 0.0]).unwrap();
+    h.hover_at(end);
+    for _ in 0..90 {
+        h.step();
+    }
+    assert_eq!(editor(&h).views.rest.points, [bimcraft_core::geom::P2(30.0, 0.0)], "marked by the rest");
+    // A line from far off, ended upright over the mark: its end on the guide, x 30.
+    click_family(&mut h, [-20.0, 50.0, 0.0]);
+    click_family(&mut h, [30.6, 80.0, 0.0]);
+    let made = lines(&h);
+    let last = made.last().unwrap();
+    assert!((last[1].0 - 30.0).abs() < 1e-6, "{last:?}");
+}

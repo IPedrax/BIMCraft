@@ -2015,6 +2015,8 @@ In `crates/ui-egui`, the Family Editor:
   into line and arc symbols as their points are clicked, the Line Style panel and the Options Bar.
 - `editor/groups.rs`: Create Group, Edit Group, Ungroup, the group's Properties, and Array with its dialog, clicks, preview
   and Number; `family/groups.rs` in the core holds groups and arrays, their checks, `arrayed` and `regroup`.
+- `editor/rest_marks.rs`: the project's rest ring and marked points in a family's plan, and the alignment guides they lend.
+- `editor/symbol_edit.rs`: Offset, Trim/Extend (Single, Multiple, to Corner) and Split Element on the symbols' lines.
 - `editor/own_styles.rs`: Manage > Additional Settings, the project's Line Styles and Fill Patterns dialogs on the family's own
   ([styles a family carries](annotation-families.md#styles-a-family-carries)).
 - `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in

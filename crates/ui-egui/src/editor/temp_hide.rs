@@ -347,6 +347,15 @@ impl BimApp {
             ed.views.aligning = None;
             return true;
         }
+        // And in the plan, on the symbols' lines.
+        if self.typed == "TR"
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.views.shown == Some(bimcraft_core::family::views::Which::Plan)
+        {
+            ed.corner_start();
+            return true;
+        }
         // Aligned Dimension and Align there too (F7).
         if matches!(self.typed.as_str(), "DI" | "AL")
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)

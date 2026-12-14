@@ -162,7 +162,25 @@ Masking Region) has it too (`Targets::curves`, `anchors`). A press on a symbol l
 or not, so a symbol drawn round the origin drags (its whole group with it, moving as it goes) instead of the datum, which
 never moves. Align takes a symbol's straight line (a line's or a region's edge): as the reference where nothing else is
 under the pointer, and as what moves, its whole symbol (its whole group) sliding square onto the reference, which it must
-run along (`align_symbol`).
+run along (`align_symbol`). While a line's end is dragged, Shift keeps it level or upright from its other end (a
+region's corner, from the corner before it).
+
+The project's rest marks are there too (`editor/rest_marks.rs`): with the Line tool, a Modify tool or Measure in hand,
+the pointer resting on a point it snaps to (an end, a middle, a centre, a crossing, a text's point) fills a small ring,
+and once it closes the point is marked (a rest on it again takes the mark off; three at most). A marked point, and the
+points the tool has picked so far, lend guides level and upright through them, which a free point and a dragged grip
+snap along, two of them crossing where they cross (`AlignmentGuideService::from_context`, the project's); the Snaps
+dialog's Mark on Hover and Alignment Guides turn them off.
+
+The Modify tab's tools take the symbols in the plan as they take a project's detail lines. Rotate, Mirror and Scale map
+each symbol selected (`groups::transformed`: an arc's sweep turned over by a mirror, a text turned with a rotation, an
+arc's, a dot's and a text's size scaled; a formula in one becomes its number). Offset picks a symbol's line or arc,
+shows where it would go as the pointer moves, and makes it (or, with Copy, a copy) its distance off: a line moved square
+to each of its pieces, mitred at its corners, an arc its radius more or less; in a 2D family the distance starts at 2 mm,
+its size on paper. Trim/Extend Single and Multiple take a boundary (a symbol's straight line, a reference line, a plane's
+trace or a form's edge), then each line to cut back or run on to it, the part clicked kept; Trim/Extend to Corner (TR)
+takes two lines to where they cross; Split Element cuts a line in two where it is clicked, the second part in the same
+groups (`editor/symbol_edit.rs`). They take straight lines of two points; in an elevation they work on a sketch alone.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
 grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
