@@ -661,6 +661,11 @@ impl Canvas {
         self.chain_active = !self.chain_candidates.is_empty();
     }
 
+    /// Whether stepping the active chain would return to the start of its list.
+    pub(crate) fn chain_wraps(&self, reverse: bool) -> bool {
+        self.chain_active && if reverse { self.chain_index == 0 } else { self.chain_index + 1 == self.chain_candidates.len() }
+    }
+
     pub(crate) fn chain_advance(&mut self, shift: bool) {
         let n = self.chain_candidates.len();
         if n == 0 {

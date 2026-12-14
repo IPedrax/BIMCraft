@@ -15,7 +15,8 @@ use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
 use crate::orbit::rgb;
-use crate::section_worker::{Frame, Renderer, Request};
+use crate::project_tab;
+use crate::section_worker::{Frame, PickWork, Renderer, Request};
 use crate::style::canvas_pal;
 use crate::view_worker::Latest;
 use crate::{BimApp, Sheet, Status, Tool};
@@ -42,6 +43,7 @@ pub struct Cut {
     /// What every section of a model asks of all of it, kept with the model (a snapshot) it was made of.
     #[cfg(test)]
     work: Option<(Arc<Model>, render::SectionWork)>,
+    picking: PickWork,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -85,6 +87,7 @@ impl Cut {
         self.retained = Default::default();
         self.requested = None;
         self.fitted = None;
+        self.picking = PickWork::default();
     }
 
     fn request(&mut self, ctx: &Context, request: Request) -> Result<(), String> {
@@ -112,7 +115,7 @@ impl Cut {
     fn poll(&mut self, ctx: &Context, model: &Arc<Model>, id: Id, ground: Color32, grid_background: bool) {
         let Some(frame) = self.worker.as_ref().and_then(Latest::take) else { return };
         // The mailbox rejects superseded generations, and all display/pick data is installed together.
-        let Frame { mut request, view, pixels, image, drawing, rebuilt, levels } = frame;
+        let Frame { mut request, view, pixels, image, drawing, picking, rebuilt, levels } = frame;
         if !Arc::ptr_eq(&request.model, model) || request.id != id {
             return;
         }
@@ -125,6 +128,7 @@ impl Cut {
         self.shown = Some((Arc::clone(&request.model), request.id, view, pixels));
         self.tints = request.tints.clone();
         self.image = image;
+        self.picking = picking;
         self.levels = levels;
         self.requested = Some(request);
         #[cfg(test)]
@@ -340,6 +344,14 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        let modifying = self.tool == Tool::Modify && !self.passive;
+        let shown_pixels = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, _, pixels)| *pixels);
+        if modifying {
+            let frame = project_tab::Frame::Section(id, view, source, shown_pixels.unwrap_or(pixels));
+            self.project_tab.track(&model, frame, local.map(|(x, y)| (f64::from(x), f64::from(y))), hovered);
+        } else if !self.passive {
+            self.project_tab.clear();
+        }
         // The detail lines and the walls/runs under the cursor: Tab lights their tangent chain, as it does in a plan.
         let (detail_under, other_under): (Vec<Id>, Vec<Id>) = local
             .map(|q| {
@@ -381,9 +393,10 @@ impl BimApp {
         }
         // On the selected curtain wall under the cursor, Tab goes through its parts there, on the plane the view looks at.
         // The app's input hook takes Tab out of the events and leaves a flag, Shift+Tab's apart, as for the plan.
-        let (hooked, back) = (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle));
+        let (hooked, back) =
+            if self.passive { (false, false) } else { (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle)) };
         let pressed = ui.input(|i| i.key_pressed(egui::Key::Tab));
-        let tab = (hooked || back || pressed) && local.is_some();
+        let tab = (hooked || back || pressed) && !self.passive && local.is_some();
         if tab {
             ui.ctx().memory_mut(|m| {
                 if let Some(f) = m.focused() {
@@ -391,14 +404,27 @@ impl BimApp {
                 }
             });
         }
+        let candidates = || {
+            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (Vec::new(), Vec::new()) };
+            let overlay = d.pick_all(at, PICK / k);
+            let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
+            let work = self.cut.picking.get();
+            let prepared = work.as_deref();
+            #[cfg(test)]
+            let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
+            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
+            (overlay, geometry)
+        };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
         // keeps Tab for its parts, as in a plan.
         let on_parts =
             hovered.is_some_and(|w| crate::curtain::tab_wall(&model, &self.selection, &[w], Some(w), self.tool == Tool::Modify) == Some(w));
         let mut chain_tabbed = false;
-        if tab && !on_parts && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
+        if tab && !on_parts && modifying && !self.project_tab.advancing_owners() && (!detail_under.is_empty() || !other_under.is_empty()) {
             let shift = back || ui.input(|i| i.modifiers.shift);
-            if self.canvas.chain_active {
+            if self.canvas.chain_wraps(shift) && shown_pixels.is_some() && self.project_tab.has_alternates(candidates) {
+                self.canvas.chain_clear();
+            } else if self.canvas.chain_active {
                 self.canvas.chain_advance(shift);
             } else {
                 let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
@@ -406,7 +432,12 @@ impl BimApp {
                 let mut list = crate::chain::candidates3d(&other_under, 64, |_| lines.clone());
                 list.extend(crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64));
                 list.truncate(64);
-                self.canvas.chain_start(list, id, shift);
+                if list.iter().any(crate::chain::Candidate::is_chain)
+                    || shown_pixels.is_none()
+                    || !self.project_tab.has_alternates(candidates)
+                {
+                    self.canvas.chain_start(list, id, shift);
+                }
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
@@ -416,9 +447,11 @@ impl BimApp {
             }
             chain_tabbed = self.canvas.chain_active;
         }
-        let hovered = self.canvas.chain_seed().or(hovered);
+        let mut part_taken = false;
+        let mut finished_parts = false;
         if tab
             && !chain_tabbed
+            && !self.project_tab.advancing_owners()
             && let (Some(q), Some(wall)) = (local, hovered)
             && crate::curtain::tab_wall(&model, &self.selection, &[wall], Some(wall), self.tool == Tool::Modify) == Some(wall)
             && let Some((cam, _)) = render::section_camera(&model, id, view)
@@ -428,11 +461,23 @@ impl BimApp {
                 crate::curtain::parts_on_ray(&model, &laid, id, wall, cam.point_at(at, 0.0), cam.point_at(at, 1000.0), 1.0 / view.scale)
         {
             self.curtain_part = crate::curtain::next_part(self.curtain_part, wall, &list);
+            part_taken = self.curtain_part.is_some();
+            finished_parts = !list.is_empty() && !part_taken;
             self.curtain_more.clear();
             if self.curtain_part.is_some() {
                 self.selection = vec![wall];
             }
         }
+        if tab && modifying && !chain_tabbed && !part_taken && shown_pixels.is_some() {
+            if finished_parts {
+                self.project_tab.finish_parts(candidates);
+            } else {
+                let reverse = back || ui.input(|i| i.modifiers.shift);
+                self.project_tab.advance(reverse, candidates);
+            }
+            ui.ctx().request_repaint();
+        }
+        let hovered = self.canvas.chain_seed().or_else(|| if modifying { self.project_tab.current() } else { hovered });
         // A selected group lights its members, and a curtain wall selected stays as it is drawn, for the part Tab picks to be
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
         let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
@@ -510,6 +555,10 @@ impl BimApp {
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
         }
+        if modifying && let Some((x, y)) = local {
+            self.project_tab
+                .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
+        }
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -526,20 +575,23 @@ impl BimApp {
                     crate::curtain::mark_wall(&p, ring);
                 }
             }
-            let aim = crate::curtain::wall_to_tab(&model, &self.selection, &self.tool).zip(local).and_then(|(wall, q)| {
-                let at = (f64::from(q.0), f64::from(q.1));
-                let laid = self.curtain_laid.of(&model, wall);
-                let list = crate::curtain::parts_on_ray(
-                    &model,
-                    &laid,
-                    id,
-                    wall,
-                    cam.point_at(at, 0.0),
-                    cam.point_at(at, 1000.0),
-                    1.0 / view.scale,
-                )?;
-                Some((wall, list))
-            });
+            let aim = crate::curtain::wall_to_tab(&model, &self.selection, &self.tool)
+                .filter(|_| !modifying || !self.project_tab.advancing_owners())
+                .zip(local)
+                .and_then(|(wall, q)| {
+                    let at = (f64::from(q.0), f64::from(q.1));
+                    let laid = self.curtain_laid.of(&model, wall);
+                    let list = crate::curtain::parts_on_ray(
+                        &model,
+                        &laid,
+                        id,
+                        wall,
+                        cam.point_at(at, 0.0),
+                        cam.point_at(at, 1000.0),
+                        1.0 / view.scale,
+                    )?;
+                    Some((wall, list))
+                });
             self.curtain_part_aim(aim);
             let face_mark = |p: &egui::Painter, wall: Id, part, picked: bool| {
                 let l = self.curtain_laid.of(&model, wall);
@@ -702,7 +754,9 @@ impl BimApp {
                 // A member of a group is picked as its group, as in a plan; a chain Tab lit is taken whole.
                 let chain = self.canvas.chain_members();
                 let found: Vec<Id> = if chain.is_empty() {
-                    let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
+                    let found =
+                        if modifying && local == Some(q) && self.project_tab.advancing_owners() { hovered } else { pick(&self.cut, &d, q) };
+                    let found: Vec<Id> = found.into_iter().collect();
                     self.group_picks(&self.session.model, &found, true)
                 } else {
                     self.group_picks(&self.session.model, &chain, true)

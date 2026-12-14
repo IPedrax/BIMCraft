@@ -2959,6 +2959,16 @@ pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Cl
     Some((cam, Clip { near: -near, far, x: columns, y: rows }))
 }
 
+/// Owners under `at` in the section's rendered pixel coordinates, including those its picture occludes.
+pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
+    let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
+    if !work.is_of(m) {
+        return Vec::new();
+    }
+    let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
+    Scene::section_pick_all(m, solids, (&cam, &clip), &Look::of(m, id), at)
+}
+
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
 /// picture its cut, levels and grids ([`section`]) go over.
 pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
@@ -4529,7 +4539,7 @@ fn output_points(w: usize, h: usize) -> usize {
 
 /// The points of the scans' indexes a section's or an elevation's picture from `cam` reads, as a plan's are read: from the cache
 /// only where [`from_cache`] says, counting what it didn't have.
-fn scan_detail_for(m: &Model, cam: &view3d::Camera, look: &Look) -> view3d::Detail {
+pub(crate) fn scan_detail_for(m: &Model, cam: &view3d::Camera, look: &Look) -> view3d::Detail {
     if m.clouds.values().all(|c| c.indexed().is_none()) {
         return view3d::Detail::default();
     }
