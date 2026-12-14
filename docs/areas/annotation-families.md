@@ -267,7 +267,9 @@ special: it is a family with types, as Revit's.
   ([views and graphics](views-and-graphics.md#title-blocks)). Edit Label lists them under Project Parameters, the sheet's or
   the project information's as its two radio buttons pick; a project parameter picked comes into the family as a shared
   parameter, and a built-in one stays the sheet's or the project's. A sheet type names which title block its sheets have. Saved as a file of another name in the Family Editor (Save As),
-  a family takes the file's name, as Revit's, and the file holds it: `Office.bimf` loads as `Office`.
+  a family takes the file's name, as Revit's, and the file holds it: `Office.bimf` loads as `Office`. A `.bimf` loads and
+  opens under its file's name whatever name it holds (one saved as `Family1`, a file renamed since), as an `.rfa` does; a
+  `.json` keeps the name it holds.
 
 ## Limitations
 

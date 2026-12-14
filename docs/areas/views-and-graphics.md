@@ -1232,9 +1232,10 @@ families only). Old favorites' title blocks are left out too.
 **In the desktop**, New Sheet asks which sheet type (Select Title Block, `select_title_block.rs`: each sheet type with its
 title block, then the title block types no sheet type names yet, which make one, and Load… for a family file), as Revit's
 asks which title block; the Title Block tool (TB) asks again for the open sheet. A sheet's Type Selector picks its sheet
-type, and Edit Type changes the type's Title Block for all its sheets; Properties shows its built-in parameters (Scale read
-only) and, under Title Block, which one it has, Select Title Block… and Select. A selected title block's Type Selector gives
-its sheet the sheet type of the one picked.
+type, and Edit Type changes the type's Title Block for all its sheets; Properties shows its built-in parameters, Scale and
+Title Block read only (`Family: Type`, the sheet type's, which `modify` refuses on a sheet and schedules list). A selected
+title block's Type Selector gives its sheet the sheet type of the one picked. The Project Browser's Families list title block
+families under Title Blocks, each with its types.
 
 ## Callout: detail views and callouts
 

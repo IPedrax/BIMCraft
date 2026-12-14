@@ -1949,6 +1949,25 @@ fn a_family_loads_from_its_file() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A `.bimf` family file loads under its file's name, as Revit's `.rfa` does, whatever name the family was saved under (a
+/// new family's `Family1`, a file renamed since); `name` still names it otherwise.
+#[test]
+fn a_bimf_file_loads_under_its_files_name() {
+    let mut s = Session::new();
+    desk(&mut s);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Office Desk.bimf");
+    run(&mut s, "family", json!({"name": "Work Desk", "rename": "Family1"}));
+    run(&mut s, "family", json!({"name": "Family1", "save": path.to_string_lossy()}));
+    let mut other = Session::new();
+    let dry = run(&mut other, "family", json!({"path": path, "dry_run": true}));
+    assert_eq!(dry["name"], json!("Office Desk"), "{dry}");
+    assert_eq!(run(&mut other, "family", json!({"path": path}))["name"], json!("Office Desk"));
+    assert!(other.model.families.contains_key("Office Desk") && !other.model.families.contains_key("Family1"));
+    run(&mut other, "family", json!({"path": path, "name": "Writing Table"}));
+    assert!(other.model.families.contains_key("Writing Table"));
+}
+
 /// Reading a family is a read: no undo step, no file, and every form there with its id and GUID.
 #[test]
 fn reading_a_family_adds_no_undo_step() {

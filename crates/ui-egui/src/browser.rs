@@ -1798,15 +1798,20 @@ impl BimApp {
         };
         let mut annotations: Vec<Node> =
             m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+        // Title blocks are paper as annotations are, and listed apart as Revit's Title Blocks are.
+        let mut title_blocks: Vec<Node> =
+            m.families.iter().filter(|(_, f)| f.is_title_block()).map(|(name, f)| family_node(name, f)).collect();
         let mut components: Vec<Node> =
-            m.families.iter().filter(|(_, f)| !f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+            m.families.iter().filter(|(_, f)| !f.is_annotation() && !f.is_title_block()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_key(|n| n.label.to_lowercase());
         annotations.sort_by_key(|n| n.label.to_lowercase());
+        title_blocks.sort_by_key(|n| n.label.to_lowercase());
         components.sort_by_key(|n| n.label.to_lowercase());
         let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
-        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(components).collect())
+        let title_blocks = (!title_blocks.is_empty()).then(|| Node::group(t("Title Blocks"), true, title_blocks));
+        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(title_blocks).chain(components).collect())
     }
 }
 

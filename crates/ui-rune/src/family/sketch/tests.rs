@@ -156,7 +156,11 @@ fn the_pointer_lands_on_a_reference_plane_near_it() {
     s(&mut doc).set_tool(Some(Shape::Line), false);
     // Back stands at x -500: a click 6 mm off it lands on it.
     let key = (doc.model().clone(), doc.preview_type());
-    s(&mut doc).targets = Some((key.0, key.1, Targets { traces: vec![(P2(-500.0, -2000.0), P2(-500.0, 2000.0))], segments: Vec::new() }));
+    s(&mut doc).targets = Some((
+        key.0,
+        key.1,
+        Targets { traces: vec![(P2(-500.0, -2000.0), P2(-500.0, 2000.0))], segments: Vec::new(), curves: Vec::new(), anchors: Vec::new() },
+    ));
     let sk = s(&mut doc);
     assert!(sk.snapping());
     let found = sk.land(P2(-506.0, -300.0), 8.0, &Snaps::default(), false);

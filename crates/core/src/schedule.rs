@@ -747,7 +747,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
-    // A sheet's built-in parameters (`model::SHEET_FIELDS`), its Scale its views' or its override.
+    // A sheet's built-in parameters (`model::SHEET_FIELDS`), its Scale its views' or its override, and its sheet type's title
+    // block.
     (
         "sheet",
         2,
@@ -761,6 +762,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Revision"), Kind::Text, From::Key("revision")),
             (msg!("Date"), Kind::Text, From::Key("date")),
             (msg!("Scale Override"), Kind::Text, From::Key("scale_override")),
+            // Its sheet type's, read only: `Family: Type`, or nothing.
+            (msg!("Title Block"), Kind::Text, From::Key("title_block")),
         ],
     ),
 ];

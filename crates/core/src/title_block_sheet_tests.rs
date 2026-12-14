@@ -155,12 +155,15 @@ fn the_built_in_sheet_parameters_are_lettered_and_scheduled() {
     let sched = run(
         &mut s,
         "schedule",
-        json!({"category": "sheet", "fields": ["Number", "Scale", "Created By", "Approved By", "Revision", "Date"]}),
+        json!({"category": "sheet", "fields": ["Number", "Scale", "Created By", "Approved By", "Revision", "Date", "Title Block"]}),
     );
     let text = sched.to_string();
-    for want in ["S-7", "J. Santa", "K. Lee", "2026-12-14"] {
+    for want in ["S-7", "J. Santa", "K. Lee", "2026-12-14", "Test Title Block: A3"] {
         assert!(text.contains(want), "{want}: {text}");
     }
+    // Its title block is read only: its sheet type's, changed with the type.
+    let e = s.execute("modify", &json!({"ids": [sheet], "title_block": "Test Title Block: A1"})).unwrap_err();
+    assert!(e.contains("sheet type"), "{e}");
 }
 
 #[test]

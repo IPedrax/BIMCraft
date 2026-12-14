@@ -1933,9 +1933,11 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
     let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
-    Ok((name.unwrap_or(stem), family))
+    // A `.bimf` is named by its file, as Revit's `.rfa` is and as loading it names it; another file keeps the name it holds.
+    let by_file = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(bimcraft_core::files::FAMILY)) && !stem.is_empty();
+    Ok((if by_file { stem } else { name.unwrap_or(stem) }, family))
 }
 
 impl BimApp {

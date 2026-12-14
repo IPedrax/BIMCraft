@@ -22929,7 +22929,8 @@ fn family(s: &mut Session, p: &Value) -> R {
     // The answers to "Shared Family Already Loaded" (`shared_nested`), the caller's as `overwrite` is; `shared` is the family's
     // own option.
     let answers = shared_answers(c, p.get("shared_nested"))?;
-    // From a file, or a definition as a file holds it: its fields under the name given, else its own, else the file's.
+    // From a file, or a definition as a file holds it: its fields under the name given, else its own (a `.bimf`'s is its
+    // file's), else the file's.
     let mut p = p.clone();
     let loaded = match (path, definition) {
         (Some(path), _) => {
@@ -22943,8 +22944,14 @@ fn family(s: &mut Session, p: &Value) -> R {
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
             };
-            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
             let file = path.file_name().map(|s| s.to_string_lossy().into_owned());
+            // A `.bimf` is named by its file, as Revit's `.rfa` is: the name it was saved under (a new family's `Family1`, a
+            // file renamed since) gives way. Another file (a `.json` an agent wrote) keeps the name it holds.
+            let mut fields = fields;
+            if ext(&path) == crate::files::FAMILY && !stem.is_empty() {
+                fields.insert("name".into(), json!(stem));
+            }
             Some((fields, json!(stem), file))
         }
         // A command's own definition is read strictly, as any command's params are: a misspelled field is an error.
@@ -25258,6 +25265,12 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 }
                 "scale" if matches!(e, Element::Sheet(_)) => {
                     return Err(bad(c, "a sheet's Scale is its views'; set `scale_override` to letter another"));
+                }
+                "title_block" | "title_block_id" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(
+                        c,
+                        "a sheet's title block is its sheet type's: give it another `type`, or change the type's `title_block`",
+                    ));
                 }
                 _ => val.clone(),
             };

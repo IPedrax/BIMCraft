@@ -35,6 +35,10 @@ fn a_sheets_properties_are_its_built_in_parameters_its_scale_read_only_and_its_p
     assert_eq!(field(&h, sheet, "scale"), json!("NTS"));
     let said = bimcraft_core::family::title_block::lettered(&h.state().session.model, sheet).unwrap();
     assert!(said.iter().any(|t| t == "NTS") && said.iter().any(|t| t == "A. Bell"), "{said:?}");
+    // Its title block is a parameter read only, the sheet type's: no picker, no buttons here.
+    assert!(h.query_by_label("Test Title Block: A4 Portrait").is_some(), "the title block shown");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Title Block").is_none(), "read only");
+    assert!(h.query_by_label("Select Title Block…").is_none(), "no picker in the sheet's Properties");
 }
 
 #[test]

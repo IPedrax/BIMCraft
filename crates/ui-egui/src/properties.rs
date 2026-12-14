@@ -401,6 +401,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "date", msg!("Date"), Text),
             ("Graphics", "scale", msg!("Scale"), Shown),
             ("Graphics", "scale_override", msg!("Scale Override"), Text),
+            // The sheet type's, read only, as Revit's: the Type Selector and Edit Type change it.
+            ("Other", "title_block", msg!("Title Block"), Shown),
         ],
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),
@@ -2733,7 +2735,6 @@ impl BimApp {
         if !ids.is_empty() {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
-                self.sheet_title_block(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
@@ -4729,40 +4730,6 @@ impl BimApp {
                 if r.clicked() && !on {
                     self.run("modify", json!({"ids": ids, "angle": angle}));
                 }
-            }
-        });
-    }
-
-    /// A sheet's title block: its sheet type's, which the Type Selector and Edit Type change, as Revit's. Here, what it is,
-    /// Select Title Block… (which gives the sheet the sheet type of the one picked, or loads one) and Select, for the title
-    /// block's own parameters. Its labels' values are the sheet's parameters above and the project's in Project Information.
-    fn sheet_title_block(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let &[id] = ids else { return };
-        if model.sheet(id).is_none() {
-            return;
-        }
-        let group = "Title Block";
-        let open = !self.collapsed.contains(group);
-        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
-            self.collapsed.insert(group);
-        }
-        if !open {
-            return;
-        }
-        let now = model.title_block_on(id).map_or_else(|| t("None").to_string(), |(_, a)| format!("{}: {}", a.family, a.type_name));
-        grid(ui, ("sheet-title-block", id), |ui| {
-            ui.label(t("Title Block"));
-            ui.label(RichText::new(now).color(pal().muted)).on_hover_text(t("The sheet type's: change the type, or Edit Type"));
-            ui.end_row();
-        });
-        ui.horizontal(|ui| {
-            if ui.button(t("Select Title Block…")).clicked() {
-                self.open_select_title_block(Some(id));
-            }
-            if let Some((tb, _)) = model.title_block_on(id)
-                && ui.button(t("Select")).on_hover_text(t("Select the title block: its own parameters and Edit Family")).clicked()
-            {
-                self.selection = vec![tb];
             }
         });
     }
