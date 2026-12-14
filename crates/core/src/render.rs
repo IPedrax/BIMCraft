@@ -428,6 +428,9 @@ pub struct Drawing {
     regions: regions::Layers,
     /// What it could not draw as asked, in English (a fill pattern too dense, or unsupported lettering): for a front end to say.
     pub notes: Vec<String>,
+    /// The shared nested instances (T6b) drawn as part of their hosts' primitives: what Tab reaches inside a host, and what
+    /// a front end outlines where one is selected or under the cursor.
+    pub nested: Vec<NestedPick>,
     /// What the pens draw in this view, mm on paper: the project's line weights at its scale.
     pub(crate) weights: Weights,
     /// The element being drawn now, and the part of it.
@@ -457,6 +460,43 @@ pub struct Drawing {
     drawer: Option<Id>,
 }
 
+/// A shared nested instance's element (`id`, T6b) as a plan draws it inside its host component (`host`), which owns the
+/// primitives: the outlines of its solids, in pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NestedPick {
+    pub id: Id,
+    pub host: Id,
+    /// How deep it is nested: 1 for an instance its host's family places, 2 for one inside that, and so on. Tab reaches the
+    /// shallower first.
+    pub depth: usize,
+    pub rings: Vec<Vec<(f32, f32)>>,
+    /// Its plan symbols' lines, open, for a family of symbols alone.
+    pub lines: Vec<Vec<(f32, f32)>>,
+}
+
+impl NestedPick {
+    /// How far pixel `p` is from it: less than nothing inside an outline.
+    pub fn distance(&self, p: P2) -> f64 {
+        let mut best = f64::INFINITY;
+        for l in &self.lines {
+            for w in l.windows(2) {
+                let (a, b) = (P2(f64::from(w[0].0), f64::from(w[0].1)), P2(f64::from(w[1].0), f64::from(w[1].1)));
+                best = best.min(geom::dist_to_segment(p, a, b));
+            }
+        }
+        for r in &self.rings {
+            let ring: Vec<P2> = r.iter().map(|&(x, y)| P2(f64::from(x), f64::from(y))).collect();
+            if geom::contains(&ring, p) {
+                return -1.0;
+            }
+            for (a, b) in geom::ring_edges(&ring) {
+                best = best.min(geom::dist_to_segment(p, a, b));
+            }
+        }
+        best
+    }
+}
+
 /// The elements of a ranked pick, in its order.
 fn ids_of(found: Vec<(Id, f64)>) -> Vec<Id> {
     found.into_iter().map(|(id, _)| id).collect()
@@ -477,6 +517,7 @@ impl Drawing {
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
         d.notes = self.notes.clone();
+        d.nested = self.nested.clone();
         d
     }
 
@@ -508,6 +549,7 @@ impl Drawing {
             subs: Vec::new(),
             regions: regions::Layers::default(),
             notes: Vec::new(),
+            nested: Vec::new(),
             weights: Weights::default(),
             owner: None,
             part: Part::Projection,
@@ -538,6 +580,7 @@ impl Drawing {
         d.pens = self.pens.clone();
         d.subs = self.subs.clone();
         d.notes = self.notes.clone();
+        d.nested = self.nested.clone();
         (d.weights, d.part, d.k, d.paper, d.detail) = (self.weights, self.part, self.k, self.paper, self.detail);
         d.pattern_styles = self.pattern_styles.clone();
         d.on_top = self.on_top.clone();
@@ -1003,7 +1046,24 @@ impl Drawing {
         let mut found: Vec<(Id, (f64, usize))> = near.into_iter().collect();
         let top = |id: &Id| !self.on_top.contains(id);
         found.sort_by(|a, b| top(&a.0).cmp(&top(&b.0)).then(a.1.0.total_cmp(&b.1.0)).then(b.1.1.cmp(&a.1.1)));
-        found.into_iter().map(|(id, (d, _))| (id, d)).collect()
+        let mut out: Vec<(Id, f64)> = found.into_iter().map(|(id, (d, _))| (id, d)).collect();
+        // A shared nested instance under it comes right after its host, the shallower first (a handle before the knob on it),
+        // then the nearest: a click takes the host, Tab reaches it.
+        let mut inside: Vec<(f64, &NestedPick)> =
+            self.nested.iter().map(|n| (n.distance(p), n)).filter(|(d, _)| *d <= f64::from(tol)).collect();
+        inside.sort_by(|a, b| a.1.depth.cmp(&b.1.depth).then(a.0.total_cmp(&b.0)));
+        for (d, n) in inside {
+            if out.iter().any(|(id, _)| *id == n.id) {
+                continue;
+            }
+            let after = out.iter().rposition(|(id, _)| *id == n.host || self.nested.iter().any(|m| m.id == *id && m.host == n.host));
+            match after {
+                Some(i) => out.insert(i + 1, (n.id, d)),
+                // Inside its outline, away from every line: its host still comes first.
+                None => out.extend([(n.host, d), (n.id, d)]),
+            }
+        }
+        out
     }
 
     /// The elements drawn wholly inside the box between pixels `a` and `b`: Revit's window
@@ -3318,6 +3378,7 @@ impl SectionOverlay {
             subs: b.subs.clone(),
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
+            nested: b.nested.clone(),
             weights: b.weights,
             owner: None,
             part: b.part,
@@ -5250,8 +5311,13 @@ pub(crate) fn plan_raw(
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
                 component(&mut d, m, &pieces, look.no_fill(id, false));
+            } else {
+                pieces.clear();
             }
+        } else {
+            pieces.clear();
         }
+        nested_picks(&mut d, m, (id, c), &pieces, c.level == level);
         // Project the model lines (FE-15) that the plan sees between its cut plane and its view depth; a reflected ceiling
         // plan, which draws none of a component's forms, draws none of its model lines either.
         for ([a, b], sub) in if up { Vec::new() } else { m.component_model_lines(c, Some(d.detail), true) } {
@@ -6174,6 +6240,51 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
             }
         }
     }
+}
+
+/// The shared nested instances of component `host` among `pieces`, the ones a plan draws of it, each made pickable by the
+/// outlines of its own (T6b).
+/// `marks`, whether the plan draws the host's symbols (it is of the host's level), and so the instances' of symbols alone.
+fn nested_picks(d: &mut Drawing, m: &Model, (host, c): (Id, &crate::model::Component), pieces: &[crate::family::Piece], marks: bool) {
+    if !m.families.get(&c.family).is_some_and(|f| f.nested.iter().any(|n| n.family.shared)) {
+        return;
+    }
+    for (id, path) in m.nested_in(m.guid(host)) {
+        let rings: Vec<Vec<(f32, f32)>> =
+            pieces.iter().filter(|p| p.nested == path).map(|p| p.outline.iter().map(|q| d.view.px(*q)).collect()).collect();
+        let lines: Vec<Vec<(f32, f32)>> = match m.elements.get(id) {
+            Some(Element::Nested(n)) if marks && d.detail != Detail::Coarse => n
+                .marks
+                .iter()
+                .filter_map(|k| match k {
+                    crate::family::Mark::Line(pts) => Some(pts.iter().map(|q| d.view.px(*q)).collect()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !rings.is_empty() || !lines.is_empty() {
+            d.nested.push(NestedPick { id, host, depth: path.len(), rings, lines });
+        }
+    }
+}
+
+/// Where model point `p` is drawn in section or elevation `id` seen through `view`: along its line from its start, and up. None
+/// for what isn't a section or an elevation.
+pub fn section_px(m: &Model, id: Id, view: View, p: [f64; 3]) -> Option<(f32, f32)> {
+    let v = m.section(id)?;
+    let u = (v.end - v.start).unit();
+    Some(view.px(P2((P2(p[0], p[1]) - v.start).dot(u), p[2])))
+}
+
+/// Of `seen`, the shared nested instances within `tol` px of `at`, the shallower first, then the nearest: what Tab reaches
+/// after their host.
+pub fn nested_at(seen: &[NestedPick], at: (f32, f32), tol: f32) -> Vec<Id> {
+    let p = P2(f64::from(at.0), f64::from(at.1));
+    let mut hits: Vec<(usize, f64, Id)> =
+        seen.iter().map(|n| (n.depth, n.distance(p), n.id)).filter(|(_, d, _)| *d <= f64::from(tol)).collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    hits.into_iter().map(|(_, _, id)| id).collect()
 }
 
 /// The outlines of the holes shafts cut in a floor's or a ceiling's slabs.
