@@ -218,7 +218,12 @@ impl Modal {
             // holds it too.
             let popups: Vec<Rect> = ctx.memory(|m| {
                 let layers = m.areas().visible_layer_ids();
-                layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)).filter_map(|l| m.area_rect(l.id)).collect()
+                // A layer with nothing in it (the backdrop of a dialog opened from this one, the Color dialog's) or over the
+                // whole window is no popup: at the window's corner, an empty one was taken for a popup pushed there.
+                (layers.iter().filter(|l| matches!(l.order, Order::Middle | Order::Foreground)))
+                    .filter_map(|l| m.area_rect(l.id))
+                    .filter(|r| r.width() > 0.5 && r.height() > 0.5 && !r.contains_rect(all))
+                    .collect()
             });
             (close || escape || asked, (holding(all, dialog, &popups), !popups.is_empty()))
         });
