@@ -309,7 +309,7 @@ otherwise; its formula rounds half away from zero), an angle, an `area` (mm²) o
 lengths in mm needs no conversion (`Width * Depth` is an area), schedules and `{label}` text showing them in m² and m³;
 yes or no; or words: a material, `text`, a `url` (`MAX_URL`, one line) or a `familytype`. Words take no formula and no formula
 reads them (`Kind::text`; `family/validate.rs` refuses the formula, a material still where it is worked out). A family type
-parameter names the category of the families whose types it picks (`of`) and holds no value until T24 (a nested family's type chosen by it).
+parameter names the category of the families whose types it picks (`of`), and holds one of them: *Family type parameters*, below.
 `group` is the heading it is listed under (`Group`, 14 of them); none, its kind's (`Parameter::group`: Dimensions for lengths,
 areas, volumes and angles, Materials and Finishes for materials, else Other). A component's Properties list its instance
 parameters under these headings, each heading once: one the element's own fields head already (Other, where it is and its
@@ -1727,7 +1727,7 @@ when none) at `at` in that plane's axes, `offset` along its normal and turned `a
 formula, and `params` setting the nested family's parameters, type or instance: a number, or a formula over the host's
 (Associate Family Parameter: `{"W": "Width"}`); a material, a text or a URL parameter names one of the host's of its kind, or
 holds the material's name or the words, as a form's `material` does. A parameter the nested family works out by a formula, a
-reporting one and a family type (T24's) can't be set. Both are parts (`HasPart`: ids and GUIDs, kept by place); the definition
+reporting one can't be set; a family type is set by associating it with one of the host's (*Family type parameters*, below). Both are parts (`HasPart`: ids and GUIDs, kept by place); the definition
 inside is the nested family's own, its forms' and planes' ids and GUIDs not the project library's (a nested copy of a project
 family holds the same GUIDs). Every walk that names a parameter or a material reaches them: `rename_parameter`, `every_formula`,
 `material_refs_mut`, `materials`, `rename_material` (into the definitions, at every depth), `hosted_on`, `rehost` and
@@ -1761,9 +1761,9 @@ across the target: after one changes in the project, every family of the project
 (`Family::replace_shared`). Within the family loaded, too: before it is reconciled, every copy of a shared family nested in
 it is made the first one met going down its nested families in order (`Family::unify_shared`: two branches P and Q each
 holding Leaf, defined otherwise, load with P's Leaf in both and in the project's), and what the target takes is read once
-the answers are applied, so no definition taken brings back a copy another replaced. A shared nested instance is built into its host as any other: its own element in the project
-(Tab-select, schedules, tags, IFC aggregated into its host) is T6b's. A nested family's type chosen by a family type parameter
-is T24's. A door's leaf on a hinge (T26) is a nested instance on a pivoted line's face or on a pivoted plane, placed on its
+the answers are applied, so no definition taken brings back a copy another replaced. A shared nested instance is built into its host as any other, and is also an element of its own in the project (T6b,
+*Shared nested instances in a project*, below). A nested family's type chosen by a family type parameter
+is *Family type parameters*, below. A door's leaf on a hinge (T26) is a nested instance on a pivoted line's face or on a pivoted plane, placed on its
 host's flexed frame, so it turns with the pivot (F7d, *Dimensions and constraints*): `family_pivot_tests` swings a nested leaf
 by an instance `Swing Angle` and finds it, and the door's IFC body, as drawn by hand at 45°. An instance's `angle` may also
 read an instance parameter.
@@ -1777,8 +1777,106 @@ their groups, each with Revit's "=" (`Field::Nested`, `NestedRows`). The Project
 and their types, with Edit Family and Delete on the right-click. Edit Family (also on the instance's contextual tab) opens the
 nested family's own document over the host's (`BimApp::family_hosts`): its Load into Project and Load into Project and Close load
 it back into the host, asking Family Already Exists in the family's words; Close Family goes back without loading. The project is
-untouched until the host is loaded. A nested instance is moved by its Properties; dragging it in a view is T6b's. FORMAT 18
-says an older build would leave both fields out of a file.
+untouched until the host is loaded. A nested instance is moved by its Properties, or dragged in the family's plans and
+elevations as its other parts are (*The family's views*). FORMAT 18 says an older build would leave both fields out of a file.
+
+### Shared nested instances in a project
+
+T6b (`nested_elements.rs`, `Family::shared_instances` in `family/nested.rs`). Each component whose family places
+an instance of a shared nested family exposes that instance as an element of its own (`Element::Nested`, a `NestedElement`),
+and so does each shared instance placed inside a shared nested family, reached through shared ones only; an instance of a
+family that isn't shared stays part of its host and nothing more. It is derived from its host and never written to a file:
+`Model::sync_nested` (after every command, in the engine beside the library's sync, and when `Model::read` opens a file)
+makes one for each such instance, brings what it says of its host up to date (its family and type, the host's level, its
+family's axes in the model, left-handed under a mirrored host) and takes away those whose instance is gone, with the tags on
+them. It is named by `host` (the component's GUID) and `path` (the GUIDs of the nested instances from the host's family down
+to it); its GUID is worked out from those (`nested_elements::guid_of`), so a tag or anything else that holds it finds it
+after the file is saved and opened again, and FORMAT is unchanged; its id is given anew each time, as an element from
+another file's may be. Its geometry is its host's: each piece says which shared instance it is part of (`Piece::nested`),
+and `Model::nested_pieces` reads the host's pieces that are its own.
+
+- **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
+  (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is
+  picked by them as a component of symbols alone is), and `Drawing::pick_all` puts it right after its host, so a click takes
+  the host and Tab, over it, reaches it. Sections, elevations and the 3D view do the same
+  (`nested_tab.rs` in the window): the core works out what such a view sees of a host's shared instances
+  (`Model::nested_seen`, through `render::section_px` or the 3D camera; the outline round each solid's corners), and Tab over
+  the host steps to the one under the cursor (`render::nested_at`), which a click then takes. Each view outlines it in the
+  hover or the selection colour. A box doesn't take it. Its Properties are read only: its family, its type and its host
+  (by family and type). Edit Family opens its family as the project has it loaded (loading the host loads its shared
+  families too); where the project hasn't it on its own (a file from elsewhere), the button is greyed, saying to edit it from
+  its host's family.
+- **Schedules and counts.** It is of the component category (`Element::category`), with its family and type (`Element::family`),
+  so a component schedule lists and counts it (Family, Type, Level, Count) and its rows pick it.
+- **Tags.** `Model::anchor` is its family's origin in plan, and a tag shows its fields as a component's, drawn the same
+  size as a tag on a component at the view's scale (annotation is sized by the view's scale, so at 1 : 100 a tag is large
+  beside a small piece of furniture; furniture plans are usually drawn at 1 : 20 or 1 : 50).
+- **Phases and design options.** It reports its host's `Phase Created`, `Phase Demolished` and `Design Option` as its own
+  parameters (`NestedElement::params`, worked out from the host and never set on it), so schedules, phase filters and
+  visibility read them as they read the host's.
+- **Insert from File and links.** Its GUID is made from its host's, so where Insert from File gives the host a GUID of its
+  own (a copy), its element takes the copy's (`insert.rs`), and a tag on it follows; a link's elements are worked out again
+  where the link puts their hosts (`link::bring`).
+- **IFC.** `ifc.rs` writes it as an element of its own of its family's class, named `Family:Type`, placed with its host,
+  its body the pieces that are its own (taken out of its host's body), and aggregated into its host with the
+  `IfcRelAggregates` that reinforcing bars use; a part isn't in the storey's `IfcRelContainedInSpatialStructure`.
+- **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
+  it and its tags. Moved, turned, mirrored or deleted apart from its host, it is refused, saying it is part of it.
+
+- **Three levels and deeper.** A shared family nested in a shared nested family (a knob on a cabinet's handle) is an
+  element too, its path the handle's instance's GUID then the knob's. So each instance inside a nested definition holds a
+  GUID of its own: where one holds none or repeats one before it in its definition (a definition written by hand, a file
+  from before), `Family::give_inner_guids` gives it one, made from the definition's name and the instance's place, so the
+  same each time and in every copy of one shared definition. The `family` command, `nested::nest_into` and `Model::read`
+  give them (the family's own instances are the library's to give, `Library::sync_parts`), and `Family::check` refuses a
+  shared nested definition whose instances don't each hold one, naming it. Tab reaches the shallower first (the handle, then
+  the knob: `NestedPick::depth`, in `Drawing::pick_all` and `render::nested_at`); Properties says what one is `Nested in`
+  (`Model::nested_parent`, by `guid_of` of its path less its last); IFC aggregates each into the shared instance it is
+  nested in, the nearest written, else into its host (cabinet, handle, knob: two `IfcRelAggregates`). A shared family
+  inside one that isn't shared stays part of it, as before. No FORMAT change: a file holds the GUIDs it held.
+
+Known: IFC writes it without a type object or a property set of its own. A component's plan marks now include those of
+its nested instances standing on its level planes even when it has no symbols of its own (before, a host without symbols
+dropped them).
+
+Tests: `family_shared_nested_tests.rs` (core: placement turned and mirrored, schedules and counts, a tag through save and
+read, IFC aggregation, a file from before, the plan's pick order, an instance not shared; three levels: schedules and counts,
+the GUID through save and read, inner GUIDs given and repeats refused, the IFC chain, the pick order), and
+`tests/shared_nested.rs` (the window: Tab-select in a plan, an elevation and {3D}, three levels deep too with `Nested in`,
+and Edit Family on a shared nested instance).
+
+### Family type parameters
+
+T24 (`family.rs`, `family/nested.rs`). A parameter of kind `familytype` names a category (`of`) and holds a family the family
+nests of that category and one of its types, `{"family": "Knob", "type": "K"}` (`Val::Choice` worked out), or null for none:
+as its default, in a type, or, an instance parameter, in a component's `params`. `Family::choices` lists what it may hold, and
+`family {name}` replies them as `choices`; `Family::choice_ok` refuses anything else, naming the parameter and what would do
+(`Family::check_choices` for the family's own values, `Model::family_values_ok` for a component's). A nested instance's `label`
+names one, of its own family's category (`Family::check_nested`): it then shows the family and type that holds
+(`Family::chosen`, read where the instance is built, `placed_instance`), so plans, 3D, IFC, schedules and the elements of
+shared ones swap with it; where it holds none, the instance shows its own `family` and `type`. Labelling fills the parameter's
+values that hold none with the instance's own (`Family::fill_labels`), so nothing changes until a value does: only on the
+command that sets or changes the label (a value taken back to none afterwards stays none, the instance showing its own),
+and never for a label of another category's parameter, which the check then names. A labelled
+instance's `params` may name parameters of any family its label may pick (one kind in all that have it); one the family shown
+hasn't is left out. Its formula picks another of its category, `Long Handle`, or `if(condition, one, other)` of them, nested
+(`family::choose`, `choice_arms`); a literal, a number or another category's is refused, and one coming back to itself too.
+Three levels down, a nested family's own family type parameter is set by associating it with one of the host's of its
+category (`{"Handle": "Handle"}`), whose every choice the nested family nests too (else refused, naming what it lacks), so
+the cabinet's type picks what stands on its shared plate. The element of a shared instance keeps its GUID through a swap
+(its path is instance GUIDs, `guid_of`), with its tags, which show its new type; one shared inside it that the new family
+hasn't goes, with its tags; a swap to a family that isn't shared takes its element and tags away. Renaming the parameter renames
+labels and formulas (`Family::rename_parameter`); deleting it while it labels, or a nested family a value holds, is refused.
+FORMAT 21 holds `label` and these values (0.12 reads up to 20, so it refuses the file rather than leave the label out and
+refuse every command over the values); a file of 20 holds neither. Tests: `family_type_param_tests.rs`.
+The desktop's editing of them (a picker in Family Types, a Label on the Options Bar, an editable Properties row) is to come;
+until then Properties shows a component's choice read only, `Family : Type`.
+
+The family check tries each Family Type choice with the parameter bindings of the visible nested instances it controls
+(`Family::check_bound_choices`). It follows the active branch of choice formulas and tests one selector at a time, sharing
+the family's build budgets; types whose authored inputs are the same share one trial. A project component checks the choice it
+actually uses with its own overrides. A failed build names the nested instance, its label, the chosen family and type, and
+the part that failed, and the command keeps the family or component as it was. Tests: `family_type_param_tests/bound_choice_tests.rs`.
 
 ## Reloading a family
 
@@ -1790,8 +1888,9 @@ says an older build would leave both fields out of a file.
 
 Shared parameters match by GUID across a rename. Two ordinary parameters match by their case-sensitive name.
 Both parameters must have the same kind and Type/Instance setting.
-Reporting parameters never carry values over. Family Type parameters also require the same `of` category; their values remain
-null until nested-family support. Neither compatible version is driven by
+Reporting parameters never carry values over. Family Type parameters also require the same `of` category, and a value is kept
+only where the new version still nests that family, of that category, with that type; else it takes the new version's. A
+component's own value naming a family the new version doesn't nest refuses the reload, naming it. Neither compatible version is driven by
 a formula. Incoming formulas always belong to the new definition. Project-only types remain, keeping compatible values;
 new parameters and types use the incoming values. Placed instances keep their explicit values under the new shared name,
 as do parameter associations on nested instances. A reload is refused if a held value would move to an incompatible
