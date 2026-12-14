@@ -540,10 +540,11 @@ fn annotates_filled_region_sketches_a_region_symbol_of_closed_loops() {
     let f = editor(&h).draft_family().unwrap();
     assert_eq!(f.symbols.len(), 1);
     let r = f.symbols[0].fill.as_ref().expect("a fill");
-    assert_eq!(r.rings.len(), 2, "the outline and its hole");
-    assert!(r.rings.iter().all(|l| l.len() == 4));
+    assert_eq!(r.sketch.len(), 8, "the outline's lines and its hole's");
     assert_eq!(r.pattern, None, "solid");
-    let xs: Vec<f64> = r.rings[0].iter().map(|[x, _]| if let Expr::Number(x) = x { *x } else { f64::NAN }).collect();
+    let shape = r.shape(&mut |e| if let Expr::Number(x) = e { Ok(*x) } else { Err(String::new()) }).unwrap();
+    assert_eq!((shape.regions.len(), shape.regions[0].holes.len()), (1, 1), "the outline and its hole");
+    let xs: Vec<f64> = shape.regions[0].outer.iter().map(|p| p.0).collect();
     assert!(xs.iter().all(|x| (x + 1000.0).abs() < 15.0 || (x + 400.0).abs() < 15.0), "{xs:?}");
     assert_eq!(editor(&h).selected_symbol(), Some(0), "made selected");
     assert!(h.query_all_by_label("Modify | Symbols").count() > 0);
@@ -588,4 +589,149 @@ fn a_symbols_properties_pick_a_regions_type_and_set_a_colour() {
     h.get_by_label("By Category 2").click();
     h.run();
     assert_eq!(editor(&h).draft_family().unwrap().symbols[1].color, Some([0, 0, 0]));
+}
+
+/// A drag from `a` to `b` on the plane (its own axes), the button let go there.
+fn drag_plane(h: &mut Harness<BimApp>, a: P2, b: P2) {
+    use egui::{Event, Modifiers, PointerButton};
+    let (from, to) = (screen(h, frame(h).point(a, 0.0)), screen(h, frame(h).point(b, 0.0)));
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    for t in [0.25, 0.5, 0.75, 1.0] {
+        h.hover_at(from + (to - from) * t);
+        h.run();
+    }
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+}
+
+/// In sketch mode with Modify, a drag from nothing boxes the sketch's lines as the project's sketch does: from the left the
+/// lines wholly inside, from the right those it touches too; a click picks one again.
+#[test]
+fn a_box_in_sketch_mode_picks_lines_as_the_projects_sketch_does() {
+    let mut h = open();
+    view(&mut h, Some(Which::Plan));
+    button(&mut h, "Extrusion");
+    rectangle(&mut h, P2(-1000.0, -800.0), P2(-600.0, -500.0));
+    rectangle(&mut h, P2(-400.0, -800.0), P2(0.0, -500.0));
+    editor_mut(&mut h).sketch.as_mut().unwrap().set_tool(None, false);
+    h.run();
+    let picked = |h: &Harness<BimApp>| editor(h).sketch.as_ref().unwrap().sketch.picked.iter().copied().collect::<Vec<_>>();
+    // Left to right round the first rectangle: its four lines, none of the second's.
+    drag_plane(&mut h, P2(-1100.0, -900.0), P2(-500.0, -400.0));
+    assert_eq!(picked(&h), vec![0, 1, 2, 3]);
+    assert!(editor(&h).sketching(), "still sketching");
+    // Right to left over the first rectangle's right side and the second's left side: the lines it touches.
+    drag_plane(&mut h, P2(-350.0, -700.0), P2(-650.0, -600.0));
+    let touched = picked(&h);
+    assert_eq!(touched.len(), 2, "{touched:?}");
+    assert!(touched.iter().any(|i| *i < 4) && touched.iter().any(|i| *i >= 4), "{touched:?}");
+    // A box round nothing lets the pick go.
+    drag_plane(&mut h, P2(500.0, 500.0), P2(700.0, 700.0));
+    assert!(picked(&h).is_empty());
+}
+
+/// The Draw panel of a family's sketch is two rows of shapes, as a project's sketch's is, not three stacked high.
+#[test]
+fn the_family_sketchs_draw_panel_is_two_rows_as_the_projects() {
+    let mut h = open();
+    view(&mut h, Some(Which::Plan));
+    button(&mut h, "Extrusion");
+    let tops: std::collections::BTreeSet<i32> =
+        ["Line", "Rectangle", "Circle", "Fillet Arc", "Pick Lines"].iter().map(|l| h.get_by_label(l).rect().top().round() as i32).collect();
+    assert_eq!(tops.len(), 2, "{tops:?}");
+}
+
+/// Filled regions of every kind of sketch, driven as a user does: an outline with a round hole and an island in it, a
+/// polygon, a region edited (its circle still a circle), refused while a line is left open or two loops cross (its lines
+/// marked, the draft as it was), and its type changed. With `BIMCRAFT_REGION_DUMP` set, each step's window is saved there.
+#[test]
+fn regions_of_every_kind_are_sketched_edited_refused_and_retyped() {
+    use bimcraft_core::curves::Curve;
+    let dump = std::env::var("BIMCRAFT_REGION_DUMP").ok();
+    // Saved pictures need the card's renderer, which `app` builds; `open`'s keeps pictures of textures only.
+    let mut h = match dump {
+        Some(_) => {
+            let mut h = app(FAMILY);
+            h.set_size(vec2(1600.0, 1000.0));
+            h.state_mut().edit_family("Box");
+            h.run();
+            h
+        }
+        None => open(),
+    };
+    let save = |h: &mut Harness<BimApp>, name: &str| {
+        h.run();
+        if let Some(folder) = &dump {
+            std::fs::create_dir_all(folder).unwrap();
+            h.render().unwrap().save(std::path::Path::new(folder).join(format!("region-{name}.png"))).unwrap();
+        }
+    };
+    let mut n = |e: &Expr| if let Expr::Number(x) = e { Ok(*x) } else { Err(String::from("a number")) };
+    let region = |h: &Harness<BimApp>, i: usize| editor(h).draft_family().unwrap().symbols[i].fill.clone().expect("a region");
+    view(&mut h, Some(Which::Plan));
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Filled Region");
+    // An outline, a round hole in it, and a square island in the hole.
+    rectangle(&mut h, P2(-2000.0, -1800.0), P2(-400.0, -200.0));
+    button(&mut h, "Circle");
+    click_plane(&mut h, P2(-1200.0, -1000.0));
+    click_plane(&mut h, P2(-600.0, -1000.0));
+    rectangle(&mut h, P2(-1450.0, -1250.0), P2(-950.0, -750.0));
+    save(&mut h, "1-sketch-hole-island");
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let shape = region(&h, 0).shape(&mut n).unwrap();
+    assert_eq!(shape.regions.len(), 2, "the outline less its hole, and the island");
+    assert_eq!(shape.regions.iter().map(|r| r.holes.len()).sum::<usize>(), 1);
+    save(&mut h, "2-finished-hole-island");
+    // A second region, a hexagon.
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Filled Region");
+    button(&mut h, "Inscribed Polygon");
+    click_plane(&mut h, P2(800.0, -1000.0));
+    click_plane(&mut h, P2(1400.0, -1000.0));
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    assert_eq!(region(&h, 1).sketch.len(), 6);
+    save(&mut h, "3-hexagon");
+    // The first edited again: its circle comes back a circle, every line with its GUID.
+    editor_mut(&mut h).select_symbol(0);
+    h.run();
+    button(&mut h, "Edit Boundary");
+    let lines = editor(&h).sketch.as_ref().unwrap().sketch.lines.clone();
+    assert_eq!(lines.len(), 9);
+    assert!(lines.iter().any(|l| matches!(l.curve, Curve::Circle { .. })), "the hole is a circle still");
+    // A line left open: refused, marked, still sketching.
+    button(&mut h, "Line");
+    click_plane(&mut h, P2(-200.0, 300.0));
+    click_plane(&mut h, P2(400.0, 900.0));
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    button(&mut h, "Finish Edit Mode");
+    assert!(editor(&h).sketching(), "still sketching");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert!(!editor(&h).sketch.as_ref().unwrap().sketch.wrong.is_empty(), "the open line marked");
+    save(&mut h, "4-refused-open");
+    // Boxed from the right and deleted, the region finishes again.
+    drag_plane(&mut h, P2(200.0, 500.0), P2(0.0, 700.0));
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().sketch.picked.len(), 1);
+    key(&mut h, Key::Delete);
+    // Two loops crossing: refused too.
+    rectangle(&mut h, P2(-700.0, -500.0), P2(100.0, 300.0));
+    key(&mut h, Key::Escape);
+    button(&mut h, "Finish Edit Mode");
+    assert!(editor(&h).sketching());
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    save(&mut h, "5-refused-crossing");
+    let before = region(&h, 0);
+    button(&mut h, "Cancel Edit Mode");
+    assert_eq!(region(&h, 0), before, "Cancel leaves it as it was");
+    // Its type changed in Properties: a hatch.
+    topmost(&mut h, "Type Selector");
+    topmost(&mut h, "Diagonal Up");
+    assert_eq!(region(&h, 0).type_name.as_deref(), Some("Diagonal Up"));
+    save(&mut h, "6-retyped-hatch");
 }

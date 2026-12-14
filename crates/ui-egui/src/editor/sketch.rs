@@ -1029,11 +1029,11 @@ impl FamilyEditor {
                 .get(i)
                 .filter(|y| y.part == super::Part::Fill)
                 .ok_or_else(|| t("That symbol is no longer there.").to_string())?;
+            // Its lines as the type previewed reads them, each keeping its id and GUID, arcs and circles as drawn.
             let values = self.values();
             let mut n = reader(&values);
-            for ring in super::text_loops(&fill.fill)? {
-                let points = ring.iter().map(|[x, y]| Ok(P2(n(x)?, n(y)?))).collect::<Result<Vec<_>, String>>()?;
-                lines.extend(bimcraft_core::geom::ring_edges(&points).map(|(a, b)| SketchLine::new(a, b)));
+            for l in &fill.fill {
+                lines.push(l.curve(&mut n)?);
             }
         }
         if !matches!(self.views.shown, Some(Which::Plan | Which::Ceiling)) {
@@ -1053,41 +1053,39 @@ impl FamilyEditor {
         Ok(())
     }
 
-    /// Finish Edit Mode for a region symbol: the lines checked as a filled region's sketch is (closed loops that don't cross,
-    /// holes and islands as they nest), each loop as its points (an arc as its chords), the region's; a new region symbol
-    /// last, selected, or the one edited keeping all else it has (its pattern, colour, Visible and the rest).
+    /// Finish Edit Mode for a region symbol: the lines checked as a drafting filled region's sketch is (closed loops that
+    /// don't cross, holes and islands as they nest, by the project's `sketch::solve`), then kept as its sketch, each line with
+    /// its id and GUID, an arc and a circle as drawn; a line that came back to where the type showed it keeps its formulas.
+    /// A new region symbol last, selected, or the one edited keeping all else it has (its pattern, colour, Visible and the rest).
     fn finish_region(&mut self, index: Option<usize>, units: bimcraft_core::units::Units) -> Result<(), String> {
-        use bimcraft_core::family::{MAX_LOOP_POINTS, MAX_LOOPS};
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let lines = s.boundary();
-        let profile = match bimcraft_core::sketch::solve(&lines) {
-            Ok(p) => p,
-            Err(problems) => {
-                s.sketch.wrong = problems.iter().flat_map(|p| p.lines()).collect();
-                return Err(crate::sketch::friendly(&problems, &lines, units));
-            }
-        };
-        let n = |x: f64| Expr::Number((x * 1000.0).round() / 1000.0 + 0.0);
-        let loops: Vec<Vec<[Expr; 2]>> = profile
-            .regions
-            .iter()
-            .flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
-            .map(|ring| ring.iter().map(|p| [n(p.0), n(p.1)]).collect())
-            .collect();
-        if loops.len() > MAX_LOOPS || loops.iter().any(|l| l.len() > MAX_LOOP_POINTS) {
-            let most = [MAX_LOOPS.to_string(), MAX_LOOP_POINTS.to_string()];
-            return Err(tf(
-                "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs.",
-                &[&most[0], &most[1]],
-            ));
+        if let Err(problems) = bimcraft_core::sketch::solve(&lines) {
+            s.sketch.wrong = problems.iter().flat_map(|p| p.lines()).collect();
+            return Err(crate::sketch::friendly(&problems, &lines, units));
         }
-        let text = super::loops_text(&loops);
+        if lines.len() > fs::MAX_SKETCH {
+            return Err(tf("A filled region takes up to {} lines: draw fewer.", &[&fs::MAX_SKETCH.to_string()]));
+        }
+        // What a family's sketch can't hold (an ellipse, a spline) is said, never left out unseen.
+        if let Some(k) = lines.iter().position(|l| fs::line_of(l).is_none() && !l.curve.is_poly()) {
+            s.sketch.wrong = [k].into();
+            return Err(t("A filled region of a family is drawn with lines, arcs and circles: draw this one with them.").to_string());
+        }
+        let drawn = fs::lines_of(&lines);
+        let old = index.and_then(|i| self.symbols.get(i)).filter(|y| y.part == super::Part::Fill).map(|y| y.fill.clone());
+        let values = self.values();
+        let kept = match &old {
+            Some(old) => fs::kept(old, old, drawn, &mut reader(&values)),
+            None => drawn,
+        };
+        let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let fill_type = std::mem::take(&mut s.region_type);
         self.sketch = None;
         match index.filter(|i| *i < self.symbols.len()) {
             Some(i) => {
                 let y = &mut self.symbols[i];
-                (y.part, y.fill) = (super::Part::Fill, text);
+                (y.part, y.fill) = (super::Part::Fill, kept);
                 if y.fill_type != fill_type {
                     y.fill_type = fill_type;
                     y.pattern.clear();
@@ -1095,7 +1093,7 @@ impl FamilyEditor {
                 self.select_symbol(i);
             }
             None => {
-                self.symbols.push(SymbolText { fill: text, fill_type, ..SymbolText::blank(super::Part::Fill) });
+                self.symbols.push(SymbolText { fill: kept, fill_type, ..SymbolText::blank(super::Part::Fill) });
                 self.select_symbol(self.symbols.len() - 1);
             }
         }
@@ -1521,10 +1519,45 @@ impl FamilyEditor {
         {
             s.sketch.drag = Some(Drag::Grip(g));
         }
+        // A drag from nothing with Modify: a selection box, as the project's sketch has (`Sketch::in_screen_box`), solid left
+        // to right for the lines wholly inside, dashed right to left for those it touches; Shift or Ctrl adds to the pick.
+        else if !aligning
+            && s.tool.is_none()
+            && s.edit.is_none()
+            && s.pasting.is_none()
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            s.sketch.drag = Some(Drag::Box((o.x, o.y)));
+        }
+        let now = ui.input(|i| i.pointer.latest_pos());
+        if let (Some(Drag::Box(from)), Some(now)) = (s.sketch.drag, now) {
+            let from = Pos2::new(from.0, from.1);
+            if response.drag_stopped() {
+                let mods = crate::canvas::click_modifiers(ui);
+                let add = mods.shift || mods.ctrl || mods.command;
+                if !add {
+                    s.sketch.picked.clear();
+                }
+                if super::select_box::still(from, now) {
+                    // Let go where it began: the click it was.
+                    s.sketch.picked.extend(at(from).and_then(|p| s.sketch.line_at(p, reach)));
+                } else {
+                    let found = s.sketch.in_screen_box(screen, from, now);
+                    s.sketch.picked.extend(found);
+                }
+            } else if !super::select_box::still(from, now) {
+                let o = response.rect.min;
+                painter.extend(crate::canvas::box_shapes(response.rect, (from.x - o.x, from.y - o.y), (now.x - o.x, now.y - o.y)));
+            }
+        }
         if response.drag_stopped() {
             if let (Some(Drag::Grip(from)), Some(to)) = (s.sketch.drag, hover) {
                 s.sketch.move_end(from, to);
             }
+            s.sketch.drag = None;
+        } else if !response.dragged() && matches!(s.sketch.drag, Some(Drag::Box(_))) {
+            // A box whose drag the view lost (the pointer left it, a key took it) is no box.
             s.sketch.drag = None;
         }
         if !aligning
@@ -2160,28 +2193,13 @@ impl BimApp {
                     }
                 }
             });
-            ui.vertical(|ui| {
-                let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
-                shapes.push(Shape::PickLines);
-                for row in shapes.chunks(4) {
-                    crate::clipboard::row(ui, |ui| {
-                        for shape in row {
-                            if crate::small_button(
-                                ui,
-                                crate::draw::icon(*shape),
-                                shape.label(),
-                                s.tool == Some(*shape),
-                                crate::draw::tip(*shape),
-                            )
-                            .clicked()
-                            {
-                                let axis = s.axis_tool;
-                                s.set_tool(Some(*shape), axis);
-                            }
-                        }
-                    });
-                }
-            });
+            // Two rows, as the project's sketch mode lays them out (`draw::shape_rows`).
+            let mut shapes: Vec<Shape> = if s.axis_tool { vec![Shape::Line] } else { GALLERY.to_vec() };
+            shapes.push(Shape::PickLines);
+            if let Some(shape) = crate::draw::shape_rows(ui, &shapes, |x| s.tool == Some(x), |_| {}) {
+                let axis = s.axis_tool;
+                s.set_tool(Some(shape), axis);
+            }
         });
         let aligning = ed.views.aligning.is_some();
         let (mut align, mut trim, mut modify) = (false, false, false);

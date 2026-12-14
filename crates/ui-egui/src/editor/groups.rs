@@ -441,7 +441,7 @@ impl FamilyEditor {
 fn mark_points(m: &PaperMark) -> Vec<P2> {
     match m {
         PaperMark::Line { pts, .. } => pts.clone(),
-        PaperMark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+        PaperMark::Fill { shape, .. } => shape.lines.iter().flat_map(|l| l.points()).collect(),
         PaperMark::Dot { centre, radius } => vec![*centre - P2(*radius, *radius), *centre + P2(*radius, *radius)],
         PaperMark::Label { at, .. } => vec![*at],
     }
@@ -503,11 +503,16 @@ impl FamilyEditor {
         // Its items, lit as the group is.
         for r in motions.iter().skip(1).take(crate::canvas::ARRAY_GHOSTS) {
             for m in &marks {
-                let pts: Vec<Pos2> = mark_points(&m.moved(r)).into_iter().map(screen).collect();
-                match m {
-                    PaperMark::Fill { .. } => painter.add(egui::Shape::closed_line(pts, thin)),
-                    _ => painter.add(egui::Shape::line(pts, thin)),
-                };
+                match m.moved(r) {
+                    PaperMark::Fill { shape, .. } => {
+                        for l in &shape.lines {
+                            painter.add(egui::Shape::line(l.points().into_iter().map(screen).collect(), thin));
+                        }
+                    }
+                    moved => {
+                        painter.add(egui::Shape::line(mark_points(&moved).into_iter().map(screen).collect(), thin));
+                    }
+                }
             }
         }
         // The line through its first row, a dot at each item, the centre's cross and the count past the last.

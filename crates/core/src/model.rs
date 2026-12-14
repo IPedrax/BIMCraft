@@ -283,7 +283,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `approved_by`, `revision`, `date`, `scale_override`). A file of 22 gets a sheet type for each title block its sheets have
 /// (`sheet::types_of_22`); the old title blocks of 21 and older are left out, and their sheets have none. A build that reads up
 /// to 22 would refuse a sheet with no `size`.
-pub const FORMAT: u32 = 23;
+/// 24: a family's Filled or Masking Region is a sketch, as a drafting filled region's is: a symbol's `fill` holds `sketch`, its
+/// lines (arcs and circles kept, each a part with an id and a GUID), not `rings` of points; a dimension to a region's edge names
+/// the region's sketch `line` by its GUID, not a `ring` and an `edge`. Reading a file of 23 or before turns each ring into the
+/// straight lines round it (`family::Fill`'s `FillIn`), as a `.bimf` of any age is read; a build that reads up to 23 would
+/// refuse a fill with no `rings`.
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -7752,6 +7757,9 @@ impl Model {
         if self.families.values().any(|f| f.symbols.iter().filter_map(|y| y.text.as_ref()).any(older)) {
             self.families.values_mut().for_each(crate::family::Family::settle_labels);
         }
+        // 23 to 24: a family's region is a sketch of lines; reading a file of 23 turns its `rings` into them (`family::Fill`),
+        // whatever its format, so this needs no step. A dimension to a ring's edge was only made by builds that wrote 23 from
+        // before any release, and is left out as a reference this version doesn't know.
         // 22 to 23: a sheet's title block is its sheet type's, and its paper the title block's. The old title blocks of 21 and
         // older are left out, a change that breaks them: their sheets have none (`title_blocks` and `title_values` go). A
         // sheet's paper and title block of 22 are made its type in `after_read`, once names are names (`sheet_types_of_22`).

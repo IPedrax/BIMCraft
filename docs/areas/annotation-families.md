@@ -26,7 +26,9 @@ family {"name":"Table","category":"annotation",
                       {"name":"Height","kind":"length","value":48},
                       {"name":"C1","kind":"text","instance":true,"value":""}],
         "types":{"Standard":{}},
-        "symbols":[{"fill":{"rings":[[[0,0],["Width",0],["Width","Height"],[0,"Height"]]],"type":"Masking"}},
+        "symbols":[{"fill":{"sketch":[{"start":[0,0],"end":["Width",0]},{"start":["Width",0],"end":["Width","Height"]},
+                                         {"start":["Width","Height"],"end":[0,"Height"]},{"start":[0,"Height"],"end":[0,0]}],
+                               "type":"Masking"}},
                    {"line":[[0,0],[0,"Height"]]},
                    {"text":{"at":[2,"Height / 2"],"height":2.5,"value":"{C1}"}}]}
 
@@ -45,7 +47,8 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
 
 - `line`, `arc` — the project's line style in `style` (`Thin Lines` by default); a circle is an `arc`
   from 0 to 360°.
-- `fill` — closed `rings` (a ring inside a ring is a hole), the project's fill type in `type`
+- `fill` — its `sketch`, the lines round it as a drafting filled region's (a loop inside a loop is a hole; lines, arcs by
+  `turn`, circles), solved by the project's `sketch::solve`; the project's fill type in `type`
   (`Masking`, `Solid Black`, a hatch). A mask hides the model under it, not other annotations.
 - `text` — a `{Parameter}` label; `text_type` is one of the family's text types (below), `align` (`left`, `center`,
   `right`) and `valign` (`top`, `middle`, `bottom`) where its point is in its box and its lettering, `wrap` its box's
@@ -145,10 +148,12 @@ On the Create tab (a 2D family has no Annotate tab), its Detail panel:
 - **Dot** — a click places a dot; it is drawn as a disc (1 mm radius by default).
 - **Filled Region** — the project's sketched region: sketch mode on the plan (`region_sketch`), its outline and holes drawn
   with the Draw panel's shapes and Finish making them one region, of the Fill Type its Properties pick while it is sketched.
-  A selected region's Edit Boundary sketches its loops again; its corners also drag by their grips.
+  A selected region's Edit Boundary sketches its lines again, arcs and circles as drawn; a region moves whole, as a drafting
+  region does, and has no grips.
 - **Masking Region** — the same with the `Masking` type: it hides the model under it.
-- A filled region's boundary is invisible in a project (as in Revit); the family editor shows it as
-  a dashed hint. That line never reaches the family, a sheet or the project.
+- A filled region's boundary is invisible in a project by default (as in Revit); the family editor shows it as
+  a dashed hint, which never reaches the family, a sheet or the project. A Line Style picked in its Properties draws the
+  boundary in that style, as a drafting region's.
 
 Drawing uses the same snaps as the project: endpoints, midpoints and intersections of symbol and form
 lines, reference planes and lines, guides from the previous point, Shift and the snap marker. The
@@ -169,7 +174,7 @@ on a micron, so a pixel's floating noise is no length.
 
 What a point snaps to among the symbols is one list for every tool in the plan (`views::snap_targets`, from the core's
 `Family::snap_shapes`): a line by its ends, middles and along it; an arc as an arc, by its ends, middle, centre and
-quadrants (not the chords it is drawn with); a dot as its circle; a region by its rings; a text's or a label's point
+quadrants (not the chords it is drawn with); a dot as its circle; a region by its sketch's lines; a text's or a label's point
 (the Snaps dialog's annotation switch); an array's items, and nested instances. The Line tool, Move, Copy, Rotate, Mirror,
 Scale, Array and Measure take it, and mark what the point would land on, named, as the project's snaps do; a line's or a
 region's grip snaps to it while it is dragged (to everything but its own symbol), and a sketch on Ref. Level (Filled and
@@ -198,8 +203,8 @@ takes two lines to where they cross; Split Element cuts a line in two where it i
 groups (`editor/symbol_edit.rs`). They take straight lines of two points; in an elevation they work on a sketch alone.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
-grips: every point of a line, every corner of each ring of a region (both Filled and Masking), and
-the start, middle and end of an arc. Drag a grip to change only it, or the symbol as a whole to move
+grips: every point of a line and the start, middle and end of an arc; a region (Filled or Masking) has
+none, its lines changing by Edit Boundary. Drag a grip to change only it, or the symbol as a whole to move
 all its grips. The selected symbol's Properties are shown in Properties. A label naming a parameter
 the family does not have no longer blanks the view: it draws `{Parameter}` as a placeholder, and
 Properties shows a red message listing the parameters that exist, under the Text field.
@@ -211,7 +216,7 @@ whose Number may be a parameter of the family, so a tag's ticks or a north arrow
 
 **Move, Copy, Rotate, Mirror, Measure and Create Similar** in this branch are PR #598's tools; there
 are no copies of them here. Annotation symbols take part in its selection (click, box, highlight),
-and Move/Copy carry the rings of a Filled or Masking Region too. Rotate, Mirror and Scale of symbols
+and Move/Copy carry the sketch of a Filled or Masking Region too. Rotate, Mirror and Scale of symbols
 behave as #598 defines them; there are no annotation-specific variants of those tools.
 
 ## Used as a section's, an elevation's, a level's or a spot's head

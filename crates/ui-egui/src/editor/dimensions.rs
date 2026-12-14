@@ -526,9 +526,9 @@ fn symbol_edges(f: &Family, values: &BTreeMap<String, Val>, which: Which) -> Vec
         if y.guid.is_nil() {
             continue;
         }
-        let mut push = |ring, i, a: P2, b: P2| {
+        let mut push = |line, i, a: P2, b: P2| {
             if a.dist(b) > 1e-6 {
-                edges.push((DimRef::Symbol(y.guid, ring, i, item), a, b));
+                edges.push((DimRef::Symbol(y.guid, line, i, item), a, b));
             }
         };
         match mark {
@@ -537,10 +537,14 @@ fn symbol_edges(f: &Family, values: &BTreeMap<String, Val>, which: Which) -> Vec
                     push(None, i, pair[0], pair[1]);
                 }
             }
-            PaperMark::Fill { rings, .. } => {
-                for (ring, points) in rings.iter().enumerate() {
-                    for (i, (a, b)) in bimcraft_core::geom::ring_edges(points).enumerate() {
-                        push(Some(ring), i, a, b);
+            // A region's straight sketch lines, each by its GUID; an arc or a circle is no edge.
+            PaperMark::Fill { shape, .. } => {
+                for l in shape.lines.iter().filter(|l| !l.guid.is_nil()) {
+                    if let bimcraft_core::curves::Curve::Poly { points, arcs, closed: false } = &l.curve
+                        && let [a, b] = points[..]
+                        && arcs.iter().all(|t| *t == 0.0)
+                    {
+                        push(Some(l.guid), 0, a, b);
                     }
                 }
             }

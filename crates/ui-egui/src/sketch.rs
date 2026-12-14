@@ -377,12 +377,23 @@ impl Sketch {
     /// The lines a box between pixels `a` and `b` of `view` picks: from the left, those wholly inside; from the right, those
     /// it touches too.
     pub fn in_box(&self, view: &View, a: (f32, f32), b: (f32, f32)) -> Vec<usize> {
-        let (lo, hi) = (view.mm((a.0.min(b.0), a.1.max(b.1))), view.mm((a.0.max(b.0), a.1.min(b.1))));
-        let inside = |p: P2| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1;
-        let crossing = b.0 < a.0;
-        let corners = [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)];
+        let px = |p: P2| {
+            let (x, y) = view.px(p);
+            Some(Pos2::new(x, y))
+        };
+        self.in_screen_box(&px, Pos2::new(a.0, a.1), Pos2::new(b.0, b.1))
+    }
+
+    /// The lines a box between screen points `a` and `b` picks, each line drawn on screen by `screen` (a plan's pixels, or a
+    /// family's plan, elevation or 3D view): from the left, those wholly inside; from the right, those it touches too. A
+    /// line the view can't draw is never picked. What a project's sketch and the Family Editor's both box with.
+    pub fn in_screen_box(&self, screen: &dyn Fn(P2) -> Option<Pos2>, a: Pos2, b: Pos2) -> Vec<usize> {
+        let r = Rect::from_two_pos(a, b);
+        let crossing = b.x < a.x;
+        let q = |p: Pos2| P2(f64::from(p.x), f64::from(p.y));
+        let corners = [q(r.left_top()), q(r.right_top()), q(r.right_bottom()), q(r.left_bottom())];
         let touches = |pts: &[P2]| {
-            pts.iter().any(|p| inside(*p))
+            pts.iter().any(|p| r.contains(Pos2::new(p.0 as f32, p.1 as f32)))
                 || pts.windows(2).any(|w| {
                     geom::ring_edges(&corners)
                         .any(|(c, d)| geom::line_intersection(w[0], w[1], c, d).is_some_and(|x| on(x, w[0], w[1]) && on(x, c, d)))
@@ -392,8 +403,8 @@ impl Sketch {
             .iter()
             .enumerate()
             .filter(|(_, l)| {
-                let pts = l.points();
-                if crossing { touches(&pts) } else { pts.iter().all(|p| inside(*p)) }
+                let Some(pts) = l.points().into_iter().map(|p| screen(p).map(q)).collect::<Option<Vec<P2>>>() else { return false };
+                if crossing { touches(&pts) } else { pts.iter().all(|p| r.contains(Pos2::new(p.0 as f32, p.1 as f32))) }
             })
             .map(|(i, _)| i)
             .collect()

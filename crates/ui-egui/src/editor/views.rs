@@ -138,15 +138,11 @@ impl SymbolDraw {
     }
 }
 
-/// A grip a symbol's plan draws and a drag takes: a point of a line, a ring's point, an arc's start, middle or end, or a
-/// corner or a side of a text's box.
+/// A grip a symbol's plan draws and a drag takes: a point of a line, an arc's start, middle or end, or a corner or a side
+/// of a text's box. A region has none: Edit Boundary sketches it again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SymbolNode {
     Line(usize),
-    Ring {
-        ring: usize,
-        point: usize,
-    },
     ArcGrip(usize),
     /// A text's box: a corner (0 to 3) or a side (4 to 7), as `text_box::grips` numbers them.
     Box(usize),
@@ -255,19 +251,12 @@ fn shift_symbol(y: &mut super::SymbolText, node: Option<SymbolNode>, d: P2) {
                 y.to = format!("{to}");
             }
         }
+        // A region moves whole, each line of its sketch by `d`, its formulas kept.
         Part::Fill => {
-            if let Ok(mut rings) = super::text_loops(&y.fill) {
-                let by = |p: &mut [bimcraft_core::family::Expr; 2]| *p = [shifted(&p[0], d.0), shifted(&p[1], d.1)];
-                match node {
-                    Some(SymbolNode::Ring { ring, point }) => {
-                        if let Some(p) = rings.get_mut(ring).and_then(|r| r.get_mut(point)) {
-                            by(p);
-                        }
-                    }
-                    Some(_) => {}
-                    None => rings.iter_mut().flatten().for_each(by),
+            if node.is_none() {
+                for l in &mut y.fill {
+                    l.map_points(|p| [shifted(&p[0], d.0), shifted(&p[1], d.1)], false);
                 }
-                y.fill = super::loops_text(&rings);
             }
         }
         Part::Text if let Some(SymbolNode::Box(k)) = node => super::text_box::resize(y, k, d),
@@ -1112,9 +1101,9 @@ impl FamilyEditor {
                         PaperMark::Line { pts, .. } => {
                             painter.add(egui::Shape::line(pts.iter().map(|p| screen(*p)).collect(), stroke));
                         }
-                        PaperMark::Fill { rings, .. } => {
-                            for ring in rings {
-                                painter.add(egui::Shape::closed_line(ring.iter().map(|p| screen(*p)).collect(), stroke));
+                        PaperMark::Fill { shape, .. } => {
+                            for l in &shape.lines {
+                                painter.add(egui::Shape::line(l.points().iter().map(|p| screen(*p)).collect(), stroke));
                             }
                         }
                         PaperMark::Dot { centre, radius } => {
@@ -1271,8 +1260,8 @@ impl FamilyEditor {
         bimcraft_core::family::annotation::marks_indexed(&f, &values).unwrap_or_default()
     }
 
-    /// The point grip `node` of symbol `i` runs to: a line's point before it (its other end, for its first), a region's
-    /// corner before it round its ring; none for an arc's grip.
+    /// The point grip `node` of symbol `i` runs to: a line's point before it (its other end, for its first); none for an
+    /// arc's grip.
     fn grip_neighbour(&self, i: usize, node: SymbolNode) -> Option<P2> {
         // The symbol itself, listed after its array's copies.
         let mark = self.symbol_marks().into_iter().rfind(|(k, _)| *k == i).map(|(_, m)| m)?;
@@ -1280,10 +1269,6 @@ impl FamilyEditor {
             (SymbolNode::Line(k), PaperMark::Line { pts, .. }) => {
                 let j = if k == 0 { 1 } else { k - 1 };
                 pts.get(j).copied()
-            }
-            (SymbolNode::Ring { ring, point }, PaperMark::Fill { rings, .. }) => {
-                let r = rings.get(ring)?;
-                r.get((point + r.len() - 1) % r.len().max(1)).copied()
             }
             _ => None,
         }
@@ -1401,14 +1386,13 @@ impl FamilyEditor {
                         return Some((i, None));
                     }
                 }
-                PaperMark::Fill { rings, .. } => {
-                    // A ring's point first, so a corner can be dragged without moving the whole region.
-                    for (ring, points) in rings.iter().enumerate() {
-                        if let Some(point) = points.iter().position(|p| p.dist(q) <= reach) {
-                            return Some((i, Some(SymbolNode::Ring { ring, point })));
-                        }
-                    }
-                    if rings.iter().any(|r| bimcraft_core::geom::contains(r, q)) {
+                // A region is picked inside it or on its boundary, as a drafting filled region is, and moves whole: its
+                // lines change by Edit Boundary.
+                PaperMark::Fill { shape, .. } => {
+                    let inside = shape.regions.iter().any(|r| {
+                        bimcraft_core::geom::contains(&r.outer, q) && !r.holes.iter().any(|h| bimcraft_core::geom::contains(h, q))
+                    });
+                    if inside || shape.lines.iter().any(|l| l.curve.dist(q) <= reach) {
                         return Some((i, None));
                     }
                 }
@@ -1485,12 +1469,8 @@ impl FamilyEditor {
                 Some(super::Part::Line) => pts.iter().copied().for_each(grip),
                 _ => {}
             },
-            PaperMark::Fill { rings, .. } => {
-                // Both regions — Filled and Masking — take a drag of any of their corners.
-                for ring in rings {
-                    ring.iter().copied().for_each(grip);
-                }
-            }
+            // A region has no grips: Edit Boundary sketches it again, as a drafting filled region's.
+            PaperMark::Fill { .. } => {}
             PaperMark::Label { .. } => {
                 // Its box, dashed, and the grips that resize it.
                 let Some(i) = self.selected_symbol() else { return };
@@ -1675,13 +1655,9 @@ impl FamilyEditor {
         // editor's alone, not a symbol line: it never reaches the family's drawing or a sheet.
         if editable {
             for (_, mark) in self.symbol_marks() {
-                if let PaperMark::Fill { rings, .. } = mark {
-                    for ring in rings {
-                        if ring.len() < 2 {
-                            continue;
-                        }
-                        let mut pts: Vec<egui::Pos2> = ring.iter().map(|p| screen(*p)).collect();
-                        pts.push(pts[0]);
+                if let PaperMark::Fill { shape, .. } = mark {
+                    for l in &shape.lines {
+                        let pts: Vec<egui::Pos2> = l.points().iter().map(|p| screen(*p)).collect();
                         painter.add(egui::Shape::dashed_line(&pts, Stroke::new(1.0, pal().muted), 5.0, 3.0));
                     }
                 }
@@ -2027,9 +2003,9 @@ impl FamilyEditor {
                                 PaperMark::Line { pts, .. } => {
                                     paint(&pts, false);
                                 }
-                                PaperMark::Fill { rings, .. } => {
-                                    for ring in rings {
-                                        paint(&ring, true);
+                                PaperMark::Fill { shape, .. } => {
+                                    for l in &shape.lines {
+                                        paint(&l.points(), false);
                                     }
                                 }
                                 PaperMark::Dot { centre, radius } => {
@@ -2927,7 +2903,7 @@ impl FamilyEditor {
                             self.symbols.get(i).and_then(arc_grips).map(|g| g.to_vec()).unwrap_or_default()
                         }
                         PaperMark::Line { pts, .. } => pts,
-                        PaperMark::Fill { rings, .. } => rings.into_iter().flatten().collect(),
+                        PaperMark::Fill { shape, .. } => shape.lines.iter().flat_map(|l| [l.start(), l.end()]).collect(),
                         _ => Vec::new(),
                     };
                     pts.into_iter().map(&on_screen).collect::<Vec<_>>()

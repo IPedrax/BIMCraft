@@ -450,16 +450,8 @@ impl Scene<'_> {
                     use bimcraft_core::family::annotation::PaperMark;
                     return match mark {
                         PaperMark::Line { pts, .. } => open(&pts),
-                        PaperMark::Fill { rings, .. } => rings
-                            .iter()
-                            .flat_map(|ring| {
-                                let mut pts = ring.clone();
-                                if let Some(first) = pts.first().copied() {
-                                    pts.push(first);
-                                }
-                                open(&pts)
-                            })
-                            .collect(),
+                        // A region by its sketch's lines, as drawn.
+                        PaperMark::Fill { shape, .. } => shape.lines.iter().flat_map(|l| open(&l.points())).collect(),
                         PaperMark::Dot { centre, radius } => {
                             let ring: Vec<P2> = (0..=12)
                                 .map(|k| {
@@ -493,15 +485,8 @@ impl Scene<'_> {
                     Ok(Some(Mark::Label { at, height, text, align })) => {
                         bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
-                    // A fill's rings, each closed: picked and boxed by its outline, as its lines would be.
-                    Ok(Some(Mark::Fill { rings, .. })) => rings
-                        .iter()
-                        .flat_map(|ring| {
-                            let mut closed = ring.clone();
-                            closed.extend(ring.first().copied());
-                            open(&closed)
-                        })
-                        .collect(),
+                    // A region by its sketch's lines: picked and boxed by its boundary, as a drafting region's.
+                    Ok(Some(Mark::Fill { shape, .. })) => shape.lines.iter().flat_map(|l| open(&l.points())).collect(),
                     _ => Vec::new(),
                 }
             }

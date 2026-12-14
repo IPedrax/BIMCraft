@@ -7,8 +7,6 @@ use std::collections::{BTreeMap, HashMap};
 use super::{Align, Expr, Family, MAX_FORMULA, MAX_PROFILE, P2, VAlign, Val, lettering, not_a_parameter, number};
 use crate::model::MAX_TEXT;
 
-/// The most rings one fill may have, and the most points one of them.
-pub const MAX_RINGS: usize = 256;
 /// The most text types one family may hold of its own.
 pub const MAX_TEXT_TYPES: usize = 64;
 
@@ -45,9 +43,12 @@ pub enum PaperMark {
         box_height: Option<f64>,
         angle: f64,
     },
+    /// A Filled or Masking Region: its sketch lines and what they close into, as a drafting filled region's ([`super::Fill::shape`]),
+    /// its type, and the line style its boundary is drawn in (none, invisible).
     Fill {
-        rings: Vec<Vec<P2>>,
+        shape: super::FillShape,
         type_name: Option<String>,
+        style: Option<String>,
     },
 }
 
@@ -80,21 +81,8 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
         }
         let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
         if let Some(f) = &sym.fill {
-            let mut rings = Vec::with_capacity(f.rings.len());
-            for ring in &f.rings {
-                let mut pts = Vec::with_capacity(ring.len());
-                for [x, y] in ring {
-                    pts.push(P2(n(x)?, n(y)?));
-                }
-                if pts.len() < 3 {
-                    return Err(said("a fill ring needs at least three points".into()));
-                }
-                rings.push(pts);
-            }
-            if rings.is_empty() {
-                return Err(said("a fill needs a ring".into()));
-            }
-            out.push((i, PaperMark::Fill { rings, type_name: f.type_name.clone() }));
+            let shape = f.shape(&mut n).map_err(said)?;
+            out.push((i, PaperMark::Fill { shape, type_name: f.type_name.clone(), style: sym.style.clone() }));
             continue;
         }
         if let Some(c) = &sym.dot {
@@ -177,8 +165,8 @@ impl PaperMark {
                 box_height: *box_height,
                 angle: angle + r.turn,
             },
-            PaperMark::Fill { rings, type_name } => {
-                PaperMark::Fill { rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(), type_name: type_name.clone() }
+            PaperMark::Fill { shape, type_name, style } => {
+                PaperMark::Fill { shape: shape.map(f), type_name: type_name.clone(), style: style.clone() }
             }
         }
     }
@@ -248,7 +236,7 @@ pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<
                     }
                 }
             }
-            PaperMark::Fill { rings, .. } => rings.into_iter().flatten().for_each(&mut at),
+            PaperMark::Fill { shape, .. } => shape.rings().flatten().copied().for_each(&mut at),
         }
     }
     Ok(any.then_some([lo, hi]))
@@ -288,16 +276,11 @@ pub fn check(family: &Family) -> Result<(), String> {
             return Err(said("it takes a `line` of up to 64 points, an `arc`, a `text`, a `dot` or a `fill`, one of them".into()));
         }
         if let Some(f) = &sym.fill {
-            if f.rings.is_empty() || f.rings.len() > MAX_RINGS {
-                return Err(said(format!("a fill takes 1 to {MAX_RINGS} rings")));
+            if f.sketch.is_empty() || f.sketch.len() > super::sketch::MAX_SKETCH {
+                return Err(said(format!("a fill's sketch takes 1 to {} lines", super::sketch::MAX_SKETCH)));
             }
-            for ring in &f.rings {
-                if ring.len() < 3 || ring.len() > MAX_PROFILE {
-                    return Err(said(format!("a fill ring takes 3 to {MAX_PROFILE} points")));
-                }
-                if ring.iter().flatten().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
-                    return Err(said(format!("a formula of it is longer than {MAX_FORMULA} characters")));
-                }
+            if f.exprs().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
+                return Err(said(format!("a formula of it is longer than {MAX_FORMULA} characters")));
             }
             if let Some(t) = &f.type_name
                 && (t.trim().is_empty() || t.chars().count() > MAX_TEXT || t.chars().any(char::is_control))

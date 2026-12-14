@@ -294,8 +294,10 @@ fn points(s: &Symbol, values: &BTreeMap<String, Val>) -> Vec<P2> {
     if let Some(l) = &s.text {
         out.push(p(&l.at[0], &l.at[1]));
     }
-    if let Some(f) = &s.fill {
-        out.extend(f.rings.iter().flatten().map(|[x, y]| p(x, y)));
+    if let Some(f) = &s.fill
+        && let Ok(lines) = f.lines(&mut |e| Ok(n(e)))
+    {
+        out.extend(lines.iter().flat_map(|l| l.curve.points()));
     }
     out
 }
@@ -394,7 +396,18 @@ pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: 
         }
     }
     if let Some(fill) = &mut out.fill {
-        fill.rings = fill.rings.iter().map(|r| r.iter().map(|[x, y]| to(x, y)).collect()).collect();
+        // Each line's ends (a circle's centre) where `f` takes them, an arc turning the other way where `f` mirrors, a
+        // circle's radius scaled; all as numbers.
+        let o = f(P2(0.0, 0.0));
+        let kept = (f(P2(1.0, 0.0)) - o).cross(f(P2(0.0, 1.0)) - o) >= 0.0;
+        for l in &mut fill.sketch {
+            l.map_points(|[x, y]| to(x, y), !kept);
+            match &mut l.curve {
+                super::sketch::FormCurve::Line { turn: Some(t), .. } => *t = Expr::Number(num(t)),
+                super::sketch::FormCurve::Circle { radius, .. } => *radius = Expr::Number(num(radius) * k),
+                super::sketch::FormCurve::Line { turn: None, .. } => {}
+            }
+        }
     }
     out
 }

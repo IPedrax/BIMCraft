@@ -116,28 +116,6 @@ fn profile_text(p: &[[Expr; 2]]) -> String {
     p.iter().map(|[a, b]| format!("{}, {}", expr_text(a), expr_text(b))).collect::<Vec<_>>().join("\n")
 }
 
-/// A fill's rings as typed: each its points, one a line, a blank line between rings.
-fn loops_text(loops: &[Vec<[Expr; 2]>]) -> String {
-    loops.iter().map(|l| profile_text(l)).collect::<Vec<_>>().join("\n\n")
-}
-
-fn text_loops(s: &str) -> Result<Vec<Vec<[Expr; 2]>>, String> {
-    let mut loops: Vec<Vec<[Expr; 2]>> = Vec::new();
-    let mut now = String::new();
-    for l in s.lines().chain([""]) {
-        if l.trim().is_empty() {
-            if !now.trim().is_empty() {
-                loops.push(text_profile(&now)?);
-            }
-            now.clear();
-        } else {
-            now.push_str(l);
-            now.push('\n');
-        }
-    }
-    Ok(loops)
-}
-
 fn text_profile(s: &str) -> Result<Vec<[Expr; 2]>, String> {
     s.lines()
         .filter(|l| !l.trim().is_empty())
@@ -449,8 +427,9 @@ struct SymbolText {
     align: LabelAlign,
     /// The project's line style its line or arc is drawn in; blank, Thin Lines.
     style: String,
-    /// A fill's rings: each its points, one a line, numbers or formulas, a blank line between rings.
-    fill: String,
+    /// A Filled or Masking Region's sketch: its lines, as a drafting filled region's are drawn (Edit Boundary), numbers or
+    /// formulas.
+    fill: Vec<bimcraft_core::family::sketch::FormLine>,
     /// An annotation fill's project type: `Masking`, `Solid Black`, a hatch; blank, solid black.
     fill_type: String,
     /// The project's text type its label is drawn in; blank, the family's stroke lettering.
@@ -490,7 +469,7 @@ impl SymbolText {
             value: String::new(),
             align: LabelAlign::Left,
             style: String::new(),
-            fill: String::new(),
+            fill: Vec::new(),
             fill_type: String::new(),
             text_type: String::new(),
             valign: bimcraft_core::family::VAlign::Middle,
@@ -509,7 +488,11 @@ impl SymbolText {
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
-            Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
+            Part::Fill => {
+                let n = |x: f64| Expr::Number(x);
+                let corners = [[n(0.0), n(0.0)], [n(300.0), n(0.0)], [n(300.0), n(300.0)], [n(0.0), n(300.0)]];
+                SymbolText { fill: bimcraft_core::family::sketch::profile_lines(&corners), ..base }
+            }
         }
     }
 
@@ -563,7 +546,7 @@ impl SymbolText {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
         } else if let Some(f) = &y.fill {
             t.part = Part::Fill;
-            t.fill = loops_text(&f.rings);
+            t.fill = f.sketch.clone();
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
         }
@@ -602,7 +585,7 @@ impl SymbolText {
             Part::Fill => {
                 let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
-                Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
+                Symbol { fill: Some(bimcraft_core::family::Fill { sketch: self.fill.clone(), type_name, pattern }), ..base }
             }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
@@ -1635,21 +1618,37 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     document::group(ui, msg!("Constraints"), |ui| {
         // Every row's field as wide as the others, the "=" in a column of its own at the right.
         let w = crate::adaptive_editor::field_width(ui);
-        // A line's points, or a fill's rings one after another, a blank line between them.
-        if matches!(y.part, Part::Line | Part::Fill) {
-            // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
-            // it and Colour stay in sight.
-            ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
-            let (typed, rows) = if y.part == Part::Fill { (&mut y.fill, 6) } else { (&mut y.line, 3) };
-            let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
-            let r = ScrollArea::vertical()
-                .id_salt(("fe-symbol-line-scroll", i))
-                .max_height(tall)
-                .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
-                .inner;
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+        // A region's boundary is its sketch (Edit Boundary), as a drafting filled region's is: its line style, none for
+        // Invisible lines.
+        if y.part == Part::Fill {
+            ui.label(t("Line Style"));
+            let none = t(msg!("<Invisible lines>")).to_string();
+            let shown = if y.style.trim().is_empty() { none.clone() } else { y.style.clone() };
+            let c = ComboBox::from_id_salt(("fe-symbol-style", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                ui.selectable_value(&mut y.style, String::new(), &none);
+                for name in &choices.line_styles {
+                    ui.selectable_value(&mut y.style, name.clone(), name);
+                }
+            });
+            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Line Style"))));
             ui.end_row();
+        }
+        // A line's points.
+        if matches!(y.part, Part::Line | Part::Fill) {
             if y.part == Part::Line {
+                // The label at the box's top, and the box no taller than its rows.
+                ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
+                let rows = 3;
+                let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+                let r = ScrollArea::vertical()
+                    .id_salt(("fe-symbol-line-scroll", i))
+                    .max_height(tall)
+                    .show(ui, |ui| {
+                        ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i)))
+                    })
+                    .inner;
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+                ui.end_row();
                 ui.label(t("Line Style"));
                 pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
                 ui.end_row();
@@ -2620,10 +2619,13 @@ mod tests {
         let n = Expr::Number;
         let region = Symbol {
             fill: Some(bimcraft_core::family::Fill {
-                rings: vec![
+                sketch: [
                     vec![[n(0.0), n(0.0)], [Expr::Formula("Width".into()), n(0.0)], [n(0.0), n(400.0)]],
                     vec![[n(10.0), n(10.0)], [n(50.0), n(10.0)], [n(10.0), n(50.0)]],
-                ],
+                ]
+                .iter()
+                .flat_map(|r| bimcraft_core::family::sketch::profile_lines(r))
+                .collect(),
                 type_name: None,
                 pattern: Some("Diagonal Up".into()),
             }),
@@ -2632,7 +2634,8 @@ mod tests {
         };
         assert_eq!(SymbolText::of(&region).symbol().unwrap(), region);
         let ring = vec![[n(0.0), n(0.0)], [n(5.0), n(0.0)], [n(0.0), n(5.0)]];
-        let fill = bimcraft_core::family::Fill { rings: vec![ring], type_name: Some("Masking".into()), pattern: None };
+        let sketch = bimcraft_core::family::sketch::profile_lines(&ring);
+        let fill = bimcraft_core::family::Fill { sketch, type_name: Some("Masking".into()), pattern: None };
         let masking = Symbol { fill: Some(fill), ..Symbol::default() };
         assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
         let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };

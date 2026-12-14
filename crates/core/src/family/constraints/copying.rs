@@ -86,7 +86,15 @@ impl Copies {
             DimRef::Point(f, l, s) => DimRef::Point(m(f)?, m(l)?, s),
             DimRef::Line(g, face) => DimRef::Line(m(g)?, face),
             DimRef::LinePoint(g, s) => DimRef::LinePoint(m(g)?, s),
-            DimRef::Symbol(g, ring, edge, 0) => DimRef::Symbol(m(g)?, ring, edge, 0),
+            DimRef::Symbol(g, line, edge, 0) => DimRef::Symbol(
+                m(g)?,
+                match line {
+                    Some(l) => Some(m(l)?),
+                    None => None,
+                },
+                edge,
+                0,
+            ),
             // A copy brings a group's symbols, so a dimension to a generated item has no matching copy.
             DimRef::Symbol(..) => return None,
         })
@@ -165,7 +173,12 @@ impl Family {
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
             let guid = out.renew(s.guid);
-            out.symbols.push(Symbol { id: 0, guid, ..s.clone() });
+            let mut copy = Symbol { id: 0, guid, ..s.clone() };
+            // A region's sketch lines new too, so a dimension to one of them follows the copy.
+            for l in copy.fill.iter_mut().flat_map(|f| &mut f.sketch) {
+                (l.id, l.guid) = (0, out.renew(l.guid));
+            }
+            out.symbols.push(copy);
         }
         // A group all of whose symbols are copied: another of its name, of the copies.
         for g in &self.groups {

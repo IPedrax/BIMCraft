@@ -2,7 +2,7 @@
 //! what's built on them later (filled regions, topography).
 //!
 //! A sketch is lines and arcs ([`SketchLine`]), drawn in any order and either way round; the element they draw keeps them,
-//! each line a part with an id and a GUID of its own. [`solve`] joins them, end to end within [`TOL`], into closed loops and
+//! each line a part with an id and a GUID of its own. [`solve`] joins them, end to end within [`JOIN`], into closed loops and
 //! nests the loops: a loop inside no other is an outline, one inside an outline a hole in it, one inside a hole an island,
 //! an outline again. What can't be solved it names, every problem at once and the lines it's about, so the lines can be
 //! shown to whoever drew them: a line too short or out of range, two lines crossing or one ending on another, two lines
@@ -16,6 +16,10 @@ use crate::curves::Curve;
 use crate::geom::{self, P2, Region};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, MAX_COORD, MAX_POINTS, Model, TOL};
+
+/// How near two ends are to be one point, and how long a line must be, in a sketch [`solve`] closes: the shortest a line
+/// may be anywhere ([`crate::curves::MIN_LENGTH`]), so a sketch draws a detail of any size.
+pub const JOIN: f64 = crate::curves::MIN_LENGTH;
 
 /// A straight line, from one end to the other.
 pub type Line = [P2; 2];
@@ -259,13 +263,13 @@ pub enum Problem {
     TooMany { count: usize, what: &'static str },
     /// An end that isn't a number, or is further out than [`MAX_COORD`].
     OutOfRange { line: usize },
-    /// A line [`TOL`] long or less.
+    /// A line [`JOIN`] long or less.
     TooShort { line: usize },
     /// A line that isn't one: points one on another, a spline's knots out of order, an arc turning a whole circle.
     Malformed { line: usize, why: String },
     /// Two lines crossing, or one ending part way along the other, at `at`; a line twice, when it crosses itself.
     Cross { lines: [usize; 2], at: P2 },
-    /// Two lines lying along each other for more than [`TOL`].
+    /// Two lines lying along each other for more than [`JOIN`].
     Overlap { lines: [usize; 2] },
     /// An end, at `at`, that no other line meets: the loop is open there.
     Open { line: usize, at: P2 },
@@ -343,7 +347,7 @@ impl Problem {
             Problem::OutOfRange { line } => {
                 format!("{} has a point that isn't a number within {MAX_COORD} mm, or a curve reaching further", name(*line))
             }
-            Problem::TooShort { line } => format!("{} is {TOL} mm long or less", name(*line)),
+            Problem::TooShort { line } => format!("{} is {JOIN} mm long or less", name(*line)),
             Problem::Malformed { line, why } => format!("{} isn't a line it can draw: {why}", name(*line)),
             Problem::Cross { lines, at: p } if lines[0] == lines[1] => format!("{} crosses itself at {}", name(lines[0]), at(p)),
             Problem::Overlap { lines } if lines[0] == lines[1] => format!("{} lies along itself", name(lines[0])),
@@ -430,7 +434,7 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
             problems.push(Problem::OutOfRange { line: i });
         } else if let Err(why) = l.curve.sound("it") {
             problems.push(Problem::Malformed { line: i, why: why.trim_start_matches("it: ").to_string() });
-        } else if l.curve.length() <= TOL {
+        } else if l.curve.length() <= JOIN {
             problems.push(Problem::TooShort { line: i });
         }
     }
@@ -442,7 +446,7 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
     if count > MAX_PIECES {
         return Err(vec![Problem::TooMany { count, what: "pieces" }]);
     }
-    // Lines as straight pieces (an arc as its chords), each knowing its line and the points at its ends; ends within TOL of
+    // Lines as straight pieces (an arc as its chords), each knowing its line and the points at its ends; ends within JOIN of
     // each other are one point.
     let mut welder = Welder::default();
     let mut pieces: Vec<(Line, usize)> = Vec::with_capacity(count);
@@ -453,9 +457,9 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
         if let Curve::Poly { points: corners, closed, .. } = &l.curve
             && let Some((a, _)) = geom::ring_edges(corners)
                 .take(if *closed { corners.len() } else { corners.len().saturating_sub(1) })
-                .find(|(a, b)| a.dist(*b) <= TOL)
+                .find(|(a, b)| a.dist(*b) <= JOIN)
         {
-            let why = format!("it has two points less than {TOL} mm apart, at [{}, {}]: draw them as one", a.0.round(), a.1.round());
+            let why = format!("it has two points less than {JOIN} mm apart, at [{}, {}]: draw them as one", a.0.round(), a.1.round());
             problems.push(Problem::Malformed { line: i, why });
             continue;
         }
@@ -473,13 +477,13 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
         return Err(cap(problems));
     }
     let points = welder.points;
-    // Each pair of pieces that could touch (their boxes, grown by TOL, overlap), and how they do: of one line too, which
+    // Each pair of pieces that could touch (their boxes, grown by JOIN, overlap), and how they do: of one line too, which
     // can cross itself, the next piece of it meeting this one at a point being right. Of the problems a pair of lines has
     // of a kind, the one at the pieces first in the sketch is named.
     let tree = Boxes::new(
         pieces
             .iter()
-            .map(|(l, _)| [l[0].0.min(l[1].0) - TOL, l[0].1.min(l[1].1) - TOL, l[0].0.max(l[1].0) + TOL, l[0].1.max(l[1].1) + TOL])
+            .map(|(l, _)| [l[0].0.min(l[1].0) - JOIN, l[0].1.min(l[1].1) - JOIN, l[0].0.max(l[1].0) + JOIN, l[0].1.max(l[1].1) + JOIN])
             .collect(),
     );
     let mut found: std::collections::BTreeMap<([usize; 2], u8), (usize, usize, Problem)> = std::collections::BTreeMap::new();
@@ -566,7 +570,7 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
             from = to;
             piece = at_point(to).iter().copied().find(|&p| p != piece).unwrap_or(piece);
         }
-        if geom::area(&ring).abs() <= TOL * TOL {
+        if geom::area(&ring).abs() <= JOIN * JOIN {
             problems.push(Problem::NoArea { lines: members.clone() });
         }
         loops.push((ring, members));
@@ -865,7 +869,7 @@ fn congruent(a: &[P2], b: &[P2], work: &mut usize) -> bool {
     false
 }
 
-/// Points made one where they lie within [`TOL`] of each other: a grid of cells [`TOL`] across holds them, so a point is
+/// Points made one where they lie within [`JOIN`] of each other: a grid of cells [`JOIN`] across holds them, so a point is
 /// looked for among those in its own cell and the eight round it, not among all.
 #[derive(Default)]
 struct Welder {
@@ -874,9 +878,9 @@ struct Welder {
 }
 
 impl Welder {
-    /// The first point within [`TOL`] of `p` (by when it was made), or `p` as a new one.
+    /// The first point within [`JOIN`] of `p` (by when it was made), or `p` as a new one.
     fn weld(&mut self, p: P2) -> usize {
-        let cell = |v: f64| (v / TOL).floor() as i64;
+        let cell = |v: f64| (v / JOIN).floor() as i64;
         let (cx, cy) = (cell(p.0), cell(p.1));
         let mut found: Option<usize> = None;
         for x in cx - 1..=cx + 1 {
@@ -884,7 +888,7 @@ impl Welder {
                 for &n in self.cells.get(&(x, y)).into_iter().flatten() {
                     #[cfg(test)]
                     spent(1);
-                    if found.is_none_or(|f| n < f) && self.points[n].dist(p) <= TOL {
+                    if found.is_none_or(|f| n < f) && self.points[n].dist(p) <= JOIN {
                         found = Some(n);
                     }
                 }
@@ -1025,21 +1029,21 @@ fn meet([a, b]: Line, [c, d]: Line, e: [usize; 2], f: [usize; 2], pair: [usize; 
     if (e[0] == f[0] && e[1] == f[1]) || (e[0] == f[1] && e[1] == f[0]) {
         return Some(Problem::Overlap { lines: pair });
     }
-    // Along the same line: overlapping when what they share of it is longer than TOL.
+    // Along the same line: overlapping when what they share of it is longer than JOIN.
     let off = |p: P2, s: P2, t: P2| (t - s).unit().cross(p - s).abs();
-    if off(c, a, b) <= TOL && off(d, a, b) <= TOL {
+    if off(c, a, b) <= JOIN && off(d, a, b) <= JOIN {
         let u = (b - a).unit();
         let (s, t) = ((c - a).dot(u), (d - a).dot(u));
         let shared = s.max(t).min(a.dist(b)) - s.min(t).max(0.0);
-        return (shared > TOL).then_some(Problem::Overlap { lines: pair });
+        return (shared > JOIN).then_some(Problem::Overlap { lines: pair });
     }
     // An end on the other piece, away from its ends.
-    let on = |p: P2, s: P2, t: P2| geom::dist_to_segment(p, s, t) <= TOL && p.dist(s) > TOL && p.dist(t) > TOL;
+    let on = |p: P2, s: P2, t: P2| geom::dist_to_segment(p, s, t) <= JOIN && p.dist(s) > JOIN && p.dist(t) > JOIN;
     if let Some(p) = [c, d].into_iter().find(|&p| on(p, a, b)).or_else(|| [a, b].into_iter().find(|&p| on(p, c, d))) {
         return Some(Problem::Cross { lines: pair, at: p });
     }
     let x = a + (b - a) * geom::crossing(a, b, c, d)?;
-    [a, b, c, d].iter().all(|p| p.dist(x) > TOL).then_some(Problem::Cross { lines: pair, at: x })
+    [a, b, c, d].iter().all(|p| p.dist(x) > JOIN).then_some(Problem::Cross { lines: pair, at: x })
 }
 
 /// `ring` counter-clockwise (`ccw`) or clockwise, from the same first point.
@@ -1151,8 +1155,8 @@ mod tests {
         ls.swap(0, 2);
         ls[1] = SketchLine::new(ls[1].end(), ls[1].start());
         ls[3] = SketchLine::new(ls[3].end(), ls[3].start());
-        // Ends a little apart still meet.
-        ls[0] = SketchLine::new(ls[0].start() + P2(0.4, 0.0), ls[0].end());
+        // Ends a little apart (under JOIN) still meet.
+        ls[0] = SketchLine::new(ls[0].start() + P2(0.0004, 0.0), ls[0].end());
         let r = solve_one(&ls).unwrap();
         assert!(geom::area(&r.outer) > 0.0 && r.holes.is_empty());
         assert!((r.area() - 16e6).abs() < 2000.0, "{}", r.area());
@@ -1234,7 +1238,7 @@ mod tests {
     #[test]
     fn lines_too_short_or_out_of_range_are_named_before_anything_else() {
         let mut ls = square(0.0, 0.0, 4000.0);
-        ls.push([P2(9000.0, 0.0), P2(9000.5, 0.0)].into());
+        ls.push([P2(9000.0, 0.0), P2(9000.0005, 0.0)].into());
         ls.push([P2(f64::NAN, 0.0), P2(1.0, 1.0)].into());
         ls.push([P2(0.0, 0.0), P2(2e9, 0.0)].into());
         assert_eq!(
@@ -1248,13 +1252,13 @@ mod tests {
 
     #[test]
     fn a_thin_loop_lies_along_itself_and_a_loop_too_small_to_have_an_area_says_so() {
-        // Three points almost in a line: the loop is closed but flat, its sides along each other.
-        let ls = ring(&[(0.0, 0.0), (4000.0, 0.5), (8000.0, 0.0)]);
+        // Three points almost in a line (under JOIN off it): the loop is closed but flat, its sides along each other.
+        let ls = ring(&[(0.0, 0.0), (4000.0, 0.0005), (8000.0, 0.0)]);
         let e = solve(&ls).unwrap_err();
         assert!(e.iter().all(|p| matches!(p, Problem::Overlap { .. })) && !e.is_empty(), "{e:?}");
-        // Lines long enough, ends apart, none along another, but a triangle of 1.5 mm sides is under a square millimetre.
-        let h = 1.5 * 3f64.sqrt() / 2.0;
-        let ls = ring(&[(0.0, 0.0), (1.5, 0.0), (0.75, h)]);
+        // Lines long enough, ends apart, none along another, but a triangle of 0.0015 mm sides is under JOIN squared.
+        let h = 0.0015 * 3f64.sqrt() / 2.0;
+        let ls = ring(&[(0.0, 0.0), (0.0015, 0.0), (0.00075, h)]);
         assert_eq!(solve(&ls).unwrap_err(), vec![Problem::NoArea { lines: vec![0, 1, 2] }]);
     }
 
@@ -1293,18 +1297,22 @@ mod tests {
     }
 
     #[test]
-    fn ends_meet_within_a_millimetre_and_no_further_whichever_cell_they_fall_in() {
-        // The last side ends exactly 1 mm from where the first begins: one corner. Another 0.01 mm and the loop is open.
-        for (gap, meets) in [(1.0, true), (0.999, true), (1.01, false)] {
+    fn ends_meet_within_join_and_no_further_whichever_cell_they_fall_in() {
+        // The last side ends exactly JOIN (a thousandth of a millimetre) from where the first begins: one corner. A hundredth
+        // more and the loop is open; half a millimetre, which Revit would close, is open too.
+        for (gap, meets) in [(JOIN, true), (0.999 * JOIN, true), (1.01 * JOIN, false), (0.5, false)] {
             let mut ls = square(0.0, 0.0, 4000.0);
             ls[3] = SketchLine::new(ls[3].start(), P2(-gap, 0.0));
             assert_eq!(solve(&ls).is_ok(), meets, "{gap} mm apart");
         }
-        // Across a corner of the grid the weld looks in: 0.28 mm apart, in cells diagonal to each other.
+        // Across a corner of the grid the weld looks in: 0.28 JOIN apart, in cells diagonal to each other.
         let mut ls = square(0.0, 0.0, 4000.0);
-        ls[0] = SketchLine::new(P2(0.9, 0.9), ls[0].end());
-        ls[3] = SketchLine::new(ls[3].start(), P2(1.1, 1.1));
+        ls[0] = SketchLine::new(P2(0.9 * JOIN, 0.9 * JOIN), ls[0].end());
+        ls[3] = SketchLine::new(ls[3].start(), P2(1.1 * JOIN, 1.1 * JOIN));
         assert!(solve(&ls).is_ok());
+        // A detail under a millimetre closes: a square of half a millimetre.
+        let p = solve(&square(0.0, 0.0, 0.5)).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!((p.area() - 0.25).abs() < 1e-9, "{}", p.area());
     }
 
     #[test]
@@ -1314,11 +1322,11 @@ mod tests {
             seed = crate::model::mix(seed);
             (seed % 100_000) as f64 / 100_000.0 * range
         };
-        // Clustered so that many are within a millimetre of several, across cells.
-        let given: Vec<P2> = (0..3000).map(|_| P2(next(40.0) - 20.0, next(40.0) - 20.0)).collect();
+        // Clustered so that many are within JOIN of several, across cells.
+        let given: Vec<P2> = (0..3000).map(|_| P2(next(0.04) - 0.02, next(0.04) - 0.02)).collect();
         let (mut welder, mut scanned, before) = (Welder::default(), Vec::<P2>::new(), SPENT.with(std::cell::Cell::get));
         for p in given {
-            let by_scan = scanned.iter().position(|q| q.dist(p) <= TOL).unwrap_or_else(|| {
+            let by_scan = scanned.iter().position(|q| q.dist(p) <= JOIN).unwrap_or_else(|| {
                 scanned.push(p);
                 scanned.len() - 1
             });
@@ -1388,17 +1396,17 @@ mod tests {
     }
 
     #[test]
-    fn a_bend_under_a_millimetre_is_said_where_it_is_not_as_a_branch() {
-        // A jog of half a millimetre in a polyline, drawn on purpose or by a slip of the mouse.
+    fn a_bend_under_join_is_said_where_it_is_not_as_a_branch() {
+        // A jog of half a thousandth of a millimetre in a polyline: a slip of a number.
         let jog = Curve::Poly {
-            points: vec![P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 0.5), P2(4000.0, 3000.0), P2(0.0, 3000.0)],
+            points: vec![P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 0.0005), P2(4000.0, 3000.0), P2(0.0, 3000.0)],
             arcs: vec![],
             closed: true,
         };
         let e = solve(&[jog.into()]).unwrap_err();
         assert_eq!(e.len(), 1, "{e:?}");
         let said = e[0].to_string();
-        assert!(said.contains("less than 1 mm apart, at [4000, 0]") && !said.contains("meet"), "{said}");
+        assert!(said.contains("less than 0.001 mm apart, at [4000, 0]") && !said.contains("meet"), "{said}");
     }
 
     #[test]
@@ -1625,7 +1633,7 @@ mod command_tests {
     fn an_outline_as_bad_as_it_was_moves_copies_turns_and_mirrors_and_one_made_worse_is_refused() {
         let bad: [(&str, &[[f64; 2]]); 3] = [
             ("a bow tie", &[[0.0, 0.0], [4000.0, 4000.0], [4000.0, 0.0], [0.0, 2000.0]]),
-            ("a half-millimetre edge", &[[0.0, 0.0], [4000.0, 0.0], [4000.0, 0.5], [4000.0, 4000.0], [0.0, 4000.0]]),
+            ("an edge under JOIN", &[[0.0, 0.0], [4000.0, 0.0], [4000.0, 0.0005], [4000.0, 4000.0], [0.0, 4000.0]]),
             ("a closing point repeated", &[[0.0, 0.0], [4000.0, 0.0], [4000.0, 4000.0], [0.0, 4000.0], [0.0, 0.0]]),
         ];
         for (what, pts) in bad {

@@ -681,13 +681,21 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A filled area of a symbol: closed rings of points (numbers or formulas). The filled region type supplies
-/// its patterns, colours and masking, as it does for project regions. Older component symbols can carry a
-/// single pattern and use the symbol's colour.
+/// A Filled Region or a Masking Region of a family: the project's filled region in the family's axes. Its `sketch` is lines
+/// drawn as a project region's sketch is (lines, arcs and circles, each a part with an id and a GUID), whose numbers may be
+/// formulas of the family's parameters (a tag's box as wide as its `Width`); read for a type, they are the project's sketch
+/// lines, closed into an outline with its holes, an island in a hole an outline again, by the project's [`crate::sketch::solve`],
+/// and drawn as a drafting filled region is ([`Fill::shape`]). The filled region type supplies its patterns, colours and
+/// masking, as it does for project regions; an older component symbol may carry a single pattern instead and use the symbol's
+/// colour. Its symbol's `style` is the line style its boundary is drawn in; none, Invisible lines, as it always was.
+///
+/// In a file and a command it is `{sketch: [line, …], type?, pattern?}`, each line as a form's sketch holds it
+/// ([`sketch::FormLine`]). A file from before sketches holds `rings`, closed rings of points: each read as the straight lines
+/// round it ([`sketch::profile_lines`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FillIn")]
 pub struct Fill {
-    pub rings: Vec<Vec<[Expr; 2]>>,
+    pub sketch: Vec<sketch::FormLine>,
     /// The filled region type. An annotation without an explicit type uses Solid Black.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub type_name: Option<String>,
@@ -696,14 +704,90 @@ pub struct Fill {
     pub pattern: Option<String>,
 }
 
+/// A fill as a file or a command gives it: its sketch, or the rings of a file from before sketches.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FillIn {
+    #[serde(default)]
+    sketch: Option<Vec<sketch::FormLine>>,
+    #[serde(default)]
+    rings: Option<Vec<Vec<[Expr; 2]>>>,
+    #[serde(default, rename = "type")]
+    type_name: Option<String>,
+    #[serde(default)]
+    pattern: Option<String>,
+}
+
+impl TryFrom<FillIn> for Fill {
+    type Error = String;
+    fn try_from(f: FillIn) -> Result<Fill, String> {
+        let sketch = match (f.sketch, f.rings) {
+            (Some(lines), None) => lines,
+            (None, Some(rings)) => rings.iter().flat_map(|r| sketch::profile_lines(r)).collect(),
+            (None, None) => return Err("a fill takes its `sketch`: the lines round it".into()),
+            (Some(_), Some(_)) => return Err("a fill takes its `sketch`, or the `rings` of a file from before sketches, not both".into()),
+        };
+        Ok(Fill { sketch, type_name: f.type_name, pattern: f.pattern })
+    }
+}
+
+/// A fill read for a type ([`Fill::shape`]): its sketch lines, the project's, and the regions they close into, each outline
+/// counter-clockwise with its holes, an arc as its chords, as a drafting filled region's sketch closes ([`crate::sketch::solve`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillShape {
+    pub lines: Vec<crate::sketch::SketchLine>,
+    pub regions: Vec<crate::geom::Region>,
+}
+
+impl FillShape {
+    /// The same shape with every point taken through `f`, a move, a turn, a mirror or a scale.
+    pub fn map(&self, f: impl Fn(P2) -> P2) -> FillShape {
+        let ring = |r: &Vec<P2>| r.iter().map(|p| f(*p)).collect::<Vec<P2>>();
+        FillShape {
+            lines: self.lines.iter().map(|l| crate::sketch::SketchLine { curve: l.curve.map_scaled(&f), ..l.clone() }).collect(),
+            regions: self
+                .regions
+                .iter()
+                .map(|r| crate::geom::Region { outer: ring(&r.outer), holes: r.holes.iter().map(ring).collect() })
+                .collect(),
+        }
+    }
+
+    /// Its regions' rings, outlines and holes, each once.
+    pub fn rings(&self) -> impl Iterator<Item = &Vec<P2>> {
+        self.regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
+    }
+}
+
 impl Fill {
-    /// Its points' numbers and formulas.
+    /// Its lines' numbers and formulas.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
-        self.rings.iter().flatten().flatten()
+        self.sketch.iter().flat_map(sketch::FormLine::exprs)
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        self.rings.iter_mut().flatten().flatten()
+        self.sketch.iter_mut().flat_map(sketch::FormLine::exprs_mut)
+    }
+
+    /// Its lines read by `num`, as the project's sketch lines; refused where a number can't be read.
+    pub fn lines<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<crate::sketch::SketchLine>, String> {
+        self.sketch.iter().map(|l| l.curve(num)).collect()
+    }
+
+    /// Its lines read by `num` and closed into regions by the project's [`crate::sketch::solve`], as a drafting filled
+    /// region's are; refused, saying why (each line named as a project sketch's are, [`crate::sketch::namer`]), where they
+    /// don't close, cross or overlap, or a number can't be read.
+    pub fn shape<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<FillShape, String> {
+        if self.sketch.len() > sketch::MAX_SKETCH {
+            return Err(format!("its fill's sketch has {} lines, more than {}", self.sketch.len(), sketch::MAX_SKETCH));
+        }
+        if self.sketch.iter().any(|l| l.axis) {
+            return Err("its fill's sketch has an axis line: a region has none".into());
+        }
+        let lines = self.lines(num)?;
+        let solved = crate::sketch::solve(&lines)
+            .map_err(|problems| format!("its fill's sketch: {}", crate::sketch::say(&problems, &crate::sketch::namer(&lines))))?;
+        Ok(FillShape { lines, regions: solved.regions })
     }
 }
 
@@ -858,6 +942,18 @@ impl Family {
     pub fn settle_labels(&mut self) {
         self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).for_each(Label::settle);
     }
+
+    /// Every sketch line it holds, each a part of the library: its forms' (each form's in turn), then its regions'.
+    pub fn sketch_lines(&self) -> impl Iterator<Item = &sketch::FormLine> {
+        self.forms.iter().flat_map(Form::all_lines).chain(self.symbols.iter().filter_map(|y| y.fill.as_ref()).flat_map(|f| &f.sketch))
+    }
+
+    pub fn sketch_lines_mut(&mut self) -> impl Iterator<Item = &mut sketch::FormLine> {
+        self.forms
+            .iter_mut()
+            .flat_map(Form::all_lines_mut)
+            .chain(self.symbols.iter_mut().filter_map(|y| y.fill.as_mut()).flat_map(|f| &mut f.sketch))
+    }
 }
 
 /// What a label of no parameter says in the Family Editor.
@@ -914,15 +1010,16 @@ impl VAlign {
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
 /// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
-/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
-/// placed with the component, so the pattern turns with it).
+/// by [`lettering`], wherever it ends up); or a component's fill: its sketch lines and the regions they close into, as a
+/// drafting filled region's ([`Fill::shape`]), its filled region type or the fill pattern it names (none, solid), the line
+/// style its boundary is drawn in (none, invisible), and where the pattern starts and which way its x runs (the family's
+/// origin and x axis, placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
-    Fill { rings: Vec<Vec<P2>>, type_name: Option<String>, pattern: Option<String>, origin: P2, x: P2 },
+    Fill { shape: FillShape, type_name: Option<String>, pattern: Option<String>, style: Option<String>, origin: P2, x: P2 },
 }
 
 /// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
@@ -959,10 +1056,11 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
-            Mark::Fill { rings, type_name, pattern, origin, x } => Mark::Fill {
-                rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+            Mark::Fill { shape, type_name, pattern, style, origin, x } => Mark::Fill {
+                shape: shape.map(&f),
                 type_name: type_name.clone(),
                 pattern: pattern.clone(),
+                style: style.clone(),
                 origin: f(*origin),
                 x: f(*x),
             },
@@ -975,23 +1073,9 @@ impl Mark {
             Mark::Line(pts) => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
-            Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+            Mark::Fill { shape, .. } => shape.rings().flatten().copied().collect(),
         }
     }
-}
-
-/// The most rings a component's `fill` symbol has, and points a ring of it has: a circle sketched round is chords of 5
-/// degrees at most. (An annotation family's fill has its own limits, `annotation::check`.)
-pub const MAX_LOOPS: usize = 16;
-pub const MAX_LOOP_POINTS: usize = 256;
-
-/// What a component's fill's `rings` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline
-/// with its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among
-/// all the rings' edges (from 0).
-pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
-    let lines: Vec<crate::sketch::SketchLine> =
-        rings.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
-    crate::sketch::solve(&lines)
 }
 
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
@@ -2859,6 +2943,10 @@ impl Family {
                 .values(t, &BTreeMap::new())
                 .and_then(|v| {
                     self.marks_metered(&v, None, &mut meter)?;
+                    // An annotation family's marks are its paper's: its regions closed for the type as a component's are.
+                    if self.is_paper() {
+                        annotation::marks(self, &v)?;
+                    }
                     self.check_dimensions_for(&v)?;
                     self.check_pivot_values(&v)?;
                     // Its dimensions solved for the type: what they hold built where they put it.
@@ -3159,11 +3247,8 @@ impl Family {
                 Mark::Line(_) => Vec::new(),
                 Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
                 Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
-                Mark::Fill { rings, .. } => rings
-                    .iter()
-                    .filter(|r| r.len() >= 2)
-                    .map(|r| SnapShape::Curve(Curve::Poly { points: r.clone(), arcs: Vec::new(), closed: true }))
-                    .collect(),
+                // A region by its sketch's lines, as a drafting region's: an arc as an arc, not the chords it is filled with.
+                Mark::Fill { shape, .. } => shape.lines.iter().map(|l| SnapShape::Curve(l.curve.clone())).collect(),
             }
         };
         for i in 0..self.symbols.len() {
@@ -3214,15 +3299,7 @@ impl Family {
                     {
                         continue;
                     }
-                    let mut rings = Vec::with_capacity(f.rings.len());
-                    for l in &f.rings {
-                        let mut ring = Vec::with_capacity(l.len());
-                        for [a, b] in l {
-                            ring.push(P2(n(a)?, n(b)?));
-                        }
-                        rings.push(ring);
-                    }
-                    of_mark(&Mark::Fill { rings, type_name: None, pattern: None, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) })
+                    f.lines(&mut n)?.into_iter().map(|l| SnapShape::Curve(l.curve)).collect()
                 }
                 None => continue,
             };
@@ -3263,15 +3340,6 @@ impl Family {
         if sym.fill.is_some() && self.is_paper() {
             return Ok(None);
         }
-        if let Some(f) = &sym.fill
-            && (f.rings.is_empty() || f.rings.len() > MAX_LOOPS || f.rings.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
-        {
-            return Err(said(format!(
-                "its fill takes 1 to {MAX_LOOPS} rings, each of 3 to {MAX_LOOP_POINTS} points, not {} rings of {} points",
-                f.rings.len(),
-                f.rings.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
-            )));
-        }
         if let Some(v) = &sym.visible
             && number(v, values, read).map_err(said)? == 0.0
         {
@@ -3293,21 +3361,10 @@ impl Family {
             return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
         }
         if let Some(f) = &sym.fill {
-            let mut rings = Vec::with_capacity(f.rings.len());
-            for l in &f.rings {
-                let mut ring = Vec::with_capacity(l.len());
-                for [a, b] in l {
-                    ring.push(P2(n(a)?, n(b)?));
-                }
-                rings.push(ring);
-            }
-            // Nested as a drafting filled region's sketch is: a ring that crosses another, or one that encloses nothing, is refused.
-            if let Err(problems) = fill_profile(&rings) {
-                let name = |k: usize| format!("its fill's edge {}", k + 1);
-                return Err(said(crate::sketch::say(&problems, &name)));
-            }
-            let mark =
-                Mark::Fill { rings, type_name: f.type_name.clone(), pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            // Closed as a drafting filled region's sketch is: lines that don't close, cross or overlap are refused.
+            let shape = f.shape(&mut n).map_err(said)?;
+            let (type_name, pattern, style) = (f.type_name.clone(), f.pattern.clone(), sym.style.clone());
+            let mark = Mark::Fill { shape, type_name, pattern, style, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
             return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {

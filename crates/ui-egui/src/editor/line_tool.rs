@@ -254,19 +254,7 @@ impl BimApp {
         });
         let mut picked = None;
         ribbon::panel(ui, msg!("Draw"), |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                for row in SHAPES.chunks(5) {
-                    crate::clipboard::row(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 1.0;
-                        for &s in row {
-                            if crate::small_button(ui, crate::draw::icon(s), s.label(), tool.shape == s, crate::draw::tip(s)).clicked() {
-                                picked = Some(s);
-                            }
-                        }
-                    });
-                }
-            });
+            picked = crate::draw::shape_rows(ui, &SHAPES, |s| tool.shape == s, |_| {});
         });
         if let Some(s) = picked {
             ed.views.lines.shape = s;

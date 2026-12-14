@@ -6018,9 +6018,9 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
     use crate::family::Mark;
     let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
     for (mark, color) in marks {
-        if let Mark::Fill { rings, type_name, pattern, origin, x } = mark {
-            let style = (type_name.as_deref(), pattern.as_deref());
-            fill_mark(d, m, rings, style, (*origin, *x), *color);
+        if let Mark::Fill { shape, type_name, pattern, style, origin, x } = mark {
+            let look = (type_name.as_deref(), pattern.as_deref(), style.as_deref());
+            fill_mark(d, m, shape, look, (*origin, *x), *color);
         }
     }
     for (mark, color) in marks {
@@ -6047,56 +6047,44 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
     }
 }
 
-/// Draw a component symbol's region with its type, or with the single pattern of an older symbol.
+/// A component's Filled or Masking Region, as a drafting filled region is filled ([`paint_regions`]): with its type, its
+/// symbol's colour over the type's; or, an older symbol's, with the single pattern it names (none, solid) in its colour.
+/// Its boundary is drawn as its symbol's lines are, in the category's pen, where it names a line style.
 fn fill_mark(
     d: &mut Drawing,
     m: &Model,
-    rings: &[Vec<P2>],
-    (type_name, pattern): (Option<&str>, Option<&str>),
+    shape: &crate::family::FillShape,
+    (type_name, pattern, style): (Option<&str>, Option<&str>, Option<&str>),
     (origin, x): (P2, P2),
     color: Option<[u8; 3]>,
 ) {
-    let Ok(profile) = crate::family::fill_profile(rings) else { return };
     let solid = crate::fills::FillPattern::default();
     let ink = color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
-    let style = type_name.and_then(|name| m.region_types.get(name));
-    let layers: Vec<_> = if let Some(t) = style {
-        [(&t.background, t.background_color), (&t.foreground, t.foreground_color)]
-            .into_iter()
-            .filter_map(|(name, rgb)| {
-                let p = m.fill_patterns.get(name.as_ref()?)?;
-                let [r, g, b] = color.unwrap_or(rgb);
-                Some((p, Rgb(r, g, b)))
-            })
-            .collect()
-    } else {
-        let p = pattern.map_or(&solid, |name| {
-            m.fill_patterns.get(name).unwrap_or_else(|| {
-                note_once(d, format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid"));
-                &solid
-            })
-        });
-        vec![(p, ink)]
-    };
-    let masking = style.is_some_and(|t| t.masking);
-    let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
-    let part = std::mem::replace(&mut d.part, if masking { Part::Pattern } else { Part::Projection });
-    for region in &profile.regions {
-        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
-        let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
-        if masking {
-            d.fill(&pieces, PAPER);
-            regions::mask(d, &pieces);
+    let t = type_name.and_then(|name| m.region_types.get(name));
+    let layers = match t {
+        Some(t) => region_layers(m, t, color, None),
+        None => {
+            let p = pattern.map_or(&solid, |name| {
+                m.fill_patterns.get(name).unwrap_or_else(|| {
+                    note_once(
+                        d,
+                        format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid"),
+                    );
+                    &solid
+                })
+            });
+            vec![(p, ink)]
         }
-        for &(p, color) in &layers {
-            if p.is_solid() {
-                d.fill(&pieces, color);
-            } else {
-                fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
-            }
+    };
+    let masking = t.is_some_and(|t| t.masking);
+    let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
+    let part = if masking { Part::Pattern } else { Part::Projection };
+    paint_regions(d, m, &shape.regions, &RegionFill { layers, masking, placed: (origin, angle), part, foreground: false });
+    if style.is_some() {
+        for l in shape.lines.iter().filter(|l| !l.invisible) {
+            d.line(&l.points(), BY_CATEGORY, ink, false);
         }
     }
-    d.part = part;
 }
 
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
@@ -8123,54 +8111,104 @@ fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, 
     s.foreground.is_some()
 }
 
+/// How a region is filled, whoever's it is (a drafting filled region, a family's Filled or Masking Region in a plan or on a
+/// sheet): its layers (pattern and colour, background first), whether it masks what lies under it, where its patterns start
+/// and how far they're turned (degrees), the part a solid layer is drawn in, and whether the model's ink is kept above it.
+pub(crate) struct RegionFill<'a> {
+    pub layers: Vec<(&'a crate::fills::FillPattern, Rgb)>,
+    pub masking: bool,
+    pub placed: (P2, f64),
+    pub part: Part,
+    pub foreground: bool,
+}
+
+/// Filled region type `t`'s layers, background first, each in its colour unless `colour` gives another; a view's override of
+/// the element's patterns (`over`) replaces a layer's pattern and colour.
+fn region_layers<'a>(
+    m: &'a Model,
+    t: &crate::fills::FilledRegionType,
+    colour: Option<[u8; 3]>,
+    over: Option<&crate::graphics::Style>,
+) -> Vec<(&'a crate::fills::FillPattern, Rgb)> {
+    [
+        (&t.background, t.background_color, over.and_then(|s| s.background.as_ref())),
+        (&t.foreground, t.foreground_color, over.and_then(|s| s.foreground.as_ref())),
+    ]
+    .into_iter()
+    .filter_map(|(name, color, layer)| {
+        let (name, rgb) = layer.map_or((name, colour.unwrap_or(color)), |p| (&p.pattern, p.color));
+        Some((name.as_ref().and_then(|n| m.fill_patterns.get(n))?, Rgb(rgb[0], rgb[1], rgb[2])))
+    })
+    .collect()
+}
+
+/// Regions filled as `fill` says: over the paper where it masks, then each layer (a solid one filled, a drafting one's lengths
+/// mm on the view's paper, a model one's mm), then the model's ink kept above where it asks. What every filled region draws
+/// with: a drafting filled region's and a family's alike.
+pub(crate) fn paint_regions(d: &mut Drawing, m: &Model, regions: &[crate::geom::Region], fill: &RegionFill) {
+    let part = std::mem::replace(&mut d.part, fill.part);
+    for region in regions {
+        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+        // Its outline less its holes, as convex pieces: a solid fill and a mask need them, and they cost more than a
+        // pattern's lines do, which run through the rings as they are.
+        let pieces = if fill.masking || fill.layers.iter().any(|(p, _)| p.is_solid()) {
+            region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole))
+        } else {
+            Vec::new()
+        };
+        if fill.masking {
+            d.fill(&pieces, PAPER);
+            regions::mask(d, &pieces);
+        }
+        let before_patterns = d.prims.len();
+        for &(p, color) in &fill.layers {
+            if p.is_solid() {
+                d.fill(&pieces, color);
+            } else {
+                fill_pattern(d, p, &rings, &pieces, color, fill.placed);
+            }
+        }
+        if fill.foreground && !fill.masking && d.prims.len() > before_patterns {
+            regions::foreground(d, m, &rings);
+        }
+    }
+    d.part = part;
+}
+
+/// A filled region's boundary: each line (in the drawing's axes through `at`) in its own style, else in `style`; an
+/// invisible one, or one with no style of its own where `style` is none (Invisible lines), not at all. `colour` gives every
+/// line a colour of its own.
+fn region_boundary(
+    d: &mut Drawing,
+    m: &Model,
+    lines: &[crate::sketch::SketchLine],
+    style: Option<&str>,
+    colour: Option<[u8; 3]>,
+    at: impl Fn(P2) -> P2,
+) {
+    for l in lines.iter().filter(|l| !l.invisible) {
+        let Some(st) = l.style.as_deref().or(style).and_then(|n| m.line_styles.get(n)) else { continue };
+        let pts = l.points().into_iter().map(|p| d.view.px(at(p))).collect();
+        match colour {
+            Some(c) => d.styled(m, &crate::lines::LineStyle { color: c, ..st.clone() }, pts, false),
+            None => d.styled(m, st, pts, false),
+        }
+    }
+}
+
 /// A filled region: over the paper where its type masks, its background pattern, then its foreground, each in its colour
 /// (a solid one filled, a drafting one's lengths mm on the view's paper, a model one's mm), then its boundary's lines in
 /// their style, unless it has none. A sketch that doesn't close draws nothing.
 pub(crate) fn filled_region(d: &mut Drawing, m: &Model, r: &FilledRegion) {
     let Some(t) = m.region_types.get(&r.type_name) else { return };
     let Ok(profile) = crate::sketch::solve(&r.sketch) else { return };
-    let part = std::mem::replace(&mut d.part, Part::Pattern);
     // A view's override of the type's foreground or background replaces that layer's pattern and colour.
     let over = pattern_style(d, false);
-    let layers: Vec<(&crate::fills::FillPattern, Rgb)> = [
-        (&t.background, t.background_color, over.as_ref().and_then(|s| s.background.as_ref())),
-        (&t.foreground, t.foreground_color, over.as_ref().and_then(|s| s.foreground.as_ref())),
-    ]
-    .into_iter()
-    .filter_map(|(name, color, layer)| {
-        let (name, [cr, cg, cb]) = layer.map_or((name, color), |p| (&p.pattern, p.color));
-        Some((name.as_ref().and_then(|n| m.fill_patterns.get(n))?, Rgb(cr, cg, cb)))
-    })
-    .collect();
-    for region in &profile.regions {
-        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
-        // Its outline less its holes, as convex pieces: a solid fill and a mask need them, and they cost more than a
-        // pattern's lines do, which run through the rings as they are.
-        let pieces = if t.masking || layers.iter().any(|(p, _)| p.is_solid()) {
-            region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole))
-        } else {
-            Vec::new()
-        };
-        if t.masking {
-            d.fill(&pieces, PAPER);
-            regions::mask(d, &pieces);
-        }
-        let before_patterns = d.prims.len();
-        for (p, color) in &layers {
-            fill_pattern(d, p, &rings, &pieces, *color, (r.pattern_origin, r.pattern_angle));
-        }
-        if !t.masking && d.prims.len() > before_patterns {
-            regions::foreground(d, m, &rings);
-        }
-    }
-    d.part = part;
-    // Each boundary line in its own style, else the region's; an invisible one, or one of a region with invisible lines
-    // and no style of its own, not at all.
-    for l in r.sketch.iter().filter(|l| !l.invisible) {
-        let Some(st) = l.style.as_ref().or(r.line_style.as_ref()).and_then(|n| m.line_styles.get(n)) else { continue };
-        let pts = l.points().into_iter().map(|p| d.view.px(p)).collect();
-        d.styled(m, st, pts, false);
-    }
+    let layers = region_layers(m, t, None, over.as_ref());
+    let fill =
+        RegionFill { layers, masking: t.masking, placed: (r.pattern_origin, r.pattern_angle), part: Part::Pattern, foreground: true };
+    paint_regions(d, m, &profile.regions, &fill);
+    region_boundary(d, m, &r.sketch, r.line_style.as_deref(), None, |p| p);
 }
 
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the
@@ -8620,38 +8658,30 @@ pub(crate) fn annotation_marks(
     let px_per_unit = k * d.view.scale;
     // Fills first, so a mask hides the model under the rest of the symbol.
     for (i, mark) in &marks {
-        let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
-        let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
-        let Some(first) = rings.first() else { continue };
-        let mut pieces = vec![first.clone()];
-        for hole in rings.iter().skip(1) {
-            pieces = walls::minus(&pieces, hole);
-        }
-        let part = std::mem::replace(&mut d.part, Part::Pattern);
+        let crate::family::annotation::PaperMark::Fill { shape, type_name, style } = mark else { continue };
+        let shape = shape.map(|p| place.point(p));
+        // Filled as a drafting filled region is, by its type (none, Solid Black), in its symbol's colour where it gives one.
         let t = m.region_types.get(type_name.as_deref().unwrap_or(crate::fills::SOLID_BLACK));
         let masking =
             t.is_some_and(|t| t.masking) || type_name.as_deref().is_some_and(|n| n.trim().eq_ignore_ascii_case(crate::fills::MASKING));
-        if masking {
-            d.fill(&pieces, PAPER);
-            regions::mask(d, &pieces);
-        }
-        let mut layers: Vec<(&crate::fills::FillPattern, Rgb)> = Vec::new();
-        if let Some(t) = t {
-            for (name, color) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
-                if let Some(p) = name.as_ref().and_then(|n| m.fill_patterns.get(n)) {
-                    let color = own(*i).unwrap_or(color);
-                    layers.push((p, Rgb(color[0], color[1], color[2])));
-                }
-            }
-        }
+        let solid = crate::fills::FillPattern::default();
+        let mut layers = t.map(|t| region_layers(m, t, own(*i), None)).unwrap_or_default();
         if layers.is_empty() && !masking {
             let [r, g, b] = own(*i).unwrap_or_default();
-            d.fill(&pieces, Rgb(r, g, b));
+            layers.push((&solid, Rgb(r, g, b)));
         }
-        for (p, color) in layers {
-            fill_pattern(d, p, &rings, &pieces, color, (P2(0.0, 0.0), 0.0));
+        paint_regions(
+            d,
+            m,
+            &shape.regions,
+            &RegionFill { layers, masking, placed: (P2(0.0, 0.0), 0.0), part: Part::Pattern, foreground: false },
+        );
+        region_boundary(d, m, &shape.lines, style.as_deref(), own(*i), |p| p);
+        if let Some(n) = style
+            && !m.line_styles.contains_key(n)
+        {
+            note_once(d, format!("annotation `{name}`: there's no line style `{n}`; its boundary is drawn in none"));
         }
-        d.part = part;
     }
     for (i, mark) in &marks {
         let ink = own(*i).map_or(INK, |[r, g, b]| Rgb(r, g, b));

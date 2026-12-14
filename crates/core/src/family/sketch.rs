@@ -141,6 +141,14 @@ impl FormLine {
         }
     }
 
+    /// Its points (its ends, a circle's centre), to change: not its turn or its radius.
+    pub fn points_mut(&mut self) -> Vec<&mut [Expr; 2]> {
+        match &mut self.curve {
+            FormCurve::Line { start, end, .. } => vec![start, end],
+            FormCurve::Circle { centre, .. } => vec![centre],
+        }
+    }
+
     /// Its points (its ends, a circle's centre) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
     pub fn map_points(&mut self, f: impl Fn(&[Expr; 2]) -> [Expr; 2], flip: bool) {
         match &mut self.curve {

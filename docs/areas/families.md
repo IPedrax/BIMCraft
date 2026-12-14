@@ -228,16 +228,19 @@ and Edit Work Plane run `family` (its `form` patch) and `edit_work_plane` on a p
 does, and take the form back with the id and GUID it had: the form moves with the plane. Its shape is its sketch's: Edit
 Extrusion and the like draw it again, and its dimensions flex it; Properties have no field of its corners. A symbol selected (from
 the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
-centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's rings, one point a line and a blank
-line between rings, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
+centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's boundary Line Style, Invisible lines by
+default, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type; its lines are Edit Boundary's), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
 unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a fill's Edit Boundary).
 Annotate > Filled Region is sketch mode (`FormSketch::region`, `region_sketch`) on Ref. Level in a plan (the plan shown, unless
 one is): the Draw panel's shapes, without Depth, Align, Dimension or Work Plane, since a symbol keeps no locks; Finish checks the
-lines as a filled region's sketch (`sketch::solve`) and writes each loop as its points, an arc as its chords, to a new `fill`
-symbol, selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
+lines as a filled region's sketch (`sketch::solve`) and keeps the lines as they were drawn (an arc an arc, a circle a circle,
+each with its id and GUID, a line not moved keeping its formulas: `family::sketch::kept`) as a new `fill` symbol's sketch,
+selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
 while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sketched again, which keeps its pattern, colour and
-the rest. Symbols draw in plan only, so their numbers are
-typed rather than dragged in a view.
+the rest. Edit Boundary has the project's sketch mode's tools: the Draw panel in two rows (`draw::shape_rows`, which the
+project's Draw panel and the Family Editor's Line tool share) and, with Modify, a box from nothing picking the sketch's lines
+(`Sketch::in_screen_box`, the project's: from the left those wholly inside, from the right those it touches). A region moves
+whole and has no grips: its shape changes by Edit Boundary, as a drafting region's does. Symbols draw in plan only.
 
 Groups and arrays of symbols are the project's (`family/groups.rs` in the core, `editor/groups.rs` in the window). Create
 Group (GP, Modify's Create panel) makes the symbols selected one `Group`, named the next free "Group n", which names them by
@@ -1674,21 +1677,30 @@ tall, `at` the middle of the line, started, centred or ended there (`Align`); `{
 sets the horizontal anchor. A `dot` is a `Circle`, drawn solid in ink. Everything
 numeric is checked finite and within `MAX_COORD`; a label's height and a dot's radius must be above zero.
 
-A `fill` is one filled area, `{rings, type?, pattern?}`: closed rings of points (numbers or formulas, as a `line`'s; the last
-point joins the first, so it isn't repeated). Which of the other two it takes depends on what the family draws on, and
-`Family::check` refuses the wrong one:
+A `fill` is one filled area, `{sketch, type?, pattern?}`: its `sketch` is the lines round it, each a form's sketch line
+(`FormLine`: `{start, end, turn?}`, an arc when it turns `turn` degrees, or a circle, `{centre,
+radius}`; numbers or formulas, each with its id and GUID). It is a drafting filled region's sketch held in the family's
+expressions: `Fill::shape` evaluates the lines to the project's `SketchLine`s and solves them with the project's own
+`sketch::solve`, so a family's region closes, nests and is refused exactly as a project's (the same 0.001 mm `sketch::JOIN`
+for ends that meet; an arc stays an arc). An older file's `rings`, closed rings of points, is read as the straight lines
+round them (`FillIn`). Which of the other two it takes depends on what the family draws on, and `Family::check` refuses the
+wrong one:
 
 - A **component** family's is a plan mark. It takes `pattern`, the project's fill pattern by name (drafting or model, as a filled
   region type names its patterns), or none for solid; one the project lacks (a family loaded into a project without it) is filled
-  solid and the view notes it (`Drawing::notes`). 1 to `MAX_LOOPS` rings of 3 to `MAX_LOOP_POINTS` points, nested as a drafting
-  filled region's sketch is (`family::fill_profile`, through `sketch::solve`): a ring inside another is a hole in it, a ring
-  inside a hole an island; rings that cross, touch or enclose nothing are refused for each type, naming the symbol. A model
+  solid and the view notes it (`Drawing::notes`). Up to `sketch::MAX_SKETCH` lines, nested as a drafting filled region's
+  sketch is: a loop inside another is a hole in it, a loop inside a hole an island; lines that don't close, cross or enclose
+  nothing are refused for each type, naming the symbol and the project's problem (`symbol_region_tests` holds a family's
+  region and the `filled_region` command to the same answers). A model
   pattern starts at the family's origin and turns with the component. A plan draws a family's fills first, under all its lines
-  (`render::marks`), each outline less its holes (`fill_mark`, the same `fill_pattern` and holes rule as `filled_region`); SVG,
+  (`render::marks`), each outline less its holes, painted by the drafting region's own painter (`render::paint_regions`); SVG,
   PDF and DXF (a solid fill as a HATCH) take them from the drawing as they take a filled region.
 - An **annotation** family's is drawn on its paper (`family::annotation`, `render::annotation_marks`). It takes `type`, the
-  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), and the rings after the first are
-  its holes (`annotation::check` has its limits).
+  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), solved and painted by the same
+  code as a component's and a project's.
+
+A region's `style` (the symbol's line style) draws its sketch's lines as its boundary, as a drafting region's lines are; without
+one the boundary is Invisible lines, as Revit's default is.
 
 A symbol's `color` (`[r, g, b]`, as a filled region type's colours) draws its lines, lettering, dot or fill in that colour
 instead of ink; in an annotation family, instead of its line style's, filled region type's or text type's. A view's override of

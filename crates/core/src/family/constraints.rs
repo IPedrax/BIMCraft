@@ -143,16 +143,17 @@ pub enum DimRef {
     Line(Guid, Face),
     /// A reference line's start or end (F7c): the line's GUID, which end.
     LinePoint(Guid, Spot),
-    /// A straight segment of a plan symbol, by GUID, optional fill ring, edge index and array item.
-    Symbol(Guid, Option<usize>, usize, usize),
+    /// A straight segment of a plan symbol, by GUID: a line's edge by its index, or a region's straight sketch line by the
+    /// line's GUID (its edge 0); and the array item.
+    Symbol(Guid, Option<Guid>, usize, usize),
 }
 
 impl DimRef {
     /// Whether it names `g`: as its plane, its form, its form's sketch line or its reference line.
     pub fn names(&self, g: Guid) -> bool {
         match *self {
-            DimRef::Plane(a) | DimRef::Form(a, _) | DimRef::Line(a, _) | DimRef::LinePoint(a, _) | DimRef::Symbol(a, ..) => a == g,
-            DimRef::Sketch(f, l) | DimRef::Point(f, l, _) => f == g || l == g,
+            DimRef::Plane(a) | DimRef::Form(a, _) | DimRef::Line(a, _) | DimRef::LinePoint(a, _) | DimRef::Symbol(a, None, ..) => a == g,
+            DimRef::Sketch(f, l) | DimRef::Point(f, l, _) | DimRef::Symbol(f, Some(l), ..) => f == g || l == g,
         }
     }
 
@@ -172,7 +173,8 @@ impl std::fmt::Display for DimRef {
             DimRef::Point(g, l, s) => write!(f, "form {g}'s line {l}'s {}", s.said()),
             DimRef::Line(g, face) => write!(f, "line {g}'s {} face", face_said(*face)),
             DimRef::LinePoint(g, s) => write!(f, "line {g}'s {}", s.said()),
-            DimRef::Symbol(g, _, edge, item) => write!(f, "symbol {g}'s edge {} (item {})", edge + 1, item + 1),
+            DimRef::Symbol(g, Some(l), _, item) => write!(f, "symbol {g}'s line {l} (item {})", item + 1),
+            DimRef::Symbol(g, None, edge, item) => write!(f, "symbol {g}'s edge {} (item {})", edge + 1, item + 1),
         }
     }
 }
@@ -204,8 +206,6 @@ struct RawDimRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     symbol: Option<Guid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    ring: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     edge: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     item: Option<usize>,
@@ -215,15 +215,20 @@ impl TryFrom<RawDimRef> for DimRef {
     type Error = String;
     fn try_from(r: RawDimRef) -> Result<DimRef, String> {
         let ordinary = (r.plane, r.form, r.end, r.line, r.point, r.face);
-        if let (Some(g), Some(edge), (None, None, None, None, None, None)) = (r.symbol, r.edge, ordinary) {
+        if let Some(g) = r.symbol {
             let item = r.item.unwrap_or(0);
-            if edge >= super::MAX_LOOP_POINTS.max(super::MAX_PROFILE) || item >= crate::array::MAX_ITEMS {
-                return Err("a symbol's edge or array item is out of range".into());
+            if item >= crate::array::MAX_ITEMS {
+                return Err("a symbol's array item is out of range".into());
             }
-            return Ok(DimRef::Symbol(g, r.ring, edge, item));
+            return match (r.edge, r.line, (r.plane, r.form, r.end, r.point, r.face)) {
+                (Some(edge), None, (None, None, None, None, None)) if edge < super::MAX_PROFILE => Ok(DimRef::Symbol(g, None, edge, item)),
+                (Some(_), None, (None, None, None, None, None)) => Err("a symbol's edge is out of range".into()),
+                (None, Some(l), (None, None, None, None, None)) => Ok(DimRef::Symbol(g, Some(l), 0, item)),
+                _ => Err("a symbol reference takes its symbol's GUID and a line's `edge` index, or a region's sketch `line` GUID".into()),
+            };
         }
-        if r.symbol.is_some() || r.ring.is_some() || r.edge.is_some() || r.item.is_some() {
-            return Err("a symbol reference needs a symbol GUID and an edge index, with a ring index for a fill".into());
+        if r.edge.is_some() || r.item.is_some() {
+            return Err("a symbol reference needs a symbol GUID and an edge index, or a region's sketch line GUID".into());
         }
         match ordinary {
             (Some(g), None, None, None, None, None) => Ok(DimRef::Plane(g)),
@@ -252,8 +257,8 @@ impl From<DimRef> for RawDimRef {
             DimRef::Point(g, l, s) => RawDimRef { form: Some(g), line: Some(l), point: Some(s), ..none },
             DimRef::Line(l, face) => RawDimRef { line: Some(l), face: Some(face), ..none },
             DimRef::LinePoint(l, s) => RawDimRef { line: Some(l), point: Some(s), ..none },
-            DimRef::Symbol(g, ring, edge, item) => {
-                RawDimRef { symbol: Some(g), ring, edge: Some(edge), item: (item != 0).then_some(item), ..none }
+            DimRef::Symbol(g, line, edge, item) => {
+                RawDimRef { symbol: Some(g), line, edge: line.is_none().then_some(edge), item: (item != 0).then_some(item), ..none }
             }
         }
     }
@@ -909,14 +914,15 @@ struct Seen {
     shape: Shape,
 }
 
-/// The two expression points defining a symbol edge. Fill rings close back to their first point.
-fn symbol_edge(f: &Family, g: Guid, ring: Option<usize>, edge: usize) -> Option<(&[Expr; 2], &[Expr; 2])> {
+/// The two expression points defining a symbol edge: a line's edge by its index, or a region's straight sketch line by its
+/// GUID (an arc or a circle is no edge).
+fn symbol_edge(f: &Family, g: Guid, line: Option<Guid>, edge: usize) -> Option<(&[Expr; 2], &[Expr; 2])> {
     let y = f.symbols.iter().find(|y| y.guid == g)?;
-    match ring {
-        Some(i) => {
-            let points = y.fill.as_ref()?.rings.get(i)?;
-            Some((points.get(edge)?, points.get(edge + 1).or_else(|| points.first())?))
-        }
+    match line {
+        Some(l) => match &y.fill.as_ref()?.sketch.iter().find(|x| x.guid == l)?.curve {
+            super::sketch::FormCurve::Line { start, end, turn: None } => Some((start, end)),
+            _ => None,
+        },
         None => Some((y.line.get(edge)?, y.line.get(edge + 1)?)),
     }
 }

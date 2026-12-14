@@ -484,7 +484,12 @@ impl<'a> Scene<'a> {
                         }
                         crate::family::Mark::Dot { centre, .. } => s.points.push((centre, Kind::Centre, Some(id))),
                         crate::family::Mark::Label { at, .. } => s.points.push((at, Kind::Anchor, Some(id))),
-                        crate::family::Mark::Fill { rings, .. } => rings.iter().for_each(|ring| s.ring(ring, Some(id))),
+                        // A region by its sketch's lines, as a drafting filled region snaps.
+                        crate::family::Mark::Fill { shape, .. } => {
+                            for line in &shape.lines {
+                                s.curve(&line.curve, p, window, Some(id));
+                            }
+                        }
                     }
                 }
             }

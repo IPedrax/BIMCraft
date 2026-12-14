@@ -1089,7 +1089,7 @@ impl Model {
         }
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
-            add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
+            add(&mut out, "sketch line", "family", n, f.sketch_lines().map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
@@ -1444,7 +1444,7 @@ impl Model {
         }
         for f in self.families.values_mut() {
             f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
+            f.sketch_lines_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
@@ -2087,9 +2087,9 @@ impl PartOwner {
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
     let symbols_were: Vec<Guid> = f.symbols.iter().map(|x| x.guid).collect();
-    let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
+    let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-    f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
+    f.sketch_lines_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
@@ -2115,7 +2115,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
         }
     }
     let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    parts.extend(moved(&lines_were, f.sketch_lines().map(|l| l.guid).collect()));
     parts.extend(symbols);
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);

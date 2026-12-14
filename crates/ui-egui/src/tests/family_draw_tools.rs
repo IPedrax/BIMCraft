@@ -119,8 +119,7 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let made = symbols(&h);
     let fill = made[0].fill.as_ref().expect("a region");
     assert_eq!(fill.type_name.as_deref(), Some("Masking"));
-    assert_eq!(fill.rings.len(), 1);
-    assert_eq!(fill.rings[0].len(), 4);
+    assert_eq!(fill.sketch.len(), 4, "the rectangle's four lines");
     // Filled Region: its type picked in Properties while it is sketched.
     press(&mut h, "Create");
     press(&mut h, "Filled Region");
@@ -134,6 +133,8 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     assert_eq!(made.len(), 2);
     assert_eq!(made[1].fill.as_ref().unwrap().type_name, None, "the default type");
     let filled = made[1].guid;
+    let outline: Vec<_> = made[1].fill.as_ref().unwrap().sketch.iter().map(|l| l.guid).collect();
+    assert!(outline.iter().all(|g| !g.is_nil()), "each line has a GUID");
     press(&mut h, "Edit Boundary");
     let s = editor(&h).sketch.as_ref().expect("the existing region in sketch mode");
     assert_eq!(s.sketch.lines.len(), 4, "the original boundary is editable");
@@ -145,7 +146,10 @@ fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let made = symbols(&h);
     assert_eq!(made.len(), 2);
     assert_eq!(made[1].guid, filled);
-    assert_eq!(made[1].fill.as_ref().unwrap().rings.len(), 2, "the edit adds a hole to the same filled region");
+    assert_eq!(made[1].fill.as_ref().unwrap().sketch.len(), 8, "the edit adds a hole to the same filled region");
+    // Its first four lines kept their GUIDs, as a drafting region's do when its boundary is edited.
+    let after: Vec<_> = made[1].fill.as_ref().unwrap().sketch.iter().map(|l| l.guid).collect();
+    assert!(outline.iter().all(|g| after.contains(g)), "{outline:?} in {after:?}");
 }
 
 #[test]
