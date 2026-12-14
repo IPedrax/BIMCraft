@@ -1022,6 +1022,13 @@ impl Session {
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
                 }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    cmd.id
+                );
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
                 // from before may break; Insert from File brings in what it finds.
                 // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
@@ -1109,6 +1116,13 @@ impl Session {
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
                 }
+                // Tests hold what was worked out again where the command reached to what working out every component makes.
+                #[cfg(test)]
+                assert!(
+                    self.model.nested_changes().is_none(),
+                    "the shared nested elements worked out where `{}` reached aren't as working out every component makes them",
+                    name
+                );
                 self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
             });
         match result {

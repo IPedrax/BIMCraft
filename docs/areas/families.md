@@ -1934,11 +1934,19 @@ the project's that has the same name: schedules, the element's reply and IFC rea
 
 After a command that changed elements only, only the components it touched, and those pointing at what it touched (their level,
 the plane or face they stand on), are worked out again (`Model::nested_changes_since`); a family or a setting changed, every
-component is. With 401 cabinets each with a shared handle, a debug build took 0.9 ms for a whole pass; a move of one cabinet,
-which now works out that one, took 10.6 ms in all, about what placing a note took (10.3 ms), which works out none. Where a host's shared instances can't be worked out for now (its
-family's values or a nested instance's place fail, or the nested builds run out: `Family::shared_instances_whole`), its
-elements and the tags on them are kept as they were; only an instance that is really gone, or its `visible` off, takes its
-element away.
+component is. With 401 cabinets each with a shared handle, in a debug build, working out every cabinet took 0.9 ms; a
+move of one cabinet, which works out only that one, took 10.6 ms for the whole command, nearly all of it the move itself,
+since placing a note, which works out none, took 10.3 ms. Tests hold each command's result to what working out every
+component makes (`engine.rs`, under `cfg(test)`).
+
+Where some of a host's shared instances can't be worked out for now (a shared instance's values or place fail, or the
+nested builds run out: `Family::shared_instances_whole` says which paths), the rest are made and brought up to date as
+usual (a shared instance that stands though what it nests can't be placed is brought up to date), and the elements under
+the failing paths are kept as they were, with their tags; one whose instance is really gone, or its `visible` off, goes. A
+failing instance of a family that isn't shared is none of these. Where a component's own values fail, all of its elements
+are kept but those whose instance its family no longer places. Such a state only passes: a command that leads to it is
+refused by the model's checks, which build each component (a value under which a nested instance can't be worked out is
+refused, and the elements and tags stay as they were), so a file, and what a Co-Work host sends whole, never holds it.
 
 - **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
   (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is
