@@ -246,6 +246,24 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
                     new.referrers(&g)
                         .filter(|target| after.elements.get(*target).and_then(Element::void_cuts).is_some_and(|cuts| cuts.contains(&g))),
                 );
+            } else if after.elements.get(*id).is_some_and(Element::joinable)
+                && let Some(g) = after.elements.guid(*id)
+            {
+                // A join cuts with the original solid. It can move even if another cut hides the
+                // entire solid. Compare those meshes only for joins we have not reached already.
+                let mut targets = new
+                    .referrers(&g)
+                    .filter(|target| {
+                        !made.contains_key(target)
+                            && !wanted.contains(target)
+                            && after.elements.get(*target).is_some_and(|e| e.joined_by().contains(&g))
+                    })
+                    .peekable();
+                if targets.peek().is_some()
+                    && super::own_meshes(before, *id, Some(&before.wall_index())) != super::own_meshes(after, *id, Some(&index))
+                {
+                    cut_targets.extend(targets);
+                }
             }
         }
         // Gone, it was made as nothing.
@@ -656,7 +674,6 @@ mod tests {
 
     #[test]
     fn a_guest_scene_updates_a_project_cut_when_only_the_cutters_level_changes() {
-        use crate::cowork::{Delta, apply, delta, whole};
         use crate::face_void_tests::{id_of, run};
 
         let mut host = Session::new();
@@ -671,6 +688,30 @@ mod tests {
         );
         let cutter = id_of(&run(&mut host, "component", json!({"family": "Sleeve void", "at": [2000, 2000], "level": level})));
         run(&mut host, "cut_geometry", json!({"target": target, "cutter": cutter}));
+        check_indirect_cut(host, level, target, cutter, 4000);
+    }
+
+    #[test]
+    fn a_guest_scene_updates_a_project_cut_when_a_join_cutter_is_itself_entirely_cut_away() {
+        use crate::face_void_tests::{id_of, run};
+
+        let mut host = Session::new();
+        let target = id_of(&run(&mut host, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "offset": 700})));
+        let wall = run(&mut host, "wall", json!({"points": [[0, 2000], [4000, 2000]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        let level = id_of(&run(&mut host, "level", json!({"name": "Cutter level", "elevation": 700})));
+        let cutter =
+            id_of(&run(&mut host, "floor", json!({"level": level, "boundary": [[1000, 1950], [3000, 1950], [3000, 2050], [1000, 2050]]})));
+        // The small floor stays inside the wall at either elevation. Its original volume cuts the large
+        // floor at only the first elevation, even though its own visible geometry is empty both times.
+        run(&mut host, "join_geometry", json!({"first": wall, "second": cutter}));
+        run(&mut host, "join_geometry", json!({"first": cutter, "second": target}));
+        check_indirect_cut(host, level, target, cutter, 1500);
+    }
+
+    fn check_indirect_cut(mut host: Session, level: Id, target: Id, cutter: Id, elevation: i64) {
+        use crate::cowork::{Delta, apply, delta, whole};
+        use crate::face_void_tests::run;
+
         // Keep the edit under the threshold at which the whole scene is rebuilt.
         for i in 0..24 {
             let x = 20_000 + i * 5_000;
@@ -680,7 +721,7 @@ mod tests {
         let mut guest = apply(&Model::new("Guest"), &whole(&host.model).unwrap()).unwrap();
         let mut scene = Scene::new(&guest);
         assert!(scene.span(cutter).is_none());
-        for (command, params) in [("modify", json!({"id": level, "elevation": 4000})), ("undo", json!({}))] {
+        for (command, params) in [("modify", json!({"id": level, "elevation": elevation})), ("undo", json!({}))] {
             let before = Arc::clone(&host.model);
             run(&mut host, command, params);
             let change = delta(&before, &host.model).unwrap();

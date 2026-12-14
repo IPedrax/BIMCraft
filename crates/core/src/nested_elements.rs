@@ -76,16 +76,18 @@ impl NestedChanges {
 }
 
 impl Model {
-    /// The shared nested instances of component `c` (whose GUID is `host`), as the elements they are, worked out from it. None
-    /// where they can't be worked out now (its family's values, a nested instance's values or place fail, or the nested builds
-    /// run out): its elements are then kept as they are, not taken away.
-    pub fn nested_of(&self, host: Guid, c: &Component) -> Option<Vec<NestedElement>> {
-        let f = self.families.get(&c.family)?;
+    /// The shared nested instances of component `c` (whose GUID is `host`), as the elements they are, worked out from it, and
+    /// the paths of those that can't be worked out now (a shared nested instance's values or place fail, or the nested builds
+    /// run out; an empty path where the component's own values or its family's flexing fail, which is all of them): the
+    /// elements under those are kept as they are, not taken away.
+    pub fn nested_of(&self, host: Guid, c: &Component) -> (Vec<NestedElement>, Vec<Vec<Guid>>) {
+        let all = || (Vec::new(), vec![Vec::new()]);
+        let Some(f) = self.families.get(&c.family) else { return all() };
         if !f.nested.iter().any(|n| n.family.shared) {
-            return Some(Vec::new());
+            return (Vec::new(), Vec::new());
         }
-        let values = f.values(&c.type_name, &c.params).ok()?;
-        let shared = f.shared_instances_whole(&values).ok()?;
+        let Ok(values) = f.values(&c.type_name, &c.params) else { return all() };
+        let (shared, failed) = f.shared_instances_whole(&values);
         let placed = self.component_placement(c);
         let flip = |p: P3| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
         let [a, b, z] = placed.axes;
@@ -100,22 +102,21 @@ impl Model {
             .filter(|(k, _)| matches!(k.as_str(), crate::phasing::CREATED | crate::phasing::DEMOLISHED | crate::phasing::OPTION))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        Some(
-            shared
-                .into_iter()
-                .map(|s| NestedElement {
-                    host,
-                    origin: placed.place(flip(s.origin)),
-                    axes: s.axes.map(|v| turn(flip(v))),
-                    marks: if placed.upright { s.marks.iter().map(|m| m.map(plan)).collect() } else { Vec::new() },
-                    path: s.path,
-                    family: s.family,
-                    type_name: s.type_name,
-                    level: c.level,
-                    params: params.clone(),
-                })
-                .collect(),
-        )
+        let made = shared
+            .into_iter()
+            .map(|s| NestedElement {
+                host,
+                origin: placed.place(flip(s.origin)),
+                axes: s.axes.map(|v| turn(flip(v))),
+                marks: if placed.upright { s.marks.iter().map(|m| m.map(plan)).collect() } else { Vec::new() },
+                path: s.path,
+                family: s.family,
+                type_name: s.type_name,
+                level: c.level,
+                params: params.clone(),
+            })
+            .collect();
+        (made, failed)
     }
 
     /// Each component's shared nested instances made elements of their own, as they are now: one made for each that has
@@ -155,7 +156,8 @@ impl Model {
         }
         let in_scope = |host: &Guid| only.as_ref().is_none_or(|o| o.contains(host));
         let mut want: BTreeMap<Guid, NestedElement> = BTreeMap::new();
-        let mut frozen: BTreeSet<Guid> = BTreeSet::new();
+        // Each host's paths that can't be worked out now: the elements under them are kept as they are.
+        let mut frozen: BTreeMap<Guid, Vec<Vec<Guid>>> = BTreeMap::new();
         if any_shared {
             let hosts: Vec<(Guid, &Component)> = match &only {
                 Some(o) => o
@@ -175,20 +177,30 @@ impl Model {
                     .collect(),
             };
             for (guid, c) in hosts {
-                match self.nested_of(guid, c) {
-                    Some(list) => want.extend(list.into_iter().map(|n| (guid_of(guid, &n.path), n))),
-                    None => {
-                        frozen.insert(guid);
-                    }
+                let (made, failed) = self.nested_of(guid, c);
+                want.extend(made.into_iter().map(|n| (guid_of(guid, &n.path), n)));
+                if !failed.is_empty() {
+                    frozen.insert(guid, failed);
                 }
             }
         }
         let mut c = NestedChanges::default();
         for (_, guid, e) in self.elements.with_guids() {
             let Element::Nested(n) = e else { continue };
-            let host_there = matches!(self.elements.get(n.host), Some(Element::Component(_)));
-            // Kept as it is: its host untouched, or not worked out now.
-            if host_there && (!in_scope(&n.host) || frozen.contains(&n.host)) {
+            let host = match self.elements.get(n.host) {
+                Some(Element::Component(c)) => Some(c),
+                _ => None,
+            };
+            // Kept as it is: its host untouched, or it is under what can't be worked out now. Under the whole of a host that
+            // can't be (its own values fail), only those whose instance its family still places.
+            let under = |failed: &Vec<Guid>| {
+                n.path.starts_with(failed)
+                    && (!failed.is_empty()
+                        || host
+                            .and_then(|c| self.families.get(&c.family))
+                            .is_some_and(|f| n.path.first().is_some_and(|g| f.nested_instances.iter().any(|i| i.guid == *g))))
+            };
+            if host.is_some() && (!in_scope(&n.host) || frozen.get(&n.host).is_some_and(|f| f.iter().any(under))) {
                 continue;
             }
             match want.remove(&guid) {

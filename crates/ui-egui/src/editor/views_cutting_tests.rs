@@ -106,3 +106,17 @@ fn the_cutting_tools_can_pick_the_halftone_form_until_preview_visibility_is_on()
         assert_eq!(pick(&st, which, [500.0, 350.0, 1400.0]), Some(0));
     }
 }
+
+#[test]
+fn the_ceiling_plan_cannot_pick_generic_solids_that_only_the_floor_plan_draws() {
+    let base = Session::new();
+    let mut ed = editor("joined_by", 1.0);
+    for which in [Which::Plan, Which::Ceiling] {
+        ed.views.shown = Some(which);
+        let st = ed.staged(&base.model, which).unwrap();
+        assert!(st.view_id(which).is_some());
+        for (i, x) in [(0, 150.0), (1, 750.0)] {
+            assert_eq!(pick(&st, which, [x, 350.0, 1400.0]), (which == Which::Plan).then_some(i), "{which:?}");
+        }
+    }
+}

@@ -21,6 +21,7 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod paint;
 mod pivot;
 mod purge;
 pub(crate) mod select_box;
@@ -47,8 +48,8 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::family::{
-    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
-    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
+    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
+    Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
@@ -1677,9 +1678,15 @@ impl FamilyEditor {
 
     /// The forms' cutting lists (FE-16) made sound after forms moved about or were added, as [`Family::tidy_cutting`] does.
     pub(crate) fn tidy_cutting(&mut self) {
-        let mut forms: Vec<Form> = self.forms.iter().map(|f| Form { void: f.void, ..f.original.clone() }).collect();
-        bimcraft_core::family::cutting::tidy_forms(&mut forms);
-        for (f, t) in self.forms.iter_mut().zip(forms) {
+        let forms = self.forms.iter().map(|f| Form { void: f.void, ..f.original.clone() }).collect();
+        let mut family = Family { forms, ..Family::default() };
+        family.tidy_cutting();
+        // Reordering a void can end an implicit cut. Discard its paint in the same history step
+        // so that moving the void back makes a fresh, unpainted cut. Other faces are unchanged.
+        for (i, f) in self.forms.iter_mut().enumerate() {
+            f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { .. }) || family.has_face(i, &p.face));
+        }
+        for (f, t) in self.forms.iter_mut().zip(family.forms) {
             (f.original.cut_by, f.original.uncut_by) = (t.cut_by, t.uncut_by);
         }
     }
@@ -1697,6 +1704,7 @@ impl FamilyEditor {
                 for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
                     list.retain(|g| *g != gone);
                 }
+                f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { by, .. } if by == gone));
             }
         }
         self.selection.taken_out(select_box::Picked::Form(i));

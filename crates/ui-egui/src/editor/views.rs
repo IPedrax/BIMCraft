@@ -252,6 +252,10 @@ pub(crate) struct Views {
     pub(crate) cutting: Option<super::cutting::Cutting>,
     /// What `drawing` draws: a reference line on the view's work plane (FE-11), else a reference plane.
     pub(crate) drawing_line: bool,
+    /// Paint (PT) in hand, or Remove Paint (true).
+    pub(crate) painting: Option<bool>,
+    /// The material Paint lays, as the Options Bar picked it: the library's first while it names none of it.
+    pub(crate) paint_material: String,
     /// The plane being dragged: where the pointer was, in the view's millimetres, and the view as the drag began, which the
     /// pointer is read through while it goes on (the view refitting round the plane would otherwise change its scale under
     /// the hand).

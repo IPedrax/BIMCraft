@@ -352,6 +352,14 @@ impl BimApp {
             }
             return true;
         }
+        // Paint (PT), as the project's, on a family that isn't adaptive; Remove Paint has no key, as in the project.
+        if self.typed == "PT"
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.paint_ready()
+        {
+            ed.paint_tool(false);
+            return true;
+        }
         // The view control bar's Zoom to Fit (ZF, ZE, ZA), in the view shown (`zoom.rs`).
         if action.as_deref() == Some("ui.view.zoom_fit")
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)

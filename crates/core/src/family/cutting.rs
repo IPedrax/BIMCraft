@@ -130,16 +130,29 @@ pub fn tidy_forms(forms: &mut [Form]) {
 }
 
 impl Family {
+    /// Whether `cutter` has a cutting relationship to `target`, by their places in the forms list. The relationship
+    /// holds even when either form is hidden or the two forms do not intersect.
+    pub(super) fn cutter_applies(&self, target: usize, cutter: usize) -> bool {
+        let (form, by) = (&self.forms[target], &self.forms[cutter]);
+        if target == cutter || form.void {
+            return false;
+        }
+        match by.void {
+            true if !by.cuts().forms() => false,
+            true if cutter > target => !form.uncut_by.contains(&by.guid),
+            true => form.cut_by.contains(&by.guid),
+            false => form.cut_by.contains(&by.guid) || form.joined_by.contains(&by.guid),
+        }
+    }
+
     /// The forms that cut form `i`, as their places in the list, in the order they cut it: the voids listed after it that cut
     /// forms, less its `uncut_by`; then its `cut_by`, then its `joined_by`, none twice. None for a void.
     pub fn cutters(&self, i: usize) -> Vec<usize> {
         let Some(form) = self.forms.get(i).filter(|f| !f.void) else { return Vec::new() };
         let place = |g: &Guid| if g.is_nil() { None } else { self.forms.iter().position(|f| f.guid == *g) };
-        let skip: Vec<usize> = form.uncut_by.iter().filter_map(place).collect();
-        let mut out: Vec<usize> =
-            (i + 1..self.forms.len()).filter(|k| self.forms[*k].void && self.forms[*k].cuts().forms() && !skip.contains(k)).collect();
+        let mut out: Vec<usize> = (i + 1..self.forms.len()).filter(|&k| self.forms[k].void && self.cutter_applies(i, k)).collect();
         for m in form.cut_by.iter().chain(&form.joined_by).filter_map(place) {
-            if m != i && !out.contains(&m) {
+            if self.cutter_applies(i, m) && !out.contains(&m) {
                 out.push(m);
             }
         }
@@ -200,7 +213,7 @@ impl Family {
         if self.forms[cutter].void && !self.forms[cutter].cuts().forms() {
             return Err(format!("{} cuts the host alone, which cuts no form", shown(cutter)));
         }
-        if self.cutters(target).contains(&cutter) {
+        if self.cutter_applies(target, cutter) {
             return Err(format!("{} cuts {} already", shown(cutter), shown(target)));
         }
         self.recut(|forms| {
@@ -220,7 +233,7 @@ impl Family {
         if self.forms[target].joined_by.contains(&c) {
             return Err(format!("{} is joined to {}: unjoin them instead", shown(cutter), shown(target)));
         }
-        if !self.cutters(target).contains(&cutter) {
+        if !self.cutter_applies(target, cutter) {
             return Err(format!("{} doesn't cut {}", shown(cutter), shown(target)));
         }
         self.recut(|forms| {

@@ -19,7 +19,7 @@ its own surface's normals there, so a crease keeps its step (`corner_normals`); 
 triangles turned out, and reads one family per family name the file gives.
 
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
-one side of the axis); a `void` cuts the solid forms listed before it (`csg::subtract`: convex polygons in binary space
+one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space
 partitions, built and walked with a worklist rather than recursion and bounded by a `Meter`, so a hostile shape ends in an error;
 a cut piece keeps its uncut outline in plan). A family of category `door` or `window` is hosted: its `Width` and `Height` (English
 names, whatever the project's language) size the wall's opening, `Sill Height` is a window's default sill, its forms are drawn in
@@ -91,13 +91,17 @@ to pick a void cutter. **Uncut Geometry** removes a cut or exempts a solid from 
 step, and the tool stays active for another pair. Escape clears the first pick, then exits the tool.
 
 File format 21 stores the relationships as form GUIDs in `cut_by`, `uncut_by`, and `joined_by`. Families with no lists
-retain their original behavior. A void with `cuts` set to `forms` or `both` cuts the solid forms listed before it. A void
+retain their original behavior. By default a void with `cuts` set to `forms` or `both` cuts the solids listed before it. A void
 with `cuts` set to `host` or `both` can cut its host. Earlier project readers of FORMAT 21 report the new keys as left out.
 Saving in those builds discards the explicit relationships and keeps only the order rule.
 
 `family::cutting` validates the relationships, resolves cutter order with `Family::cutters`, and cleans references after
 deletion or reordering. The family builder keeps a cutter's original geometry, so cuts made to that cutter do not alter
 its effect on other forms. The desktop's `editor::cutting` handles paired picks and the editor's undo history.
+
+An uncut or unjoin that removes a face also removes its paint. Undo restores both. Copying both forms carries the
+paint over to the new forms and their sketch lines. A copied solid can keep paint on a cut from an existing void
+if the same void and face still cut the copy.
 
 How a door or a window opens is its family's `operation` (`model::Operation`: swing, double-swing, sliding, double-sliding,
 folding, fixed, sectional, roller), or for one of the project's own types the type's (`OpeningType::operation`); none, a door swings. IFC writes
@@ -1472,6 +1476,138 @@ Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6
 Profile category: loading one, `sweep.family`, its offsets and angle); dimensions between a sweep's profile and what lies off its plane;
 paths across planes and Pick Path of 3D edges (F6e).
 
+## Face tags
+
+Every triangle of a built piece knows which face of its form it is (`Piece::faces`, one per triangle, each an index into
+`Piece::keys`; none, untagged), so a face can be named across flexes and edits that keep the sketch's lines. The keys
+(`FormFace`, `family/faces.rs`) are keyed by the sketch: `"start"` and `"end"` (an extrusion's `from` and `to` caps, a blend's
+base and top, a path's start and end, a part revolve's two ends), `{"side": L}` (the side profile line `L` sweeps, by its GUID:
+an arc or a circle is one face, every chord its line's), `{"side": L, "along": P}` (a Sweep's or a Swept Blend's side as it
+goes along path line `P`), `{"top_side": T}` (a blend's side made by top line `T` alone, where the vertex mapping holds a base
+corner), `{"edge": i}` (a profile whose lines have no GUID, by the line's place), `{"cut": G, "face": …}` (a face made by a void or solid
+cutter `G`, with its original face key inside) and `"all"` (a mesh form, an adaptive one, a door's generated equipment's sides, or a side no line
+is found for). Where the shapes have no key, a face is `"all"`: a blend's or a swept blend's top line without a GUID (there is
+no top edge by place), and the faces a cutter without a GUID makes (two such cutters couldn't be told apart). A swept blend's
+`{"top_side": T}` carries no `along`: its path is one line. A piece lists only the keys its triangles use (`faces::prune`): a
+full revolve has no `"start"` or `"end"`, a flush void's face that made none of the slab's is not listed. A host's voids cut the
+host's own forms only, never a nested instance's pieces, which keep their own keys. Nothing is stored: the tags are worked out
+with the triangles and never change them, and no `FORMAT` changed.
+
+Where they come from: `Form::loops_tagged` (and `forms::profile_loops`, `one_loop`) key each ring edge by the line it lies along
+(`faces::Traced`, by `sketch::along` on the chorded lines); a path's segments know their line (`forms::Path::lines`). The
+builders (`family::sweep`, `family::revolve`, `forms::blend`, `forms::sweep`, `forms::swept_blend`) return a `kernel::Mesh` with
+`faces` and `keys`, tags filtered in step with what has no area. A cut goes through `csg::subtract_tagged` (each polygon keeps
+its triangle's tag through every split; `subtract` is it untagged, the same triangles): `MeshKernel::cutter` wraps a void's keys
+as `Cut` under its GUID. `MeshKernel::solid_cutter` does the same for a solid's original faces. `MeshKernel::cut` joins
+them to the piece's. An untagged cutter's faces are `"all"`. An untagged
+piece leaves the result untagged. Placed, mirrored or nested pieces keep their tags (their triangles map one to one). Tests:
+`family_face_tests.rs`.
+
+## Painted faces of a form
+
+A form's faces may be painted, each by its key: `Form::paint`, a list of `{face, material}` (`FormPaint`, unknown keys
+refused), written only where a form has some. `face` is a `FormFace` and `material` a material of the library or a material
+parameter of the family, the same rule as the form's own `material` (a type's value of the parameter is what a build paints).
+`Family::check` refuses a face painted twice, an empty or unknown material, more than `MAX_PAINT` faces, and paint on a void.
+The materials go wherever a form's material goes: `Family::materials` (so a favorite family, Insert from File and
+`adopt_materials` bring them), `material_refs_mut` (a file holds the material's GUID), `rename_material` and
+`rename_parameter`, and a material painted on a face is in use.
+
+A build never splits a piece, which would open the closed solids sections and plans cut: `Piece::paint` holds one material
+per entry of `Piece::keys` (an empty name, unpainted; an empty list, nothing painted), set at the end of `Family::build`
+(`Family::paint_of`), and kept in step with the keys wherever they go: placed, mirrored, nested (a nested instance's pieces keep
+their own family's paint), and a void's `{"cut": G, …}` faces alike. Paint is surface only: the 3D view's `Solid::Mesh` takes a
+colour and a texture per triangle (`skins`, from `view3d::piece_skins`), so the processor's picture, the card's mesh and glTF
+show it, and a project's paint of a whole component lies over it. Cut patterns and edges, IFC and schedules keep the form's
+material; a painted face's surface pattern in projection is below.
+
+Whether a form still has a face is read from the family alone, with no build (`Family::has_face`): a side's line, and the path
+line it goes along, is still a line of the form; an edge's place is still in its lines; a cut's void or solid still cuts it by the order or the
+explicit relationships and still has the original face the key names. A cap or the whole form always qualifies. What a build makes hangs on a
+placed instance's values too, so a face only some instances have (a void an instance parameter lowers into the form) keeps its
+paint, and Paint lays it from a click on that instance; paint on a face no instance has paints nothing. Paint on a face the form
+no longer has is dropped, never kept: the engine drops it after any command that changed a painted family
+(`Family::drop_dead_paint`), in that command's step, so deleting a sketch line or a void takes the paint of its faces with it
+and one undo brings both back; `Model::read` leaves it out of a file and lists it in `left_out` (`/families/Box/forms/0/paint/1`),
+and so too an entry whose material the file doesn't hold, or one this version can't read (a face key or a field of a newer
+build's: `family::unread_paint`), each by its place in the list as the file had it (`Family::drop_paint`). A command's paint is
+still read strictly. FORMAT stays 21 (its note in `model.rs`).
+
+`family {name, paint: {form, face, material}}` paints one face (the form by id or GUID; refused unless the form has that face),
+`material: null` takes that face's paint off and `face: null` with it all the form's; a form patch's `paint` gives the list
+whole. `Model::component_face` names the face of a component under a point on its surface (its nearest triangle facing that
+way), what a click in a 3D view finds. The family document has Paint (PT) and Remove Paint on the Modify tab's Geometry panel
+(`editor/paint.rs`): {3D} opens, the Options Bar picks the material, and a click on a form's face paints it (a part {3D} stages
+keeps its form's GUIDs), one step of the document's history. Tests: `family_paint_tests.rs`, `tests/family_paint.rs`.
+
+## Painted faces of a placed component
+
+A component's single faces may be painted in the project (`paint.rs`): `Component::face_paint`, a list of `{form, nested?,
+face, material}` (`FacePaint`, unknown keys refused, written only where a component has some). `form` is the form's GUID,
+`nested` the GUIDs of the nested instances from the component's family down to the family the form is of (none, the family's
+own form), `face` its key and `material` a material of the library, which a file holds by its GUID (`lib_refs_mut`). Each built
+piece knows its form's GUID and its whole nested path, shared or not (`Piece::form`, `Piece::path`; `Piece::nested` is still the
+shared part of it), and `Model::component_face` names all three of the face under a point. `params["Paint"]` is as it was:
+`all` for a whole component, named faces for a system element.
+
+- **The command.** `paint {id | ids, form, nested?, face, material}` paints one face of each (the form by GUID, or the id of
+  one of the family's own forms), again on the same face replaces it, `material: null` takes it off and `face: null` with it
+  all that form's; a face the form hasn't (`Family::has_face`), a void, a missing form or nested instance, or a key it doesn't
+  take is refused. `Model::check` refuses a face listed twice, an empty or unknown material, a void and more than
+  `MAX_FACE_PAINT` (`MAX_PAINT`) entries (`paint::check_faces`).
+- **Shared nested instances.** A shared nested instance is an element of its own
+  (*Shared nested instances in a project*, below), so its faces are painted on it: `paint {id: <the nested element>, form,
+  face, …}`, `nested` then from it down. What it paints is held by its host, the component, under the whole path (the element
+  itself is never written to a file), so it is there after the file is read again. The host's own path through a shared
+  instance is refused, naming the element to paint. `Model::face_owner` gives the element a click's face is to be painted on,
+  and the rest of the path below it.
+- **Which paint shows.** In the 3D view (`view3d::component_skins`) and glTF, a face the project paints wins over the whole
+  component's `all`, which wins over the family's paint, which wins over the form's material. `view3d::painted` leaves
+  components to it.
+- **What paint follows.** It is a field of the element, so copies, arrays, model groups placed from a type and Insert from File
+  carry it; a mirror keeps it (its keys are GUIDs). Whether a face is still there is read from the family alone
+  (`paint::face_alive`): a type change within the family keeps it (a face no type builds paints nothing); another family, or a
+  reload or an edit that takes the form, its line or its void away, leaves a face it no longer has, and the engine takes that
+  paint off in the same command's step (`Session::drop_dead_face_paint`), so one undo brings both back, and the command's reply
+  says what went: `paint_dropped: [{id, form, nested?, face}]`, and a model group type's component as `{model_group, member,
+  form, nested?, face}` (the member by the id it has in the type), whether or not a group of it is placed. `{"edge": i}` names
+  a line without a GUID by its place in the form's sketch, so where a command leaves that form's lines otherwise than they were
+  (one put in or taken out, the order turned, or one moved: `Family::edge_print`), the paint keyed so, a project's
+  (`paint::edges_moved`) and a family's (`Family::drop_moved_edges`), is dropped in the same step, rather than kept on what may
+  be another line. The desktop doesn't show a command's reply, so `paint_dropped` is for scripts and agents.
+- **A file.** `Model::read` leaves out, and lists in `left_out` by its place in the file's list (`/elements/100004/face_paint/1`),
+  an entry it can't read (a face key or a field of a newer build's: `paint::unread_face_paint` makes it an entry naming nothing
+  first), whose material the file doesn't hold, whose form, nested instance or face the family hasn't, that repeats a face
+  before it, or that comes past `MAX_FACE_PAINT` (`Model::drop_dead_face_paint_read`, a model group type's members too). FORMAT
+  stays 21 (its note in `model.rs`).
+- **The desktop.** In a project's 3D view, Paint (PT) on a component paints the face clicked, on its shared nested element
+  where the face is one's (`orbit.rs`, `paint_component_face`); Remove Paint takes that face's paint off, and where the face has
+  none of its own, the whole component's `all`, as it did. IFC writes no paint, as before.
+
+## Painted faces in projection
+
+Cut patterns stay the form's material's, and an unpainted face shows none, as before. A face a component's paint covers (its
+own paint, `all` or its family's) shows its material's surface pattern where it faces the view within a degree:
+
+- *Plans*, at Fine detail, as a floor's top shows its own (`render::painted_tops`): a face facing up between the cut and the
+  view depth, the fill pattern (or the material's built-in surface hatch) over it, less what a higher piece of the component
+  (its triangles that face up and reach over the face, so a hole through it covers nothing, and an island in that hole still
+  does; a piece of no triangles, its outline less its holes), or a higher face of its own piece, covers
+  (`component_geometry::up_faces`). An upright component's lattice starts at its family's zero and turns with it. The faces
+  are found from the pieces the plan draws, at each drawing, and only for a painted component one of whose pieces meets the
+  view.
+- *Sections and elevations*, over the hidden-line picture of what lies past the cut (`render::painted_fronts`): a face facing
+  the viewer, its material's surface fill pattern, laid on the model's lattice in the view's plane, inked only on the pixels
+  whose triangle (`Image::hit`) is one of that face's, so a nearer element hides it. Each triangle of a component carries the
+  material its face is painted (`Tri::paint`, one more than the material's place in the library; 0, none), set with its colour
+  from the same per-face skins (`view3d::component_skins`), so the frontmost triangle says it itself, and copies, cuts and the
+  scene's updates keep it with the triangle. It lies in what was `Tri`'s padding (a triangle is still 128 bytes), and the
+  card's mesh doesn't read it. A material's built-in surface hatch (no fill pattern) shows in plans only.
+- *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan or an
+  elevation; a 3D view's surfaces show the material's texture, not its pattern.
+
+Tests: `component_paint_tests.rs`, `component_paint_plan_tests.rs`, `tests/component_paint.rs`.
+
 ## Family options
 
 A family's options are those of Revit's Family Category and Parameters dialog (`family/options.rs`), each a flat field of
@@ -1680,6 +1816,9 @@ its cut until it applies again. A component supplies its own authored voids even
 `uncut_geometry {target, cutter}` or deleting either element removes the relationship. Copying both elements together
 links the copies. Saving, reopening and undo preserve the relationship.
 
+If a project void splits a painted component face, the surviving pieces keep that face's paint. A new surface inside the
+opening has no family face key. It uses the form material unless the whole component has project paint (`all`).
+
 IFC writes an opening on each product whose material the tool removes, including shared parts of an assembly. Import
 keeps the opening on that product even when another occurrence occupies exactly the same space.
 
@@ -1840,11 +1979,18 @@ the project's that has the same name: schedules, the element's reply and IFC rea
 
 After a command that changed elements only, only the components it touched, and those pointing at what it touched (their level,
 the plane or face they stand on), are worked out again (`Model::nested_changes_since`); a family or a setting changed, every
-component is. With 401 cabinets each with a shared handle, a debug build took 0.9 ms for a whole pass; a move of one cabinet,
-which now works out that one, took 10.6 ms in all, about what placing a note took (10.3 ms), which works out none. Where a host's shared instances can't be worked out for now (its
-family's values or a nested instance's place fail, or the nested builds run out: `Family::shared_instances_whole`), its
-elements and the tags on them are kept as they were; only an instance that is really gone, or its `visible` off, takes its
-element away.
+component is. With 401 cabinets each with a shared handle, in a debug build, working out every cabinet took 0.9 ms; a
+move of one cabinet, which works out only that one, took 10.6 ms for the whole command, nearly all of it the move itself,
+since placing a note, which works out none, took 10.3 ms. Tests hold each command's result to what working out every
+component makes (`engine.rs`, under `cfg(test)`).
+
+Where some of a host's shared instances can't be worked out for now (a shared instance's values or place fail, or the
+nested builds run out: `Family::shared_instances_whole` says which paths), the rest are made and brought up to date as
+usual, and the elements under the failing paths are kept as they were, with their tags; one whose instance is really gone,
+or its `visible` off, goes. A failing instance of a family that isn't shared is none of these. Where a component's own
+values fail, all of its elements are kept but those whose instance its family no longer places. On reading a file, which
+holds none of these elements, those under a failing path aren't made until they work out again; the tags on them are kept,
+pointing at the GUID the element will have, and find it again then.
 
 - **Selection.** A plan draws it as part of its host, which owns the primitives; the drawing lists it beside them
   (`render::NestedPick`: the outlines of its solids, and the lines of its plan symbols, so a family of symbols alone is
@@ -2127,6 +2273,9 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/views.rs`: a family's plans and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
+- `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
+- `family/paint.rs`: painted faces of a form: what a build paints, which faces a form has, dead paint dropped, the `paint` edit,
+  and the face under a point and the element it is painted on. A placed component's own face paint is in the project's `paint.rs`.
 - `family/kernel.rs` defines `FormKernel`. Each backend receives the original form sketch and builds its solids in
   family coordinates. The mesh backend keeps just the triangles of each void and spends the family's shared CSG budget
   on the earlier solids it cuts. Adaptive families and project-view cuts call CSG separately.
@@ -2164,6 +2313,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/selection.rs`: the selection's commands (FE-20): Filter, Select Previous, Select by ID, IDs of Selection, Select
   Elements by Face and Drag Elements on Selection.
 - `editor/purge.rs`: Manage > Purge Unused in the family document (FE-19).
+- `editor/paint.rs`: Paint (PT) and Remove Paint on a form's faces in {3D} (tests `tests/family_paint.rs`).
 - `editor/drag_move.rs`: the selection moved by a drag, or copied with Ctrl.
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.

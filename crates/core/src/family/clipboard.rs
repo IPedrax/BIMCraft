@@ -245,6 +245,7 @@ impl Family {
         for copy in &mut out.forms {
             copy.uncut_by.retain(|g| brought.contains(g) || has(g));
         }
+        out.carry_paint(h, &all.forms, Some(self));
         out.selected = out
             .dimensions
             .iter()

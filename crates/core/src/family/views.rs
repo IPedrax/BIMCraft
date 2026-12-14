@@ -661,6 +661,8 @@ pub fn cutting_pieces(st: &Staged, which: Which) -> Vec<(usize, super::Piece)> {
         let Some((name, type_name)) = e.family() else { continue };
         let Some(f) = m.families.get(name) else { continue };
         let (values, place) = match e {
+            // A reflected ceiling plan omits component bodies. Keep the picker in step with the drawing.
+            Element::Component(_) if which == Which::Ceiling => continue,
             Element::Component(c) => (f.values(type_name, &c.params), m.component_placement(c)),
             Element::Door(o) | Element::Window(o) => {
                 let (Some(wall), Some(place)) = (m.wall(o.host), m.opening_placement(o)) else { continue };

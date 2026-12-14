@@ -24,7 +24,7 @@ fn browse(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// The browser's row `label` right-clicked, then its menu's `item` (the one drawn last, over the palette).
-fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
+pub(super) fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run();
     h.get_by_label(label).click_secondary();

@@ -136,6 +136,55 @@ impl Copies {
             (c.cut_by, c.uncut_by, c.joined_by) = (by, uncut, joined);
         }
     }
+
+    /// Rekey paint after the copy's cutting relationships are known. `destination` supplies original voids referenced
+    /// by a clipboard copy whose cutter is still in the family.
+    pub(in crate::family) fn carry_paint(&mut self, source: &Family, taken: &[usize], destination: Option<&Family>) {
+        let originals = taken.iter().copied().filter(|&i| i < source.forms.len());
+        for (copy, i) in self.forms.iter_mut().zip(originals) {
+            let alive = |key: &FormFace| {
+                if let FormFace::Cut { by, face } = key
+                    && !self.guids.contains_key(by)
+                {
+                    return copy.cut_by.contains(by)
+                        && (source.has_face(i, key)
+                            || destination.is_some_and(|f| {
+                                !matches!(face.as_ref(), FormFace::Cut { .. })
+                                    && f.forms.iter().position(|v| v.guid == *by).is_some_and(|m| f.has_face(m, face))
+                            }));
+                }
+                source.has_face(i, key)
+            };
+            copy.paint = source.forms[i]
+                .paint
+                .iter()
+                .filter(|p| alive(&p.face))
+                .cloned()
+                .map(|mut p| {
+                    rekey_face(&mut p.face, &self.guids);
+                    p
+                })
+                .collect();
+        }
+    }
+}
+
+fn rekey_face(face: &mut FormFace, guids: &BTreeMap<Guid, Guid>) {
+    let mapped = |g: &mut Guid| *g = guids.get(g).copied().unwrap_or(*g);
+    match face {
+        FormFace::Side { line, along } => {
+            mapped(line);
+            along.iter_mut().for_each(mapped);
+        }
+        FormFace::TopSide(line) => mapped(line),
+        FormFace::Cut { by, face } => {
+            if let Some(new) = guids.get(by) {
+                *by = *new;
+                rekey_face(face, guids);
+            }
+        }
+        _ => {}
+    }
 }
 
 impl Family {
@@ -208,6 +257,7 @@ impl Family {
             out.forms.push(c);
         }
         out.carry_cuts(&self.forms, &copying.forms);
+        out.carry_paint(self, &copying.forms, None);
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
             out.symbols.push(Symbol { id: 0, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });

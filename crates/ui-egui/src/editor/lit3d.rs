@@ -187,10 +187,7 @@ impl FamilyEditor {
             .materials
             .insert(VOID.into(), bimcraft_core::model::Material { color: [40, 120, 230], transparency: 55, ..Default::default() });
         for (k, p) in parts.enumerate() {
-            let mut g = alone(&shown, p);
-            // Each part is a family of its own beside the family, and a project holds a GUID once: its forms' GUIDs, and the
-            // lists that name them (FE-16), are made its own, or the project would give the copies new ones and break the lists.
-            rekey(&mut g, k as u64 + 1);
+            let mut g = alone(&shown, p, k as u64 + 1);
             if hosted {
                 generic(&mut g, &values);
             }
@@ -273,41 +270,45 @@ impl FamilyEditor {
     }
 }
 
-/// Family `f` with only part `p` shown. Its cutters remain as voids so only the selected part contributes to the preview.
-fn alone(f: &Family, p: Part) -> Family {
+/// A separate component for `p`. Its forms keep their positions and cutters use their original geometry.
+fn alone(f: &Family, p: Part, salt: u64) -> Family {
     let mut g = f.clone();
-    let cutter_order: BTreeMap<_, _> = match p {
-        Part::Form(i) => f.cutters(i).into_iter().enumerate().map(|(order, index)| (index, order)).collect(),
-        Part::Nested(_) => BTreeMap::new(),
+    let cutters = match p {
+        Part::Form(i) => f.cutters(i),
+        Part::Nested(_) => Vec::new(),
     };
-    let mut forms = Vec::with_capacity(g.forms.len());
-    for (i, mut form) in std::mem::take(&mut g.forms).into_iter().enumerate() {
-        (form.cut_by, form.uncut_by, form.joined_by) = Default::default();
+    if let Part::Form(i) = p
+        && g.forms[i].void
+    {
+        // A selected void draws its original body in a translucent material.
+        g.forget_cuts(g.forms[i].guid);
+        let form = &mut g.forms[i];
+        form.void = false;
+        form.cuts = None;
+        form.material = VOID.into();
+        form.paint.clear();
+    }
+    g.symbols.clear();
+    // Each scratch family owns its GUIDs and the references to them, including paint keys. Rekey before applying the
+    // scratch flags, which are excluded from serialization.
+    rekey(&mut g, salt);
+    for (i, form) in g.forms.iter_mut().enumerate() {
         if p == Part::Form(i) {
-            if form.void {
-                form.void = false;
-                form.material = VOID.into();
+            if form.material == GHOST {
+                form.paint.clear();
             }
-            forms.push((0, form));
-        } else if let Some(order) = cutter_order.get(&i) {
-            form.void = true;
-            form.cuts = None;
-            forms.push((order + 1, form));
+        } else if cutters.contains(&i) {
+            form.cutting_only = !form.void;
         } else {
             // Keep the definition for any dimension that references it.
             form.visible = Some(Expr::Number(0.0));
-            forms.push((0, form));
         }
     }
-    // Place the cutters after the target, in the same order as the original family applies them.
-    forms.sort_by_key(|(order, _)| *order);
-    g.forms = forms.into_iter().map(|(_, form)| form).collect();
     for (k, n) in g.nested_instances.iter_mut().enumerate() {
         if p != Part::Nested(k) {
             n.visible = Some(Expr::Number(0.0));
         }
     }
-    g.symbols.clear();
     g
 }
 
@@ -476,6 +477,7 @@ impl BimApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bimcraft_core::family::FormFace;
 
     const A: &str = "fe16b000-0000-4000-8000-00000000000a";
     const B: &str = "fe16b000-0000-4000-8000-00000000000b";
@@ -506,8 +508,7 @@ mod tests {
     /// What {3D} builds for form 0: its part's volume, and the family's own piece for it.
     fn volumes(f: &Family) -> (f64, f64) {
         let values = BTreeMap::new();
-        let mut part = alone(f, Part::Form(0));
-        rekey(&mut part, 1);
+        let part = alone(f, Part::Form(0), 1);
         let whole = f.pieces(&values).unwrap();
         let own = part.pieces(&values).unwrap();
         assert_eq!(own.len(), 1, "the part is the form alone");
@@ -534,8 +535,7 @@ mod tests {
     /// The volume of the piece form `k` makes: in its part ({3D}), and in the family itself, which must agree.
     fn agree(f: &Family, k: usize) -> (f64, f64) {
         let values = BTreeMap::new();
-        let mut part = alone(f, Part::Form(k));
-        rekey(&mut part, 1);
+        let part = alone(f, Part::Form(k), 1);
         let own = part.pieces(&values).unwrap();
         assert_eq!(own.len(), 1, "the part is the form alone");
         let before = f.forms[..k].iter().filter(|x| !x.void).count();
@@ -558,6 +558,50 @@ mod tests {
 
     fn void(x0: i32, x1: i32) -> String {
         format!(r#"{{"guid": "{V}", "void": true, "profile": [[{x0}, 100], [{x1}, 100], [{x1}, 500], [{x0}, 500]], "from": 0, "to": 200}}"#)
+    }
+
+    #[test]
+    fn an_earlier_painted_cutter_and_its_target_keep_their_own_paint_and_face_keys() {
+        const SIDE: &str = "fe16b000-0000-4000-8000-000000000001";
+        let family: Family = serde_json::from_value(json!({
+            "types": {"T": {}},
+            "forms": [
+                {"guid": B, "from": 100, "to": 450,
+                 "sketch": [
+                    {"guid": SIDE, "start": [300, 200], "end": [450, 200]},
+                    {"start": [450, 200], "end": [450, 350]},
+                    {"start": [450, 350], "end": [300, 350]},
+                    {"start": [300, 350], "end": [300, 200]}
+                 ], "paint": [{"face": "end", "material": "Red"}]},
+                {"guid": A, "cut_by": [B], "from": 0, "to": 300,
+                 "profile": [[100, 100], [500, 100], [500, 500], [100, 500]],
+                 "paint": [{"face": {"cut": B, "face": {"side": SIDE}}, "material": "Blue"}]}
+            ]
+        }))
+        .unwrap();
+        let ed = FamilyEditor::of("Painted cut", &family);
+        let mut base = Session::new();
+        for material in ["Red", "Blue"] {
+            base.model_mut().materials.insert(material.into(), Default::default());
+        }
+        let scene = ed.staged_3d(&base.model, &family, None, 0).unwrap();
+        assert_eq!(scene.part.len(), 2);
+        let face = |i, at, normal, material| {
+            let id = scene.part.iter().find_map(|(&id, &p)| (p == Part::Form(i)).then_some(id)).unwrap();
+            let Some(Element::Component(c)) = scene.model.elements.get(id) else { panic!("expected a component for the form") };
+            let key = scene.model.component_face(id, at, normal).unwrap().face;
+            let pieces = scene.model.component_pieces(c);
+            assert_eq!(pieces.len(), 1);
+            let piece = &pieces[0];
+            let tagged = piece.keys.iter().position(|k| *k == key).unwrap();
+            assert_eq!(piece.paint[tagged], material);
+            super::super::paint::key_back(key, &scene.model.families[&c.family], &family)
+        };
+        assert_eq!(face(0, [350.0, 250.0, 450.0], [0.0, 0.0, 1.0], "Red"), FormFace::End);
+        assert_eq!(
+            face(1, [350.0, 200.0, 210.0], [0.0, 1.0, 0.0], "Blue"),
+            FormFace::Cut { by: Guid::parse(B).unwrap(), face: Box::new(FormFace::side(Guid::parse(SIDE).unwrap())) }
+        );
     }
 
     #[test]
@@ -587,8 +631,7 @@ mod tests {
             r#"{"types": {"T": {}}, "planes": [{"guid": "fe16b111-0000-4000-8000-000000000001", "name": "Top", "start": [-2000, 0, 300], "end": [2000, 0, 300], "up": [0, 1, 0]}], "forms": [{"guid": "fe16b111-0000-4000-8000-00000000000a", "profile": [[0, 0], [400, 0], [400, 400], [0, 400]], "from": 0, "to": 250}], "dimensions": [{"refs": [{"plane": "fe16b111-0000-4000-8000-000000000001"}, {"form": "fe16b111-0000-4000-8000-00000000000a", "end": "end"}], "view": "front", "at": [600, 0, 300], "locked": [{"segment": 0, "length": 0}], "alignment": true}]}"#,
         )
         .unwrap();
-        let mut part = alone(&f, Part::Form(0));
-        rekey(&mut part, 3);
+        let part = alone(&f, Part::Form(0), 3);
         // Sound in its own right, as a project's check holds every family to.
         assert_eq!(part.check(&|_| true), Ok(()));
         assert_eq!(f.check(&|_| true), Ok(()));

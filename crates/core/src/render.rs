@@ -3073,7 +3073,68 @@ pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: 
     let (cam, clip) = section_camera(m, id, view)?;
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
-    Some(scene.cut_detailed(&cam, &clip, tints, &look, &detail))
+    let mut picture = scene.cut_detailed(&cam, &clip, tints, &look, &detail);
+    painted_fronts(m, scene, &cam, &mut picture);
+    Some(picture)
+}
+
+/// Over a section's or an elevation's picture `img` of `scene` through `cam`, each component face that faces the
+/// camera within a degree and is painted (its own paint in the project, else the whole component's, else its family's) a
+/// material of a surface fill pattern: that pattern, inked only on the pixels where the picture shows the face frontmost.
+/// Its lattice is the model's, in the view's plane. Nothing where no component is painted.
+fn painted_fronts(m: &Model, scene: &Scene, cam: &Camera, img: &mut Image) {
+    use std::collections::BTreeMap;
+    let painted: std::collections::BTreeSet<Id> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| matches!(e, Element::Component(c) if crate::paint::painted_at_all(m, c)))
+        .map(|(id, _)| *id)
+        .collect();
+    if painted.is_empty() {
+        return;
+    }
+    let (back, right, up) = cam.axes();
+    // Each shown triangle of a painted face facing the camera, by its element and its material, read from the triangle itself.
+    let mut groups: BTreeMap<(Id, u32), std::collections::BTreeSet<u32>> = BTreeMap::new();
+    for (t, owner) in img.shown_of(scene, &painted) {
+        let paint = scene.paint_of(t);
+        let Some(corners) = scene.corners_of(t).filter(|_| paint != 0) else { continue };
+        if !crate::component_geometry::facing(view3d::cross(view3d::sub(corners[1], corners[0]), view3d::sub(corners[2], corners[0])), back)
+        {
+            continue;
+        }
+        groups.entry((owner, paint)).or_default().insert(t);
+    }
+    let flat = |p: [f64; 3]| P2(view3d::dot(p, right), view3d::dot(p, up));
+    for ((_, paint), on) in groups {
+        let material = m.materials.values().nth((paint as usize).saturating_sub(1));
+        let Some(pattern) = material.and_then(|x| x.surface_pattern.as_ref()).and_then(|n| m.fill_patterns.get(n)) else {
+            continue;
+        };
+        if pattern.is_solid() {
+            continue;
+        }
+        let k = match pattern.target {
+            crate::fills::Target::Drafting => sheet::DENSITY / cam.scale,
+            crate::fills::Target::Model => 1.0,
+        };
+        if pattern.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * cam.scale < 1.0 {
+            continue;
+        }
+        for &t in &on {
+            let Some(corners) = scene.corners_of(t) else { continue };
+            let ring: Vec<P2> = corners.iter().map(|p| flat(*p)).collect();
+            let Some((lo, hi)) = bounds(&ring) else { continue };
+            let Some(strokes) = crate::fills::strokes_placed(pattern, &[ring], k, (lo, hi), 50_000, (P2(0.0, 0.0), 0.0)) else { continue };
+            let at = |q: P2| {
+                let (x, y, _) = cam.project(view3d::add(view3d::mul(right, q.0), view3d::mul(up, q.1)));
+                (x, y)
+            };
+            for [a, b] in strokes {
+                img.ink(at(a), at(b), &on, FAINT);
+            }
+        }
+    }
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line, as [`section_image`] draws it from
@@ -3162,15 +3223,19 @@ pub fn section_picture_kept_cancellable(
     }
     let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view), kept, cancelled)?;
     let detail = scan_detail_for(m, &cam, &look);
-    let image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
+    let mut image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
     if cancelled() {
         return None;
     }
+    painted_fronts(m, &scene, &cam, &mut image);
     // Its twin, which tests hold it to: the picture of the scene made whole.
     #[cfg(test)]
     {
         let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-        if let Err(e) = image.same_as(&Scene::section(m, solids, &cam, &clip, &look).cut_detailed(&cam, &clip, tints, &look, &detail)) {
+        let whole = Scene::section(m, solids, &cam, &clip, &look);
+        let mut twin = whole.cut_detailed(&cam, &clip, tints, &look, &detail);
+        painted_fronts(m, &whole, &cam, &mut twin);
+        if let Err(e) = image.same_as(&twin) {
             panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
         }
     }
@@ -3291,7 +3356,10 @@ pub fn section_picture_cancellable(
     let look = Look::of(m, id);
     let scene = Scene::section_cancellable(m, (&work.solids, &work.ranges, &work.placed, &work.boxes), &cam, &clip, &look, cancelled)?;
     let detail = scan_detail_for(m, &cam, &look);
-    let image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
+    let mut image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
+    if !cancelled() {
+        painted_fronts(m, &scene, &cam, &mut image);
+    }
     (!cancelled()).then_some(image)
 }
 
@@ -3300,13 +3368,14 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
     let (cam, clip) = section_camera(m, id, view)?;
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
-    let picture =
-        Scene::section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), &cam, &clip, &look).cut_detailed(&cam, &clip, tints, &look, &detail);
+    let scene = Scene::section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), &cam, &clip, &look);
+    let mut picture = scene.cut_detailed(&cam, &clip, tints, &look, &detail);
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
     if let Err(e) = picture.same_as(&Scene::new(m).cut_detailed(&cam, &clip, tints, &look, &detail)) {
         panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
     }
+    painted_fronts(m, &scene, &cam, &mut picture);
     Some(picture)
 }
 
@@ -5336,6 +5405,14 @@ pub(crate) fn plan_raw(
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
                 component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
+                // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
+                let seen = || {
+                    let [lo, hi] = d.view.shown();
+                    pieces.iter().any(|p| bounds(&p.outline).is_some_and(|(a, b)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1))
+                };
+                if d.detail == Detail::Fine && crate::paint::painted_at_all(m, c) && seen() {
+                    painted_tops(&mut d, m, c, &pieces, (range.cut, range.depth));
+                }
             } else {
                 pieces.clear();
             }
@@ -6316,6 +6393,45 @@ fn component_rings<'a>(
                 let from = a + u * at;
                 d.line(&[from, b], BY_CATEGORY, INK, false);
                 edge(i, from, b);
+            }
+        }
+    }
+}
+
+/// Over component `c`'s `pieces` (placed, the ones the plan draws), on each of their faces that face up within a degree, the
+/// surface pattern of the material it is painted (its own paint in the project, else the whole component's, else its
+/// family's), as a floor's top shows its own: only between the plan's cut and its depth, and not where a higher piece, or a
+/// higher face of its own piece, stands over it. An upright component's lattice starts at its family's zero and turns with
+/// it. An unpainted face, or a view's own pattern for it, shows none.
+fn painted_tops(d: &mut Drawing, m: &Model, c: &crate::model::Component, pieces: &[crate::family::Piece], (cut, depth): (f64, f64)) {
+    if pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
+        return;
+    }
+    let all = c.params.get(crate::paint::KEY).and_then(|p| p.get("all")).and_then(serde_json::Value::as_str);
+    let placed = m.component_placement(c);
+    let anchor = if placed.upright {
+        (P2(placed.origin[0], placed.origin[1]), placed.axes[0][1].atan2(placed.axes[0][0]).to_degrees())
+    } else {
+        (P2(0.0, 0.0), 0.0)
+    };
+    for u in crate::component_geometry::up_faces(pieces) {
+        let Some(p) = pieces.get(u.piece) else { continue };
+        if u.z > cut + TOL || u.z < depth - TOL || u.shown.is_empty() {
+            continue;
+        }
+        let own = c.face_paint.iter().find(|q| q.form == p.form && q.nested == p.path && q.face == u.face).map(|q| q.material.as_str());
+        let name = own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()));
+        let Some(x) = name.and_then(|n| m.materials.get(n)) else { continue };
+        let pattern = x.surface_pattern.as_ref().and_then(|n| m.fill_patterns.get(n));
+        if pattern.is_none() && x.surface == Pattern::None {
+            continue;
+        }
+        match pattern {
+            Some(pat) => fill_pattern(d, pat, &u.shown, &u.shown, FAINT, anchor),
+            None => {
+                for ring in &u.shown {
+                    surface(d, ring, x.surface, FAINT, anchor);
+                }
             }
         }
     }

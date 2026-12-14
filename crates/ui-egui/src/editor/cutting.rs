@@ -196,7 +196,10 @@ impl FamilyEditor {
         if family.forms.len() != self.forms.len() {
             return Err(t("The forms changed while they were cut: nothing was done.").to_string());
         }
+        // A cut face and its paint go away in the same undo step as the relationship.
+        family.drop_dead_paint();
         for (form, made) in self.forms.iter_mut().zip(family.forms) {
+            form.original.paint = made.paint;
             (form.original.cut_by, form.original.uncut_by, form.original.joined_by) = (made.cut_by, made.uncut_by, made.joined_by);
         }
         let (x, y) = ((a + 1).to_string(), (b + 1).to_string());

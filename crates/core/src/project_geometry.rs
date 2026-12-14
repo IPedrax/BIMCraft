@@ -88,7 +88,7 @@ fn outline(tris: &[[P3; 3]]) -> Vec<[P2; 2]> {
 }
 
 /// Subtract the live project tools in the target's local axes, preserving the origin, materials,
-/// and nested paths of the surviving pieces. A shared family build is never edited.
+/// nested paths and the face tags of every surviving triangle. A shared family build is never edited.
 pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::family::Piece]) -> Option<Vec<crate::family::Piece>> {
     if c.void_cuts.is_empty() || own.is_empty() {
         return None;
@@ -124,11 +124,14 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
             if !crate::view3d::boxes_overlap(&result.tris, v) {
                 continue;
             }
-            let tris = crate::csg::subtract(&result.tris, v, &mut meter).ok()?;
+            // The walls of a project hole inherit the target material, with no authored family face key.
+            let hole = vec![u32::MAX; v.len()];
+            let (tris, tags) = crate::csg::subtract_tagged(&result.tris, &result.faces, v, &hole, &mut meter).ok()?;
             if tris == result.tris {
                 continue;
             }
             changed = true;
+            result.faces = if piece.faces.is_empty() { Vec::new() } else { tags };
             result.caps = tris.len();
             result.round = false;
             (result.bottom, result.top) =

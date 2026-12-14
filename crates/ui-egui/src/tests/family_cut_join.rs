@@ -347,6 +347,69 @@ fn the_tools_work_in_an_elevation_and_in_3d() {
     assert_eq!(family(&h).forms[0].joined_by.len(), 1, "{}", status(&h));
 }
 
+fn painted_cut() -> Harness<'static, BimApp> {
+    let source = cutters();
+    let mut definition: serde_json::Value = serde_json::from_str(source.strip_prefix("family ").unwrap()).unwrap();
+    definition["forms"][0]["paint"] = json!([{"face": {"cut": V, "face": "end"}, "material": "Concrete"}]);
+    let (mut h, _) = open(&format!("family {definition}"), "Movers");
+    view(&mut h, Some(Which::Plan));
+    h
+}
+
+#[test]
+fn reordering_or_deleting_a_void_drops_the_cut_faces_paint_until_undo() {
+    use super::family_properties::browser_menu;
+    let mut h = painted_cut();
+    let before = family(&h).forms[0].paint.clone();
+    assert_eq!(before.len(), 1);
+    browser_menu(&mut h, "3. Extrusion (void)", "Move Up");
+    assert_eq!(family(&h).forms[0].paint, before, "the void still cuts the first solid");
+    browser_menu(&mut h, "2. Extrusion (void)", "Delete");
+    assert!(family(&h).forms[0].paint.is_empty());
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(family(&h).forms[0].paint, before);
+    browser_menu(&mut h, "2. Extrusion (void)", "Move Up");
+    assert!(family(&h).forms[1].paint.is_empty());
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(family(&h).forms[0].paint, before);
+    browser_menu(&mut h, "2. Extrusion (void)", "Move Up");
+    browser_menu(&mut h, "1. Extrusion (void)", "Move Down");
+    assert_eq!(family(&h).cutters(0), vec![1]);
+    assert!(family(&h).forms[0].paint.is_empty(), "a new cut starts unpainted");
+}
+
+#[test]
+fn uncut_and_undo_remove_and_restore_the_cut_faces_paint_in_one_step() {
+    let mut h = painted_cut();
+    let before = family(&h).forms[0].paint.clone();
+    assert_eq!(before.len(), 1);
+    run(&mut h, "Uncut Geometry");
+    click_family(&mut h, ON_A);
+    row(&mut h, 3, "Extrusion (void)");
+    assert!(family(&h).forms[0].paint.is_empty());
+    assert_eq!(steps(&h), 1);
+    h.state_mut().family_undo();
+    h.run();
+    assert_eq!(family(&h).forms[0].paint, before);
+    assert_eq!(family(&h).cutters(0), vec![2]);
+}
+
+#[test]
+fn painting_and_cutting_let_go_of_the_previous_tool_and_its_first_pick() {
+    let mut h = plan();
+    shortcut(&mut h, "GU");
+    click_family(&mut h, ON_A);
+    assert!(editor(&h).views.cutting.unwrap().first.is_some());
+    run(&mut h, "Paint");
+    assert_eq!(editor(&h).views.painting, Some(false));
+    assert!(editor(&h).views.cutting.is_none());
+    run(&mut h, "Join Geometry");
+    assert!(editor(&h).views.painting.is_none());
+    assert!(editor(&h).views.cutting.unwrap().first.is_none());
+}
+
 #[test]
 fn the_geometry_panels_buttons_drop_down_the_tools() {
     let mut h = plan();

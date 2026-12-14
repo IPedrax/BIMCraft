@@ -597,31 +597,71 @@ fn a_plan_picks_the_host_then_b_then_c() {
     assert_eq!(d.pick_all(at, 3.0), vec![host, handle, knob]);
 }
 
-/// Where a host's shared nested instances can't be worked out for a while (here its nested family has lost the type the
-/// instance shows), their elements and the tags on them are kept as they were, not taken away; once they work out again they
-/// follow, and only an instance really gone takes its element away.
+/// Where some of a host's shared nested instances can't be worked out for a while (here the handle's family has lost the type
+/// it shows), their elements and the tags on them are kept as they were, while the others (a knob) are worked out as usual;
+/// a failing instance of a family that isn't shared (a shelf) holds nothing up. Once they work out again they follow; read
+/// from a file meanwhile, they aren't made, but their tags stay and find them once they are; and only an instance really gone
+/// takes its element away.
 #[test]
 fn elements_that_cant_be_worked_out_for_now_are_kept_with_their_tags() {
-    let (mut s, _) = cabinet(true);
-    let (id, before) = nested(&s.model)[0].clone();
-    let tag = run(&mut s, "tag", json!({"ids": [id]}))["ids"][0].as_u64().unwrap();
+    let (mut s, host) = cabinet(true);
+    let knob = json!({"category": "generic", "shared": true, "types": {"K": {}}, "forms": [{"profile": [[0, 0], [10, 0], [10, 10], [0, 10]], "to": 10}]});
+    let shelf =
+        json!({"category": "furniture", "types": {"S": {}}, "forms": [{"profile": [[0, 0], [100, 0], [100, 50], [0, 50]], "to": 10}]});
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": knob, "name": "Knob"}}));
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": shelf, "name": "Shelf"}}));
+    run(&mut s, "family", json!({"name": "Cabinet", "nested_instance": {"family": "Knob", "type": "K", "at": [300, 50]}}));
+    run(&mut s, "family", json!({"name": "Cabinet", "nested_instance": {"family": "Shelf", "type": "S", "at": [0, 0], "offset": 400}}));
+    let of = |m: &Model, family: &str| nested(m).into_iter().find(|(_, n)| n.family == family);
+    let (handle, before) = of(&s.model, "Handle").unwrap();
+    let handle_guid = s.model.guid(handle);
+    let tag = run(&mut s, "tag", json!({"ids": [handle]}))["ids"][0].as_u64().unwrap();
+    let tag_guid = s.model.guid(tag);
+    let kept = s.model.families["Cabinet"].clone();
+    let break_type = |m: &mut Model, nested: &str| {
+        let f = m.families.get_mut("Cabinet").unwrap();
+        let n = f.nested.iter_mut().find(|n| n.name == nested).unwrap();
+        let t = n.family.types.pop_first().unwrap().1;
+        n.family.types.insert("Other".into(), t);
+    };
+    let moved = |m: &mut Model, by: f64| {
+        let Some(Element::Component(c)) = m.elements.get_mut(host) else { panic!("the cabinet") };
+        c.at.0 += by;
+    };
+    // A shelf, not shared, that can't be worked out holds nothing up: the handle follows its host.
     let mut m = (*s.model).clone();
-    let kept = m.families["Cabinet"].clone();
-    let cabinet = m.families.get_mut("Cabinet").unwrap();
-    let lever = cabinet.nested.iter_mut().find(|n| n.name == "Handle").unwrap();
-    let t = lever.family.types.remove("Lever").unwrap();
-    lever.family.types.insert("Other".into(), t);
-    assert!(!m.sync_nested(), "nothing changed");
-    assert!(matches!(m.elements.get(id), Some(Element::Nested(n)) if *n == before), "the element kept as it was");
-    assert!(m.elements.get(tag).is_some(), "and its tag");
-    // Worked out again, it follows.
-    m.families.insert("Cabinet".into(), kept);
-    assert!(!m.sync_nested());
-    assert!(m.elements.get(id).is_some() && m.elements.get(tag).is_some());
-    // The instance gone: its element goes, with its tag.
-    m.families.get_mut("Cabinet").unwrap().nested_instances.clear();
+    break_type(&mut m, "Shelf");
+    moved(&mut m, 1000.0);
     assert!(m.sync_nested());
-    assert!(m.elements.get(id).is_none() && m.elements.get(tag).is_none());
+    assert!(matches!(m.elements.get(handle), Some(Element::Nested(n)) if n.origin != before.origin), "the handle followed");
+    // The handle can't be worked out: kept as it was, with its tag, through a move of its host; the knob follows.
+    let mut m = (*s.model).clone();
+    break_type(&mut m, "Handle");
+    assert!(!m.sync_nested(), "nothing changed");
+    let (_, knob_before) = of(&m, "Knob").unwrap();
+    moved(&mut m, 1000.0);
+    assert!(m.sync_nested(), "the knob followed");
+    assert!(matches!(m.elements.get(handle), Some(Element::Nested(n)) if *n == before), "the handle kept as it was");
+    assert!(m.elements.get(tag).is_some(), "and its tag");
+    assert!((of(&m, "Knob").unwrap().1.origin[0] - knob_before.origin[0]).abs() > 999.0, "the knob moved with its host");
+    // Saved and read meanwhile: the handle's element isn't made, its tag stays, and both are there once it works out.
+    let (mut back, left_out) = Model::read(&m.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert!(of(&back, "Handle").is_none() && of(&back, "Knob").is_some());
+    assert!(back.elements.get(tag_guid).is_some(), "the tag is kept");
+    back.families.insert("Cabinet".into(), kept.clone());
+    assert!(back.sync_nested());
+    assert!(matches!(back.elements.get(handle_guid), Some(Element::Nested(_))), "made again, by its GUID");
+    assert!(matches!(back.elements.get(tag_guid), Some(Element::Tag(t)) if t.host == handle_guid));
+    // Worked out again, it follows the move made meanwhile.
+    m.families.insert("Cabinet".into(), kept);
+    assert!(m.sync_nested());
+    assert!(matches!(m.elements.get(handle), Some(Element::Nested(n)) if n.origin != before.origin), "it followed");
+    // The instance gone: its element goes, with its tag.
+    let f = m.families.get_mut("Cabinet").unwrap();
+    f.nested_instances.retain(|i| i.family != "Handle");
+    assert!(m.sync_nested());
+    assert!(m.elements.get(handle).is_none() && m.elements.get(tag).is_none());
 }
 
 fn err(s: &mut Session, id: &str, p: Value) -> String {
@@ -652,6 +692,12 @@ fn a_shared_nested_element_goes_only_with_its_host_and_reads_its_hosts_values() 
     let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [host, id]}));
     assert_eq!(clip["count"], json!(1), "{clip}");
     assert!(clip["left_out"].to_string().contains("part of its host"), "{clip}");
+    // Named with its host, `pin` pins the host; a tag on it alone isn't copied, saying why.
+    run(&mut s, "pin", json!({"ids": [host, id]}));
+    assert!(s.model.is_pinned(host) && !s.model.is_pinned(id));
+    run(&mut s, "unpin", json!({"ids": [host]}));
+    let tag = run(&mut s, "tag", json!({"ids": [id]}))["ids"][0].as_u64().unwrap();
+    assert!(err(&mut s, "copy", json!({"ids": [tag], "by": [1000, 0, 0]})).contains("tag on a shared nested instance"));
     // With its host: copied, the copy's own element is worked out; deleted, it goes too.
     let copied = run(&mut s, "copy", json!({"ids": [host, id], "by": [3000, 0, 0]}));
     let made: Vec<u64> = copied["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();

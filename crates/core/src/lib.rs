@@ -54,6 +54,10 @@ mod commands;
 #[cfg(test)]
 mod component_dims_tests;
 mod component_geometry;
+#[cfg(test)]
+mod component_paint_plan_tests;
+#[cfg(test)]
+mod component_paint_tests;
 pub mod conduit;
 mod constraints;
 pub mod coordinates;
@@ -117,11 +121,15 @@ mod family_constraint_tests;
 #[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
+mod family_face_tests;
+#[cfg(test)]
 mod family_model_line_view_tests;
 #[cfg(test)]
 mod family_nested_tests;
 #[cfg(test)]
 mod family_options_tests;
+#[cfg(test)]
+mod family_paint_tests;
 #[cfg(test)]
 mod family_parameter_tests;
 #[cfg(test)]
