@@ -60,3 +60,53 @@ fn paint_paints_the_face_of_a_component_clicked_in_3d_and_remove_paint_takes_it_
     click_at(&mut h, top);
     assert!(field(&h, id, "params").is_null(), "{}", h.state().status.text);
 }
+
+/// An adaptive component's pieces are of no form of its family: Paint on it paints all of it, as it always did, not a face of
+/// no form, which the command would refuse.
+#[test]
+fn paint_on_an_adaptive_component_paints_all_of_it() {
+    let panel =
+        serde_json::to_string(&json!({"name": "Panel", "types": {"A": {}}, "adaptive": bimcraft_core::adaptive::four_point_panel()}))
+            .unwrap();
+    let mut h = app(&format!(
+        "material {{\"name\": \"Red\", \"color\": [220, 30, 30]}}\nfamily {panel}\ncomponent {{\"family\": \"Panel\", \"at\": [0, 0]}}"
+    ));
+    press(&mut h, "Default 3D View");
+    topmost(&mut h, "Modify");
+    h.state_mut().paint_material = "Red".into();
+    press(&mut h, "Paint");
+    let (id, c) = the_component(&h);
+    let pieces = h.state().session.model.component_pieces(&c);
+    let t = pieces.iter().flat_map(|p| p.tris.iter()).next().expect("a triangle").to_owned();
+    let mid = std::array::from_fn(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+    let at = h.state().screen3(mid);
+    click_at(&mut h, at);
+    assert!(the_component(&h).1.face_paint.is_empty(), "{}", h.state().status.text);
+    assert_eq!(field(&h, id, "params")["Paint"]["all"], json!("Red"), "{}", h.state().status.text);
+}
+
+#[test]
+fn paint_on_an_imported_mesh_paints_the_whole_component() {
+    let file = std::env::temp_dir().join(format!("bimcraft-imported-paint-{}.obj", std::process::id()));
+    std::fs::write(&file, "o Imported\nv 0 0 0\nv 1000 0 0\nv 0 500 0\nf 1 2 3\n").unwrap();
+    let mut h = app(r#"material {"name": "Red", "color": [220, 30, 30]}"#);
+    let imported = h.state_mut().session.execute("import_mesh", &json!({"path": file, "units": "mm", "up": "z"}));
+    std::fs::remove_file(file).unwrap();
+    imported.unwrap();
+    press(&mut h, "Default 3D View");
+    topmost(&mut h, "Modify");
+    h.state_mut().paint_material = "Red".into();
+    press(&mut h, "Paint");
+    let (id, c) = the_component(&h);
+    let pieces = h.state().session.model.component_pieces(&c);
+    assert!(!pieces[0].form.is_nil(), "imported forms receive GUIDs from library sync");
+    let t = pieces[0].tris[0];
+    let mid = std::array::from_fn(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+    let at = h.state().screen3(mid);
+    click_at(&mut h, at);
+    assert!(the_component(&h).1.face_paint.is_empty(), "{}", h.state().status.text);
+    assert_eq!(field(&h, id, "params")["Paint"]["all"], json!("Red"), "{}", h.state().status.text);
+    press(&mut h, "Remove Paint");
+    click_at(&mut h, at);
+    assert!(field(&h, id, "params").is_null(), "{}", h.state().status.text);
+}

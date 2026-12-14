@@ -160,7 +160,12 @@ pub fn edge_owner(form: Guid, key: &FormFace) -> Option<Guid> {
 pub fn edges_moved(now: &crate::family::Family, before: Option<&crate::family::Family>, p: &FacePaint) -> bool {
     let Some(owner) = edge_owner(p.form, &p.face) else { return false };
     let print = |f: &crate::family::Family| f.family_at(&p.nested).and_then(|g| g.edge_print(owner));
-    before.and_then(print) != print(now)
+    // A family, or a form of it, new in the command (Insert from File bringing it, a load) had no lines to move: whether its
+    // face is there at all is `face_alive`'s to say.
+    match before.and_then(print) {
+        Some(was) => print(now).is_none_or(|is| is != was),
+        None => false,
+    }
 }
 
 impl Model {

@@ -28,6 +28,34 @@ pub fn unread_paint(f: &mut serde_json::Value) {
     }
 }
 
+impl Form {
+    /// Face keys that the form can supply before cutting. An edge number counts only profile lines,
+    /// skipping the revolve axis. A blend's unnamed top lines can make unkeyed sides.
+    fn has_original_face(&self, key: &FormFace) -> bool {
+        if !self.mesh.is_empty() {
+            return matches!(key, FormFace::All);
+        }
+        let profile = self.sweep.as_ref().map_or(&self.sketch, |s| &s.profile);
+        let top = self.sweep.as_ref().map_or(&self.top, |s| &s.end);
+        match key {
+            FormFace::Start | FormFace::End => true,
+            FormFace::Side { line, along } => {
+                let on_profile = !line.is_nil() && profile.iter().any(|l| !l.axis && l.guid == *line);
+                on_profile
+                    && match (self.sweep.as_ref(), along) {
+                        (None, _) => along.is_none(),
+                        (Some(_), Some(g)) => !g.is_nil() && self.sketch.iter().any(|l| l.guid == *g),
+                        (Some(_), None) => self.sketch.iter().any(|l| l.guid.is_nil()),
+                    }
+            }
+            FormFace::TopSide(line) => !line.is_nil() && top.iter().any(|l| l.guid == *line),
+            FormFace::Edge(k) => profile.iter().filter(|l| !l.axis).nth(*k).is_some_and(|l| l.guid.is_nil()),
+            FormFace::All => top.iter().any(|l| l.guid.is_nil()),
+            FormFace::Cut { .. } => false,
+        }
+    }
+}
+
 impl Family {
     /// What form `form` paints each of `keys`, its material parameters read in `values`, as a built piece names them; empty
     /// where it paints none of them.
@@ -43,13 +71,10 @@ impl Family {
     }
 
     /// Whether `form`'s paint is sound: at most [`MAX_PAINT`] faces, each once, each a material (`material_ok` asks of one of
-    /// the library), on a solid form.
+    /// the library). A void's paint is dead, not wrong: it is dropped as a face that is gone is ([`Family::has_face`]).
     pub(crate) fn check_paint(&self, form: &Form, who: &str, material_ok: &dyn Fn(&str, &str) -> Result<(), String>) -> Result<(), String> {
         if form.paint.is_empty() {
             return Ok(());
-        }
-        if form.void {
-            return Err(format!("{who}: a void is never seen, so it takes no paint; take its `paint` away"));
         }
         if form.paint.len() > MAX_PAINT {
             return Err(format!("{who}: it paints {} faces, more than {MAX_PAINT}", form.paint.len()));
@@ -70,33 +95,21 @@ impl Family {
         Ok(())
     }
 
-    /// Whether form `i` still has face `key`, read from the family alone, with no build: a side's line (and the path line it
-    /// goes along) is still a line of the form; an edge's place is still in its lines; a cut's void still cuts it (one listed
-    /// after it that cuts forms) and still has the face it names; a cap or the whole form always. What a build makes
-    /// hangs on a placed instance's values too, so a face that only some instances have keeps its paint: paint on one that
-    /// none has paints nothing.
+    /// Whether form `i` can still have this face. Check the role of each line, so a profile line
+    /// that becomes a sweep path does not keep its old side paint. A face present only at some
+    /// parameter values still has its key.
     pub fn has_face(&self, i: usize, key: &FormFace) -> bool {
-        self.has_face_in(i, key, 0)
-    }
-
-    fn has_face_in(&self, i: usize, key: &FormFace, depth: usize) -> bool {
-        let Some(form) = self.forms.get(i) else { return false };
-        let line = |g: &Guid| !g.is_nil() && form.all_lines().any(|l| l.guid == *g);
+        let Some(form) = self.forms.get(i).filter(|f| !f.void) else { return false };
         match key {
-            FormFace::Start | FormFace::End | FormFace::All => true,
-            FormFace::Side { line: l, along } => line(l) && along.as_ref().is_none_or(line),
-            FormFace::TopSide(t) => line(t),
-            FormFace::Edge(k) => *k < form.all_lines().count(),
             FormFace::Cut { by, face } => {
-                // A key is as deep as the cuts that made it, never deeper than the family's forms.
-                if depth > self.forms.len() || by.is_nil() {
-                    return false;
-                }
-                let Some(m) = self.forms.iter().position(|f| f.guid == *by) else { return false };
-                // A void listed after it that cuts forms cuts it.
-                let cuts = !form.void && m > i && self.forms[m].void && self.forms[m].cuts().forms();
-                cuts && self.has_face_in(m, face, depth + 1)
+                !by.is_nil()
+                    && self.forms[i + 1..]
+                        .iter()
+                        .any(|cutter| cutter.guid == *by && cutter.void && cutter.cuts().forms() && cutter.has_original_face(face))
             }
+            // A cutter with no GUID leaves a surface with no more specific key.
+            FormFace::All if self.forms[i + 1..].iter().any(|f| f.void && f.cuts().forms() && f.guid.is_nil()) => true,
+            _ => form.has_original_face(key),
         }
     }
 
@@ -109,41 +122,6 @@ impl Family {
                 .map(|l| if l.guid.is_nil() { serde_json::to_string(l).unwrap_or_default() } else { l.guid.to_string() })
                 .collect(),
         )
-    }
-
-    /// Its forms' paint, and its nested families', that names a GUID-less line by its place (`{"edge": i}`) in a form whose
-    /// lines it has otherwise than `before` had them ([`crate::paint::edges_moved`]'s rule), taken away;
-    /// what went, as JSON pointers from the family.
-    pub fn drop_moved_edges(&mut self, before: &Family) -> Vec<String> {
-        let moved: Vec<Vec<bool>> = self
-            .forms
-            .iter()
-            .map(|f| {
-                f.paint
-                    .iter()
-                    .map(|p| crate::paint::edge_owner(f.guid, &p.face).is_some_and(|g| self.edge_print(g) != before.edge_print(g)))
-                    .collect()
-            })
-            .collect();
-        let mut gone = Vec::new();
-        for (i, (form, moved)) in self.forms.iter_mut().zip(moved).enumerate() {
-            let mut k = 0;
-            form.paint.retain(|_| {
-                k += 1;
-                let go = moved.get(k - 1).copied().unwrap_or(false);
-                if go {
-                    gone.push(format!("/forms/{i}/paint/{}", k - 1));
-                }
-                !go
-            });
-        }
-        for (i, n) in self.nested.iter_mut().enumerate() {
-            if let Some(was) = before.nested_family(&n.name).filter(|_| n.family.painted()) {
-                let was = was.family.clone();
-                gone.extend(n.family.drop_moved_edges(&was).into_iter().map(|p| format!("/nested/{i}/family{p}")));
-            }
-        }
-        gone
     }
 
     /// Whether any of its forms, or of the families it nests, is painted.
@@ -160,11 +138,28 @@ impl Family {
     /// [`Family::drop_dead_paint`], and paint whose material is neither one `known` (the library's) nor a material parameter
     /// of its family taken away too, as a file is read: each said by its place in the list as the file had it.
     pub fn drop_paint(&mut self, known: &dyn Fn(&str) -> bool) -> Vec<String> {
+        self.drop_paint_since(None, known)
+    }
+
+    /// Check dead faces and moved edges against the same list. Each reported slot is its place
+    /// before the cleanup, even when both kinds of paint disappear in one edit.
+    pub(crate) fn drop_paint_since(&mut self, before: Option<&Family>, known: &dyn Fn(&str) -> bool) -> Vec<String> {
         let params: BTreeSet<String> = self.parameters.iter().filter(|q| q.kind == Kind::Material).map(|q| q.name.clone()).collect();
         let keep: Vec<Vec<bool>> = (0..self.forms.len())
             .map(|i| {
                 let ok = |m: &str| params.contains(m) || known(m);
-                self.forms[i].paint.iter().map(|p| self.has_face(i, &p.face) && ok(&p.material)).collect()
+                let form = &self.forms[i];
+                form.paint
+                    .iter()
+                    .map(|p| {
+                        let moved = || {
+                            crate::paint::edge_owner(form.guid, &p.face)
+                                .and_then(|owner| Some((owner, before?.edge_print(owner)?)))
+                                .is_some_and(|(owner, was)| self.edge_print(owner).is_none_or(|now| now != was))
+                        };
+                        self.has_face(i, &p.face) && ok(&p.material) && !moved()
+                    })
+                    .collect()
             })
             .collect();
         let mut gone = Vec::new();
@@ -181,7 +176,8 @@ impl Family {
         }
         for (i, n) in self.nested.iter_mut().enumerate() {
             if n.family.painted() {
-                gone.extend(n.family.drop_paint(known).into_iter().map(|p| format!("/nested/{i}/family{p}")));
+                let was = before.and_then(|f| f.nested_family(&n.name)).map(|n| &n.family);
+                gone.extend(n.family.drop_paint_since(was, known).into_iter().map(|p| format!("/nested/{i}/family{p}")));
             }
         }
         gone

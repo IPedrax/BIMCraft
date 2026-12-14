@@ -1656,7 +1656,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
 }
 
 /// Boxes `(lo, hi)` by cells of a grid, to find those within `past` of one another without asking each of every other.
-struct BoxGrid<'a> {
+pub(crate) struct BoxGrid<'a> {
     boxes: &'a [(P2, P2)],
     past: f64,
     side: f64,
@@ -1669,7 +1669,7 @@ impl<'a> BoxGrid<'a> {
     /// The most cells one box goes in.
     const MAX_CELLS: i64 = 256;
 
-    fn new(boxes: &'a [(P2, P2)], past: f64) -> BoxGrid<'a> {
+    pub(crate) fn new(boxes: &'a [(P2, P2)], past: f64) -> BoxGrid<'a> {
         // Cells about as big as a box is, by the median of their larger sides.
         let mut sides: Vec<f64> =
             boxes.iter().map(|(lo, hi)| (hi.0 - lo.0).max(hi.1 - lo.1)).filter(|s| s.is_finite() && *s >= 0.0).collect();
@@ -1704,7 +1704,7 @@ impl<'a> BoxGrid<'a> {
 
     /// The boxes but `i` within `past` of box `i`, and perhaps others near, in order: those in a cell it reaches, and the
     /// big ones (with box `i` big, every one).
-    fn near(&self, i: usize) -> Vec<usize> {
+    pub(crate) fn near(&self, i: usize) -> Vec<usize> {
         let Some(b) = self.boxes.get(i) else { return Vec::new() };
         let mut found: Vec<usize> = match self.cells_of(b) {
             Some([x0, y0, x1, y1]) => {
@@ -5391,6 +5391,7 @@ pub(crate) fn plan_raw(
     // the cut plane and over the view depth, or over the cut and under the top where a plan shows its category there
     // (casework, generic models); and the symbols of those on its level.
     d.stage(stage::COMPONENT);
+    let mut painted = PaintedTops::default();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         let Element::Component(c) = e else { continue };
         d.drawing(Some(id));
@@ -5403,6 +5404,7 @@ pub(crate) fn plan_raw(
                     underlay.insert(id);
                 }
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
+                let piece_count = pieces.len();
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
                 component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
                 // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
@@ -5411,7 +5413,9 @@ pub(crate) fn plan_raw(
                     pieces.iter().any(|p| bounds(&p.outline).is_some_and(|(a, b)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1))
                 };
                 if d.detail == Detail::Fine && crate::paint::painted_at_all(m, c) && seen() {
-                    painted_tops(&mut d, m, c, &pieces, (range.cut, range.depth));
+                    // A project cut changes this occurrence's geometry even when it leaves the piece count alone.
+                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then_some(&mut components);
+                    painted.draw(&mut d, m, local, c, &pieces, (range.cut, range.depth));
                 }
             } else {
                 pieces.clear();
@@ -6357,10 +6361,19 @@ fn component_rings<'a>(
     no_fill: bool,
     mut edge: impl FnMut(usize, P2, P2),
 ) {
+    // An opening in an upper form exposes both the outlines and the pattern of what lies below.
+    // Split only the perforated silhouettes and share them between both visibility tests.
+    let perforated: Vec<_> =
+        outlines.clone().filter(|(_, _, holes, _)| !holes.is_empty()).map(|(i, r, h, z)| (i, less_holes(vec![r.to_vec()], h), z)).collect();
+    let covers = outlines
+        .clone()
+        .filter(|(_, _, holes, _)| holes.is_empty())
+        .map(|(i, r, _, z)| (i, r, z))
+        .chain(perforated.iter().flat_map(|(i, rings, z)| rings.iter().map(move |r| (*i, r.as_slice(), *z))));
     if !no_fill && pattern_style(d, false).is_some() {
         for (_, ring, holes, top) in outlines.clone() {
-            let own = holes.iter().fold(vec![ring.to_vec()], |rings, h| walls::minus(&rings, h));
-            let visible = outlines.clone().filter(|&(_, _, _, z)| z > top + 1e-6).fold(own, |rings, (_, r, _, _)| walls::minus(&rings, r));
+            let own = less_holes(vec![ring.to_vec()], holes);
+            let visible = covers.clone().filter(|&(_, _, z)| z > top + 1e-6).fold(own, |rings, (_, r, _)| walls::minus(&rings, r));
             override_patterns(d, m, &visible, false, (P2(0.0, 0.0), 0.0));
         }
     }
@@ -6372,10 +6385,10 @@ fn component_rings<'a>(
                 continue;
             }
             let u = (b - a) * (1.0 / len);
-            let mut hidden: Vec<(f64, f64)> = outlines
+            let mut hidden: Vec<(f64, f64)> = covers
                 .clone()
-                .filter(|&(j, _, _, z)| j != i && z > top + 1e-6)
-                .flat_map(|(_, r, _, _)| view3d::crossings(r, a, u))
+                .filter(|&(j, _, z)| j != i && z > top + 1e-6)
+                .flat_map(|(_, r, _)| view3d::crossings(r, a, u))
                 .map(|(s0, s1)| (s0.max(0.0), s1.min(len)))
                 .filter(|(s0, s1)| s1 > s0)
                 .collect();
@@ -6398,39 +6411,133 @@ fn component_rings<'a>(
     }
 }
 
-/// Over component `c`'s `pieces` (placed, the ones the plan draws), on each of their faces that face up within a degree, the
-/// surface pattern of the material it is painted (its own paint in the project, else the whole component's, else its
-/// family's), as a floor's top shows its own: only between the plan's cut and its depth, and not where a higher piece, or a
-/// higher face of its own piece, stands over it. An upright component's lattice starts at its family's zero and turns with
-/// it. An unpainted face, or a view's own pattern for it, shows none.
-fn painted_tops(d: &mut Drawing, m: &Model, c: &crate::model::Component, pieces: &[crate::family::Piece], (cut, depth): (f64, f64)) {
-    if pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
-        return;
+#[derive(Clone, Copy)]
+enum PaintedSurface<'a> {
+    Named(&'a crate::fills::FillPattern),
+    Hatch(Pattern),
+}
+
+type PaintedFaces<'a> = Vec<(PaintedSurface<'a>, Vec<Vec<P2>>)>;
+type PaintedFaceKey<'a> = (Guid, &'a [Guid], &'a crate::family::FormFace, &'a str);
+type PaintedTopsKey<'a> = (crate::component_geometry::Key, u64, Option<&'a str>, Vec<PaintedFaceKey<'a>>);
+
+/// Visible patterned surfaces for copies of an upright shape in this plan pass. Their rings are in family coordinates.
+/// The view range and materials are fixed for the pass. The base and occurrence paint can differ among copies.
+#[derive(Default)]
+struct PaintedTops<'a> {
+    shared: BTreeMap<PaintedTopsKey<'a>, PaintedFaces<'a>>,
+    points: usize,
+}
+
+impl<'a> PaintedTops<'a> {
+    const MAX_SHAPES: usize = 128;
+    const MAX_POINTS: usize = 64_000;
+
+    /// Draw at Fine detail, from this component's own lattice when it is upright. A foreground override replaces paint.
+    fn draw(
+        &mut self,
+        d: &mut Drawing,
+        m: &'a Model,
+        local: Option<&mut crate::component_geometry::Components<'a>>,
+        c: &'a crate::model::Component,
+        pieces: &[crate::family::Piece],
+        range: (f64, f64),
+    ) {
+        if pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
+            return;
+        }
+        let all = c.params.get(crate::paint::KEY).and_then(|p| p.get("all")).and_then(serde_json::Value::as_str);
+        let placed = m.component_placement(c);
+        let anchor = if placed.upright {
+            (P2(placed.origin[0], placed.origin[1]), placed.axes[0][1].atan2(placed.axes[0][0]).to_degrees())
+        } else {
+            (P2(0.0, 0.0), 0.0)
+        };
+        // Missing forms alter coverage. A tilted shape's local normals, projections and heights also differ from the plan's.
+        if let Some(components) = local
+            && placed.upright
+            && placed.axes[2] == [0.0, 0.0, 1.0]
+            && placed.axes[..2].iter().all(|axis| axis[2] == 0.0)
+        {
+            let overrides = c.face_paint.iter().map(|p| (p.form, p.nested.as_slice(), &p.face, p.material.as_str())).collect();
+            let key = (m.shape_key(c), placed.origin[2].to_bits(), all, overrides);
+            if let Some(faces) = self.shared.get(&key) {
+                Self::ink(d, faces, anchor, Some(&placed));
+                return;
+            }
+            if self.shared.len() < Self::MAX_SHAPES && self.points < Self::MAX_POINTS {
+                let faces = Self::faces(m, c, components.local(c), range, all, placed.origin[2]);
+                Self::ink(d, &faces, anchor, Some(&placed));
+                let points = faces.iter().flat_map(|(_, rings)| rings).map(Vec::len).sum::<usize>();
+                if points <= Self::MAX_POINTS - self.points {
+                    self.shared.insert(key, faces);
+                    self.points += points;
+                }
+                return;
+            }
+        }
+        let faces = Self::faces(m, c, pieces, range, all, 0.0);
+        Self::ink(d, &faces, anchor, None);
     }
-    let all = c.params.get(crate::paint::KEY).and_then(|p| p.get("all")).and_then(serde_json::Value::as_str);
-    let placed = m.component_placement(c);
-    let anchor = if placed.upright {
-        (P2(placed.origin[0], placed.origin[1]), placed.axes[0][1].atan2(placed.axes[0][0]).to_degrees())
-    } else {
-        (P2(0.0, 0.0), 0.0)
-    };
-    for u in crate::component_geometry::up_faces(pieces) {
-        let Some(p) = pieces.get(u.piece) else { continue };
-        if u.z > cut + TOL || u.z < depth - TOL || u.shown.is_empty() {
-            continue;
-        }
-        let own = c.face_paint.iter().find(|q| q.form == p.form && q.nested == p.path && q.face == u.face).map(|q| q.material.as_str());
-        let name = own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()));
-        let Some(x) = name.and_then(|n| m.materials.get(n)) else { continue };
-        let pattern = x.surface_pattern.as_ref().and_then(|n| m.fill_patterns.get(n));
-        if pattern.is_none() && x.surface == Pattern::None {
-            continue;
-        }
-        match pattern {
-            Some(pat) => fill_pattern(d, pat, &u.shown, &u.shown, FAINT, anchor),
-            None => {
-                for ring in &u.shown {
-                    surface(d, ring, x.surface, FAINT, anchor);
+
+    /// Resolve material and view range before doing the visibility work. Faces without a pattern still occlude lower faces.
+    fn faces(
+        m: &'a Model,
+        c: &crate::model::Component,
+        pieces: &[crate::family::Piece],
+        (cut, depth): (f64, f64),
+        all: Option<&str>,
+        base: f64,
+    ) -> PaintedFaces<'a> {
+        crate::component_geometry::up_faces(pieces, base, |u| {
+            let z = base + u.z;
+            if z > cut + TOL || z < depth - TOL {
+                return None;
+            }
+            let p = &pieces[u.piece];
+            let own = c.face_paint.iter().find(|q| q.form == p.form && q.nested == p.path && q.face == u.face).map(|q| q.material.as_str());
+            let name = own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()))?;
+            let x = m.materials.get(name)?;
+            if let Some(pattern) = x.surface_pattern.as_ref().and_then(|name| m.fill_patterns.get(name)) {
+                Some((PaintedSurface::Named(pattern), pattern.is_solid()))
+            } else {
+                (x.surface != Pattern::None).then_some((PaintedSurface::Hatch(x.surface), true))
+            }
+        })
+    }
+
+    fn ink(d: &mut Drawing, faces: &PaintedFaces<'_>, anchor: (P2, f64), placement: Option<&crate::hosting::Placement>) {
+        for (pattern, rings) in faces {
+            let placed;
+            let rings = if let Some(placement) = placement {
+                placed = rings
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .map(|&P2(x, y)| {
+                                let [x, y, _] = placement.place([x, y, 0.0]);
+                                P2(x, y)
+                            })
+                            .collect()
+                    })
+                    .collect::<Vec<Vec<P2>>>();
+                &placed
+            } else {
+                rings
+            };
+            match pattern {
+                PaintedSurface::Named(pat) => fill_pattern(d, pat, rings, rings, FAINT, anchor),
+                PaintedSurface::Hatch(Pattern::Solid) => {
+                    let window = d.view.shown();
+                    let pieces: Vec<_> = rings.iter().map(|ring| hatch_in_view(ring, window)).filter(|ring| ring.len() >= 3).collect();
+                    let part = std::mem::replace(&mut d.part, Part::Pattern);
+                    d.fill(&pieces, FAINT);
+                    d.part = part;
+                }
+                PaintedSurface::Hatch(pattern) => {
+                    for ring in rings {
+                        surface(d, ring, *pattern, FAINT, anchor);
+                    }
                 }
             }
         }
@@ -6969,12 +7076,15 @@ fn hatch(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, gap:
     d.part = part;
 }
 
+fn hatch_in_view(ring: &[P2], [lo, hi]: [P2; 2]) -> Vec<P2> {
+    [(P2(1.0, 0.0), lo.0), (P2(-1.0, 0.0), -hi.0), (P2(0.0, 1.0), lo.1), (P2(0.0, -1.0), -hi.1)]
+        .into_iter()
+        .fold(ring.to_vec(), |r, (n, k)| geom::clip(&r, |q| q.dot(n) - k))
+}
+
 fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, gap: f64, origin: P2) {
     // The box the view shows, whole however it is turned.
-    let [lo, hi] = d.view.shown();
-    let ring = [(P2(1.0, 0.0), lo.0), (P2(-1.0, 0.0), -hi.0), (P2(0.0, 1.0), lo.1), (P2(0.0, -1.0), -hi.1)]
-        .into_iter()
-        .fold(ring.to_vec(), |r, (n, k)| geom::clip(&r, |q| q.dot(n) - k));
+    let ring = hatch_in_view(ring, d.view.shown());
     if ring.len() < 3 || pattern == Pattern::None {
         return;
     }
@@ -10157,6 +10267,35 @@ mod tests {
     use crate::units::Units;
 
     #[test]
+    fn component_plan_edge_callback_shows_a_lower_form_through_a_project_opening() {
+        let mut s = Session::new();
+        s.script(
+            r#"family {"name":"Two heights","types":{"A":{}},"forms":[{"profile":[[0,0],[1000,0],[1000,600],[0,600]],"from":200,"to":400},{"profile":[[0,250],[1000,250],[1000,350],[0,350]],"from":0,"to":100}]}
+family {"name":"Cutter","types":{"A":{}},"options":{"cut_with_voids_when_loaded":true},"forms":[{"void":true,"cuts":"host","profile":[[300,100],[700,100],[700,500],[300,500]],"from":150,"to":450}]}
+component {"family":"Two heights","at":[0,0]}
+component {"family":"Cutter","at":[0,0]}"#,
+        )
+        .unwrap();
+        let id = |family| {
+            s.model.elements.iter().find_map(|(&id, e)| matches!(e, Element::Component(c) if c.family == family).then_some(id)).unwrap()
+        };
+        let (target, cutter) = (id("Two heights"), id("Cutter"));
+        s.execute("cut_geometry", &serde_json::json!({"target": target, "cutter": cutter})).unwrap();
+        let Some(Element::Component(c)) = s.model.elements.get(target) else { panic!("expected the cut component") };
+        let mut d = Drawing::new(View { cx: 500.0, cy: 300.0, scale: 0.5, width: 800, height: 600, angle: 0.0 });
+        d.owner = Some(target);
+        let mut strokes = Vec::new();
+        component(&mut d, &s.model, &s.model.component_pieces(c), false, |i, a, b| {
+            if i == 1 {
+                strokes.push((a, b));
+            }
+        });
+        let shown = |x| strokes.iter().any(|&(a, b)| geom::dist_to_segment(P2(x, 250.0), a, b) < 1e-4);
+        assert!(shown(500.0), "the opening exposes the lower form's edge");
+        assert!(!shown(150.0) && !shown(850.0), "the upper solid hides the rest of the edge");
+    }
+
+    #[test]
     fn component_plan_edge_callback_keeps_the_same_piece_for_both_sides_of_a_project_cut() {
         let mut s = Session::new();
         s.script(
@@ -10183,6 +10322,38 @@ component {"family":"Cutter","at":[0,0]}"#,
         {
             let owner = strokes.iter().position(|edges| edges.iter().any(|&(a, b)| geom::dist_to_segment(p, a, b) < 1e-4));
             assert_eq!(owner, expected, "projected edge at {p:?}");
+        }
+    }
+
+    #[test]
+    fn painted_top_cache_matches_fresh_geometry_for_a_turned_copy_with_the_same_face_paint() {
+        use crate::component_paint_tests::{paint, project, run};
+        use serde_json::json;
+
+        let (mut s, first) = project();
+        run(&mut s, "fill_pattern", json!({"name": "Tiles", "target": "model", "lines": [{"angle": 0, "spacing": 100}]}));
+        run(&mut s, "material", json!({"name": "Tile", "color": [200, 200, 200], "surface": "Tiles"}));
+        let copy = run(&mut s, "component", json!({"family": "Box", "type": "A", "at": [2000, 1100], "angle": 30}))["id"].as_u64().unwrap();
+        let plain =
+            run(&mut s, "component", json!({"family": "Box", "type": "A", "at": [2000, 1100], "angle": 30}))["id"].as_u64().unwrap();
+        for id in [first, copy] {
+            paint(&mut s, id, json!("end"), json!("Tile"));
+        }
+        paint(&mut s, plain, json!("end"), json!("Red"));
+
+        let m = &s.model;
+        let view = View { angle: 0.0, scale: 0.4, cx: 1500.0, cy: 1000.0, width: 1400, height: 900 };
+        let mut components = crate::component_geometry::Components::new(m);
+        let mut painted = PaintedTops::default();
+        for (id, entries, shows) in [(first, 1, true), (copy, 1, true), (plain, 2, false)] {
+            let Some(Element::Component(c)) = m.elements.get(id) else { panic!("expected component {id}") };
+            let pieces = components.pieces(c);
+            let (mut shared, mut fresh) = (Drawing::new(view), Drawing::new(view));
+            painted.draw(&mut shared, m, Some(&mut components), c, &pieces, (1200.0, -100.0));
+            painted.draw(&mut fresh, m, None, c, &pieces, (1200.0, -100.0));
+            assert_eq!(painted.shared.len(), entries);
+            assert_eq!(!shared.prims.is_empty(), shows);
+            assert_eq!(svg(&shared), svg(&fresh));
         }
     }
 
