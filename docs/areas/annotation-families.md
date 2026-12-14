@@ -183,6 +183,12 @@ A family carries its own line styles, line patterns, fill patterns and filled re
   family's own and the project's. Save, Favorites and Load into Project keep a copy of each of the project's it uses
   (`styles::keep_used`), so the family takes them to another project. Its canvas draws it in its own, over the
   project's of the same name (`styles::lay_over`).
+- **Manage > Additional Settings** in the Family Editor (`editor/own_styles.rs`) opens the project's Line Styles, Line
+  Patterns and Fill Patterns dialogs on what the family carries: its own, with a copy of the project's its symbols are drawn
+  in and of the patterns those and its own name (`styles::keep_used`). OK and Apply put the draft in the family, one step of
+  its document's history, and never change the project. A style, a filled region type or a fill pattern renamed is renamed
+  in the symbols drawn in it; one deleted that the project hasn't either leaves them in the default. What picks lines in a
+  project's plan (From Drawn Lines, Custom, Redefine) is off there.
 - Each is checked as a project's is, at most 256 of a kind. A style's pattern it doesn't carry is the project's, which
   the project's check reads once it is loaded.
 
