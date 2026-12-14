@@ -2311,7 +2311,7 @@ pub static ALL: &[Command] = &[
          again on the same face replaces it, `material` null takes it off and `face` null with it all of that form's. A shared \
          nested instance's faces are painted with its own element's id, `nested` then from it down. A face painted so shows \
          over `all`, which shows over the family's own paint. A command that takes a painted face away (a reload, another \
-         family) takes its paint off in the same step and says so in its reply's `paint_dropped`: [{id, form, nested?, face}]",
+         family) takes its paint off in the same step and says so in its reply's `paint_dropped`: [{id, form, nested?, face}] for components or [{family, at}] for entries removed from a family",
         paint,
     ),
     edit(

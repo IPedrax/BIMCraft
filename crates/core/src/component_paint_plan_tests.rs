@@ -279,3 +279,47 @@ fn a_plan_leaving_a_piece_out_lays_the_pattern_from_the_family_turned_with_it() 
     }
     assert!(seen >= 3, "its courses are drawn: {seen}");
 }
+
+#[test]
+fn a_painted_top_leaves_its_through_hole_open_in_line_and_solid_patterns() {
+    use crate::geom::{self, P2};
+    use crate::render::{Part, Prim, View};
+
+    let (mut s, id) = project();
+    let hole = json!({"guid": gstr(960), "sketch": rect(961, 360.0, 110.0, 640.0, 390.0),
+                      "from": -10, "to": 310, "void": true});
+    run(&mut s, "family", json!({"name": "Box", "forms": [boxed(), hole]}));
+    run(&mut s, "fill_pattern", json!({"name": "Tile lines", "target": "model", "lines": [{"angle": 0, "spacing": 100}]}));
+    run(&mut s, "fill_pattern", json!({"name": "Solid tile", "target": "drafting", "lines": []}));
+    run(&mut s, "material", json!({"name": "Tile", "color": [200, 200, 200], "surface": "Tile lines"}));
+    paint(&mut s, id, json!("end"), json!("Tile"));
+
+    let lines = pattern_lines(&mut s, id, "fine");
+    let crosses = |x: f64| lines.iter().any(|[a, b]| (a.1 - 200.0).abs() < 0.1 && x > a.0.min(b.0) && x < a.0.max(b.0));
+    assert!(crosses(189.0) && crosses(811.0), "paint remains on both sides: {lines:?}");
+    assert!(!crosses(473.0), "the course stops at the opening: {lines:?}");
+
+    let view = View { angle: 0.0, scale: 0.4, cx: 500.0, cy: 250.0, width: 800, height: 600 };
+    for surface in ["Solid tile", "solid"] {
+        run(&mut s, "material", json!({"name": "Tile", "surface": surface}));
+        let d = crate::render::draw(&s.model, 100000, view);
+        let filled = |q: P2| {
+            let (x, y) = view.px(q);
+            let px = P2(f64::from(x), f64::from(y));
+            d.prims.iter().zip(&d.parts).zip(&d.owners).any(|((prim, part), owner)| {
+                let (Prim::Fill { rings, .. }, Part::Pattern, Some(owner)) = (prim, part, owner) else { return false };
+                *owner == id
+                    && rings
+                        .iter()
+                        .map(|r| {
+                            let ring: Vec<_> = r.iter().map(|&(x, y)| P2(f64::from(x), f64::from(y))).collect();
+                            if geom::contains(&ring, px) { geom::area(&ring).signum() } else { 0.0 }
+                        })
+                        .sum::<f64>()
+                        != 0.0
+            })
+        };
+        assert!(filled(P2(189.0, 183.0)) && filled(P2(811.0, 183.0)), "{surface} fills each side of the opening");
+        assert!(!filled(P2(473.0, 183.0)), "{surface} leaves the opening clear");
+    }
+}

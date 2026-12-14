@@ -1,6 +1,6 @@
 //! A family form's faces painted, each by its face key (`Form::paint`): what a build gives each triangle
 //! (`Piece::paint`), how edits keep or drop it, what the file holds, the `family` command's `paint`, and what the 3D view and
-//! glTF show while plans and sections stay as they were.
+//! glTF show. A material without a surface pattern leaves the plan and section unchanged.
 
 use std::collections::BTreeMap;
 
@@ -518,4 +518,32 @@ fn a_form_made_a_void_loses_its_paint_with_the_edit_and_in_a_file() {
     assert_eq!(left_out, ["/families/Box/forms/0/paint/0"]);
     assert!(back.families["Box"].forms[0].paint.is_empty());
     back.check().unwrap();
+}
+
+#[test]
+fn an_old_profile_side_is_dropped_when_the_sketch_becomes_a_sweep_path() {
+    let (mut s, _) = project(json!([{"face": {"side": gstr(1)}, "material": "Blue"}]));
+    let reply = run(
+        &mut s,
+        "family",
+        json!({"name": "Box", "form": {"guid": gstr(BOX),
+            "sketch": [line(1, [0.0, 0.0], [1000.0, 0.0])],
+            "sweep": {"profile": rect(41, -50.0, 0.0, 50.0, 100.0)}
+        }}),
+    );
+    assert_eq!(reply["paint_dropped"], json!([{"family": "Box", "at": "/forms/0/paint/0"}]), "{reply}");
+    assert!(form(&s).paint.is_empty());
+}
+
+#[test]
+fn the_face_key_has_to_fit_the_shape_of_the_form() {
+    let mut f = family(json!([boxed(json!([]))]));
+    assert!(!f.has_face(0, &FormFace::All), "the extrusion has identifiable sides and caps");
+    assert!(!f.has_face(0, &FormFace::TopSide(guid(1))));
+    assert!(!f.has_face(0, &FormFace::Edge(0)), "line 0 has a GUID");
+    assert!(f.has_face(0, &FormFace::side(guid(1))));
+    f.forms[0] = serde_json::from_value(json!({"guid": gstr(BOX), "mesh": [[[0,0,0], [1,0,0], [0,1,0]]]})).unwrap();
+    assert!(f.has_face(0, &FormFace::All));
+    assert!(!f.has_face(0, &FormFace::End));
+    assert!(!f.has_face(0, &FormFace::side(guid(1))));
 }

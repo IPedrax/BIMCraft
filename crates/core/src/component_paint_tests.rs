@@ -424,17 +424,19 @@ fn a_files_repeated_face_and_paint_past_the_cap_are_left_out_by_place() {
         json!({"name": "Many", "category": "generic", "types": {"A": {}}, "forms": [prism(BOX, 0.0), prism(BOX + 1, 5000.0)]}),
     );
     let id = run(&mut s, "component", json!({"family": "Many", "type": "A", "at": [0, 0]}))["id"].as_u64().unwrap();
-    run(&mut s, "paint", json!({"id": id, "form": gstr(BOX), "face": {"edge": 0}, "material": "Red"}));
+    // Library sync has assigned each line a GUID, so the built faces use side keys.
+    let first_side = s.model.families["Many"].forms[0].sketch[0].guid;
+    run(&mut s, "paint", json!({"id": id, "form": gstr(BOX), "face": {"side": first_side}, "material": "Red"}));
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     let list = file["elements"][id.to_string()]["face_paint"].as_array_mut().unwrap();
     let first = list[0].clone();
     // The first form's edge 0 again, then its edges 1 to 599 and the second form's 0 to 599: 1,200 faces, past the cap.
     list.push(first.clone());
-    for (form, from) in [(BOX, 1), (BOX + 1, 0)] {
-        for i in from..n {
+    for (index, form) in s.model.families["Many"].forms.iter().enumerate() {
+        for line in form.sketch.iter().skip(usize::from(index == 0)) {
             let mut e = first.clone();
-            e["form"] = json!(gstr(form));
-            e["face"] = json!({"edge": i});
+            e["form"] = json!(form.guid);
+            e["face"] = json!({"side": line.guid});
             list.push(e);
         }
     }
@@ -683,4 +685,43 @@ fn insert_from_file_keeps_edge_keyed_paint_on_a_family_it_brings() {
         })
         .collect();
     assert_eq!(painted, [1], "the inserted cabinet keeps its handle's edge paint");
+}
+
+#[test]
+fn family_paint_drops_report_distinct_slots_from_the_same_edit() {
+    let (mut s, _) = guidless_cabinet();
+    let definition = handle_def(
+        &[1, 2, 3, 0],
+        json!([
+            {"face": {"side": gstr(99)}, "material": "Red"},
+            {"face": {"edge": 0}, "material": "Red"}
+        ]),
+    );
+    let reply =
+        run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": definition, "name": "Handle", "overwrite": "version"}}));
+    assert_eq!(
+        reply["paint_dropped"],
+        json!([
+            {"family": "Cabinet", "at": "/nested/0/family/forms/0/paint/0"},
+            {"family": "Cabinet", "at": "/nested/0/family/forms/0/paint/1"}
+        ])
+    );
+    let nested = &s.model.families["Cabinet"].nested_family("Handle").unwrap().family;
+    assert!(nested.forms[0].paint.is_empty());
+    assert!(reply["family"]["nested"][0]["family"]["forms"][0].get("paint").is_none());
+}
+
+#[test]
+fn an_existing_nested_family_keeps_edge_paint_of_a_new_form() {
+    let (mut s, _) = guidless_cabinet();
+    let mut definition = handle_def(&[0, 1, 2, 3], json!([]));
+    definition["forms"].as_array_mut().unwrap().push(json!({
+        "guid": gstr(91), "sketch": handle_lines(&[0, 1, 2, 3]), "from": 30, "to": 60,
+        "paint": [{"face": {"edge": 0}, "material": "Red"}]
+    }));
+    let reply =
+        run(&mut s, "family", json!({"name": "Cabinet", "nest": {"definition": definition, "name": "Handle", "overwrite": "version"}}));
+    assert!(reply.get("paint_dropped").is_none(), "{reply}");
+    let nested = &s.model.families["Cabinet"].nested_family("Handle").unwrap().family;
+    assert_eq!(nested.forms[1].paint[0].face, FormFace::Edge(0));
 }

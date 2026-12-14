@@ -1498,9 +1498,10 @@ colour and a texture per triangle (`skins`, from `view3d::piece_skins`), so the 
 show it, and a project's paint of a whole component lies over it. Cut patterns and edges, IFC and schedules keep the form's
 material; a painted face's surface pattern in projection is below.
 
-Whether a form still has a face is read from the family alone, with no build (`Family::has_face`): a void has none; a side's line, and the path
-line it goes along, is still a line of the form; an edge's place is still in its lines; a cut's void still cuts it (one listed
-after it that cuts forms) and still has the face the key names; a cap or the whole form always. What a build makes hangs on a
+A face key must still match its role in the form (`Family::has_face`). A profile side names a profile line, and a sweep
+side can also name the path line it follows. A top side names a line of the second profile. A positional edge names a
+profile line without a GUID. A mesh has only `all`. A blend's unnamed top lines and a cutter without a GUID can also
+produce `all`. A cut face requires its cutter and the cutter's original face. What a build makes hangs on a
 placed instance's values too, so a face only some instances have (a void an instance parameter lowers into the form) keeps its
 paint, and Paint lays it from a click on that instance; paint on a face no instance has paints nothing. Paint on a face the form
 no longer has is dropped, never kept: the engine drops it after any command that changed a painted family
@@ -1553,7 +1554,7 @@ shared part of it), and `Model::component_face` names all three of the face unde
   form, nested?, face}` (the member by the id it has in the type), whether or not a group of it is placed. `{"edge": i}` names
   a line without a GUID by its place in the form's sketch, so where a command leaves that form's lines otherwise than they were
   (one put in or taken out, the order turned, or one moved: `Family::edge_print`), the paint keyed so, a project's
-  (`paint::edges_moved`) and a family's (`Family::drop_moved_edges`), is dropped in the same step, rather than kept on what may
+  (`paint::edges_moved`) and a family's (`Family::drop_paint_since`), is dropped in the same step, rather than kept on what may
   be another line. The desktop doesn't show a command's reply, so `paint_dropped` is for scripts and agents.
 - **A file.** `Model::read` leaves out, and lists in `left_out` by its place in the file's list (`/elements/100004/face_paint/1`),
   an entry it can't read (a face key or a field of a newer build's: `paint::unread_face_paint` makes it an entry naming nothing
@@ -1569,13 +1570,14 @@ shared part of it), and `Model::component_face` names all three of the face unde
 Cut patterns stay the form's material's, and an unpainted face shows none, as before. A face a component's paint covers (its
 own paint, `all` or its family's) shows its material's surface pattern where it faces the view within a degree:
 
-- *Plans*, at Fine detail, as a floor's top shows its own (`render::painted_tops`): a face facing up between the cut and the
+- *Plans*, at Fine detail, as a floor's top shows its own (`render::PaintedTops`): a face facing up between the cut and the
   view depth, the fill pattern (or the material's built-in surface hatch) over it, less what a higher piece of the component
   (its triangles that face up and reach over the face, so a hole through it covers nothing, and an island in that hole still
   does; a piece of no triangles, its outline less its holes), or a higher face of its own piece, covers
-  (`component_geometry::up_faces`). An upright component's lattice starts at its family's zero and turns with it. The faces
-  are found from the pieces the plan draws, at each drawing, and only for a painted component one of whose pieces meets the
-  view.
+  (`component_geometry::up_faces`). An upright component's lattice starts at its family's zero and turns with it.
+  A plan checks the material and the view range before clipping. During a single draw it can reuse visible rings in family
+  coordinates for upright copies with the same shape, base elevation and paint. When the view omits a piece or the component
+  tilts, the plan uses the placed pieces. The cache holds at most 128 entries and 64,000 points.
 - *Sections and elevations*, over the hidden-line picture of what lies past the cut (`render::painted_fronts`): a face facing
   the viewer, its material's surface fill pattern, laid on the model's lattice in the view's plane, inked only on the pixels
   whose triangle (`Image::hit`) is one of that face's, so a nearer element hides it. Each triangle of a component carries the

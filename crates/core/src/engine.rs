@@ -841,7 +841,7 @@ impl Session {
         let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
-            .and_then(|v| {
+            .and_then(|mut v| {
                 if Arc::ptr_eq(&before, &self.model) {
                     return Ok(v);
                 }
@@ -1001,12 +1001,14 @@ impl Session {
                         .collect();
                     for name in painted {
                         let mut f = self.model.families.get(&name).cloned().unwrap_or_default();
-                        let mut gone = f.drop_dead_paint();
-                        // A GUID-less line's place another's now.
-                        if let Some(was) = before.families.get(&name) {
-                            gone.extend(f.drop_moved_edges(was));
-                        }
+                        let gone = f.drop_paint_since(before.families.get(&name), &|_| true);
                         if !gone.is_empty() {
+                            if cmd.id == "family"
+                                && v.get("name").and_then(Value::as_str) == Some(name.as_str())
+                                && v.get("family").is_some()
+                            {
+                                v["family"] = json!(f);
+                            }
                             family_dropped.extend(gone.iter().map(|at| json!({"family": name, "at": at})));
                             self.model_mut().families.insert(name, f);
                         }
