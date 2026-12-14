@@ -240,8 +240,10 @@ wall with its solids hidden, its parts generic copies at the opening's frame, as
 card's or the processor's, as the project's is, and the card keeps the project's mesh parked beside it (`Gpu::hold_for`), so
 neither is uploaded again when the other view shows. It is moved as the project's 3D view is: a primary drag orbits about the
 point under the pointer, the middle button pans, Shift and the middle button orbit, the wheel zooms toward the point under the
-cursor, the 3D mouse moves it, the triad (left of the ViewCube) and the ViewCube turn it (a click on a face, an edge or a
-corner of the cube: [adaptive families](adaptive-families.md)), and Zoom to Fit fits it; while
+cursor, the 3D mouse moves it, the triad turns it (or the view house, the project's ViewCube shaped as a little house, where the
+user picks it in either's right-click menu: `view_house.rs`, a click on a side, an edge or a corner, a drag, Home, and the
+menu's Zoom to Fit, Orient to View on the family's own plans and elevations and House Colors; [the desktop](desktop.md#the-view-house)),
+and Zoom to Fit fits it; while
 nothing has moved it, it fits itself again as its pane is resized. It shows what is selected as the project's 3D view does (T11):
 a form, a void or a nested instance selected is tinted halfway in the selection's colour with its edges whole, through the
 project's own tints, so what stands in front of it still hides it; a void, never seen, is drawn see-through while selected
@@ -577,7 +579,8 @@ model line goes with the plane or line it is drawn on when that is moved, rotate
 A family dimension references a model line with `{"model_line": guid}` for its edge or
 `{"model_line": guid, "point": "start" | "end"}` for an endpoint. An aligned dimension measures to the plane through the
 line perpendicular to its host. An Align lock keeps that edge on its reference as a type changes. A labelled endpoint
-dimension can change the length of the line. Model lines and dimension references to them belong to FORMAT 21.
+dimension can change the length of the line. Model lines and dimension references to them belong to FORMAT 22.
+Title blocks use symbols on paper and cannot hold model lines. A reader through 21 refuses the file. Earlier readers of 22 leave out model lines and refuse dimensions that refer to them.
 
 Placed components show their lines in project plans, sections, elevations and 3D. Selecting a line selects its
 component. Project plans draw lines that reach the view range, including a line that lies below the component's
@@ -1509,7 +1512,8 @@ no longer has is dropped, never kept: the engine drops it after any command that
 and one undo brings both back; `Model::read` leaves it out of a file and lists it in `left_out` (`/families/Box/forms/0/paint/1`),
 and so too an entry whose material the file doesn't hold, or one this version can't read (a face key or a field of a newer
 build's: `family::unread_paint`), each by its place in the list as the file had it (`Family::drop_paint`). A command's paint is
-still read strictly. FORMAT stays 21 (its note in `model.rs`).
+still read strictly. FORMAT stays 22. Readers through 21 refuse the file. Earlier readers of 22 report the paint fields
+as left out. Saving there drops the paint.
 
 `family {name, paint: {form, face, material}}` paints one face (the form by id or GUID; refused unless the form has that face),
 `material: null` takes that face's paint off and `face: null` with it all the form's; a form patch's `paint` gives the list
@@ -1862,22 +1866,53 @@ refused by a build that reads up to 20, and a family file, which has no format, 
 
 ## Symbol sets
 
-A symbol set (`symbol_set.rs`) is families that are a plan symbol and nothing else, loaded on demand and never part of a new
-project: the starter fixtures (`fixtures.rs`) are in every project, and 76 more would crowd every family list. The
-`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load AREI Symbols
+A symbol set (`symbol_set.rs`) is families drawn as plan symbols, loaded on demand and never part of a new project: the
+starter fixtures (`fixtures.rs`) are in every project, and 54 more would crowd every family list. The
+`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load IEC 60617 Symbols
 button runs it); a family the project has by that name stays as it is, so loading twice changes nothing and an edited family is
-never overwritten (`loaded` and `kept` in the reply). Each family has one type, `Standard`, no forms, and the symbols of
-`crates/core/data/arei-symbols.json`, in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a
-switch is in category `switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting`
-and everything else (appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture
-tools list their own kinds and the others are placed with the Component tool. They have no connectors, loads or 3D forms: they
-are plan symbols only for now, and a family without a connector raises no warning in `inspect`.
+never overwritten (`loaded` and `kept` in the reply). The families are read from `crates/core/data/iec-60617-symbols.json`,
+their symbols in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a switch is in category
+`switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting` and everything else
+(appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture tools list their own
+kinds and the others are placed with the Component tool.
 
-The `arei` set is the graphical symbols of Table 2.23 of the AREI/RGIE (FOD Economie, Book 1), redrawn originally. The names
-are those printed in its Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The
-symbols are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks
-the language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch
-and every other language the English.
+Switch, Push button, Socket, Heater and Water heater are parametric: what the source draws as separate symbols are their types
+(single-, two- and three-pole, two-way, intermediate, with locator or signal lamp, dimmer, pull cord, delayed; a socket's
+count, protective contact, child protection and switch), the strokes switched by the type's values through each symbol's
+`visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
+`Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
+(0 right, 1 above, 2 left, 3 below), where it goes (in the desktop, Ctrl+Space steps it round for the selected symbols, and
+Space does where it has nothing else to do: [shortcuts](shortcuts.md#fixed-keys-in-modify)); a switch has a second label,
+`Circuit 2` and `Show Circuit 2`, for a
+switch that serves two. A device's label follows its circuits (`circuit_labels` and `write_labels`, which the engine runs
+after every command, after `resolve` has made the circuits' devices GUIDs, so it is part of the command's undo step): whenever a command
+makes, changes, renames, renumbers or deletes a circuit (`circuit`, `modify`, `delete` of the circuit or of the board, which
+takes its circuits), each device that circuit held before or holds now gets `Circuit` set to its circuits' names (a circuit's
+number where it has none), in order of number and parted by `, `, at most `MAX_TEXT` characters; one on no circuit any more
+has its own `Circuit` taken off (the family's `-` shows). `Show Circuit` is turned on only where the device holds no value of
+it, so a label turned off stays off. Only the circuits the command changed are looked at (`Elements::changed_since`, the
+lookup's `referrers` for the device's circuits), so a device never on a circuit keeps what was typed, and nothing in a
+command's path looks at every element. `Circuit 2` is never written, and nor is a group member (its values are its group
+type's: writing one would be a group conflict that refuses the circuit command).
+Every family also has `Symbol Offset X` and `Symbol Offset Y` (instance lengths, 0 mm), which move the
+plan symbol, its labels with it, off the component's point (a device's symbol clear of the wall it is on, say), in the
+component's own axes (`family::symbol_offset`; x along it, y to its left), so they turn with it and y flips when it is
+mirrored: `Model::component_marks_at` adds them before the marks are mirrored and placed. Everything that reads the marks
+follows: the plan's drawing and so its picking and highlight, the plan's extent and snaps (`Model::symbol_origin` lets a snap
+find a component whose symbol is far from its point); the component's point, 3D forms, connectors and host stay. A family
+without a parameter by either name is not moved, and a distance past `MAX_COORD` is refused by `Model::check` as an unusable
+symbol point is (a component the checks never saw, a tool's preview, draws unmoved).
+An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
+socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
+freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
+only, and a family without a connector raises no warning in `inspect`.
+
+`iec60617` is IEC 60617's graphical symbols for installation plans as Table 2.23 of the Belgian AREI/RGIE (FOD Economie,
+Book 1) prints them, redrawn originally; `arei`, the set's old name, still loads it. The names are those printed in the
+AREI/RGIE's Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The symbols
+are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks the
+language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch and every
+other language the English.
 
 
 ## Nested families
@@ -1947,7 +1982,7 @@ elevations as its other parts are (*The family's views*). FORMAT 18 says an olde
 T6b (`nested_elements.rs`, `Family::shared_instances` in `family/nested.rs`). Each component whose family places
 an instance of a shared nested family exposes that instance as an element of its own (`Element::Nested`, a `NestedElement`),
 and so does each shared instance placed inside a shared nested family, reached through shared ones only; an instance of a
-family that isn't shared stays part of its host and nothing more. It is derived from its host and never written to a file:
+family that isn't shared stays part of its host and nothing more. It is derived from its host and omitted from ordinary project files:
 `Model::sync_nested` (after every command, in the engine beside the library's sync, and when `Model::read` opens a file)
 makes one for each such instance, brings what it says of its host up to date (its family and type, the host's level, its
 family's axes in the model, left-handed under a mirrored host) and takes away those whose instance is gone, with the tags on
@@ -2008,6 +2043,9 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   (`Model::to_json_with_derived`), so the guest's copy holds the host's ids and the next delta fits; a guest works out only
   their plan marks, which never travel (`cowork::apply`). Central leaves them out of what a batch conflicts by: they follow
   from their host and its family, which conflict on their own.
+  Central folder checkpoints and linked models exchanged by Co-Work also keep the assigned IDs. Reading a checkpoint
+  rebuilds the plan marks. For an older checkpoint without derived rows, the host and path restore the stable GUIDs
+  and tag references. Numeric IDs omitted from that checkpoint cannot be recovered.
 
 - **Three levels and deeper.** A shared family nested in a shared nested family (a knob on a cabinet's handle) is an
   element too, its path the handle's instance's GUID then the knob's. So each instance inside a nested definition holds a
@@ -2053,9 +2091,9 @@ the cabinet's type picks what stands on its shared plate. The element of a share
 (its path is instance GUIDs, `guid_of`), with its tags, which show its new type; one shared inside it that the new family
 hasn't goes, with its tags; a swap to a family that isn't shared takes its element and tags away. Renaming the parameter renames
 labels and formulas (`Family::rename_parameter`); deleting it while it labels, or a nested family a value holds, is refused.
-FORMAT 21 holds `label` and these values. 0.12, which reads up to 20, refuses the file as newer; a build of 21 from before
-them refuses to open a file in which a family type parameter holds a value or a formula (labelling fills its values, so a
-labelled file holds one). A file of 20 holds neither. Tests: `family_type_param_tests.rs`.
+FORMAT 22 holds `label` and these values. Readers through 21 refuse the file as newer. Earlier readers of 22
+refuse a file in which a family type parameter holds a value or a formula. A labelled instance supplies a value.
+See `family_type_param_tests.rs`.
 The desktop's editing of them (a picker in Family Types, a Label on the Options Bar, an editable Properties row) is to come;
 until then Properties shows a component's choice read only, `Family : Type`.
 
@@ -2253,6 +2291,8 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `family/options.rs`: Family Category and Parameters' options.
+- `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
+- `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
@@ -2281,7 +2321,10 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
-- `editor/find_replace.rs`: Find/Replace on the family's text.
+- `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
+  its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
+  `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
+  `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.

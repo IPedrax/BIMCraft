@@ -35,7 +35,7 @@ pub struct NestedChanges {
 /// A shared nested instance of component `host`, an element of its own (T6b). `path` names the nested instances from the
 /// host's family down to it, by their GUIDs; the rest is worked out from the host and kept up to date by
 /// [`Model::sync_nested`]: its family and type, the host's level, and its family's axes in the model (`origin`, `axes`; a
-/// mirrored host gives it left-handed ones). Never written to a file.
+/// mirrored host gives it left-handed ones). Ordinary project saves omit it. Central snapshots and replicas preserve its ID.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NestedElement {

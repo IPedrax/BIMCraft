@@ -21,7 +21,7 @@ pub(crate) fn key_back(key: FormFace, staged: &Family, family: &Family) -> FormF
 impl FamilyEditor {
     /// Whether Paint can be used now: on the forms of a family that isn't adaptive, outside a sketch.
     pub(crate) fn paint_ready(&self) -> bool {
-        self.adaptive.is_none() && self.sketch.is_none()
+        !self.category.is_paper() && self.adaptive.is_none() && self.sketch.is_none()
     }
 
     /// Paint, or Remove Paint (`remove`), in hand: the other tools put down, the selection let go, and {3D} shown, where it

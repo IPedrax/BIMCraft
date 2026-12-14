@@ -49,6 +49,8 @@ Third-party dependencies
   flate2   MIT OR Apache-2.0  inflates Revit's gzip streams
   memchr   Unlicense OR MIT   byte search
 
+cfb 0.17 brings fnv, uuid and web-time (Apache-2.0 OR MIT).
+
 See each dependency's own licence for its terms.
 
 Deleting a PyAddin script moves the file to the system's Trash through the trash
@@ -67,24 +69,35 @@ hashbrown (MIT OR Apache-2.0), foldhash (Zlib), spin (MIT), string-interner
 (MIT OR Apache-2.0), leb128fmt (MIT OR Apache-2.0), bumpalo (MIT OR Apache-2.0)
 and libm (MIT). The guest SDK (crates/plugin-sdk) has no runtime of its own.
 
+The update archive is read by zip 9.9 (MIT), which brings flate2, crc32fast,
+indexmap, typed-path, zeroize and zeroize_derive (MIT OR Apache-2.0),
+constant_time_eq (CC0-1.0 OR MIT-0 OR Apache-2.0), memchr (Unlicense OR MIT),
+getrandom (MIT OR Apache-2.0) and libc (MIT OR Apache-2.0).
+
 ==============================================================================
 DWG drawings: acadrust and ACadSharp
 ==============================================================================
 
 The desktop app and the command line, built with their default `dwg` feature,
 read and write DWG drawings through BIMCraft's bridge (crates/dwg, MIT OR Apache-2.0),
-which uses the acadrust crate, version 0.6.6, unmodified, as a separate
+which uses the acadrust crate, version 0.6.9, unmodified, as a separate
 library:
 
   acadrust  MPL-2.0  reads and writes DWG files
     by Hakan AK (its authors, as its manifest names them)
     https://github.com/hakanaktt/acadrust
-    https://crates.io/crates/acadrust/0.6.6
+    https://crates.io/crates/acadrust/0.6.9
 
 The Mozilla Public License 2.0 applies to acadrust's own files only. Their
 source, unchanged, is at the addresses above; the licence's text is at
 https://mozilla.org/MPL/2.0/. A build without the `dwg` feature
 (`--no-default-features`) holds none of it.
+
+acadrust's own dependencies are permissive: MIT OR Apache-2.0 for anyhow,
+bitflags, encoding_rs, flate2, indexmap, itoa, memchr, memmap2, once_cell,
+thiserror, web-time, whichever and whichever-macros; MIT for nom and oem_cp;
+Zlib for foldhash; Unlicense OR MIT for byteorder; Apache-2.0 OR BSL-1.0 for
+ryu.
 
 acadrust's DWG reader holds code ported from ACadSharp, which carries this
 notice:
@@ -248,7 +261,7 @@ PDF) through hayro, unmodified:
   hayro  Apache-2.0 OR MIT  PDF interpretation and rendering, in Rust
     by Laurenz Stampfl and its contributors
     https://github.com/LaurenzV/hayro
-    https://crates.io/crates/hayro/0.9.0
+    https://crates.io/crates/hayro/0.10.0
 
 Its own crates (hayro-syntax, hayro-interpret, hayro-font, hayro-cmap,
 hayro-jbig2, hayro-jpeg2000, hayro-ccitt, hayro-postscript) are Apache-2.0 OR
