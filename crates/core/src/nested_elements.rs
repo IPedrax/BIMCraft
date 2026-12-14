@@ -308,6 +308,24 @@ impl Model {
         matches!(self.elements.get(id), Some(Element::Nested(_))).then_some(id)
     }
 
+    /// Nested element `n`'s family as its host's family nests it (not a family of the project's of the same name), and its
+    /// values there: its type's, with what each host on the way binds.
+    pub fn nested_definition(&self, n: &NestedElement) -> Option<(&crate::family::Family, BTreeMap<String, crate::family::Val>)> {
+        let c = self.nested_host(n)?;
+        let f = self.families.get(&c.family)?;
+        let values = f.values(&c.type_name, &c.params).ok()?;
+        f.nested_values(&n.path, &values)
+    }
+
+    /// The family element `e` is of, as it is defined for it: a component's, a door's or a window's in the project, and a
+    /// shared nested instance's as its host's family nests it.
+    pub fn family_of(&self, e: &Element) -> Option<&crate::family::Family> {
+        match e {
+            Element::Nested(n) => self.nested_definition(n).map(|(f, _)| f),
+            _ => e.family().and_then(|(f, _)| self.families.get(f)),
+        }
+    }
+
     /// Nested element `n`'s host component, where it is one.
     pub fn nested_host(&self, n: &NestedElement) -> Option<&Component> {
         match self.elements.get(n.host) {

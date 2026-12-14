@@ -660,6 +660,16 @@ impl Family {
         whole
     }
 
+    /// The family the nested instance at `path` (GUIDs of nested instances from its own down) shows for `values`, and that
+    /// family's values there, with what each host on the way binds: what a project reads a shared nested element's parameters
+    /// and class from.
+    pub fn nested_values(&self, path: &[Guid], values: &BTreeMap<String, Val>) -> Option<(&Family, BTreeMap<String, Val>)> {
+        let (first, rest) = path.split_first()?;
+        let inst = self.nested_instances.iter().find(|i| i.guid == *first)?;
+        let (child, own) = self.chosen_values(inst, values).ok()?;
+        if rest.is_empty() { Some((child, own)) } else { child.nested_values(rest, &own) }
+    }
+
     /// Its nested instances' plan marks, sized by `values`, for those that stand upright on a level plane.
     pub(super) fn nested_marks(
         &self,

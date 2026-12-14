@@ -5530,7 +5530,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
             extra.insert("host_component".into(), json!(m.elements.id(n.host)));
-            if let Some(v) = m.families.get(&n.family).and_then(|f| f.values(&n.type_name, &BTreeMap::new()).ok()) {
+            if let Some((_, v)) = m.nested_definition(n) {
                 extra.insert("values".into(), values_json(v));
             }
         }

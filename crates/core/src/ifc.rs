@@ -833,8 +833,8 @@ impl Step {
             items.push(set);
         }
         let shape = self.tessellated(&items);
-        let (entity, kind, object_type) = match m.families.get(&n.family) {
-            Some(f) => f.ifc(),
+        let (entity, kind, object_type) = match m.nested_definition(n) {
+            Some((f, _)) => f.ifc(),
             None => ("IFCBUILDINGELEMENTPROXY".into(), ".NOTDEFINED.".into(), None),
         };
         let name = s(&format!("{}:{}", n.family, n.type_name));
