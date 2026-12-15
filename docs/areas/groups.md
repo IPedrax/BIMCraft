@@ -95,7 +95,7 @@ Repeating details still draw their type's members, as before.
 
 The Modify tab's Create panel has Create Group (GP), always there: a selection that can't make one group asks which kind to
 make of it (`groups::group_split_window`: Model elements only, Detail elements only, each with how many it takes, or Cancel), and
-runs `create_group {only}`. Model Group (Place Model Group, MG, with the type and Flexible on the Options Bar) is there once there is
+runs `create_group {only}`. Place Group (Place Model Group, MG, with the type and Flexible on the Options Bar) is there once there is
 a model group. Flexible's hover note (`groups::FLEXIBLE_TIP`, on the Options Bar and on the Properties row) says what it does. With a
 group selected, the Group panel has Edit Group (GE), Ungroup (UG) and Restore All Excluded (RA); with a member selected (Tab),
 Exclude (EM), and Properties sets only its parameters that vary by group instance, the rest greyed (`groups::held`).
@@ -111,7 +111,10 @@ with members selected takes those at once). Esc or the button again stops pickin
 it. The right-click menu offers the same. A selected group lights its members, with a dashed frame round them and a cross at its
 origin (`canvas::group_frames`); sections and the 3D view pick a member's group too, and light its members. A group under the
 pointer lights its members in the hover colour (`groups::hover_lit`; in a plan, `canvas::paint_hovered`), so what a click takes
-is seen before Tab steps into it. A command the core refuses as a group
+is seen before Tab steps into it. Move, Copy, Rotate and Mirror show a group where a click would leave it by its members, which
+own its lines and faces (`BimApp::moving`), in a plan, the 3D view and a section; in a section or an elevation a model group moves
+and copies along the view only, as it stands on its level (`move {view}` refuses a rise), so the pointer is held level with the
+base point. `BIMCRAFT_GROUP_MOVE_DUMP=<folder>` with `group_move_previews_in_three_looks` writes the three previews. A command the core refuses as a group
 conflict opens Group Changed (`groups::Conflict`): Ungroup, Create New Type or Cancel, which run it again through
 `resolve_group`. `BIMCRAFT_GROUPS_DUMP=<folder>` with the test
 `group_screenshots` writes pictures of these, light and dark.
