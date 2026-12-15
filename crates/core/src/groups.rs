@@ -489,6 +489,11 @@ pub fn members(m: &Model, id: Id) -> Vec<Id> {
         .unwrap_or_default()
 }
 
+/// Participants of group instance `id` that a view draws and that are not excluded.
+pub fn drawn_members(m: &Model, id: Id) -> Vec<Id> {
+    members(m, id).into_iter().filter(|member| m.elements.get(*member).is_some_and(|e| crate::graphics::draws(m, e))).collect()
+}
+
 /// `ids` and the members of any instance among them, each once, in order.
 pub fn with_members(m: &Model, ids: &[Id]) -> Vec<Id> {
     let mut seen = BTreeSet::new();
