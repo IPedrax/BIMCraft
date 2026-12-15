@@ -882,6 +882,15 @@ impl BimApp {
         }
     }
 
+    /// Materials open with its Standard Colors window over it, as New's Standard Color… opens it: for a test that can't press
+    /// a button in a window of its own.
+    #[cfg(test)]
+    pub(crate) fn open_standard_colors(&mut self) {
+        let mut d = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
+        d.colors = Some(ColorPicker::new(self.colors_path().as_deref()));
+        self.materials_dialog = Some(d);
+    }
+
     /// The Standard Colors window, over the Materials window.
     fn colors_window(&mut self, ctx: &Context, d: &mut MaterialsDialog) {
         let Some(mut c) = d.colors.take() else { return };
@@ -928,7 +937,8 @@ impl BimApp {
             ui.add_space(4.0);
             let Some(x) = c.collections.get(c.shown) else { return };
             let found = x.search(c.search.trim());
-            let height = (ctx.content_rect().height() - 340.0).clamp(160.0, 380.0);
+            // From the main window's room, not the one this window has: that is only as tall as the dialog.
+            let height = (crate::popup::room(ctx).y - 340.0).clamp(160.0, 380.0);
             ScrollArea::vertical().id_salt("standard-list").max_height(height).auto_shrink([false, false]).show_rows(
                 ui,
                 ROW,

@@ -279,7 +279,7 @@ fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
 
 /// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it
 /// holds.
-fn room(ctx: &Context) -> Vec2 {
+pub(crate) fn room(ctx: &Context) -> Vec2 {
     let here = ctx.viewport_id();
     ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
 }
