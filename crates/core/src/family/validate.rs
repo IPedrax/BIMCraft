@@ -73,7 +73,7 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
 
 /// Whether a formula of `f` may say `name`: one of its parameters, or a door's or a window's `Wall Thickness`.
 fn known(f: &Family, name: &str) -> bool {
-    f.parameters.iter().any(|p| p.name == name) || (f.category.hosted() && name == WALL)
+    f.reads(name)
 }
 
 /// Each name a formula of `f` says that isn't one of its parameters: the formula, the name, and what holds it.

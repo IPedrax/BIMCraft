@@ -82,10 +82,15 @@ pub fn key(category: &str, name: &str) -> String {
     format!("{category}:{}", name.trim().to_lowercase())
 }
 
+/// Project categories that accept a family's own Object Styles rows.
+pub fn supports(category: &str) -> bool {
+    COMPONENTS.contains(&category) || category == "door" || category == "window"
+}
+
 /// The category a family's subcategory's key is of, when it is one: a family's category, a door's or a window's.
 pub fn parent(key: &str) -> Option<&str> {
     let (category, name) = key.split_once(':')?;
-    (!name.is_empty() && (COMPONENTS.contains(&category) || category == "door" || category == "window")).then_some(category)
+    (!name.is_empty() && supports(category)).then_some(category)
 }
 
 /// `key` as a string that lives as long as the program, as the built-in subcategories' keys do, so a drawing tags what it
@@ -110,12 +115,27 @@ pub fn name_ok(who: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Object Styles reserves Solid for a line without a pattern. Other names must fit its single-line picker.
+pub fn pattern_name_ok(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() || name.trim() != name || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+        let shown: String = name.chars().take(40).collect();
+        return Err(format!("line pattern `{shown}`: a name is one line of 1 to {MAX_NAME} characters, with no spaces round it"));
+    }
+    if name.eq_ignore_ascii_case(crate::lines::SOLID) {
+        return Err(format!("line pattern `{name}`: {} is a line with no pattern; name it another way", crate::lines::SOLID));
+    }
+    Ok(())
+}
+
 /// An error saying what to fix, unless `subs`, a family's of category `category`, are sound: named, each name once in any
 /// case and none of the category's built-in ones, pens that are pens, a line pattern that is one of `patterns`, the
 /// family's, and no more than [`MAX_FAMILY`].
 pub fn check_family(category: &str, subs: &[FamilySubcategory], patterns: &BTreeMap<String, LinePattern>) -> Result<(), String> {
     if subs.len() > MAX_FAMILY {
         return Err(format!("it defines {} subcategories; a family defines up to {MAX_FAMILY}", subs.len()));
+    }
+    if !subs.is_empty() && !supports(category) {
+        return Err(format!("the `{category}` category does not support custom subcategories"));
     }
     let mut seen = BTreeSet::new();
     for s in subs {
@@ -134,11 +154,13 @@ pub fn check_family(category: &str, subs: &[FamilySubcategory], patterns: &BTree
                 return Err(format!("{who} {what}: a line weight is a pen, 0 (a hairline) to {MAX_PEN}, not {}", p.0));
             }
         }
-        if let Some(p) = &s.pattern
-            && !patterns.contains_key(p)
-        {
+        if let Some(p) = &s.pattern {
+            pattern_name_ok(p)?;
+            if patterns.contains_key(p) {
+                continue;
+            }
             let shown: String = p.chars().take(40).collect();
-            let there: Vec<&str> = patterns.keys().map(String::as_str).take(12).collect();
+            let there: Vec<&str> = patterns.keys().filter(|n| pattern_name_ok(n).is_ok()).map(String::as_str).take(12).collect();
             return Err(format!(
                 "{who} pattern: the family has no line pattern `{shown}`; it has {}{}{}",
                 crate::lines::SOLID,
@@ -146,28 +168,6 @@ pub fn check_family(category: &str, subs: &[FamilySubcategory], patterns: &BTree
                 there.join(", ")
             ));
         }
-    }
-    Ok(())
-}
-
-/// The most line patterns a family carries.
-pub const MAX_FAMILY_PATTERNS: usize = 256;
-
-/// An error saying what to fix, unless `patterns`, a family's own line patterns, are sound: each named as a project's is
-/// (not Solid, which is a line with none), each a pattern, and no more than [`MAX_FAMILY_PATTERNS`].
-pub fn check_family_patterns(patterns: &BTreeMap<String, LinePattern>) -> Result<(), String> {
-    if patterns.len() > MAX_FAMILY_PATTERNS {
-        return Err(format!("it carries {} line patterns; a family carries up to {MAX_FAMILY_PATTERNS}", patterns.len()));
-    }
-    for (name, p) in patterns {
-        if name.trim().is_empty() || name.trim() != name || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
-            let shown: String = name.chars().take(40).collect();
-            return Err(format!("line pattern `{shown}`: a name is one line of 1 to {MAX_NAME} characters, with no spaces round it"));
-        }
-        if name.eq_ignore_ascii_case(crate::lines::SOLID) {
-            return Err(format!("line pattern `{name}`: {} is a line with no pattern; name it another way", crate::lines::SOLID));
-        }
-        p.check(name)?;
     }
     Ok(())
 }
@@ -182,9 +182,8 @@ fn defined<'a>(f: &'a crate::family::Family, out: &mut Vec<(&'static str, &'a Fa
     }
 }
 
-/// The line patterns family `f` uses, with its nested families', by name, each as the family that uses it has it: those its
-/// subcategories name, the only thing in a family that names a line pattern. One it carries and nothing names isn't among
-/// them. Of a name two use, the first found, the family's own before its nested ones'.
+/// Patterns named by the subcategories of `f` and its nested families. A name resolves first in the parent, then in
+/// its children. Patterns used by line styles are handled by [`crate::family::styles::bring_in`].
 pub fn used_patterns(f: &crate::family::Family) -> BTreeMap<&str, &LinePattern> {
     let mut out: BTreeMap<&str, &LinePattern> = BTreeMap::new();
     fn walk<'a>(f: &'a crate::family::Family, out: &mut BTreeMap<&'a str, &'a LinePattern>) {

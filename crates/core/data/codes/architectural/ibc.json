@@ -60,6 +60,8 @@
    ]
   },
   "rooms": {
+   "area_measure": "unstated",
+   "unit_boundary": "unstated",
    "kinds": [
     {
      "kind": "bathroom",

@@ -518,6 +518,9 @@ fn a_guest_imports_a_file_of_its_own_through_the_host_which_keeps_nothing_of_it(
     let top = s.steps(false)[0];
     assert_eq!(top.by.as_deref(), Some("Bo"));
     assert!(!s.no_files && s.author.as_deref() == Some("Ana"), "the session as it was");
+    let second = crate::commands::base64(b"*Extensionless, another pattern\n45, 0,0, 0,3.175\n");
+    import_for_guest(&mut s, "Bo", "import_fill_patterns", &params, "patterns", &second, none.clone(), true).unwrap();
+    assert!(s.model.fill_patterns.contains_key("Extensionless"));
     // A link would point at the host's temporary folder; a save, a file of the host's; neither is a guest's import.
     for (command, params) in [("import_cad", json!({"path": "/home/bo/a.dxf", "link": true})), ("save", json!({"path": "/tmp/x.bimc"}))] {
         assert!(guest_import(command, &params).is_none(), "{command}");

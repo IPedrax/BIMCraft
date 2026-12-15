@@ -379,10 +379,13 @@ fn a_shared_family_nested_twice_otherwise_loads_as_one_definition_the_first_met(
     }
 }
 
-/// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back.
+/// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back. Each call
+/// gets a new directory, so tests running at once that save the same file name don't write over or delete each other's.
 fn cabinet_file(file: &str, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> (Session, std::path::PathBuf) {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut s = cabinet();
-    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{file}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{call}-{file}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(file);
     run(&mut s, "family", json!({"name": "Cabinet", "save": path.to_string_lossy()}));
@@ -448,4 +451,29 @@ fn every_key_a_family_file_may_hold_loads_with_no_warning() {
     let r = run(&mut Session::new(), "family", json!({"path": path.to_string_lossy()}));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
     assert_eq!(r["warnings"], read["warnings"]);
+}
+
+#[test]
+fn a_definition_whose_parts_only_have_other_id_numbers_loads_unchanged() {
+    /// The same family as a family document may hold it: its parts numbered afresh, their GUIDs the same.
+    fn renumber(v: &mut Value) {
+        match v {
+            Value::Object(map) => {
+                if let Some(id) = map.get("id").and_then(Value::as_u64).filter(|_| map.contains_key("guid")) {
+                    map.insert("id".into(), json!(id - 1000));
+                }
+                map.values_mut().for_each(renumber);
+            }
+            Value::Array(list) => list.iter_mut().for_each(renumber),
+            _ => {}
+        }
+    }
+    let mut s = Session::new();
+    run(&mut s, "family", json!({"name": "Box", "definition": box_definition(100.0)}));
+    let mut definition = serde_json::to_value(s.model.families.get("Box").unwrap()).unwrap();
+    let before = definition.clone();
+    renumber(&mut definition);
+    assert_ne!(definition, before, "its forms carry ids to renumber");
+    let reply = run(&mut s, "family", json!({"name": "Box", "definition": definition, "overwrite": "version", "dry_run": true}));
+    assert_eq!(reply["overwritten"], json!(false), "{reply}");
 }

@@ -96,9 +96,13 @@ impl ObjectStylesDialog {
         own: &[FamilySubcategory],
         patterns: &BTreeMap<String, bimcraft_core::lines::LinePattern>,
     ) -> ObjectStylesDialog {
+        let project_styles = ObjectStylesDialog { family: Some(category), ..ObjectStylesDialog::new(m) };
+        if !bimcraft_core::subcategory::supports(category) {
+            return project_styles;
+        }
         let own = own.iter().map(|s| OwnRow { was: Some(s.name.clone()), sub: s.clone() }).collect();
-        let own_patterns = patterns.keys().cloned().collect();
-        ObjectStylesDialog { family: Some(category), doc, own, own_patterns, ..ObjectStylesDialog::new(m) }
+        let own_patterns = patterns.keys().filter(|n| bimcraft_core::subcategory::pattern_name_ok(n).is_ok()).cloned().collect();
+        ObjectStylesDialog { doc, own, own_patterns, ..project_styles }
     }
 
     /// Whether `name` would be a new subcategory of the family's: not blank, and no other's in any case, own or built in.
@@ -184,6 +188,8 @@ impl BimApp {
                 if d.family.is_some() {
                     ui.add_space(4.0);
                     ui.label(RichText::new(t(super::editor::PROJECT_NOTE_STYLES)).strong());
+                }
+                if d.doc.is_some() {
                     ui.label(t(FAMILY_NOTE));
                 }
                 ui.add_space(4.0);
@@ -201,7 +207,7 @@ impl BimApp {
                 if let Some(i) = delete {
                     d.own.remove(i);
                 }
-                if d.family.is_some() {
+                if d.doc.is_some() {
                     // A new subcategory of the family's, by the name typed.
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {

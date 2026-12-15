@@ -3,6 +3,8 @@
 
 use egui_kittest::kittest::NodeT;
 
+use super::view3d_tools::click3;
+
 use super::*;
 
 fn grouped(h: &mut Harness<BimApp>, at: P2) {
@@ -430,7 +432,7 @@ fn place_model_group_puts_one_where_clicked() {
     h.state_mut().selection.clear();
     h.state_mut().tab = crate::Tab::Modify;
     h.run();
-    press(&mut h, "Model Group");
+    press(&mut h, "Place Group");
     assert_eq!(h.state().tool, Tool::ModelGroup);
     click(&mut h, P2(6000.0, 1000.0));
     assert_eq!(ids(&h, "modelgroup").len(), 2);
@@ -551,4 +553,100 @@ fn a_tab_selected_member_sets_only_what_varies_by_group_instance_in_properties()
     assert!(h.query_by_label(&note).is_none());
     assert!(!h.get_by_role_and_label(Role::TextInput, "Fire Rating").accesskit_node().is_disabled());
     assert!(!h.get_by_role_and_label(Role::TextInput, "Top Offset").accesskit_node().is_disabled());
+}
+
+/// Move shows a group where a click would leave it, in a plan, the 3D view and a section alike: a group has no lines or faces
+/// of its own, so what is shown moving is its members.
+#[test]
+fn moving_a_group_shows_its_members_moving_in_every_view() {
+    let script = format!("{CORNER}\nsection {{\"name\": \"Across\", \"start\": [-1000, 1500], \"end\": [5000, 1500]}}");
+    let mut h = app(&script);
+    let group = ids(&h, "modelgroup")[0];
+    let walls = ids(&h, "wall");
+    // In the plan: the members are what the preview draws.
+    h.state_mut().selection = vec![group];
+    h.state_mut().set_tool(Tool::Move(None));
+    h.run();
+    let moving = h.state().moving();
+    assert!(walls.iter().all(|w| moving.contains(w)), "the group's walls move with it: {moving:?} of {walls:?}");
+    key(&mut h, Key::Escape);
+    // In the 3D view: a shadow for each wall, moved.
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection = vec![group];
+    shortcut(&mut h, "MV");
+    click3(&mut h, [0.0, 0.0, 0.0]);
+    assert!(matches!(h.state().tool, Tool::Move(Some(_))), "{:?}", h.state().tool);
+    let ghosts = h.state().edit_ghosts([0.0, -2000.0, 0.0]);
+    assert_eq!(ghosts.len(), walls.len(), "one shadow for each of the group's walls");
+    let ys: Vec<f64> = ghosts.iter().flat_map(|g| g.ring.iter().map(|q| q[1])).collect();
+    assert!(ys.iter().all(|y| *y <= 1100.0 + 1e-6), "moved 2 m south, from 3000 and its 100 mm half thickness: {ys:?}");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    // In a section: the members' silhouette, from the picture.
+    let section = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(section));
+    h.state_mut().selection = vec![group];
+    h.state_mut().set_tool(Tool::Move(None));
+    h.run();
+    assert!(h.state().cut.ghost_shown().is_none(), "nothing shown before the base point");
+    click(&mut h, P2(0.0, 0.0));
+    hover(&mut h, P2(1000.0, 500.0));
+    let shown = h.state().cut.ghost_shown();
+    assert!(shown.as_ref().is_some_and(|ids| walls.iter().any(|w| ids.contains(w))), "the group's walls, shown moving: {shown:?}");
+    assert_eq!(h.state().selection, vec![group], "nothing moved yet");
+    // A group stands on its level: the pointer's rise is left out, so the click moves it along the view as the preview shows.
+    let starts =
+        |h: &Harness<BimApp>| -> Vec<P2> { walls.iter().filter_map(|w| h.state().session.model.wall(*w).map(|w| w.start)).collect() };
+    let before = starts(&h);
+    click(&mut h, P2(1000.0, 500.0));
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let after = starts(&h);
+    assert_ne!(before, after, "the click moves the group where the preview showed it");
+    assert!(before.iter().zip(&after).all(|(a, b)| (b.1 - a.1).abs() < 1e-6), "along the view, east, only: {before:?} to {after:?}");
+}
+
+/// A group moved in a plan, the 3D view and a section, its preview before the click, in the three looks, to look at: run with
+/// `BIMCRAFT_GROUP_MOVE_DUMP` a folder.
+#[test]
+fn group_move_previews_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_GROUP_MOVE_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!("{CORNER}\nsection {{\"name\": \"Across\", \"start\": [-1000, 1500], \"end\": [5000, 1500]}}");
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(&script);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        let group = ids(&h, "modelgroup")[0];
+        let save = |h: &mut Harness<BimApp>, view: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("group-move-{view}-{name}.png"))).unwrap();
+        };
+        h.state_mut().selection = vec![group];
+        h.state_mut().set_tool(Tool::Move(None));
+        h.run();
+        click(&mut h, P2(0.0, 0.0));
+        hover(&mut h, P2(1500.0, -1500.0));
+        save(&mut h, "plan");
+        key(&mut h, Key::Escape);
+        press(&mut h, "Default 3D View");
+        h.state_mut().selection = vec![group];
+        shortcut(&mut h, "MV");
+        click3(&mut h, [0.0, 0.0, 0.0]);
+        let to = h.state().screen3([1500.0, -1500.0, 0.0]);
+        for _ in 0..3 {
+            h.hover_at(to);
+            h.run();
+        }
+        save(&mut h, "3d");
+        key(&mut h, Key::Escape);
+        key(&mut h, Key::Escape);
+        let section = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(section));
+        h.state_mut().selection = vec![group];
+        h.state_mut().set_tool(Tool::Move(None));
+        h.run();
+        click(&mut h, P2(0.0, 0.0));
+        hover(&mut h, P2(1200.0, 800.0));
+        save(&mut h, "section");
+    }
 }
