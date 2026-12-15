@@ -156,6 +156,14 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         since: "1.0",
     },
     FieldSchema {
+        name: "room_area",
+        kind: "enum|null",
+        writable: true,
+        constraint: "centre or finish when the project measures rooms by wall; null follows the project's default; ignored while the project measures rooms uniformly",
+        example: Some("\"finish\""),
+        since: "1.0",
+    },
+    FieldSchema {
         name: "join",
         kind: "boolean",
         writable: true,
