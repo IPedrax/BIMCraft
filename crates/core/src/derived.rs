@@ -190,6 +190,7 @@ pub const RARE: &[&str] = &[
     "section",
     "elevation",
     "detail",
+    "drafting",
     "schedule",
     "panelschedule",
     "rebardetail",
@@ -208,7 +209,7 @@ pub const RARE: &[&str] = &[
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
 /// apart, and a view goes on one sheet, so they are checked together ([`crate::model::Model::check_changed`]).
 pub const DRAWING_SET: &[&str] =
-    &["sheet", "viewport", "planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"];
+    &["sheet", "viewport", "planview", "section", "elevation", "detail", "drafting", "schedule", "panelschedule", "rebardetail", "view3d"];
 
 /// A component's level and the plan tile it stands in ([`Lookup::components_near`]).
 type Placed = (Guid, i64, i64);
