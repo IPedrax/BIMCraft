@@ -307,7 +307,7 @@ fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 
 }
 
 /// Black or white, whichever reads more on `ground`: one of the two always holds 4.5:1 on it (4.58:1 at worst).
-fn ink_on(ground: Color32) -> Color32 {
+pub(crate) fn ink_on(ground: Color32) -> Color32 {
     if contrast(Color32::BLACK, ground) >= contrast(Color32::WHITE, ground) { Color32::BLACK } else { Color32::WHITE }
 }
 

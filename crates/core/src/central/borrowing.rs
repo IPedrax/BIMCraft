@@ -20,9 +20,17 @@ pub struct Synced {
 }
 
 impl BorrowingReplica {
+    /// Initialize a folder and join it with a fresh writer. `author` is a display name.
+    pub fn create_at(path: &Path, author: &str, model: Model) -> Result<Self, String> {
+        Self::join(folder::Folder::initialize_at(path, model)?, author)
+    }
+
     /// Open an existing folder with a fresh writer. `author` is a display name.
     pub fn open_at(path: &Path, author: &str) -> Result<Self, String> {
-        let folder = folder::Folder::open_at(path)?;
+        Self::join(folder::Folder::open_at(path)?, author)
+    }
+
+    fn join(folder: folder::Folder, author: &str) -> Result<Self, String> {
         let replica = Replica::join_folder(&folder, author)?;
         Ok(Self { folder, replica })
     }
@@ -32,9 +40,24 @@ impl BorrowingReplica {
         &self.replica
     }
 
+    /// The current working model for a view to share.
+    pub fn shared_model(&self) -> Arc<Model> {
+        Arc::clone(&self.replica.session.model)
+    }
+
+    /// The clipboard last set by a command on this copy.
+    pub fn clipboard(&self) -> Option<Arc<str>> {
+        self.replica.session.clipboard.clone()
+    }
+
     /// The most recently observed head, grants and heartbeat health.
     pub fn folder(&self) -> &folder::Folder {
         &self.folder
+    }
+
+    /// Includes an uncertain borrow, even if its edit was rolled back and no grant is visible yet.
+    pub fn needs_release(&self) -> bool {
+        self.folder.needs_release()
     }
 
     fn editable(&self) -> Result<(), String> {
@@ -47,10 +70,41 @@ impl BorrowingReplica {
         Ok(())
     }
 
+    /// Set the view's creation context before starting work. Replay starts from one context for the pending batch.
+    pub fn set_edit_context(&mut self, made_in: MadeIn) -> Result<(), String> {
+        if self.replica.session.made_in() == made_in {
+            return Ok(());
+        }
+        self.editable()?;
+        if !self.replica.lines.is_empty() {
+            return Err("Sync or undo the pending work before changing the phase or design option used for edits".into());
+        }
+        self.replica.session.make_in(made_in);
+        Ok(())
+    }
+
     /// Keep a command only if this writer can borrow every existing element it changes.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.editable()?;
         self.replica.run_with(id, params, Some(&mut self.folder))
+    }
+
+    /// Run commands with literal JSON parameters as one transaction and one borrowing request.
+    pub fn batch(&mut self, commands: &[(&str, Value)]) -> Result<Vec<Value>, String> {
+        self.editable()?;
+        let mut text = String::new();
+        for (id, params) in commands {
+            let command = find(id).ok_or_else(|| format!("unknown command `{id}` in a shared batch"))?;
+            let mut params = params.clone();
+            escape_script_literals(&mut params);
+            text.push_str(&format!("{} {params}\n", command.id));
+        }
+        self.replica.script_with(&text, Some(&mut self.folder))
+    }
+
+    /// Preview on a scratch session, with the same folder and borrowed elements as the writer.
+    pub fn script_dry_run(&mut self, text: &str) -> Result<Value, String> {
+        self.replica.script_dry_run(&self.folder, text)
     }
 
     /// One transaction and one request for the entire script's effect, including cascades.
@@ -61,8 +115,13 @@ impl BorrowingReplica {
 
     /// Drop the last pending line. Ownership lasts until sync, discard or explicit release.
     pub fn undo_pending(&mut self) -> Result<(), String> {
+        self.undo_lines(1)
+    }
+
+    /// Drop exactly `count` pending lines in one step, replaying the kept prefix before adopting it.
+    pub fn undo_lines(&mut self, count: usize) -> Result<(), String> {
         self.editable()?;
-        self.replica.undo_with(Some(&mut self.folder))
+        self.replica.undo_with(count, Some(&mut self.folder))
     }
 
     /// Poll the log without rebasing pending edits. Return lost GUIDs even when another grant's
@@ -98,6 +157,17 @@ impl BorrowingReplica {
         self.folder.release(&self.replica.author, guids)
     }
 
+    /// Refresh a clean copy without writing a log entry or dropping an uncertain submission.
+    pub fn reload(&mut self) -> Result<(), String> {
+        self.editable()?;
+        if !self.replica.lines.is_empty() {
+            return Err("sync or discard the pending edits before reloading".into());
+        }
+        self.folder.refresh_log()?;
+        self.replica.discard(self.folder.central());
+        Ok(())
+    }
+
     /// Drop pending edits and take the latest head. On release failure the edits have already been discarded.
     pub fn discard(&mut self) -> Result<u64, String> {
         self.editable()?;
@@ -119,6 +189,15 @@ impl BorrowingReplica {
         }
         let result = self.replica.push_with(&mut self.folder, true)?;
         Ok(result.map(|accepted| Synced { accepted, release: self.release(&[]) }))
+    }
+}
+
+fn escape_script_literals(params: &mut Value) {
+    match params {
+        Value::String(s) if s.starts_with(['@', '$']) => s.insert(0, s.as_bytes()[0] as char),
+        Value::Array(values) => values.iter_mut().for_each(escape_script_literals),
+        Value::Object(values) => values.values_mut().for_each(escape_script_literals),
+        _ => {}
     }
 }
 
@@ -149,13 +228,16 @@ impl Replica {
         label: &str,
         run: impl FnOnce(&mut Session) -> Result<T, String>,
     ) -> Result<T, String> {
-        let clipboard = self.session.clipboard.clone();
+        // A clipboard-only command is absent from the log. Replay starts with no
+        // clipboard, so a separate paste needs explicit text. A script can still
+        // copy and paste together. Preserve the desktop clipboard for its next use.
+        let clipboard = self.session.clipboard.take();
         let result = self.session.transaction(label, |session| {
             let value = run(session)?;
             acquire(folder, &self.author, self.version, &self.base, before, &session.model)?;
             Ok(value)
         });
-        if result.is_err() {
+        if result.is_err() || self.session.clipboard.is_none() {
             self.session.clipboard = clipboard;
         }
         result

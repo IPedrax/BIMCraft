@@ -317,7 +317,13 @@ impl BimApp {
         let Some(mut running) = self.pyaddins.running.take() else { return };
         self.made_in();
         let session = &mut self.session;
-        let events = running.run.poll(&mut |q| bridge::run(session, q, bridge::Access::Edit), PER_FRAME, Duration::ZERO);
+        let events = running.run.poll(
+            &mut |q| {
+                if self.central.is_some() { crate::central::inspect(session, q) } else { bridge::run(session, q, bridge::Access::Edit) }
+            },
+            PER_FRAME,
+            Duration::ZERO,
+        );
         self.active_option = self.session.option.clone();
         let mut select = None;
         if let Some(last) = &mut self.pyaddins.last {

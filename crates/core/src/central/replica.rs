@@ -76,12 +76,18 @@ impl Replica {
 
     /// Drop the most recent pending line, replaying the remaining work from its original base.
     pub fn undo_pending(&mut self) -> Result<(), String> {
-        self.undo_with(None)
+        self.undo_with(1, None)
     }
 
-    pub(super) fn undo_with(&mut self, borrow: Option<&mut folder::Folder>) -> Result<(), String> {
-        let Some((_, kept)) = self.lines.split_last() else { return Err("nothing to undo in the pending work".into()) };
-        let text: String = kept.iter().map(|line| format!("@{} = {} {}\n", line.name, line.command, line.params)).collect();
+    pub(super) fn undo_with(&mut self, count: usize, borrow: Option<&mut folder::Folder>) -> Result<(), String> {
+        if self.lines.is_empty() {
+            return Err("nothing to undo in the pending work".into());
+        }
+        if count == 0 || count > self.lines.len() {
+            return Err(format!("the number of pending lines to undo must be from 1 to {}", self.lines.len()));
+        }
+        let kept = self.lines.len() - count;
+        let text: String = self.lines[..kept].iter().map(|line| format!("@{} = {} {}\n", line.name, line.command, line.params)).collect();
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
         let mut scratch = Session::new();
         scratch.adopt_shared(Arc::clone(&self.base));
@@ -99,7 +105,7 @@ impl Replica {
         }
         self.session.make_in(scratch.made_in());
         self.session.adopt_shared(scratch.model);
-        let _ = self.lines.pop();
+        self.lines.truncate(kept);
         self.replies = replies;
         if self.lines.is_empty() {
             self.pending_in = None;

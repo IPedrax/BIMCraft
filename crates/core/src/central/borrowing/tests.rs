@@ -19,6 +19,122 @@ fn move_wall(id: Id, y: i64) -> Value {
 }
 
 #[test]
+fn create_joins_the_new_folder_with_a_shareable_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("central");
+    let replica = BorrowingReplica::create_at(&path, "Desktop", Model::new("Site")).unwrap();
+    let peer = BorrowingReplica::open_at(&path, "Desktop").unwrap();
+    assert_eq!(replica.replica().author, "Desktop");
+    assert_eq!(replica.replica().version(), 0);
+    assert_ne!(replica.folder().writer(), peer.folder().writer());
+    assert_eq!(replica.shared_model().as_ref(), peer.replica().model());
+    assert!(Arc::ptr_eq(&replica.shared_model(), &replica.shared_model()));
+    assert!(replica.clipboard().is_none());
+    assert!(!replica.needs_release());
+}
+
+#[test]
+fn preview_and_undo_do_not_release_a_held_element() {
+    let (dir, [wall, _], _) = shared();
+    let mut local = BorrowingReplica::open_at(dir.path(), "Desktop").unwrap();
+    let before = local.shared_model();
+    let params = move_wall(wall, 10);
+    local.script_dry_run(&format!("move {params}")).unwrap();
+    local.run("copy_to_clipboard", &json!({"ids":[wall]})).unwrap();
+    let clipboard = local.clipboard().unwrap();
+    assert!(local.run("paste", &json!({})).unwrap_err().contains("clipboard is empty"));
+    assert!(local.script("paste {}").unwrap_err().contains("clipboard is empty"));
+    assert_eq!(local.clipboard().as_deref(), Some(clipboard.as_ref()));
+    assert!(Arc::ptr_eq(&before, &local.shared_model()));
+    assert!(!local.needs_release());
+    local.run("move", &params).unwrap();
+    assert!(local.needs_release());
+    local.undo_lines(1).unwrap();
+    assert!(local.needs_release());
+    local.release(&[]).unwrap();
+    assert!(!local.needs_release());
+}
+
+#[test]
+fn batch_borrows_all_changes_or_keeps_none() {
+    let (dir, [host, other], door) = shared();
+    let mut holder = BorrowingReplica::open_at(dir.path(), "Door editor").unwrap();
+    let mut local = BorrowingReplica::open_at(dir.path(), "Desktop").unwrap();
+    holder.run("modify", &json!({"id": door, "mark": "D1"})).unwrap();
+    let before = local.shared_model();
+    let changes = [("move", move_wall(other, 25)), ("delete", json!({"ids": [host]}))];
+    assert!(local.batch(&changes).unwrap_err().contains("Door editor"));
+    assert!(Arc::ptr_eq(&local.shared_model(), &before));
+    assert!(local.replica().replies().is_empty());
+    assert_eq!(local.folder().leases().len(), 1);
+    assert!(!local.folder().leases().contains_key(&before.guid(other)));
+
+    holder.discard().unwrap();
+    assert_eq!(local.batch(&changes).unwrap().len(), 2);
+    let leases = local.folder().leases();
+    let grants = [host, other, door].map(|id| &leases[&before.guid(id)]);
+    assert!(grants.iter().all(|grant| grant.writer == local.folder().writer() && grant.version == grants[0].version));
+}
+
+#[test]
+fn batch_preserves_literal_prefixes_and_rejects_invalid_command_names() {
+    let (dir, _, _) = shared();
+    let mut local = BorrowingReplica::open_at(dir.path(), "Desktop").unwrap();
+    let names = ["@literal", "$last", "@@already", "$$already"];
+    let commands = names.map(|name| ("MATERIAL", json!({"name": name, "density": 2200})));
+    let invalid = [commands[0].clone(), ("material\nwall", json!({"name": "invalid"}))];
+    assert!(local.batch(&invalid).is_err());
+    assert!(local.replica().replies().is_empty());
+    assert!(!local.replica().model().materials.contains_key(names[0]));
+
+    assert_eq!(local.batch(&commands).unwrap().len(), names.len());
+    assert!(names.iter().all(|name| local.replica().model().materials.contains_key(*name)));
+    local.sync().unwrap().unwrap().release.unwrap();
+    assert!(names.iter().all(|name| local.folder().central().head().materials.contains_key(*name)));
+}
+
+#[test]
+fn undo_lines_takes_back_exactly_a_batch_and_keeps_earlier_work() {
+    let (dir, [first, second], _) = shared();
+    let mut local = BorrowingReplica::open_at(dir.path(), "Desktop").unwrap();
+    local.run("move", &move_wall(first, 5)).unwrap();
+    let kept = local.shared_model();
+    let pending = local.replica().pending();
+    let replies = local.replica().replies().to_vec();
+    local.batch(&[("move", move_wall(first, 10)), ("move", move_wall(second, 20))]).unwrap();
+    let before = local.shared_model();
+    assert!(local.undo_lines(0).is_err());
+    assert!(local.undo_lines(4).is_err());
+    assert!(Arc::ptr_eq(&local.shared_model(), &before));
+    local.undo_lines(2).unwrap();
+    assert_eq!(local.shared_model(), kept);
+    assert_eq!(local.replica().pending(), pending);
+    assert_eq!(local.replica().replies(), replies);
+    assert_eq!(local.folder().leases().len(), 2);
+}
+
+#[test]
+fn edit_context_remains_replayable_until_pending_work_is_synced() {
+    let (dir, [_, wall], _) = shared();
+    let mut local = BorrowingReplica::open_at(dir.path(), "Desktop").unwrap();
+    let selected = MadeIn { phase: Some(local.replica().model().phases[1].clone()), ..MadeIn::default() };
+    local.set_edit_context(selected.clone()).unwrap();
+    local.run("move", &move_wall(wall, 10)).unwrap();
+    let pending = local.replica().pending();
+    local.set_edit_context(selected.clone()).unwrap();
+    assert!(local.set_edit_context(MadeIn::default()).unwrap_err().contains("Sync"));
+    assert_eq!(local.replica().made_in(), selected);
+    assert_eq!(local.replica().pending(), pending);
+
+    let synced = local.sync().unwrap().unwrap();
+    synced.release.unwrap();
+    let commit = local.folder().central().history().iter().find(|change| change.version == synced.accepted.version).unwrap();
+    assert_eq!(commit.made_in, selected);
+    local.set_edit_context(MadeIn::default()).unwrap();
+    assert_eq!(local.replica().made_in(), MadeIn::default());
+}
+
+#[test]
 fn first_edit_borrows_by_writer_and_undo_keeps_the_grant_until_release() {
     let (dir, [_, wall], _) = shared();
     let mut first = BorrowingReplica::open_at(dir.path(), "Shared display name").unwrap();

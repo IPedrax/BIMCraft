@@ -542,6 +542,10 @@ impl<S: Share> Folder<S> {
         self.leases.get(guid).is_some_and(|lease| lease.writer == self.writer)
     }
 
+    pub(super) fn needs_release(&self) -> bool {
+        self.pending_borrow.is_some() || self.release_pending() || self.leases.values().any(|lease| lease.writer == self.writer)
+    }
+
     pub(super) fn release_pending(&self) -> bool {
         self.pending_release.is_some()
     }
