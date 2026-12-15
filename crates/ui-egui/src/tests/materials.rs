@@ -193,24 +193,14 @@ fn the_columns_fill_the_window_down_to_its_footer() {
     h.state_mut().load_fill_image("Brick", false, std::path::Path::new(FILL));
     h.state_mut().load_fill_image("Brick", true, std::path::Path::new(FILL));
     h.run();
-    // Both image fills and the texture: all of it shows, the middle column as tall as the window lets it be, so the wheel
-    // over it has nothing to scroll.
+    // Both image fills and the texture: the dialog is as the Studio sets it, its body 528 tall at most however tall the screen,
+    // the form in the middle column scrolling in it: its last field scrolls into view, above the footer.
     let footer = h.get_by_role_and_label(Role::Button, "Favorites…").rect();
-    assert!(footer.bottom() > 1500.0 - 60.0, "the window stands as tall as the screen lets it: {footer:?}");
-    let last = h.get_by_label("Texture Offset Up").rect();
-    assert!(last.bottom() < footer.top(), "the last field {last:?}, the footer {footer:?}");
-    h.hover_at(h.get_by_label("Cut Image Width").rect().center());
+    assert!(footer.bottom() < 1500.0, "the dialog stands in the window: {footer:?}");
+    h.get_by_label("Texture Offset Up").scroll_to_me();
     h.run();
-    h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -400.0),
-        phase: egui::TouchPhase::Move,
-        modifiers: egui::Modifiers::NONE,
-    });
-    for _ in 0..10 {
-        h.run();
-    }
-    assert_eq!(h.get_by_label("Texture Offset Up").rect(), last, "it all fits: nothing to scroll");
+    let last = h.get_by_label("Texture Offset Up").rect();
+    assert!(last.bottom() < footer.top(), "the last field {last:?} shows, above the footer {footer:?}");
 }
 
 #[test]

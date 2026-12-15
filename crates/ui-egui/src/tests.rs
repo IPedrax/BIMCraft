@@ -7222,6 +7222,9 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
+    // The form is taller than the dialog's body in this window: its field is brought into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
+    h.run();
     pick(&mut h, Role::ComboBox, "Texture");
     press(&mut h, "Tile");
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("tile"));
