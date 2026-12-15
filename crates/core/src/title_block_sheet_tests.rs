@@ -1,6 +1,6 @@
 //! Sheets, sheet types and their title blocks: a sheet's title block is its sheet type's, a type of a title block family
-//! placed on it at its paper's origin, and its paper that title block type's; no title block is built in, so a project
-//! starts with the sheet type of none. Labels read the sheet's built-in parameters (Sheet Number, Sheet Name, Scale,
+//! placed on it at its paper's origin, and its paper that title block type's; no title block is built in, so a model
+//! starts with the sheet type of none, and the empty project `new` makes with the BIMCraft title block loaded. Labels read the sheet's built-in parameters (Sheet Number, Sheet Name, Scale,
 //! Created By, Approved By, Revision, Date), the project's information and the project parameters for sheets, of instance
 //! or type scope. Scale is the views' (schedules and legends left out), "As Indicated" for several, or its Scale Override.
 
@@ -48,6 +48,40 @@ fn a_new_project_has_no_title_block_and_its_sheets_are_on_the_standards_paper() 
     assert_eq!(sheet_type(&s, sheet), crate::model::SHEET_TYPE);
     assert_eq!(s.model.sheet_paper(sheet), Some(P2(420.0, 297.0)));
     assert!(!s.model.families.values().any(|f| f.category == Category::TitleBlock), "and none is made for it");
+}
+
+/// The empty project `new` makes (New Project > Empty Project) has the BIMCraft title block, A3, as its sheet type of
+/// that name, which a new sheet takes: on its paper, lettering the sheet's and the project's information.
+#[test]
+fn an_empty_project_from_new_puts_the_bimcraft_title_block_on_its_sheets() {
+    let mut s = Session::new();
+    run(&mut s, "new", json!({}));
+    let tb = &s.model.families[crate::commands::STARTER_TITLE_BLOCK];
+    assert_eq!(tb.category, Category::TitleBlock);
+    let types: Vec<&String> = s.model.types.sheet.keys().collect();
+    assert_eq!(types, ["A3", crate::model::SHEET_TYPE], "its sheet type, and the one of none");
+    run(
+        &mut s,
+        "project_info",
+        json!({"name": "Riverside", "number": "2026-07", "client": "ACME", "address": "1 Quay St", "building": "Block B"}),
+    );
+    let r = run(&mut s, "sheet", json!({"number": "A101", "name": "Plans", "created_by": "J. Santa", "revision": "R2"}));
+    let sheet = r["id"].as_u64().unwrap();
+    assert_eq!(sheet_type(&s, sheet), "A3");
+    assert_eq!(placed(&s, sheet), Some((crate::commands::STARTER_TITLE_BLOCK.into(), "A3".into())));
+    assert_eq!(s.model.sheet_paper(sheet), Some(P2(420.0, 297.0)));
+    let said = lettered(&s, sheet);
+    for want in ["Plans", "2026-07-A101", "ACME", "Riverside", "1 Quay St", "Block B", "J. Santa", "R2"] {
+        assert!(said.iter().any(|t| t.contains(want)), "{want}: {said:?}");
+    }
+    // As a new project in another language and as a file.
+    run(&mut s, "new", json!({"language": "pt"}));
+    assert!(s.model.families.contains_key(crate::commands::STARTER_TITLE_BLOCK));
+    let dir = std::env::temp_dir().join(format!("bimcraft-new-tb-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    run(&mut s, "new", json!({"file": dir.join("p.bimc").to_string_lossy(), "discard_current": true}));
+    assert_eq!(s.model.types.sheet.keys().next().map(String::as_str), Some("A3"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

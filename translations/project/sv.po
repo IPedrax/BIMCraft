@@ -51,7 +51,7 @@ msgstr "Tegel"
 msgid "Brick 225 x 75"
 msgstr "Tegel 225 x 75"
 
-#: crates/core/src/commands.rs:8559
+#: crates/core/src/commands.rs:8579
 msgid "Camera"
 msgstr "Kamera"
 
@@ -173,7 +173,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21391
+#: crates/core/src/commands.rs:21411
 msgid "Dependent"
 msgstr "Beroende"
 
@@ -191,7 +191,7 @@ msgid "Desk"
 msgstr "Skrivbord"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21184
+#: crates/core/src/commands.rs:21204
 msgid "Detail"
 msgstr ""
 
@@ -263,9 +263,9 @@ msgstr "Elbelysning"
 msgid "Electrical Power"
 msgstr "Elkraft"
 
-#: crates/core/src/commands.rs:21023
-#: crates/core/src/commands.rs:21051
-#: crates/core/src/commands.rs:26801
+#: crates/core/src/commands.rs:21043
+#: crates/core/src/commands.rs:21071
+#: crates/core/src/commands.rs:26821
 msgid "Elevation"
 msgstr "Fasad"
 
@@ -496,7 +496,7 @@ msgstr "Benbredd"
 msgid "Length"
 msgstr "Längd"
 
-#: crates/core/src/commands.rs:11673
+#: crates/core/src/commands.rs:11693
 #: crates/core/src/model.rs:6922
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -546,7 +546,7 @@ msgstr "Beteckning"
 msgid "Masking"
 msgstr "Maskering"
 
-#: crates/core/src/commands.rs:15135
+#: crates/core/src/commands.rs:15155
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Volymmodell"
@@ -577,7 +577,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:5627
-#: crates/core/src/commands.rs:25014
+#: crates/core/src/commands.rs:25034
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4231
 #: crates/core/src/model.rs:8983
@@ -714,7 +714,7 @@ msgid "Profile"
 msgstr ""
 
 #: crates/core/src/commands.rs:6081
-#: crates/core/src/commands.rs:6116
+#: crates/core/src/commands.rs:6136
 #: crates/core/src/engine.rs:1481
 msgid "Project"
 msgstr "Projekt"
@@ -723,7 +723,7 @@ msgstr "Projekt"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:13101
+#: crates/core/src/commands.rs:13121
 msgid "Property Line"
 msgstr ""
 
@@ -774,7 +774,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Takpannor"
 
-#: crates/core/src/commands.rs:16545
+#: crates/core/src/commands.rs:16565
 msgid "Room"
 msgstr "Rum"
 
@@ -818,8 +818,8 @@ msgstr "Avjämningsmassa"
 msgid "Seat Height"
 msgstr "Sitthöjd"
 
-#: crates/core/src/commands.rs:20911
-#: crates/core/src/commands.rs:26800
+#: crates/core/src/commands.rs:20931
+#: crates/core/src/commands.rs:26820
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1025,7 +1025,7 @@ msgstr "Trä"
 msgid "Title Block"
 msgstr ""
 
-#: crates/core/src/commands.rs:13143
+#: crates/core/src/commands.rs:13163
 msgid "Toposolid"
 msgstr ""
 
@@ -1065,7 +1065,7 @@ msgstr "Obegränsad höjd"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:21768
+#: crates/core/src/commands.rs:21788
 msgid "Unnamed"
 msgstr "Namnlös"
 

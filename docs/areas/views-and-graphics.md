@@ -1198,7 +1198,11 @@ lettering are the family's symbols, drawn by `sheet::draw` as any annotation is,
 
 - **Sheet types** (`Types::sheet`, `model::SheetType`, Revit's sheet's family types): a sheet is of one (`Sheet.type`), and
   the type names its title block (`title_block`, `Family: Type`, or none), so its paper. Every project has `No Title Block`
-  (`model::SHEET_TYPE`). `type {category: sheet, name, title_block}` makes or changes one; changing its title block swaps
+  (`model::SHEET_TYPE`). The empty project `new` makes (New Project > Empty Project, and an agent's `new`) also has the
+  BIMCraft Title Block (`commands::STARTER_TITLE_BLOCK`, `crates/core/data/families/BIMCraft Title Block.bimf`, loaded as
+  Load Family loads a `.bimf`) and its sheet type `A3`, which a new sheet takes: a logo, the project's information (Client
+  Name, Project Name, Project Address, Building Name), Sheet Name, Project Number-Sheet Number, Scale, Created By and
+  Revision, its drawing area left of the title strip. A bare `Model::new` (the tests') has none. `type {category: sheet, name, title_block}` makes or changes one; changing its title block swaps
   it on every sheet of it. After each command the engine keeps each changed sheet's title block its type's
   (`sheet::title_blocks_unkept`, `keep_title_blocks`): placed, swapped (keeping the values the new family has parameters
   for) or taken off. A title block a sheet's type doesn't name is refused by `Model::check`, as is a sheet whose type wants a

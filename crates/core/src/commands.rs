@@ -6079,8 +6079,28 @@ fn new(s: &mut Session, p: &Value) -> R {
     }
     let language = language.unwrap_or(Language::English);
     let name = string(c, p, "name")?.unwrap_or_else(|| language.word("Project").into());
-    s.reset(Model::new_in(&name, language), None);
+    s.reset(empty_project(&name, language), None);
     Ok(json!({"name": name, "language": language.code()}))
+}
+
+/// The title block family an empty project has, by this name: BIMCraft's own, A3 (`data/families`).
+pub const STARTER_TITLE_BLOCK: &str = "BIMCraft Title Block";
+
+/// An empty project as `new` makes it (New Project > Empty Project): [`Model::new_in`] with [`STARTER_TITLE_BLOCK`] loaded as
+/// Load Family loads a `.bimf` (`family`), and a sheet type of its first type, named after it, which a new sheet takes. Were
+/// it ever refused, the project has only the sheet type of none, as a model has.
+fn empty_project(name: &str, language: Language) -> Model {
+    let mut scratch = Session::new();
+    scratch.reset(Model::new_in(name, language), None);
+    let loaded = serde_json::from_str::<Value>(include_str!("../data/families/BIMCraft Title Block.bimf"))
+        .ok()
+        .and_then(|definition| scratch.execute("family", &json!({"definition": definition, "name": STARTER_TITLE_BLOCK})).ok());
+    let first = scratch.model.families.get(STARTER_TITLE_BLOCK).and_then(|f| f.types.keys().next().cloned());
+    if let (Some(_), Some(type_name)) = (loaded, first) {
+        let want = crate::model::TitleBlockType { family: STARTER_TITLE_BLOCK.into(), type_name };
+        sheet_type_with(scratch.model_mut(), Some(want));
+    }
+    (*scratch.model).clone()
 }
 
 /// `new` as a project file: an empty project written to `file` atomically, and taken as the session's own only once it is there.
@@ -6114,7 +6134,7 @@ pub(crate) fn new_at(
         .or_else(|| file.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| language.word("Project").into());
-    let model = Model::new_in(&name, language);
+    let model = empty_project(&name, language);
     let text = model.to_json().map_err(|e| bad(c, e))?;
     crate::autosave::atomic_write(file, &text).map_err(|e| bad(c, e))?;
     s.reset(model, Some(file.to_path_buf()));

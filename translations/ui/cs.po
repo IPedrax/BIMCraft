@@ -4128,7 +4128,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Kontrola aktualizací…"
 
-#: crates/core/src/commands.rs:6337
+#: crates/core/src/commands.rs:6357
 #: crates/core/src/import.rs:5496
 msgid "Checking the model"
 msgstr ""
@@ -7274,7 +7274,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:21391
+#: crates/core/src/commands.rs:21411
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -7380,7 +7380,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21184
+#: crates/core/src/commands.rs:21204
 #: crates/ui-egui/src/draw.rs:742
 #: crates/ui-egui/src/editor/document.rs:892
 #: crates/ui-egui/src/editor/document.rs:1422
@@ -19054,7 +19054,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:940
-#: crates/core/src/commands.rs:13101
+#: crates/core/src/commands.rs:13121
 #: crates/ui-egui/src/lib.rs:6035
 msgid "Property Line"
 msgstr ""
@@ -19445,8 +19445,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:6269
-#: crates/core/src/commands.rs:6294
+#: crates/core/src/commands.rs:6289
+#: crates/core/src/commands.rs:6314
 msgid "Reading the file"
 msgstr ""
 
@@ -26364,7 +26364,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:990
-#: crates/core/src/commands.rs:13143
+#: crates/core/src/commands.rs:13163
 msgid "Toposolid"
 msgstr ""
 
@@ -27110,11 +27110,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:21768
+#: crates/core/src/commands.rs:21788
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
-#: crates/core/src/commands.rs:6311
+#: crates/core/src/commands.rs:6331
 msgid "Unpacking the project"
 msgstr ""
 
