@@ -152,6 +152,7 @@ fn the_graphic_legend_button_places_one_doors_elevation_in_a_drafting_view() {
     let view = h.state_mut().run("drafting_view", json!({"name": "Scheme", "scale": 1})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
     h.state_mut().open_sheet(Sheet::Drafting(view));
     h.run();
+    press(&mut h, "Annotate");
     press_in_panel(&mut h, "Text", "Graphic Legend");
     assert_eq!(h.state().tool, Tool::GraphicLegend);
     h.state_mut().place_graphic_legend_in_view(view, P2(100.0, 200.0));
