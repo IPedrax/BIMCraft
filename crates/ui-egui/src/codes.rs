@@ -7,8 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bimcraft_core::codes::checks::{AreaMeasure, RoomAreaStatus, UnitBoundary};
 use bimcraft_core::codes::{self, BuildingCode, Codes, Discipline, Layer, ORDER};
-use bimcraft_core::model::{Element, Model};
+use bimcraft_core::model::{Element, Model, RoomArea};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
@@ -69,7 +70,7 @@ const TYPE_LABELS: [(&str, &str); 6] = [
 
 /// What the rules of the other sections are called, by section and rule, and how their numbers read: `mm` a length in the
 /// project's units, `%`, `m²`, or a plain number.
-const RULES: [(&str, &str, &str, &str); 24] = [
+const RULES: [(&str, &str, &str, &str); 26] = [
     ("ramps", "slope", "New Ramp Slope", "%"),
     ("ramps", "width", "New Ramp Width", "mm"),
     ("ramps", "slope_max", "Steepest Slope", "%"),
@@ -82,6 +83,8 @@ const RULES: [(&str, &str, &str, &str); 24] = [
     ("doors", "leaf_width_max", "Widest Door Leaf (0 = no limit)", "mm"),
     ("doors", "frame_allowance", "Frame Allowance", "mm"),
     ("doors", "exempt", "Doors Not Checked (by type name)", ""),
+    ("rooms", "area_measure", "Area Measured At", ""),
+    ("rooms", "unit_boundary", "Shared Wall Between Units", ""),
     ("rooms", "kinds", "Kinds of Room", ""),
     ("rooms", "area_min", "Minimum Area", "m²"),
     ("rooms", "side_min", "Minimum Width", "mm"),
@@ -172,6 +175,8 @@ fn choices(key: &str) -> &'static [(&'static str, &'static str)] {
         "landing_rule" => &[("width", "The stair's width"), ("fixed", "A fixed length"), ("step", "A tread and one step")],
         "walk_line" => &[("centre", "Along the middle"), ("narrow_side", "From the narrow side")],
         "flow_method" => &[("weights", "Weights (√ΣP)"), ("sum", "Every fixture at once")],
+        "area_measure" => &[("unstated", "Not stated"), ("finish", "At wall finish"), ("centre", "At wall centre line")],
+        "unit_boundary" => &[("unstated", "Not stated"), ("finish", "At the finish faces"), ("centre", "At the wall centre line")],
         _ => &[],
     }
 }
@@ -1255,12 +1260,67 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 d.table = Some((key.clone(), k.clone()));
                 d.card = Some((key.clone(), k));
             }
-            // The kinds of room, always open: a row each.
-            if key == "rooms"
-                && let Some(v) = rules.get_mut("kinds")
-            {
+            // What a code says about a room's area, and how the project stands to it: the code's method over the project's
+            // Room Area Computation, and the shared-wall convention beside it.
+            if key == "rooms" {
+                let area =
+                    rules.get("area_measure").and_then(Value::as_str).and_then(AreaMeasure::parse).unwrap_or_default();
+                let boundary =
+                    rules.get("unit_boundary").and_then(Value::as_str).and_then(UnitBoundary::parse).unwrap_or_default();
+                let status = RoomAreaStatus::of_parts(m, area, boundary);
+                let at = |a: AreaMeasure| match a {
+                    AreaMeasure::Centre => t("the wall centre lines").to_string(),
+                    AreaMeasure::Finish => t("the wall finish").to_string(),
+                    AreaMeasure::Unstated => String::new(),
+                };
+                let walls = status.walls.as_ref();
+                let said = if area == AreaMeasure::Unstated {
+                    if m.room_area == RoomArea::Wall {
+                        t("The code states no method; the project measures each wall as it is set.").to_string()
+                    } else {
+                        t("The code states no method; the project's Room Area Computation holds.").to_string()
+                    }
+                } else if status.agrees {
+                    if m.room_area == RoomArea::Wall {
+                        t("The project measures each wall as it is set; every wall agrees with the code.").to_string()
+                    } else {
+                        tf("The project and the code both measure room areas at {}.", &[&at(area)])
+                    }
+                } else if m.room_area == RoomArea::Wall {
+                    let (finish, centre) = walls.map_or((0, 0), |w| (w.finish, w.centre));
+                    tf(
+                        "The project measures each wall as it is set: {} at the wall finish, {} at the wall centre line; this code measures rooms at {}.",
+                        &[&finish.to_string(), &centre.to_string(), &at(area)],
+                    )
+                } else {
+                    let project = match m.room_area {
+                        RoomArea::Centre => t("the wall centre lines").to_string(),
+                        RoomArea::Finish => t("the wall finish").to_string(),
+                        RoomArea::Wall => t("by wall").to_string(),
+                    };
+                    tf("The project measures room areas at {}; this code at {}.", &[&project, &at(area)])
+                };
                 ui.add_space(6.0);
-                room_kinds(ui, units, v);
+                ui.label(RichText::new(said).color(if status.agrees { pal().muted } else { OUTSIDE }).small());
+                if !status.agrees
+                    && let Some(at) = area.wall_area()
+                    && ui.button(t("Use the Code's Measurement")).clicked()
+                {
+                    actions.measure = Some(at.into());
+                }
+                if boundary != UnitBoundary::Unstated {
+                    ui.label(
+                        RichText::new(t(
+                            "The shared-wall rule is the standard's convention until dwellings are modelled; the per-wall measurement is a separate setting.",
+                        ))
+                        .color(pal().muted)
+                        .small(),
+                    );
+                }
+                ui.add_space(6.0);
+                if let Some(v) = rules.get_mut("kinds") {
+                    room_kinds(ui, units, v);
+                }
             } else if let Some((s, r)) = d.table.clone()
                 && s == key
             {
@@ -1482,6 +1542,8 @@ struct Actions {
     preset: Option<usize>,
     /// Make a new amendment of the project's own, called what `CodesDialog::amendment` says.
     create: bool,
+    /// Measure room areas as the code says, from the Rooms section's button.
+    measure: Option<RoomArea>,
 }
 
 impl BimApp {
@@ -1701,6 +1763,10 @@ impl BimApp {
             d.error = if reply.is_none() { std::mem::take(&mut app.status.text) } else { String::new() };
             reply
         };
+        // The Rooms section's button: one command, one undo, before OK or Apply takes the tab's rules.
+        if let Some(at) = a.measure {
+            let _ = tried(self, &mut d, "room_area", json!({"at": at.name()}));
+        }
         let shown = d.shown().cloned();
         let mut done = true;
         if let Some(i) = a.preset

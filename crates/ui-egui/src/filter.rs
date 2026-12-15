@@ -52,6 +52,12 @@ pub(crate) fn checklist(ui: &mut Ui, salt: &str, heading: &str, rows: &[(String,
     ui.label(tf("Total selected items: {}", &[&kept.to_string()]));
 }
 
+/// How tall Filter by's list is at most, scrolling past that.
+const LIST_HEIGHT: f32 = 200.0;
+
+/// The Filter dialog's least height: its title, Filter by and the list dropped down from it, with room to spare.
+const FILTER_HEIGHT: f32 = 340.0;
+
 /// A value as the list shows it: a category by its name, nothing as `(none)`.
 fn shown(by: &str, value: &str) -> String {
     match (by, value) {
@@ -88,18 +94,25 @@ impl BimApp {
     pub(crate) fn selection_filter_window(&mut self, ctx: &Context) {
         let Some(d) = self.selection_filter.as_mut() else { return };
         let (mut ok, mut close, mut by) = (false, false, None);
-        let r = Modal::new(UiId::new("selection-filter"), t("Filter")).width(380.0).show(ctx, |ui| {
+        // As tall as Filter by's list needs below it, whatever few rows the dialog lists: a dialog in a window of its own grows
+        // to hold a list that drops out of it and shrinks back when it closes (`popup::holding`), a flash each time.
+        let r = Modal::new(UiId::new("selection-filter"), t("Filter")).width(380.0).min_height(FILTER_HEIGHT).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(t("Filter by:"));
-                    ComboBox::from_id_salt("selection-filter-by").selected_text(t(&d.by)).width(220.0).show_ui(ui, |ui| {
-                        for f in &d.fields {
-                            if ui.selectable_label(*f == d.by, t(f)).clicked() {
-                                by = Some(f.clone());
+                    let label = ui.label(t("Filter by:"));
+                    let combo = ComboBox::from_id_salt("selection-filter-by")
+                        .selected_text(t(&d.by))
+                        .width(220.0)
+                        .height(LIST_HEIGHT)
+                        .show_ui(ui, |ui| {
+                            for f in &d.fields {
+                                if ui.selectable_label(*f == d.by, t(f)).clicked() {
+                                    by = Some(f.clone());
+                                }
                             }
-                        }
-                    });
+                        });
+                    combo.response.labelled_by(label.id);
                 });
                 ui.add_space(4.0);
                 let rows: Vec<(String, usize)> = d.groups.iter().map(|g| (shown(&d.by, &g.value), g.ids.len())).collect();
