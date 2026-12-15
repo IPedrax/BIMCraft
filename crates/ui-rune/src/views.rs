@@ -143,6 +143,10 @@ pub enum Target {
 
 /// The Families group's label: it starts folded, being the longest.
 pub const FAMILIES: &str = msg!("Families");
+/// The browser's groups of the framing library and the systems in the model.
+pub const FRAMING_RULES: &str = "Framing Rules";
+pub const FRAMING_SYSTEM_TYPES: &str = "Framing System Types";
+pub const FRAMING_SYSTEMS: &str = "Framing Systems";
 
 /// What the browser holds: the tree, which groups are folded, the tab, the views picked together, the menu open, and the name of the
 /// view shown (the status bar's).
@@ -334,6 +338,7 @@ fn standard_name(m: &Model, cat: &str, english: &str) -> String {
 pub fn name(m: &Model, kind: ViewKind) -> String {
     match kind {
         ViewKind::Nothing => String::new(),
+        ViewKind::Ceiling(id) if m.level(id).is_some() => m.ceiling_view_name(id).unwrap_or_default().to_string(),
         ViewKind::Plan(id) | ViewKind::Ceiling(id) | ViewKind::Section(id) | ViewKind::Table(id) | ViewKind::View3D(Some(id)) => {
             m.view_name(id).unwrap_or_default().to_string()
         }
@@ -373,7 +378,10 @@ fn plans(m: &Model, ceiling: bool) -> Vec<Entry> {
     let of = |key: Id| if ceiling { ViewKind::Ceiling(key) } else { ViewKind::Plan(key) };
     let mut out = Vec::new();
     for (id, level) in m.levels() {
-        let mut entry = Entry::new(level.name.clone(), of(id));
+        // The level's own plan is a view of its own once renamed.
+        let own = m.primary_plan(id, ceiling);
+        let name = own.and_then(|v| m.view_name(v)).unwrap_or(&level.name);
+        let mut entry = Entry::new(name.to_string(), of(own.unwrap_or(id)));
         // The row of a level's floor plan keeps the key it had when levels were all the browser listed.
         if !ceiling {
             entry.key = format!("level-{id}");
@@ -427,7 +435,10 @@ fn tables(m: &Model, category: &str) -> Vec<Entry> {
         .rare(category)
         .into_iter()
         .filter_map(|id| Some((id, m.view_name(id)?.to_string())))
-        .filter(|(_, name)| category != "schedule" || schedule::builtin(Some(name), None).is_none())
+        .filter(|(id, name)| {
+            let standard = matches!(m.elements.get(*id), Some(Element::Schedule(sc)) if sc.standard);
+            category != "schedule" || (!standard && schedule::builtin(Some(name), None).is_none())
+        })
         .collect();
     v.sort_by_key(|(_, name)| name.to_lowercase());
     v.into_iter().map(|(id, name)| Entry::new(name, ViewKind::Table(id))).collect()
@@ -442,10 +453,11 @@ fn sheets(m: &Model) -> Vec<Entry> {
 }
 
 /// The types of the project's families (each category's), as rows `Wall: Generic - 200mm`, by category and name; a press on one opens
-/// its Type Properties.
+/// its Type Properties. The framing types and Framing System types have groups of their own.
 fn types(m: &Model) -> Vec<Entry> {
     let mut rows: Vec<(String, String, String)> = typeprops::all(m)
         .into_iter()
+        .filter(|(key, _)| !matches!(key.category.as_str(), "framing" | "framingsystem"))
         .map(|(key, _)| (tc("category", &capital(&key.category)).to_string(), key.name, key.category))
         .collect();
     rows.sort_by_key(|(label, name, _)| (label.to_lowercase(), name.to_lowercase()));
@@ -456,6 +468,35 @@ fn types(m: &Model) -> Vec<Entry> {
             key: format!("type-{category}-{}", name.replace('/', " ")),
             pick: Pick::Type(category, name),
         })
+        .collect()
+}
+
+/// The types of one category, in order, each a press that opens its Type Properties.
+fn type_rows(m: &Model, category: &str) -> Vec<Entry> {
+    typeprops::names(m, category)
+        .into_iter()
+        .map(|name| Entry {
+            label: name.clone(),
+            kind: ViewKind::Nothing,
+            key: format!("type-{category}-{}", name.replace('/', " ")),
+            pick: Pick::Type(category.to_string(), name),
+        })
+        .collect()
+}
+
+/// Every framing system in the project, empty ones too: a press selects it in the model.
+fn systems(m: &Model) -> Vec<Entry> {
+    let mut rows: Vec<(String, Id)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::FramingSystem(sys) => Some((sys.name.clone(), *id)),
+            _ => None,
+        })
+        .collect();
+    rows.sort_by_key(|a| a.0.to_lowercase());
+    rows.into_iter()
+        .map(|(label, id)| Entry { label, kind: ViewKind::Nothing, key: format!("framingsystem-{id}"), pick: Pick::Select(id) })
         .collect()
 }
 
@@ -490,10 +531,13 @@ pub fn tree(m: &Model) -> Vec<Group> {
         (msg!("Panel Schedules"), Tab::Schedules, tables(m, "panelschedule")),
         (msg!("Reinforcement Details"), Tab::Schedules, tables(m, "rebardetail")),
         (msg!("Sheets (all)"), Tab::Sheets, sheets(m)),
+        (FRAMING_RULES, Tab::Families, type_rows(m, "framing")),
+        (FRAMING_SYSTEM_TYPES, Tab::Families, type_rows(m, "framingsystem")),
         (FAMILIES, Tab::Families, types(m)),
+        (FRAMING_SYSTEMS, Tab::All, systems(m)),
         (msg!("Linked Models"), Tab::All, links(m)),
     ];
-    let kept = ["Floor Plans", "Ceiling Plans", "3D Views", "Schedules/Quantities (all)", FAMILIES];
+    let kept = ["Floor Plans", "Ceiling Plans", "3D Views", "Schedules/Quantities (all)", FAMILIES, FRAMING_SYSTEM_TYPES];
     always
         .into_iter()
         .filter(|(label, _, entries)| kept.contains(label) || !entries.is_empty())

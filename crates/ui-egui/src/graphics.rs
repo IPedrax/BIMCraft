@@ -66,6 +66,9 @@ pub(crate) struct VgDialog {
     search: String,
     /// The categories whose subcategories are unfolded.
     unfolded: BTreeSet<String>,
+    /// Opened on a family document's view: its Model and Annotation Categories tabs alone, listing what the family's
+    /// views draw, and OK hands the draft back to the document rather than running a command.
+    family: Option<crate::editor::view_graphics::FamilyView>,
 }
 
 /// What the Filters dialog has picked: a filter, and the name typed for it.
@@ -123,6 +126,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Detail => "Detail Level",
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
+        Group::Stairs => msg!("Stair Display"),
     }
 }
 
@@ -171,6 +175,25 @@ impl VgDialog {
             cell: None,
             search: String::new(),
             unfolded: BTreeSet::new(),
+            family: None,
+        }
+    }
+
+    /// The dialog on a family document's view, titled `title`, its graphics `graphics`.
+    pub(crate) fn for_family(view: crate::editor::view_graphics::FamilyView, title: String, graphics: Graphics) -> VgDialog {
+        VgDialog {
+            view: Value::Null,
+            template: None,
+            title,
+            own: graphics.clone(),
+            draft: graphics,
+            tab: 0,
+            pick: None,
+            listed: BTreeSet::new(),
+            cell: None,
+            search: String::new(),
+            unfolded: BTreeSet::new(),
+            family: Some(view),
         }
     }
 
@@ -187,7 +210,7 @@ impl BimApp {
         match self.sheet {
             // A dependent view's graphics are its parent's: Visibility/Graphics is for that one.
             Sheet::Plan(level) | Sheet::Ceiling(level) => {
-                self.session.model.plan_view(level).is_none_or(|v| v.parent.is_none()).then(|| json!(level))
+                self.session.model.plan_view(level).is_none_or(|v| v.parent.is_none() || v.primary).then(|| json!(level))
             }
             Sheet::Section(id) => Some(json!(id)),
             Sheet::View3D => Some(self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id))),
@@ -262,6 +285,7 @@ impl BimApp {
             cell: None,
             search: String::new(),
             unfolded: BTreeSet::new(),
+            family: None,
         });
     }
 
@@ -278,11 +302,7 @@ impl BimApp {
 
     /// The selected elements views draw.
     pub(crate) fn drawn_selection(&self, m: &Model) -> Vec<Id> {
-        self.selection
-            .iter()
-            .copied()
-            .filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
-            .collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
     }
 
     /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
@@ -377,7 +397,12 @@ impl BimApp {
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        for (i, label) in TABS.iter().enumerate().filter(|(i, _)| d.template.is_none() || *i != ELEMENTS_TAB) {
+                        // A family's views: the categories' tabs alone.
+                        let shows = |i: usize| match &d.family {
+                            Some(_) => i < 2,
+                            None => d.template.is_none() || i != ELEMENTS_TAB,
+                        };
+                        for (i, label) in TABS.iter().enumerate().filter(|(i, _)| shows(*i)) {
                             if ui.selectable_label(d.tab == i, t(label)).clicked() {
                                 d.tab = i;
                                 d.pick = None;
@@ -390,9 +415,16 @@ impl BimApp {
                     match d.tab {
                         0 | 1 => {
                             // A view's point clouds with its model's categories: Revit gives them a tab of their own.
-                            let names: Vec<&str> =
-                                if d.tab == 0 { MODEL.iter().chain(&SCANS).copied().collect() } else { ANNOTATION.to_vec() };
+                            let names: Vec<&str> = match (&d.family, d.tab) {
+                                (Some(f), 0) => f.model.clone(),
+                                (Some(f), _) => f.annotation.clone(),
+                                (None, 0) => MODEL.iter().chain(&SCANS).copied().collect(),
+                                (None, _) => ANNOTATION.to_vec(),
+                            };
                             styles = categories(ui, &mut d, &model, &shown, &names, !followed.contains(&Group::Categories));
+                            if d.tab == 0 && !model.clouds.is_empty() {
+                                scan_colours(ui, &mut d, &model, &shown, !followed.contains(&Group::Categories));
+                            }
                         }
                         2 => {
                             styles = categories(ui, &mut d, &model, &shown, &IMPORTED, !followed.contains(&Group::Categories));
@@ -421,11 +453,21 @@ impl BimApp {
             });
         cell_window(ctx, &mut d, &model);
         if styles {
-            self.object_styles_dialog = Some(crate::objectstyles::ObjectStylesDialog::new(&model));
+            // From a family document's view, the family's own: the family's category first, and the note that it changes the project.
+            self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| f.model.first()) {
+                Some(cat) => crate::objectstyles::ObjectStylesDialog::for_family(&model, cat),
+                None => crate::objectstyles::ObjectStylesDialog::new(&model),
+            });
         }
         // What's different from the project's, as one command; a refusal keeps the dialog open to fix it.
         let mut failed = false;
         if (ok || apply)
+            && let Some(view) = d.family.clone()
+        {
+            // A family document's view: its graphics for the session.
+            self.family_vg_done(&view, &d.draft);
+            d.own = d.draft.clone();
+        } else if (ok || apply)
             && let Some(name) = &d.template
         {
             // A template's: back to the View Templates dialog's draft, sent with its OK.
@@ -574,7 +616,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let (mut edit, mut assign, mut set) = (false, false, None::<(&str, Value)>);
+        let (mut edit, mut assign, mut set, mut stairs) = (false, false, None::<(&str, Value)>, None::<Id>);
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = picked_detail.or(match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
@@ -672,45 +714,23 @@ impl BimApp {
                 }
                 ui.end_row();
             }
-            // How stairs show in a plan: by each one's type, or as this view says.
-            if let (Sheet::Plan(_), false) = (self.sheet, model.rare("stair").is_empty()) {
-                let note = controlled(Group::Categories);
-                let ways = crate::stairtype::plan_ways();
-                let now = shown.stairs;
-                for (i, (key, label)) in [
-                    ("below", msg!("Stairs on the Level Below")),
-                    ("same", msg!("Stairs on Their Own Level")),
-                    ("above", msg!("Stairs on the Level Above")),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let l = ui
-                        .label(t(label))
-                        .on_hover_text(t("How stairs show in this view. By Type follows each stair type's Floor Plan Display."));
-                    let current = now.map(|w| [w.below, w.same, w.above]).and_then(|w| w.get(i).copied());
-                    let said = current
-                        .and_then(|w| ways.iter().find(|(k, _)| *k == w).map(|(_, s)| t(s).to_string()))
-                        .unwrap_or_else(|| t("By Type").to_string());
-                    ui.add_enabled_ui(note.is_none(), |ui| {
-                        egui::ComboBox::from_id_salt(("stair-display", key))
-                            .selected_text(said)
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                if ui.selectable_label(current.is_none(), t("By Type")).clicked() {
-                                    set = Some(("stair_display", json!({"view": view, "by_type": true})));
-                                }
-                                for (w, name) in &ways {
-                                    if ui.selectable_label(current == Some(*w), t(name)).clicked() {
-                                        set = Some(("stair_display", json!({"view": view, key: w})));
-                                    }
-                                }
-                            })
-                            .response
-                            .labelled_by(l.id);
-                    });
-                    ui.end_row();
+            // How stairs show in a plan: by each one's type, or as this view (or its template) says, in a dialog of its own.
+            // Every plan has it, stairs or none yet, as its template's row does.
+            if let Sheet::Plan(id) = self.sheet {
+                let note = controlled(Group::Stairs);
+                ui.label(t("Stair Display")).on_hover_text(t(
+                    "How stairs show in this view on the level below them, their own and the level above: by each stair type's Floor \
+                     Plan Display, or as this view says",
+                ));
+                let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, t("Edit…"))).inner;
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, note.is_none(), tf("Edit {}", &[t("Stair Display")])));
+                if r.clicked() {
+                    stairs = Some(id);
                 }
+                if let Some(note) = note {
+                    r.on_disabled_hover_text(note);
+                }
+                ui.end_row();
             }
             // A button naming the template, as Revit's: it opens the dialog to pick another, or none.
             ui.label(t("View Template"));
@@ -731,6 +751,9 @@ impl BimApp {
         });
         if let Some((command, p)) = set {
             self.run(command, p);
+        }
+        if let Some(view) = stairs {
+            self.open_stair_display(view);
         }
         if edit {
             self.open_graphics(0);
@@ -983,6 +1006,9 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
                 p.vline(x, r.y_range(), line);
                 let name = format!("{}: {}", row.name, t(k.name()));
                 let mut c = child(ui, at.shrink(2.0), Layout::centered_and_justified(egui::Direction::LeftToRight));
+                // As tall as the cell less its inset, never a button's own least height, which is the row's whole.
+                c.spacing_mut().interact_size.y = 0.0;
+                c.spacing_mut().button_padding.y = 0.0;
                 let b = c.add_enabled(enabled, Button::new(if picked { t("Override…") } else { "" }).frame(picked));
                 b.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name.clone()));
                 if b.clicked() {
@@ -1271,6 +1297,24 @@ fn filters(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, enabl
 
 /// The Elements tab: the elements hidden or overridden in this view, each a row of the table, and Add Selected for
 /// what's selected.
+/// The Model Categories tab's Point Cloud Colours: what the view colours its point clouds by (the category's override; a scan's
+/// own, on the Elements tab, prevails).
+fn scan_colours(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, editable: bool) {
+    ui.add_space(8.0);
+    ui.label(RichText::new(t("Point Cloud Colours")).strong());
+    let now = shown.categories.get(SCANS[0]).and_then(|o| o.scan);
+    let changed = Grid::new("vg-scan-colours")
+        .num_columns(2)
+        .spacing(vec2(16.0, 6.0))
+        .show(ui, |ui| crate::clouds::scan_colour_rows(ui, "vg-category", now, model.units, editable))
+        .inner;
+    if let Some(scan) = changed {
+        let mut o = d.draft.categories.get(SCANS[0]).cloned().unwrap_or_default();
+        o.scan = scan;
+        put_category(d, SCANS[0], o);
+    }
+}
+
 fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
     let rows: Vec<Row> = (d.listed.iter())
         .filter_map(|id| model.elements.get(id).map(|e| (*id, e.category())))
@@ -1289,12 +1333,31 @@ fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
     if rows.is_empty() {
         ui.label(RichText::new(t("No element is hidden or overridden here: select some and Add Selected.")).color(pal().muted));
     }
+    // A point cloud picked: its own colours in this view.
+    if let Some(Pick::Element(id)) = d.pick
+        && model.elements.get(id).is_some_and(|e| matches!(e, bimcraft_core::model::Element::PointCloud(_)))
+    {
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("Point Cloud Colours")).strong());
+        let guid = model.guid(id);
+        let now = d.draft.elements.get(&guid).and_then(|o| o.scan);
+        let changed = Grid::new("vg-scan-colours-element")
+            .num_columns(2)
+            .spacing(vec2(16.0, 6.0))
+            .show(ui, |ui| crate::clouds::scan_colour_rows(ui, "vg-element", now, model.units, true))
+            .inner;
+        if let Some(scan) = changed {
+            let mut o = d.draft.elements.get(&guid).cloned().unwrap_or_default();
+            o.scan = scan;
+            put(d, model, &Pick::Element(id), o);
+        }
+    }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         let drawn: Vec<Id> = selection
             .iter()
             .copied()
-            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
+            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(model, e)))
             .collect();
         if ui.add_enabled(!drawn.is_empty(), Button::new(t("Add Selected"))).clicked() {
             d.listed.extend(drawn);
@@ -1455,7 +1518,7 @@ fn colour_row(ui: &mut Ui, section: &str, what: &str, value: &mut Option<[u8; 3]
     }
     if let Some(rgb) = value {
         let name = format!("{}: {}", t(section), t(what));
-        let c = ui.color_edit_button_srgb(rgb);
+        let c = crate::colour::srgb(ui, rgb);
         c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
     } else {
         ui.label("");
@@ -1539,7 +1602,7 @@ fn pattern_rows(ui: &mut Ui, section: &str, s: &mut Style, model: &Model) {
                 });
                 c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, on, name.clone()));
                 let name = format!("{}: {}", t(section), t(color_label));
-                let c = ui.color_edit_button_srgb(&mut layer.color);
+                let c = crate::colour::srgb(ui, &mut layer.color);
                 c.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, on, name.clone()));
             });
         });

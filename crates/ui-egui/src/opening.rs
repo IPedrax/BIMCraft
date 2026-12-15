@@ -75,6 +75,7 @@ impl BimApp {
         let progress = Arc::new(Progress::new());
         let (send, answer) = channel();
         let (to, watched, dwg) = (path.to_path_buf(), Arc::clone(&progress), self.session.dwg.clone());
+        let index_dir = self.session.index_dir.clone();
         let template = match then {
             Then::Open { template } => template,
             // Read as the command reads it (its own links not followed), and handed to it.
@@ -89,6 +90,8 @@ impl BimApp {
         let spawned = std::thread::Builder::new().name("open".into()).spawn(move || {
             let mut s = Session::new();
             s.dwg = dwg;
+            // `open` looks there for the scans' indexes the project's paths don't find.
+            s.index_dir = index_dir;
             s.progress = Some(watched);
             // The engine runs the command under `catch_unwind` and leaves the scratch session as it was on any failure.
             let read = s

@@ -409,7 +409,7 @@ impl BimApp {
                             }
                         }
                         let mut c = self.underlay_color.unwrap_or(u.color);
-                        if egui::color_picker::color_edit_button_srgb(ui, &mut c).changed() {
+                        if crate::colour::srgb(ui, &mut c).changed() {
                             self.underlay_color = Some(c);
                         }
                     });

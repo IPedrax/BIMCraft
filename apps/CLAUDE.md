@@ -1,12 +1,12 @@
 # The apps
 
-`bimcraft` is the desktop app: `main.rs` reads the arguments, builds the session, attaches the updater and the assistant's network and opens the window (the
+`bimcraft` is the desktop app: `main.rs` reads the arguments, builds the session, attaches the updater, the assistant's network and the fetcher of OpenStreetMap, and opens the window (the
 write-up of the start, its log and the graphics fallback is under Startup in [the desktop](../docs/areas/desktop.md)). `bimcraft-cli`
 is the same engine from a terminal: `run` (scripts and commands), `convert`, `info`, and `mcp`, the MCP server for agents, whose
 tools run the same commands. Neither adds behaviour of its own: a feature is a command in the core.
 
-- Only the desktop reaches the network, and only through `crates/update` (the updater) and `crates/assistant` (the AI chat, on the user's key and
-  message); the CLI and the MCP server never do (a test reads every manifest).
+- Only the desktop reaches the network, for what the root rule lists; the CLI and the MCP server never do (a test reads every
+  manifest). They run plugins from a folder read without a network (`bimcraft_plugin::load`).
 - `bimcraft --cowork-host NAME` hosts Co-Work with no window (`headless.rs`; [Co-Work](../docs/areas/cowork.md)): the one way the
   desktop binary serves without its window, through `bimcraft-cowork` as the window does.
 - The desktop listens only when asked (`--control PORT`, or File > Settings > Agents), only on 127.0.0.1, and lets in only a connection that

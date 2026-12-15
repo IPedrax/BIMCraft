@@ -28,9 +28,22 @@ With `detail_number`, `place` sets `Viewport::detail_number` on a section viewpo
 sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
 Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
 
-The built-in sheet title block fits each complete project name, sheet name, scale and sheet number within its own cell,
-with 4 mm clear at either side. Long values shrink uniformly; short values keep their usual lettering size and alignment.
-The full values remain in the project file. The desktop, rendered sheet images and PDF share this lettering.
+The names F2 in the Project Browser changes are the views' own fields: a plan view's, a level's own floor or ceiling plan's
+(see below), a section's or an elevation's, a callout's and a 3D view's. `rename` is the one command for them, by `id`, by
+`view` (a name, an id, or `{3D}`/`3D`), by `level` with `plan: floor|ceiling` for a level's own plan, and it makes the default
+3D view an element the first time it is renamed: `View3D { name: new, ..View3D::default_view() }`, answered with
+`created: true` and opened in the 3D tab by the window. `{3D}` and `3D` name the 3D view, so no other view may take them. A
+level's own floor and ceiling plans are `PlanView` elements with `primary: true` and `ceiling` saying which, hung from the
+level so its annotation shows, with a view range and graphics of their own (copied from the level, and changed like any plan
+view's); the first rename makes one (`created: true`), and its name is then the view's,
+not the level's. Until then the row falls back to the level's name. A primary plan may share its own level's name; another
+level's name is refused. A sheet's name changes with `rename` too; its number does not (it stays Properties' or `modify`'s),
+and a name that is another sheet's number is refused so `Model::sheet_numbered` stays unambiguous. Every new name is checked
+by `Model::check` (views' names are one each), which the engine runs before the command's step is kept, so a refusal leaves
+the project as it was.
+
+A sheet's title block is a family placed on it, whose labels letter its project name, sheet name, scale and sheet number
+([title blocks](#title-blocks)). The desktop, rendered sheet images and PDF share this lettering.
 
 Background grids are view-owned graphics (`Graphics::background_grid`), controlled by a view template through the
 `background_grid` group. `graphics` and `template` accept a grid patch (spacing in millimetres, divisions, rotation, two
@@ -81,8 +94,8 @@ rectangle frame), with the four `UA – … Head` annotation families and their 
 `Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
 mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
 signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
-organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. `Model::title_block_of` draws it for a sheet
-that names no title block and has no project title block for its paper; the project’s own title block wins. Its numbers are a
+organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. A project under it with no title block family gets it
+as its first one (`title_block::default_family`), turned into a family as an old project's title blocks are. Its numbers are a
 starting point checked against the standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
 it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
@@ -147,19 +160,14 @@ before it read as landscape. The palette's Size and Orientation drop-downs are i
 
 A custom `size`, such as `"500x300"` or `"500 × 300"`, is width × height in millimetres, in that order; `landscape` keeps that order
 and `portrait` swaps it. `x`, `X`
-or `×` separates two finite numbers, each from 100 to 1219.2 mm inclusive (`MIN_PAPER`, `MAX_PAPER`). The paper must also hold the
-title block, which is drawn its standard's size in the bottom right corner, inside the border: `Model::check` asks for the left
-margin, the block and the right margin across (`SheetMargins::least_paper`: 210 mm under ISO, EU, JIS and NBR, 211.75 under ANSI)
-and the bottom margin, the block and the top margin up (at most 65.4 mm, so any custom height does), and its error says how wide and
-tall to make the paper. Narrower paper would squeeze the block until the sheet's name ran over its number. The check runs again when
-the project's standard changes, so a change to ANSI is refused while a 210 mm wide sheet could not hold ANSI's block, and the error
-names the sheet. The maximum is the ARCH E long side, 48 in: at the sheet drawing's 5 px/mm, a custom page is at most 6096 × 6096
+or `×` separates two finite numbers, each from 100 to 1219.2 mm inclusive (`MIN_PAPER`, `MAX_PAPER`). A sheet with a title block takes its type's paper instead, so `size` and
+`orientation` count only on a sheet with none. The maximum is the ARCH E long side, 48 in: at the sheet drawing's 5 px/mm, a custom page is at most 6096 × 6096
 px, below the render command's ordinary 8192 px side limit. Sheet images use paper dimensions rather than its width/height
 parameters. A0 is 5945 × 4205 px and ARCH E 6096 × 4572 px; longer roll sheets are not supported. `Model::check` refuses malformed
 or out-of-range dimensions on creation and editing alike.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
-`[0, 360)` and written only when it isn't 0 (FORMAT 22). Its frame, its paper and its contents turn together; its title
+`[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
 it, and `rotate` turns it about its middle (`about` may be left out for one viewport); a viewport is never copied or
 mirrored, and it turns apart from model elements. `footprint`, `spot` and `off_paper` use the turned bounds, so a view's
@@ -449,6 +457,15 @@ left out, and the rest are cut to its sides. A section's picture has its own cli
 (`Mesh::section_box`), a pixel outside it is discarded by the point it shows (`fs_scene_cut`, `fs_clear`), `Mesh::visible_cut` leaves out what lies wholly past a side,
 and a pick asks `Boxed` as the picture does. So a face being dragged is a uniform (`Gpu::draw_cut`), and builds nothing.
 
+Orient to View (`orient.rs`, the `orient_to_view` command; the view house's menu offers it: [the desktop](desktop.md#the-view-house)), as
+Revit's ViewCube menu has it: a 3D view turned to look as another view does, and cut to what that view shows. A floor plan is looked
+at from above and boxed by its crop (the model's extent without one) from the bottom of its view range to its cut plane; a ceiling plan
+(a level's with `ceiling: true`) from below, from its cut plane to its top; a section or an elevation square to its line, boxed along
+its line from its near clip to its far clip (as far as the model reaches without one) and as high as its crop; another 3D view from
+where it looks (its camera's eye, else its azimuth and elevation), its box left as it is. A section box is square to the axes, so a
+section or an elevation at an angle is looked along without one. The command sets the box (unless `box: false`) and returns the
+`azimuth` and `elevation`, which the desktop's 3D view glides to and `render` takes.
+
 What the box cuts is capped, as Revit fills it (`view3d/caps.rs`): `CapSource` holds the solids a section cuts (no mass, no
 component's form), in their layers (`layered_with`, which says which layer each piece is), found once for a model, and each face's
 cut is made once for where it stands (`CapSource::face`, kept for the last `KEPT` faces): a level face by `level`, an upright one
@@ -475,6 +492,7 @@ Visibility/Graphics lists each tab's categories alphabetically by the name the i
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
+The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) among them.
 Styles hold `foreground` and `background` as optional `{pattern: name | null, color: [r,g,b]}` layers, alongside the existing
 `fill` colour. Element, filter and category precedence resolves each layer separately. Plans, reflected ceiling plans, section
 cuts and regions draw the layers with the same bounded pattern renderer as filled region types; the pattern's drafting/model
@@ -539,7 +557,12 @@ view on a sheet whose view has a camera shows its name alone. A camera edit whil
 camera (`Orbit::camera`), so the next frame stands the view from the model and the settled hand has nothing old to write back. A
 camera view's mark is drawn on its level's plan
 (`render::camera_mark`, the level from `Model::camera_level`): a symbol at its eye, a dashed line to what it looks at, pickable so a right
-click opens the view (`Action::OpenView`) or a double click does. Orbiting, panning or zooming a camera view writes its eye and target back
+click opens the view (`Action::OpenView`) or a double click does. The mark is of the annotation category `camera`, Cameras in
+Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it to a `View3D` with a camera, while `Element::category`
+stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
+`graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
+neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
+`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`. Orbiting, panning or zooming a camera view writes its eye and target back
 once the hand and the wheel have let it be (`view3d` reads the on-screen `Camera::eye` back into the view), so leaving it and returning comes
 back to where it was left. A camera moved elsewhere — its mark dragged on a plan, a command, undo — moves the view already showing
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the
@@ -896,6 +919,14 @@ each plan measuring from its own level. A plan following a template that control
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
 
+## Selecting overlapping project elements
+
+In a 3D view, section or elevation, move the pointer over the elements and press Tab to reach the next candidate underneath.
+The status bar names the candidate, and the view highlights it, including an outline for concealed geometry. Click to
+select it. Press Tab again to continue or Shift+Tab to cycle backward. Moving the pointer or switching views starts
+again with the ordinary front pick. The cycle skips hidden elements and geometry outside the view's clipping limits.
+Tab visits connected chains and the parts of a selected curtain wall before continuing to the owners behind them.
+
 ## Reference planes in views
 
 A project's reference plane (`hosting.rs`) is drawn as Revit draws one. In every plan, an upright one is a dashed line along it in
@@ -914,6 +945,21 @@ crowded onto it, a stub left past a name going too (`render::cut_traces`): no na
 `a_section_draws_the_reference_planes_square_to_it`, `the_names_of_two_planes_close_together_do_not_overlap` and
 `crowded_plane_names_stay_clear_and_by_their_own_traces` hold these. These are what a family's plans and elevations draw its planes
 with ([families](families.md#the-familys-views)).
+
+## Tab and a line's chain
+
+In Modify, `Tab` over a line lights its tangent chain: the path of lines joined to it at shared ends, whatever the angle at a
+two-line corner, and at a three-way joint the straightest continuation alone (`chain::tangent_chain`, part of a plan's and a
+sketch's picking). Corners continue it, a contour closes on itself, and a T junction or a crossing in the middle joins
+nothing. The chain is one category and one context: in a plan, detail lines of its view, grids, reference plane traces,
+walls by their axis, beams, pipes, ducts, conduits, cable trays and room separators; in a section or an elevation, its
+detail lines; in a sketch, its lines; in a family's plan or elevation, its reference lines. A detail line never joins a
+wall, a grid or a reference plane, and hidden elements, links and geometry another view holds are out of it. The family
+editor chains its reference lines by their real 3D ends, so two lines its plan shows meeting but at different depths do not
+join. Lighting is pre-selection only: it changes neither the selection nor Undo, `Shift+Tab` steps back, `Esc` lets it go,
+and a click or Enter takes every line of it. In the 3D view the chain follows the projected axes of walls, grid lines, runs
+and separators; a family's 3D view chains its reference lines, and a 3D sketch its lines. How Tab and picking work is in
+[the desktop](desktop.md).
 
 ## Linked models
 
@@ -1156,114 +1202,53 @@ the picture shows under them (`dims3d::pick`).
 
 ## Title blocks
 
-A sheet is drawn with the built-in title box unless it names a title block of the project's own (`Sheet::title_block`, a library
-entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A technical standard may own a title block
-(`StandardDefinition.title_block_name`/`title_block`): the Ukrainian standard owns ДСТУ form 3 (`UA – Title Block`, 185 × 55),
-and `Model::title_block_of` draws it when the sheet names none and the project has no title block for that paper. A project's own
-title block wins over the standard's. A title block (`titleblock.rs`) is a box, `width`
-by `height` mm, that stands in the sheet's bottom right corner inside the border, where the built-in one stands, with lines (in pens),
-solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; a sheet fills every field its stamp names in Properties, including the automatic ones it
-overrides (`PROJECT`, `PROJECT_NUMBER`, `BUILDING`, `ORGANIZATION`, `SHEET_NAME`, `SHEET_INDEX`, `SHEET_COUNT`, `PAPER`);
-a text may carry a `wrap` box
-([width, height]) whose words are wrapped and whose size shrinks until the block fits, splitting a word too long for
-its line, so a long sheet or object name never leaves its cell; the border and NBR 17067's folding marks are
-drawn as before, and a view placed by default goes above its height (`sheet::spot`). Lettering may name fields as `{KEY}`: a field the
-title block defines (`fields`: a key, a label for the desktop, a default) is the project's (`scope: project`, one value in
-`Model::title_values`, the same on every sheet) or each sheet's (`scope: sheet`, `Sheet::fields`); the automatic ones (`titleblock::AUTO`:
-PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE (`1 : 100`, or AS INDICATED when the views' differ), PAPER (A3, ANSI D), DATE in the project's language, SHEET_INDEX and SHEET_COUNT by
-sheet number in reading order, REVISION, the latest of the revision clouds on the sheet and on the views placed on it, and the project's
-information (`project_info`, Manage > Project Information): CLIENT, PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR,
-ORGANIZATION, ORGANIZATION_DESCRIPTION and BUILDING, which `title_values` sets there too) need no
-definition, and a value given to one (DATE, to issue on) is said instead. A key no value fills stays as written, so a missing field
-shows on the sheet. `titleblock::values` works them out, `sheet::title_values` with the sheet's scale, and `elements` gives a sheet's
-as `title_values`, with the keys that are its own to give as `sheet_fields`.
+A sheet's title block is a family of the Title Blocks category ([annotation families](annotation-families.md#title-blocks)),
+placed on the sheet as Revit's: an `Element::Annotation` of that family, at the paper's origin, unturned, one to a sheet
+(`Model::title_block_on`; `Model::check` refuses it moved, turned or doubled). The sheet's paper is its type's Sheet Width by
+Sheet Height (`Model::sheet_paper`); a sheet with none keeps its own `size` and `orientation` (`Sheet::paper`), which Properties
+shows only then. Everything the old fixed title box drew (border, lines, fills, lettering) is the family's symbols now, drawn by
+`sheet::draw` as any annotation is, and exported on the `titleblock` layer (`Model::parameter_category`).
 
-A definition may set `drawing_area: [[left,bottom],[right,top]]` in millimetres from the paper's bottom left. Each sheet using it
-must contain the rectangle, and views placed by default go inside it, the first in its middle. A view whose frame and title are
-larger than the area is refused, saying both sizes. Explicit centers and existing viewports keep their
-positions. Set `template_border: true` for a frame drawn by the template's own lines; standard fold marks still print.
-Both options are under Size in the title-block editor, and FORMAT 18 holds them; a definition without them keeps the standard
-border and placement.
+- **A new sheet** takes a title block: `sheet {title_block}` names the type (`"Family: Type"`, or a family for its type of the
+  sheet's paper), `"none"` (or `false`) gives it none, and without it the sheet takes the project's first title block family,
+  in a type of its `size` and `orientation` made when the family has none (`title_block::add_paper_type`). A project with no
+  title block family gets the **Default Title Block** (`title_block::default_family`), the standard's border and title box
+  drawn as symbols and labels. The reply's `title_block` says which.
+- **`title_block {sheet, type}`** puts one on a sheet, changes the type of the one it has, or with `type: "none"` takes it off;
+  the paper follows. `annotation` refuses a title block family, and `rotate_project_north` passes title blocks by.
+- **Labels** read what the sheet and the project say: the built-in parameters every title block reads without holding them
+  (`title_block::BUILT_IN`: Sheet Number, Sheet Name, Scale, Sheet Issue Date, Paper Size, Sheet Index, Sheet Count, Current
+  Revision, and the project's information: Project Name, Project Number, Client Name, Project Address, Project Status, Project
+  Issue Date, Author, Organization Name and Description, Building Name), and each project parameter the family holds too:
+  one for Sheets is the sheet's value (`modify {ids: [sheet], params}`), one for Title Blocks the placed title block's, one of
+  the project's information its value there (`title_block::values_on`). A placed title block's value of a parameter for sheets
+  or the project is refused (`title_block::read_from`), and its Properties leave those out. `title_block::lettered` says what a
+  sheet's title block letters.
+- **Making one:** `family {category: "title_block"}` in full, New Family > Title Blocks in the desktop, or `title_block {name}`
+  from a `starter` (`title_starters.rs`: ISO 7200, ASME Y14.1 and NBR 16752, small papers and large, original layouts, their
+  labels in the project's language; the Ukrainian standard's ДСТУ form 3) or a DXF `path` (or a DWG through the session's
+  reader) drawn at full size on paper, its `{KEY}`s become labels of parameters of those names or the built-in ones they are.
 
-`place` without `at` (`sheet::spot`) keeps the complete view and its title, rule and scale (`footprint`) clear of other viewports
-and inside the sheet's room (`Room`): the title block's drawing area when it gives one, else the border 5 mm in, of the active
-technical standard's margins, clear of the title block the sheet names (the project's, the built-in one, or nothing for a sheet
-with none). It keeps the room's middle for the first view when it fits, then tries beside or below existing views and the room's
-corners. Long titles reserve their actual lettering width; schedules keep their title inside their table. When no candidate fits,
-placement continues right of the other views, off the paper without stacking them. Give `at` to choose a position yourself;
-existing viewports are not rearranged. Whenever a view or its title reaches past the paper, by hand or for want of room,
-`place` still places it and says so in its reply's `warning` (`sheet::off_paper`).
+A definition's `drawing_area` (a type's, [annotation families](annotation-families.md#title-blocks)) is where views go: `place`
+without `at` (`sheet::spot`) keeps the complete view and its title, rule and scale (`footprint`) clear of other viewports and
+inside the sheet's room (`Room`): the title block's drawing area when it gives one, else the border 5 mm in, of the active
+technical standard's margins. It keeps the room's middle for the first view when it fits, then tries beside or below existing
+views and the room's corners. Long titles reserve their actual lettering width; schedules keep their title inside their table.
+When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
+a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
+places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
+title block's lines (`sheet::title_corners`).
 
-A sheet may also have no title block at all: `sheet {"title_block": "none"}` (`titleblock::NONE`, in any case, or `false`; `true` or
-`""` is the built-in one), for one drawn on the sheet itself. It leaves out the border, the title box and its lettering and the folding
-marks, not viewports, their titles, schedules, text notes or detail lines. Properties > Title Block offers None beside Built-in and
-the project's own (`modify` with `title_block`); `elements` always reports it, `""` for the built-in one, which the file leaves out.
-The desktop and exports share `sheet::draw`. Paper size stays the same, and automatic viewport placement keeps no room for a
-title box: the first view goes in the middle of the border. A frame not drawn can't be picked; viewport and annotation picking are unchanged, and Properties shows the
-sheet when nothing is selected. No title block of the project's may be called `none` (`TitleBlock::check`), and none is no library
-entry, so renaming and Purge Unused pass it by. A file of 17 holds no `none`, so its sheets keep the built-in title box; FORMAT 18,
-shared with the title blocks, keeps a build that reads up to 17 from printing the frame again on a sheet with none.
+**Older projects** (FORMAT 21 and before, `title_block::migrate`, FORMAT 22): each title block of the project's own, and its
+standard's, becomes a family of that name (`title_block::from_old`) with a type for each paper of the sheets drawn with it; the
+built-in box becomes the Default Title Block; each sheet gets its title block placed on it, its values of the old sheet fields
+the placed one's, the project's (`title_values`) the project's information or the family's. A field's label becomes a
+parameter's name. A favorite title block becomes a family when loaded (`favorite {kind: "family"}`). Logos aren't carried yet:
+pictures in families are stage 4 of the [plan](../titleblock-families-plan.md).
 
-**Starters and papers.** A title block lists the papers it is for (`sizes`, `A3`, `ANSI D`, kept once in capitals; under Size in the
-editor as Papers). A sheet that names no title block is drawn with the first of the project's, by name, that lists its paper
-(`Model::title_block_of`), else with the built-in box; `none` and a name still mean what they did, and a sheet's `elements` say which
-one by size as `title_block_by_size`, its Properties as `NAME (by paper size)`. `title_block {starter: …}` (the dialog's New from
-starter) starts one from a ready-made stamp, `title_starters.rs`: ISO 7200, ASME Y14.1 and NBR 16752, each for small papers (A4 and A3,
-ANSI A and B) and large (A2 to A0, ANSI C to E), 6 in all, named in the command's listing. They are original layouts: a ruled grid of
-cells, each a small label over a field, built from the data fields those standards ask for (project, client, title, organization,
-sheet number, scale, date, revision, created and approved by, page) and not from any CAD vendor's title blocks. Every field is
-automatic (Manage > Project Information fills them) but Checked by and Approved by, each sheet's own, and the labels come in the
-project's language (`Language::word`, the project catalogs). Their numbers are unchecked against the standards' texts. Loading one
-changes how the sheets of its papers are drawn, so `sizes: []` leaves it for the sheets that name it; two blocks that list one paper
-are told in the reply's `notes`, and the one named first wins.
-
-**Logos.** A title block holds up to 8 logos (`logos`: `Logo`, a picture of the project's, its bottom left corner and its size in mm from the
-title block's corner), drawn under its lines and lettering as an image a pixel to a pixel at the sheet's density (`Picture::rgba`: the
-smallest level of the picture's mip chain that is wide enough, blended bilinearly, 5 px a mm, so a logo prints at about 127 dpi: a
-vector logo, from a DXF hatch, stays sharp). `title_block {logos: [{path, at, width}]}` reads a PNG or a JPEG into the project's pictures
-(`Model::images`, up to 24 shared with textures, each kept once by its hash; a transparent PNG is kept over white, as a texture's is), or
-places one the project holds by its `image` id; one of `width` and `height` keeps the picture's proportions, and a logo is at most 250 mm
-a side. The list replaces the block's; `[]` takes them all away, and `prune_images` then drops a picture no texture and no logo uses.
-`Model::check` refuses a logo of a picture the project doesn't hold, the library's references (`lib_refs_mut`) count a logo's picture as
-used (Purge Unused leaves it, Insert from File brings it), and a copy of a title block (`like`) carries its logos. In the desktop, the
-Logos tab of View > Title Blocks lists them (X, Y, Width, Height, Remove logo) and Add Logo… reads a file, placing it 30 mm wide in the
-bottom left corner to be moved; the preview shows them. No SVG: an SVG logo goes in as a PNG, or as a DXF the title block is read from.
-
-**Presets.** A title block is kept for every project as a favorite (`favorite {kind: "title_block"}`: `save` a project's block, `as` another
-name, `load` it into a project, `as` another name or `replace`, `delete`, and `list` says each one's size, papers and number of logos). The
-user's favorites file (`favorites.rs`: `TitleBlockEntry`, the block and the pictures of its logos by id, so it comes into a project whole,
-and a logo's picture once however many blocks use it; `check` refuses a logo of a picture the file lacks) writes `title_blocks` only when
-there are some, so a file of materials and families is still one an older version reads. In the desktop, View > Title Blocks has Save to
-Favorites (what was typed is applied first), and the Favorites window's Title Blocks tab adds one to the project (as `Name 2` when the project
-has that name) or removes it.
-
-`title_block` makes, edits, renames and deletes them (one a sheet is drawn with can't go), starting a new one as the built-in box drawn
-as one; with `path` it reads a DXF (or a DWG, through the session's reader) drawn at full size on paper in its model space: lines, arcs,
-circles and polylines as lines, in the pen nearest their weight, solid hatches as fills, texts as texts, moved to the corner of their
-extents, which become the box, and each key the texts name a sheet field, keeping a field it already had (its label, scope and default).
-A block's attribute (ATTRIB) becomes a field of its tag, what it says the field's default, as offices' CAD title blocks hold their
-fields; a drawing that names no unit is read in mm, and the reply's `notes` say so with the size that made.
-Lines, fills and texts keep their colour (the entity's or its layer's; the drawing's ink, index 7, is none), and a text that
-hangs from its point or is centred on it (DXF vertical alignment) comes in on its baseline where it showed. An MTEXT's embedded
-object (code 101 on, written since 2018) is read past (`dxf.rs`), so its 10s and 11s don't turn it, and `\c` true colour is
-formatting, as `\C` is. `TitleBlock::make_field` turns a text into a field of a key (`key_for` suggests one from what it says) whose
-default is what it said.
-A single line of DXF text keeps its braces (`dxf::decode`), as AutoCAD shows them; only multi-line text's braces are formatting.
-`title_values` gives the project's values. In the desktop, View > Title Blocks (TB, in either profile) lists them (New, Duplicate, Delete, Import DXF…) and
-edits the one picked, with a preview drawn by the core (`titleblock::preview`) as the first sheet that names it fills it in: its fields,
-with the project's values, its texts, its straight lines and its size; a sheet's Properties pick its title block and fill in its sheet
-fields. The preview is the editor: a click picks a text (`Text::outline`), a drag moves it, the arrow keys nudge it half a
-millimetre, and the text picked is edited below it (what it says, size, angle, justification) or made a field (Make Field); it zooms
-and scrolls. Its lettering is in a font (`TitleBlock::font`, Arial unless it says, a system font as a text type names one, stood in for where
-the system hasn't it), each text at its size as a capital's height (the font's OS/2 says it; an older font's, its H's) and with a
-width factor, laid out and drawn as notes are
-(`render::lettering`). A fill's rings that lie inside an odd number of the others are holes (a hatch's islands), drawn empty: wound
-the other way and, when it has more than one, pushed as `Part::Text`, so the desktop's canvas fills it by the non-zero rule as it
-does lettering rather than each ring on its own. The Texts tab shows a field's text as what it says (its default, edited there), its
-key beside it, with Make Text (`TitleBlock::make_text`: back to plain text, the field gone when no other text names it); a plain
-text has Make Field, keyed by what it says (`TitleBlock::free_key`, numbered past the keys there are) as each sheet's. An
-MTEXT's colour is the one its formatting sets before its first word (`\C`, `\c`), over the entity's. The stroke lettering has the
-ordinals º and ª.
+**In the desktop**, New Sheet asks which title block (Select Title Block, `select_title_block.rs`: each title block family's
+types and None, and Load… for a family file), as Revit's does; the Title Block tool (TB) asks again for the open sheet; a
+sheet's Properties pick it (Title Block), and a selected title block's Type Selector swaps its type.
 
 ## Callout: detail views and callouts
 

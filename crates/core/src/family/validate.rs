@@ -73,7 +73,7 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
 
 /// Whether a formula of `f` may say `name`: one of its parameters, or a door's or a window's `Wall Thickness`.
 fn known(f: &Family, name: &str) -> bool {
-    f.parameters.iter().any(|p| p.name == name) || (f.category.hosted() && name == WALL)
+    f.reads(name)
 }
 
 /// Each name a formula of `f` says that isn't one of its parameters: the formula, the name, and what holds it.
@@ -155,7 +155,8 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             .chain(&sym.visible)
             .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
             .chain(label)
-            .chain(dot);
+            .chain(dot)
+            .chain(sym.fill.iter().flat_map(super::Fill::exprs));
         for e in exprs {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
         }

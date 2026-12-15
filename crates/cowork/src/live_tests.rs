@@ -752,12 +752,16 @@ fn a_guests_edit_shows_at_once_and_the_hosts_answer_puts_it_right() {
     let w = sb.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).max().unwrap();
     let at = |m: &Model| serde_json::to_string(m.elements.get(w).unwrap()).unwrap();
     let before = at(&sb.model);
+    // The move goes only once the host has taken the job up: a pass of the host's that came first would let it through.
+    let (started, has_started) = channel();
     host.jobs
-        .send(Box::new(|_, h| {
+        .send(Box::new(move |_, h| {
+            started.send(()).unwrap();
             std::thread::sleep(Duration::from_millis(300));
             h.as_mut().unwrap().edit = false;
         }))
         .unwrap();
+    has_started.recv_timeout(Duration::from_secs(10)).unwrap();
     bo.exec(&mut sb, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
     assert_ne!(at(&sb.model), before, "moved on his copy at once");
     let said = {
@@ -773,7 +777,8 @@ fn a_guests_edit_shows_at_once_and_the_hosts_answer_puts_it_right() {
     assert!(said.iter().any(|h| matches!(h, Happened::Failed(e) if e.contains("only look"))), "{said:?}");
     assert_eq!(at(&sb.model), before, "and back where the host has it");
     assert_eq!(json_of(&sb.model), json_of(&host.model()));
-    // Told they may only look, the copy refuses at once.
+    // Told they may only look, the copy refuses at once. The word travels apart from the answer to the move above.
+    pump_until(&mut bo, &mut sb, |b| !b.may_edit());
     assert!(bo.exec(&mut sb, "wall", &wall(45000)).unwrap_err().contains("only look"));
     host.on(|_, h| h.as_mut().unwrap().edit = true);
     pump_until(&mut bo, &mut sb, |b| b.may_edit());

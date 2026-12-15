@@ -156,14 +156,15 @@ fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
 fn topmost(h: &mut Harness<BimApp>, name: &str) {
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
     let tab = h.get_all_by_label(name).map(|n| n.rect()).find(|r| tabs.iter().any(|t| t.contains(r.center())));
-    let top = tab.map(|r| r.center());
-    let top = top.or_else(|| h.get_all_by_label(name).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.rect().center()));
-    let pos = top.unwrap();
-    h.hover_at(pos);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    if browser_row_in(h, name).is_some() {
+        // A browser row picks a view on a click and opens it on a double click.
+        browse(h, name);
+    } else if let Some(tab) = tab {
+        click_at(h, tab.center());
+    } else {
+        let pos = h.get_all_by_label(name).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.rect().center()).unwrap();
+        click_at(h, pos);
     }
-    h.run();
 }
 
 /// A tool from its panel's list (the panel's name, `Build ▾`), which has it whether the panel is folded to fit the window or not:
@@ -200,18 +201,59 @@ fn press_near(h: &mut Harness<BimApp>, name: &str, beside: &str) {
     click_at(h, pos.unwrap());
 }
 
-/// A view in the Project Browser, opened as screen readers do: it may lie below the browser's fold.
+/// A view in the Project Browser, opened by a double click: it may lie below the browser's fold.
 fn browse(h: &mut Harness<BimApp>, label: &str) {
-    h.get_by_label(label).click_accesskit();
+    h.run_steps(15); // Age earlier clicks before the scroll moves the row.
+    browser_row_node(h, label).scroll_to_me();
+    h.run();
+    double_click_at(h, browser_row(h, label));
+}
+
+/// The Project Browser's row named `label`, if there is one: not a view tab, nor a label elsewhere.
+fn browser_row_in<'a>(h: &'a Harness<BimApp>, label: &'a str) -> Option<egui_kittest::Node<'a>> {
+    use egui_kittest::kittest::NodeT;
+    // A family document has no Project Browser of its own.
+    let find = h.query_by_label("Search the Project Browser")?.rect();
+    let rect = h.state().browser_rect;
+    let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
+    h.get_all_by_label(label)
+        .filter(|n| {
+            let at = n.rect().center();
+            // The browser is the left column; `browser_rect` can be the other copy of a palette drawn twice.
+            (rect.contains(at) || at.x < 300.0)
+                && at.y > find.bottom()
+                && n.accesskit_node().role() == Role::Button
+                && !tabs.iter().any(|tab| tab.contains(at))
+        })
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+}
+
+/// The Project Browser's entry named `label`, the topmost of them, not its view tab; the topmost label when the browser
+/// has no such row (a tab or a ribbon button).
+fn browser_row_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    browser_row_in(h, label).unwrap_or_else(|| h.get_all_by_label(label).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap())
+}
+
+/// The point of the Project Browser's row named `label`; not its view tab.
+fn browser_row(h: &Harness<BimApp>, label: &str) -> Pos2 {
+    browser_row_node(h, label).rect().center()
+}
+
+/// Clicks the Project Browser's row named `label`: it is picked; a view opens on a double click.
+fn pick_browser_row(h: &mut Harness<BimApp>, label: &str) {
+    browser_row_node(h, label).click_accesskit();
     h.run();
 }
 
-/// A view's entry in the Project Browser while its tab is open too: the lower of the two.
+/// A view's entry in the Project Browser while its tab is open too: the lower of the two, opened by a double click.
 fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
+    h.run_steps(15);
     let entry = h.get_all_by_label(label).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == entry).click_accesskit();
+    h.get_by(|n| Some(n.id()) == entry).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == entry).rect().center();
+    double_click_at(h, pos);
 }
 
 /// A primary click on the plan at a model point.
@@ -236,6 +278,18 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
     h.run();
     for pressed in [true, false] {
         h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+}
+
+/// Two primary clicks at a point on screen in one frame: a double click. Callers age earlier clicks first, or they make this
+/// pair the third and fourth of a run and egui sees neither as a double click. The events go into one frame directly:
+/// `event` queues each one for a frame of its own, and at a 0.25 s step the two clicks would be 0.5 s apart, past egui's
+/// double-click delay.
+fn double_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+    h.input_mut().events.push(Event::PointerMoved(pos));
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     }
     h.run();
 }
@@ -553,8 +607,7 @@ fn a_tool_acts_where_the_button_went_down_in_sections_and_on_sheets_too() {
     type_into(&mut h, "Text:", "Tiled floor");
     browse(&mut h, "Section 1");
     drag(&mut h, P2(3000.0, 2500.0), P2(5000.0, 2500.0));
-    h.get_by_label("A101 - Unnamed").click_accesskit();
-    h.run();
+    browse(&mut h, "A101 - Unnamed");
     drag(&mut h, P2(50.0, 50.0), P2(120.0, 50.0));
     let notes = ids(&h, "text");
     assert_eq!(notes.len(), 2, "a note in the section and one on the sheet");
@@ -691,6 +744,8 @@ fn a_flick_on_a_sheets_view_selects_it_and_does_not_move_it() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press(&mut h, "Place View");
     press(&mut h, "Floor Plan: Level 1");
@@ -719,9 +774,8 @@ fn a_tool_acts_on_what_lay_under_the_press_not_under_where_the_hand_let_go() {
 fn upper_plan_opening_preview_and_placement_use_the_upper_level() {
     let mut h = app(r#"level {"name":"Upper","elevation":3400}
 wall {"points":[[0,0],[8000,0],[8000,6000],[0,6000]],"closed":true,"height":7200}"#);
-    // The first browser entry is the floor plan; use its accessible action even below the palette's fold.
-    h.get_all_by_label("Upper").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click_accesskit();
-    h.run();
+    // The first browser entry is the floor plan; open it by a double click even below the palette's fold.
+    browse(&mut h, "Upper");
     let upper = find(&h, |e| matches!(e, Element::Level(l) if l.name == "Upper"));
     assert_eq!(h.state().sheet, Sheet::Plan(upper));
     for (name, point, expected) in [("Window", P2(4000.0, 0.0), 4300.0), ("Door", P2(8000.0, 3000.0), 3400.0)] {
@@ -894,9 +948,8 @@ fn the_browser_opens_level_plans_and_schedules() {
     // Its floor plan, over its ceiling plan.
     topmost(&mut h, "Level 2");
     assert_eq!(h.state().sheet, Sheet::Plan(100001));
-    // Below the browser's fold, past the elevations and sections: reached as screen readers do.
-    h.get_by_label("Room Schedule").click_accesskit();
-    h.run();
+    // Below the browser's fold, past the elevations and sections: scrolled to, then opened by a double click.
+    browse(&mut h, "Room Schedule");
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
     assert!(h.query_by_label("Kitchen").is_some(), "a row of the room schedule");
 }
@@ -2789,6 +2842,8 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     let sheets = ids(&h, "sheet");
     assert_eq!((sheets.len(), field(&h, sheets[0], "number")), (1, json!("A101")));
     assert_eq!(h.state().sheet, Sheet::Paper(sheets[0]));
@@ -2817,6 +2872,8 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     let mut h = app(BOX);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     let sheet = ids(&h, "sheet")[0];
     press(&mut h, "View");
     press(&mut h, "Place View");
@@ -3241,8 +3298,7 @@ fn text_notes_go_where_clicked_in_plans_sections_and_sheets() {
     browse(&mut h, "Section 1");
     assert_eq!((h.state().sheet, &h.state().tool), (Sheet::Section(section), &Tool::Text));
     click(&mut h, P2(3000.0, 2500.0));
-    h.get_by_label("A101 - Unnamed").click_accesskit();
-    h.run();
+    browse(&mut h, "A101 - Unnamed");
     click(&mut h, P2(50.0, 50.0));
     let notes = ids(&h, "text");
     assert_eq!((field(&h, notes[1], "view"), field(&h, notes[1], "at")), (json!(section), json!([3000.0, 2500.0])));
@@ -3503,6 +3559,8 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     let mut h = app(&script);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     for name in &names {
         press(&mut h, "View");
         press(&mut h, "Place View");
@@ -3537,6 +3595,8 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     let mut h = app_at(&format!("{BOX}\nroom {{\"point\": [4000, 3000], \"name\": \"Hall\"}}"), 0.05);
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     for view in ["Schedule: Room Schedule", "3D View: {3D}"] {
         press(&mut h, "View");
         press(&mut h, "Place View");
@@ -4609,8 +4669,10 @@ fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     assert_eq!(h.state().tool, Tool::Modify);
     // The browser's Ceiling Plans open the level's reflected ceiling plan: its tiles pick the ceiling.
     let lowest = h.get_all_by_label("Level 1").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == lowest).click_accesskit();
+    h.get_by(|n| Some(n.id()) == lowest).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == lowest).rect().center();
+    double_click_at(&mut h, pos);
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
     assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
     click(&mut h, P2(1000.0, 3000.0));
@@ -5101,6 +5163,8 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     // On a sheet, Place View offers it; a double click on it there opens it.
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press(&mut h, "Place View");
     press(&mut h, "Schedule: Room Areas");
@@ -5914,6 +5978,21 @@ fn visibility_graphics_hides_and_overrides_by_category_in_the_active_view_alone(
 }
 
 #[test]
+fn visibility_graphics_override_buttons_stand_inside_their_row() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "VV");
+    // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
+    click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
+        let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
+        // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.
+        assert!(b.height() <= 18.5, "{cell}: {b:?} is taller than its row leaves it");
+        assert!(b.top() >= half.top() + 1.5 && b.bottom() <= half.bottom() - 1.5, "{cell}: {b:?} sticks out of {half:?}");
+    }
+}
+
+#[test]
 fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
@@ -6573,6 +6652,8 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
         if tool == "Place View" {
             // It places a view on a sheet that is open.
             press(&mut h, "Sheet");
+            // New Sheet: the title block picked, the project's first.
+            press(&mut h, "OK");
         }
         from_list(&mut h, panel, tool);
         if h.query_by_label(choice).is_none() {
@@ -6962,8 +7043,7 @@ fn a_view_that_does_not_show_the_active_option_says_so_and_picking_it_again_show
     assert!(!h.state().active_option_unseen(), "Level 1 shows it now");
     // Level 2's plan still shows the primary: what is made there in Low would not be seen.
     // By its row in the browser, whichever side of the palette's fold that lies.
-    h.get_all_by_label("Level 2").next().unwrap().click_accesskit();
-    h.run();
+    browse(&mut h, "Level 2");
     assert!(plan_graphics(&h, 100001).options.is_empty());
     assert!(h.state().active_option_unseen());
     // The same pick again shows it in the view on screen.
@@ -7374,7 +7454,10 @@ mod autosave;
 mod browser;
 mod browser_delete;
 mod cad;
+mod camera_marks;
 mod camera_views;
+mod canvas_overlaps;
+mod chain;
 mod chinese;
 mod classification;
 mod clipboard;
@@ -7426,6 +7509,7 @@ mod objectstyles;
 mod orbit_key;
 mod origin;
 mod own_windows;
+mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
@@ -7435,8 +7519,10 @@ mod popup;
 mod presets;
 mod printsets;
 mod profile;
+mod project_tab;
 mod project_templates;
 mod projectinfo;
+mod properties_groups;
 mod publisher;
 mod purge;
 mod pyaddins;
@@ -7450,10 +7536,12 @@ mod ribbon_fit;
 mod rooms;
 mod run_script_shortcut;
 mod scale;
+mod scope_boxes;
 mod section_box;
 mod shape3d;
 mod sheets;
 mod shortcuts_kept;
+mod site;
 mod sketch;
 mod sketch3d;
 mod smallest;
@@ -7465,8 +7553,8 @@ mod start;
 mod steel;
 mod templates;
 mod themes;
+mod title_block_sheets;
 mod titlebar;
-mod titleblocks;
 mod tools;
 mod triad;
 mod trim;
@@ -7475,6 +7563,7 @@ mod typeprops;
 mod underlay;
 mod vertical_tools;
 mod view_controls;
+mod view_house;
 mod wall_shapes;
 mod window;
 mod work_plane_based;
@@ -8370,8 +8459,8 @@ fn a_view_tabs_close_button_is_part_of_its_tab() {
     assert!(!h.state().views.contains(&Sheet::View3D));
 }
 
-/// Manage > Room Area Computation: the button drops the two choices down, a pick sets the project's `room_area` through the command,
-/// and undo puts it back.
+/// Manage > Room Area Computation: the button drops the choices down, a pick sets the project's `room_area` through the
+/// command, and undo puts it back.
 #[test]
 fn room_area_computation_is_set_from_manage_and_undone() {
     use bimcraft_core::model::RoomArea;
@@ -8382,9 +8471,17 @@ fn room_area_computation_is_set_from_manage_and_undone() {
     h.run();
     assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
     press(&mut h, "Room Area Computation");
-    assert!(h.query_by_label("At wall centre line").is_some(), "both choices are on screen");
+    assert!(h.query_by_label("At wall centre line").is_some(), "all three choices are on screen");
+    assert!(h.query_by_label("At wall finish").is_some());
+    assert!(h.query_by_label("By Wall").is_some());
     press(&mut h, "At wall finish");
     assert_eq!(h.state().session.model.room_area, RoomArea::Finish);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
+    press(&mut h, "Room Area Computation");
+    press(&mut h, "By Wall");
+    assert_eq!(h.state().session.model.room_area, RoomArea::Wall);
     h.state_mut().run("undo", json!({}));
     h.run();
     assert_eq!(h.state().session.model.room_area, RoomArea::Centre);
@@ -8447,6 +8544,26 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     };
     let want = low(d.evaluate(&f.values("A", &Default::default()).unwrap(), &d.preview).pieces());
     assert!((low(m.component_pieces(c)) - want).abs() < 1e-6, "the test frames are the project's, whatever the level's elevation");
+}
+
+/// The Color dialog a swatch opens, over Visibility/Graphics' Line Graphics, in the three looks, to look at: run with
+/// `BIMCRAFT_COLOUR_UI_DUMP` a folder.
+#[test]
+fn the_color_dialog_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_COLOUR_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        shortcut(&mut h, "VV");
+        pick(&mut h, Role::Button, "Walls: Projection Lines");
+        pick(&mut h, Role::CheckBox, "Projection: Line color");
+        pick(&mut h, Role::Button, "Projection: Line color");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("colour-{name}.png"))).unwrap();
+    }
 }
 
 /// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `BIMCRAFT_VIEW_RANGE_UI_DUMP` a folder.
@@ -8537,6 +8654,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
     assert_eq!(field(&h, grids[1], "type"), json!("Grid - Compact"));
 }
 mod background_grid;
+mod stair_display;
 
 mod extrusion_properties;
 mod family_align_forms;
@@ -8545,6 +8663,7 @@ mod family_already_exists;
 mod family_angles;
 mod family_blend;
 mod family_box_select;
+mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
 mod family_dimensions;
@@ -8553,15 +8672,20 @@ mod family_drag_copy;
 mod family_drag_move;
 mod family_edges_not_hull;
 mod family_exit;
+mod family_find_replace;
 mod family_handle_params;
 mod family_handle_review;
 mod family_handle_snap;
 mod family_handles_3d;
+mod family_hide_override;
+mod family_icons;
+mod family_labels;
 mod family_manage;
 mod family_measure;
 mod family_modify;
 mod family_modify_3d;
 mod family_modify_3d_more;
+mod family_modify_3d_refs;
 mod family_nav3d;
 mod family_open;
 mod family_origin;
@@ -8570,16 +8694,25 @@ mod family_pivots;
 mod family_properties;
 mod family_reference_line;
 mod family_selection;
+mod family_selection_box;
 mod family_shape_handles;
 mod family_sketch;
 mod family_sketch_dimensions;
 mod family_sketch_locks;
+mod family_snaps;
+mod family_styles;
+mod family_sweep_modes;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
+mod family_text_types;
+mod family_title_blocks;
 mod family_types_dialog;
+mod family_view_graphics;
 mod family_views;
 mod family_visibility;
+mod family_windows;
+mod family_witness_lines;
 #[cfg(test)]
 mod family_work_plane;
 mod family_zoom;

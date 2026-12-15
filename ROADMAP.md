@@ -3,8 +3,8 @@
 BIMCraft is a clean-room building information modeler in pure Rust. It follows the workflow of the established BIM tools,
 Revit among them, but it shares no content or text with any of them, and reads Revit's own files only under the fence in
 principle 5. This roadmap is based on what the
-code does today: what is missing, and the order that makes sense to build it in. What works now is in the
-[README](README.md), and the rules every change follows are in [CLAUDE.md](CLAUDE.md). Ideas not scheduled yet, from
+code does today: what is missing, and the order that makes sense to build it in. What works now is in
+[docs/status.md](docs/status.md), and the rules every change follows are in [CLAUDE.md](CLAUDE.md). Ideas not scheduled yet, from
 other BIM tools and users' wishes, are discussed in [Discussions](https://github.com/IPedrax/BIMCraft/discussions/categories/ideas).
 
 Sizes are rough effort for one developer working with agents: **S** a few days, **M** one to two weeks, **L** a month,
@@ -14,7 +14,7 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
 
 ## 1. Where it stands
 
-The README lists what the engine, the desktop, the CLI and the MCP server do. What shapes the plan:
+[docs/status.md](docs/status.md) lists what the engine, the desktop, the CLI and the MCP server do. What shapes the plan:
 
 - **Done lately, so not repeated below:** families (revolves and voids, doors and windows as hosted families, the Family
   Editor, adaptive families), textures by material or from a picture, Paint, favorites kept for every project, model and
@@ -123,8 +123,8 @@ The goal is a printable, coordinated drawing set.
 | Annotation types: tag styles (text types and dimension types are done); room tags with fields and tag families that look like Revit's (`tag` names any element with a field of its schedule, drawn as plain text, a door's in a box and a window's in a hexagon) | M |
 | Area plans, area schemes (gross, rentable) and colour-fill legends by parameter | L |
 | Plan regions (a local view range) and depth cueing in elevations | M |
-| Revisions and a revision schedule on title blocks (revision clouds: done, as a detail line drawn as scallops, with its revision as a label that `elements` lists; nothing else reads it) | M |
-| Editable title blocks: done (title blocks of the project's own, typed in View > Title Blocks or read from a DXF, with fields a sheet or the whole project fills in, and automatic ones: `titleblock.rs`, and a sheet list, the project's sheets by their numbers: `schedule::VIEWS`); left: view titles under viewports as types | M |
+| Revisions and a revision schedule on title blocks, after the title block families ([plan](docs/titleblock-families-plan.md)): Revit's Sheet Issues/Revisions (each revision's sequence, date, description, issued to and by, numbering by sheet or project, shown or hidden), revisions on sheets (a sheet's own and those of the clouds on it and its views), the Current Revision a title block's label reads, and a revision schedule nested in a title block family, listing the sheet's revisions as rows that grow upwards. Revision clouds are done, as a detail line drawn as scallops, with its revision as a label that `elements` lists; nothing else reads it yet | M |
+| Title blocks are families: a title block family placed on a sheet, its paper its type's, its labels the sheet's, the project's and the project parameters for Sheets and Title Blocks ([plan](docs/titleblock-families-plan.md), stages 1 and 2); left: pictures, nested annotations and CAD in them (stages 4 to 6), labels that wrap or shrink a long value to their width (the old built-in title box fitted the project name, sheet name and number to their cells; a label doesn't yet), and view titles under viewports as types | M |
 | Viewports as windows onto their views (activate one to work through it, crop it, viewport types), and Object Styles' annotation categories, subcategories, colours and patterns. Paper space, Line Weights and Object Styles (each model category's pens, cut and seen) are in: every view has a scale (named in feet and inches as architects and engineers do), lines are pens 1 to 16 whose widths the project's Line Weights give by scale, and 0 a hairline at any scale | M |
 | ~~Print dialog: sheets to PDF or a printer, sizes, ranges, colour or monochrome~~: done in File > Export… (Ctrl+P), with print sets and the Publisher ([export](docs/areas/export.md)) | S |
 | The rest of Revit's view control bar: Show/Hide Crop Region and Crop View buttons, Sun Path and Shadows, Temporary View Properties, a visual style for plans and sections (scale, detail level, visual style, Temporary Hide/Isolate and Reveal Hidden Elements are done, and view templates control the first three; ~~a detail level for the 3D view~~ is done; Crop View is on the View tab) | M |
@@ -193,13 +193,15 @@ The goal is that someone could run a real small project on it.
 | ~~A navigation gizmo~~ (done: the 3D view's axis triad, `triad.rs`), steering and orbit around the selection; tiled windows (views already float in windows of their own, and palettes dock and float). Not Revit's ViewCube, which is Autodesk's trademark and design: an original one in the manner of Blender's open-source navigation gizmo (axis balls to click to look along an axis, drag to orbit), drawn in code | M |
 | ~~Project templates~~ (done: `.bimt` files, offered by New Project and the start page); shortcuts: export a set to a file, single keys | S |
 | Project Parameters window, UI/UX pass: tabs that keep one layout and size, columns that resize, sort and filter, a footer and actions that follow the tab (Parameters' Apply and counts show on tabs they don't concern), the In This Project table and the dictionary dropdown as one thing, changes not lost on Close without asking, and checks shared clearly across tabs | M |
+| Any number of projects and families open at once, in any order: today the window holds one project (`BimApp::session`), so opening another closes every family document first (`guard` in `crates/ui-egui/src/lib.rs`, `pending_after_documents`), even one opened before it. Each project its own session with its own tabs, undo and autosave; a family document loads into the project the user picks (Load into Project asks when several are open) | L |
+| Loading families, after the title block families and the row above: Load Family on the Insert tab, always there (today it is only on Modify \| Place while a component is placed, `sketch.rs`); and a `.bimf` dragged from the system's file window onto a project's view loads it into that project (Family Already Exists asking where it has it), where today a dropped family opens as a family document (`lib.rs`, the dropped files) | S |
 | Accessibility: keyboard reach for every dialog and screen-reader labels (egui's AccessKit) | M |
 | Chunked files and lazy loading: a large project opened a level at a time, links as partitions ([spatial core](docs/spatial-core-plan.md), piece 9; moved from 0.5, as opening a million elements already takes seconds, not minutes) | L |
 | A file-format stability promise, with 1.x files opening in every later 1.x | S |
 | Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M |
 | A documentation site: user guide, command reference generated from `catalog()`, API guide | M |
 | ~~Move interface and project translations into separate `.po` catalogs with English fallback~~ | S |
-| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese and Chinese so far | S each |
+| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Turkish and Chinese so far | S each |
 
 **Exit criteria**: performance budgets met on a 50k-element model; no data-loss bugs open; the release passes a scripted
 end-to-end project (model, document, print, IFC) on all three operating systems.

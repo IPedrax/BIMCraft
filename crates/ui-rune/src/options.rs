@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use bimcraft_core::framing::Role;
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{CEILING_HEIGHT, DEFAULT_HEIGHT, Element, Justify, Location, MAX_COORD, Model, STAIR_WIDTH, StairLine};
@@ -25,6 +26,8 @@ pub enum Unit {
     Length,
     /// A number of degrees.
     Degrees,
+    /// A whole number with no unit (plies).
+    Number,
 }
 
 /// A list of fixed choices.
@@ -36,6 +39,8 @@ pub enum Choice {
     Justify,
     /// The line of a stair its clicks follow.
     StairLine,
+    /// A framing member's role.
+    Role,
 }
 
 /// A check box.
@@ -64,6 +69,14 @@ const RUN: &[Control] = &[
     Control::Field("run.offset", "Offset", Unit::Length),
     Control::Check(Flag::Chain, "Chain"),
 ];
+/// A framing member placed by two clicks: its role and section, and the height it stands at.
+const FRAMING_MEMBER: &[Control] = &[
+    Control::List(Choice::Role, "Role"),
+    Control::Field("framing_member.width", "Width", Unit::Length),
+    Control::Field("framing_member.depth", "Depth", Unit::Length),
+    Control::Field("framing_member.plies", "Plies", Unit::Number),
+    Control::Field("framing_member.elevation", "Elevation", Unit::Length),
+];
 
 /// What the Options Bar of tool `id` (of `tools::TOOLS`) holds; none for a tool with nothing to set.
 pub fn controls(id: &str) -> &'static [Control] {
@@ -89,6 +102,7 @@ pub fn controls(id: &str) -> &'static [Control] {
             Control::Field("stair.offset", "Offset", Unit::Length),
             Control::Field("stair.width", "Width", Unit::Length),
         ],
+        "framing_member" => FRAMING_MEMBER,
         _ => &[],
     }
 }
@@ -144,6 +158,8 @@ pub struct Settings {
     pub location: Location,
     pub justify: Justify,
     pub line: StairLine,
+    /// A framing member's role, which Place by 2 Clicks makes.
+    pub framing_role: Role,
     pub chain: bool,
     pub gable: bool,
     /// Space was pressed with a door or a window in hand: the next one is placed with its other hinge (a door) or its other face (a window).
@@ -159,6 +175,7 @@ impl Default for Settings {
             location: Location::Centre,
             justify: Justify::Top,
             line: StairLine::Centre,
+            framing_role: Role::Stud,
             chain: true,
             gable: false,
             flip: false,
@@ -176,6 +193,10 @@ pub fn default_text(key: &str, units: Units) -> String {
         "footing.thickness" => units.length(400.0),
         "roof.slope" => "30".to_string(),
         "roof.overhang" => units.length(500.0),
+        "framing_member.width" => units.length(38.0),
+        "framing_member.depth" => units.length(89.0),
+        "framing_member.plies" => "1".to_string(),
+        "framing_member.elevation" => units.length(0.0),
         _ => units.length(0.0),
     }
 }
@@ -373,6 +394,7 @@ pub fn items(tool: &str, m: &Model, level: Id, s: &Settings) -> Vec<Item> {
     let hint = |u: Unit| match u {
         Unit::Length => m.units.name().to_string(),
         Unit::Degrees => "°".to_string(),
+        Unit::Number => String::new(),
     };
     for control in controls(tool) {
         match *control {
@@ -405,6 +427,11 @@ pub fn items(tool: &str, m: &Model, level: Id, s: &Settings) -> Vec<Item> {
                         LINES.iter().find(|(l, _)| *l == s.line).map_or("", |(_, n)| t(n)).to_string(),
                         "stair.line",
                         LINES.iter().map(|(_, n)| t(n).to_string()).collect(),
+                    ),
+                    Choice::Role => (
+                        crate::framing::role_label(s.framing_role.name()),
+                        "framing_member.role",
+                        Role::ALL.iter().map(|r| crate::framing::role_label(r.name())).collect(),
                     ),
                 };
                 out.push(Item { key, label: t(label).to_string(), editor: list(&now, options) });
@@ -474,6 +501,13 @@ impl Settings {
             "stair.line" => match LINES.get(i) {
                 Some((l, _)) => {
                     self.line = *l;
+                    true
+                }
+                None => false,
+            },
+            "framing_member.role" => match Role::ALL.get(i) {
+                Some(r) => {
+                    self.framing_role = *r;
                     true
                 }
                 None => false,

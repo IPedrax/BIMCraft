@@ -21,6 +21,18 @@ one step and a used type rolls the whole batch back. Every row that can be delet
 type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
+
+A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
+survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row
+over its name, for the row last clicked, whose accent bar marks it even when several are picked. Enter saves it as one undo
+step, Esc cancels, and losing the focus saves what the command takes and cancels what it refuses, saying why in the row or
+the status line. With the browser the last clicked, F2 is handled before the shortcuts, so a tool's F2 binding (Floor Plan)
+does not take it; with no row to rename it falls through, and F2 opens the Floor Plan as its Keyboard Shortcut says.
+`BimApp::browser_ren` is the row F2 renames and `browser_edit` the name being edited. The picks follow a rename, so Delete
+never acts on a name that is gone, and Delete on a renamed level plan still takes the level. The command is `rename`
+([schedules](schedules.md), [families](families.md), [views and graphics](views-and-graphics.md)); a family's type and a
+category's type go through `rename_type`, and the window follows them in `component` and `types`, so the Component tool
+never goes on placing a name that is gone.
 Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs down the left or right side or along the
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
 `Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and
@@ -44,6 +56,18 @@ Minimize (the system's), Dock (back onto the tab bar) and Close, and the system'
 keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
 shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
 first centred on the main window, which stays dimmed and takes no clicks behind it; a click there brings the dialog forward.
+Its content is drawn in every pass egui runs of its window (`Modal::show` takes an `FnMut`): egui runs a pass again when it
+meets something new, as a grid it hasn't measured, and shows that pass, so a dialog drawn only in the first came up empty and
+shrank to its title for a frame each time a tab or a list brought a grid in. A dialog just asked for is laid out once unseen in
+the main window before its window opens (`popup::Modal::show_own`), so the
+window comes up whole at its size: opened at a guess and grown to what it measured, it came up small and filled in over the
+next frames. A colour's swatch opens the Color dialog (`colour.rs`), a dialog of its own over the one it stands in, as Revit's:
+egui's picker with the original and the new colour, the colour set at OK, so a picker never stretches the dialog it was opened
+from. A list that opens in a dialog is drawn in the same window, which egui's popups can't leave. Its first frame is measured
+unseen, placed as if it had no height, so the window leaves it be; the next, egui knows its size and opens it where the window
+has room, below what opened it, above or beside, and the window doesn't change. Only a list that fits nowhere grows the window,
+by its own size along the edge egui pushed it against, and the window stays that size until the list closes, then is the
+dialog's again (`popup::window_size`, `popup::holding`): grown and shrunk round a list each frame, the window jumped.
 Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
 `Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
 to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen
@@ -200,7 +224,9 @@ Chinese on such a machine starts the window in English. The app holds the finder
 What a view hides or reveals for now (Temporary Hide/Isolate, Reveal Hidden Elements; `footer.rs`) is the window's, per `Sheet`, never the
 project's: the plan, the section and the 3D view draw `BimApp::view_model`, a copy of the model whose view graphics went through the `graphics`
 command on a scratch `Session`, made once for each model and each setting. A tool that needs the view's real model (select all, commands)
-still reads `session.model`. The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
+still reads `session.model`. What may be hidden, for the moment or for good (Hide in View, Override Graphics by element), is what
+`graphics::draws` says views draw, a camera view's mark on a plan among it, and its category is `graphics::category_of`'s (`camera`,
+Cameras). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
 sketch is the element the click makes (`render::sketch`). When placing a single-swing door in plan, Space swaps its hinge jamb
 and moving the pointer across the wall centre swaps its facing; a window's face follows the pointer's side, and Space turns it over.
 A click takes the pending hinge or face and the next one starts as placed. With doors or windows selected, Space turns every one it
@@ -210,7 +236,12 @@ flip capabilities are `Model::opening_flips`, from its operation; the flip arrow
 selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
-Each press is one `rotate`. A selected door or window shows two temporary dimensions from its middle
+Each press is one `rotate`. A plan symbol's circuit label (`Label Position`, IEC 60617's symbol set) steps round right, above, left,
+below on Ctrl+Space (Cmd+Space on macOS) in Modify, for every selected component whose family has that instance parameter, whatever
+else is selected; Space does the same only where it would do nothing else, so with no flip and no quarter turn to give (several
+components selected, not dragged): one symbol alone still turns (`BimApp::label_cycle`). Each press is one Undo step for the whole
+selection, `Label Position`; the next value counts on from the component's own, else the family's, a value out of the four taken round.
+A selected door or window shows two temporary dimensions from its middle
 to the faces of the walls meeting its wall either side of it, or to its wall's ends where none does (`Model::opening_span`), as Revit's
 measure to wall faces; typing one counts from that face. Placed or dragged alone within `SNAP` px of the middle between those faces, a
 door or window lands on it (`Model::centred`): the click sends that `offset`, the drag slides by what reaches it.
@@ -266,7 +297,9 @@ elevation, `snap` gives the corners and edges of a stair's steps as the view see
 Annotation adds its anchors (`Kind::Anchor`, switched by `Snaps::annotation`): a note's insertion point and leader, a tag's head
 and, with a leader, its host's anchor, a dimension's line and stations, a spot elevation, section and elevation marks, detail
 groups and repeating details. A camera's mark is not a symbol to snap to: its body, lens and name all land on its eye, its target
-is an endpoint, and its sight line gives no nearest point. Rotate's Place Centre runs its preview through `found` and
+is an endpoint, and its sight line gives no nearest point. A mark the plan on screen hides (Cameras, or the camera, hidden in its
+Visibility/Graphics or for the moment) lends nothing: `BimApp::snap` hands `render::camera_at` the plan's key, not its level, so a
+plan view of the level answers with its own graphics. Rotate's Place Centre runs its preview through `found` and
 `show_snap`, so its cross and marker stand on the point a click takes; so do the angle's start and end (with the angle guides
 running from the centre), and the angle is the exact one between the snapped points. Digits typed over the view while Rotate
 (or Rotate Project North) waits for its angle are the angle (`BimApp::typed_angle`, a leading minus turns clockwise), shown
@@ -306,9 +339,20 @@ its interior face, as `Model::reference_lines` gives them to dimensions — and 
 which its tag names: `Exterior Face of Wall 100019`, not a bare `Nearest`. Before the first point `Tab` steps the pick
 through the three from the line it has now (`Canvas::wall_face`); once the chain has a point, `Tab` steps the reading's
 fields (length, then angle) and `Shift+Tab` steps the three, a number typed or not (`face_cycle`); for a tool that
-draws no chain (Modify, Dimension, a curtain wall's parts, a section, the 3D view) `Shift+Tab` is `Tab`. The line held is drawn
+draws no chain (Dimension, a curtain wall's parts, a section, the 3D view) `Shift+Tab` is `Tab`. The line held is drawn
 in the canvas's hover ink before a click, so a face and a centre line are told apart before they are taken. A stair outside the rules takes `Tab` before both: the nearest stair that fits gives its
-riser, tread and width. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
+riser, tread and width.
+With Modify (and in a sketch, a family document's plan or elevation, and the 3D view) `Tab` lights the tangent chain of the
+line under the pointer: every line joined to it at a shared end, corners included, the whole rectangle or closed contour at once
+(`bimcraft_core::chain::tangent_chain`, `Canvas::chain_candidates`). Where three or more lines meet, the chain takes the
+straightest continuation and does not branch; a T junction or a crossing in the middle joins nothing. A chain keeps to its
+own category, so a detail line never joins a wall or a grid, a reference line never joins a plane, and only what the view
+draws is in it. The first `Tab` lights the chain, the next the line alone and the next line's chain, `Shift+Tab` steps back,
+and the status bar says `Chain: 4 lines`, with the keys that step and take it. A door, a window or a group under a line is
+a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
+cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
+lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
+or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of
 the three — while a point marked at a corner is a reference of its own. A marked edge lends its own line (a `Collinear`
 guide, "On Line"), its direction parallel or square, and its middle; a marked point lends its X and Y and the directions
@@ -736,10 +780,10 @@ sloped, or upright as a wall's face) its tool says the work plane must be horizo
 angle, for what comes to sketch on one later (an opening on a wall). A Line or Polyline sketched in 3D shows the line to come,
 from the last point to the cursor, with its length (`sketch3d_preview`; the other shapes' previews are `shape_preview`'s).
 
-The navigation triad (`triad.rs`; the core's `triad.rs` has what any front end needs of it). Left of the 3D view's navigation bar
-(`BimApp::triad_rect`, which steps under the Options Bar as the bar does) stand the x, y and z axes in red, green and blue, turning
-with the camera, each end a marker (the positive a disc with its letter, the negative a ring with a minus), the far ones fainter. It
-is a triad, not a cube (#154 argues about a patent on clickable cubes). A click on an end turns the camera to look from that side
+The navigation triad (`triad.rs`; the core's `triad.rs` has what any front end needs of it), the gizmo a 3D view shows in its corner
+when the user picks it over the view house (below; never both). Left of the 3D view's navigation bar (`BimApp::triad_rect`, which
+steps under the Options Bar as the bar does) stand the x, y and z axes in red, green and blue, turning with the camera, each end a marker (the positive a disc with its letter, the negative a
+ring with a minus), the far ones fainter. A click on an end turns the camera to look from that side
 (`triad::turned`): +z the top, -z the bottom, -y the front, +y the back, -x the left, +x the right; the target, closeness and lens stay,
 and a second click on the end the camera already looks from turns to the opposite side. The camera never turns straight down
 (`Camera::orbit`), so the top and bottom views stand at 89 and -89 degrees, north up in the top view and the same turn in the bottom.
@@ -752,6 +796,55 @@ would set. `BimApp::triad_input` makes the widget over the view's, sensing click
 its own and never reaches the model behind (the view under it is not hovered either); `view3d` turns the camera with what it asks, and
 `triad_draw` draws over the picture, so the processor's and the card's alike, and the pick uses the camera alone, so it picks the same
 on both. A floating or linked 3D view beside the active one draws it but takes no clicks.
+
+### The view house
+
+The ViewCube, shaped as a little house (`view_house.rs`), in the top right corner of the project's 3D view (left of its navigation
+bar), of the family's {3D} and of the adaptive modelling view. A low-poly gable house, the model's directions plain on it: its front
+is the gable with the door in its middle (the model's south, -y, Revit's Front), its right side the wall with the window in its middle
+(east, +x), its top the roof, its bottom the floor. It turns with the camera, drawn on the painter from the camera alone, so it is the
+same over the processor's picture and the card's, shaded by a light over the front left.
+
+- **Drawn back to front by how it is made**, not by depth (`order`): its body (the floor, the walls, the gables) is convex and so is each
+  slab of its roof, so the faces of one that face the eye never overlap; the roof's undersides and the far eave's fascia go first, then
+  the body, then the roof's tops, eaves and verges, the farther slab first. By depth alone a long wall's middle came nearer the eye than
+  the eave over it, and showed through the roof. Its faces are filled as plain meshes with their edges as lines of their own: egui's
+  polygon runs its anti-aliased rim out along each corner's bisector by one over its sine, and a side seen nearly edge on shot out in
+  long spikes as the house turned.
+- **The house or the triad, never both.** The gizmo each environment shows is the user's (`Gizmos`, `view_gizmo` in `settings.json`):
+  the project's 3D views the house by default, the families' {3D} the triad. Both have the same right-click menu, whose View House and
+  Navigation Triad swap them; the triad stands where the house would. `Orbit::gizmo` is set by the view each frame, `Orbit::input` makes
+  the one widget, and `Orbit::nav` keeps where it stood (`Nav`: the canvas and the corner). The family's stands in the canvas's corner
+  as the project's does, up over the Options Bar's row its view keeps (untiled), not in the view's own pane below it. The adaptive
+  modelling view always shows the house.
+
+- **Zones, as the ViewCube's.** Each side is three by three: its middle looks from that side, a strip along its rim (a band 0.3 of half
+  the side) from the edge it shares with its neighbour, a square in its corner from the corner of three. The roof (all of it, eaves and
+  verges too) is the top; a gable over its eaves is the top edge over its wall. A pick finds the nearest face under the pointer and the
+  band its point is in (`zone_at`); the zone under the pointer is lit on every side that shows it (`part`, the face cut to the zone's
+  bands), an edge on two, a corner on three. `look` gives the camera's azimuth and elevation: a side's as Revit's (the top and bottom a
+  degree short of straight, facing north), an edge's 45° and a corner's 35.26° between.
+- **A click turns and fits.** The camera glides there (`Glide`, eased, the short way round, as long as the interface's animations take,
+  instantly where they are off), then the model is fitted on the worker and the zoom glides to it too (`Orbit::turn_to`, `glide_frame`).
+  The hand, the wheel, the 3D mouse or the triad take the camera from a glide.
+- **A drag orbits** round the middle of what the view shows, as the hand's orbit does. **Home**, the small house over its corner, is
+  Revit's default 3D view.
+- **Names.** While the pointer is over it (or drags it) each side seen names itself (FRONT, RIGHT, TOP…, translated, in semibold), lettered in the
+  side's plane: the galley's glyphs mapped onto the side, so a name leans and foreshortens with it, drawn just after its side so the
+  eaves cover it as they cover the wall. A wall's reads along it, on a soft plate over the door or the window; the roof's lies on the
+  slope facing the eye (over both, folded at the ridge, from above), and the roof's and the floor's turn to read as upright as they can.
+  A side seen nearly edge on shows none. The side the camera looks straight at, as a click on it leaves it (`facing`; the top and
+  the bottom from any azimuth), keeps its name with the pointer elsewhere, as the ViewCube's does.
+- **Its menu** (right click), as the ViewCube's: Go Home; Zoom to Fit; Perspective and Parallel (the `perspective` command; the project's
+  only); Orient to View, by kind (Floor Plans, Ceiling Plans, Elevations, Sections, 3D Views: the core's `orient::targets`), which runs
+  `orient_to_view` (the view turned to look as the other does and, for a plan, a section or an elevation square to the axes, its section
+  box set round what that view shows) and glides there; the family's offers its own plans and elevations. View House or Navigation
+  Triad (above). House Colors… opens a dialog
+  with the roof's, the walls', the door's and the window's colour and Reset; Settings keeps them (`view_house` in `settings.json`).
+
+`Orbit::input` makes the house's widget over the view's before the triad's, so a click, a drag or a right click on it is its own; what it
+asks comes back in `Input::house`, `navigate` does the turns and the drags, and the view does the rest (`BimApp::house_asked`; the family's
+in `family_3d`). The adaptive modelling view takes its clicks and draws it, without the drag or the menu.
 
 Floor goes into sketch mode at once, in a plan as in 3D, as Revit's does (`set_tool`); its sketch's ribbon has Walls' Outline
 (`walls_outline_panel`), which puts the outline the level's walls enclose, and its courtyards, in the sketch as lines to edit
@@ -812,6 +905,10 @@ palette in both, so a change to the look reaches both.
 What's left of the difference is read in the frame through `style::rev()`, never a second copy of a widget. Rev copies a layout, never another program's pictures or
 words: its icons are the ones `icons.rs` draws. `tests/profile.rs` drives it, and `tests/smallest.rs` runs the least window in both profiles and both layouts.
 
+The [icon catalog preview](../icons/egui-catalog/preview.html) and [A4 cut sheets](../icons/egui-catalog/cut-sheet.pdf) cover every
+command in `Icon::ALL`. The desktop embeds the two SVGs named for each enum variant from `crates/ui-egui/assets/icons`.
+Controls up to 19 points use the 16 px line drawing. Larger controls use the 32 px master. Both take their ink from the button.
+
 The title bar (`titlebar.rs`). On Windows and Linux the window draws its own (`BimApp::own_title_bar`, set by `main`, which opens
 the window without the system's decorations): the app bar is the title bar. Its bare ground moves the window and a double-click
 there maximizes or restores it (`titlebar::drag_area`, laid out before the bar's buttons so they keep their presses), Minimize,
@@ -866,7 +963,7 @@ Export (`txt`/`json`), Help (Markdown) and Reset All. The text format is `action
 `{"WA": "Wall"}` JSON, `<Shortcut … Shortcuts="WA#W1"/>` and `WA - Wall` / `WA = Wall` lines. Import has a preview with line-numbered errors and conflicts,
 replace and merge modes, and writes `shortcuts.bak` beside the settings before applying; Markdown is a read-only cheat sheet and is refused on import.
 The BIMCraft profile keeps the Revit-style sequences and adds chords; Home is `Ctrl+D`, `Ctrl+U` is free, and the guides are
-`F8` only. A text field keeps its letters but allows Save, Save As, Open, New, Find, Settings, Export PDF and Properties (Ctrl+P and Ctrl+1); dialogs and
+`F8` only. `F2` is the Project Browser's Rename, a fixed function key beside F8 that Keyboard Shortcuts does not configure. A text field keeps its letters but allows Save, Save As, Open, New, Find, Settings, Export PDF and Properties (Ctrl+P and Ctrl+1); dialogs and
 menus keep all global bindings away. A key never carries Revit's name for a tool BIMCraft lacks (Sun Settings, Detail and Model Line, Split Face, Brace, Beam System,
 Reference Plane, the duct tools): it waits for the tool.
 `BimApp::keys` checks bindings before the tool's contextual keys, and a binding that finds nothing to run reports it in the status bar rather than falling through.
@@ -1026,6 +1123,20 @@ Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's
 when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
 finished `heading_text`.
 
+## The Massing tab's site tools
+
+`site/` adds one panel, **Context**, to the Massing tab (Revit's Massing & Site), after Model by Face. Import from OpenStreetMap opens the
+area box (a distance round the site's place, or a box of degrees; its km² against the 25 km² cap, live) for `fetch_osm` (default and level
+heights; the Overpass query it
+will ask, live, with Copy), and Build Shell (`site/shell.rs`) runs `building_shell` on the selected masses (Storey height; Outer walls,
+Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. The fetch runs on a thread of its own
+and comes back through the unchanged command ([geofetch](geofetch.md#the-massing-tabs-site-tools)); while it runs the window's keys
+wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
+Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader
+threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
+or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
+marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -1089,7 +1200,7 @@ not offered it.
 
 Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682). Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.
 
-Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
+Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, unhosted non-adaptive components in world coordinates, and model groups along the view (a group stands on its level, so Move and Copy hold the pointer level with the base point). Before the click, the selection is shown where it would go: its silhouette from the section's picture (`Image::silhouette`) and its cut lines, a group's members for the group. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
 Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
 detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
 their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the

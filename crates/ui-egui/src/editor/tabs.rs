@@ -121,9 +121,39 @@ impl BimApp {
         self.views.iter().copied().filter(|s| matches!(s, Sheet::Family(d, _) if *d == id)).collect()
     }
 
+    /// Close spare view tabs, retaining the active tab and one tab of every other family document.
+    /// No document or draft is closed, so this never starts the unsaved-changes flow.
+    pub(crate) fn close_inactive_family_views(&mut self) {
+        let Sheet::Family(active_id, _) = self.sheet else { return };
+        let active = self.sheet;
+        let all: Vec<Sheet> = self.views.iter().copied().chain(self.floating.iter().map(|f| f.sheet)).collect();
+        let mut kept = std::collections::HashSet::from([active]);
+        for doc in &self.families {
+            if doc.id == active_id {
+                continue;
+            }
+            let tabs: Vec<Sheet> = all.iter().copied().filter(|s| matches!(s, Sheet::Family(id, _) if *id == doc.id)).collect();
+            let shown = doc.ed.as_ref().map(|ed| Sheet::Family(doc.id, ed.views.shown));
+            if let Some(tab) = shown.filter(|s| tabs.contains(s)).or_else(|| tabs.last().copied()) {
+                kept.insert(tab);
+            }
+        }
+        self.views.retain(|sheet| match *sheet {
+            Sheet::Family(_, _) => kept.contains(sheet),
+            _ => true,
+        });
+        self.floating.retain(|float| match float.sheet {
+            Sheet::Family(_, _) => kept.contains(&float.sheet),
+            _ => true,
+        });
+    }
+
     /// `ed` open as a document of its own, opened from file `path` (none: from the project, or new), its view's tab brought
     /// forward after the project's tabs and the other documents'.
-    pub(crate) fn open_family_document(&mut self, ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+    pub(crate) fn open_family_document(&mut self, mut ed: FamilyEditor, path: Option<PathBuf>) -> DocId {
+        // An annotation family letters in text types of its own: the project's its texts name come in with it.
+        let default = self.note_type();
+        ed.adopt_text_types(&self.session.model, &default);
         let id = DocId(self.next_doc);
         self.next_doc = self.next_doc.saturating_add(1);
         let back_to = match self.sheet {
@@ -147,10 +177,20 @@ impl BimApp {
 
     /// Document `id` saved to file `path` as draft `saved`: clean as against it, and its file from now on, which Save writes
     /// to without asking. Nothing, when it was closed meanwhile.
+    /// Saved to file `path`, the document takes the file's name, as Revit's: Load into Project then loads it under the name
+    /// loading the file gives it.
     pub(super) fn family_saved_to(&mut self, id: DocId, saved: super::document::Draft, path: PathBuf) {
         let Some(d) = self.doc_mut(id) else { return };
         if let Some(ed) = d.ed.as_mut() {
-            ed.saved_as(saved);
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.trim().is_empty());
+            match stem {
+                // What changed meanwhile stays unsaved; the name is the file's, saved.
+                Some(stem) if stem != ed.name.trim() => {
+                    ed.saved_as(saved.renamed(&stem));
+                    ed.name = stem;
+                }
+                _ => ed.saved_as(saved),
+            }
         }
         d.path = Some(path);
     }
@@ -243,6 +283,8 @@ impl BimApp {
                     if let Some(sheet) = back.or(last).or_else(|| self.views.last().copied()) {
                         self.open_sheet(sheet);
                     } else {
+                        self.snap_once = None;
+                        self.typed.clear();
                         self.sheet = self.front;
                     }
                 }
@@ -335,8 +377,8 @@ impl BimApp {
         let Sheet::Family(id, view) = sheet else { return String::new() };
         let ed = self.family_of(id);
         let family = ed.map(|ed| ed.title().to_string()).unwrap_or_default();
-        let view = if ed.is_some_and(|ed| ed.category.is_annotation()) {
-            t("Generic Annotation").to_string()
+        let view = if let Some(c) = ed.map(|ed| ed.category).filter(|c| c.is_paper()) {
+            super::paper_view_name(c).to_string()
         } else {
             super::views::view_tab(view)
         };

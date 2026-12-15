@@ -199,7 +199,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `multistorey`, with its landings' edges moved (`edges`) and its landings turned 5 to 135 degrees, of a `length` and a
 /// `width` of their own, or made of `winders` and `balance`d. A dimension may measure to a stair's edge (`{"edge": n}`), and a
 /// view's graphics, a view template and the object styles may name a stair's subcategories (`stairrun` to `stairheadroom`)
-/// and say how stairs show in a plan (`stairs`). A build that reads up to 20 would refuse the edge ("unknown variant"), the
+/// and say how stairs show in a plan (`stairs`), which a view template controls as a setting of its own (`stairs` among its
+/// `controls`). A build that reads up to 20 would refuse the edge ("unknown variant"), the
 /// subcategories ("isn't a category views draw") and the turned landing, and leave the rest out as fields it doesn't know,
 /// drawing such a stair straight, solid, shifted or a storey high, not say "saved by a newer BIMCraft". A file of 20 needs
 /// no step but the stair types a project starts with, which [`Model::migrate`] gives a file without any. And model groups
@@ -268,6 +269,18 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// schedule's `takeoff` spec (a schedule of `takeoff`, counting layers rather than elements). A file of 20 holds neither, and
 /// its materials are weighed by the densities their names say; a build that reads up to 20 would leave a takeoff out as a field
 /// it doesn't know, not "saved by a newer BIMCraft".
+/// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
+/// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
+/// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
+/// 22: a sheet's title block is a title block family placed on it (an `annotation` of a family of the `title_block`
+/// category, at the paper's origin), and its paper that family type's; a sheet may hold values of project parameters
+/// (`params`), which may be for sheets and title blocks. The project's own title blocks (`title_blocks`), their project
+/// values (`title_values`) and a sheet's `title_block` and `fields` are gone: a file of 21 holding them has each title
+/// block turned into a family of that name and placed on the sheets that named it, the built-in one into the Default Title
+/// Block (`Model::migrate`). A build that reads up to 21 would draw its built-in title box over the family's.
+/// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
+/// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
+/// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
 /// 22 also: a roof's `no_slope` edges, those that raise no slope of their own; a build that reads up to 21 would leave the
 /// field out and raise a slope from every edge, not say "saved by a newer BIMCraft".
 pub const FORMAT: u32 = 22;
@@ -291,6 +304,9 @@ pub struct Level {
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<[P2; 2]>,
     /// What its plan hides and how it draws the rest.
@@ -310,6 +326,19 @@ pub struct Level {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it follows ([`crate::scope_box`]): its extent the box's plan bounds, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its south-west corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its north-east corner reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
+    /// The scope box its plan is cropped to: its crop the box's plan bounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_scope_box: Option<Guid>,
 }
 
 fn computation_height() -> f64 {
@@ -328,19 +357,24 @@ impl Level {
             type_name: None,
             view_range: ViewRange::default(),
             crop: None,
+            crop_visible: true,
             extent: None,
             graphics: Graphics::default(),
             section_box: false,
             computation_height: CUT_HEIGHT,
             elevation_base: Default::default(),
             underlay: None,
+            scope_box: None,
+            start_offset: 0.0,
+            end_offset: 0.0,
+            view_scope_box: None,
         }
     }
 }
 
 pub use crate::view_range::{PlanRange, ViewRange};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
     pub name: String,
@@ -348,6 +382,16 @@ pub struct Grid {
     pub type_name: String,
     pub start: P2,
     pub end: P2,
+    /// The scope box it follows ([`crate::scope_box`]): its ends where its line crosses the box, `start_offset` and
+    /// `end_offset` mm past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
+    /// How far its start reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub start_offset: f64,
+    /// How far its end reaches past its scope box's boundary, mm (inside it, negative).
+    #[serde(default, skip_serializing_if = "crate::scope_box::is_zero")]
+    pub end_offset: f64,
 }
 
 /// A room separation line, as Revit's: on `level`, from `start` to `end`. It bounds rooms as a wall
@@ -469,6 +513,10 @@ pub struct Wall {
     /// runs past.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub room_bounding: bool,
+    /// How this wall measures a room when the project measures rooms by wall; none: follow
+    /// [`Model::room_area_default`]. Ignored while the project measures rooms uniformly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_area: Option<WallArea>,
     /// Whether it joins its neighbours at its ends (Revit's Allow Join): on unless turned off, so its corners mitre and
     /// its ends stretch with what they meet; an unjoined wall's ends stay square and follow no one.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
@@ -1326,7 +1374,8 @@ impl Room {
     }
 }
 
-/// A frozen room's boundary, measured both ways the project may measure rooms (`room_area`).
+/// A frozen room's boundary, measured every way the project may measure rooms (`room_area`): at the centre lines, at the
+/// finish faces, and with each wall's own measurement.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
@@ -1334,6 +1383,9 @@ pub struct Kept {
     pub centre: Option<Region>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<Region>,
+    /// The boundary with each wall's own measurement, taken when the room was frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each_wall: Option<Region>,
 }
 
 impl Kept {
@@ -1341,12 +1393,13 @@ impl Kept {
         match at {
             RoomArea::Centre => self.centre.as_ref(),
             RoomArea::Finish => self.finish.as_ref(),
+            RoomArea::Wall => self.each_wall.as_ref(),
         }
     }
 
     /// Each of its rings moved by `f`; a mirror image turned back counter-clockwise, its holes clockwise.
     pub fn map(&mut self, f: impl Fn(P2) -> P2) {
-        for g in self.centre.iter_mut().chain(self.finish.iter_mut()) {
+        for g in self.centre.iter_mut().chain(self.finish.iter_mut()).chain(self.each_wall.iter_mut()) {
             g.outer.iter_mut().for_each(|q| *q = f(*q));
             if geom::area(&g.outer) < 0.0 {
                 g.outer.reverse();
@@ -1802,6 +1855,13 @@ pub struct PointCloud {
     pub offset: f64,
     #[serde(default)]
     pub angle: f64,
+    /// How much of what lies behind it shows through its points in the 3D view, percent: 0 (opaque) to 100. A view's own
+    /// transparency for it (Visibility/Graphics) counts too, the more of the two.
+    #[serde(default, skip_serializing_if = "is_clear")]
+    pub transparency: u8,
+    /// Whether any view shows it: off, no view draws it and nothing snaps to it, until it is on again.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub visible: bool,
 }
 
 /// A CAD drawing placed, Revit's import: the project's `cad`, its point `origin` (in its own units) on `at` on `level`, each of
@@ -2021,6 +2081,11 @@ pub struct Placed {
 pub struct Schedule {
     pub name: String,
     pub of: String,
+    /// The schedule of category `of` every project has (`schedule::VIEWS`), once it has been made the project's own:
+    /// renamed, or given fields, filters or a sort. Kept so a renamed built-in schedule stays its category's, and the
+    /// browser lists it once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub standard: bool,
     /// A multi-category schedule's categories (`schedule::MULTI`): none, every built one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
@@ -2054,10 +2119,20 @@ impl Schedule {
 pub struct PlanView {
     pub level: Guid,
     pub name: String,
+    /// The level's own plan, made an element when it is renamed: a dependent view of the level that shows its annotation,
+    /// with a name of its own. `plan_views` leaves it out, so the browser lists it once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub primary: bool,
+    /// A primary plan's kind: the level's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     #[serde(default)]
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[P2; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
@@ -2070,6 +2145,9 @@ pub struct PlanView {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A detail view: a fragment of a plan, section or elevation, drawn larger at its own scale, with annotation of its own.
@@ -2155,6 +2233,9 @@ pub struct View3D {
     /// What shows where the model doesn't: the canvas's paper, colours or a picture (`view3d::background`).
     #[serde(default, skip_serializing_if = "crate::view3d::background::Background::is_none")]
     pub background: crate::view3d::background::Background,
+    /// The scope box it is cropped to: its section box the box ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 /// A 3D view's camera: the model point its eye stands at, and the model point it looks at, in mm. The view is seen in
@@ -2205,6 +2286,7 @@ impl View3D {
             display: Default::default(),
             background: Default::default(),
             work_plane: None,
+            scope_box: None,
         }
     }
 }
@@ -2990,6 +3072,9 @@ pub struct Section {
     pub depth: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<[f64; 2]>,
+    /// Whether its crop region is drawn over it, its grips with it (Revit's Crop Region Visible): shown unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub crop_visible: bool,
     /// The line an elevation looks at, square to it from whichever side its mark stands on (`elevation.rs`): the edge it
     /// was placed on, kept as a line of its own, not a tie to what had the edge. One of FORMAT 18's, as `mark` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3003,6 +3088,9 @@ pub struct Section {
     /// What it shows under it, as Archicad's Trace & Reference ([`crate::underlay`]): kept while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underlay: Option<crate::underlay::Underlay>,
+    /// The scope box it is cropped to: its line as far as the box spans, its crop the box's heights ([`crate::scope_box`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_box: Option<Guid>,
 }
 
 impl Section {
@@ -3074,12 +3162,18 @@ pub struct Sheet {
     /// Whether it lies landscape (the default) or portrait on that paper.
     #[serde(default, skip_serializing_if = "is_landscape")]
     pub orientation: SheetOrientation,
-    /// The project's title block it's drawn with (`Model::title_blocks`), by name; empty, the built-in title box; `none`
-    /// ([`crate::titleblock::NONE`]), no title block at all: no border, title box or folding marks.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub title_block: String,
-    /// Its values of its title block's sheet fields (and of an automatic field it gives one to), by uppercase key.
+    /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
+    /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
+    /// Read from a file of FORMAT 21 or older only, and never written: the project's title block it was drawn with, by
+    /// name; empty, the built-in title box; `none` ([`crate::titleblock::NONE`]), none at all. `Model::migrate` places the
+    /// title block family it becomes on the sheet.
+    #[serde(default, skip_serializing)]
+    pub title_block: String,
+    /// Read from a file of FORMAT 21 or older only, and never written: its values of its title block's sheet fields, by
+    /// uppercase key, which `Model::migrate` gives the title block placed on it.
+    #[serde(default, skip_serializing)]
     pub fields: BTreeMap<String, String>,
 }
 
@@ -3220,17 +3314,21 @@ macro_rules! visit_refs {
         let f: &mut dyn FnMut(& $($m)? Guid) = $f;
         match $e {
             // A view's graphics, as `views_graphics` gives them.
-            Element::Level(Level { underlay, view_range, .. }) => {
+            Element::Level(Level { underlay, view_range, scope_box, view_scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
+                if let Some(g) = view_scope_box { f(g) }
                 // The levels its view range's planes are measured from.
                 for b in [& $($m)? view_range.top_from, & $($m)? view_range.bottom_from, & $($m)? view_range.depth_from] {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, .. }) | Element::Elevation(Section { underlay, .. }) => {
+            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
+                if let Some(g) = scope_box { f(g) }
             }
             Element::View3D(v) => {
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(wp) = & $($m)? v.work_plane {
                     if let Some(g) = & $($m)? wp.level {
                         f(g)
@@ -3249,9 +3347,17 @@ macro_rules! visit_refs {
                     f(g)
                 }
             }
-            Element::Grid(_) | Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::Grid(g) => {
+                if let Some(b) = & $($m)? g.scope_box { f(b) }
+            }
+            Element::ScopeBox(b) => {
+                for g in & $($m)? b.hidden_in { f(g) }
+                for g in & $($m)? b.shown_in { f(g) }
+            }
+            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
+                if let Some(g) = & $($m)? v.scope_box { f(g) }
                 if let Some(g) = & $($m)? v.parent { f(g) }
                 if let Some(u) = & $($m)? v.underlay { f(& $($m)? u.view) }
                 for b in [& $($m)? v.view_range.top_from, & $($m)? v.view_range.bottom_from, & $($m)? v.view_range.depth_from] {
@@ -3808,6 +3914,8 @@ pub enum Element {
     /// A framing system: the owner of a set of framing members.
     #[serde(rename = "framingsystem")]
     FramingSystem(FramingSystem),
+    /// A scope box ([`crate::scope_box`]): an outline in plan between two heights that grids, levels and views follow.
+    ScopeBox(crate::scope_box::ScopeBox),
 }
 
 impl Element {
@@ -3833,6 +3941,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -3860,6 +3969,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -4026,6 +4136,7 @@ impl Element {
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
             Element::NorthArrow(_) => "northarrow",
+            Element::ScopeBox(_) => "scopebox",
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -5393,7 +5504,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 32] = [
+pub const PARAMETER_CATEGORIES: [&str; 34] = [
     "wall",
     "floor",
     "ceiling",
@@ -5426,6 +5537,8 @@ pub const PARAMETER_CATEGORIES: [&str; 32] = [
     "cable",
     "project",
     "material",
+    "sheet",
+    "titleblock",
 ];
 
 impl ProjectParameter {
@@ -5479,7 +5592,7 @@ impl ProjectParameter {
 }
 
 /// Where a project measures its rooms' areas and perimeters (Revit's Area and Volume Computations).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RoomArea {
     /// At the walls' centre lines.
@@ -5487,15 +5600,27 @@ pub enum RoomArea {
     Centre,
     /// At the walls' finish faces: the floor inside them.
     Finish,
+    /// Each wall's own measurement, or [`Model::room_area_default`] where a wall has none.
+    Wall,
+}
+
+/// How one wall bounds a room: at its centre line or at its finish face.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallArea {
+    #[default]
+    Centre,
+    Finish,
 }
 
 impl RoomArea {
-    pub const ALL: [RoomArea; 2] = [RoomArea::Centre, RoomArea::Finish];
+    pub const ALL: [RoomArea; 3] = [RoomArea::Centre, RoomArea::Finish, RoomArea::Wall];
 
     pub fn name(self) -> &'static str {
         match self {
             RoomArea::Centre => "centre",
             RoomArea::Finish => "finish",
+            RoomArea::Wall => "wall",
         }
     }
 
@@ -5503,16 +5628,58 @@ impl RoomArea {
         RoomArea::ALL.into_iter().find(|a| a.name() == name)
     }
 
-    /// As a menu names it (Revit's "At wall centerline" and "At wall finish").
+    /// As a menu names it (Revit's "At wall centerline" and "At wall finish", and ours "By Wall").
     pub fn label(self) -> &'static str {
         match self {
             RoomArea::Centre => ui_msg!("At wall centre line"),
             RoomArea::Finish => ui_msg!("At wall finish"),
+            RoomArea::Wall => ui_msg!("By Wall"),
+        }
+    }
+
+    /// The measurement every wall takes while the project isn't `By Wall`.
+    pub fn uniform(self) -> Option<WallArea> {
+        match self {
+            RoomArea::Centre => Some(WallArea::Centre),
+            RoomArea::Finish => Some(WallArea::Finish),
+            RoomArea::Wall => None,
         }
     }
 
     fn is_default(&self) -> bool {
         *self == RoomArea::default()
+    }
+}
+
+impl WallArea {
+    pub const ALL: [WallArea; 2] = [WallArea::Centre, WallArea::Finish];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WallArea::Centre => "centre",
+            WallArea::Finish => "finish",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<WallArea> {
+        WallArea::ALL.into_iter().find(|a| a.name() == name)
+    }
+
+    /// As the wall's row in Properties names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            WallArea::Centre => ui_msg!("At wall centre line"),
+            WallArea::Finish => ui_msg!("At wall finish"),
+        }
+    }
+}
+
+impl From<WallArea> for RoomArea {
+    fn from(a: WallArea) -> RoomArea {
+        match a {
+            WallArea::Centre => RoomArea::Centre,
+            WallArea::Finish => RoomArea::Finish,
+        }
     }
 }
 
@@ -5635,6 +5802,10 @@ pub struct Model {
     /// Where room areas are measured: at the walls' centre lines, or at their finish faces.
     #[serde(default, skip_serializing_if = "RoomArea::is_default")]
     pub room_area: RoomArea,
+    /// The last centre/finish measurement the project itself set: what a wall without its own
+    /// [`Wall::room_area`] follows in [`RoomArea::Wall`].
+    #[serde(default)]
+    pub room_area_default: WallArea,
     /// How far toward the paper halftone draws what it lightens, percent (1 to 100): Visibility/Graphics' Halftone, a link, and
     /// what a plan sees between its view range's bottom and its view depth (the underlay). Revit's Halftone/Underlay.
     #[serde(default = "crate::graphics::default_halftone", skip_serializing_if = "crate::graphics::is_default_halftone")]
@@ -5763,12 +5934,13 @@ pub struct Model {
     /// Its model group types, by name: the members each one placed holds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub model_groups: BTreeMap<String, crate::groups::GroupType>,
-    /// Its title blocks, by name: what a sheet that names one draws in its bottom right corner, and the fields it fills in.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// Read from a file of FORMAT 21 or older only, and never written: its own title blocks, by name, which
+    /// `Model::migrate` turns into title block families.
+    #[serde(default, skip_serializing)]
     pub title_blocks: BTreeMap<String, crate::titleblock::TitleBlock>,
-    /// Its values of its title blocks' project fields (and of an automatic field it gives one to), by uppercase key: what
-    /// every sheet's title block says for them.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// Read from a file of FORMAT 21 or older only, and never written: its values of its title blocks' project fields, by
+    /// uppercase key, which `Model::migrate` makes the values of the families' parameters they become.
+    #[serde(default, skip_serializing)]
     pub title_values: BTreeMap<String, String>,
     /// Its reinforcement presets, by name: the parameters `reinforce` takes for a kind of host, kept to arm others alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -6361,6 +6533,7 @@ impl Model {
             display: crate::units::DisplayUnits::default(),
             language,
             room_area: RoomArea::default(),
+            room_area_default: WallArea::default(),
             halftone: crate::graphics::HALFTONE,
             next_id: FIRST_ID,
             types: Types::default().into(),
@@ -6927,17 +7100,18 @@ impl Model {
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
-    /// where it stands. A label is lettered upright in the family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Mark> {
+    /// where it stands, each with the colour its symbol gives it (none, the component's). A label is lettered upright in the
+    /// family's axes, so it turns (and mirrors) with the component.
+    pub fn component_marks(&self, c: &Component) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         self.component_marks_at(c, None)
     }
 
     /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Mark> {
+    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         self.component_marks_at(c, Some(detail))
     }
 
-    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Mark> {
+    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         if f.symbols.is_empty() {
             return Vec::new();
@@ -6947,17 +7121,41 @@ impl Model {
         if !placed.upright {
             return Vec::new();
         }
-        let marks = f.values(&c.type_name, &c.params).and_then(|v| match detail {
-            Some(d) => f.marks_in(&v, d).map(|m| m.into_iter().map(|(k, _)| k).collect()),
-            None => f.marks(&v),
+        // An offset the checks would refuse (a tool's preview isn't checked) moves nothing.
+        let marks = f.values(&c.type_name, &c.params).and_then(|v| {
+            let by = crate::family::symbol_offset(&v).unwrap_or(P2(0.0, 0.0));
+            match detail {
+                Some(d) => f.marks_in(&v, d),
+                None => f.marks_tagged(&v),
+            }
+            .map(|m| (m, by))
         });
-        let Ok(marks) = marks else { return Vec::new() };
+        let Ok((marks, by)) = marks else { return Vec::new() };
         let flip = if c.mirrored { -1.0 } else { 1.0 };
+        // Its Symbol Offset moves the symbols in its own axes before they are mirrored, turned and placed with it.
         let place = |q: P2| {
-            let p = placed.place([q.0, flip * q.1, 0.0]);
+            let p = placed.place([q.0 + by.0, flip * (q.1 + by.1), 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|k| k.map(place)).collect()
+        marks.iter().map(|(k, _, color)| (k.map(place), *color)).collect()
+    }
+
+    /// Where component `c`'s plan symbols have their origin, when its Symbol Offset ([`crate::family::SYMBOL_OFFSET_X`]) moves
+    /// them off its point; none where it doesn't, or its family has no symbols to draw there.
+    pub fn symbol_origin(&self, c: &Component) -> Option<P2> {
+        let f = self.families.get(&c.family)?;
+        let named = |n: &str| f.parameters.iter().any(|p| p.name == n);
+        if f.symbols.is_empty() || !(named(crate::family::SYMBOL_OFFSET_X) || named(crate::family::SYMBOL_OFFSET_Y)) {
+            return None;
+        }
+        let placed = self.component_placement(c);
+        let by = f.values(&c.type_name, &c.params).ok().and_then(|v| crate::family::symbol_offset(&v).ok())?;
+        if !placed.upright || by == P2(0.0, 0.0) {
+            return None;
+        }
+        let flip = if c.mirrored { -1.0 } else { 1.0 };
+        let p = placed.place([by.0, flip * by.1, 0.0]);
+        Some(P2(p[0], p[1]))
     }
 
     /// The lines dimensions measure to on component `c` in plan, as Revit's dimension a family instance: its family's
@@ -7121,6 +7319,12 @@ impl Model {
     /// whole read must take (from before pens, of a newer format, not an object, or with an element that fails even so), so its
     /// error, and what it leaves out, are what they always were. The other way is the oracle (`a_file_read_on_every_core_..`).
     pub(crate) fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+        Self::read_parts(text, budget)?.map(|parts| Self::after_read(parts, budget)).transpose()
+    }
+
+    /// The budgeted project reader before migration or repairs. A same-build central
+    /// checkpoint must restore the model exactly, even when a value looks like a legacy default.
+    pub(crate) fn read_parts(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
         use crate::lenient;
         use rayon::prelude::*;
         use serde_json::Value;
@@ -7200,7 +7404,7 @@ impl Model {
         }
         let Ok(mut rest) = Model::read_rest(&mut v, left_out, budget) else { return Ok(None) };
         rest.0.elements = elements;
-        Model::after_read(rest, budget).map(Some)
+        Ok(Some(rest))
     }
 
     /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into.
@@ -7590,6 +7794,11 @@ impl Model {
                 }
             }
         }
+        // 21 to 22: title blocks are families placed on sheets (`title_block::migrate`).
+        if self.format < 22 {
+            // A title block that won't be a family (rare: one a file holds broken) leaves its sheets with none.
+            let _ = crate::family::title_block::migrate(self);
+        }
         // 20 to 21: a detail group's members are elements of its own. Its type names what its members are made of by name,
         // so they are made once the names are names again, after this (`Model::place_old_groups`, in `after_read`). Model
         // groups need nothing: a file of 20 has none.
@@ -7617,6 +7826,25 @@ impl Model {
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
         // 20 to 21 (north arrows) has no step: a file of 20 holds none.
         // 21 to 22: a roof's `no_slope` edges. A file of 21 holds none, which is every edge raising its slope: nothing to do.
+        // 21 to 22: the project may measure each wall as it says (`By Wall`). A file of 21 measures every wall one way, so
+        // its walls follow that way until one is given its own, and a frozen room keeps the boundary it had as the
+        // boundary of each wall's way too.
+        if self.format < 22 {
+            let old = self.room_area;
+            self.room_area_default = old.uniform().unwrap_or(WallArea::Centre);
+            for e in self.elements.values_mut() {
+                if let Element::Room(r) = e
+                    && let Some(k) = &mut r.kept
+                    && k.each_wall.is_none()
+                {
+                    k.each_wall = match old.uniform() {
+                        Some(WallArea::Centre) => k.centre.clone(),
+                        Some(WallArea::Finish) => k.finish.clone(),
+                        None => k.finish.clone().or_else(|| k.centre.clone()),
+                    };
+                }
+            }
+        }
         self.format = FORMAT;
     }
 
@@ -8252,10 +8480,19 @@ impl Model {
     }
 
     /// The crop plan `key` is drawn with: its own crop region, cut to the section box's sides when it follows the box.
+    /// A plan on a turned scope box has its crop in its own turned terms ([`crate::render::Crop`]): the section box's sides are
+    /// turned into them, and boxed.
     pub fn shown_crop(&self, key: impl Key) -> Option<[P2; 2]> {
+        let key = self.guid(key);
         let own = self.crop_of(key);
         let Some((lo, hi)) = self.plan_box(key) else { return own };
-        let (blo, bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        let (mut blo, mut bhi) = (P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        if let Some(t) = crate::scope_box::crop_turn(self, key).filter(|t| *t != 0.0) {
+            let (sin, cos) = t.to_radians().sin_cos();
+            let turned = [blo, P2(bhi.0, blo.1), bhi, P2(blo.0, bhi.1)].map(|p| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos));
+            blo = turned.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+            bhi = turned.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+        }
         Some(match own {
             Some([a, b]) => [P2(a.0.max(blo.0), a.1.max(blo.1)), P2(b.0.min(bhi.0), b.1.min(bhi.1))],
             None => [blo, bhi],
@@ -8294,16 +8531,18 @@ impl Model {
         self.rare("planview")
             .into_iter()
             .filter_map(|id| match self.elements.get(id) {
-                Some(Element::PlanView(v)) if self.same(v.level, level) => Some((id, v)),
+                // The level's own plan is not one of its plan views: the browser lists it in the level's row.
+                Some(Element::PlanView(v)) if !v.primary && self.same(v.level, level) => Some((id, v)),
                 _ => None,
             })
             .collect()
     }
 
     /// The plan whose view range, graphics (and so scale and detail) plan `key` follows: itself, or a dependent view's parent.
+    /// A level's own plan, made an element by a rename, hangs from its level for the annotation only: its settings are its own.
     pub fn plan_source(&self, key: impl Key) -> Guid {
         match self.elements.get(key) {
-            Some(Element::PlanView(PlanView { parent: Some(p), .. })) => *p,
+            Some(Element::PlanView(PlanView { parent: Some(p), primary: false, .. })) => *p,
             _ => self.guid(key),
         }
     }
@@ -8355,9 +8594,22 @@ impl Model {
     /// or in the same plan of the parent of a dependent view. A view that is no plan (a section, a sheet) has only itself.
     pub fn annotation_in(&self, e: &Element, key: impl Key, up: bool) -> bool {
         let Some(at) = self.annotation_plan(e) else { return false };
-        let key = self.guid(key);
-        Self::annotation_ceiling(e) == up
-            && (at == key || matches!(self.elements.get(key), Some(Element::PlanView(PlanView { parent: Some(p), .. })) if *p == at))
+        if Self::annotation_ceiling(e) != up {
+            return false;
+        }
+        let mut key = self.guid(key);
+        // A dependent view shows its parent's annotation; a level's own plan is a dependent of the level, so a dependent of it
+        // follows one more step.
+        for _ in 0..64 {
+            if at == key {
+                return true;
+            }
+            match self.elements.get(key) {
+                Some(Element::PlanView(PlanView { parent: Some(p), .. })) => key = *p,
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// The names of a category's types (wall, floor, door or window, in any case, singular or
@@ -8679,7 +8931,7 @@ impl Model {
                 Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
             })
             .collect();
-        let marks = marks.iter().map(|(k, sub)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub)).collect();
+        let marks = marks.iter().map(|(k, sub, color)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub, *color)).collect();
         Some((pieces, marks))
     }
 
@@ -8740,7 +8992,7 @@ impl Model {
             let p = placed.place([q.0, q.1, 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|(k, sub)| (k.map(place), *sub)).collect()
+        marks.iter().map(|(k, sub, color)| (k.map(place), *sub, *color)).collect()
     }
 
     /// The level an element stands on: a door's or window's is its wall's, a tag's its door's or
@@ -8912,6 +9164,7 @@ impl Model {
             | Element::ProjectInfo(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
+            | Element::ScopeBox(_)
             | Element::View3D(_) => None,
         }
     }
@@ -10030,6 +10283,37 @@ impl Model {
         }
     }
 
+    /// The title block on sheet `sheet`, as Revit's is a family instance on it: its id and the annotation of a title block
+    /// family it is. None for a sheet with none, or no sheet.
+    pub fn title_block_on(&self, sheet: impl Key) -> Option<(Id, &Annotation)> {
+        let g = self.guid(sheet);
+        self.sheet(g)?;
+        self.on_sheet(g).into_iter().find_map(|id| match self.elements.get(id) {
+            Some(Element::Annotation(a)) if a.view == g && self.families.get(&a.family).is_some_and(|f| f.is_title_block()) => {
+                Some((id, a))
+            }
+            _ => None,
+        })
+    }
+
+    /// The paper sheet `sheet` is on, width and height in mm: its title block type's Sheet Width and Sheet Height, as
+    /// Revit's; a sheet with none, its own size and orientation ([`Sheet::paper`]).
+    pub fn sheet_paper(&self, sheet: impl Key) -> Option<P2> {
+        let sh = self.sheet(self.guid(sheet))?;
+        match self.title_block_on(self.guid(sheet)) {
+            Some((_, a)) => self.families.get(&a.family).and_then(|f| f.paper(&a.type_name)).or_else(|| sh.paper()),
+            None => sh.paper(),
+        }
+    }
+
+    /// The category of project parameters element `e` takes: its own, but `titleblock` for a title block placed on a sheet.
+    pub fn parameter_category(&self, e: &Element) -> &'static str {
+        match e {
+            Element::Annotation(a) if self.families.get(&a.family).is_some_and(|f| f.is_title_block()) => "titleblock",
+            _ => e.category(),
+        }
+    }
+
     /// The box 3D view `view` is cut to, its min and max corners: none when it has none, or it's turned off.
     pub fn section_box(&self, view: impl Key) -> Option<([f64; 3], [f64; 3])> {
         match self.elements.get(view) {
@@ -10067,7 +10351,8 @@ impl Model {
     /// none for another element.
     pub fn view_name(&self, id: impl Key) -> Option<&str> {
         match self.elements.get(id) {
-            Some(Element::Level(l)) => Some(&l.name),
+            // A level's floor plan is its own primary plan once that is an element (rename made it one).
+            Some(Element::Level(l)) => self.primary_plan(id, false).and_then(|p| self.view_name(p)).or(Some(&l.name)),
             Some(Element::Section(v) | Element::Elevation(v)) => Some(&v.name),
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
@@ -10080,19 +10365,44 @@ impl Model {
     }
 
     /// The views, by id: the levels' plans, the plan views, sections, elevations, detail views, schedules and 3D views. From
-    /// the lookup.
+    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan.
     pub fn views(&self) -> BTreeSet<Id> {
         let lookup = self.lookup();
-        let mut ids: BTreeSet<Id> = lookup.levels().collect();
+        let primary: BTreeSet<Guid> = lookup
+            .rare("planview")
+            .filter_map(|id| match self.elements.get(id) {
+                Some(Element::PlanView(v)) if v.primary && !v.ceiling => Some(v.level),
+                _ => None,
+            })
+            .collect();
+        let mut ids: BTreeSet<Id> = lookup.levels().filter(|id| !primary.contains(&self.guid(*id))).collect();
         for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"] {
             ids.extend(lookup.rare(cat));
         }
         ids
     }
 
-    /// The view named `name` (the first, by id, were two so named).
+    /// The level's own plan of that kind, once it is an element: its primary floor plan, or its ceiling plan.
+    pub fn primary_plan(&self, level: impl Key, ceiling: bool) -> Option<Id> {
+        let level = self.guid(level);
+        self.lookup().rare("planview").find(|id| match self.elements.get(*id) {
+            Some(Element::PlanView(v)) => v.primary && v.ceiling == ceiling && v.level == level,
+            _ => false,
+        })
+    }
+
+    /// A level's ceiling plan's name: its own primary plan's, or the level's own while it has none.
+    pub fn ceiling_view_name(&self, level: impl Key) -> Option<&str> {
+        self.primary_plan(level, true).and_then(|p| self.view_name(p)).or_else(|| self.level(level).map(|l| l.name.as_str()))
+    }
+
+    /// The view named `name` (the first, by id, were two so named). A level's name names its floor plan, which is its
+    /// primary `PlanView` once that is an element.
     pub fn view_named(&self, name: &str) -> Option<Id> {
-        self.views().into_iter().find(|id| self.view_name(*id) == Some(name))
+        self.views()
+            .into_iter()
+            .find(|id| self.view_name(*id) == Some(name))
+            .or_else(|| self.levels().into_iter().find(|(_, l)| l.name == name).and_then(|(id, _)| self.primary_plan(id, false)))
     }
 
     /// The sheets, by id.
@@ -10156,10 +10466,12 @@ impl Model {
     /// view has.
     pub fn free_view_name(&self, base: &str, numbered: bool) -> String {
         // The views from the lookup, rather than every element asked whether it is one.
-        let taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
+        let mut taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
         // Its twin, which tests hold it to: every element asked.
         #[cfg(test)]
         assert_eq!(taken, self.elements.keys().filter_map(|id| self.view_name(*id)).collect::<BTreeSet<&str>>());
+        // A level's name is taken too, while its own plan has another.
+        taken.extend(self.levels().into_iter().map(|(_, l)| l.name.as_str()));
         (1..)
             .map(|n| if n == 1 && !numbered { base.to_string() } else { format!("{base} {n}") })
             .find(|n| !taken.contains(n.as_str()))
@@ -11406,6 +11718,26 @@ impl Model {
         top - bottom
     }
 
+    /// How `wall` measures a room under the project's setting.
+    pub fn wall_area(&self, wall: &Wall) -> WallArea {
+        match self.room_area {
+            RoomArea::Centre => WallArea::Centre,
+            RoomArea::Finish => WallArea::Finish,
+            RoomArea::Wall => self.each_wall_area(wall),
+        }
+    }
+
+    /// How `wall` measures a room when the project measures each wall as it says: its own value, or the project's last
+    /// centre/finish setting.
+    pub fn each_wall_area(&self, wall: &Wall) -> WallArea {
+        wall.room_area.unwrap_or(self.room_area_default)
+    }
+
+    /// Whether the desktop may edit a wall's own measurement: only when the project measures rooms by wall.
+    pub fn wall_area_editable(&self) -> bool {
+        self.room_area == RoomArea::Wall
+    }
+
     /// Frozen rooms that keep no boundary yet are given the one they have now; rooms no longer frozen let theirs go. The
     /// engine calls it after every command, so freezing is a field like any other (`modify {frozen: true}`).
     pub fn keep_rooms(&mut self) {
@@ -11415,7 +11747,11 @@ impl Model {
             .filter_map(|(&id, e)| match e {
                 Element::Room(r) if r.frozen && r.kept.is_none() => Some((
                     id,
-                    Some(Kept { centre: self.room_region_at(r, RoomArea::Centre), finish: self.room_region_at(r, RoomArea::Finish) }),
+                    Some(Kept {
+                        centre: self.room_region_at(r, RoomArea::Centre),
+                        finish: self.room_region_at(r, RoomArea::Finish),
+                        each_wall: self.room_region_at(r, RoomArea::Wall),
+                    }),
                 )),
                 Element::Room(r) if !r.frozen && r.kept.is_some() => Some((id, None)),
                 _ => None,
@@ -11445,11 +11781,112 @@ impl Model {
                 lines.extend(self.separators(level));
                 lines
             }
+            RoomArea::Wall => return self.each_wall_room_lines_in(level, index),
         };
         for o in self.bounding_columns(level) {
             lines.extend(geom::ring_edges(&o));
         }
         lines
+    }
+
+    /// The rings of the room-bounding walls of `level` that measure rooms at `at`: what a plan keeps to tell a point in a
+    /// wall from a point in a room. `Finish` is every wall at its finish face, whatever the project's setting; `Wall` is
+    /// the walls whose own way is the finish; `Centre` closes none.
+    pub(crate) fn room_rings_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+        let level = self.guid(level);
+        use rayon::prelude::*;
+        let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
+        let ids: Vec<Id> = self
+            .bounding_walls(&level, true)
+            .filter(|id| match at {
+                RoomArea::Centre => false,
+                RoomArea::Finish => true,
+                RoomArea::Wall => self.wall(*id).is_some_and(|w| self.each_wall_area(w) == WallArea::Finish),
+            })
+            .collect();
+        ids.into_par_iter().map(|id| (id, walls::outline_filtered(self, id, index, &keep))).collect()
+    }
+
+    /// The lines rooms of `level` are found among when each wall says how it measures: a centre line for a wall measured
+    /// there, its finish faces (with the caps that close a free end) for one measured at its finish.
+    ///
+    /// A finish face is run on to the chosen boundary of the wall it meets — a neighbour's centre line or its finish face —
+    /// so a mixed corner closes as one corner and not a step. Room separation lines, drawn to a face, are run on to the
+    /// chosen boundary of the wall they reach too.
+    fn each_wall_room_lines_in(&self, level: Guid, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+        let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
+        // Every chosen boundary, and the half-thickness of the wall it belongs to: what a face or a separator runs to.
+        let mut lines: Vec<(P2, P2)> = Vec::new();
+        let mut chosen: Vec<(P2, P2)> = Vec::new();
+        let mut faces: Vec<usize> = Vec::new();
+        let mut half = 0.0_f64;
+        for id in self.bounding_walls(&level, true) {
+            let Some(w) = self.wall(id) else { continue };
+            half = half.max(self.thickness(w) / 2.0);
+            match self.each_wall_area(w) {
+                WallArea::Centre => {
+                    for seg in walls::centre_line_filtered(self, id, index, &keep).windows(2) {
+                        if let [a, b] = seg {
+                            lines.push((*a, *b));
+                            chosen.push((*a, *b));
+                        }
+                    }
+                }
+                WallArea::Finish => {
+                    let ring = walls::outline_filtered(self, id, index, &keep);
+                    let axis = (w.arc == 0.0).then(|| (w.end - w.start).unit());
+                    for (a, b) in geom::ring_edges(&ring) {
+                        let i = lines.len();
+                        let long_enough = a.dist(b) > self.thickness(w) * 0.5;
+                        let face = axis.is_some_and(|axis| long_enough && (b - a).unit().cross(axis).abs() <= 1e-9);
+                        lines.push((a, b));
+                        if face {
+                            faces.push(i);
+                            chosen.push((a, b));
+                        }
+                    }
+                }
+            }
+        }
+        // A finish face runs to the chosen boundary it meets (the same pass the separators use below); a cap does not.
+        let reach = 4.0 * half + 100.0;
+        let mut extra: Vec<(P2, P2)> = Vec::new();
+        for &i in &faces {
+            let (a, b) = lines[i];
+            for (p, from) in [(a, b), (b, a)] {
+                if let Some(hit) = self.run_to_chosen(p, from, &chosen, reach) {
+                    extra.push((p, hit));
+                }
+            }
+        }
+        lines.extend(extra);
+        for (a, b) in self.separators(level) {
+            let a = self.run_to_chosen(a, b, &chosen, reach).unwrap_or(a);
+            let b = self.run_to_chosen(b, a, &chosen, reach).unwrap_or(b);
+            lines.push((a, b));
+        }
+        for o in self.bounding_columns(level) {
+            lines.extend(geom::ring_edges(&o));
+        }
+        lines
+    }
+
+    /// Where the line from `from` through `p` first meets one of `chosen` beyond `p`, within `reach`; none when it meets
+    /// nothing there. Used to carry a finish face or a separation line on to the boundary the wall it reaches is measured by.
+    fn run_to_chosen(&self, p: P2, from: P2, chosen: &[(P2, P2)], reach: f64) -> Option<P2> {
+        let way = (p - from).unit();
+        if !way.is_finite() {
+            return None;
+        }
+        chosen
+            .iter()
+            .filter_map(|&(c, d)| {
+                let hit = geom::line_intersection(p, p + way, c, d)?;
+                let t = (hit - p).dot(way);
+                (t > TOL && t <= reach && geom::dist_to_segment(hit, c, d) <= 1.0).then_some((t, hit))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, hit)| hit)
     }
 
     /// What a detail line, a filled region or a text note must be, wherever it is: in a view or in a detail group.
@@ -11488,13 +11925,26 @@ impl Model {
                     let names: Vec<&str> = self.families.keys().map(String::as_str).collect();
                     format!("{who}: family `{}` doesn't exist (there are: {})", a.family, names.join(", "))
                 })?;
-                if !f.is_annotation() {
+                if f.is_title_block() {
+                    // As Revit's: on a sheet, at its paper's origin, one a sheet.
+                    if self.sheet(a.view).is_none() {
+                        return Err(format!("{who}: family `{}` is a title block's, which goes on a sheet", a.family));
+                    }
+                    if a.at != P2(0.0, 0.0) || a.angle != 0.0 || a.mirrored {
+                        return Err(format!(
+                            "{who}: a title block stands at its sheet's origin, unturned: it can't be moved, rotated or mirrored"
+                        ));
+                    }
+                } else if !f.is_annotation() {
                     return Err(format!(
                         "{who}: family `{}` is a component's, not an annotation family (its category is not `annotation`)",
                         a.family
                     ));
                 }
-                if let Some(k) = a.params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k)) {
+                // A title block may hold a value of a project parameter for title blocks it hasn't of its own.
+                let project_own =
+                    |k: &str| f.is_title_block() && self.parameters.get(k).is_some_and(|p| p.categories.iter().any(|c| c == "titleblock"));
+                if let Some(k) = a.params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k) && !project_own(k)) {
                     let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
                     return Err(format!("{who}: `{k}` isn't a parameter of `{}` (there are: {})", a.family, names.join(", ")));
                 }
@@ -11890,13 +12340,6 @@ impl Model {
             t.check(n, &self.line_patterns)?;
             self.check_heading_family(&t.heading, &format!("grid type `{n}`"))?;
         }
-        for (n, t) in &self.title_blocks {
-            t.check(n)?;
-            if let Some((i, l)) = t.logos.iter().enumerate().find(|(_, l)| !self.images.contains_key(&l.image)) {
-                return Err(format!("title block `{n}`: logo {i} is of picture `{}`, which the project doesn't hold", l.image));
-            }
-        }
-        crate::titleblock::check_values("the project's title fields", &self.title_values)?;
         if self.spot_coordinate_types.len() > crate::spots::MAX_TYPES {
             return Err(format!(
                 "the project has {} spot coordinate types; it holds up to {}",
@@ -12380,7 +12823,7 @@ impl Model {
 
     /// What [`Model::check`] asks of what the elements it went through hold in common.
     fn check_shared(&self, t: &Tally) -> Result<(), String> {
-        if let Some(n) = t.view_names.intersection(&t.level_names).next() {
+        if let Some(n) = t.view_names.intersection(&t.level_names).find(|n| t.primary_names.get(*n) != Some(*n)) {
             return Err(format!("a view is named `{n}`, as a level is; name it otherwise"));
         }
         for (host, v) in &t.spans {
@@ -12458,6 +12901,8 @@ impl Model {
                 e,
                 Element::Level(_)
                     | Element::Grid(_)
+                    // Its name is unique among them, and it holds what is on it to it.
+                    | Element::ScopeBox(_)
                     | Element::Link(_)
                     | Element::DetailGroup(_)
                     | Element::ModelGroup(_)
@@ -12606,7 +13051,11 @@ impl Model {
             link_names,
             view_names,
             twins,
+            standards,
+            primary_plans,
+            primary_names,
             sheet_numbers,
+            title_blocks,
             placed,
             detail_numbers,
             spans,
@@ -12617,6 +13066,7 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        crate::scope_box::check(self, id, e)?;
         if let Some(s) = e.imported() {
             self.check_imported(&who, s)?;
         } else if e.run().is_some_and(|r| r.imported.is_some()) {
@@ -12660,14 +13110,19 @@ impl Model {
                 checked?;
                 continue;
             }
+            // A title block's parameter for sheets or the project is theirs: the sheet's or the project's value is lettered.
+            if let Some(whose) = crate::family::title_block::read_from(self, e, k) {
+                return Err(format!("{who}: `{k}` is a parameter of {whose}: its value is the {whose}'s, set there"));
+            }
             if e.family().and_then(|(f, _)| self.families.get(f)).is_some_and(|f| f.parameters.iter().any(|p| p.name == *k)) {
                 continue;
             }
+            let category = self.parameter_category(e);
             let p = self
                 .parameters
                 .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == e.category()))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {}s; add it with `parameter`", e.category()))?;
+                .filter(|p| p.categories.iter().any(|c| c == category))
+                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
             if p.scope == Scope::Type {
                 return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
             }
@@ -13281,6 +13736,16 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                // One title block a sheet.
+                if let Element::Annotation(a) = e
+                    && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
+                    && !title_blocks.insert(a.view)
+                {
+                    return Err(format!(
+                        "{who}: sheet {} has a title block already; change its type with `title_block`",
+                        self.sheet(a.view).map_or("", |s| s.number.as_str())
+                    ));
+                }
             }
             Element::DetailGroup(g) => {
                 view_ok(g.view, true)?;
@@ -13325,6 +13790,9 @@ impl Model {
                 point(&format!("{who} at"), pc.at)?;
                 coord(&format!("{who} offset"), pc.offset)?;
                 coord(&format!("{who} angle"), pc.angle)?;
+                if pc.transparency > 100 {
+                    return Err(format!("{who}: transparency is a percent, 0 to 100, not {}", pc.transparency));
+                }
             }
             Element::ProjectInfo(info) => {
                 info.check(&who)?;
@@ -13402,6 +13870,8 @@ impl Model {
                     }
                 }
             }
+            // Its rules, and those of what follows it, are `scope_box::check`'s, above.
+            Element::ScopeBox(_) => {}
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
                     return Err(format!("{who}: place a north arrow in a plan"));
@@ -13454,7 +13924,31 @@ impl Model {
                     return Err(format!("{who}: a view needs a name"));
                 }
                 crate::schedule::check(self, sc).map_err(|e| format!("{who} (`{}`): {e}", sc.name))?;
-                if let Some((of, name)) = crate::schedule::builtin(Some(&sc.name), None)
+                // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
+                // category's, so the browser lists it once and the category's built-in name stays taken.
+                let mine = sc.category();
+                let named = crate::schedule::builtin(Some(&sc.name), None);
+                if sc.standard {
+                    if crate::schedule::builtin(None, Some(&mine)).is_none() {
+                        return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                    }
+                    if let Some((of, _)) = named
+                        && of != mine
+                    {
+                        return Err(format!(
+                            "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
+                            sc.name, of
+                        ));
+                    }
+                    if !standards.insert(mine.clone()) {
+                        return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
+                    }
+                } else if let Some((of, _)) = named
+                    && !standards.insert(of.to_string())
+                {
+                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
+                }
+                if let Some((of, name)) = named
                     && !twins.insert(of)
                 {
                     return Err(format!("{who} (`{}`): another schedule is already the {of}s' {name}; call it something else", sc.name));
@@ -13511,15 +14005,31 @@ impl Model {
                     crop(&who, a, b)?;
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
-                // A level's name is its own plan's; a view of it takes another.
-                if self.levels().iter().any(|(_, l)| l.name == v.name) {
+                if v.primary {
+                    // A level's own plan, made an element: it hangs from its level and is the one of its kind there.
+                    if v.parent != Some(v.level) {
+                        return Err(format!("{who}: a level's own plan hangs from its level"));
+                    }
+                    if !primary_plans.insert((v.level, v.ceiling)) {
+                        let kind = if v.ceiling { "ceiling plan" } else { "floor plan" };
+                        return Err(format!("{who}: another {kind} is already this level's own"));
+                    }
+                    let level_name = self.level(v.level).map_or("", |l| l.name.as_str());
+                    primary_names.insert(v.name.as_str(), level_name);
+                } else if v.ceiling {
+                    return Err(format!("{who}: only a level's own plan is a ceiling plan"));
+                }
+                // A level's name is its own plan's; another view of it takes another.
+                if self.levels().iter().any(|(_, l)| l.name == v.name)
+                    && !(v.primary && self.level(v.level).is_some_and(|l| l.name == v.name))
+                {
                     return Err(format!("{who}: a level is already named `{}`; a plan view of it needs another name", v.name));
                 }
                 if let Some(p) = v.parent {
                     // Of a level's own plan, or of a plan view that is no dependent itself, on the same level.
                     let primary = match self.elements.get(p) {
                         Some(Element::Level(_)) => p == v.level,
-                        Some(Element::PlanView(o)) => o.parent.is_none() && o.level == v.level,
+                        Some(Element::PlanView(o)) => (o.parent.is_none() || o.primary) && o.level == v.level,
                         _ => false,
                     };
                     if !primary {
@@ -13765,7 +14275,11 @@ impl Model {
                     placement.check().map_err(|e| format!("{who}: {e}"))?;
                 }
                 // Its shape, built once for each family, type and values the project's components have.
-                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.pieces(&v).and(f.marks(&v))).map(|_| ());
+                let build = || {
+                    f.values(&c.type_name, &c.params)
+                        .and_then(|v| f.pieces(&v).and(f.marks(&v)).and(crate::family::symbol_offset(&v)))
+                        .map(|_| ())
+                };
                 let built = shapes.entry(self.shape_key(c)).or_insert_with(build).clone();
                 built.map_err(|e| format!("{who}: {e}"))?;
             }
@@ -14119,55 +14633,12 @@ impl Model {
                 if !sheet_numbers.insert(sh.number.as_str()) {
                     return Err(format!("{who}: another sheet is already numbered `{}`", sh.number));
                 }
-                let Some(P2(width, height)) = sh.paper() else {
+                let Some(P2(_, _)) = sh.paper() else {
                     return Err(format!(
                         "{who}: size `{}` isn't a paper size: ISO A0–A4 or B1–B4, ARCH A–E or E1–E3, ANSI A–E, SUPER B, or width x height in mm, {MIN_PAPER} to {MAX_PAPER} a side",
                         sh.size
                     ));
                 };
-                if let Some((tb_name, [_, hi])) = self.title_block_of(sh).and_then(|(n, tb)| tb.drawing_area.map(|a| (n, a)))
-                    && (hi.0 > width || hi.1 > height)
-                {
-                    return Err(format!(
-                        "{who}: title block `{}` drawing area extends outside {width} × {height} mm paper on sheet {}",
-                        tb_name, sh.number
-                    ));
-                }
-                // The title block is drawn its standard's size in the bottom right corner, inside the border: paper
-                // smaller than that would squeeze it until the sheet's name runs over its number. A sheet with none has
-                // nothing there to squeeze.
-                let definition = self.standard_definition();
-                let m = self.standard_margins(&sh.size);
-                let (least_width, least_height) = m.least_paper();
-                if !sh.has_no_title_block() && (width < least_width - 1e-6 || height < least_height - 1e-6) {
-                    let mm = |x: f64| (x * 100.0).round() / 100.0;
-                    return Err(format!(
-                        "{who} `{}`: paper {} x {} mm is too small for {}'s title block, {} x {} mm inside margins of {} mm left, {} mm \
-                         right, {} mm top and {} mm bottom: make it at least {} mm wide and {} mm tall, or pick a named size",
-                        sh.number,
-                        mm(width),
-                        mm(height),
-                        definition.name,
-                        mm(m.title_width),
-                        mm(m.title_height),
-                        mm(m.left),
-                        mm(m.right),
-                        mm(m.top),
-                        mm(m.bottom),
-                        mm(least_width),
-                        mm(least_height),
-                    ));
-                }
-                if !sh.title_block.is_empty() && !sh.has_no_title_block() && !self.title_blocks.contains_key(&sh.title_block) {
-                    let there: Vec<&str> = self.title_blocks.keys().map(String::as_str).collect();
-                    return Err(format!(
-                        "{who}: there's no title block `{}` (the project has {}); `title_block` makes one, \"\" is the built-in one \
-                         and `none` none at all",
-                        sh.title_block,
-                        if there.is_empty() { "none of its own".to_string() } else { there.join(", ") }
-                    ));
-                }
-                crate::titleblock::check_values(&who, &sh.fields)?;
             }
             Element::Viewport(v) => {
                 let Some(sheet) = self.sheet(v.sheet) else {
@@ -14533,6 +15004,7 @@ impl Model {
             loaded,
             derived: _,
             code_cache: _,
+            room_area_default,
         } = self;
         *format == o.format
             && *name == o.name
@@ -14544,6 +15016,7 @@ impl Model {
             && *display == o.display
             && *language == o.language
             && *room_area == o.room_area
+            && *room_area_default == o.room_area_default
             && *halftone == o.halftone
             && *types == o.types
             && *materials == o.materials
@@ -14628,7 +15101,15 @@ struct Tally<'a> {
     view_names: BTreeSet<&'a str>,
     /// The schedules every project has that the project has made its own: one each.
     twins: BTreeSet<&'a str>,
+    /// The categories whose standard schedule the project has made its own: one each.
+    standards: BTreeSet<String>,
+    /// Each level's primary floor and ceiling plan: one each, by the level's GUID and whether it is the ceiling plan.
+    primary_plans: BTreeSet<(Guid, bool)>,
+    /// A primary plan's name, and the name of its level: the one name a view may share with a level is its own.
+    primary_names: BTreeMap<&'a str, &'a str>,
     sheet_numbers: BTreeSet<&'a str>,
+    /// The sheets a title block stands on: one each.
+    title_blocks: BTreeSet<Guid>,
     /// Each view on a sheet: the sheet.
     placed: BTreeMap<Guid, Guid>,
     detail_numbers: BTreeSet<(Guid, u64)>,
@@ -14671,7 +15152,21 @@ impl<'a> Tally<'a> {
         once(&mut self.link_names, other.link_names)?;
         once(&mut self.view_names, other.view_names)?;
         once(&mut self.twins, other.twins)?;
+        for cat in other.standards {
+            if !self.standards.insert(cat) {
+                return None;
+            }
+        }
+        for plan in other.primary_plans {
+            if !self.primary_plans.insert(plan) {
+                return None;
+            }
+        }
+        self.primary_names.extend(other.primary_names);
         once(&mut self.sheet_numbers, other.sheet_numbers)?;
+        for sheet in other.title_blocks {
+            self.title_blocks.insert(sheet).then_some(())?;
+        }
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
         }
@@ -14738,7 +15233,7 @@ fn camera_ok(who: &str, cam: &ViewCamera) -> Result<(), String> {
 }
 
 /// Whether `r` is a plan's own view range that makes sense on its own ([`crate::view_range::range_ok`]).
-pub(crate) fn range_ok(who: &str, r: &ViewRange) -> Result<(), String> {
+pub fn range_ok(who: &str, r: &ViewRange) -> Result<(), String> {
     crate::view_range::range_ok(who, r, false)
 }
 
@@ -15187,6 +15682,7 @@ mod tests {
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            room_area: None,
             join: true,
             curtain: None,
             panel_of: None,

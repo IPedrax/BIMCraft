@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>PlaceView</title>
+<g fill="none" stroke="#353535" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 7h22l4 4v14H3Z" fill="#f4f4f2"/>
+<path d="M25 7v4h4Z" fill="#b3b3b1"/>
+<path d="M20 25v-5.5h9V25Z" fill="#dededc"/>
+<rect x="5.5" y="11.5" width="11" height="8" rx="0.5"/>
+<path d="M24 10 11.5 16.2 M12.86 13.09 11.5 16.2l3.3.8"/>
+</g>
+</svg>

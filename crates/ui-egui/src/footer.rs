@@ -103,7 +103,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
         Sheet::View3D => (three_d.map_or_else(|| json!("{3D}"), |id| json!(id)), three_d.or_else(|| base.default_3d())),
         Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => return Ok(Arc::clone(base)),
     };
-    let drawn = |id: &Id| base.elements.get(id).is_some_and(|e| graphics::drawn(e.category()));
+    let drawn = |id: &Id| base.elements.get(id).is_some_and(|e| graphics::draws(base, e));
     let mut p = json!({
         "view": view,
         "hide_elements": temp.elements.iter().copied().filter(drawn).collect::<Vec<_>>(),
@@ -203,10 +203,7 @@ impl BimApp {
             true => {
                 (BTreeSet::new(), MODEL.iter().chain(&ANNOTATION).filter(|c| !categories.contains(**c)).map(|c| c.to_string()).collect())
             }
-            false => (
-                m.elements.iter().filter(|(id, e)| graphics::drawn(e.category()) && kept(id)).map(|(id, _)| *id).collect(),
-                BTreeSet::new(),
-            ),
+            false => (m.elements.iter().filter(|(id, e)| graphics::draws(m, e) && kept(id)).map(|(id, _)| *id).collect(), BTreeSet::new()),
         };
         self.selection.clear();
     }
@@ -215,7 +212,7 @@ impl BimApp {
     fn temp_picked(&mut self) -> Option<(BTreeSet<Id>, BTreeSet<&'static str>)> {
         let m = Arc::clone(&self.session.model);
         let elements: BTreeSet<Id> =
-            self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::drawn(e.category()))).collect();
+            self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::draws(&m, e))).collect();
         if self.graphic_view().is_none() {
             self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
             return None;
@@ -262,6 +259,26 @@ impl BimApp {
         // The command merges what it's given into the override: a null fill takes it away.
         let fill = if filled { Value::Null } else { json!(self.scan_contrast) };
         self.run("graphics", json!({"view": view, "categories": {graphics::SCANS[0]: {"projection": {"fill": fill}}}}));
+    }
+
+    /// Point Cloud Colours: what the view colours its point clouds by (Revit's Color Mode), the category's override. Normal takes
+    /// the mode away; the heights an elevation's ramp runs between stay. One `graphics` command, one undo step.
+    fn scan_colour_menu(&mut self, ui: &mut Ui, set_by: Option<&str>) {
+        let Some(view) = self.graphic_view() else { return };
+        let now = self.graphics_shown().categories.get(graphics::SCANS[0]).and_then(|o| o.scan);
+        let tip = msg!("Point Cloud Colours: draw this view's scans in their own colours, by their height, or by their intensity");
+        let r = menu_button(ui, msg!("Point Cloud Colours"), crate::clouds::scan_mode_name(now), tip, set_by);
+        Popup::menu(&r).show(|ui| {
+            for (by, name) in crate::clouds::SCAN_MODES {
+                if ui.selectable_label(now.map(|c| c.by).unwrap_or_default() == by, t(name)).clicked() {
+                    let scan = match by {
+                        graphics::ScanBy::Normal => Value::Null,
+                        _ => json!({"by": by}),
+                    };
+                    self.run("graphics", json!({"view": view, "categories": {graphics::SCANS[0]: {"scan": scan}}}));
+                }
+            }
+        });
     }
 
     /// Whether the view fills its point clouds with a colour, whoever set it. That is the category's override, which a scan's own
@@ -491,13 +508,14 @@ impl BimApp {
                                 small_button(ui, Icon::PointCloud, "High Contrast Point Clouds", filled, tip)
                             })
                             .inner;
-                        let r = match set_by {
-                            Some(template) => r.on_disabled_hover_text(controlled_note(&template)),
+                        let r = match &set_by {
+                            Some(template) => r.on_disabled_hover_text(controlled_note(template)),
                             None => r,
                         };
                         if r.clicked() {
                             self.toggle_scan_contrast();
                         }
+                        self.scan_colour_menu(ui, set_by.as_deref());
                     }
                     if temp.hides() || temp.reveal {
                         ui.add_space(8.0);

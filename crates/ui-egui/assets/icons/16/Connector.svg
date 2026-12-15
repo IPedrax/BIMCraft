@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Connector</title>
+<g transform="translate(-0.16 0) scale(0.6663)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 12 A5.5 5.5 0 1 0 14 12 A5.5 5.5 0 1 0 3 12 Z"/>
+<path d="M6.7 12 A1.8 1.8 0 1 0 10.3 12 A1.8 1.8 0 1 0 6.7 12 Z"/>
+<path d="M16 12 L21.5 12"/>
+<path d="M19 9.5 L21.5 12 L19 14.5"/>
+</g>
+</g>
+</svg>

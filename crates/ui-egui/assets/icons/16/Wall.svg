@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<title>Wall</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="1.75" y="4.75" width="12.5" height="6.5" rx="1.2" fill="none"/>
+<path d="M4.6 11.1 7 4.9 M9 11.1 11.4 4.9" fill="none" stroke-width="1.25"/>
+</g>
+</svg>

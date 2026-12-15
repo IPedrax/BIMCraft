@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>StairSketch</title>
+<g transform="translate(0.44 0.11) scale(0.6634)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<g transform="scale(.78)">
+<path d="M2.7 18.8h5.2v-5.3h5.3V8.2h5.2V4" fill="none"/>
+</g>
+<path d="M12 17.4l6.2-6.2 2.3 2.3-6.3 6.2-2.8.8Z" fill="none"/>
+</g>
+</g>
+</svg>

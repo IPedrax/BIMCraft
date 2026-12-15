@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
-use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry, TitleBlockEntry};
+use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
 use crate::geom::{self, P2};
 use crate::graphics::{self, Graphics, Group, Look, Override, ViewTemplate};
@@ -29,7 +29,7 @@ use crate::model::{
     Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
     Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
     RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot,
-    Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading,
+    Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -183,8 +183,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Insert from File"),
         &[],
         "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
-         (their ids there), else all of them, and what they point at that this project hasn't (a level they stand on is \
-         this project's of the same name, where it has one). Each keeps its id unless this project has that id, and its GUID \
+         (their ids there), else all of them, and what they point at that this project hasn't (a level not asked for is \
+         this project's of the same name, where it has one). A whole file reuses a level of the same name only at the same \
+         elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
+         Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
          copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
          types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
@@ -420,21 +422,42 @@ pub static ALL: &[Command] = &[
         "point_cloud",
         ui_msg!("Point Cloud"),
         &[],
-        "{path | cloud, name?, level?, at?: [x, y], offset?, angle?, units?, spacing?, origin?, acquire?} brings in a laser scan (`path`: \
-         PTS, XYZ, PLY, LAS or E57 (each of its scans placed by its pose), or a list of the files of one scan's stations, brought in as one; `units` of its coordinates mm, \
+        "{path | cloud, name?, level?, at?: [x, y], offset?, angle?, units?, spacing?, origin?, acquire?, index?, index_dir?} brings in a laser scan (`path`: \
+         PTS, XYZ, PLY, LAS, LAZ (COPC too) or E57 (each of its scans placed by its pose), or a list of the files of one scan's stations, brought in as one; `units` of its coordinates mm, \
          cm, m (the default), in or ft; one point kept in each cube `spacing` mm wide) or places one the project holds again \
          (`cloud`, its name), as an element: its middle on `at` (the origin) and its foot on the level, or with `origin: file` \
          where its file's coordinates put it, or with `origin: shared` where they put it as the map's, by the active location \
          (`acquire: true` first sets the location from the scan, so its middle lands at the origin and its foot on 0); `offset` raises its middle over the level, `angle` turns it. Returns its id, the \
-         scan's name, the points kept and read, and where its middle was in the file",
+         scan's name, the points kept and read, and where its middle was in the file. `index` (true, false or auto, the \
+         default: files over 64 MB) keeps every point in an index, `<project>_clouds/<name>.bimpc` beside the project (beside \
+         the scan's file, `<name>.bimpc`, while the project has no file), which views read as they zoom in; the project holds only the top of it (and `spacing` isn't used), \
+         and the reply gives the index's `path`, `count` and `bytes`. `index_dir` puts it in that folder instead, named \
+         `<project>_<name>.bimpc` (a desktop's Point cloud index folder)",
         point_cloud,
         Files::Read,
+    ),
+    edit_files(
+        "point_cloud_index",
+        ui_msg!("Point Cloud Index"),
+        &[],
+        "{cloud?, action?: find | info | rebuild | move | copy | delete | purge, path?, to?} looks after a scan's index (a \
+         `.bimpc` file, which `point_cloud` with `index` built). `find` (the default) finds it again: at `path`, which must be \
+         that scan's index, or where the project holds it, where it was built, or in the session's folder of indexes; a view \
+         draws the top of a scan whose index can't be found, and `open` lists those as `clouds_not_indexed`. `info` says where \
+         it is, its bytes and points, whether it's open and the files it came from. `rebuild` builds it again from those files, \
+         where it is, or, when it's another project's (in a `<name>_clouds/` folder not this project's, as after `save` to \
+         another name), beside this project, leaving that one's (`left`). `move` and `copy` take it to `to` (beside the \
+         project when relative) or where this project keeps its indexes, never over a file already there. `delete` deletes \
+         its file and lets it go, the scan keeping the top the project holds. `purge` (no `cloud`) deletes the indexes in the \
+         project's folder of them (`<project>_clouds/`) and the session's that no scan names, what deleted scans left behind",
+        point_cloud_index,
+        Files::Write,
     ),
     edit_files(
         "import_mesh",
         ui_msg!("Import Mesh"),
         &[],
-        "{path, level?, at?: [x, y], units?, up?} brings in the 3D objects of an OBJ (with the MTL library it names) or a glTF \
+        "{path, name?, level?, at?: [x, y], units?, up?} uses `name` for otherwise unnamed families and brings in the 3D objects of an OBJ (with the MTL library it names) or a glTF \
          2.0 (`.gltf` with its buffers, or `.glb`): each object of the file (an OBJ's `o` or `g`, a glTF's node with a mesh) a \
          Generic Model family of its name, made of its triangles grouped by material, and placed where the file has it, on \
          `level` (the lowest by default) with the file's origin on `at` (the project's origin unless given). `units` of an \
@@ -482,7 +505,7 @@ pub static ALL: &[Command] = &[
         "image",
         ui_msg!("Image"),
         &[],
-        "{path | picture, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture in the plans of `level` (the \
+        "{path | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
          first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG or JPEG file (`path`, taken into \
@@ -548,14 +571,16 @@ pub static ALL: &[Command] = &[
         msg!("Wall"),
         &["WA"],
         "{points: [[x,y],…], closed?, type?, level?, top_level?, top_offset?, height?, base_offset?, arc?, slant?, location?, attach_top?, \
-         attach_base?, room_bounding?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
+         attach_base?, room_bounding?, room_area?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
          to `top_level`, `top_offset` mm above it (0; negative, below it; the top must stay above the base). `arc`: degrees each turns from its start to its end, counter-clockwise (180, a half circle bulging to \
          its right). `slant`: degrees its faces lean from upright about its location line at its base (Revit's Cross-Section \
          Slanted), toward its exterior positive, up to 60 either way; a curtain wall's grid leans with it. `location`: the line \
          of it the points are on: centre (the default), core-centre, exterior-finish, \
          interior-finish, exterior-core or interior-core; its exterior side is to the left of its start to its end, so walls \
          drawn clockwise face out. `attach_top`, `attach_base`: a roof or floor its top follows from below, or its base stands \
-         on. `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them",
+         on. `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them. \
+         `room_area`: how this wall measures a room when the project measures rooms by wall (centre or finish); left out, it \
+         follows the project's last centre/finish setting",
         wall,
     )
     .menu("Architecture > Wall"),
@@ -825,6 +850,55 @@ pub static ALL: &[Command] = &[
         roof_by_face,
     ),
     edit(
+        "building_shell",
+        ui_msg!("Building Shell"),
+        &[],
+        "{ids: [mass, …], storeys?, storey_height?, walls?, floors?, roof?, doors?, shape?, angle?, height?, orientation?} the outer \
+         walls, the floors at each storey and the roof of each mass, as OpenStreetMap's Simple 3D Buildings describe a \
+         building: a wall on each plumb edge of the footprint; a floor at the base and over each storey (`storeys` of them, \
+         else the mass's `OSM Levels`, else its height over `storey_height`, 3000 mm; they are spaced `storey_height` apart, \
+         else the facade's height over their number); and a roof on top of the walls, `shape` flat, hipped, pyramidal or gabled \
+         (else the mass's `OSM Roof Shape`; other shapes are made flat and said in `notes`), its slope `angle` degrees, else \
+         what makes it `height` mm tall (else `OSM Roof Angle`, `OSM Roof Height`), else 30; a gabled one has its ridge along \
+         the footprint's longer side, or across it with `orientation: \"across\"`, and the walls at its upright ends rise to it; \
+         and a door where the mass's `OSM Entrances` says OpenStreetMap maps an entrance, of the project's door type nearest its \
+         width. `walls`, `floors`, `roof`, `doors` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
+         skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
+        building_shell,
+    ),
+    edit(
+        "fetch_osm",
+        ui_msg!("Fetch OpenStreetMap"),
+        &[],
+        "{bbox? | radius?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} fetches the buildings of an \
+         area from OpenStreetMap (Overpass) and makes them as `import_osm` does: `bbox` [south, west, north, east] degrees, or \
+         `radius` metres each way round the project's origin (1000 by default); at most 25 km². The project's site must have a \
+         map system and a place (`location` with `crs`, `latitude` and `longitude`). Needs a build with network access (the desktop app has it); without one, fetch the Overpass JSON elsewhere and \
+         give it to `import_osm` as `data`. The reply is `import_osm`'s, with `fetched` (the box, its area, the bytes, and whether they \
+         came from the cache) and the credit OpenStreetMap's licence asks for",
+        fetch_osm,
+    ),
+    edit_files(
+        "import_osm",
+        ui_msg!("Import OpenStreetMap"),
+        &[],
+        "{path | data, bbox?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} brings the buildings of an \
+         OpenStreetMap file in as masses on the ground: `path` (relative to the project's folder) or `data` (the text, or Overpass's \
+         JSON itself) of Overpass JSON (`[out:json]`, with `out geom;` or with `out body; >; out skel qt;`) or OSM XML. The project \
+         's site must have a map system and a place first (`location` with `crs`, `latitude` and `longitude`). A mass for each closed way and multipolygon tagged `building`, from `height` (\"12\", \
+         \"12 m\", \"40 ft\"), else `building:levels` times `level_height` (3000 mm), else `default_height` (6000 mm); `min_height` \
+         or `building:min_level` lifts it off the ground; `building:part`s (and `man_made=column`s) come as masses of their own and an \
+         outline they cover is left out (`parts: false` keeps outlines only); `roof:*` tags are kept for the shell. `bbox` [south, west, north, east] \
+         degrees keeps only buildings with a corner in it. Each stands at `level`'s elevation, so a building stays where the \
+         level is. A building with courtyards is cut into masses that \
+         leave them open. Entrances, doors and exits (`entrances`, true) are kept on the building they lie on, as `OSM Entrances`. Each keeps its `OSM Id` (way/123), `OSM Building`, `OSM Name` and `OSM Levels` as parameters; with `replace` (by \
+         default) importing again updates a mass in place, keeping its id, and what you added to it. `detail` [\"way/123\", …] (up \
+         to 200) also makes the shell of those masses (`building_shell`). Reports what was made, updated and skipped, and why. Data \
+         (c) OpenStreetMap contributors, under the ODbL",
+        import_osm,
+        Files::Read,
+    ),
+    edit(
         "update_by_face",
         ui_msg!("Update to Face"),
         &["UF"],
@@ -874,6 +948,43 @@ pub static ALL: &[Command] = &[
          `rotation`; without one, the project's +y). Schedules list name, area and perimeter. \
          IFC writes closed curves in the site's FootPrint. Returns id, name, area_m2",
         property_line,
+    ),
+    edit(
+        "scope_box",
+        ui_msg!("Scope Box"),
+        &[],
+        "{min: [x,y], max: [x,y], rotation?, name?, bottom?, top?} a named scope box, as Revit's (View > Scope Box): always a \
+         rectangle in plan, the one from corner `min` to corner `max` turned `rotation` degrees counter-clockwise about its \
+         middle, standing from elevation `bottom` to `top` (mm; 1000 under the lowest level and 4000 over the highest unless \
+         given), so its faces stand square to one another; it has no sketch (`edit_boundary` refuses it), and `modify \
+         {outline}` takes only a rectangle's four corners. Its name is unique among scope boxes (`Scope Box 1`, … unless \
+         given). Put grids and levels on it with `modify {ids, scope_box: id}`: a grid then runs where its line crosses the \
+         outline and a level over the box's plan bounds; each has `start_offset` and `end_offset` (mm, 0 by default: \
+         exactly at the boundary; positive past it, negative inside; a level's start is its south-west corner, its end the \
+         north-east), and `scope_box: null` lets it go. A level must stand between the box's heights, and a grid must cross \
+         it. Crop views to it: a plan with `modify {id: plan view, scope_box}` (a level's own plan: `view_scope_box`), \
+         which on a turned box turns with it, the box upright on screen; a section or an elevation with `scope_box`, its line \
+         square to the box's sides (along or across), cropped to as far as the box spans and to its heights, and turned with \
+         the box when the box turns; a 3D view with `scope_box` (its section box: the box's plan bounds and heights). Every \
+         datum and view on a box follows it after every command: `move`, `rotate`, `mirror`, `copy`, `align` (an edge \
+         aligned to a parallel line moves that edge alone), `modify {outline, bottom, top}` and `scope_box_edge` all take \
+         them along. Plans draw it while their level is between its heights, unless `hidden_in` lists the view; `shown_in` \
+         lists views that draw it anyway (`modify`); 3D views draw its twelve edges, in the colour, weight and dash \
+         Visibility/Graphics gives the Scope Boxes category, which hides every one. `elements` gives bounds, area_m2, turn \
+         (degrees), edges (numbered for `scope_box_edge`) and followed_by. Deleting it lets what followed it go, keeping \
+         their extents. Returns id, name, bounds",
+        crate::scope_box::command,
+    )
+    .menu("View > Scope Box"),
+    edit(
+        "scope_box_edge",
+        ui_msg!("Scope Box Edge"),
+        &[],
+        "{id, edge, offset? | to?: [x,y]} moves edge `edge` of scope box `id` (edge k runs from outline corner k to the \
+         next; `elements` lists them) square to itself, `offset` mm out of the box (negative: in), or out to the line \
+         through point `to`. The edges either side keep their lines, so a rectangle stays one, turned or not. What is on \
+         the box follows. Returns id, edge, offset, bounds",
+        crate::scope_box::edge_command,
     ),
     edit(
         "toposolid",
@@ -1862,57 +1973,38 @@ pub static ALL: &[Command] = &[
         ui_msg!("Sheet"),
         &[],
         "{number?, name?, size?: ISO A0–A4|ISO B1–B4|ARCH A–E|ARCH E1–E3|ANSI A–E|SUPER B|width x height in mm, \
-         orientation?: landscape|portrait, title_block?, fields?: {KEY: text}} a sheet of paper (A3 landscape by default), \
-         with a title block: the built-in one, or the project's `title_block` of that name (see `title_block`), its sheet \
-         fields filled in from `fields`, or with `title_block` \"none\" (or false) none at all: no border, title box or \
-         folding marks, for one drawn on the sheet itself; named sizes landscape, custom ones as given, 100 to 1219.2 mm a \
-         side and, with a title block, wide enough for the standard's title block and margins (210 mm, 211.75 under ANSI); \
-         `portrait` swaps the paper's width and height and keeps the views where they are; numbers run A101, A102…. \
-         `modify` changes them later: `orientation` (landscape or portrait), `title_block` (\"\" or true for the built-in, \
-         \"none\" or false for none), `fields` (a key's value null to clear it)",
+         orientation?: landscape|portrait, title_block?, params?} a sheet, with a title block family placed on it at its \
+         paper's origin, as Revit's: `title_block` \"Family: Type\" (or the family's name), the project's first title block \
+         family without one (the Default Title Block, made from the standard, when it has none), or \"none\" (or false) for \
+         none at all. Its paper is the title block type's Sheet Width and Sheet Height: `size` and `orientation` pick the \
+         family's type of that paper (the standard's by default), and make one (Revit's New Size) when it has none. A sheet \
+         with no title block is on paper of its own `size` and `orientation` (A3 landscape by default): named sizes \
+         landscape, custom ones as given, 100 to 1219.2 mm a side; `portrait` swaps the paper's width and height and keeps \
+         the views where they are. `params` are its values of the project parameters for sheets, which its title block's \
+         labels of them letter (`modify` changes them later). Numbers run A101, A102…. Returns {id, number, title_block: \
+         \"Family: Type\" or null}",
         new_sheet,
     ),
     edit_files(
         "title_block",
-        ui_msg!("Title Blocks"),
-        &[],
-        "{name?, like?, starter?, rename?, delete?: true, path?, units?: auto|mm|cm|m|in|ft, width?, height?, font?, drawing_area?, template_border?, sizes?, \
-         lines?, fills?, texts?, fields?} a title block of the project's own, as Revit's title block families with labels, which a sheet names to be \
-         drawn with it in its bottom right corner, inside the border, in place of the built-in title box. Without `name`, the \
-         project's title blocks, its title fields' values and the automatic fields. drawing_area [[left,bottom],[right,top]] is in sheet mm for automatic placement; template_border:true omits the standard frame and keeps fold marks. Other lengths are mm on paper from the title \
-         block's bottom left corner: `width` and `height` its box; `font` what letters its texts (Arial unless told; any the system has); `lines` [{points: [[x, y], …], closed?, pen?: 0 to 16 (1)}]; \
-         `fills` [{rings: [[[x, y], …], …]}], filled through (a logo); `texts` [{at: [x, y] on the baseline, text, size?: \
-         capitals mm (2.5), angle?: degrees, align?: left|center|right, width_factor?: 0.1 to 10 (1), color?: [r, g, b], \
-         wrap?: [width, height] mm, which wraps its words and shrinks it until it fits that box}]. A text may name fields as `{KEY}`: the automatic ones \
-         (PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE, DATE, SHEET_INDEX, SHEET_COUNT, REVISION) or the title block's `fields` \
-         [{key, label?, scope?: sheet|project, default?}]: a project field has one value for every sheet (`title_values`), a \
-         sheet field each sheet's own (`sheet`'s and `modify`'s `fields`). `path` reads a DXF (or a DWG, which the desktop and the \
-         command line read as DXF) drawn at full size on paper, in `units` (auto: the file's own, else mm): its lines, arcs, \
-         circles and polylines as lines, its solid hatches as fills, its texts as texts, moved to its extents' corner, which \
-         become its box; each key its texts name becomes a sheet field, or keeps the field it was. A new one starts as the \
-         built-in title box drawn as one (`like` another, or a `starter`: a ready-made one with the project's information in it, which the \
-         listing names: ISO 7200, ASME Y14.1 and NBR 16752 each for small papers and large ones, original layouts with their labels in the \
-         project's language), and what's given goes over it. `sizes` [\"A3\", \"ANSI D\", …] are the papers it is for: a sheet that names no \
-         title block is drawn with the first of the project's, by name, that lists its paper, else the built-in one; a sheet's `elements` \
-         say it as `title_block_by_size`. A starter lists its papers, so loading one changes how the sheets of those papers are drawn \
-         (`sizes: []` leaves it for sheets that name it). `logos` [{path | image, at: [x, y], width?, height?}] places pictures in it, under its \
-         lines and lettering: a `path` is a PNG or a JPEG file (kept in the project once, as a texture's picture is; a transparent PNG \
-         is over white), an `image` a picture of the project's; `at` is its bottom left corner and `width` or `height` its size in mm \
-         from the title block's bottom left corner (one alone keeps its proportions; up to 250 mm a side, 8 to a title block); the \
-         list replaces the block's, `[]` or null takes them all away",
+        ui_msg!("Title Block"),
+        &["TB"],
+        "{sheet?, type?, name?, starter?, path?, units?: auto|mm|cm|m|in|ft, sizes?} title blocks, as Revit's: families of the \
+         `title_block` category (`family` makes and edits one in full). With `sheet` (an id or a number), puts the title block \
+         `type` (\"Family: Type\", or a family's name for its type of the standard's paper, else its first) on that sheet at \
+         its paper's origin, in place of the one it has, or with `type` \"none\" takes it off; the sheet's paper is the \
+         type's. With `name`, makes a title block family of that name from a `starter` (a ready-made one: ISO 7200, ASME \
+         Y14.1 and NBR 16752 each for small papers and large ones, its labels in the project's language), from a DXF `path` \
+         (or a DWG, which the desktop and the command line read as DXF) drawn at full size on paper, in `units` (auto: the \
+         file's own, else mm): its lines, arcs, circles and polylines as lines, its solid hatches as fills and its texts as \
+         labels, or the built-in box; what it draws stands in the bottom right corner inside the standard's border, and a \
+         `{KEY}` its texts name becomes a label of a parameter of that name, or of the built-in one it is (SHEET_NUMBER is \
+         Sheet Number). `sizes` [\"A3\", \"A1\", …] are its types' papers (A3 without). Without either, the project's title \
+         block families and their types' papers, the built-in parameters every title block's labels read (Sheet Number, Sheet \
+         Name, Scale, Project Name, Client Name, …), which a sheet and the project's information fill in, and the starters",
         title_block,
         // The DXF or DWG `path` names, when it names one.
         Files::Conditional,
-    ),
-    edit(
-        "title_values",
-        ui_msg!("Title Block Values"),
-        &[],
-        "{values?: {KEY: text or null}} the project's values of its title blocks' project fields (and of an automatic field, \
-         DATE say, to give every sheet that instead): a key's null clears it. A key of the project's information (CLIENT, \
-         PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR, ORGANIZATION, ORGANIZATION_DESCRIPTION, BUILDING) \
-         sets that field of it, as `project_info` does. Without `values`, what they are, the information's among them",
-        title_values,
     ),
     edit(
         "place",
@@ -2156,11 +2248,12 @@ pub static ALL: &[Command] = &[
         "favorite",
         ui_msg!("Favorites"),
         &[],
-        "{action?: list|save|load|delete, kind?: material|family|title_block, name?, as?, replace?, path?} the user's favorites, \
-         kept in a file of their own (`path`; by default in their configuration folder) for every project to use: `save` the \
-         project's material, family or title block `name` (a material with the picture its texture is made of, a family with \
-         the materials it is made of, a title block with the pictures of its logos), under another name with `as`; `load` a favorite into the project, under another name with `as`, or over \
-         one it has already with `replace`; `delete` one from the favorites; `list` them (the default)",
+        "{action?: list|save|load|delete, kind?: material|family, name?, as?, replace?, path?} the user's favorites, kept in a \
+         file of their own (`path`; by default in their configuration folder) for every project to use: `save` the project's \
+         material or family `name` (a material with the picture its texture is made of, a family with the materials it is \
+         made of; a title block is a family), under another name with `as`; `load` a favorite into the project, under another \
+         name with `as`, or over one it has already with `replace` (a title block an older version kept comes in as a title \
+         block family); `delete` one from the favorites; `list` them (the default)",
         favorite,
         Files::Conditional,
     )
@@ -2432,8 +2525,10 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
@@ -2577,13 +2672,19 @@ pub static ALL: &[Command] = &[
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
-         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text` or `dot`, \
-         one of them, with `visible` a yes/no parameter or formula. A `text` is lettered in BIMCraft's own strokes, capitals \
+         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot` or \
+         `fill`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
+         element's (a view's override of the element, its category or subcategory that sets a colour still wins). A `text` is lettered in BIMCraft's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
          middle or its end); its anchor moves with the component but its letters always read upright, left to right, never \
          turned or mirrored; `{Parameter Name}` in its \
          `value` is replaced by that parameter's value (a name the family lacks is refused), up to 256 characters. A `dot` is \
-         a solid disc in ink of a radius above zero. Symbols draw in the plan and ceiling plan of the component's level whatever height \
+         a solid disc in ink of a radius above zero. A `fill` is a filled area under the symbols' lines: its `rings` are closed rings \
+         of points (numbers or formulas; the last joins the first). A component's are nested as a filled region's sketch is (a \
+         ring inside another a hole), filled solid, or with the project's fill pattern `pattern` names. In category `annotation` \
+         (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
+         project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
+         names the line style of a `line` or an `arc`. Symbols draw in the plan and ceiling plan of the component's level whatever height \
          it has, and on no other level's. IFC leaves symbols out",
         family,
         Files::Conditional,
@@ -2593,13 +2694,20 @@ pub static ALL: &[Command] = &[
         "symbol_set",
         ui_msg!("Load Symbol Set"),
         &[],
-        "{set: arei, names?: en|nl|fr} loads a set of families that are plan symbols and nothing else, each of one type \
-         `Standard` with no forms: `arei` is the Belgian AREI/RGIE's graphical symbols (Table 2.23: switches, sockets, light \
-         points, appliances, sources, domotics, protection), 76 families, switches in the switch category, sockets in outlet, \
-         luminaires in lighting and the rest generic. `names` is the language of their names, English, Dutch or French as the \
-         source prints them; as given none, French in a French project and English otherwise. A family the project has by \
-         that name stays as it is, so loading twice changes nothing; the reply lists `loaded` and `kept`. Place them as \
-         components",
+        "{set: iec60617, names?: en|nl|fr} loads a set of families drawn as plan symbols: `iec60617` (`arei`, its old name, \
+         still works) is IEC 60617's graphical symbols as the Belgian AREI/RGIE prints them (Table 2.23: switches, sockets, \
+         light points, appliances, sources, domotics, protection), 54 families, switches in the switch category, sockets in \
+         outlet, luminaires in lighting and the rest generic. Switch, Push button, Socket, Heater and Water heater are \
+         parametric, their variants types; the others have one type `Standard`. The socket and the large appliances \
+         (washing machine, tumble dryer, dishwasher, refrigerator, freezer) have 3D forms and a power connector; the rest are \
+         symbols only. Every family has instance parameters `Circuit` (text) and `Show Circuit` (yes/no), a label beside the \
+         symbol, and `Label Position` (0 right, 1 above, 2 left, 3 below), and `Symbol Offset X` and `Symbol Offset Y` (mm, \
+         0), which move the plan symbol and its labels off the component's point in its own axes (x along it, y to its left, \
+         flipped when mirrored) while its 3D forms, connectors and point stay; switches also `Circuit 2` and `Show Circuit 2`; \
+         appliances drawn with a lead have `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). `names` is the language of their \
+         names, English, Dutch or French as the source prints them; as given none, French in a French project, Dutch in a \
+         Dutch one and English otherwise. A family the project has by that name stays as it is, so loading twice changes \
+         nothing; the reply lists `loaded` and `kept`. Place them as components",
         symbol_set,
     ),
     edit(
@@ -2725,7 +2833,8 @@ pub static ALL: &[Command] = &[
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
          its annotations in drawing coordinates, straight-wall openings in their host (refusing motion off the host), levels up \
-         or down, and unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
+         or down, unhosted non-adaptive components in world coordinates, and model groups along the view only (a group has no height of \
+         its own to rise by). Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
          moves (a grid's other end stays, and it keeps some length). One \
@@ -3216,6 +3325,20 @@ pub static ALL: &[Command] = &[
         detail_line,
     ),
     edit(
+        "rename",
+        ui_msg!("Rename"),
+        &[],
+        "{id | view | level (+ plan) | schedule | sheet | family (+ type)? | category, type; rename} renames a view, a level, \
+         a schedule, a sheet, a family or a type, as F2 in the Project Browser does. Exactly one selector: `id` (a view, a \
+         schedule, a sheet or a level), `view` (a name, an id, or `{3D}`/`3D`), `level` with `plan: floor|ceiling` (the level's \
+         own plan, made a `PlanView` the first time it is renamed), `schedule` (a category every project has, or a schedule's \
+         name or id), `sheet` (a number, an id or a name), `family` (with `type`, one of its types), or `category` and `type`. \
+         A sheet's name changes; its number stays. A built-in schedule, the default `{3D}` or a level's own plan is made an \
+         element the first time it is renamed. Answers {kind, id?, from, to, created?}; one call is one Undo step, and a name \
+         that is empty or already another's is refused without changing the project",
+        rename,
+    ),
+    edit(
         "delete_type",
         ui_msg!("Delete Type"),
         &[],
@@ -3318,10 +3441,11 @@ pub static ALL: &[Command] = &[
         "room_area",
         ui_msg!("Area and Volume Computations"),
         &[],
-        "{at?: centre|finish} where the project measures its rooms' areas, perimeters and IFC spaces, as Revit's Area and \
-         Volume Computations: at the walls' centre lines (`centre`, as a project starts) or at their finish faces \
-         (`finish`, the floor inside the walls: the área útil Brazilian codes ask for). Rooms keep their points; only their \
-         measured outline changes. IFC spaces carry both areas in Qto_SpaceBaseQuantities whichever is chosen",
+        "{at?: centre|finish|wall} where the project measures its rooms' areas, perimeters and IFC spaces, as Revit's Area and \
+         Volume Computations: at the walls' centre lines (`centre`, as a project starts), at their finish faces \
+         (`finish`, the floor inside the walls: the área útil Brazilian codes ask for), or each wall as its own \
+         `room_area` says (`wall`; a wall without one follows the last centre/finish setting). Rooms keep their points; only \
+         their measured outline changes. IFC spaces carry both areas in Qto_SpaceBaseQuantities whichever is chosen",
         room_area,
     )
     .menu("Manage > Room Area Computation"),
@@ -3499,8 +3623,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Check Building Codes"),
         "{ids?: [id, …]} where elements are outside the project's building codes: for each element (those in `ids`, else all) \
          that is outside a rule, its `id`, `category` and `findings`, each the `rule` broken, the element's `value`, the rule's \
-         `limit` and a `message` saying what to change; `count` is how many in all. Stairs today. It reads and never changes \
-         an element: what is outside a rule is still built",
+         `limit` and a `message` saying what to change; `count` is how many in all; `room_area` compares the project's Room Area \
+         Computation with the code's (`project`, `code`, `unit_boundary`, `agrees`, a `message`, and in `By Wall` the `walls` \
+         counted each way). Stairs, ramps, doors and rooms today. It reads and never changes an element: what is outside a rule \
+         is still built",
         code_check,
     ),
     edit(
@@ -3679,8 +3805,9 @@ pub static ALL: &[Command] = &[
     other(
         "inspect",
         ui_msg!("Inspect"),
-        "{brief?} levels, element counts, types, warnings and undo history; with `brief` the library is its size only \
-         (`library`), not its types, materials, families, parameters and images, which is most of the answer",
+        "{brief?} levels, element counts, types, warnings and undo history, and how the project measures room areas \
+         (`room_area`, `room_area_code`, `room_area_agrees`); with `brief` the library is its size only (`library`), not its \
+         types, materials, families, parameters and images, which is most of the answer",
         inspect,
     ),
     other_files(
@@ -3745,7 +3872,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{view?: a level's, section's or elevation's name or id, or {3D} (the lowest level's plan unless given), hide?: [category, \
          …], show?: […], hide_elements?: [id, …], show_elements?: […], categories?: {category: override | null, …}, elements?: \
-         {id: override | null, …}, filters?: [{filter, hidden?, projection?, cut?, halftone?, transparency?}, …], phase?: name \
+         {id: override | null, …}, filters?: [{filter, hidden?, projection?, cut?, halftone?, transparency?, scan?}, …], phase?: name \
          | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
@@ -3766,7 +3893,7 @@ pub static ALL: &[Command] = &[
          roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
          in a plan of the roof's level: shown unless the view hides them). An \
-         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?}, a style {color?, weight? (a pen, \
+         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?, no_fill?}, a colour [r, g, b] or \"#rrggbb\". \
          Foreground and background override independent pattern layers: {pattern: a fill pattern's name | null, color?: [r,g,b]}; \
@@ -3777,7 +3904,12 @@ pub static ALL: &[Command] = &[
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
          cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
-         halfway to the paper; transparency (percent) sees through it in a 3D view. Halftone and transparency only add: a \
+         halfway to the paper; transparency (percent) sees through it in a 3D view. `scan` is what a point cloud's points are \
+         coloured by (Revit's Color Mode): {by: normal | elevation | intensity, low?, high?}, `normal` their own colours, \
+         `elevation` their height from blue through green to red between `low` and `high` (mm in the model; the scan's own foot \
+         and head where not given), `intensity` through the same colours by each point's rank among the scan's intensities, \
+         weakest blue and strongest red (a scan whose file had none keeps its colours); a projection `fill` still colours them \
+         all one colour over it. Halftone and transparency only add: a \
          filter or an element can lighten what its category doesn't, not take its category's away. Overrides merge into the last (null takes a field or the override away); an element's own \
          beats the filters applied (the first prevailing), which beat the category's. `filters` replaces the list applied; \
          `template` follows a view template; `reset` takes away all of the view's own settings. `phase` is the phase the view \
@@ -3799,6 +3931,21 @@ pub static ALL: &[Command] = &[
         section_box,
     ),
     edit(
+        "orient_to_view",
+        ui_msg!("Orient to View"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), to: a view's name or id, ceiling?: true | false, box?: true | false \
+         (true unless given)} turns a 3D view to look as view `to` does, as Orient to View on Revit's ViewCube menu: a floor \
+         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, a degree short of straight and facing \
+         north; a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
+         cuts the view to what `to` shows with its section box (see `section_box`): a plan's crop (the model's extent without \
+         one) from the bottom of its view range to its cut plane, a ceiling plan's from its cut plane to its top; a section's \
+         or an elevation's line from its near clip to its far clip (as far as the model reaches without one), as high as its \
+         crop. A section box is square to the axes, so a section at an angle, or another 3D view, leaves the box as it was. \
+         Returns the camera's `azimuth` and `elevation` (degrees, as `render` takes them) and the `section_box` set, or null",
+        orient_to_view,
+    ),
+    edit(
         "perspective",
         ui_msg!("Perspective"),
         &[],
@@ -3814,10 +3961,12 @@ pub static ALL: &[Command] = &[
         ui_msg!("Graphic Display Options"),
         &["GD"],
         "{view?: a 3D view's name or id ({3D} unless given), edges?: true | false, silhouette?: px, ambient_shadows?: true | \
-         false} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
+         false, eye_dome?: true | false} how a 3D view draws its edges and shadows, as Revit's Graphic Display Options: `edges`, the lines where its \
          surfaces meet in Shaded (on unless turned off; Hidden Line always draws them); `silhouette`, an outline that many \
          pixels wide (a whole number, 0 to 10; 0, the default, for none) round what stands in front of what is further off \
-         or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on). What is left \
+         or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on); `eye_dome`, \
+         eye-dome lighting, a point cloud's points darkened where they lie behind their neighbours, so its edges read (on \
+         unless turned off). What is left \
          out stays as it was; with none of them it only says what the view has",
         graphic_display_options,
     ),
@@ -3892,16 +4041,17 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid], view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs], stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
-         plan's, view range, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all nine unless it says) and cannot change for themselves: its \
+         plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
+         `controls` is what views following it get from it (all ten unless it says) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
-         command), its detail level (`detail`), its visual style (`visual_style`). `hide`, `show`, `categories`, `filters`, \
+         command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`). `stairs` merges \
+         into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
          `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid` and `reset` change it as they change a view; \
          `view_range` merges into its range, its planes measured from the level of each plan that follows it (associated, \
          above, below or unlimited; never a level named, as `modify` may give a plan's). Changed, every view following it follows. Gone, they keep their own settings. \
@@ -3997,7 +4147,11 @@ pub static ALL: &[Command] = &[
              table, in mm²). {id, ...} changes one, merging fields; {id, add?: [ids], remove?: [ids]} its devices; {id, delete: true} \
              takes it away; {list: true} or {panel: id} lists the circuits, all or a board's, each with its devices, installed and \
              demand VA, current and the load of each pole. A device draws at its connector's voltage, within the band of the circuit's \
-             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. (2) The sizing: ",
+             voltage, on as many poles as the circuit has, and a refusal names both voltages. Circuits are not copied. A device of a symbol \
+             set (an instance `Circuit` and `Show Circuit`) is labelled by its circuits, after this and any command that changes one \
+             (`modify`, `delete` of it or its board): `Circuit` is their names (else numbers) by number, cleared when it leaves every \
+             circuit; `Show Circuit` turns on only where the device holds no value of it; `Circuit 2` and a group's members are \
+             not written. (2) The sizing: ",
             "{load, apparent?, demand?, power_factor?, phases?: FN|FF|3F|3FN, system?: 127/220|220/380|230/400, use?: lighting|power, length?, \
          method?, insulation?: pvc|epr, conductor?: flexible|rigid, ambient?, grouped?, bundle?, spacing?, soil?, section?, breaker?, \
          drop_limit?, reduced_neutral?} one electrical circuit sized as NBR 5410:2004 asks, for copper: `load` in W (or VA with \
@@ -4468,7 +4622,7 @@ fn point_req(c: &str, p: &Value, key: &str) -> Result<P2, String> {
     point_opt(c, p, key)?.ok_or_else(|| bad(c, format!("`{key}` [x, y] is required")))
 }
 
-fn points(c: &str, p: &Value, key: &str) -> Result<Vec<P2>, String> {
+pub(crate) fn points(c: &str, p: &Value, key: &str) -> Result<Vec<P2>, String> {
     let a = p.get(key).and_then(Value::as_array).ok_or_else(|| bad(c, format!("`{key}` [[x, y], …] is required")))?;
     if a.len() > MAX_POINTS {
         return Err(bad(c, format!("`{key}` has more than {MAX_POINTS} points")));
@@ -4583,7 +4737,7 @@ fn ids_param_with_limit(c: &str, m: &Model, p: &Value, limit: usize) -> Result<V
 }
 
 /// `key`, an element by its id or its GUID, if given: as its GUID, or as the id given until the model resolves it.
-fn id_opt(c: &str, p: &Value, key: &str) -> Result<Option<Guid>, String> {
+pub(crate) fn id_opt(c: &str, p: &Value, key: &str) -> Result<Option<Guid>, String> {
     match p.get(key) {
         v if absent(v) => Ok(None),
         Some(v) => {
@@ -4699,6 +4853,7 @@ pub(crate) fn category(s: &str) -> String {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
+        "scopebox" | "scopeboxes" => "scopebox".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
 }
@@ -5160,12 +5315,24 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
     extra.insert("guid".into(), json!(m.guid(id)));
+    // Crop Region Visible, which a file leaves out while it is on.
+    if let Element::Level(Level { crop_visible, .. })
+    | Element::PlanView(PlanView { crop_visible, .. })
+    | Element::Section(Section { crop_visible, .. })
+    | Element::Elevation(Section { crop_visible, .. }) = e
+    {
+        extra.insert("crop_visible".into(), json!(crop_visible));
+    }
     // Room Bounding, which a file leaves out while it is on.
     if let Element::Wall(Wall { room_bounding, .. })
     | Element::Column(Column { room_bounding, .. })
     | Element::StructuralColumn(Column { room_bounding, .. }) = e
     {
         extra.insert("room_bounding".into(), json!(room_bounding));
+    }
+    // A wall's own room measurement, which a file leaves out while the project's setting is what it follows.
+    if let Element::Wall(w) = e {
+        extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
     }
     // Its family's OmniClass number and title, where it has one.
     if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
@@ -5326,6 +5493,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PointCloud(pc) => {
+            // Shown at their defaults too, to be set by modify.
+            extra.insert("transparency".into(), json!(pc.transparency));
+            extra.insert("visible".into(), json!(pc.visible));
             if let Some(cloud) = m.clouds.get(&pc.cloud) {
                 extra.insert("points".into(), json!(cloud.len()));
                 extra.insert("source".into(), json!(cloud.source()));
@@ -5509,21 +5679,21 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
         }
         Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("orientation".into(), json!(sh.orientation));
-            extra.insert("paper".into(), json!(sh.paper()));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some((name, tb)) = m.title_block_of(sh) {
-                // Named by none, drawn with the one that lists its paper.
-                if sh.title_block.is_empty() {
-                    extra.insert("title_block_by_size".into(), json!(name));
+            // The title block family placed on it, `Family: Type`, and its id; none, null. Its paper is the type's.
+            match m.title_block_on(id) {
+                Some((tb, a)) => {
+                    extra.insert("title_block".into(), json!(format!("{}: {}", a.family, a.type_name)));
+                    extra.insert("title_block_id".into(), json!(tb));
+                    if let Ok(said) = crate::family::title_block::lettered(m, id) {
+                        extra.insert("lettered".into(), json!(said));
+                    }
                 }
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
+                None => {
+                    extra.insert("title_block".into(), Value::Null);
+                }
             }
+            extra.insert("orientation".into(), json!(sh.orientation));
+            extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));
@@ -5643,6 +5813,25 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
+        }
+        // Its size and its edges (numbered as `scope_box_edge` takes them), and what follows it.
+        Element::ScopeBox(b) => {
+            let [lo, hi] = b.bounds();
+            extra.insert("bounds".into(), json!([lo, hi]));
+            extra.insert("area_m2".into(), json!(m2(geom::area(&b.outline).abs())));
+            extra.insert("turn".into(), json!(hundredth(b.turn())));
+            let edges: Vec<Value> = geom::ring_edges(&b.outline)
+                .enumerate()
+                .map(|(k, (a, b))| json!({"edge": k, "from": a, "to": b, "length": hundredth(a.dist(b))}))
+                .collect();
+            extra.insert("edges".into(), json!(edges));
+            let guid = m.guid(id);
+            let on: Vec<Id> = m
+                .lookup()
+                .referrers(&guid)
+                .filter(|r| m.elements.get(*r).is_some_and(|e| crate::scope_box::followed(e).any(|g| g == guid)))
+                .collect();
+            extra.insert("followed_by".into(), json!(on));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
@@ -5976,6 +6165,10 @@ fn with_links(s: &mut Session, mut reply: Value) -> Value {
     if !failed.is_empty() {
         reply["cads_not_reloaded"] = json!(failed);
     }
+    let failed = reindex(s);
+    if !failed.is_empty() {
+        reply["clouds_not_indexed"] = json!(failed);
+    }
     reply
 }
 
@@ -6273,7 +6466,9 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
     // Read as `open` reads it, in a session of its own, or already read on another thread.
-    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let at = sources.source(s, &path)?;
+    let other = read_for(s, at).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
         Some(_) => ids_param(c, &other, p)?,
@@ -6291,7 +6486,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
 fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
-    let full = beside(s, path);
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     read_for(s, full)
 }
 
@@ -6964,8 +7160,8 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "3d" | "plan" | "elevation") {
         return Err(bad(c, format!("`mode` is 3d, plan or elevation, not `{mode}`")));
     }
-    // An annotation family is a drawing: its preview is the plan, at its own millimetres.
-    if family.is_annotation() {
+    // An annotation family (and a title block) is a drawing: its preview is the plan, at its own millimetres.
+    if family.is_paper() {
         mode = "plan".into();
     }
     let wall = num(c, p, "wall_thickness")?.unwrap_or(crate::family::DEFAULT_WALL);
@@ -6987,8 +7183,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
-        if shown.is_annotation() {
+        if shown.is_paper() {
             shown.scale_with_view = false;
+        }
+        // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
+        // families plan).
+        if shown.paper(&ty).is_some() {
+            shown.category = crate::family::Category::Annotation;
+            (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.clone(), shown);
         m.adopt_materials();
@@ -7013,7 +7215,17 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
-    } else if family.is_annotation() {
+    } else if let Some(P2(w, h)) = family.paper(&ty) {
+        // A title block on a sheet of its own paper, its 0,0 the paper's corner.
+        made(
+            scratch.execute(
+                "sheet",
+                &json!({"number": "PREVIEW", "name": "Title Block Preview", "size": format!("{w} x {h}"), "title_block": "none"}),
+            ),
+            "a sheet of its paper",
+        )?;
+        made(scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [0.0, 0.0]})), "the title block")?;
+    } else if family.is_paper() {
         // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
         made(
             scratch
@@ -7057,7 +7269,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
                 for key in ["view", "azimuth", "elevation"] {
                     o.remove(key);
                 }
-                if family.is_annotation() {
+                if family.is_paper() {
                     o.insert("view".into(), json!("PREVIEW"));
                 }
             }
@@ -7313,6 +7525,10 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         (None, None, None, Some(k)) => Schedule { of: k.clone(), ..Schedule::default() },
         (None, None, None, None) => return Err(bad(c, "`name` or `category` is required")),
     };
+    // A schedule that stands for one every project has is its category's standard from then on, renamed or not.
+    if builtin.is_some() {
+        sc.standard = true;
+    }
     if let Some(k) = cat.as_deref().filter(|k| *k != category(&sc.of)) {
         return Err(bad(c, format!("`{}` schedules {}s, not {k}s; make another for those", sc.name, sc.of)));
     }
@@ -7589,7 +7805,7 @@ fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>,
 fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
-        Some(e) if !graphics::drawn(e.category()) => {
+        Some(e) if !graphics::draws(m, e) => {
             Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
         }
         Some(_) => Ok(m.guid(id)),
@@ -7928,6 +8144,53 @@ fn section_box(s: &mut Session, p: &Value) -> R {
     Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max}))
 }
 
+fn orient_to_view(s: &mut Session, p: &Value) -> R {
+    let c = "orient_to_view";
+    only(c, p, &["view", "to", "ceiling", "box"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let view = if default {
+        m.default_3d()
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; only a 3D view is oriented to another", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let to = match p.get("to") {
+        v if absent(v) => {
+            return Err(bad(c, "`to` is the view to orient to: a plan's, a section's, an elevation's or a 3D view's name or id"));
+        }
+        Some(v) => view_param(c, m, &json!({"view": v}), false)?,
+        None => return Err(bad(c, "`to` is the view to orient to")),
+    };
+    let flag = |key: &str| match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(v) => Err(bad(c, format!("`{key}` must be true or false, got {v}"))),
+        None => Ok(None),
+    };
+    let (ceiling, cut) = (flag("ceiling")?.unwrap_or(false), flag("box")?.unwrap_or(true));
+    let Some(o) = crate::orient::orient(m, to, ceiling) else {
+        return Err(bad(c, format!("{} can't be oriented to: only a plan, a section, an elevation or a 3D view", view_title(m, to))));
+    };
+    let boxed = o.section_box.filter(|_| cut);
+    let mut out = json!({"view": view, "to": to, "azimuth": o.azimuth, "elevation": o.elevation, "section_box": null});
+    if let Some((min, max)) = boxed {
+        let v = match view {
+            Some(v) => v,
+            None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        };
+        if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
+            v3.section_box = Some(SectionBox { min, max, on: true });
+        }
+        (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+    }
+    Ok(out)
+}
+
 fn perspective(s: &mut Session, p: &Value) -> R {
     let c = "perspective";
     let m = &s.model;
@@ -8007,6 +8270,7 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         edges: on("edges")?.unwrap_or(was.edges),
         silhouette: silhouette.unwrap_or(was.silhouette),
         ambient_shadows: on("ambient_shadows")?.unwrap_or(was.ambient_shadows),
+        eye_dome: on("eye_dome")?.unwrap_or(was.eye_dome),
     };
     let view = match view {
         None if now != was => Some(s.model_mut().insert(Element::View3D(View3D::default_view()))),
@@ -8017,7 +8281,10 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
     {
         v3.display = now;
     }
-    Ok(json!({"view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows}))
+    Ok(json!({
+        "view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows,
+        "eye_dome": now.eye_dome,
+    }))
 }
 
 fn background(s: &mut Session, p: &Value) -> R {
@@ -8134,7 +8401,7 @@ fn background(s: &mut Session, p: &Value) -> R {
                     if ext(std::path::Path::new(&path)) == "pdf" {
                         return Err(bad(c, "a background is a PNG or JPEG picture, not a PDF"));
                     }
-                    let (pic, _) = read_picture(c, s, &path, None)?;
+                    let (pic, _) = read_picture(c, s, &path, None, None)?;
                     let id = pic.id();
                     picture = Some(pic);
                     id
@@ -8405,6 +8672,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "detail",
         "visual_style",
         "background_grid",
+        "stairs",
     ];
     let makes = keys.iter().any(|k| !absent(p.get(k))) || p.get("template").is_some();
     if was.is_none() && !makes {
@@ -8449,6 +8717,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             detail: resolved.detail,
             style: resolved.style,
             background_grid: resolved.background_grid,
+            stairs: resolved.stairs,
             ..Graphics::default()
         };
         t.view_range = match m.elements.get(view) {
@@ -8497,6 +8766,21 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     }
     t.graphics.detail = detail_param(c, p)?.unwrap_or(t.graphics.detail);
     t.graphics.style = style_param(c, p, "visual_style")?.unwrap_or(t.graphics.style);
+    // How its plans show stairs: what each level shows, merged into what it says now; null, as each stair's type says.
+    match p.get("stairs") {
+        None => {}
+        Some(Value::Null) => t.graphics.stairs = None,
+        Some(v @ Value::Object(given)) => {
+            let mut all = serde_json::to_value(t.graphics.stairs.unwrap_or_default()).map_err(|e| bad(c, e))?;
+            for (k, w) in given {
+                all[k] = w.clone();
+            }
+            t.graphics.stairs = Some(serde_json::from_value(all).map_err(|_| {
+                bad(c, format!("`stairs` is {{below?, same?, above?}}, each a way `stair_display` takes, or null for each type's, not {v}"))
+            })?);
+        }
+        Some(v) => return Err(bad(c, format!("`stairs` is {{below?, same?, above?}} or null, not {v}"))),
+    }
     if was.as_ref() != Some(&t) {
         s.model_mut().view_templates.insert(name.clone(), t.clone());
         t.check(&s.model).map_err(|e| bad(c, e))?;
@@ -8520,6 +8804,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     reply["kind"] = json!(t.kind);
     reply["controls"] = json!(t.controls);
     reply["view_range"] = json!(t.view_range);
+    reply["stairs"] = t.graphics.stairs.map_or(json!("by type"), |w| json!(w));
     reply["views"] = json!(
         m.elements
             .iter()
@@ -11371,6 +11656,42 @@ fn level(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text, "heading_text": heading_text}))
 }
 
+/// The scan `point_cloud` reads from `paths`, each of its `formats`, with `options`: its files read a piece at a time, held to
+/// the memory the machine has free for the `cap` points the project leaves, and several stations merged at `spacing`. The outer
+/// error is a file's; the inner, the scan's.
+fn read_scan(
+    s: &Session,
+    c: &str,
+    paths: &[PathBuf],
+    formats: Vec<cloud::Format>,
+    options: &cloud::Options,
+    cap: usize,
+    spacing: f64,
+) -> Result<Result<Cloud, String>, String> {
+    // A file is read a piece at a time, so what it takes is the points kept: held to what the machine has free.
+    let budget = match memory::Budget::start(cap as u64, cloud::KEPT_BYTES) {
+        Ok(b) => b.unwrap_or_else(memory::Budget::none),
+        Err(e) => return Err(bad(c, e)),
+    }
+    .watched(s.progress.clone());
+    let mut scans = Vec::with_capacity(paths.len());
+    for (path, format) in paths.iter().zip(formats) {
+        let len = std::fs::metadata(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+        if len > cloud::MAX_BYTES {
+            return Err(bad(c, format!("{} is too large ({len} bytes; up to {})", path.display(), cloud::MAX_BYTES)));
+        }
+        // Not buffered here: each reader buffers what it reads in a row, and LAS steps over what it doesn't keep.
+        let mut file = std::fs::File::open(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        let read = cloud::read_from(&mut file, format, options, Some(&budget)).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        let source = path.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+        scans.push((source, read));
+    }
+    Ok(match <[_; 1]>::try_from(scans) {
+        Ok([(source, read)]) => Cloud::new(&source, read),
+        Err(scans) => cloud::merge(scans, spacing).and_then(|(read, stations)| Cloud::of_stations(read, stations)),
+    })
+}
+
 /// A scan brought in from a file, or one the project holds, placed: its middle on `at` and its foot on the level, or where the
 /// file's coordinates put it.
 fn point_cloud(s: &mut Session, p: &Value) -> R {
@@ -11398,7 +11719,7 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
         (None, None) => {
             return Err(bad(
                 c,
-                "give `path`, a scan file (PTS, XYZ, PLY, LAS or E57) to bring in, or `cloud`, the name of a scan the project holds",
+                "give `path`, a scan file (PTS, XYZ, PLY, LAS, LAZ or E57) to bring in, or `cloud`, the name of a scan the project holds",
             ));
         }
         (None, Some(n)) => {
@@ -11414,7 +11735,14 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
             })?;
             (n, scan, false)
         }
-        (Some(paths), None) => {
+        (Some(mut paths), None) => {
+            // Keep the verified scan copies until the cloud reader has consumed every path.
+            let mut sources = crate::central::folder::files::ImportSources::default();
+            if s.central_root.is_some() {
+                for path in &mut paths {
+                    *path = sources.source(s, &path.to_string_lossy())?;
+                }
+            }
             let mut formats = Vec::with_capacity(paths.len());
             for path in &paths {
                 let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
@@ -11451,21 +11779,26 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("the project's scans hold {held} points, all it may; delete the point clouds of one first")));
             }
             let options = cloud::Options { scale, spacing, cap: (cap / paths.len()).max(1) };
-            let mut scans = Vec::with_capacity(paths.len());
-            for (path, format) in paths.iter().zip(formats) {
-                let len = std::fs::metadata(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-                if len > cloud::MAX_BYTES as u64 {
-                    return Err(bad(c, format!("{} is too large ({len} bytes; up to {})", path.display(), cloud::MAX_BYTES)));
-                }
-                let bytes = std::fs::read(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let read = cloud::read(&bytes, format, &options).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let source = path.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-                scans.push((source, read));
-            }
-            let scan = match <[_; 1]>::try_from(scans) {
-                Ok([(source, read)]) => Cloud::new(&source, read),
-                Err(scans) => cloud::merge(scans, spacing).and_then(|(read, stations)| Cloud::of_stations(read, stations)),
+            // A COPC file is an index already: it's read as it is, its top in the project, unless `index` is false.
+            let copc = paths.len() == 1
+                && formats.first() == Some(&cloud::Format::Laz)
+                && p.get("index") != Some(&Value::Bool(false))
+                && is_copc(&paths[0]);
+            let index = if copc { paths.first().cloned() } else { index_at(s, c, p, &paths, &name)? };
+            let key = cloud::ScanKey { paths: paths.clone(), index: index.clone(), scale, spacing, cap };
+            // A scan read ahead for these files and options is what reading them would give (`Session::read_scan_ahead`).
+            let ahead = s.scan_read.take().filter(|r| r.key == key).map(|r| r.cloud);
+            let scan = match (ahead, &index) {
+                (Some(cloud), _) => Ok(cloud),
+                (None, Some(at)) if copc => link_copc(s, c, at, scale, cap)?,
+                (None, Some(out)) => index_scan(s, c, &paths, formats, scale, out, cap)?,
+                (None, None) => read_scan(s, c, &paths, formats, &options, cap, spacing)?,
             };
+            if s.keep_scan
+                && let Ok(cloud) = &scan
+            {
+                s.scan_read = Some(cloud::ScanRead { key, cloud: cloud.clone() });
+            }
             (name, scan.map_err(|e| bad(c, e))?, true)
         }
     };
@@ -11522,6 +11855,7 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
         angle = a;
     }
     let (points, read) = (scan.len(), scan.read());
+    let index = scan.index().map(|r| json!({"path": r.path, "count": r.count, "bytes": scan.indexed().map(|i| i.source().size())}));
     let m = s.model_mut();
     if new {
         m.clouds.insert(name.clone(), scan);
@@ -11529,8 +11863,354 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
     if acquired.is_some() {
         m.set_site(site);
     }
-    let id = m.insert(Element::PointCloud(PointCloud { cloud: name.clone(), level, at, offset, angle }));
-    Ok(json!({"id": id, "cloud": name, "points": points, "read": read, "origin": origin, "acquired": acquired}))
+    let id = m.insert(Element::PointCloud(PointCloud { cloud: name.clone(), level, at, offset, angle, transparency: 0, visible: true }));
+    Ok(json!({"id": id, "cloud": name, "points": points, "read": read, "origin": origin, "acquired": acquired, "index": index}))
+}
+
+/// Files of more than this many bytes are indexed when `point_cloud`'s `index` is `auto`: a few million points, past which a
+/// project's share of them is a thin one.
+const INDEX_BYTES: u64 = 64 << 20;
+
+/// Where `point_cloud` builds the index of scan `name` from `paths`, as its `index` says, if it does: in a folder beside the
+/// project named for it, `house_clouds/` beside `house.bimc`; beside the scan's first file while the project has none.
+fn index_at(s: &Session, c: &str, p: &Value, paths: &[PathBuf], name: &str) -> Result<Option<PathBuf>, String> {
+    let wanted = match p.get("index") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        Some(Value::String(a)) if a == "auto" => None,
+        Some(v) => return Err(bad(c, format!("`index` is true, false or \"auto\", not {v}"))),
+    };
+    let big = || paths.iter().map(|p| std::fs::metadata(p).map_or(0, |m| m.len())).sum::<u64>() > INDEX_BYTES;
+    if !wanted.unwrap_or_else(big) {
+        return Ok(None);
+    }
+    // A session that may only read writes no index.
+    if s.read_only.is_some() {
+        return match wanted {
+            Some(true) => Err(bad(c, "this session may only read, so it builds no index: give `index: false`")),
+            _ => Ok(None),
+        };
+    }
+    let cache = match string(c, p, "index_dir")? {
+        Some(d) => Some(PathBuf::from(d)),
+        None => s.index_dir.clone(),
+    };
+    Ok(Some(index_home(s, name, cache.as_deref(), paths.first().and_then(|p| p.parent()))))
+}
+
+/// Where this project keeps the index of scan `name`: in the folder of indexes `cache` (the user's), named for the project and
+/// the scan; else in its folder of them beside it (`house_clouds/` beside `house.bimc`), or, while it has no file, in `scan_dir`,
+/// beside the scan's first file.
+pub(crate) fn index_home(s: &Session, name: &str, cache: Option<&std::path::Path>, scan_dir: Option<&std::path::Path>) -> PathBuf {
+    let file: String = name.chars().map(|ch| if ch.is_alphanumeric() || " -_.()".contains(ch) { ch } else { '_' }).collect();
+    let stem = s.path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
+    if let Some(dir) = cache {
+        let named = stem.map_or_else(|| file.trim().to_string(), |stem| format!("{stem}_{}", file.trim()));
+        return dir.join(format!("{named}.bimpc"));
+    }
+    let dir = match &s.path {
+        Some(project) => clouds_folder(project),
+        None => scan_dir.map_or_else(PathBuf::new, std::path::Path::to_path_buf),
+    };
+    dir.join(format!("{}.bimpc", file.trim()))
+}
+
+/// The folder of indexes beside the project at `project`: `house_clouds/` beside `house.bimc`.
+fn clouds_folder(project: &std::path::Path) -> PathBuf {
+    let stem = project.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    project.parent().map_or_else(|| PathBuf::from(format!("{stem}_clouds")), |d| d.join(format!("{stem}_clouds")))
+}
+
+/// Whether `at` is named as an index. An index's paths come from the project's file, which is hostile: only a `.bimpc` file is
+/// ever deleted, written over, moved or copied.
+fn is_index_file(at: &std::path::Path) -> bool {
+    at.extension().is_some_and(|e| e.eq_ignore_ascii_case("bimpc"))
+}
+
+/// Whether two paths name one file or folder: the same, or the same once the system resolved them (a case or a link apart).
+fn same_place(a: &std::path::Path, b: &std::path::Path) -> bool {
+    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether the index at `at` is another project's: in a folder of indexes (`<name>_clouds/`) that isn't this project's, as one
+/// is after Save As saved the project that built it under another name.
+pub(crate) fn in_another_project(s: &Session, at: &std::path::Path) -> bool {
+    let (Some(project), Some(dir)) = (&s.path, at.parent()) else { return false };
+    dir.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_clouds")) && !same_place(dir, &clouds_folder(project))
+}
+
+/// The scan `point_cloud` brings in from `paths` with every point of it in an index at `out`, and the top of the index, no
+/// more than `cap` points, in the project. The outer error is a file's; the inner, the scan's.
+fn index_scan(
+    s: &Session,
+    c: &str,
+    paths: &[PathBuf],
+    formats: Vec<cloud::Format>,
+    scale: f64,
+    out: &std::path::Path,
+    cap: usize,
+) -> Result<Result<Cloud, String>, String> {
+    let budget = match memory::Budget::start(cap as u64, cloud::KEPT_BYTES) {
+        Ok(b) => b.unwrap_or_else(memory::Budget::none),
+        Err(e) => return Err(bad(c, e)),
+    }
+    .watched(s.progress.clone());
+    let mut files = Vec::with_capacity(paths.len());
+    for (path, format) in paths.iter().zip(formats) {
+        let file = std::fs::File::open(path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        let name = path.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+        files.push(cloud::index::Input { name, src: Box::new(file), format });
+    }
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| bad(c, format!("the folder {} can't be made: {e}", dir.display())))?;
+    }
+    let built = cloud::index::build(files, scale, out, cap, Some(&budget), s.progress.clone()).map_err(|e| bad(c, e))?;
+    let r = cloud::lod::IndexRef {
+        path: cloud::lod::relative(out, s.path.as_deref()),
+        full: Some(out.to_string_lossy().into_owned()),
+        id: cloud::lod::IndexRef::id_of(built.id),
+        count: built.count,
+        levels: built.levels,
+        sources: paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned()).collect(),
+        scale: Some(scale),
+        kind: None,
+    };
+    let scan = match <[_; 1]>::try_from(built.stations) {
+        Ok([one]) => Cloud::new(&one.source, built.scan),
+        Err(stations) => Cloud::of_stations(built.scan, stations),
+    };
+    Ok(scan.and_then(|cloud| cloud.with_index(r)).and_then(|cloud| {
+        cloud.attach(s.path.as_deref())?;
+        Ok(cloud)
+    }))
+}
+
+/// Whether the file at `path` is COPC: LAZ whose points are written node by node, with its hierarchy.
+fn is_copc(path: &std::path::Path) -> bool {
+    #[cfg(feature = "laz")]
+    return std::fs::File::open(path).is_ok_and(|mut f| cloud::copc::is_copc(&mut f));
+    #[cfg(not(feature = "laz"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// The COPC file at `path` (`scale` mm to its unit) as a scan whose index it is: its levels from the root that fit in `cap`
+/// points in the project, the rest read from it as views zoom in, nothing built. The outer error is the file's; the inner,
+/// the scan's.
+#[cfg(feature = "laz")]
+fn link_copc(s: &Session, c: &str, path: &std::path::Path, scale: f64, cap: usize) -> Result<Result<Cloud, String>, String> {
+    use cloud::source::NodeSource;
+    let copc = cloud::copc::Copc::open(path, scale).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    let (scan, levels) = match cloud::copc::top(&copc, cap) {
+        Ok(top) => top,
+        Err(e) => return Ok(Err(e)),
+    };
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let r = cloud::lod::IndexRef {
+        path: cloud::lod::relative(&full, s.path.as_deref()),
+        full: Some(full.to_string_lossy().into_owned()),
+        id: cloud::lod::IndexRef::id_of(copc.id()),
+        count: copc.count(),
+        levels,
+        sources: vec![full.to_string_lossy().into_owned()],
+        scale: Some(scale),
+        kind: Some("copc".into()),
+    };
+    let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Ok(Cloud::new(&name, scan).and_then(|cloud| cloud.with_index(r)).and_then(|cloud| {
+        cloud.attach(s.path.as_deref())?;
+        Ok(cloud)
+    }))
+}
+
+#[cfg(not(feature = "laz"))]
+fn link_copc(_: &Session, c: &str, _: &std::path::Path, _: f64, _: usize) -> Result<Result<Cloud, String>, String> {
+    Err(bad(c, "this build reads no LAZ, so no COPC"))
+}
+
+/// A scan's index: found again (at `path`, or where the project holds it), said of, built again from its files, or deleted;
+/// or the project's indexes no scan names, deleted.
+fn point_cloud_index(s: &mut Session, p: &Value) -> R {
+    let c = "point_cloud_index";
+    let action = string(c, p, "action")?.unwrap_or_else(|| "find".into());
+    if action == "purge" {
+        return purge_indexes(s, c);
+    }
+    let name = string(c, p, "cloud")?.ok_or_else(|| bad(c, "give `cloud`, the name of a scan the project holds"))?;
+    let scan = s.model.clouds.get(&name).cloned().ok_or_else(|| bad(c, format!("the project holds no scan named `{name}`")))?;
+    let r = scan.index().cloned().ok_or_else(|| bad(c, format!("scan `{name}` has no index: the project holds all its points")))?;
+    let found = || cloud::lod::places(&r, s.path.as_deref(), s.index_dir.as_deref()).into_iter().find(|at| at.is_file());
+    // Built, moved or copied ahead, on a thread of its own, from the same files: taken as it is.
+    if matches!(action.as_str(), "rebuild" | "move" | "copy")
+        && let Some(built) = s.index_built.take().filter(|b| b.name == name && b.cloud.index().is_some_and(|b| b.sources == r.sources))
+    {
+        s.model_mut().clouds.insert(name.clone(), built.cloud);
+        return Ok(built.reply);
+    }
+    match action.as_str() {
+        "find" => {}
+        "info" => {
+            let at = scan.indexed().map(|i| i.path().to_path_buf()).or_else(found);
+            let bytes = at.as_ref().and_then(|at| std::fs::metadata(at).ok()).map(|m| m.len());
+            return Ok(json!({
+                "cloud": name, "path": r.path, "found": at.map(|at| at.to_string_lossy().into_owned()), "bytes": bytes,
+                "count": r.count, "levels": r.levels, "open": scan.indexed().is_some(), "sources": r.sources,
+            }));
+        }
+        "delete" => {
+            if s.read_only.is_some() {
+                return Err(bad(c, "this session may only read, so it deletes no index"));
+            }
+            // An index open stays readable to whoever holds it (the file is deleted when the last one lets go of it). A COPC
+            // file isn't the project's to delete: it's only let go.
+            let at = scan.indexed().map(|i| i.path().to_path_buf()).or_else(found);
+            let at = at.filter(|at| cloud::lod::Indexed::is_ours(&r) && is_index_file(at));
+            if let Some(at) = &at {
+                std::fs::remove_file(at).map_err(|e| bad(c, format!("{} can't be deleted: {e}", at.display())))?;
+            }
+            s.model_mut().clouds.insert(name.clone(), scan.without_index());
+            return Ok(json!({"cloud": name, "deleted": at.map(|at| at.to_string_lossy().into_owned())}));
+        }
+        "rebuild" => {
+            if !cloud::lod::Indexed::is_ours(&r) {
+                return Err(bad(c, format!("scan `{name}`'s index is a COPC file, read as it is: there's nothing to build")));
+            }
+            if r.sources.is_empty() {
+                return Err(bad(c, format!("scan `{name}`'s index doesn't say what files it was built from: bring them in again")));
+            }
+            let paths: Vec<PathBuf> = r.sources.iter().map(PathBuf::from).collect();
+            let mut formats = Vec::with_capacity(paths.len());
+            for path in &paths {
+                let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+                formats.push(cloud::Format::from_extension(&ext).map_err(|e| bad(c, format!("{}: {e}", path.display())))?);
+            }
+            // Another project's (this one saved from it under another name) is left to it, and this one's built beside it.
+            let at = found().unwrap_or_else(|| cloud::lod::resolve(&r.path, s.path.as_deref()));
+            let left = in_another_project(s, &at).then_some(at.clone());
+            let out = if left.is_some() { index_home(s, &name, s.index_dir.as_deref(), None) } else { at };
+            if !is_index_file(&out) {
+                return Err(bad(c, format!("scan `{name}`'s index is at {}, which isn't a `.bimpc` file", out.display())));
+            }
+            let held: usize = s.model.clouds.iter().filter(|(n, _)| **n != name).map(|(_, c)| c.len()).sum();
+            let cap = cloud::MAX_CLOUD_POINTS.saturating_sub(held).max(1);
+            let scale = r.scale.unwrap_or(1000.0);
+            let built = index_scan(s, c, &paths, formats, scale, &out, cap)?.map_err(|e| bad(c, e))?;
+            let count = built.index().map_or(0, |r| r.count);
+            s.model_mut().clouds.insert(name.clone(), built);
+            let mut reply = json!({"cloud": name, "path": out.to_string_lossy(), "count": count});
+            if let Some(left) = left {
+                reply["left"] = json!(left.to_string_lossy());
+            }
+            return Ok(reply);
+        }
+        "move" | "copy" => return relocate_index(s, c, p, &name, &scan, &r, action == "copy"),
+        a => return Err(bad(c, format!("`action` is find, info, rebuild, move, copy, delete or purge, not {a}"))),
+    }
+    let Some(path) = string(c, p, "path")? else {
+        scan.attach_in(s.path.as_deref(), s.index_dir.as_deref()).map_err(|e| bad(c, e))?;
+        return Ok(json!({"cloud": name, "path": r.path}));
+    };
+    let at = beside(s, &path);
+    let r = cloud::lod::IndexRef { path: cloud::lod::relative(&at, s.path.as_deref()), full: Some(at.to_string_lossy().into_owned()), ..r };
+    let moved = scan.with_index(r.clone()).map_err(|e| bad(c, e))?;
+    moved.attach(s.path.as_deref()).map_err(|e| bad(c, e))?;
+    s.model_mut().clouds.insert(name.clone(), moved);
+    Ok(json!({"cloud": name, "path": r.path}))
+}
+
+/// `point_cloud_index`'s `move` and `copy`: scan `name`'s index (`r`, held by `scan`) moved, or copied, to `to` (beside the
+/// project, a relative one), or to where this project keeps it, and the scan holding it there. A file already there isn't
+/// overwritten.
+fn relocate_index(s: &mut Session, c: &str, p: &Value, name: &str, scan: &Cloud, r: &cloud::lod::IndexRef, copy: bool) -> R {
+    let verb = if copy { "copies" } else { "moves" };
+    if s.read_only.is_some() {
+        return Err(bad(c, format!("this session may only read, so it {verb} no index")));
+    }
+    if !cloud::lod::Indexed::is_ours(r) {
+        return Err(bad(c, format!("scan `{name}`'s index is a COPC file, read where it is: it's never moved or copied")));
+    }
+    let from = scan
+        .indexed()
+        .map(|i| i.path().to_path_buf())
+        .or_else(|| cloud::lod::places(r, s.path.as_deref(), s.index_dir.as_deref()).into_iter().find(|at| at.is_file()))
+        .ok_or_else(|| bad(c, format!("scan `{name}`'s index can't be found: find it first (`path`)")))?;
+    let to = match string(c, p, "to")? {
+        Some(to) => beside(s, &to),
+        None if s.path.is_none() => return Err(bad(c, "the project has no file, so nowhere beside it: save it first, or give `to`")),
+        None => index_home(s, name, s.index_dir.as_deref(), None),
+    };
+    if let Some(other) = [&from, &to].into_iter().find(|at| !is_index_file(at)) {
+        return Err(bad(c, format!("{} isn't a `.bimpc` file", other.display())));
+    }
+    if same_place(&from, &to) {
+        return Err(bad(c, format!("scan `{name}`'s index is already at {}", to.display())));
+    }
+    if to.exists() {
+        return Err(bad(c, format!("there's already a file at {}: delete it, or give `to` another place", to.display())));
+    }
+    let deleted = cloud::lod::relocate(&from, &to, copy, s.progress.as_deref()).map_err(|e| bad(c, e))?;
+    let r = cloud::lod::IndexRef {
+        path: cloud::lod::relative(&to, s.path.as_deref()),
+        full: Some(to.to_string_lossy().into_owned()),
+        ..r.clone()
+    };
+    let moved = scan.clone().with_index(r.clone()).map_err(|e| bad(c, e))?;
+    moved.attach(s.path.as_deref()).map_err(|e| bad(c, e))?;
+    s.model_mut().clouds.insert(name.to_string(), moved);
+    let mut reply = json!({"cloud": name, "path": r.path, "from": from.to_string_lossy()});
+    if !copy && !deleted {
+        reply["left"] = json!(from.to_string_lossy());
+    }
+    Ok(reply)
+}
+
+/// The indexes in the project's folder of them (`<project>_clouds/`) and in the user's (`index_dir`) that no scan of the
+/// project names, deleted: what a scan deleted, or undone, left behind.
+fn purge_indexes(s: &mut Session, c: &str) -> R {
+    if s.read_only.is_some() {
+        return Err(bad(c, "this session may only read, so it deletes no index"));
+    }
+    let project = s.path.clone().ok_or_else(|| bad(c, "the project has no file, so no folder of indexes to purge: save it first"))?;
+    let stem = project.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let named: std::collections::BTreeSet<PathBuf> = s
+        .model
+        .clouds
+        .values()
+        .filter_map(Cloud::index)
+        .flat_map(|r| cloud::lod::places(r, s.path.as_deref(), s.index_dir.as_deref()))
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect();
+    let mut dirs = Vec::new();
+    dirs.extend(project.parent().map(|d| (d.join(format!("{stem}_clouds")), String::new())));
+    dirs.extend(s.index_dir.clone().map(|d| (d, format!("{stem}_"))));
+    let mut deleted = Vec::new();
+    for (dir, prefix) in dirs {
+        let Ok(files) = std::fs::read_dir(&dir) else { continue };
+        for f in files.flatten() {
+            let path = f.path();
+            let ours = path.extension().is_some_and(|e| e == "bimpc")
+                && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&prefix));
+            let canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if ours && !named.contains(&canon) && std::fs::remove_file(&path).is_ok() {
+                deleted.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    Ok(json!({"deleted": deleted}))
+}
+
+/// Every scan's index opened; the scans whose index couldn't be, as `{cloud, error}`: a view draws the top of them the project
+/// holds.
+fn reindex(s: &Session) -> Vec<Value> {
+    s.model
+        .clouds
+        .iter()
+        .filter_map(|(name, scan)| {
+            scan.attach_in(s.path.as_deref(), s.index_dir.as_deref()).err().map(|error| json!({"cloud": name, "error": error}))
+        })
+        .collect()
 }
 
 // ---------- CAD drawings ----------
@@ -11547,7 +12227,8 @@ fn beside(s: &Session, path: &str) -> PathBuf {
 /// The bytes of the DXF file `path` (a DWG's, read by the session's DWG reader, as the DXF it becomes) and notes on what a
 /// DWG's read left out, or why it can't be brought in.
 fn read_dxf_file(s: &Session, path: &str) -> Result<(Vec<u8>, Vec<String>), String> {
-    let full = beside(s, path);
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     match ext(&full).as_str() {
         "dxf" => {}
         "dwg" => {
@@ -11626,14 +12307,14 @@ fn off_layers(cad: &Cad) -> BTreeSet<String> {
 
 /// A DXF drawing brought in, or one the project holds placed again, as an element: Revit's Import CAD (and Link CAD).
 /// The 3D model at `path` read as `import_mesh` reads it, an OBJ in `units` with `up` its file's up axis.
-fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
+fn read_mesh(s: &Session, c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Result<crate::mesh_in::Read, String> {
     let format = ext(path);
     let beside = |name: &str| -> Option<Vec<u8>> {
         // Only a file beside it or under it: a name that climbs out (`..`) or is absolute is not read.
         let rel = Path::new(name);
         let ok = rel.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
         let dir = path.parent()?;
-        if !ok {
+        if !ok || s.central_root.is_some() {
             return None;
         }
         let f = dir.join(rel);
@@ -11656,13 +12337,16 @@ fn read_mesh(c: &str, path: &Path, units: Option<&str>, up: Option<&str>) -> Res
                 Some(other) => return Err(bad(c, format!("`up` is y or z, not {other}"))),
             };
             let text = String::from_utf8_lossy(&bytes);
+            if s.central_root.is_some() && text.lines().any(|line| line.split_whitespace().next() == Some("mtllib")) {
+                return Err(bad(c, crate::mesh_in::EXTERNAL_MESH));
+            }
             crate::mesh_in::obj(&text, mm, up_is_y, |lib| beside(lib).map(|b| String::from_utf8_lossy(&b).into_owned()))
         }
         "gltf" | "glb" => {
             if units.is_some() || up.is_some() {
                 return Err(bad(c, "a glTF is in metres with y up, as its specification says: give no `units` or `up`"));
             }
-            crate::mesh_in::gltf(&bytes, beside)
+            if s.central_root.is_some() { crate::mesh_in::embedded_gltf(&bytes) } else { crate::mesh_in::gltf(&bytes, beside) }
         }
         other => return Err(bad(c, format!("bring in an .obj, .gltf or .glb, not `.{other}`"))),
     }
@@ -11708,14 +12392,21 @@ fn mesh_colours(m: &mut Model, known: &std::collections::HashSet<String>, colour
 fn import_mesh(s: &mut Session, p: &Value) -> R {
     use crate::family::{Category, Family, MAX_FORMS};
     let c = "import_mesh";
-    let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?);
+    let source = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: an .obj, .gltf or .glb file"))?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let path = sources.source(s, &source)?;
     let level = level_param(c, &s.model, p, "level")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let (units, up) =
         if absent(p.get("units")) && absent(p.get("up")) { (None, None) } else { (string(c, p, "units")?, string(c, p, "up")?) };
-    let read = read_mesh(c, &path, units.as_deref(), up.as_deref())?;
+    let fallback = string(c, p, "name")?.filter(|name| !name.trim().is_empty());
+    let read = read_mesh(s, c, &path, units.as_deref(), up.as_deref())?;
     // Where it is kept, so Manage Links finds it whatever folder the project is later opened from.
-    let kept = std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned();
+    let kept = if s.central_root.is_some() {
+        source
+    } else {
+        std::path::absolute(&path).unwrap_or_else(|_| path.clone()).to_string_lossy().into_owned()
+    };
     let mut left_out: BTreeMap<String, usize> = read.left_out.clone();
     if read.objects.is_empty() {
         let why = if left_out.is_empty() { String::new() } else { format!(" (left out: {left_out:?})") };
@@ -11733,7 +12424,16 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             continue;
         }
         let forms = mesh_forms(&o, origin, &mut colours);
-        let stem = if o.name.trim().is_empty() { "Imported".to_string() } else { o.name.clone() };
+        // Preserve the object's original key for reload, even when its generated family takes the file's name.
+        let stem = if (o.name.trim().is_empty() || read.unnamed.contains(&o.name))
+            && let Some(name) = &fallback
+        {
+            name.clone()
+        } else if o.name.trim().is_empty() {
+            "Imported".to_string()
+        } else {
+            o.name.clone()
+        };
         let name = (1..=1000)
             .map(|n| if n == 1 { stem.clone() } else { format!("{} ({n})", stem.chars().take(MAX_TEXT - 8).collect::<String>()) })
             .find(|n| !m.families.contains_key(n))
@@ -11786,9 +12486,11 @@ fn reload_mesh(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("no family of the project was made from `{path}`")));
     };
     let read_from = from.clone().unwrap_or_else(|| path.clone());
-    let read_path = PathBuf::from(&read_from);
-    let read = read_mesh(c, &read_path, first.units.as_deref(), first.up.as_deref())?;
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let read_path = sources.source(s, &read_from)?;
+    let read = read_mesh(s, c, &read_path, first.units.as_deref(), first.up.as_deref())?;
     let kept = match &from {
+        Some(name) if s.central_root.is_some() => name.clone(),
         Some(_) => std::path::absolute(&read_path).unwrap_or(read_path.clone()).to_string_lossy().into_owned(),
         None => path.clone(),
     };
@@ -11816,8 +12518,15 @@ type PdfRead = (crate::pdf_in::PdfDoc, [f64; 2]);
 
 /// The picture of the PNG or JPEG file at `path`, as the project would hold it; of a PDF, a picture of its page `page` (the
 /// first unless given), and the page read as a drawing.
-fn read_picture(c: &str, s: &Session, path: &str, page: Option<u32>) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
-    let full = beside(s, path);
+fn read_picture(
+    c: &str,
+    s: &Session,
+    path: &str,
+    page: Option<u32>,
+    stem: Option<&str>,
+) -> Result<(crate::texture::Picture, Option<PdfRead>), String> {
+    let mut sources = crate::central::folder::files::ImportSources::default();
+    let full = if s.central_root.is_some() { sources.source(s, path)? } else { beside(s, path) };
     let pdf = ext(&full) == "pdf";
     let most = if pdf { crate::pdf_in::MAX_BYTES } else { texture::MAX_BYTES as u64 };
     let size = std::fs::metadata(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?.len();
@@ -11828,7 +12537,10 @@ fn read_picture(c: &str, s: &Session, path: &str, page: Option<u32>) -> Result<(
         return Err(bad(c, "`page` is a PDF's: give a .pdf, or no `page`"));
     }
     let bytes = std::fs::read(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?;
-    let name = full.file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let name = match stem.filter(|name| !name.trim().is_empty()) {
+        Some(name) => format!("{name}.{}", ext(&full)),
+        None => full.file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned()),
+    };
     let at = |e: String| bad(c, format!("{}: {e}", full.display()));
     if pdf {
         let n = usize::try_from(page.unwrap_or(1)).unwrap_or(usize::MAX);
@@ -11877,7 +12589,7 @@ fn image(s: &mut Session, p: &Value) -> R {
             (held, None, None)
         }
         (Some(path), None) => {
-            let (picture, pdf) = read_picture(c, s, &path, page)?;
+            let (picture, pdf) = read_picture(c, s, &path, page, string(c, p, "name")?.as_deref())?;
             (picture, link.then_some(path), pdf)
         }
     };
@@ -11940,7 +12652,7 @@ fn reload_image(s: &mut Session, p: &Value) -> R {
     // A PDF's page: the one asked for, else the one it was.
     let pdf = ext(Path::new(&path)) == "pdf";
     let page = if pdf { page_param(c, p)?.or(was_page).or(Some(1)) } else { page_param(c, p)? };
-    let (picture, pdf) = read_picture(c, s, &path, page)?;
+    let (picture, pdf) = read_picture(c, s, &path, page, None)?;
     let new = picture.id();
     let m = s.model_mut();
     m.images.entry(new.clone()).or_insert(picture);
@@ -12316,7 +13028,15 @@ fn grid(s: &mut Session, p: &Value) -> R {
         }
         None => s.model.default_type("grid").map(String::from).unwrap_or_default(),
     };
-    let id = s.model_mut().insert(Element::Grid(Grid { name: name.clone(), type_name, start, end }));
+    let id = s.model_mut().insert(Element::Grid(Grid {
+        name: name.clone(),
+        type_name,
+        start,
+        end,
+        scope_box: None,
+        start_offset: 0.0,
+        end_offset: 0.0,
+    }));
     Ok(json!({"id": id, "name": name}))
 }
 
@@ -13706,7 +14426,9 @@ fn rotate_project_north(s: &mut Session, p: &Value) -> R {
     // What has a place in plan turns; what hasn't (levels, sheets, links worked out from the points) stays.
     let m = &s.model;
     let all: BTreeSet<Id> = m.elements.keys().copied().collect();
-    let ids: Vec<Id> = all.iter().copied().filter(|id| transformed(c, m, *id, &mo, &all).is_ok()).collect();
+    // A title block stands at its sheet's origin, as paper does.
+    let paper = |id: &Id| m.elements.get(*id).is_some_and(|e| m.parameter_category(e) == "titleblock");
+    let ids: Vec<Id> = all.iter().copied().filter(|id| !paper(id) && transformed(c, m, *id, &mo, &all).is_ok()).collect();
     relocate(c, s, &ids, &mo, None)?;
     let m = s.model_mut();
     let co = &mut m.coordinates;
@@ -13843,6 +14565,10 @@ fn wall(s: &mut Session, p: &Value) -> R {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(bad(c, "`room_bounding` is true or false")),
     };
+    let room_area = match string(c, p, "room_area")? {
+        Some(n) => Some(WallArea::parse(&n).ok_or_else(|| bad(c, format!("`room_area` is centre or finish, not `{n}`")))?),
+        None => None,
+    };
     // A Fixed Grid draws a wall in its pattern's lengths: each end moves to the nearest, the next wall going on from there. A
     // closed chain's last wall still closes it. A height a top level sets can't move, and its top row takes up the difference.
     let pattern = m.types.wall.get(&type_name).and_then(|t| t.curtain.as_ref());
@@ -13886,6 +14612,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 attach_top,
                 attach_base,
                 room_bounding,
+                room_area,
                 join: true,
                 curtain: None,
                 panel_of: None,
@@ -13946,6 +14673,18 @@ fn unsupported(name: &str, id: Id, flag: &str, flips: Flips) -> String {
     format!("{name} {id} can't flip `{flag}`: it can flip {can}")
 }
 
+/// The flags of an explicitly selected opening after its requested turn.
+fn turned_opening(o: &Opening, flips: Flips, cycle: Option<Cycle>, hand: Option<bool>, facing: Option<bool>) -> (bool, bool) {
+    let (h, f) = (o.flip_hand, o.flip_facing);
+    match cycle {
+        Some(Cycle::Auto) if flips.hand => (!h, f ^ (h && flips.facing)),
+        Some(Cycle::Auto) => (h, f ^ flips.facing),
+        Some(Cycle::Hand) => (!h, f ^ h),
+        Some(Cycle::Facing) => (h, !f),
+        None => (hand.unwrap_or(h), facing.unwrap_or(f)),
+    }
+}
+
 /// Walls turned round about their location lines: they run the other way, so their exterior sides
 /// go to the other side; their doors and windows stay where they are, swinging and hinged as they were.
 /// Doors and windows in `ids` are turned over as `hand`, `facing` or `cycle` say.
@@ -13994,8 +14733,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A flipped wall's doors and windows turn round with it: a pinned one stops it.
     let guids: BTreeSet<Guid> = walls.iter().map(|id| m.guid(*id)).collect();
+    let carried = hosted_openings(m, &guids);
     let mut blocked = ids.clone();
-    blocked.extend(hosted_openings(m, &guids));
+    blocked.extend(&carried);
     refuse_pinned(c, m, &blocked, "flip")?;
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
     let flipped: BTreeMap<Id, Stair> = ids
@@ -14005,7 +14745,50 @@ fn flip(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
-    let explicit: BTreeSet<Id> = openings.iter().copied().collect();
+    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
+    let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
+    let mut dimensions = Vec::new();
+    let mut sides = Vec::new();
+    if !walls.is_empty() {
+        sides = face_hosted(m, &walls).1;
+        let lookup = m.lookup();
+        let candidates: BTreeSet<_> = guids.iter().chain(&opening_guids).flat_map(|g| lookup.referrers(g)).collect();
+        // The wall's faces and its openings' jambs swap. Centre lines without a particular end stay put.
+        let turn_ref = |r: Reference| {
+            let face = if guids.contains(&r.id) {
+                r.face.flipped()
+            } else if opening_guids.contains(&r.id) {
+                r.face.mirrored()
+            } else {
+                return r;
+            };
+            Reference { face, point: r.point.map(End::other), ..r }
+        };
+        for id in candidates {
+            if let Some(Element::Dimension(d)) = m.elements.get(id)
+                && d.refs.iter().any(|&r| turn_ref(r) != r)
+            {
+                dimensions.push((id, d.refs.iter().copied().map(turn_ref).collect::<Vec<_>>()));
+            }
+        }
+    }
+    let mut states = Map::new();
+    let mut turned = Vec::new();
+    for &id in openings.iter().chain(carried.iter().filter(|id| !capable.contains_key(id))) {
+        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { continue };
+        let offset = lengths.get(&o.host).map_or(o.offset, |length| length - o.offset);
+        // Explicitly selected openings take their own turn even when their host also flips.
+        let (h, f) = if let Some(&flips) = capable.get(&id) {
+            let (h, f) = turned_opening(o, flips, cycle, hand, facing);
+            states.insert(id.to_string(), json!({"hand": h, "facing": f}));
+            (h, f)
+        } else {
+            (!o.flip_hand, !o.flip_facing)
+        };
+        if (offset.to_bits(), h, f) != (o.offset.to_bits(), o.flip_hand, o.flip_facing) {
+            turned.push((id, offset, h, f));
+        }
+    }
     let m = s.model_mut();
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
@@ -14014,92 +14797,33 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     // A ramp climbs the other way along what was drawn.
     for id in &ids {
-        if let Some(Element::Ramp(r)) = m.elements.get_mut(id) {
+        if let Some(Element::Ramp(r)) = m.elements.get_mut(*id) {
             r.flipped = !r.flipped;
         }
     }
-    let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
-    for (id, e) in m.elements.iter_mut() {
-        match e {
-            Element::Wall(w) if walls.contains(id) => {
-                std::mem::swap(&mut w.start, &mut w.end);
-                w.arc = -w.arc + 0.0;
-            }
-            Element::Door(o) | Element::Window(o) if lengths.contains_key(&o.host) => {
-                o.offset = lengths.get(&o.host).copied().unwrap_or_default() - o.offset;
-                // One listed as well takes its own flip below: the wall moves it, but doesn't turn it.
-                if !explicit.contains(id) {
-                    (o.flip_facing, o.flip_hand) = (!o.flip_facing, !o.flip_hand);
-                }
-            }
-            // On a side of the flipped wall: the same face, which is now its other side, as far from its other end.
-            Element::Component(cp) => {
-                if let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
-                    && let Some(length) = lengths.get(element)
-                {
-                    uv[0] = length - uv[0];
-                    *face = face.other_side();
-                }
-            }
-            _ => {}
+    for id in walls {
+        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
+            std::mem::swap(&mut w.start, &mut w.end);
+            w.arc = -w.arc + 0.0;
         }
     }
-    let hosts: BTreeMap<Guid, Guid> = m
-        .elements
-        .with_guids()
-        .filter_map(|(_, id, e)| match e {
-            Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-            _ => None,
-        })
-        .collect();
-    // Dimensions keep to the same lines: a flipped wall's left and right swap, and its start and end, and its doors' jambs'.
-    for e in m.elements.values_mut() {
-        if let Element::Dimension(d) = e {
-            for r in &mut d.refs {
-                // A flipped wall runs the other way, and across it in to out is out to in: an end swaps too.
-                if lengths.contains_key(&r.id) {
-                    r.face = r.face.flipped();
-                    r.point = r.point.map(End::other);
-                } else if hosts.get(&r.id).is_some_and(|h| lengths.contains_key(h)) {
-                    r.face = r.face.mirrored();
-                    r.point = r.point.map(End::other);
-                }
-            }
+    for (id, offset, h, f) in turned {
+        if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) {
+            (o.offset, o.flip_hand, o.flip_facing) = (offset, h, f);
         }
     }
-    // The listed openings turn by the rule asked for, their own where `cycle` is `auto`.
-    let mut states = Map::new();
-    for &id in &openings {
-        let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(id) else { continue };
-        let flips = capable.get(&id).copied().unwrap_or_default();
-        match cycle {
-            Some(Cycle::Auto) => {
-                if flips.hand {
-                    let was = o.flip_hand;
-                    o.flip_hand = !was;
-                    if flips.facing {
-                        o.flip_facing ^= was;
-                    }
-                } else if flips.facing {
-                    o.flip_facing = !o.flip_facing;
-                }
-            }
-            Some(Cycle::Hand) => {
-                let was = o.flip_hand;
-                o.flip_hand = !was;
-                o.flip_facing ^= was;
-            }
-            Some(Cycle::Facing) => o.flip_facing = !o.flip_facing,
-            None => {
-                if let Some(hand) = hand {
-                    o.flip_hand = hand;
-                }
-                if let Some(facing) = facing {
-                    o.flip_facing = facing;
-                }
-            }
+    for id in sides {
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id)
+            && let Some(Hosted { host: HostRef::Face { element, face }, uv, .. }) = &mut cp.host
+        {
+            uv[0] = lengths[element] - uv[0];
+            *face = face.other_side();
         }
-        states.insert(id.to_string(), json!({"hand": o.flip_hand, "facing": o.flip_facing}));
+    }
+    for (id, refs) in dimensions {
+        if let Some(Element::Dimension(d)) = m.elements.get_mut(id) {
+            d.refs = refs;
+        }
     }
     Ok(json!({"flipped": ids, "states": states}))
 }
@@ -14856,6 +15580,880 @@ fn roof_by_face(s: &mut Session, p: &Value) -> R {
     Ok(made)
 }
 
+/// The most buildings `import_osm` makes walls, floors and roofs of at once.
+const MAX_DETAIL: usize = MAX_SHELL;
+/// The most mass ids `import_osm` lists in its reply.
+const MAX_LISTED: usize = 1000;
+/// The parameters `import_osm` keeps what it knew of a building in.
+const OSM_PARAMETERS: [&str; 15] = [
+    "OSM Id",
+    "OSM Building",
+    "OSM Name",
+    "OSM Levels",
+    "OSM Roof Shape",
+    "OSM Roof Height",
+    "OSM Roof Angle",
+    "OSM Roof Orientation",
+    "OSM Roof Direction",
+    "OSM Colour",
+    "OSM Material",
+    "OSM Roof Colour",
+    "OSM Roof Material",
+    "OSM Cut Edges",
+    "OSM Entrances",
+];
+/// How far from a building's edge an entrance may lie to be its, mm.
+const ENTRANCE_REACH: f64 = 1500.0;
+/// The most corners (outline and courtyards together) of a building that is cut into pieces round its courtyards.
+const MAX_SPLIT_CORNERS: usize = 200;
+/// The parameter that says which outline a building part belongs to.
+const OSM_PART_OF: &str = "OSM Part Of";
+
+/// The most masses one `building_shell` makes a shell for: a shell is about eleven elements, and every pitched roof is laid out
+/// again by each check after it.
+pub(crate) const MAX_SHELL: usize = 200;
+
+/// The text of the file `path` names (relative to the project's folder), up to [`MAX_FILE`].
+fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {
+    let full = beside(s, path);
+    let len = std::fs::metadata(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))?.len();
+    if len > MAX_FILE {
+        return Err(bad(c, format!("{} is too large ({len} bytes)", full.display())));
+    }
+    std::fs::read_to_string(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))
+}
+
+fn import_osm(s: &mut Session, p: &Value) -> R {
+    let c = "import_osm";
+    only(c, p, &["path", "data", "bbox", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    let text = match (p.get("path").filter(|v| !v.is_null()), p.get("data").filter(|v| !v.is_null())) {
+        (Some(_), Some(_)) => return Err(bad(c, "give `path` or `data`, not both")),
+        (None, None) => return Err(bad(c, "`path`, an OpenStreetMap file, or `data`, its text or Overpass's JSON, is required")),
+        (Some(path), None) => match path.as_str() {
+            Some(path) => Some(path),
+            None => return Err(bad(c, format!("`path` must be text, got {path}"))),
+        }
+        .map(|path| read_text_file(s, c, path))
+        .transpose()?,
+        (None, Some(Value::String(t))) if (t.len() as u64) <= MAX_FILE => Some(t.clone()),
+        (None, Some(v @ Value::Object(_))) => Some(v.to_string()),
+        (None, Some(v)) => {
+            let shown: String = v.to_string().chars().take(60).collect();
+            return Err(bad(c, format!("`data` is the text of an OSM file, or Overpass's JSON, got {shown}")));
+        }
+    };
+    let Some(text) = text else { return Err(bad(c, "`path` or `data` is required")) };
+    let bbox = match p.get("bbox") {
+        v if absent(v) => None,
+        Some(v) => {
+            let b: Option<Vec<f64>> = v.as_array().filter(|a| a.len() == 4).and_then(|a| a.iter().map(Value::as_f64).collect());
+            match b.as_deref() {
+                Some(&[south, west, north, east])
+                    if [south, west, north, east].iter().all(|x| x.is_finite())
+                        && -90.0 <= south
+                        && south < north
+                        && north <= 90.0
+                        && -180.0 <= west
+                        && west < east
+                        && east <= 180.0 =>
+                {
+                    Some([south, west, north, east])
+                }
+                _ => {
+                    return Err(bad(
+                        c,
+                        format!("`bbox` is [south, west, north, east] in degrees, south below north and west below east, got {v}"),
+                    ));
+                }
+            }
+        }
+        None => None,
+    };
+    let ranged = |key: &str, least: f64, most: f64, default: f64| -> Result<f64, String> {
+        match num(c, p, key)? {
+            None => Ok(default),
+            Some(x) if (least..=most).contains(&x) => Ok(x),
+            Some(x) => Err(bad(c, format!("`{key}` is {least} to {most} mm, not {x}"))),
+        }
+    };
+    let options = crate::osm::Options {
+        parts: flag_or(c, p, "parts", true)?,
+        entrances: flag_or(c, p, "entrances", true)?,
+        level_height: ranged("level_height", 1000.0, 10_000.0, 3000.0)?,
+        default_height: ranged("default_height", 1000.0, 1_000_000.0, 6000.0)?,
+        bbox,
+    };
+    let replace = match p.get("replace") {
+        v if absent(v) => true,
+        Some(Value::Bool(b)) => *b,
+        Some(v) => return Err(bad(c, format!("`replace` must be true or false, got {v}"))),
+        None => true,
+    };
+    let detail: Vec<String> = match p.get("detail") {
+        v if absent(v) => Vec::new(),
+        Some(Value::Array(a)) if a.len() <= MAX_DETAIL && a.iter().all(Value::is_string) => {
+            a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()
+        }
+        Some(v) => return Err(bad(c, format!("`detail` is a list of up to {MAX_DETAIL} OSM ids like \"way/123\", got {v}"))),
+        None => Vec::new(),
+    };
+    let m = &s.model;
+    let projector = crate::geo::Projector::of(m).map_err(|why| bad(c, why))?;
+    let level = level_param(c, m, p, "level")?;
+    let osm = crate::osm::parse(&text).map_err(|why| bad(c, why))?;
+    let found = crate::osm::buildings(&osm, &options);
+
+    // The parameters a building keeps what OSM said of it in, declared for masses.
+    if !found.buildings.is_empty() {
+        let m = s.model_mut();
+        for name in OSM_PARAMETERS.iter().copied().chain([OSM_PART_OF]) {
+            match m.parameters.get_mut(name) {
+                Some(existing) if existing.kind != ParameterKind::Text => {
+                    return Err(bad(c, format!("the project parameter `{name}` exists and is not text")));
+                }
+                Some(existing) => {
+                    if !existing.categories.iter().any(|k| k == "mass") {
+                        existing.categories.push("mass".into());
+                    }
+                }
+                None => {
+                    if m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS {
+                        return Err(bad(c, "the project has as many parameters as it holds"));
+                    }
+                    m.parameters.insert(
+                        name.into(),
+                        ProjectParameter { kind: ParameterKind::Text, categories: vec!["mass".into()], ..Default::default() },
+                    );
+                }
+            }
+        }
+    }
+    // The masses it made before, by what OSM called them.
+    let mut known: std::collections::HashMap<String, Id> = std::collections::HashMap::new();
+    // And by the building they are of: a building cut into pieces is `way/1~1`, `way/1~2`, ..., all of `way/1`.
+    let mut known_of: std::collections::HashMap<String, Vec<(String, Id)>> = std::collections::HashMap::new();
+    for (id, e) in &s.model.elements {
+        if let Element::Mass(ms) = e
+            && let Some(Value::String(osm_id)) = ms.params.get("OSM Id")
+        {
+            known.entry(osm_id.clone()).or_insert(*id);
+            known_of.entry(osm_id.split('~').next().unwrap_or(osm_id).to_string()).or_default().push((osm_id.clone(), *id));
+        }
+    }
+    let (mut made, mut updated, mut courtyards, mut pieces_made, mut cut_buildings) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let mut skipped: Vec<(String, String)> = found.skipped.iter().map(|k| (k.osm_id.clone(), k.why.clone())).collect();
+    let mut ids: Vec<Id> = Vec::new();
+    let mut by_osm: std::collections::HashMap<String, Vec<Id>> = std::collections::HashMap::new();
+    // What was made, for the entrances: the mass, its footprint, whether a wall can stand on it, and its area.
+    let mut placed: Vec<(Id, Vec<P2>, bool, f64)> = Vec::new();
+    // A ring in longitude and latitude as project points, corners a millimetre apart or less taken for one.
+    let project_ring = |lonlat: &[(f64, f64)]| -> Result<Vec<P2>, String> {
+        let mut ring: Vec<P2> = Vec::with_capacity(lonlat.len());
+        for (lon, lat) in lonlat {
+            match projector.point(*lon, *lat) {
+                Ok(q) if q.0.abs() <= MAX_COORD && q.1.abs() <= MAX_COORD => {
+                    if ring.last().is_none_or(|l| l.dist(q) > 1.0) {
+                        ring.push(q);
+                    }
+                }
+                _ => return Err("it is too far from the project's origin to be placed".to_string()),
+            }
+        }
+        if ring.len() > 1 && ring.first().is_some_and(|f| ring.last().is_some_and(|l| f.dist(*l) <= 1.0)) {
+            ring.pop();
+        }
+        Ok(ring)
+    };
+    for b in &found.buildings {
+        let column = b.kind == "column";
+        let mut ring = match project_ring(&b.outer) {
+            Ok(r) => r,
+            Err(why) => {
+                skipped.push((b.osm_id.clone(), why));
+                continue;
+            }
+        };
+        // Down to a tenth of a square metre; a column is allowed ten square centimetres.
+        if ring.len() < 3 || geom::area(&ring).abs() < if column { 1e3 } else { 1e5 } {
+            let why = if column { "it is smaller than ten square centimetres" } else { "it is smaller than a tenth of a square metre" };
+            skipped.push((b.osm_id.clone(), why.to_string()));
+            continue;
+        }
+        if geom::area(&ring) < 0.0 {
+            ring.reverse();
+        }
+        // A mass cannot hold a courtyard: a building with some is cut into masses that leave them open, or, if it is too complicated
+        // for that, filled.
+        let mut outlines: Vec<(String, Vec<P2>, Vec<usize>)> = Vec::new();
+        if b.holes.is_empty() {
+            outlines.push((b.osm_id.clone(), ring, Vec::new()));
+        } else {
+            let holes: Vec<Vec<P2>> = b.holes.iter().filter_map(|h| project_ring(h).ok()).filter(|h| h.len() >= 3).collect();
+            let corners = ring.len() + holes.iter().map(Vec::len).sum::<usize>();
+            let cut = if holes.len() == b.holes.len() && corners <= MAX_SPLIT_CORNERS { geom::split_holes(&ring, &holes) } else { None };
+            match cut {
+                Some(pieces) => {
+                    pieces_made += pieces.len();
+                    cut_buildings += 1;
+                    for (k, piece) in pieces.into_iter().enumerate() {
+                        outlines.push((format!("{}~{}", b.osm_id, k + 1), piece.ring, piece.cut));
+                    }
+                }
+                None => {
+                    courtyards += b.holes.len();
+                    outlines.push((b.osm_id.clone(), ring, Vec::new()));
+                }
+            }
+        }
+        for (osm_id, piece, cut_edges) in outlines.iter().cloned() {
+            let cut = |t: &str| -> String { t.chars().take(MAX_TEXT.min(256)).collect() };
+            let mut params: BTreeMap<String, Value> = BTreeMap::new();
+            params.insert("OSM Id".into(), json!(osm_id));
+            let number = |x: f64| if x.fract() == 0.0 { format!("{x:.0}") } else { x.to_string() };
+            let (roof_height, roof_angle) = (Some(b.roof_height).filter(|h| *h > 0.0).map(number), b.roof_angle.map(number));
+            let cut_list = cut_edges.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+            for (key, value) in [
+                ("OSM Building", &b.kind),
+                ("OSM Name", &b.name),
+                ("OSM Levels", &b.levels),
+                ("OSM Roof Shape", &b.roof_shape),
+                ("OSM Roof Height", &roof_height.unwrap_or_default()),
+                ("OSM Roof Angle", &roof_angle.unwrap_or_default()),
+                ("OSM Roof Orientation", &b.roof_orientation),
+                ("OSM Roof Direction", &b.roof_direction),
+                ("OSM Colour", &b.colour),
+                ("OSM Material", &b.material),
+                ("OSM Roof Colour", &b.roof_colour),
+                ("OSM Roof Material", &b.roof_material),
+                ("OSM Cut Edges", &cut_list),
+                (OSM_PART_OF, &b.part_of),
+            ] {
+                if !value.is_empty() {
+                    params.insert(key.into(), json!(cut(value)));
+                }
+            }
+            placed.push((0, piece.clone(), !column && b.kind != "roof", geom::area(&piece).abs()));
+            let mass = Mass {
+                name: if b.name.is_empty() { cut(&b.osm_id) } else { cut(&b.name) },
+                level,
+                boundary: piece,
+                top_level: None,
+                height: b.height - b.min_height,
+                base_offset: b.min_height,
+                top: None,
+                params,
+            };
+            let existing = if replace { known.get(&osm_id).copied() } else { None };
+            let id = match existing {
+                Some(id) => {
+                    if let Some(Element::Mass(old)) = s.model_mut().elements.get_mut(id) {
+                        // What it already holds that OSM did not put there stays, except the cut it had.
+                        let mut kept = std::mem::take(&mut old.params);
+                        kept.remove("OSM Cut Edges");
+                        kept.extend(mass.params.clone());
+                        *old = Mass { params: kept, ..mass };
+                    }
+                    updated += 1;
+                    id
+                }
+                None => {
+                    made += 1;
+                    s.model_mut().insert(Element::Mass(mass))
+                }
+            };
+            by_osm.entry(b.osm_id.clone()).or_default().push(id);
+            ids.push(id);
+            if let Some(last) = placed.last_mut() {
+                last.0 = id;
+            }
+        }
+        // Pieces of an earlier import that this one does not make (it needs fewer, or none) are taken away.
+        if replace {
+            let stale: Vec<Id> = known_of
+                .get(&b.osm_id)
+                .into_iter()
+                .flatten()
+                .filter(|(full, _)| !outlines.iter().any(|(now, _, _)| now == full))
+                .map(|(_, id)| *id)
+                .collect();
+            if !stale.is_empty() {
+                delete_elements(s, &stale)?;
+            }
+        }
+    }
+    // The entrances: each goes to the mass whose edge is nearest, within reach, kept in its `OSM Entrances` for the shell to cut doors by.
+    let (mut entrances_placed, mut entrances_dropped) = (0usize, 0usize);
+    let mut entrances_unplaced: Vec<String> = Vec::new();
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    if !found.entrances.is_empty() || options.entrances {
+        // What an import knew of its masses' entrances is replaced, not added to.
+        for (mass, ..) in &placed {
+            if let Some(Element::Mass(ms)) = s.model_mut().elements.get_mut(*mass) {
+                ms.params.remove("OSM Entrances");
+            }
+        }
+        // A grid of cells 5 m across over the footprints, so an entrance meets only those near it.
+        const CELL: f64 = 5000.0;
+        let cell = |v: f64| (v / CELL).floor() as i64;
+        let mut grid: std::collections::HashMap<(i64, i64), Vec<usize>> = std::collections::HashMap::new();
+        let mut big: Vec<usize> = Vec::new();
+        for (i, (_, ring, walls, _)) in placed.iter().enumerate().filter(|(_, p)| p.2) {
+            let _ = walls;
+            let (x0, x1) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+            let (y0, y1) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+            let (cx0, cx1, cy0, cy1) =
+                (cell(x0 - ENTRANCE_REACH), cell(x1 + ENTRANCE_REACH), cell(y0 - ENTRANCE_REACH), cell(y1 + ENTRANCE_REACH));
+            if (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 400 {
+                big.push(i);
+                continue;
+            }
+            for cx in cx0..=cx1 {
+                for cy in cy0..=cy1 {
+                    grid.entry((cx, cy)).or_default().push(i);
+                }
+            }
+        }
+        let mut held: std::collections::BTreeMap<Id, Vec<String>> = std::collections::BTreeMap::new();
+        for e in &found.entrances {
+            let Ok(at) = projector.point(e.at.0, e.at.1) else { continue };
+            if at.0.abs() > MAX_COORD || at.1.abs() > MAX_COORD {
+                continue;
+            }
+            let near = grid.get(&(cell(at.0), cell(at.1))).into_iter().flatten().chain(big.iter());
+            let mut best: Option<(f64, f64, usize)> = None;
+            for &i in near {
+                let (_, ring, _, area) = &placed[i];
+                let d = geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(at, a, b)).fold(f64::MAX, f64::min);
+                // The nearest edge; between two as near (a part on its outline's own edge), the smaller building.
+                if d <= ENTRANCE_REACH && best.is_none_or(|(bd, ba, _)| d < bd - 1.0 || ((d - bd).abs() <= 1.0 && *area < ba)) {
+                    best = Some((d, *area, i));
+                }
+            }
+            match best {
+                Some((_, _, i)) => {
+                    let num = |x: Option<f64>| x.map_or(String::new(), |v| format!("{v:.0}"));
+                    let entry = format!("{:.0},{:.0},{},{},{},{}", at.0, at.1, e.kind, num(e.width), num(e.height), e.door);
+                    held.entry(placed[i].0).or_default().push(entry);
+                    *by_kind.entry(e.kind.clone()).or_default() += 1;
+                    entrances_placed += 1;
+                }
+                None => entrances_unplaced.push(e.osm_id.clone()),
+            }
+        }
+        // As many as the parameter holds (256 characters, whole entries).
+        for (mass, entries) in held {
+            let (mut text, mut kept) = (String::new(), 0usize);
+            for entry in &entries {
+                let next = if text.is_empty() { entry.clone() } else { format!("{text};{entry}") };
+                if next.chars().count() > MAX_TEXT.min(256) {
+                    break;
+                }
+                text = next;
+                kept += 1;
+            }
+            entrances_dropped += entries.len() - kept;
+            entrances_placed -= entries.len() - kept;
+            if let Some(Element::Mass(ms)) = s.model_mut().elements.get_mut(mass) {
+                ms.params.insert("OSM Entrances".into(), json!(text));
+            }
+        }
+    }
+    // The shell of the masses asked for (outer walls, a floor at each storey and a roof by the tags), by `building_shell`.
+    let mut detail_report = None;
+    if !detail.is_empty() {
+        let (mut chosen, mut missing) = (Vec::new(), Vec::new());
+        for wanted in &detail {
+            match by_osm.get(wanted) {
+                Some(masses) => {
+                    for m in masses {
+                        if !chosen.contains(m) {
+                            chosen.push(*m);
+                        }
+                    }
+                }
+                None => missing.push(wanted.clone()),
+            }
+        }
+        let mut report = json!({"detailed": [], "not_found": missing, "errors": [], "skipped": [], "notes": []});
+        if !chosen.is_empty() {
+            let shell = building_shell(s, &json!({ "ids": chosen })).map_err(|why| why.replacen("building_shell", c, 1))?;
+            let skipped: Vec<u64> = shell["skipped"].as_array().into_iter().flatten().filter_map(|v| v["mass"].as_u64()).collect();
+            let osm_of = |mass: u64| by_osm.iter().find(|(_, ids)| ids.contains(&mass)).map(|(osm, _)| osm.clone());
+            let mut detailed: Vec<String> = chosen.iter().filter(|m| !skipped.contains(m)).filter_map(|m| osm_of(*m)).collect();
+            detailed.dedup();
+            let mut left: Vec<String> = skipped.iter().filter_map(|m| osm_of(*m)).collect();
+            left.dedup();
+            report["detailed"] = json!(detailed);
+            report["skipped"] = json!(left);
+            for key in ["walls", "floors", "roofs", "notes"] {
+                report[key] = shell[key].clone();
+            }
+        }
+        detail_report = Some(report);
+    }
+    // The data's credit, kept in the project itself so it goes with the file and its IFC: the licence asks it of what is published.
+    if made + updated > 0 {
+        credit_data(s.model_mut(), OSM_CREDIT, "OpenStreetMap contributors").map_err(|why| bad(c, why))?;
+    }
+    let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, why) in &skipped {
+        *reasons.entry(why.split(" (").next().unwrap_or(why).to_string()).or_default() += 1;
+    }
+    let listed: Vec<Value> = skipped.iter().take(20).map(|(id, why)| json!({"id": id, "why": why})).collect();
+    let truncated = ids.len() > MAX_LISTED;
+    ids.truncate(MAX_LISTED);
+    let mut out = json!({
+        "made": made, "updated": updated, "skipped": skipped.len(), "skipped_by_reason": reasons, "skipped_list": listed,
+        "courtyards_filled": courtyards, "defaulted_height": found.defaulted,
+        "outlines_replaced": found.replaced, "outlines_kept": found.kept, "pieces": pieces_made, "pieces_of": cut_buildings,
+        "entrances": entrances_placed, "entrances_by_kind": by_kind, "entrances_unplaced": entrances_unplaced.len(),
+        "entrances_unplaced_list": entrances_unplaced.iter().take(20).collect::<Vec<_>>(), "entrances_dropped": entrances_dropped,
+        "ids": ids, "ids_truncated": truncated,
+        "attribution": OSM_CREDIT,
+    });
+    if let Some(d) = detail_report {
+        out["detail"] = d;
+    }
+    Ok(out)
+}
+
+/// The box a fetch is for: `bbox`, or `radius` metres each way round the project's origin (`DEFAULT_FETCH_RADIUS_M` when neither is
+/// given), and small enough. The project must be placed, as what is fetched is placed in it.
+fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
+    use crate::geo::{Bbox, DEFAULT_FETCH_RADIUS_M};
+    let origin = crate::geo::Projector::of(m).and_then(|p| p.origin()).map_err(|why| bad(c, why))?;
+    let bbox = match (p.get("bbox").filter(|v| !v.is_null()), p.get("radius").filter(|v| !v.is_null())) {
+        (Some(_), Some(_)) => return Err(bad(c, "give `bbox` or `radius`, not both")),
+        (Some(v), None) => {
+            let b: Option<Vec<f64>> = v.as_array().filter(|a| a.len() == 4).and_then(|a| a.iter().map(Value::as_f64).collect());
+            match b.as_deref() {
+                Some(&[south, west, north, east]) => Bbox::new(south, west, north, east).map_err(|why| bad(c, why))?,
+                _ => return Err(bad(c, format!("`bbox` is [south, west, north, east] in degrees, got {v}"))),
+            }
+        }
+        (None, radius) => {
+            let r = match radius {
+                None => DEFAULT_FETCH_RADIUS_M,
+                Some(v) => v.as_f64().ok_or_else(|| bad(c, format!("`radius` is a distance in metres, got {v}")))?,
+            };
+            Bbox::around(origin.0, origin.1, r).map_err(|why| bad(c, why))?
+        }
+    };
+    bbox.check_area().map_err(|why| bad(c, why))?;
+    Ok(bbox)
+}
+
+fn fetch_osm(s: &mut Session, p: &Value) -> R {
+    let c = "fetch_osm";
+    only(c, p, &["bbox", "radius", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    // Asking is not enough for these: neither may make this machine reach the network.
+    if s.no_files || s.read_only.is_some() {
+        return Err(bad(c, "a Co-Work guest and a session that may only read never fetch: the project's owner imports from OpenStreetMap"));
+    }
+    let Some(geo) = s.geo.clone() else {
+        return Err(bad(
+            c,
+            "this BIMCraft has no network access built in: fetch the Overpass JSON elsewhere (Overpass Turbo, or the desktop app) and \
+             give it to `import_osm` as `data`",
+        ));
+    };
+    // What goes on to the import, checked now, by importing nothing: a refusal should not cost a fetch.
+    let mut forward = serde_json::Map::new();
+    for key in ["level", "level_height", "default_height", "parts", "entrances", "detail", "replace"] {
+        if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
+            forward.insert(key.into(), v.clone());
+        }
+    }
+    let mut check = forward.clone();
+    check.insert("data".into(), json!({"elements": []}));
+    import_osm(s, &Value::Object(check)).map_err(|why| why.replacen("import_osm", c, 1))?;
+    let bbox = fetch_bbox(c, p, &s.model)?;
+    let layers = crate::geo::Layers { parts: flag_or(c, p, "parts", true)?, entrances: flag_or(c, p, "entrances", true)? };
+    let query = crate::geo::overpass_query(&bbox, layers);
+    let reply = geo.overpass(&bbox, &query).map_err(|why| bad(c, why))?;
+    if reply.text.len() as u64 > MAX_FILE {
+        return Err(bad(c, format!("the reply is too large ({} bytes)", reply.text.len())));
+    }
+    let bytes = reply.text.len();
+    forward.insert("data".into(), json!(reply.text));
+    let mut out = import_osm(s, &Value::Object(forward)).map_err(|why| why.replacen("import_osm", c, 1))?;
+    out["fetched"] = json!({"bbox": bbox.as_array(), "area_km2": bbox.area_km2(), "bytes": bytes, "cached": reply.cached, "query": query});
+    out["attribution"] = json!(geo.attribution("osm"));
+    Ok(out)
+}
+
+/// The number the text of a mass's parameter `key` holds, if it holds one.
+fn param_number(ms: &Mass, key: &str) -> Option<f64> {
+    ms.params.get(key)?.as_str()?.trim().replace(',', ".").parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+/// How high a roof peaks over its base: its highest point less its base.
+fn roof_peak(m: &Model, r: &Roof) -> Result<f64, String> {
+    let base = m.elevation(r.level) + r.offset;
+    let top = m.roof_faces(r)?.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(f64::MIN, f64::max);
+    if top.is_finite() { Ok(top - base) } else { Err("it has no slopes".into()) }
+}
+
+/// OpenStreetMap's credit, as `import_osm` says it and the project keeps it.
+const OSM_CREDIT: &str =
+    "Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright";
+/// The project parameter, on the project's information, that keeps the credits of data brought into the project.
+const DATA_ATTRIBUTION: &str = "Data Attribution";
+
+/// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
+/// it names `who` already; what else it says stays.
+fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+    declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
+    let id = match m.project_info() {
+        Some((id, _)) => id,
+        None => m.insert(Element::ProjectInfo(crate::project_info::ProjectInfo::default())),
+    };
+    let Some(Element::ProjectInfo(info)) = m.elements.get_mut(id) else { return Err("the project's information is gone".into()) };
+    let had = info.params.get(DATA_ATTRIBUTION).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if had.contains(who) {
+        return Ok(());
+    }
+    let text = if had.is_empty() { credit.to_string() } else { format!("{had}; {credit}") };
+    if text.chars().count() > MAX_TEXT {
+        return Err(format!(
+            "the project parameter `{DATA_ATTRIBUTION}` has no room for the data's credit ({MAX_TEXT} characters at most): shorten it"
+        ));
+    }
+    info.params.insert(DATA_ATTRIBUTION.into(), json!(text));
+    Ok(())
+}
+
+/// A text project parameter for `category`, declared if the project has none of the name.
+fn declare_text(m: &mut Model, name: &str, category: &str) -> Result<(), String> {
+    let full = m.parameters.len() >= crate::model::MAX_PROJECT_PARAMETERS;
+    match m.parameters.get_mut(name) {
+        Some(existing) if existing.kind != ParameterKind::Text => Err(format!("the project parameter `{name}` exists and is not text")),
+        Some(existing) => {
+            if !existing.categories.iter().any(|k| k == category) {
+                existing.categories.push(category.into());
+            }
+            Ok(())
+        }
+        None if full => Err("the project has as many parameters as it holds".into()),
+        None => {
+            m.parameters.insert(
+                name.into(),
+                ProjectParameter { kind: ParameterKind::Text, categories: vec![category.into()], ..Default::default() },
+            );
+            Ok(())
+        }
+    }
+}
+
+/// The door type of this size and way of opening: one the project has, else a new one named for it.
+fn door_type_for(m: &mut Model, width: f64, height: f64, operation: Option<crate::model::Operation>) -> String {
+    if let Some((name, _)) =
+        m.types.door.iter().find(|(_, t)| (t.width - width).abs() < 1.0 && (t.height - height).abs() < 1.0 && t.operation == operation)
+    {
+        return name.clone();
+    }
+    let name = format!("OSM {width:.0} x {height:.0}{}", if operation.is_some() { " sliding" } else { "" });
+    m.types.door.entry(name.clone()).or_insert(crate::model::OpeningType { width, height, sill: 0.0, operation });
+    name
+}
+
+/// A door cut into the wall nearest each entrance a mass holds (`OSM Entrances`, `x,y,kind,width,height,door;...`), in the walls
+/// `wall_ids` just made on it, its facade `facade` mm tall: how many were made, and a note for each that could not be.
+fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usize, Vec<String>) {
+    const REACH: f64 = 400.0;
+    const MAX_TYPES: usize = 64;
+    let Some(text) = ms.params.get("OSM Entrances").and_then(Value::as_str) else { return (0, Vec::new()) };
+    let (mut made, mut notes) = (0usize, Vec::new());
+    let mut on_wall: Vec<(Id, f64, f64)> = Vec::new();
+    for entry in text.split(';').filter(|e| !e.trim().is_empty()) {
+        let f: Vec<&str> = entry.split(',').collect();
+        let number = |i: usize| f.get(i).and_then(|t| t.trim().parse::<f64>().ok()).filter(|x| x.is_finite());
+        let (Some(x), Some(y)) = (number(0), number(1)) else {
+            notes.push(format!("an entrance (`{}`) has no place: no door", entry.chars().take(40).collect::<String>()));
+            continue;
+        };
+        if x.abs() > MAX_COORD || y.abs() > MAX_COORD {
+            continue;
+        }
+        let kind = f.get(2).map(|k| k.trim()).filter(|k| !k.is_empty()).unwrap_or("yes");
+        let opening = f.get(5).map(|d| d.trim()).unwrap_or("");
+        let height = number(4).filter(|h| (1800.0..=3500.0).contains(h)).unwrap_or(2100.0);
+        let width = number(3).filter(|w| (600.0..=4000.0).contains(w)).unwrap_or(if kind == "main" { 1000.0 } else { 900.0 });
+        if facade < height + 100.0 {
+            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: the facade is lower than a door of {height:.0} mm"));
+            continue;
+        }
+        // The wall nearest it, within reach.
+        let at = P2(x, y);
+        let nearest = wall_ids
+            .iter()
+            .filter_map(|id| match s.model.elements.get(*id) {
+                Some(Element::Wall(w)) => Some((*id, w.start, w.end, geom::dist_to_segment(at, w.start, w.end))),
+                _ => None,
+            })
+            .filter(|(.., d)| *d <= REACH)
+            .min_by(|a, b| a.3.total_cmp(&b.3));
+        let Some((wall_id, start, end, _)) = nearest else {
+            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: no wall near it"));
+            continue;
+        };
+        let length = start.dist(end);
+        if length < width + 100.0 {
+            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: its wall is shorter than the door"));
+            continue;
+        }
+        let along = (at - start).dot((end - start).unit()).clamp(width / 2.0 + 50.0, length - width / 2.0 - 50.0);
+        if on_wall.iter().any(|(id, o, w)| *id == wall_id && (o - along).abs() < (w + width) / 2.0) {
+            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: it overlaps another on its wall"));
+            continue;
+        }
+        let operation = (opening == "sliding").then_some(crate::model::Operation::Sliding);
+        if s.model.types.door.len() >= MAX_TYPES + 8 {
+            notes.push("the project has as many door types as a shell makes: no more doors".into());
+            break;
+        }
+        if declare_text(s.model_mut(), "OSM Entrance", "door").and_then(|_| declare_text(s.model_mut(), "OSM Door", "door")).is_err() {
+            notes.push("the project's parameters `OSM Entrance` and `OSM Door` are not text: no doors".into());
+            break;
+        }
+        let type_name = door_type_for(s.model_mut(), width, height, operation);
+        match door(s, &json!({"wall": wall_id, "offset": along, "type": type_name, "mark": kind})) {
+            Ok(v) => {
+                if let Some(Element::Door(d)) = v["id"].as_u64().and_then(|id| s.model_mut().elements.get_mut(id)) {
+                    d.params.insert("OSM Entrance".into(), json!(kind));
+                    if !opening.is_empty() {
+                        d.params.insert("OSM Door".into(), json!(opening.chars().take(64).collect::<String>()));
+                    }
+                }
+                on_wall.push((wall_id, along, width));
+                made += 1;
+            }
+            Err(why) => notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: {why}")),
+        }
+    }
+    (made, notes)
+}
+
+fn building_shell(s: &mut Session, p: &Value) -> R {
+    let c = "building_shell";
+    only(c, p, &["ids", "id", "storeys", "storey_height", "walls", "floors", "roof", "doors", "shape", "angle", "height", "orientation"])?;
+    let ids = ids_param(c, &s.model, p)?;
+    if ids.is_empty() {
+        return Err(bad(c, "`ids` [id, …] is required: the masses to build a shell for"));
+    }
+    if ids.len() > MAX_SHELL {
+        return Err(bad(c, format!("{} masses is more than the {MAX_SHELL} one command makes shells for: give fewer `ids`", ids.len())));
+    }
+    if let Some(not) = ids.iter().find(|id| !matches!(s.model.elements.get(id), Some(Element::Mass(_)))) {
+        return Err(bad(c, format!("{not} isn't a mass")));
+    }
+    let (walls, floors, roof) = (flag_or(c, p, "walls", true)?, flag_or(c, p, "floors", true)?, flag_or(c, p, "roof", true)?);
+    let doors = flag_or(c, p, "doors", true)?;
+    let storeys = match num(c, p, "storeys")? {
+        None => None,
+        Some(n) if n.fract() == 0.0 && (1.0..=massing::MAX_STOREYS as f64).contains(&n) => Some(n as usize),
+        Some(n) => return Err(bad(c, format!("`storeys` is a whole number from 1 to {}, not {n}", massing::MAX_STOREYS))),
+    };
+    let above_zero = |key: &str, what: &str| -> Result<Option<f64>, String> {
+        match num(c, p, key)? {
+            Some(x) if x <= 0.0 => Err(bad(c, format!("`{key}` is {what} above 0, not {x}"))),
+            other => Ok(other),
+        }
+    };
+    let storey_height = above_zero("storey_height", "a height in mm")?;
+    let height = above_zero("height", "a height in mm")?;
+    let angle = match num(c, p, "angle")? {
+        Some(a) if !(a > 0.0 && a < 90.0) => return Err(bad(c, format!("`angle` is a slope in degrees above 0 and below 90, not {a}"))),
+        other => other,
+    };
+    let orientation = match string(c, p, "orientation")? {
+        Some(o) if o != "along" && o != "across" => return Err(bad(c, format!("`orientation` is \"along\" or \"across\", not \"{o}\""))),
+        other => other,
+    };
+    let shape = string(c, p, "shape")?;
+    // The masses that have walls, floors or a roof made by face already.
+    let held: BTreeSet<Guid> = s.model.elements.values().filter_map(|e| massing::face_of(e).map(|(mass, _)| mass)).collect();
+    let (mut made, mut skipped, mut notes) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut wall_count, mut floor_count, mut roof_count, mut door_count) = (0, 0, 0, 0);
+    for id in ids {
+        if held.contains(&s.model.guid(id)) {
+            skipped.push(
+                json!({"mass": id, "why": "it has walls, floors or a roof made by face already: `update_by_face` makes them follow it"}),
+            );
+            continue;
+        }
+        let (mass, ms) = mass_of(c, &s.model, &json!({"mass": id}))?;
+        let (bottom, top) = s.model.span(ms.level, ms.base_offset, ms.top_level, ms.height);
+        let facade = top - bottom;
+        let mut mine: Vec<String> = Vec::new();
+        let mut report = json!({"mass": id});
+        let mut wall_ids: Vec<Id> = Vec::new();
+        if walls {
+            // Where the cut of a building with courtyards was made there is no wall: the piece goes on into the next.
+            let cut: Vec<usize> = ms
+                .params
+                .get("OSM Cut Edges")
+                .and_then(Value::as_str)
+                .map(|t| t.split(',').filter_map(|n| n.trim().parse().ok()).collect())
+                .unwrap_or_default();
+            let mut q = json!({"mass": mass});
+            if !cut.is_empty() {
+                let (ring, crown) = (ms.footprint(), ms.top_ring());
+                let faces: Vec<usize> = (0..ring.len()).filter(|f| !cut.contains(f) && massing::plumb(&ring, &crown, *f)).collect();
+                q["faces"] = json!(faces);
+            }
+            match wall_by_face(s, &q) {
+                Ok(v) => {
+                    let n = v["ids"].as_array().map_or(0, Vec::len);
+                    wall_count += n;
+                    report["walls"] = json!(n);
+                    wall_ids = v["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+                    if doors {
+                        let made = shell_doors(s, &ms, &wall_ids, facade);
+                        door_count += made.0;
+                        report["doors"] = json!(made.0);
+                        mine.extend(made.1);
+                    }
+                }
+                Err(why) => mine.push(why.replacen("wall_by_face", "walls", 1)),
+            }
+        }
+        if floors {
+            // The storeys: as told, else the levels OSM gave, else the height over a storey; spaced as told, else evenly.
+            let tagged = param_number(&ms, "OSM Levels").map(f64::round).filter(|n| (1.0..=massing::MAX_STOREYS as f64).contains(n));
+            let (n, rise) = match (storeys, tagged.map(|n| n as usize)) {
+                (Some(n), _) | (None, Some(n)) => (n, storey_height.unwrap_or(facade / n as f64)),
+                (None, None) => {
+                    let rise = storey_height.unwrap_or(3000.0);
+                    (((facade / rise).round() as usize).max(1), rise)
+                }
+            };
+            if n > massing::MAX_STOREYS || !(rise.is_finite() && rise > 0.0 && rise <= MAX_COORD) {
+                return Err(bad(c, format!("mass {id}: {n} storeys {rise} mm apart: raise `storey_height` or give `storeys`")));
+            }
+            for k in 0..n {
+                let q = json!({"boundary": ms.footprint(), "level": ms.level, "offset": ms.base_offset + k as f64 * rise});
+                let made_floor = floor(s, &q)?;
+                mark(s, &made_floor["id"], massing::FACE, json!({"mass": mass, "face": {"storey": k, "rise": rise}}));
+            }
+            floor_count += n;
+            report["floors"] = json!(n);
+            report["rise"] = json!(rise);
+        }
+        if roof {
+            let (level, offset) = ms.top_face();
+            let ring = ms.top_ring();
+            let tag =
+                shape.clone().or_else(|| ms.params.get("OSM Roof Shape").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+            let across = orientation.clone().or_else(|| ms.params.get("OSM Roof Orientation").and_then(Value::as_str).map(str::to_string));
+            let mut plan = crate::shell::plan(&ring, &tag, across.as_deref().unwrap_or(""));
+            if plan.shape != crate::shell::Shape::Flat && ring.len() > crate::model::MAX_ROOF_POINTS {
+                plan.notes.push(format!(
+                    "its footprint has {} corners, more than the {} a pitched roof holds: a flat roof",
+                    ring.len(),
+                    crate::model::MAX_ROOF_POINTS
+                ));
+                plan = crate::shell::Plan { shape: crate::shell::Shape::Flat, gables: Vec::new(), notes: plan.notes };
+            }
+            let trial = |slope: f64, gables: &[usize]| Roof {
+                type_name: String::new(),
+                level,
+                boundary: ring.clone(),
+                courtyards: Vec::new(),
+                slope,
+                overhang: 0.0,
+                gable: false,
+                gables: gables.to_vec(),
+                no_slope: Vec::new(),
+                slopes: Vec::new(),
+                offset,
+                openings: Vec::new(),
+                join: None,
+                extrusion: None,
+                sketch: Vec::new(),
+                params: Default::default(),
+                shape: Default::default(),
+                framing: None,
+                imported: None,
+            };
+            let mut slope = 0.0;
+            if plan.shape != crate::shell::Shape::Flat {
+                let wanted_angle = angle.or_else(|| param_number(&ms, "OSM Roof Angle")).filter(|a| *a > 0.0 && *a < 90.0);
+                let wanted_height = height.or_else(|| param_number(&ms, "OSM Roof Height")).filter(|h| *h > 0.0);
+                // Laid out once at 45 degrees: it shows whether the footprint takes the roof, and how high it peaks (in proportion to the slope's tangent).
+                match roof_peak(&s.model, &trial(45.0, &plan.gables)) {
+                    Ok(peak45) => {
+                        slope = match (wanted_angle, wanted_height) {
+                            (Some(a), _) => a,
+                            (None, Some(h)) if peak45 > 1e-6 => (h / peak45).atan().to_degrees(),
+                            _ => crate::shell::DEFAULT_SLOPE,
+                        };
+                        if slope > crate::model::MAX_SLOPE {
+                            plan.notes
+                                .push(format!("a roof of that height needs a slope of {slope:.0}°: cut to {}°", crate::model::MAX_SLOPE));
+                            slope = crate::model::MAX_SLOPE;
+                        }
+                    }
+                    Err(why) => plan.notes.push(format!("a pitched roof does not fit this footprint ({why}): a flat roof")),
+                }
+            }
+            let gables = if slope > 0.0 { plan.gables.clone() } else { Vec::new() };
+            let mut q = json!({"boundary": ring, "level": level, "offset": offset, "slope": slope, "overhang": 0});
+            if !gables.is_empty() {
+                q["gables"] = json!(gables);
+            }
+            let made_roof = self::roof(s, &q)?;
+            mark(s, &made_roof["id"], massing::FACE, json!({"mass": mass, "face": "top"}));
+            // The walls at a gabled roof's upright ends rise into its gable: their tops follow the roof's underside.
+            if !gables.is_empty()
+                && let Some(roof_id) = made_roof["id"].as_u64()
+            {
+                let roof_guid = s.model.guid(roof_id);
+                for id in &wall_ids {
+                    let on_gable = matches!(s.model.elements.get(*id).and_then(massing::face_of), Some((_, massing::Face::Edge(f))) if gables.contains(&f));
+                    if on_gable && let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) {
+                        w.attach_top = Some(roof_guid);
+                    }
+                }
+            }
+            roof_count += 1;
+            report["roof"] = made_roof["id"].clone();
+            report["slope"] = json!(slope);
+            report["shape"] = json!(if slope == 0.0 {
+                "flat"
+            } else if gables.is_empty() {
+                "hipped"
+            } else {
+                "gabled"
+            });
+            mine.extend(plan.notes);
+        }
+        notes.extend(mine.iter().map(|n| format!("mass {id}: {n}")));
+        report["notes"] = json!(mine);
+        made.push(report);
+    }
+    Ok(
+        json!({"shells": made, "walls": wall_count, "floors": floor_count, "roofs": roof_count, "doors": door_count, "skipped": skipped, "notes": notes}),
+    )
+}
+
+/// Element `id`, made by face from a mass, as that mass has it now: what it becomes and whether that is any change; or why it cannot
+/// follow (its face is gone, or the mass). None when it was not made by face.
+fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
+    let (e, (mass, face)) = m.elements.get(id).and_then(|e| Some((e, massing::face_of(e)?)))?;
+    let mut now = e.clone();
+    Some(match m.elements.get(mass) {
+        Some(Element::Mass(ms)) => match massing::follow(&mut now, ms, m.elements.id(mass).unwrap_or_default(), face) {
+            Ok(()) => {
+                let changed = now != *e;
+                Ok((now, changed))
+            }
+            Err(why) => Err(format!("{} {id} {why}", e.category())),
+        },
+        _ => Err(format!("{} {id} was made from mass {mass}, which isn't there", e.category())),
+    })
+}
+
 fn update_by_face(s: &mut Session, p: &Value) -> R {
     let c = "update_by_face";
     let m = &s.model;
@@ -14883,15 +16481,11 @@ fn update_by_face(s: &mut Session, p: &Value) -> R {
     }
     let (mut changed, mut same, mut gone) = (Vec::new(), Vec::new(), Vec::new());
     for id in ids {
-        let Some((e, (mass, face))) = m.elements.get(id).and_then(|e| Some((e, massing::face_of(e)?))) else { continue };
-        let mut now = e.clone();
-        match m.elements.get(mass) {
-            Some(Element::Mass(ms)) => match massing::follow(&mut now, ms, m.elements.id(mass).unwrap_or_default(), face) {
-                Ok(()) if now == *e => same.push(id),
-                Ok(()) => changed.push((id, now)),
-                Err(why) => gone.push(format!("{} {id} {why}", e.category())),
-            },
-            _ => gone.push(format!("{} {id} was made from mass {mass}, which isn't there", e.category())),
+        match follow_one(m, id) {
+            Some(Ok((_, false))) => same.push(id),
+            Some(Ok((now, true))) => changed.push((id, now)),
+            Some(Err(why)) => gone.push(why),
+            None => {}
         }
     }
     if !gone.is_empty() {
@@ -15553,6 +17147,9 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
     })?;
+    if f.is_title_block() {
+        return Err(bad(c, format!("family `{family}` is a title block's: put it on a sheet with `title_block {{sheet, type}}`")));
+    }
     if !f.is_annotation() {
         return Err(bad(
             c,
@@ -18647,6 +20244,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             attach_top: Some(roof_guid),
             attach_base: Some(host),
             room_bounding: true,
+            room_area: None,
             join: true,
             curtain: None,
             panel_of: None,
@@ -18726,7 +20324,7 @@ fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Opt
 /// `sketch`: lines drawn in any order, solved into one outline (counter-clockwise) and its holes (clockwise), as
 /// `sketch.rs` solves them, and the lines, to keep; None when it isn't given. Given with `boundary` or `holes` (the key the
 /// element's holes go by), it's refused. A line given an `id` keeps that of the line of `old` it names.
-fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
+pub(crate) fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
     let Some(lines) = sketch_param(c, p, "sketch", old)? else { return Ok(None) };
     if ["boundary", holes].iter().any(|k| !k.is_empty() && !absent(p.get(*k))) {
         return Err(bad(c, format!("give the outline as `sketch` or `boundary` (with `{holes}`), not both")));
@@ -18741,7 +20339,7 @@ fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Optio
 /// out, and the points a millimetre from the one before, so a click twice on a corner is one. Whether it is simple, no edge
 /// across another or along it, [`Model::check_edits`] says after the command (`modify` is held to it too); fewer than
 /// three points, or no area, [`Model::check`] refuses.
-fn ring(given: Vec<P2>) -> Vec<P2> {
+pub(crate) fn ring(given: Vec<P2>) -> Vec<P2> {
     let mut r: Vec<P2> = Vec::with_capacity(given.len());
     for q in given {
         if r.last().is_none_or(|l| l.dist(q) > TOL) {
@@ -18848,6 +20446,13 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
+    }
+    // A scope box is a rectangle, so that the sections on it stand square to its faces: it has no sketch.
+    if let Element::ScopeBox(_) = &e {
+        return Err(bad(
+            c,
+            format!("{id} is a scope box, a rectangle with no sketch: move its edges (`scope_box_edge`, or Align), or move or turn it"),
+        ));
     }
     // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
@@ -19358,10 +20963,12 @@ fn section(s: &mut Session, p: &Value) -> R {
         near,
         depth,
         crop: None,
+        crop_visible: true,
         reference: None,
         mark: None,
         graphics: Graphics::default(),
         underlay: None,
+        scope_box: None,
     };
     let heading_text = m.section_heading_text(&v);
     let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
@@ -19449,10 +21056,12 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             near,
             depth,
             crop: None,
+            crop_visible: true,
             reference: Some([line.0, line.1]),
             mark: None,
             graphics: Graphics::default(),
             underlay: None,
+            scope_box: None,
         };
         let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
@@ -19502,10 +21111,12 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 near,
                 depth,
                 crop: None,
+                crop_visible: true,
                 reference: None,
                 mark: None,
                 graphics: Graphics::default(),
                 underlay: None,
+                scope_box: None,
             };
             let heading_text = m.elevation_heading_text(&v);
             (m.insert(Element::Elevation(v)), name, number, heading_text)
@@ -19794,7 +21405,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "elevations support only `mode: duplicate`; annotation copying and dependent elevations aren't supported"));
     }
     let from = m.plan_view(view);
-    if mode == "dependent" && from.is_some_and(|v| v.parent.is_some()) {
+    if mode == "dependent" && from.is_some_and(|v| v.parent.is_some() && !v.primary) {
         return Err(bad(c, format!("{} is a dependent view, which has none of its own: make it of its parent", view_title(m, view))));
     }
     let name = match string(c, p, "name")? {
@@ -19836,13 +21447,22 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let new = PlanView {
         level,
         name: name.clone(),
+        primary: false,
+        ceiling: false,
         view_range: if dependent { Default::default() } else { view_range },
         crop: m.crop_of(view),
+        crop_visible: true,
         graphics: if dependent { Graphics::default() } else { graphics },
         parent: dependent.then_some(source),
         section_box: section_box && !dependent,
         // Its underlay as the view's own: a duplicate shows what the source does under it.
         underlay: crate::underlay::of(m, view).cloned(),
+        // Cropped to the source's scope box, as Revit's duplicates and dependents are.
+        scope_box: match held {
+            Some(Element::Level(l)) => l.view_scope_box,
+            Some(Element::PlanView(v)) => v.scope_box,
+            _ => None,
+        },
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
     let notes: Vec<Element> =
@@ -19872,7 +21492,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
 /// An error unless view `view` is no dependent view: it follows its parent in its view range and graphics (`what` it was
 /// asked to change among them).
 fn not_dependent(c: &str, m: &Model, view: impl Key, what: &str) -> Result<(), String> {
-    match m.plan_view(view).and_then(|v| v.parent) {
+    match m.plan_view(view).filter(|v| !v.primary).and_then(|v| v.parent) {
         Some(p) => Err(bad(
             c,
             format!(
@@ -20124,7 +21744,7 @@ fn stair_display(s: &mut Session, p: &Value) -> R {
     let given: Vec<(&str, &Value)> =
         ["below", "same", "above"].into_iter().filter_map(|k| p.get(k).filter(|v| !v.is_null()).map(|v| (k, v))).collect();
     if by_type || !given.is_empty() {
-        own_to_set(c, &s.model, view, Group::Categories, "stair display")?;
+        own_to_set(c, &s.model, view, Group::Stairs, "stair display")?;
     }
     if by_type {
         change_graphics(s, view, |g| g.stairs = None);
@@ -20155,39 +21775,164 @@ fn view_title(m: &Model, id: impl Key) -> String {
 
 fn new_sheet(s: &mut Session, p: &Value) -> R {
     let c = "sheet";
+    only(c, p, &["number", "name", "size", "orientation", "title_block", "params"])?;
     let m = &s.model;
     let number = match string(c, p, "number")? {
         Some(n) => n,
         None => {
-            let taken: BTreeSet<&str> = m
-                .elements
-                .values()
-                .filter_map(|e| match e {
-                    Element::Sheet(sh) => Some(sh.number.as_str()),
-                    _ => None,
-                })
-                .collect();
+            let taken: BTreeSet<&str> = m.rare("sheet").into_iter().filter_map(|id| m.sheet(id).map(|sh| sh.number.as_str())).collect();
             (101..).map(|n| format!("A{n}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
         }
     };
     let name = string(c, p, "name")?.unwrap_or_else(|| m.language.word(msg!("Unnamed")).into());
+    let sized = p.get("size").is_some_and(|v| !v.is_null()) || p.get("orientation").is_some_and(|v| !v.is_null());
     let size = string(c, p, "size")?.map_or_else(|| "A3".into(), |z| z.trim().to_ascii_uppercase());
     let orientation = match p.get("orientation") {
         Some(v) if !matches!(v, Value::Null) => sheet_orientation(c, v)?,
         _ => SheetOrientation::Landscape,
     };
-    let title_block = match p.get("title_block") {
-        v if absent(v) => String::new(),
-        Some(v) => sheet_title_block(c, v)?,
-        None => String::new(),
+    let params: BTreeMap<String, Value> = match p.get("params") {
+        None | Some(Value::Null) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`params` is {{parameter: value}}, not {v}"))),
     };
-    let fields = match p.get("fields") {
-        v if absent(v) => BTreeMap::new(),
-        Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
-        None => BTreeMap::new(),
+    let which = TitleChoice::of(c, p.get("title_block"))?;
+    let sheet = Sheet { number: number.clone(), name, size, orientation, params, ..Sheet::default() };
+    let paper = sheet.paper().filter(|_| sized);
+    let id = s.model_mut().insert(Element::Sheet(sheet));
+    let placed = put_title_block(s.model_mut(), id, which, paper).map_err(|e| bad(c, e))?;
+    Ok(json!({"id": id, "number": number, "title_block": placed}))
+}
+
+/// What `sheet`'s `title_block` and `title_block`'s `type` say: the project's first title block family (left out, "" or
+/// true), none (`none`, or false), or a family by name, and a type of it (`Family: Type`).
+enum TitleChoice {
+    First,
+    None,
+    Named(String, Option<String>),
+}
+
+impl TitleChoice {
+    fn of(c: &str, v: Option<&Value>) -> Result<TitleChoice, String> {
+        match v {
+            None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(TitleChoice::First),
+            Some(Value::Bool(false)) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if crate::titleblock::means_none(n) => Ok(TitleChoice::None),
+            Some(Value::String(n)) if n.trim().is_empty() => Ok(TitleChoice::First),
+            Some(Value::String(n)) => Ok(match n.split_once(':') {
+                Some((f, t)) if !t.trim().is_empty() => TitleChoice::Named(f.trim().to_string(), Some(t.trim().to_string())),
+                _ => TitleChoice::Named(n.trim().trim_end_matches(':').trim().to_string(), None),
+            }),
+            Some(v) => Err(bad(c, format!("a title block is \"Family: Type\", a family's name, or \"none\" (or false), not {v}"))),
+        }
+    }
+}
+
+/// Sheet `sheet` given the title block `which` says at its paper's origin, in place of the one it has (keeping its values
+/// the new one has a parameter for), or none: of `paper` where that's given, the family's type of that paper, made where it
+/// has none. A project with no title block family gets the Default Title Block for [`TitleChoice::First`]. What it has now,
+/// `Family: Type`, or null.
+fn put_title_block(m: &mut Model, sheet: Id, which: TitleChoice, paper: Option<P2>) -> Result<Value, String> {
+    use crate::family::title_block as tb;
+    let had = m.title_block_on(sheet).map(|(id, a)| (id, a.params.clone()));
+    let (family, ty) = match which {
+        TitleChoice::None => {
+            if let Some((id, _)) = had {
+                m.elements.remove(id);
+            }
+            return Ok(Value::Null);
+        }
+        TitleChoice::Named(family, ty) => {
+            let f = m.families.get(&family).ok_or_else(|| {
+                let there: Vec<&str> = m.families.iter().filter(|(_, f)| f.is_title_block()).map(|(n, _)| n.as_str()).collect();
+                format!("there's no title block family `{family}` (there are: {})", there.join(", "))
+            })?;
+            if !f.is_title_block() {
+                return Err(format!("family `{family}` isn't a title block's"));
+            }
+            if let Some(t) = &ty
+                && !f.types.contains_key(t)
+            {
+                let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+                return Err(format!("title block `{family}` has no type `{t}` (there are: {})", names.join(", ")));
+            }
+            (family, ty)
+        }
+        TitleChoice::First => {
+            let default = m.language.word(tb::DEFAULT).to_string();
+            let first = m
+                .families
+                .get_key_value(&default)
+                .filter(|(_, f)| f.is_title_block())
+                .map(|(n, _)| n.clone())
+                .or_else(|| m.families.iter().find(|(_, f)| f.is_title_block()).map(|(n, _)| n.clone()));
+            match first {
+                Some(n) => (n, None),
+                None => {
+                    let (name, f) = tb::default_family(m)?;
+                    let mut named = name.clone();
+                    let mut k = 2;
+                    while m.families.contains_key(&named) {
+                        named = format!("{name} {k}");
+                        k += 1;
+                    }
+                    m.families.insert(named.clone(), f);
+                    (named, None)
+                }
+            }
+        }
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
-    Ok(json!({"id": id, "number": number}))
+    let ty = match (ty, paper) {
+        (Some(t), _) => t,
+        (None, Some(paper)) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            match tb::type_of_paper(f, paper) {
+                Some(t) => t,
+                None => {
+                    let size = m.sheet(sheet).map(|sh| sh.size.clone()).unwrap_or_default();
+                    let mut f = f.clone();
+                    let t = tb::add_paper_type(&mut f, paper, &tb::type_name(&size, paper));
+                    f.check(&|_| true)?;
+                    m.families.insert(family.clone(), f);
+                    t
+                }
+            }
+        }
+        (None, None) => {
+            let f = m.families.get(&family).ok_or("the title block family went")?;
+            // The type of the standard's paper, else the first.
+            let size = m.standard().default_sheet_size();
+            crate::model::paper(size)
+                .and_then(|p| tb::type_of_paper(f, p))
+                .or_else(|| f.types.keys().next().cloned())
+                .ok_or_else(|| format!("title block `{family}` has no type"))?
+        }
+    };
+    let f = m.families.get(&family).ok_or("the title block family went")?;
+    let params: BTreeMap<String, Value> = had
+        .as_ref()
+        .map(|(_, p)| p.iter().filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+    let a = crate::model::Annotation {
+        view: m.guid(sheet),
+        family: family.clone(),
+        type_name: ty.clone(),
+        at: P2(0.0, 0.0),
+        angle: 0.0,
+        mirrored: false,
+        params,
+    };
+    match had {
+        Some((id, _)) => {
+            if let Some(e) = m.elements.get_mut(id) {
+                *e = Element::Annotation(a);
+            }
+        }
+        None => {
+            m.insert(Element::Annotation(a));
+        }
+    }
+    Ok(json!(format!("{family}: {ty}")))
 }
 
 /// A sheet's `orientation` as `sheet` and `modify` take it: `landscape` (the default) or `portrait`.
@@ -20203,265 +21948,103 @@ fn sheet_orientation(c: &str, v: &Value) -> Result<SheetOrientation, String> {
     }
 }
 
-/// A sheet's `title_block` as `sheet` and `modify` take it: `""` or true the built-in one, `none` in any case or false none
-/// at all ([`crate::titleblock::NONE`]), else the name of a title block of the project's (`Model::check` sees it's there).
-fn sheet_title_block(c: &str, v: &Value) -> Result<String, String> {
-    use crate::titleblock::{NONE, means_none};
-    match v {
-        Value::Bool(true) => Ok(String::new()),
-        Value::Bool(false) => Ok(NONE.into()),
-        Value::String(n) if means_none(n) => Ok(NONE.into()),
-        Value::String(n) => Ok(n.trim().to_string()),
-        _ => Err(bad(
-            c,
-            format!("`title_block` is a title block's name, \"\" (or true) for the built-in one or \"{NONE}\" (or false), not {v}"),
-        )),
-    }
-}
-
-/// `v`, fields' values by key (`{KEY: text or null}`), over `old`: each key uppercase, a null taking the key's value away.
-fn field_values(c: &str, key: &str, v: &Value, old: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
-    let o = v.as_object().ok_or_else(|| bad(c, format!("`{key}` is {{KEY: text or null}}, not {v}")))?;
-    let mut out = old.clone();
-    for (k, x) in o {
-        if !crate::titleblock::valid_key(k) {
-            return Err(bad(c, format!("`{k}` isn't a field's key: letters, digits and `_`, starting with a letter")));
-        }
-        let k = k.to_ascii_uppercase();
-        match x {
-            Value::Null => {
-                out.remove(&k);
-            }
-            Value::String(t) => {
-                out.insert(k, t.clone());
-            }
-            Value::Number(n) => {
-                out.insert(k, n.to_string());
-            }
-            _ => return Err(bad(c, format!("`{key}`'s `{k}` is text, or null to clear it, not {x}"))),
-        }
-    }
-    Ok(out)
-}
-
-fn title_values(s: &mut Session, p: &Value) -> R {
-    let c = "title_values";
-    only(c, p, &["values"])?;
-    match p.get("values") {
-        v if absent(v) => {}
-        Some(Value::Object(given)) => {
-            // A field of the project's information (CLIENT, PROJECT_NUMBER, …) goes to it, where title blocks read it; any other
-            // key is a title value.
-            let (mut info, mut rest) = (Vec::new(), Map::new());
-            for (k, v) in given {
-                match (crate::project_info::field_of_key(k), v) {
-                    (Some(f), Value::Null) => info.push((f, String::new())),
-                    (Some(f), Value::String(t)) => info.push((f, t.trim().to_string())),
-                    (Some(_), v) => return Err(bad(c, format!("`values`: `{k}` is text or null, not {v}"))),
-                    (None, v) => {
-                        rest.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            let values = field_values(c, "values", &Value::Object(rest), &s.model.title_values)?;
-            if values != s.model.title_values {
-                s.model_mut().title_values = values;
-            }
-            for (f, v) in info {
-                if s.model.project_info().and_then(|(_, i)| i.get(f)).unwrap_or("") != v {
-                    s.model_mut().set_info(f, v);
-                }
-            }
-        }
-        Some(v) => {
-            field_values(c, "values", v, &s.model.title_values)?;
-        }
-        None => {}
-    }
-    let mut all = s.model.title_values.clone();
-    all.extend(s.model.info_title_values().into_iter().filter(|(_, v)| !v.is_empty()));
-    Ok(json!({"values": all}))
-}
-
 fn title_block(s: &mut Session, p: &Value) -> R {
-    use crate::titleblock::{self, TitleBlock};
+    use crate::family::title_block as tb;
     let c = "title_block";
-    only(
-        c,
-        p,
-        &[
-            "name",
-            "like",
-            "starter",
-            "rename",
-            "delete",
-            "path",
-            "units",
-            "width",
-            "height",
-            "font",
-            "drawing_area",
-            "template_border",
-            "sizes",
-            "lines",
-            "fills",
-            "logos",
-            "texts",
-            "fields",
-        ],
-    )?;
-    // A starter, by name: a ready-made title block, its labels in the project's language, to start from.
-    let starter = match string(c, p, "starter")? {
-        None => None,
-        Some(n) => {
-            let made = crate::title_starters::make(&n, s.model.language).ok_or_else(|| {
-                bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", ")))
-            })?;
-            Some((n.trim().to_string(), made))
-        }
-    };
-    let name = match (name_param(c, p, "name")?, &starter) {
-        (Some(name), _) => name,
-        (None, Some((n, _))) => {
-            crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n)).map_or_else(|| n.clone(), str::to_string)
-        }
-        (None, None) => {
-            let auto: Map<String, Value> = titleblock::AUTO.iter().map(|(k, what)| ((*k).to_string(), json!(what))).collect();
-            return Ok(json!({
-                "title_blocks": s.model.title_blocks,
-                "values": s.model.title_values,
-                "auto": auto,
-                "starters": crate::title_starters::names(),
-            }));
-        }
-    };
-    if flag(c, p, "delete")? {
+    only(c, p, &["sheet", "type", "name", "starter", "path", "units", "sizes"])?;
+    // On a sheet: put one there, change it, or take it off.
+    if let Some(v) = p.get("sheet").filter(|v| !v.is_null()) {
         let m = &s.model;
-        if !m.title_blocks.contains_key(&name) {
-            return Err(bad(c, format!("there's no title block `{name}`")));
+        let sheet = match v {
+            Value::String(n) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
+            v => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
+        };
+        if p.get("type").is_none_or(Value::is_null) {
+            return Err(bad(c, "`type` is the title block to put on the sheet, \"Family: Type\", or \"none\" to take it off"));
         }
-        if let Some(sh) = m.elements.values().find_map(|e| match e {
-            Element::Sheet(sh) if sh.title_block == name => Some(sh),
-            _ => None,
-        }) {
-            return Err(bad(c, format!("sheet {} is drawn with `{name}`; give it another title block first", sh.number)));
-        }
-        s.model_mut().title_blocks.remove(&name);
-        prune_images(s.model_mut());
-        return Ok(json!({"deleted": name}));
+        let which = TitleChoice::of(c, p.get("type"))?;
+        let placed = put_title_block(s.model_mut(), sheet, which, None).map_err(|e| bad(c, e))?;
+        let id = s.model.title_block_on(sheet).map(|(id, _)| id);
+        return Ok(json!({"sheet": sheet, "title_block": placed, "id": id}));
     }
-    let m = &s.model;
-    let like = name_param(c, p, "like")?;
-    if starter.is_some() && like.is_some() {
-        return Err(bad(c, "`starter` and `like` both say what to start from; give one"));
-    }
-    let mut t = match (m.title_blocks.get(&name), like, starter) {
-        (Some(_), _, Some(_)) => {
-            return Err(bad(
-                c,
-                format!("there's already a title block `{name}`; give the starter another `name`, or change that one without `starter`"),
-            ));
-        }
-        (Some(t), ..) => t.clone(),
-        (None, Some(like), _) => {
-            m.title_blocks.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no title block `{like}` to start from")))?
-        }
-        (None, None, Some((_, made))) => made,
-        (None, None, None) => TitleBlock::default(),
+    // A starter's family is named for it unless told otherwise.
+    let starter = string(c, p, "starter")?
+        .map(|n| crate::title_starters::names().into_iter().find(|s| s.eq_ignore_ascii_case(n.trim())).map_or(n.clone(), str::to_string));
+    let Some(name) = name_param(c, p, "name")?.or_else(|| starter.clone()) else {
+        let m = &s.model;
+        let families: Map<String, Value> = m
+            .families
+            .iter()
+            .filter(|(_, f)| f.is_title_block())
+            .map(|(n, f)| {
+                let types: Map<String, Value> = f.types.keys().map(|t| (t.clone(), json!(f.paper(t)))).collect();
+                (n.clone(), json!({"types": types}))
+            })
+            .collect();
+        return Ok(json!({
+            "title_blocks": families,
+            "built_in": tb::BUILT_IN.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            "starters": crate::title_starters::names(),
+        }));
     };
+    if s.model.families.contains_key(&name) {
+        return Err(bad(c, format!("there's a family `{name}` already; give another `name`, or change it with `family`")));
+    }
+    // Its papers: each a type; a starter's, those it is for.
+    let listed = starter.as_deref().and_then(|n| crate::title_starters::make(n, s.model.language)).map(|t| t.sizes);
+    let sizes: Vec<String> = match p.get("sizes") {
+        None | Some(Value::Null) => listed.filter(|l| !l.is_empty()).unwrap_or_else(|| vec!["A3".into()]),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(c, format!("`sizes` are papers' names, not {v}"))))
+            .collect::<Result<_, _>>()?,
+        Some(v) => return Err(bad(c, format!("`sizes` is [\"A3\", …], not {v}"))),
+    };
+    let mut papers: Vec<(String, P2)> = Vec::new();
+    for z in sizes.iter().take(crate::titleblock::MAX_SIZES) {
+        let paper = crate::model::paper(z).ok_or_else(|| bad(c, format!("`{z}` isn't a paper size")))?;
+        let n = tb::type_name(z, paper);
+        if !papers.iter().any(|(m, _)| *m == n) {
+            papers.push((n, paper));
+        }
+    }
     let mut notes = Vec::new();
     let mut left_out = BTreeMap::new();
-    if let Some(path) = string(c, p, "path")? {
-        let units = match string(c, p, "units")? {
-            None => None,
-            Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
-            Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
-        };
-        let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
-        notes = read_notes;
-        let titleblock::Read { title_block: read, left_out: out, note } =
-            titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
-        notes.extend(note);
-        if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
-            return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
-        }
-        // The fields it had keep their labels, whose and defaults where the drawing still names them.
-        let fields = read.fields.iter().map(|f| t.field(&f.key).cloned().unwrap_or_else(|| f.clone())).collect();
-        t = TitleBlock {
-            fields,
-            drawing_area: t.drawing_area,
-            template_border: t.template_border,
-            sizes: t.sizes.clone(),
-            logos: t.logos.clone(),
-            ..read
-        };
-        left_out = out;
-    } else if p.get("units").is_some() {
-        return Err(bad(c, "`units` is the unit of the DXF `path` names"));
-    }
-    // What's given goes over it, read as a file reads one: a key it hasn't is an error.
-    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e))?;
-    if let Some(o) = v.as_object_mut() {
-        for key in ["width", "height", "font", "drawing_area", "template_border", "sizes", "lines", "fills", "texts", "fields"] {
-            match p.get(key) {
-                None => {}
-                Some(Value::Null) => {
-                    o.remove(key);
-                }
-                Some(x) => {
-                    o.insert(key.into(), x.clone());
-                }
+    let old = match (starter, string(c, p, "path")?) {
+        (Some(_), Some(_)) => return Err(bad(c, "`starter` or `path`: what the title block is made from, not both")),
+        (Some(n), None) => crate::title_starters::make(&n, s.model.language)
+            .ok_or_else(|| bad(c, format!("there's no starter `{n}`; the starters are {}", crate::title_starters::names().join(", "))))?,
+        (None, Some(path)) => {
+            let units = match string(c, p, "units")? {
+                None => None,
+                Some(u) if u.trim().eq_ignore_ascii_case("auto") => None,
+                Some(u) => Some(cloud::unit(&u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?),
+            };
+            let (bytes, read_notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
+            notes = read_notes;
+            let crate::titleblock::Read { title_block: read, left_out: out, note } =
+                crate::titleblock::read_dxf(&bytes, units).map_err(|e| bad(c, format!("{path}: {e}")))?;
+            notes.extend(note);
+            if read.lines.is_empty() && read.fills.is_empty() && read.texts.is_empty() {
+                return Err(bad(c, format!("{path} draws nothing in its model space; draw the title block there, at full size")));
             }
+            left_out = out;
+            read
         }
-    }
-    let mut t: TitleBlock = serde_json::from_value(v).map_err(|e| bad(c, e))?;
-    for f in &mut t.fields {
-        f.key = f.key.trim().to_ascii_uppercase();
-    }
-    // Each paper once, as the sheets name it.
-    let mut papers: Vec<String> = Vec::new();
-    for z in &t.sizes {
-        let z = crate::model::paper_name(z);
-        if !papers.contains(&z) {
-            papers.push(z);
-        }
-    }
-    t.sizes = papers;
-    let m = s.model_mut();
-    // Its logos: the project's pictures by id, or files read in; each a picture, a place and a size.
-    if let Some(v) = p.get("logos") {
-        t.logos = logos_param(c, m, v)?;
-    }
-    let name = match name_param(c, p, "rename")? {
-        Some(to) if to != name => {
-            if m.title_blocks.contains_key(&to) {
-                return Err(bad(c, format!("there's already a title block `{to}`")));
+        (None, None) => {
+            if p.get("units").is_some_and(|v| !v.is_null()) {
+                return Err(bad(c, "`units` is the unit of the DXF `path` names"));
             }
-            m.title_blocks.remove(&name);
-            rename_entry(m, &LibKind::TitleBlock, &name, &to);
-            to
+            crate::titleblock::TitleBlock::default()
         }
-        _ => name,
     };
-    t.check(&name).map_err(|e| bad(c, e))?;
-    let undefined = t.undefined();
-    if m.title_blocks.get(&name) != Some(&t) {
-        m.title_blocks.insert(name.clone(), t.clone());
-    }
-    // A paper another title block lists too: of the two, the one named first is drawn on sheets that name none.
-    for z in &t.sizes {
-        if let Some((other, _)) =
-            m.title_blocks.iter().find(|(n, o)| **n != name && o.sizes.iter().any(|x| crate::model::paper_name(x) == *z))
-        {
-            notes.push(format!(
-                "paper {z} is also listed by title block `{other}`; of the two, the one named first is drawn on sheets that name none"
-            ));
-        }
-    }
-    let mut out = json!({"name": name, "title_block": t});
-    prune_images(m);
-    if !undefined.is_empty() {
-        out["undefined"] = json!(undefined);
+    old.check(&name).map_err(|e| bad(c, e))?;
+    let f = tb::from_old(&s.model, &old, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+    let types: Vec<String> = f.types.keys().cloned().collect();
+    s.model_mut().families.insert(name.clone(), f);
+    let mut out = json!({"name": name, "types": types});
+    if !old.logos.is_empty() {
+        notes.push("its pictures are left out: a title block family holds none yet".into());
     }
     if !left_out.is_empty() {
         out["left_out"] = json!(left_out);
@@ -20725,80 +22308,11 @@ fn material(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "material": mat}))
 }
 
-/// The pictures no material's texture or image fill and no title block's logo is made of, taken out of the project.
+/// Take unused pictures and their PDF page data out of the project.
 fn prune_images(m: &mut Model) {
-    let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
-    used.extend(m.title_blocks.values().flat_map(|t| t.logos.iter().map(|l| l.image.clone())));
-    m.images.retain(|id, _| used.contains(id));
-}
-
-/// A title block's `logos` as `title_block` takes them: `[{path | image, at, width?, height?}, …]`, null for none. A `path`
-/// is a PNG or a JPEG file, read into the project's pictures; an `image` is one the project holds. `at` is its bottom left
-/// corner and `width` and `height` its size in mm, from the title block's bottom left corner; one of them alone keeps the
-/// picture's proportions.
-fn logos_param(c: &str, m: &mut Model, v: &Value) -> Result<Vec<crate::titleblock::Logo>, String> {
-    use crate::titleblock::{Logo, MAX_LOGOS};
-    let list = match v {
-        Value::Null => return Ok(Vec::new()),
-        Value::Array(a) => a,
-        _ => return Err(bad(c, format!("`logos` is [{{path or image, at, width?, height?}}, …], not {v}"))),
-    };
-    if list.len() > MAX_LOGOS {
-        return Err(bad(c, format!("a title block holds up to {MAX_LOGOS} logos, not {}", list.len())));
-    }
-    let mut out = Vec::new();
-    for (i, e) in list.iter().enumerate() {
-        let o = e.as_object().ok_or_else(|| bad(c, format!("logo {i} is {{path or image, at, width?, height?}}, not {e}")))?;
-        if let Some(k) = o.keys().find(|k| !["path", "image", "at", "width", "height"].contains(&k.as_str())) {
-            return Err(bad(c, format!("logo {i}: `{k}` isn't one of path, image, at, width, height")));
-        }
-        let (path, image) = (o.get("path").filter(|v| !v.is_null()), o.get("image").filter(|v| !v.is_null()));
-        let (id, (pw, ph)) = match (path, image) {
-            (Some(_), Some(_)) => {
-                return Err(bad(
-                    c,
-                    format!("logo {i} names its picture by `path` (a file) or by `image` (one the project holds): give one"),
-                ));
-            }
-            (None, None) => return Err(bad(c, format!("logo {i} needs its file, `path`, or a picture of the project's, `image`"))),
-            (Some(path), None) => {
-                let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, format!("logo {i}: `path` is a file's path, not {path}")))?);
-                let len = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-                if len > texture::MAX_BYTES as u64 {
-                    return Err(bad(c, format!("{} is too large ({len} bytes)", path.display())));
-                }
-                let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let stem = path.file_stem().map_or_else(|| "logo".into(), |s| s.to_string_lossy().into_owned());
-                let picture = Picture::import(&stem, &bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-                let (id, size) = (picture.id(), picture.size());
-                if !m.images.contains_key(&id) && m.images.len() >= texture::MAX_IMAGES {
-                    return Err(bad(
-                        c,
-                        format!("the project holds {} pictures already; take a texture or a logo away first", m.images.len()),
-                    ));
-                }
-                m.images.insert(id.clone(), picture);
-                (id, size)
-            }
-            (None, Some(image)) => {
-                let id = image.as_str().ok_or_else(|| bad(c, format!("logo {i}: `image` is a picture's id, not {image}")))?.to_string();
-                let size =
-                    m.images.get(&id).map(Picture::size).ok_or_else(|| bad(c, format!("logo {i}: the project holds no picture `{id}`")))?;
-                (id, size)
-            }
-        };
-        let at = point_opt(c, e, "at")?
-            .ok_or_else(|| bad(c, format!("logo {i} needs `at`: [x, y] mm from the title block's bottom left corner")))?;
-        let aspect = ph as f64 / pw.max(1) as f64;
-        let (width, height) = match (num(c, e, "width")?, num(c, e, "height")?) {
-            (Some(w), Some(h)) => (w, h),
-            (Some(w), None) => (w, w * aspect),
-            (None, Some(h)) => (h / aspect.max(f64::MIN_POSITIVE), h),
-            (None, None) => return Err(bad(c, format!("logo {i} needs a `width` or a `height`, mm"))),
-        };
-        out.push(Logo { image: id, at, width, height });
-    }
-    Ok(out)
+    let used = m.library_uses();
+    m.images.retain(|id, _| used.contains_key(&(LibKind::Picture, id.clone())));
+    m.pdfs.retain(|id, _| m.images.contains_key(id));
 }
 
 /// Two numbers, `[a, b]`, or one for both.
@@ -21646,6 +23160,29 @@ fn reload_parameter_names(m: &mut Model, name: &str, incoming: &crate::family::F
 /// or take one away. The whole change is worked out and checked before the model is touched, so
 /// reading and `dry_run` leave the project as they found it, and a family [`Model::check`] would
 /// refuse is never put in it: every error it has comes back at once, its warnings with them.
+/// Whether two families differ at most in their parts' id numbers, which may change when an element comes in from another
+/// file. Their GUIDs, which never change, are compared.
+fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
+    fn strip(v: &mut Value) {
+        match v {
+            Value::Object(map) => {
+                if map.contains_key("guid") {
+                    map.remove("id");
+                }
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(list) => list.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fn without_ids(f: &crate::family::Family) -> Option<Value> {
+        let mut v = serde_json::to_value(f).ok()?;
+        strip(&mut v);
+        Some(v)
+    }
+    a == b || without_ids(a).is_some_and(|x| without_ids(b) == Some(x))
+}
+
 fn family(s: &mut Session, p: &Value) -> R {
     let c = "family";
     let overwrite = match p.get("overwrite") {
@@ -21722,6 +23259,11 @@ fn family(s: &mut Session, p: &Value) -> R {
             "dimensions",
             "nested",
             "nested_instances",
+            "text_types",
+            "line_styles",
+            "line_patterns",
+            "fill_patterns",
+            "region_types",
         ]
         .into_iter()
         .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
@@ -21743,7 +23285,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             if let Some(old) = s.model.families.get(name) {
                 let incoming =
                     if policy == "no" { old.clone() } else { serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))? };
-                if policy == "no" || incoming == *old {
+                if policy == "no" || same_but_ids(&incoming, old) {
                     let (_, mut warnings) = old.problems(&|m| s.model.materials.contains_key(m));
                     warnings.extend(left_out);
                     let mut reply = family_reply(name, old, &warnings);
@@ -21867,6 +23409,11 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "text_types",
+        "line_styles",
+        "line_patterns",
+        "fill_patterns",
+        "region_types",
     ];
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
@@ -22019,11 +23566,30 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
+    // Its own text types, the whole map replaced: what its texts and labels are lettered in.
+    if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
+        f.text_types = serde_json::from_value(v.clone()).map_err(|e| field("text_types", e))?;
+    }
+    // Its own line styles, line patterns, fill patterns and filled region types, each map replaced whole.
+    if let Some(v) = p.get("line_styles").filter(|v| !v.is_null()) {
+        f.line_styles = serde_json::from_value(v.clone()).map_err(|e| field("line_styles", e))?;
+    }
+    if let Some(v) = p.get("line_patterns").filter(|v| !v.is_null()) {
+        f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?;
+    }
+    if let Some(v) = p.get("fill_patterns").filter(|v| !v.is_null()) {
+        f.fill_patterns = serde_json::from_value(v.clone()).map_err(|e| field("fill_patterns", e))?;
+    }
+    if let Some(v) = p.get("region_types").filter(|v| !v.is_null()) {
+        f.region_types = serde_json::from_value(v.clone()).map_err(|e| field("region_types", e))?;
+    }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
         patches.symbols_replaced = symbols.len();
         f.symbols = symbols;
+        // A label with parts says them as its `value`, for a build from before parts.
+        f.settle_labels();
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
@@ -22233,10 +23799,16 @@ fn family(s: &mut Session, p: &Value) -> R {
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
     }
-    let install = |m: &mut Model| -> Result<(), String> {
+    // What it carries that its symbols use comes into the project (`family/styles.rs`), the shared families it brings with it;
+    // the project's of the same name is kept, a warning where the family's differs.
+    let mut style_warnings = Vec::new();
+    let install = |m: &mut Model, said: &mut Vec<String>| -> Result<(), String> {
         if overwrite.is_some() {
             reload_parameter_names(m, &to, &f)?;
         }
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        *said = crate::family::styles::bring_in(m, &to, &brought);
         m.families.insert(to.clone(), f.clone());
         for (shared, definition) in &shared_takes {
             if *shared != to {
@@ -22254,10 +23826,17 @@ fn family(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
-            install(&mut preview).map_err(|e| bad(c, e))?;
+            install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
+        // What loading it would say of its styles, worked out on the project's styles alone.
+        let mut styles = Model::new("");
+        (styles.line_styles, styles.line_patterns, styles.fill_patterns, styles.region_types) =
+            (s.model.line_styles.clone(), s.model.line_patterns.clone(), s.model.fill_patterns.clone(), s.model.region_types.clone());
+        let brought: Vec<&crate::family::Family> =
+            std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
+        warnings.extend(crate::family::styles::bring_in(&mut styles, &to, &brought));
         let mut reply = family_reply(&to, &f, &warnings);
         reply["dry_run"] = json!(true);
         reply["ok"] = json!(true);
@@ -22283,7 +23862,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    install(m).map_err(|e| bad(c, e))?;
+    install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
+    warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
@@ -22438,19 +24018,19 @@ fn shown(key: &Value) -> String {
 }
 
 fn symbol_set(s: &mut Session, p: &Value) -> R {
-    use crate::symbol_set::{Names, SETS};
+    use crate::symbol_set::{Names, SETS, canonical_set};
     let c = "symbol_set";
     let set = string(c, p, "set")?.ok_or_else(|| bad(c, format!("`set` is required: {}", SETS.join(", "))))?;
-    if !SETS.contains(&set.as_str()) {
+    let Some(canonical) = canonical_set(&set) else {
         return Err(bad(c, format!("no symbol set `{set}`: there is {}", SETS.join(", "))));
-    }
+    };
     let names = match string(c, p, "names")? {
         Some(code) => Names::from_code(&code).ok_or_else(|| bad(c, format!("`names` is en, nl or fr, not `{code}`")))?,
         None => Names::of(s.model.language),
     };
     let m = s.model_mut();
     let (mut loaded, mut kept) = (Vec::new(), Vec::new());
-    for (name, family) in crate::symbol_set::families(&set, names) {
+    for (name, family) in crate::symbol_set::families(canonical, names) {
         if m.families.contains_key(&name) {
             kept.push(name);
         } else {
@@ -22795,8 +24375,11 @@ fn favorite(s: &mut Session, p: &Value) -> R {
     let c = "favorite";
     let action = string(c, p, "action")?.unwrap_or_else(|| "list".into());
     let kind = string(c, p, "kind")?.unwrap_or_else(|| "material".into());
-    if !matches!(kind.as_str(), "material" | "family" | "title_block") {
-        return Err(bad(c, format!("`kind` is material, family or title_block, not `{kind}`")));
+    if kind == "title_block" {
+        return Err(bad(c, "a title block is a family: its `kind` is family"));
+    }
+    if !matches!(kind.as_str(), "material" | "family") {
+        return Err(bad(c, format!("`kind` is material or family, not `{kind}`")));
     }
     let path = match string(c, p, "path")? {
         Some(path) => PathBuf::from(path),
@@ -22819,15 +24402,17 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 .iter()
                 .map(|(n, e)| json!({"name": n, "category": e.family.category, "types": e.family.types.keys().collect::<Vec<_>>()}))
                 .collect();
-            let title_blocks: Vec<Value> = kept
-                .title_blocks
-                .iter()
-                .map(|(n, e)| {
-                    let t = &e.title_block;
-                    json!({"name": n, "width": t.width, "height": t.height, "sizes": t.sizes, "logos": t.logos.len()})
-                })
+            // A title block an older version kept is listed with the families, as it loads.
+            let families: Vec<Value> = families
+                .into_iter()
+                .chain(
+                    kept.title_blocks
+                        .iter()
+                        .filter(|(n, _)| !kept.families.contains_key(*n))
+                        .map(|(n, e)| json!({"name": n, "category": "title_block", "types": e.title_block.sizes})),
+                )
                 .collect();
-            Ok(json!({"path": path, "materials": materials, "families": families, "title_blocks": title_blocks}))
+            Ok(json!({"path": path, "materials": materials, "families": families}))
         }
         "save" => {
             let name = need()?;
@@ -22837,14 +24422,10 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                     let entry = MaterialEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the library has no `{name}`")))?;
                     kept.materials.insert(kept_as.clone(), entry);
                 }
-                "family" => {
-                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
-                    kept.families.insert(kept_as.clone(), entry);
-                }
                 _ => {
-                    let entry =
-                        TitleBlockEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no title block `{name}`")))?;
-                    kept.title_blocks.insert(kept_as.clone(), entry);
+                    let entry = FamilyEntry::of(&s.model, &name).ok_or_else(|| bad(c, format!("the project has no family `{name}`")))?;
+                    kept.title_blocks.remove(&kept_as);
+                    kept.families.insert(kept_as.clone(), entry);
                 }
             }
             kept.version = 1;
@@ -22855,8 +24436,7 @@ fn favorite(s: &mut Session, p: &Value) -> R {
             let name = need()?;
             let gone = match kind.as_str() {
                 "material" => kept.materials.remove(&name).is_some(),
-                "family" => kept.families.remove(&name).is_some(),
-                _ => kept.title_blocks.remove(&name).is_some(),
+                _ => kept.families.remove(&name).is_some() | kept.title_blocks.remove(&name).is_some(),
             };
             if !gone {
                 return Err(bad(c, format!("there's no favorite {} `{name}`", kind.replace('_', " "))));
@@ -22876,16 +24456,25 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                 }
                 entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
                 prune_images(m);
-            } else if kind == "title_block" {
-                let entry = kept.title_blocks.get(&name).ok_or_else(|| bad(c, format!("there's no favorite title block `{name}`")))?;
-                if m.title_blocks.contains_key(&as_name) && !replace {
-                    return Err(bad(
-                        c,
-                        format!("the project has title block `{as_name}` already: load it `as` another name, or `replace` it"),
-                    ));
+            } else if !kept.families.contains_key(&name)
+                && let Some(entry) = kept.title_blocks.get(&name)
+            {
+                // A title block an older version kept, made a title block family as it comes in, a type for each of its papers.
+                if m.families.contains_key(&as_name) && !replace {
+                    return Err(bad(c, format!("the project has family `{as_name}` already: load it `as` another name, or `replace` it")));
                 }
-                entry.bring_into(m, &as_name).map_err(|e| bad(c, e))?;
-                prune_images(m);
+                let sizes = &entry.title_block.sizes;
+                let sizes: Vec<&str> = if sizes.is_empty() { vec!["A3"] } else { sizes.iter().map(String::as_str).collect() };
+                let mut papers: Vec<(String, P2)> = Vec::new();
+                for z in sizes.into_iter().take(crate::titleblock::MAX_SIZES) {
+                    if let Some(paper) = crate::model::paper(z)
+                        && papers.iter().all(|(_, p)| *p != paper)
+                    {
+                        papers.push((crate::family::title_block::type_name(z, paper), paper));
+                    }
+                }
+                let f = crate::family::title_block::from_old(m, &entry.title_block, &papers, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+                m.families.insert(as_name.clone(), f);
             } else {
                 let entry = kept.families.get(&name).ok_or_else(|| bad(c, format!("there's no favorite family `{name}`")))?;
                 if m.families.contains_key(&as_name) && !replace {
@@ -23931,14 +25520,15 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
-                // A sheet's title block as `sheet` takes it: none as `none` or false, the built-in one as "" or true.
-                "title_block" if matches!(e, Element::Sheet(_)) => json!(sheet_title_block(c, val)?),
+                // A sheet's title block is a family placed on it, and its values of parameters its `params`.
+                "title_block" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's title block is a family placed on it: change it with `title_block {sheet, type}`"));
+                }
+                "fields" if matches!(e, Element::Sheet(_)) => {
+                    return Err(bad(c, "a sheet's values are its `params`, of the project parameters for sheets"));
+                }
                 // A sheet's orientation as `sheet` takes it: landscape (the default) or portrait.
                 "orientation" if matches!(e, Element::Sheet(_)) => json!(sheet_orientation(c, val)?),
-                // A sheet's fields by their keys in capitals, as its title block names them, whatever case they're given in.
-                "fields" if matches!(e, Element::Sheet(_)) && val.is_object() => {
-                    Value::Object(val.as_object().into_iter().flatten().map(|(k, v)| (k.to_ascii_uppercase(), v.clone())).collect())
-                }
                 _ => val.clone(),
             };
             match obj.get_mut(k) {
@@ -24435,6 +26025,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
+        Element::ScopeBox(b) => {
+            b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
+            if mo.mirror {
+                b.outline.reverse();
+            }
+        }
         Element::Rebar(rb) => {
             for q in &mut rb.path {
                 let moved = f(P2(q[0], q[1]));
@@ -24762,11 +26359,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     let moving: BTreeSet<Id> = ids.iter().copied().collect();
     let moving_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // A wall carries its doors and windows, or shifts them when its start moves: a pinned one stops the wall too.
-    let mut blocked = ids.to_vec();
+    let mut with_openings = ids.to_vec();
     if end != Some(false) {
-        blocked.extend(hosted_openings(m, &moving_guids));
+        with_openings.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    refuse_pinned(c, m, &with_openings, "move")?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -25183,31 +26780,37 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         m.elements.insert(id, e);
     }
     for id in flipped {
-        massing::mirrored(m, id);
+        massing::mirrored_with_lookup(m, id, &lookup);
     }
-    // Dimensions keep to the same lines of mirrored walls, which run the other way: their starts
-    // and ends swap, and their doors' and windows' jambs.
+    // The moved elements and the openings they carry keep their GUIDs. Only dimensions that point at
+    // them can need a different witness after the reflection.
     if mo.mirror && end.is_none() {
-        let hosts: BTreeMap<Guid, Guid> = m
-            .elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-                _ => None,
-            })
-            .collect();
-        let turned = |id: &Guid| moving_guids.contains(id) || hosts.get(id).is_some_and(|h| moving_guids.contains(h));
-        let columns: BTreeSet<Guid> = moving_guids
-            .iter()
-            .copied()
-            .filter(|g| matches!(m.elements.get(*g), Some(Element::Column(_) | Element::StructuralColumn(_))))
-            .collect();
-        for e in m.elements.values_mut() {
-            if let Element::Dimension(d) = e {
-                d.refs
-                    .iter_mut()
-                    .filter(|r| turned(&r.id))
-                    .for_each(|r| *r = if columns.contains(&r.id) { r.mirrored_column() } else { r.mirrored(hosts.contains_key(&r.id)) });
+        let turned: BTreeSet<Guid> = with_openings.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        let referrers: BTreeSet<Id> = turned.iter().flat_map(|target| lookup.referrers(target)).collect();
+        for id in referrers {
+            let Some(Element::Dimension(d)) = m.elements.get(id) else { continue };
+            let changes: Vec<_> = d
+                .refs
+                .iter()
+                .enumerate()
+                .filter_map(|(index, r)| {
+                    if !turned.contains(&r.id) {
+                        return None;
+                    }
+                    let mirrored = match m.elements.get(r.id) {
+                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
+                        _ => r.mirrored(false),
+                    };
+                    (mirrored != *r).then_some((index, mirrored))
+                })
+                .collect();
+            if !changes.is_empty()
+                && let Some(Element::Dimension(d)) = m.elements.get_mut(id)
+            {
+                for (index, mirrored) in changes {
+                    d.refs[index] = mirrored;
+                }
             }
         }
     }
@@ -25294,6 +26897,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         let door = matches!(e, Element::Door(_));
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
+            Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
             Element::Section(v) => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
             Element::Room(r) => {
@@ -25415,8 +27019,29 @@ fn align_element(s: &mut Session, p: &Value) -> R {
     {
         return Err(bad(c, "a door or window can only slide along its host wall; align its jambs, or align the wall"));
     }
-    let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
-    relocate(c, s, &[id], &mo, None)?;
+    // A scope box's edge aligned along a line it is parallel to moves that edge alone, its neighbours keeping their lines: Align
+    // sets its outline as `scope_box_edge` does. Turned to meet a line at an angle, the whole box goes.
+    if let Some(Element::ScopeBox(b)) = s.model.elements.get(id)
+        && placement.angle.abs() <= 1e-9
+        && let Some((k, out)) = {
+            let picked = line("line")?;
+            let n = b.outline.len();
+            (0..n).find_map(|k| {
+                let (a, q) = (b.outline[k], b.outline[(k + 1) % n]);
+                let u = (q - a).unit();
+                let on = |x: P2| (x - a).cross(u).abs() <= TOL;
+                (on(picked.0) && on(picked.1)).then(|| (k, u.perp() * -1.0))
+            })
+        }
+    {
+        let outline = b.edge_moved(k, placement.by.dot(out)).ok_or_else(|| bad(c, format!("edge {k} of scope box {id} can't be moved")))?;
+        let mut new = b.clone();
+        new.outline = outline;
+        s.model_mut().elements.insert(id, Element::ScopeBox(new));
+    } else {
+        let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
+        relocate(c, s, &[id], &mo, None)?;
+    }
     let (reference, line) = (line("reference")?, line("line")?);
     let moved = (placement.map(line.0), placement.map(line.1));
     let lock = if flag(c, p, "lock")? { Some(alignment_lock(c, s, id, id_opt(c, p, "to")?, reference, moved)?) } else { None };
@@ -25926,6 +27551,7 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     let xy = P2(delta[0], delta[1]);
     let mut edits = Vec::new();
     let mut annotations = Vec::new();
+    let mut groups = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         if let Some(own) = m.annotation_plan(e) {
@@ -25952,11 +27578,22 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
             }
             // A level goes up or down, and what stands on it with it.
             Element::Level(l) => edits.push(json!({"id": id, "elevation": l.elevation + delta[2]})),
+            // A model group moves along the view, its members with it, as in plan: it stands on its level, with no height of
+            // its own to take a rise.
+            Element::ModelGroup(_) if delta[2].abs() > TOL => {
+                return Err(bad(
+                    c,
+                    format!(
+                        "model group {id} moves only along the view: it stands on its level; set its Reference Level to put it on another"
+                    ),
+                ));
+            }
+            Element::ModelGroup(_) => groups.push(id),
             _ => {
                 return Err(bad(
                     c,
                     format!(
-                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings and unhosted components",
+                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings, unhosted components and model groups",
                         e.category()
                     ),
                 ));
@@ -25968,6 +27605,9 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     }
     for p in edits {
         modify(s, &p)?;
+    }
+    if !groups.is_empty() {
+        move_elements(s, &json!({"ids": groups, "by": [xy.0, xy.1]}))?;
     }
     Ok(json!({"moved":ids}))
 }
@@ -26875,6 +28515,292 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
     }
 }
 
+/// What `rename` changes: an element, the default `{3D}` before it is one, one of the schedules every project has, a family,
+/// or a type of a category or a family.
+enum RenameTarget {
+    Element(Id),
+    Default3D,
+    /// A level's own floor or ceiling plan, made a `PlanView` the first time it is renamed.
+    PrimaryPlan {
+        level: Id,
+        ceiling: bool,
+    },
+    BuiltinSchedule(&'static str),
+    Family(String),
+    Type {
+        category: Option<String>,
+        family: Option<String>,
+        name: String,
+    },
+}
+
+/// The element `id`, as `rename` reads what it can rename: its kind and the name it has.
+fn rename_of_element(c: &str, m: &Model, id: Id) -> Result<(RenameTarget, &'static str, String), String> {
+    let (kind, from) = match m.elements.get(id) {
+        Some(Element::Level(l)) => ("level", l.name.clone()),
+        Some(Element::Sheet(sh)) => ("sheet", sh.name.clone()),
+        Some(Element::Schedule(sc)) => ("schedule", sc.name.clone()),
+        Some(Element::PlanView(v)) => ("view", v.name.clone()),
+        Some(Element::Section(v) | Element::Elevation(v)) => ("view", v.name.clone()),
+        Some(Element::DetailView(v)) => ("view", v.name.clone()),
+        Some(Element::View3D(v)) => ("view", v.name.clone()),
+        Some(Element::PanelSchedule(v)) => ("view", v.name.clone()),
+        Some(Element::RebarDetail(v)) => ("view", v.name.clone()),
+        Some(e) => return Err(bad(c, format!("{} {id} can't be renamed", e.category()))),
+        None => return Err(bad(c, format!("no element {id}"))),
+    };
+    Ok((RenameTarget::Element(id), kind, from))
+}
+
+/// What `rename`'s selectors name, its kind and its name now: one selector, as `rename`'s parameters say.
+fn rename_target(c: &str, m: &Model, p: &Value) -> Result<(RenameTarget, &'static str, String), String> {
+    let has = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
+    let family = string(c, p, "family")?;
+    let cat = string(c, p, "category")?;
+    let ty = string(c, p, "type")?;
+    let selectors = [has("id"), has("view"), has("schedule"), has("sheet"), has("level"), family.is_some(), cat.is_some()]
+        .into_iter()
+        .filter(|b| *b)
+        .count();
+    if selectors != 1 {
+        return Err(bad(c, "name one thing: `id`, `view`, `schedule`, `sheet`, `level`, `family` or `category`"));
+    }
+    if ty.is_some() && family.is_none() && cat.is_none() {
+        return Err(bad(c, "`type` needs `category` or `family`"));
+    }
+    if has("plan") && !has("level") {
+        return Err(bad(c, "`plan` needs `level`: the level whose own plan to rename"));
+    }
+    if has("id") {
+        let id = element_id(c, m, &p["id"])?;
+        return rename_of_element(c, m, id);
+    }
+    if has("level") {
+        let (floor, view) = plan_param(c, m, p, "level")?;
+        if view.is_some() {
+            return Err(bad(c, "`level` names a level, not one of its plan views"));
+        }
+        let level = m.elements.id(floor).ok_or_else(|| bad(c, "there's no such level"))?;
+        let ceiling = choice(c, p, "plan", &["floor", "ceiling"], "floor")? == "ceiling";
+        let from = if ceiling { m.ceiling_view_name(level) } else { m.view_name(level) }.unwrap_or_default().to_string();
+        return Ok((RenameTarget::PrimaryPlan { level, ceiling }, "view", from));
+    }
+    if has("view") {
+        let v = &p["view"];
+        let name = match v {
+            Value::String(n) => Some(n.as_str()),
+            _ => None,
+        };
+        if let Some(name) = name {
+            if name == "{3D}" || name.eq_ignore_ascii_case("3D") {
+                return Ok(match m.default_3d() {
+                    Some(id) => {
+                        let (target, _, _) = rename_of_element(c, m, id)?;
+                        (target, "view", "{3D}".to_string())
+                    }
+                    None => (RenameTarget::Default3D, "view", "{3D}".to_string()),
+                });
+            }
+            if let Some(id) = m.view_named(name) {
+                return rename_of_element(c, m, id);
+            }
+            // A view by its id, given as text.
+            if let Ok(n) = name.parse::<u32>()
+                && let Ok(id) = element_id(c, m, &json!(n))
+            {
+                return rename_of_element(c, m, id);
+            }
+            return Err(bad(c, format!("there's no view `{name}`")));
+        }
+        let id = element_id(c, m, v)?;
+        return rename_of_element(c, m, id);
+    }
+    if has("schedule") {
+        let name = string(c, p, "schedule")?.ok_or_else(|| bad(c, "`schedule` is a name"))?;
+        if let Some((cat, _)) = schedule::builtin(None, Some(&name)) {
+            return Ok((RenameTarget::BuiltinSchedule(cat), "schedule", schedule::standard(m, cat).1.name));
+        }
+        if let Some(id) = schedule::named(m, &name) {
+            return match m.elements.get(id) {
+                Some(Element::Schedule(sc)) => Ok((RenameTarget::Element(id), "schedule", sc.name.clone())),
+                _ => Err(bad(c, format!("`{name}` isn't a schedule"))),
+            };
+        }
+        if let Ok(n) = name.parse::<u32>()
+            && let Ok(id) = element_id(c, m, &json!(n))
+            && matches!(m.elements.get(id), Some(Element::Schedule(_)))
+        {
+            return rename_of_element(c, m, id);
+        }
+        return Err(bad(c, format!("there's no schedule `{name}`")));
+    }
+    if has("sheet") {
+        let name = string(c, p, "sheet")?.ok_or_else(|| bad(c, "`sheet` is a number or a name"))?;
+        if let Some(id) = m.sheet_numbered(&name) {
+            return rename_of_element(c, m, id);
+        }
+        if let Ok(n) = name.parse::<u32>()
+            && let Ok(id) = element_id(c, m, &json!(n))
+        {
+            return rename_of_element(c, m, id);
+        }
+        return Err(bad(c, format!("there's no sheet `{name}`")));
+    }
+    // A family or a type.
+    match (family, ty, cat) {
+        (Some(f), Some(t), None) => {
+            let fam = m.families.get(&f).ok_or_else(|| bad(c, format!("there is no family `{f}`")))?;
+            if !fam.types.contains_key(&t) {
+                return Err(bad(c, format!("family `{f}` has no type `{t}`")));
+            }
+            Ok((RenameTarget::Type { category: None, family: Some(f), name: t.clone() }, "type", t))
+        }
+        (Some(f), None, None) => {
+            if !m.families.contains_key(&f) {
+                return Err(bad(c, format!("there is no family `{f}`")));
+            }
+            Ok((RenameTarget::Family(f.clone()), "family", f))
+        }
+        (None, Some(t), Some(k)) => {
+            let k = category(&k);
+            if !m.type_names(&k).contains(&t.as_str()) {
+                return Err(bad(c, format!("there is no {k} type `{t}`")));
+            }
+            Ok((RenameTarget::Type { category: Some(k), family: None, name: t.clone() }, "type", t))
+        }
+        (None, None, Some(_)) => Err(bad(c, "`category` needs `type`: the type to rename")),
+        (None, Some(_), None) => Err(bad(c, "`type` needs `category` or `family`")),
+        (Some(_), Some(_), Some(_)) => Err(bad(c, "give `family` and `type`, or `category` and `type`, not all three")),
+        (Some(_), None, Some(_)) => Err(bad(c, "give `family` alone, or `family` and `type`, or `category` and `type`")),
+        (None, None, None) => Err(bad(c, "name one thing: `id`, `view`, `schedule`, `sheet`, `family` or `category`")),
+    }
+}
+
+fn rename(s: &mut Session, p: &Value) -> R {
+    let c = "rename";
+    only(c, p, &["id", "view", "schedule", "sheet", "level", "plan", "family", "category", "type", "rename"])?;
+    let raw = string(c, p, "rename")?.ok_or_else(|| bad(c, "`rename` is required: the new name"))?;
+    let to = raw.trim();
+    if to.is_empty() {
+        return Err(bad(c, "a name can't be empty"));
+    }
+    let to = to.to_string();
+    let (target, kind, from) = rename_target(c, &s.model, p)?;
+    // A name the commands read as the 3D view is no other view's.
+    let is_3d = matches!(target, RenameTarget::Default3D)
+        || matches!(target, RenameTarget::Element(id) if matches!(s.model.elements.get(id), Some(Element::View3D(_))));
+    if matches!(kind, "view" | "level") && !is_3d && (to == "{3D}" || to.eq_ignore_ascii_case("3D")) {
+        return Err(bad(c, "`{3D}` and `3D` name the 3D view"));
+    }
+    // A sheet's number stays; a name that is another sheet's number would make `sheet_numbered` ambiguous.
+    if kind == "sheet"
+        && let RenameTarget::Element(id) = &target
+        && s.model.sheets().into_iter().any(|other| other != *id && s.model.sheet(other).is_some_and(|sh| sh.number == to))
+    {
+        return Err(bad(c, format!("`{to}` is another sheet's number; a sheet's name can't be one")));
+    }
+    // One of the seven built-ins is one category's: another's name would make `schedule::named` find the wrong one.
+    let standard_schedule = match &target {
+        RenameTarget::BuiltinSchedule(cat) => Some((*cat).to_string()),
+        RenameTarget::Element(id) => match s.model.elements.get(*id) {
+            Some(Element::Schedule(sc)) if sc.standard => Some(sc.category()),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(cat) = standard_schedule
+        && let Some((other, _)) = schedule::builtin(Some(&to), None)
+        && other != cat
+    {
+        return Err(bad(c, format!("`{to}` names the {other}s' built-in schedule, and this one is of {cat}s")));
+    }
+    if from == to {
+        return Ok(json!({"kind": kind, "from": from, "to": to, "created": false}));
+    }
+    let mut created = false;
+    let mut id = None;
+    match target {
+        RenameTarget::Element(one) => {
+            // A schedule every project has, from a file before the flag, keeps its category when renamed.
+            let standard = matches!(s.model.elements.get(one), Some(Element::Schedule(sc)) if sc.standard
+                || schedule::builtin(Some(&from), None).is_some_and(|(of, _)| of == sc.category()));
+            modify(s, &json!({"id": one, "name": to}))?;
+            if standard && let Some(Element::Schedule(sc)) = s.model_mut().elements.get_mut(one) {
+                sc.standard = true;
+            }
+            id = Some(one);
+        }
+        RenameTarget::Default3D => {
+            let mut view = View3D::default_view();
+            view.name = to.clone();
+            id = Some(s.model_mut().insert(Element::View3D(view)));
+            created = true;
+        }
+        RenameTarget::PrimaryPlan { level, ceiling } => match s.model.primary_plan(level, ceiling) {
+            Some(one) => {
+                modify(s, &json!({"id": one, "name": to}))?;
+                id = Some(one);
+            }
+            None => {
+                let m = &s.model;
+                let l = m.level(level).ok_or_else(|| bad(c, "there's no such level"))?;
+                let level_guid = m.guid(level);
+                let view = PlanView {
+                    level: level_guid,
+                    name: to.clone(),
+                    primary: true,
+                    ceiling,
+                    view_range: l.view_range,
+                    crop: l.crop,
+                    crop_visible: l.crop_visible,
+                    graphics: l.graphics.clone(),
+                    parent: Some(level_guid),
+                    section_box: l.section_box,
+                    underlay: l.underlay.clone(),
+                    scope_box: l.view_scope_box,
+                };
+                id = Some(s.model_mut().insert(Element::PlanView(view)));
+                created = true;
+            }
+        },
+        RenameTarget::BuiltinSchedule(cat) => match schedule::standard_id(&s.model, cat) {
+            Some(one) => {
+                modify(s, &json!({"id": one, "name": to}))?;
+                if let Some(Element::Schedule(sc)) = s.model_mut().elements.get_mut(one) {
+                    sc.standard = true;
+                }
+                id = Some(one);
+            }
+            None => {
+                let (_, mut sc) = schedule::standard(&s.model, cat);
+                sc.name = to.clone();
+                sc.standard = true;
+                id = Some(s.model_mut().insert(Element::Schedule(sc)));
+                created = true;
+            }
+        },
+        RenameTarget::Family(from) => {
+            family(s, &json!({"name": from, "rename": to}))?;
+        }
+        RenameTarget::Type { category, family, name } => {
+            let params = match (category, family) {
+                (Some(k), _) => json!({"category": k, "type": name, "name": to}),
+                (None, Some(f)) => json!({"family": f, "type": name, "name": to}),
+                (None, None) => return Err(bad(c, "a type needs `category` or `family`")),
+            };
+            rename_type(s, &params)?;
+        }
+    }
+    let mut out = json!({"kind": kind, "from": from, "to": to});
+    if let Some(id) = id {
+        out["id"] = json!(id);
+    }
+    if created {
+        out["created"] = json!(true);
+    }
+    Ok(out)
+}
+
 fn delete_type(s: &mut Session, p: &Value) -> R {
     let c = "delete_type";
     let m = &s.model;
@@ -27180,6 +29106,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             _ => false,
         })
         .collect();
+    let released: BTreeSet<Id> = gone
+        .iter()
+        .flat_map(|g| lookup.referrers(g))
+        .filter(|id| !gone.contains(&m.guid(*id)))
+        .filter(|id| m.elements.get(*id).is_some_and(|e| crate::scope_box::release(&mut e.clone(), &gone)))
+        .collect();
     // Linework is not currently part of Element::refs; inspect the small view index as
     // well as graphics overrides, without mutably visiting every model element.
     let views: BTreeSet<Id> = lookup
@@ -27220,6 +29152,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
+    }
+    // What followed a scope box that goes keeps where it is; a box shown or hidden in a view that goes lists it no more.
+    for id in released {
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::scope_box::release(e, &gone);
+        }
     }
     for id in ties {
         match m.elements.get_mut(id) {
@@ -27400,6 +29338,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for slot in m.elements.values_mut().filter_map(crate::underlay::slot) {
         if slot.as_ref().is_some_and(|u| gone.contains(&u.view)) {
             *slot = None;
+        }
+    }
+    let released: Vec<Id> =
+        m.elements.iter().filter(|(_, e)| crate::scope_box::release(&mut (*e).clone(), &gone)).map(|(id, _)| *id).collect();
+    for id in released {
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::scope_box::release(e, &gone);
         }
     }
     for (id, r) in rebased {
@@ -28562,12 +30507,16 @@ fn room_area(s: &mut Session, p: &Value) -> R {
     let c = "room_area";
     only(c, p, &["at"])?;
     if p.get("at").is_some_and(|v| !v.is_string()) {
-        return Err(bad(c, "`at` is centre or finish"));
+        return Err(bad(c, "`at` is centre, finish or wall"));
     }
     if let Some(name) = string(c, p, "at")? {
-        let at = RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`at` is centre or finish, not `{name}`")))?;
+        let at = RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`at` is centre, finish or wall, not `{name}`")))?;
         if at != s.model.room_area {
-            s.model_mut().room_area = at;
+            let m = s.model_mut();
+            m.room_area = at;
+            if let Some(area) = at.uniform() {
+                m.room_area_default = area;
+            }
         }
     }
     Ok(json!({"at": s.model.room_area.name()}))
@@ -28942,8 +30891,9 @@ fn import_fill_patterns(s: &mut Session, p: &Value) -> R {
         Some(v) if !v.is_null() => return Err(bad(c, "`text` must be the text of a PAT file")),
         _ => None,
     };
+    let mut sources = crate::central::folder::files::ImportSources::default();
     let read = match (string(c, p, "path")?, text) {
-        (Some(path), None) => crate::pat::read_file(&PathBuf::from(path)),
+        (Some(path), None) => crate::pat::read_file(&sources.source(s, &path)?),
         (None, Some(text)) => crate::pat::read(text),
         _ => return Err(bad(c, "give `path`, a PAT file, or its `text`")),
     }
@@ -29366,13 +31316,14 @@ fn inspect(s: &mut Session, p: &Value) -> R {
         *counts.entry(e.category()).or_default() += 1;
     }
     let levels: Vec<Value> = m.levels().iter().map(|(id, l)| json!({"id": id, "name": l.name, "elevation": l.elevation})).collect();
+    let area = crate::codes::checks::RoomAreaStatus::of(m, &m.rules::<crate::codes::checks::RoomRules>());
     let warnings = m.warnings();
     let circuits: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::Circuit(_))).map(|(id, _)| element_json(m, *id)).collect();
     let panel_schedules: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::PanelSchedule(_))).map(|(id, _)| element_json(m, *id)).collect();
     let mut out = json!({
-        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
+        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "room_area_code": area.code, "room_area_agrees": area.agrees, "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
         "counts": counts,
         "warnings": warnings,
         "circuits": circuits, "demand_factors": m.demand_factors, "panel_schedules": panel_schedules,

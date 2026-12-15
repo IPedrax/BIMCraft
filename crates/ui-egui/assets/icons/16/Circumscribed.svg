@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Circumscribed</title>
+<g transform="translate(0.56 0.56) scale(0.6204)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 3.7h10l4.8 8.3-4.8 8.3H7L2.2 12Z" fill="none"/>
+<circle cx="12" cy="12" r="5" fill="none"/>
+</g>
+</g>
+</svg>

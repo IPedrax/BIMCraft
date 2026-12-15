@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<title>Rack</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="1.8" width="10" height="12.4" rx="1.5" fill="none"/>
+<path d="M3.2 6h9.6 M3.2 10h9.6" fill="none" stroke-width="1.25"/>
+</g>
+</svg>

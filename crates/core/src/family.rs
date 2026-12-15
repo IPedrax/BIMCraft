@@ -35,6 +35,8 @@ pub mod purge;
 pub(crate) mod reload;
 pub mod select;
 pub mod sketch;
+pub mod styles;
+pub mod title_block;
 mod validate;
 pub mod views;
 pub mod visibility;
@@ -99,6 +101,9 @@ pub enum Category {
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
     /// view and never built into the model.
     Annotation,
+    /// A title block: a sheet's paper, two-dimensional as an annotation family is, each type a paper (`title_block.rs`).
+    #[serde(rename = "title_block")]
+    TitleBlock,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -175,7 +180,7 @@ impl Category {
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation => ("", "", None),
+            Category::Annotation | Category::TitleBlock => ("", "", None),
         }
     }
 
@@ -263,7 +268,7 @@ impl Category {
         match self {
             Category::Door => "door",
             Category::Window => "window",
-            Category::Annotation => "annotation",
+            Category::Annotation | Category::TitleBlock => "annotation",
             other => crate::graphics::component_category(other).unwrap_or(crate::graphics::COMPONENT),
         }
     }
@@ -271,6 +276,12 @@ impl Category {
     /// Whether it is a two-dimensional annotation family rather than a component.
     pub fn is_annotation(self) -> bool {
         self == Category::Annotation
+    }
+
+    /// Whether a family of it is two-dimensional on paper, its millimetres the paper's: an annotation family or a title
+    /// block. Only an annotation family is placed as a symbol, a heading or a tag.
+    pub fn is_paper(self) -> bool {
+        matches!(self, Category::Annotation | Category::TitleBlock)
     }
 }
 
@@ -293,6 +304,23 @@ pub const SILL: &str = ui_msg!("Sill Height");
 /// The area a family's host-cutting voids take from its host, as its values hold it, mm²: a straight extrusion's
 /// volume over its sweep, as its profile measures. Schedules show it in m², as an area.
 pub const OPENING_AREA: &str = msg!("Opening Area");
+
+/// The instance lengths, mm, that move a family's plan symbols off its component's point, in the component's own axes (x along
+/// it, y to its left), so they turn with it and y flips when it is mirrored: its forms, connectors and point stay. Only a family
+/// that has a parameter by the name is moved by it; the symbol sets give every family both ([`crate::symbol_set`]).
+pub const SYMBOL_OFFSET_X: &str = "Symbol Offset X";
+pub const SYMBOL_OFFSET_Y: &str = "Symbol Offset Y";
+
+/// How far `values` move a family's plan symbols ([`SYMBOL_OFFSET_X`], [`SYMBOL_OFFSET_Y`]): nothing where it has no such
+/// parameter, or one that holds words; an error for a distance past [`MAX_COORD`], as for any of its symbols' points.
+pub fn symbol_offset(values: &BTreeMap<String, Val>) -> Result<P2, String> {
+    let along = |name: &str| match values.get(name) {
+        Some(Val::Number(x)) if x.is_finite() && x.abs() <= MAX_COORD => Ok(*x),
+        Some(Val::Number(x)) => Err(format!("`{name}` is {x} mm: give a distance of at most {MAX_COORD} mm either way")),
+        _ => Ok(0.0),
+    };
+    Ok(P2(along(SYMBOL_OFFSET_X)?, along(SYMBOL_OFFSET_Y)?))
+}
 
 /// What a parameter holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -669,14 +697,33 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A filled area of an annotation symbol: closed rings (holes are rings inside rings), filled as the project's filled
-/// region type `type` says; none, `Solid Black` (a mask with `Masking`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A filled area of a symbol (a mask, a solid block, a hatch, a luminaire's lit quadrants): closed `rings` of points (numbers
+/// or formulas, as a `line`'s; the last joins the first). An annotation family's is filled as the project's filled region
+/// type `type` says (none, `Solid Black`; a mask with `Masking`), the rings after the first its holes. Any other family's is
+/// drawn by its plans, under its lines, in the symbol's colour: its rings nested as a drafting filled region's sketch is (a
+/// ring inside another a hole in it, a ring inside a hole an island), filled with the project's fill pattern `pattern` names,
+/// drafting or model (none, or one the project lacks, solid).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fill {
     pub rings: Vec<Vec<[Expr; 2]>>,
+    /// An annotation family's alone.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub type_name: Option<String>,
+    /// Any other family's alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+impl Fill {
+    /// Its points' numbers and formulas.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.rings.iter().flatten().flatten()
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.rings.iter_mut().flatten().flatten()
+    }
 }
 
 /// A label a symbol letters: capitals `height` mm tall, `at` the middle of the line of text vertically, where `{Parameter Name}` in `value` reads
@@ -689,7 +736,8 @@ pub struct Label {
     pub value: String,
     #[serde(default, skip_serializing_if = "Align::is_left")]
     pub align: Align,
-    /// The project's text type its lettering is drawn in; none, the family's own stroke lettering as before.
+    /// The text type its lettering is drawn in: the family's own (`Family::text_types`), else the project's of that name;
+    /// none, the family's stroke lettering at `height`, as before. With a type, the type's size is its height.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_type: Option<String>,
     /// Where `at` sits in its lettering; the middle of the line unless it says.
@@ -698,6 +746,155 @@ pub struct Label {
     /// A width, in the family's units, past which its text wraps; none, it never does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
+    /// family's only: a component's labels are always drawn upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Expr>,
+    /// The parameters it shows, as Revit's Edit Label lists them; none, it letters `value` as it is. With parts its `value`
+    /// is theirs as `{Parameter}` text ([`Label::parts_value`]), which a build from before parts letters the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<LabelPart>,
+}
+
+/// One parameter a label shows: the family's parameter, words before and after its value, what the Family Editor shows when
+/// it says nothing, and whether the next part starts a line of its own. A part whose parameter says nothing is left out,
+/// its words too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelPart {
+    pub parameter: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sample: String,
+    #[serde(default, rename = "break", skip_serializing_if = "std::ops::Not::not")]
+    pub line_break: bool,
+}
+
+/// The most parts a label shows.
+pub const MAX_LABEL_PARTS: usize = 32;
+
+impl Label {
+    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a space between two on a line and
+    /// a line's end after one that breaks.
+    pub fn parts_value(parts: &[LabelPart]) -> String {
+        let mut out = String::new();
+        for (k, p) in parts.iter().enumerate() {
+            if k > 0 {
+                out.push(if parts[k - 1].line_break { '\n' } else { ' ' });
+            }
+            out.push_str(&format!("{}{{{}}}{}", p.prefix, p.parameter, p.suffix));
+        }
+        out
+    }
+
+    /// The parts a `{Parameter}` text of an older family says, where parts say it the same ([`Label::parts_value`]): the
+    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the space or
+    /// the line's end between them, the rest the next one's prefix. None for one that names no parameter or can't be said so.
+    pub fn parts_of(value: &str) -> Option<Vec<LabelPart>> {
+        let names = fields(value).ok()?;
+        if names.is_empty() {
+            return None;
+        }
+        // The words round each `{…}`: before the first, between each two, after the last.
+        let mut words: Vec<&str> = Vec::new();
+        let mut rest = value;
+        for _ in &names {
+            let open = rest.find('{')?;
+            let close = rest[open..].find('}')? + open;
+            words.push(&rest[..open]);
+            rest = &rest[close + 1..];
+        }
+        words.push(rest);
+        let mut parts: Vec<LabelPart> = names.iter().map(|n| LabelPart { parameter: n.to_string(), ..LabelPart::default() }).collect();
+        if let (Some(first), Some(last)) = (words.first(), words.last()) {
+            parts[0].prefix = first.to_string();
+            parts[names.len() - 1].suffix = last.to_string();
+        }
+        for k in 1..names.len() {
+            let between = words[k];
+            let (cut, line_break) = match (between.find('\n'), between.find(' ')) {
+                (Some(n), _) => (n, true),
+                (None, Some(sp)) => (sp, false),
+                (None, None) => return None,
+            };
+            parts[k - 1].suffix = between[..cut].to_string();
+            parts[k - 1].line_break = line_break;
+            parts[k].prefix = between[cut + 1..].to_string();
+        }
+        (Label::parts_value(&parts) == value && parts.iter().all(|p| part_words(p).is_ok())).then_some(parts)
+    }
+}
+
+/// Why part `p`'s words can't be kept, if they can't: each on one line, without braces, up to [`MAX_TEXT`] characters.
+fn part_words(p: &LabelPart) -> Result<(), String> {
+    for (what, words) in [("prefix", &p.prefix), ("suffix", &p.suffix), ("sample", &p.sample)] {
+        if words.chars().count() > MAX_TEXT || words.chars().any(char::is_control) {
+            return Err(format!("its {what} is words of up to {MAX_TEXT} characters on one line"));
+        }
+        if words.contains(['{', '}']) {
+            return Err(format!("its {what} `{words}` has a brace, which a label's words can't hold"));
+        }
+    }
+    Ok(())
+}
+
+impl Family {
+    /// Each label with parts given its `value` as their `{Parameter}` text ([`Label::parts_value`]), which a build from
+    /// before parts letters the same: what the `family` command does to what it is given.
+    pub fn settle_labels(&mut self) {
+        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).filter(|l| !l.parts.is_empty()) {
+            l.value = Label::parts_value(&l.parts);
+        }
+    }
+}
+
+/// What a label of no parameter says in the Family Editor.
+pub const EMPTY_LABEL: &str = "<Label>";
+
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
+/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
+/// and a label of nothing [`EMPTY_LABEL`].
+pub(crate) fn label_text(
+    l: &Label,
+    values: &BTreeMap<String, Val>,
+    parameters: &[Parameter],
+    samples: bool,
+    placeholder: bool,
+) -> Result<String, String> {
+    if l.parts.is_empty() {
+        // A label of no parameter yet (the Label tool's, while Edit Label is open) says so in the Family Editor, where it is
+        // seen and picked.
+        if samples && l.value.trim().is_empty() {
+            return Ok(EMPTY_LABEL.to_string());
+        }
+        return if placeholder { said_text_or_placeholder(&l.value, values, parameters) } else { said_text(&l.value, values, parameters) };
+    }
+    let mut out = String::new();
+    let mut broke = None;
+    for p in &l.parts {
+        // In the Family Editor, as Revit's, a part shows its Sample Value, else its parameter's name; in a project, its value.
+        let said = if samples {
+            if p.sample.trim().is_empty() { p.parameter.clone() } else { p.sample.clone() }
+        } else {
+            said_text_in(&format!("{{{}}}", p.parameter), values, parameters, false, placeholder)?
+        };
+        if said.trim().is_empty() {
+            continue;
+        }
+        if let Some(b) = broke {
+            out.push(if b { '\n' } else { ' ' });
+        }
+        out.push_str(&format!("{}{said}{}", p.prefix, p.suffix));
+        broke = Some(p.line_break);
+        if out.chars().count() > MAX_TEXT {
+            return Err(format!("its text is longer than {MAX_TEXT} characters"));
+        }
+    }
+    Ok(out)
 }
 
 impl VAlign {
@@ -707,17 +904,21 @@ impl VAlign {
 }
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
-/// disc, or a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up).
+/// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
+/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
+/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
+/// placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
+    Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
-/// A mark and the subcategory key it is drawn in (`dooropening`); none, its family's category.
-pub type Tagged = (Mark, Option<&'static str>);
+/// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
+/// it (none, the element's).
+pub type Tagged = (Mark, Option<&'static str>, Option<[u8; 3]>);
 
 impl Mark {
     /// The same mark with every point taken through `f`.
@@ -726,13 +927,44 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
+            Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
+                rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+                pattern: pattern.clone(),
+                origin: f(*origin),
+                x: f(*x),
+            },
+        }
+    }
+
+    /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
+    pub fn points(&self) -> Vec<P2> {
+        match self {
+            Mark::Line(pts) => pts.clone(),
+            Mark::Dot { centre, .. } => vec![*centre],
+            Mark::Label { at, .. } => vec![*at],
+            Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
         }
     }
 }
 
+/// The most rings a component's `fill` symbol has, and points a ring of it has: a circle sketched round is chords of 5
+/// degrees at most. (An annotation family's fill has its own limits, `annotation::check`.)
+pub const MAX_LOOPS: usize = 16;
+pub const MAX_LOOP_POINTS: usize = 256;
+
+/// What a component's fill's `rings` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline
+/// with its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among
+/// all the rings' edges (from 0).
+pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
+    let lines: Vec<crate::sketch::SketchLine> =
+        rings.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
+    crate::sketch::solve(&lines)
+}
+
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label or a `dot`, a solid disc; `visible` (a yes/no parameter, or a formula) whether it's
-/// there.
+/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
+/// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Symbol {
@@ -749,7 +981,7 @@ pub struct Symbol {
     pub text: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
-    /// A filled area of an annotation family (a mask, a solid block or a hatch); none for a line, an arc, a text or a dot.
+    /// A filled area; none for a line, an arc, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
     /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
@@ -757,6 +989,8 @@ pub struct Symbol {
     pub style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
     /// The subcategory of its family's category it is drawn in, by its English name (`Opening`: a door's swing, a window's
     /// opening lines), which a view hides and restyles apart from the rest ([`crate::graphics::SUBCATEGORIES`]); none, the
     /// category itself.
@@ -1193,6 +1427,13 @@ pub struct Family {
     /// its insertion point's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_calculation_point: Option<[Expr; 3]>,
+    /// A title block's drawing area, where its sheet's views go: its least and greatest corners in paper mm, numbers or
+    /// formulas of its parameters (`Sheet Width`, `Sheet Height`), inside every type's paper (`title_block.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing_area: Option<[[Expr; 2]; 2]>,
+    /// A title block's sheet prints its standard's folding marks (on, the default); off, none.
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
+    pub folding_marks: bool,
     /// Whether sections cut its forms, over its category's rule ([`Family::cuts_in_views`]); none, the category's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_in_views: Option<bool>,
@@ -1212,6 +1453,26 @@ pub struct Family {
     /// The 3D model it was made from (`import_mesh`), which Manage Links lists and `reload_mesh` reads again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::mesh_in::Source>,
+    /// Its own text types, by name, as Revit's annotation families hold theirs: what its texts and labels are lettered in
+    /// (`Label::text_type`). A name it hasn't is the project's ([`Family::text_type`]), as a family made before it had any
+    /// names one. They stay the family's when it's loaded: the project's text types are never changed by them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_types: BTreeMap<String, crate::text::TextType>,
+    /// Its own line styles, line patterns, fill patterns and filled region types, by name, as Revit's family carries them
+    /// (`family/styles.rs`): what its symbols are drawn in. Loaded, those its symbols use come into the project where it has
+    /// none of their name; where it has, the project's is used, and a warning says so where the family's differs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_styles: BTreeMap<String, crate::lines::LineStyle>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
+    /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
+    /// project's, and never kept in a file.
+    #[serde(skip)]
+    pub samples: bool,
 }
 
 impl Default for Family {
@@ -1239,12 +1500,20 @@ impl Default for Family {
             cut_with_voids_when_loaded: false,
             shared: false,
             room_calculation_point: None,
+            drawing_area: None,
+            folding_marks: true,
             cut_in_views: None,
             omniclass: None,
             nested: Vec::new(),
             nested_instances: Vec::new(),
             placed_origin: PlacedOrigin::default(),
             source: None,
+            text_types: BTreeMap::new(),
+            line_styles: BTreeMap::new(),
+            line_patterns: BTreeMap::new(),
+            fill_patterns: BTreeMap::new(),
+            region_types: BTreeMap::new(),
+            samples: false,
         }
     }
 }
@@ -1902,9 +2171,25 @@ impl Family {
         self.category.is_annotation()
     }
 
+    /// Whether it is two-dimensional on paper: an annotation family or a title block ([`Category::is_paper`]).
+    pub fn is_paper(&self) -> bool {
+        self.category.is_paper()
+    }
+
+    /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
+    /// Wall Thickness, and a title block's sheet and project parameters ([`title_block::BUILT_IN`]).
+    pub fn built_in(&self, name: &str) -> bool {
+        (self.category.hosted() && name == WALL) || (self.is_title_block() && title_block::is_built_in(name))
+    }
+
+    /// Whether its formulas and labels may say `name`: one of its parameters, or one it works out ([`Family::built_in`]).
+    pub fn reads(&self, name: &str) -> bool {
+        self.parameters.iter().any(|p| p.name == name) || self.built_in(name)
+    }
+
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
-        if self.is_annotation() { Space::Annotation } else { Space::Model }
+        if self.is_paper() { Space::Annotation } else { Space::Model }
     }
 
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
@@ -2003,15 +2288,22 @@ impl Family {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
             if let Some(l) = &mut sym.text {
-                l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
+                l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
+                for p in l.parts.iter_mut().filter(|p| p.parameter == old) {
+                    p.parameter = new.to_string();
+                }
             }
             if let Some(d) = &mut sym.dot {
                 d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
             }
+            if let Some(f) = &mut sym.fill {
+                f.exprs_mut().for_each(&mut expr);
+            }
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
+        self.drawing_area.iter_mut().flatten().flatten().for_each(&mut expr);
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -2263,7 +2555,8 @@ impl Family {
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
-            ("symbols", self.symbols.len(), MAX_SYMBOLS),
+            // A title block draws a whole sheet's stamp: as many as an old title block held.
+            ("symbols", self.symbols.len(), if self.is_title_block() { crate::titleblock::MAX_ITEMS } else { MAX_SYMBOLS }),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {
@@ -2274,9 +2567,10 @@ impl Family {
         if self.types.is_empty() {
             return Err("it needs a type: add one to `types`".into());
         }
-        if self.is_annotation() {
+        if self.is_paper() {
             if !self.forms.is_empty() {
-                return Err("an annotation family is two-dimensional: it has no forms or connectors".into());
+                let what = if self.is_title_block() { "a title block" } else { "an annotation family" };
+                return Err(format!("{what} is two-dimensional: it has no forms or connectors"));
             }
             for (what, present) in [
                 ("connectors", !self.connectors.is_empty()),
@@ -2290,8 +2584,11 @@ impl Family {
                     return Err(format!("an annotation family is two-dimensional: it has no `{what}`"));
                 }
             }
-        } else if self.symbols.iter().any(|s| s.fill.is_some()) {
-            return Err("a `fill` is an annotation family's: a component draws its plan with lines, arcs, text and dots".into());
+            if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.pattern.is_some())) {
+                return Err("an annotation family's fill is drawn as its filled region `type` says: leave `pattern` out".into());
+            }
+        } else if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.type_name.is_some())) {
+            return Err("a fill's `type` is an annotation family's: a component's fill takes a `pattern`".into());
         }
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
@@ -2426,8 +2723,24 @@ impl Family {
         }
         for (i, y) in self.symbols.iter().enumerate() {
             let Some(label) = &y.text else { continue };
+            // A label's parts: each a parameter of the family's, its words on one line without braces.
+            if label.parts.len() > MAX_LABEL_PARTS {
+                return Err(format!("symbol {}: its label has {} parts; a label shows up to {MAX_LABEL_PARTS}", i + 1, label.parts.len()));
+            }
+            for (k, p) in label.parts.iter().enumerate() {
+                let said = |e: String| format!("symbol {}: its label's part {}: {e}", i + 1, k + 1);
+                if !self.reads(&p.parameter) {
+                    let there: Vec<&str> = self.parameters.iter().map(|q| q.name.as_str()).collect();
+                    return Err(said(format!(
+                        "`{}` isn't one of the family's parameters; it has {}",
+                        p.parameter,
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    )));
+                }
+                part_words(p).map_err(said)?;
+            }
             for name in fields(&label.value).map_err(|e| format!("symbol {}: {e}", i + 1))? {
-                if !self.parameters.iter().any(|p| p.name == name) {
+                if !self.reads(name) {
                     return Err(format!("symbol {}: its text `{{{name}}}`: {}", i + 1, not_a_parameter(name, &self.parameters)));
                 }
             }
@@ -2446,7 +2759,7 @@ impl Family {
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
-            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]));
+            let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]).chain(&l.wrap).chain(&l.angle));
             let dot = y.dot.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
             y.line
                 .iter()
@@ -2455,6 +2768,7 @@ impl Family {
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
                 .chain(label)
                 .chain(dot)
+                .chain(y.fill.iter().flat_map(Fill::exprs))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -2463,10 +2777,22 @@ impl Family {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
             }
+            if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
+                && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
+            {
+                return Err(format!(
+                    "symbol {}: its fill's `pattern` names a fill pattern in 1 to {} characters; leave it out to fill it solid",
+                    i + 1,
+                    crate::graphics::MAX_NAME
+                ));
+            }
         }
-        if self.is_annotation() {
+        annotation::check_text_types(self)?;
+        self.check_styles()?;
+        if self.is_paper() {
             annotation::check(self)?;
         }
+        self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
         self.check_nested(has_material, chain, total)?;
@@ -2707,7 +3033,7 @@ impl Family {
     /// The marks of its visible symbols, sized by `values`, in its own axes: an arc as a polyline of short chords, a label
     /// a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
     pub fn marks(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_tagged(values)?.into_iter().map(|(m, _)| m).collect())
+        Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
     /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
@@ -2753,7 +3079,7 @@ impl Family {
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
-        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, _)| mark))
+        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
@@ -2776,9 +3102,18 @@ impl Family {
                 "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
             )));
         }
-        // A fill is an annotation family's alone; its drawing is `annotation::marks`, not this.
-        if sym.fill.is_some() {
+        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
+        if sym.fill.is_some() && self.is_paper() {
             return Ok(None);
+        }
+        if let Some(f) = &sym.fill
+            && (f.rings.is_empty() || f.rings.len() > MAX_LOOPS || f.rings.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
+        {
+            return Err(said(format!(
+                "its fill takes 1 to {MAX_LOOPS} rings, each of 3 to {MAX_LOOP_POINTS} points, not {} rings of {} points",
+                f.rings.len(),
+                f.rings.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
+            )));
         }
         if let Some(v) = &sym.visible
             && number(v, values, read).map_err(said)? == 0.0
@@ -2791,26 +3126,39 @@ impl Family {
             return Ok(None);
         }
         let sub = sym.subcategory.as_deref().and_then(|n| self.subcategory_key(n));
+        let color = sym.color;
         let mut n = |e: &'a Expr| number(e, values, read).map_err(said);
         if let Some(c) = &sym.dot {
             let (centre, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
             if r <= 0.0 {
                 return Err(said(format!("its dot has radius {r}; it needs a radius above zero")));
             }
-            return Ok(Some((Mark::Dot { centre, radius: r }, sub)));
+            return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
+        }
+        if let Some(f) = &sym.fill {
+            let mut rings = Vec::with_capacity(f.rings.len());
+            for l in &f.rings {
+                let mut ring = Vec::with_capacity(l.len());
+                for [a, b] in l {
+                    ring.push(P2(n(a)?, n(b)?));
+                }
+                rings.push(ring);
+            }
+            // Nested as a drafting filled region's sketch is: a ring that crosses another, or one that encloses nothing, is refused.
+            if let Err(problems) = fill_profile(&rings) {
+                let name = |k: usize| format!("its fill's edge {}", k + 1);
+                return Err(said(crate::sketch::say(&problems, &name)));
+            }
+            let mark = Mark::Fill { rings, pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {
             let (at, height) = (P2(n(&l.at[0])?, n(&l.at[1])?), n(&l.height)?);
             if height <= 0.0 {
                 return Err(said(format!("its text has height {height}; it needs a height above zero")));
             }
-            let text = if self.is_annotation() {
-                said_text_or_placeholder(&l.value, values, &self.parameters)
-            } else {
-                said_text(&l.value, values, &self.parameters)
-            }
-            .map_err(said)?;
-            return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub)));
+            let text = label_text(l, values, &self.parameters, self.samples, self.is_paper()).map_err(said)?;
+            return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub, color)));
         }
         let mut pts = Vec::new();
         for [a, b] in &sym.line {
@@ -2829,7 +3177,7 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub)))
+        Ok(Some((Mark::Line(pts), sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what its voids cut; `read`, its formulas as
@@ -3917,7 +4265,7 @@ mod tests {
         assert_eq!(f.symbol_mark(2, &values, Some(Detail::Fine)).unwrap(), None, "left out at Fine");
         assert_eq!(f.symbol_mark(3, &values, None).unwrap(), None, "no fourth");
         let each: Vec<Mark> = (0..3).filter_map(|i| f.symbol_mark(i, &values, Some(Detail::Coarse)).unwrap()).collect();
-        let all: Vec<Mark> = f.marks_in(&values, Detail::Coarse).unwrap().into_iter().map(|(m, _)| m).collect();
+        let all: Vec<Mark> = f.marks_in(&values, Detail::Coarse).unwrap().into_iter().map(|(m, ..)| m).collect();
         assert_eq!(each, all);
     }
 

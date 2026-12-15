@@ -346,7 +346,7 @@ fn rows(m: &Material, cut: bool) -> [Row; 2] {
 fn colour_button(ui: &mut Ui, d: &mut MaterialsDialog, asked: &mut Asked, (key, name): (&'static str, &str), now: [u8; 3], released: bool) {
     let picked = d.picked.clone();
     let colour = d.pending.entry(key).or_insert(now);
-    let r = ui.color_edit_button_srgb(colour);
+    let r = crate::colour::srgb(ui, colour);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name));
     if released && *colour != now {
         asked.run = Some(json!({"name": picked, key: *colour}));

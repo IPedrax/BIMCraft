@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Rectangle</title>
+<g transform="translate(1 1) scale(1.2500)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.5 5.5h17v13h-17Z" fill="#f4f4f2"/>
+<circle cx="3.5" cy="5.5" r="1.35" fill="#f4f4f2"/>
+<circle cx="20.5" cy="18.5" r="1.35" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

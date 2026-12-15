@@ -311,7 +311,7 @@ fn named_button(ui: &mut Ui, text: &str, name: String) -> bool {
 
 /// A colour button named `name`: red, green and blue only, since the alpha slider of an RGBA button premultiplies them.
 fn colour_field(ui: &mut Ui, rgb: &mut [u8; 3], name: String) {
-    let r = ui.color_edit_button_srgb(rgb);
+    let r = crate::colour::srgb(ui, rgb);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name.clone()));
 }
 

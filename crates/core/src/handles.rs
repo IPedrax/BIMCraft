@@ -1,5 +1,6 @@
 //! The handles a selected wall or column has in a 3D view, as a section box's faces have theirs: the wall's two ends, an arrow on
-//! its top and one under its base; a column's place, and its two arrows. Where each stands, what a drag to a new place is as a
+//! its top and one under its base; a column's place, and its two arrows; a scope box's arrow out of each of its six faces, which
+//! pushes or pulls that face. Where each stands, what a drag to a new place is as a
 //! command, and how the element would stand meanwhile are here, for any front end; a top or a base attached to a roof or a floor
 //! follows that and has no arrow. Heights land on a level within reach ([`settled`]).
 
@@ -23,6 +24,8 @@ pub enum Handle {
     Top,
     /// Its base, up or down.
     Base,
+    /// A scope box's side over edge `k` of its outline, pushed in or pulled out square to itself.
+    Face(usize),
 }
 
 impl Handle {
@@ -32,13 +35,40 @@ impl Handle {
     }
 }
 
+/// Which way handle `h` of element `id` points, a unit vector, where it is an arrow: up from a top, down from a base, out of a
+/// scope box's side. None for a handle that is a point.
+pub fn arrow(m: &Model, id: Id, h: Handle) -> Option<P3> {
+    match (h, m.elements.get(id)?) {
+        (Handle::Top, _) => Some([0.0, 0.0, 1.0]),
+        (Handle::Base, _) => Some([0.0, 0.0, -1.0]),
+        (Handle::Face(k), Element::ScopeBox(b)) => {
+            let n = b.outline.len();
+            let (a, q) = (*b.outline.get(k)?, b.outline[(k + 1) % n]);
+            let out = (q - a).unit().perp() * -1.0;
+            Some([out.0, out.1, 0.0])
+        }
+        _ => None,
+    }
+}
+
 /// The handles of element `id`, each where it stands. None for what has none, and for an attached top's or base's arrow.
 pub fn of(m: &Model, id: Id) -> Vec<(Handle, P3)> {
     match m.elements.get(id) {
         Some(Element::Wall(w)) => wall_handles(m, w),
         Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => column_handles(m, e, c),
+        Some(Element::ScopeBox(b)) => box_handles(b),
         _ => Vec::new(),
     }
+}
+
+/// A scope box's arrows: one at the middle of each side, then at the middle of its top and of its bottom.
+fn box_handles(b: &crate::scope_box::ScopeBox) -> Vec<(Handle, P3)> {
+    let (n, mid, half) = (b.outline.len(), b.middle(), (b.bottom + b.top) / 2.0);
+    let sides = (0..n).map(|k| {
+        let q = (b.outline[k] + b.outline[(k + 1) % n]) * 0.5;
+        (Handle::Face(k), [q.0, q.1, half])
+    });
+    sides.chain([(Handle::Top, [mid.0, mid.1, b.top]), (Handle::Base, [mid.0, mid.1, b.bottom])]).collect()
 }
 
 fn wall_handles(m: &Model, w: &Wall) -> Vec<(Handle, P3)> {
@@ -138,6 +168,15 @@ pub fn command(m: &Model, id: Id, handle: Handle, to: P2, z: f64) -> Option<(&'s
             vertical(m.column_own_base(c), m.column_own_top(c), c.top_level.is_some(), c.height, c.base_offset, c.top_offset)
                 .map(|p| ("modify", p))
         }
+        // A scope box's top or bottom to the height; a side out (or in) to the point, square to itself.
+        (Element::ScopeBox(b), Handle::Top) => ((z - b.top).abs() > EPS).then(|| ("modify", json!({"id": id, "top": z}))),
+        (Element::ScopeBox(b), Handle::Base) => ((z - b.bottom).abs() > EPS).then(|| ("modify", json!({"id": id, "bottom": z}))),
+        (Element::ScopeBox(b), Handle::Face(k)) => {
+            let out = arrow(m, id, handle)?;
+            let a = *b.outline.get(k)?;
+            let by = (to - a).dot(P2(out[0], out[1]));
+            (by.abs() > EPS).then(|| ("scope_box_edge", json!({"id": id, "edge": k, "to": [to.0, to.1]})))
+        }
         _ => None,
     }
 }
@@ -166,6 +205,18 @@ pub fn preview(m: &Model, id: Id, handle: Handle, to: P2, z: f64) -> Vec<Vec<P3>
             let by = if handle == Handle::Place { to - c.at } else { P2(0.0, 0.0) };
             let ring = m.column_outline(e);
             [lo, hi].iter().map(|h| ring.iter().map(|q| [q.0 + by.0, q.1 + by.1, *h]).collect()).collect()
+        }
+        // A scope box: its outline round its bottom and round its top, the face held where the pointer is.
+        Some(Element::ScopeBox(b)) => {
+            let (lo, hi) = mid(b.bottom, b.top);
+            let ring = match handle {
+                Handle::Face(k) => {
+                    let (Some(a), Some(out)) = (b.outline.get(k), arrow(m, id, handle)) else { return Vec::new() };
+                    b.edge_moved(k, (to - *a).dot(P2(out[0], out[1]))).unwrap_or_else(|| b.outline.clone())
+                }
+                _ => b.outline.clone(),
+            };
+            [lo, hi].iter().map(|h| ring.iter().map(|q| [q.0, q.1, *h]).collect()).collect()
         }
         _ => Vec::new(),
     }

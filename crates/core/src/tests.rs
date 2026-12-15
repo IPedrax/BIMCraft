@@ -2510,6 +2510,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"view": 100000, "source": "Level 2", "rotate": 33, "about": [9e8, 9e8], "front": "yes", "reset": []}),
         json!({"view": 100000, "on": true, "fills": 5}),
         json!({"elevation": "high"}),
+        json!({"cloud": "x", "path": 5, "index": "maybe"}),
+        json!({"path": "/nowhere/scan.las", "index": true}),
         json!({"elevation": 1e300}),
         json!({"crs": "EPSG:31983", "eastings": 1e300, "rotation": "x", "scale": -1, "clear": "yes", "map_zone": 5}),
         json!({"crs": "EPSG:31983", "northings": 1e12, "height": -1e12, "rotation": 359, "scale": 1e-300, "description": "a\nb"}),
@@ -2644,6 +2646,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100000, "view_range": [1, 2]}),
         json!({"name": "T", "from": 1, "scale": 1e300, "detail": 5, "visual_style": []}),
         json!({"name": "T", "controls": ["scale", "scale", "style"], "scale": null, "detail": "coarse"}),
+        json!({"name": "T", "controls": ["stairs"], "stairs": {"below": 5, "same": [], "above": "upside_down", "beyond": true}}),
+        json!({"name": "T", "stairs": "not_shown", "from": 100000}),
         json!({"view": 100000, "scale": [], "detail": {}, "style": 7}),
         json!({"id": 100000, "crop": [[5, 5], [0, 0]]}),
         json!({"view": 100000, "region": [[0, 0], [0, 0]]}),
@@ -2733,6 +2737,36 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"code": 5}),
         json!({"code": "klingon"}),
         json!({"language": "xx", "name": ""}),
+        json!({"data": r#"{"elements":[{"type":"way","id":1,"geometry":[{"lat":-23.55,"lon":-46.63},{"lat":-23.55,"lon":-46.629},{"lat":-23.549,"lon":-46.629},{"lat":-23.55,"lon":-46.63}],"tags":{"building":"yes","height":"9"}}]}"#, "detail": ["way/1", "way/1", "way/9"]}),
+        json!({"data": r#"{"elements":[{"type":"way","id":2,"geometry":[{"lat":80,"lon":170},{"lat":80,"lon":171},{"lat":81,"lon":171},{"lat":80,"lon":170}],"tags":{"building":"yes"}}]}"#}),
+        json!({"data": r#"<osm><node id="1" lat="-23.55" lon="-46.63"/><node id="2" lat="-23.55" lon="-46.62"/><node id="3" lat="-23.54" lon="-46.62"/><way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="1"/><tag k="building" v="yes"/></way></osm>"#, "bbox": [-24, -47, -23, -46]}),
+        json!({"data": "<osm><way id=\"1\"/></osm>", "bbox": [1e300, 0, 0, 0]}),
+        json!({"data": {"elements": 5}, "parts": "x"}),
+        json!({"data": "{\"elements\":[]}", "level_height": 1e300, "default_height": "x"}),
+        json!({"path": 5, "data": 5}),
+        json!({"data": "<!DOCTYPE osm [<!ENTITY a \"x\">]><osm/>", "replace": "x", "detail": "all"}),
+        json!({"ids": [100006], "storeys": 3, "storey_height": 2800, "shape": "gabled", "height": 2000, "orientation": "across"}),
+        json!({"ids": [100006], "doors": "yes", "walls": true}),
+        json!({"ids": [100006, 100007], "doors": false, "floors": false, "roof": false}),
+        json!({"data": r#"{"elements":[{"type":"way","id":1,"geometry":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":0.0002},{"lat":0.0002,"lon":0.0002},{"lat":0.0002,"lon":0.0}],"tags":{"building":"yes","height":"9"}},{"type":"node","id":2,"lat":0.0,"lon":0.0001,"tags":{"entrance":"main","width":"1e999","height":"-4","door":"sliding"}},{"type":"node","id":3,"lat":0.0,"lon":0.00012,"tags":{"entrance":"exit","width":"0.1"}},{"type":"node","id":4,"lat":"x","lon":1,"tags":{"door":"hinged"}},{"type":"node","id":5,"tags":{"entrance":"yes"}}]}"#, "detail": ["way/1"]}),
+        json!({"data": r#"{"elements":[]}"#, "entrances": 5}),
+        json!({"data": "{\"elements\": [{\"type\": \"relation\", \"id\": 1, \"members\": [{\"type\": \"way\", \"ref\": 11, \"role\": \"outer\", \"geometry\": [{\"lat\": 0, \"lon\": 0}, {\"lat\": 0, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0}, {\"lat\": 0, \"lon\": 0}]}, {\"type\": \"way\", \"ref\": 12, \"role\": \"inner\", \"geometry\": [{\"lat\": 0.0003, \"lon\": 0.0003}, {\"lat\": 0.0003, \"lon\": 0.0006}, {\"lat\": 0.0006, \"lon\": 0.0006}, {\"lat\": 0.0006, \"lon\": 0.0003}, {\"lat\": 0.0003, \"lon\": 0.0003}]}], \"tags\": {\"type\": \"multipolygon\", \"building\": \"yes\", \"height\": \"9\"}}]}", "detail": ["relation/1", "way/4"]}),
+        json!({"data": "{\"elements\": [{\"type\": \"relation\", \"id\": 2, \"members\": [{\"type\": \"way\", \"ref\": 21, \"role\": \"outer\", \"geometry\": [{\"lat\": 0, \"lon\": 0}, {\"lat\": 0, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0}, {\"lat\": 0, \"lon\": 0}]}, {\"type\": \"way\", \"ref\": 22, \"role\": \"inner\", \"geometry\": [{\"lat\": 0, \"lon\": 0}, {\"lat\": 0, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0}, {\"lat\": 0, \"lon\": 0}]}], \"tags\": {\"type\": \"multipolygon\", \"building\": \"yes\"}}]}", "detail": ["relation/1", "way/4"]}),
+        json!({"data": "{\"elements\": [{\"type\": \"relation\", \"id\": 3, \"members\": [{\"type\": \"way\", \"ref\": 31, \"role\": \"outer\", \"geometry\": [{\"lat\": 0, \"lon\": 0}, {\"lat\": 0, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0.0004}, {\"lat\": 0.0004, \"lon\": 0}, {\"lat\": 0, \"lon\": 0}]}, {\"type\": \"way\", \"ref\": 32, \"role\": \"inner\", \"geometry\": [{\"lat\": 5e-05, \"lon\": 5e-05}, {\"lat\": 5e-05, \"lon\": 0.00035}, {\"lat\": 0.00035, \"lon\": 0.00035}, {\"lat\": 0.00035, \"lon\": 5e-05}, {\"lat\": 5e-05, \"lon\": 5e-05}]}, {\"type\": \"way\", \"ref\": 33, \"role\": \"inner\", \"geometry\": [{\"lat\": 0.0001, \"lon\": 0.0001}, {\"lat\": 0.0001, \"lon\": 0.0002}, {\"lat\": 0.0002, \"lon\": 0.0002}, {\"lat\": 0.0002, \"lon\": 0.0001}, {\"lat\": 0.0001, \"lon\": 0.0001}]}], \"tags\": {\"type\": \"multipolygon\", \"building:part\": \"roof\", \"height\": \"9\", \"min_height\": \"8\"}}]}", "detail": ["relation/1", "way/4"]}),
+        json!({"data": "{\"elements\": [{\"type\": \"way\", \"id\": 4, \"geometry\": [{\"lat\": 0, \"lon\": 0}, {\"lat\": 0, \"lon\": 1e-06}, {\"lat\": 1e-06, \"lon\": 1e-06}, {\"lat\": 1e-06, \"lon\": 0}, {\"lat\": 0, \"lon\": 0}], \"tags\": {\"man_made\": \"column\", \"height\": \"1e300\", \"min_height\": \"-5\"}}]}", "detail": ["relation/1", "way/4"]}),
+        json!({"ids": [100006, 100007], "shape": "hipped", "angle": 89.9}),
+        json!({"ids": [100006], "storeys": 1e300, "storey_height": 1e-300, "angle": 1e300, "height": 1e300}),
+        json!({"ids": [100002], "walls": "yes", "floors": 5, "roof": null}),
+        json!({"ids": u64::MAX, "shape": 5, "orientation": []}),
+        json!({"id": 100006, "shape": "skillion", "walls": false}),
+        json!({"ids": [100006], "storeys": 500, "storey_height": 1}),
+        json!({"ids": [100007], "shape": "gabled", "height": 1e-9}),
+        json!({"data": r#"{"elements":[{"type":"way","id":1,"geometry":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":0.0002},{"lat":0.0002,"lon":0.0002},{"lat":0.0002,"lon":0.0}],"tags":{"building:part":"yes","roof:shape":"gabled","roof:height":"1e999","roof:angle":"nan","roof:orientation":"x","height":"9"}}]}"#, "parts": true, "detail": ["way/1"]}),
+        json!({"radius": 1e300}),
+        json!({"bbox": [90, 180, 90, 180]}),
+        json!({"bbox": [-90, -180, 90, 180], "radius": 5}),
+        json!({"bbox": [-23.56, -46.64, -23.54, -46.62], "parts": "x", "detail": ["way/1", "way/1"], "replace": 3}),
+        json!({"radius": 300, "parts": true, "detail": ["way/1", "way/2"], "level_height": 1e300, "default_height": -1}),
         json!({"points": [[0, 0], [1000, 0]], "arc": 359.9999}),
         json!({"points": [[0, 0], [1000, 0]], "arc": -1e300, "location": 5}),
         json!({"points": [[0, 0], [1000, 0]], "attach_top": 100002, "attach_base": u64::MAX}),
@@ -2869,6 +2903,17 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [1000, 0]}], "sweep": {"profile": [{"start": [-1e300, 0], "end": [1e300, 0]}, {"start": [1e300, 0], "end": [0, 1e300]}, {"start": [0, 1e300], "end": [-1e300, 0]}], "nope": 1}}]}),
         json!({"name": "F", "options": "x"}),
         json!({"name": "F", "options": [null, 1]}),
+        // A family's own styles, hostile.
+        json!({"name": "S", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1, 0]], "style": "x".repeat(10_000)}],
+            "line_styles": {"": {"pen": -1}, "x": {"pen": 99999, "pattern": "\u{0}"}}, "line_patterns": {"Solid": [{"dash": f64::NAN}]},
+            "fill_patterns": {"F": {"lines": [{"angle": f64::INFINITY, "spacing": 0}]}}, "region_types": {"R": {"foreground": "Nope"}}}),
+        json!({"name": "S", "types": {"A": {}}, "line_styles": [1, 2], "line_patterns": "x", "fill_patterns": null, "region_types": {"R": 5}}),
+        // A title block's paper and options, hostile.
+        json!({"name": "T", "category": "title_block", "types": {"A": {"Sheet Width": 1e308, "Sheet Height": "x"}, "B": {"Sheet Width": "A".repeat(100_000)}},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": f64::NAN}, {"name": "Sheet Height", "kind": "length", "formula": "Sheet Width * 1e300"}],
+            "options": {"drawing_area": [[f64::MAX, "Sheet Width * 1e300"], ["Nope", null]], "folding_marks": "x"}}),
+        json!({"name": "T", "category": "title_block", "types": {"A": {}}, "options": {"drawing_area": [[0, 0], ["Sheet Width", "Sheet Height"], [1, 1]], "folding_marks": false},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": -1}, {"name": "Sheet Height", "kind": "length", "instance": true, "value": 297}]}),
         json!({"name": "", "delete": true, "rename": ""}),
         json!({"name": "Outlet", "parameter": {"name": "X", "kind": "familytype", "of": "nowhere", "shared": 5, "group": [], "rename": ""}}),
         json!({"name": "Outlet", "parameter": {"name": "Load", "instance": true, "rename": "Width", "reporting": true, "kind": "integer"}}),
@@ -3080,6 +3125,14 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [
@@ -3114,6 +3167,9 @@ fn hostile_params_never_panic_or_break_the_model() {
         m.elements.values().filter(|e| matches!(e, crate::model::Element::Section(_) | crate::model::Element::Elevation(_))).count()
     };
     assert_eq!(views(&base.model), 2, "the sweep's base has a section and an elevation to draw");
+    // The project placed, for import_osm, with a fake fetcher, for fetch_osm: last too, so that no id the payloads name moves.
+    crate::geo_tests::locate(&mut base, -46.6333, -23.5505);
+    base.geo = Some(crate::geo_tests::sweep_fetcher());
     // The default 3D view's silhouettes and ambient shadows on, last so that no id moves: every picture of it draws them.
     let _ = base.execute("graphic_display_options", &json!({"edges": false, "silhouette": 4, "ambient_shadows": true}));
     // A roof over a rectangle with a slope of its own on each edge, last so that no id moves, and the
@@ -3245,6 +3301,41 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 0]], "name": [], "level": []}),
         json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 3000], [0, 0], [0, 0]], "name": "Doubled"}),
     ];
+    // A scope box with a grid on it, made before the circuits' components (whose ids are read, not written), and what is thrown
+    // at it: outlines that cross themselves or reach past any coordinate, heights the wrong way round, an edge that isn't one,
+    // offsets of no size, a box that leaves its grid behind, a view that isn't one.
+    let scope = base
+        .execute("scope_box", &json!({"min": [-1000, -1000], "max": [9000, 7000], "name": "Sweep"}))
+        .map_or(Value::Null, |r| r["id"].clone());
+    let on_box = base.execute("grid", &json!({"start": [1000, -500], "end": [1000, 500]})).map_or(Value::Null, |r| r["id"].clone());
+    let _ = base.execute("modify", &json!({"id": on_box, "scope_box": scope}));
+    let scopes = [
+        json!({"id": scope, "edge": 0, "offset": 1e300}),
+        json!({"id": scope, "edge": u64::MAX, "offset": 10}),
+        json!({"id": scope, "edge": 1, "offset": -20000}),
+        json!({"id": scope, "edge": 2, "to": [1e300, 0]}),
+        json!({"id": scope, "edge": 3, "to": [0, 1000], "offset": 5}),
+        json!({"id": on_box, "edge": 0, "offset": 5}),
+        json!({"id": scope, "outline": [[0, 0], [4000, 4000], [4000, 0], [0, 4000]]}),
+        json!({"id": scope, "bottom": 1e300, "top": -1e300, "name": ""}),
+        json!({"id": scope, "hidden_in": [on_box], "shown_in": [scope]}),
+        json!({"id": on_box, "start_offset": f64::MAX, "end_offset": -1e300}),
+        json!({"id": on_box, "start_offset": -20000, "end_offset": -20000}),
+        json!({"id": on_box, "scope_box": on_box}),
+        json!({"ids": [scope], "by": [1e8, 0]}),
+        json!({"ids": [scope], "angle": 90, "about": [0, 0]}),
+        json!({"min": [0, 0], "max": [1e300, 1], "rotation": 1e300}),
+        json!({"outline": [[0, 0], [4000, 4000], [4000, 0], [0, 4000]], "name": "Crossed"}),
+        json!({"outline": [[0, 0], [1, 0]], "min": [0, 0], "name": "x".repeat(100_000)}),
+        json!({"min": [0, 0], "max": [1000, 1000], "bottom": 5, "top": 5, "name": "Sweep"}),
+        // A box that isn't a rectangle, a turned one, an edge aligned to a line of no direction, a crop shown as a word.
+        json!({"id": scope, "outline": [[0, 0], [4000, 0], [4500, 3000], [0, 3000]]}),
+        json!({"min": [0, 0], "max": [4000, 2000], "rotation": 30, "name": "Turned"}),
+        json!({"id": scope, "reference": [[0, 0], [0, 1e300]], "line": [[-1000, -1000], [9000, -1000]]}),
+        json!({"id": scope, "reference": [[0, 7500], [1000, 7500]], "line": [[-1000, 7000], [9000, 7000]]}),
+        json!({"id": scope, "crop_visible": "x"}),
+        json!({"id": on_box, "crop_visible": false}),
+    ];
     // A distribution board with a circuit of a luminaire, and a second luminaire and an outlet out of it, which the circuit payloads
     // name: made after the views, so that no id the other payloads use moves.
     let place = |s: &mut Session, family: &str| {
@@ -3333,6 +3424,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(nested)
         .chain(grips)
         .chain(plots)
+        .chain(scopes)
         .chain(marks)
         .chain(circuits)
         .chain(schedules)
@@ -4828,8 +4920,8 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     assert_eq!(element(&mut s, room)["name"], "Ruimte");
     let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, sheet)["name"], "Naamloos");
-    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtelijst"}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, vp)["title"], "Ruimtelijst");
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtestaat"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Ruimtestaat");
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
@@ -6275,7 +6367,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
         (json!({"action": "save", "path": file}), "`name` is required"),
         (json!({"action": "delete", "name": "Nothing", "path": file}), "no favorite"),
         (json!({"action": "keep", "path": file}), "list, save, load or delete"),
-        (json!({"kind": "texture", "path": file}), "material, family or title_block"),
+        (json!({"kind": "texture", "path": file}), "material or family"),
     ] {
         let e = b.execute("favorite", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
@@ -6485,6 +6577,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
     match &s.model.elements[&id] {
         crate::model::Element::Floor(f) => s.model.elements.id(f.level).unwrap(),
         other => panic!("{other:?} isn't a floor"),
+    }
+}
+
+#[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
     }
 }
 
@@ -7182,9 +7309,10 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's and 22 this one's; what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
+    // 22 is title block families' (a sheet's title block a family placed on it), By Wall room areas and a roof's `no_slope`.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
@@ -7552,7 +7680,7 @@ fn rooms_measure_at_the_wall_centre_lines_or_at_their_faces() {
     // It is kept with the project and undone like any change.
     let file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
-    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre or finish"));
+    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre, finish or wall"));
     assert!(s.execute("room_area", &json!({"to": "finish"})).is_err());
 
     // IFC: the space follows the setting; its quantities give both, gross at the centre lines and net at the faces.
@@ -7762,27 +7890,19 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
     let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
-    assert_eq!(block_name, "UA – Title Block");
-    assert_eq!((block.width, block.height), (185.0, 55.0));
-    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
-    run(
-        &mut s,
-        "modify",
-        json!({"id": sheet, "fields": {
-            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
-            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
-            "ORGANIZATION": "Проектний інститут"
-        }}),
-    );
-    let values = crate::sheet::title_values(&s.model, sheet);
-    assert_eq!(values["STAGE"], "П");
-    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
-    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
-    assert_eq!(values["BUILDING"], "Житловий будинок");
-    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
+    assert_eq!(placed, "UA – Title Block");
+    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
+    // Its fields are the title block's parameters, the information's the project's.
+    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
+    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
+    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
+    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
+    {
+        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
+    }
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");

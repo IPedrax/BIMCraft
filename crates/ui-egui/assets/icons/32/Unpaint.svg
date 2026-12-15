@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Unpaint</title>
+<g transform="translate(-0.71 0.28) scale(1.3265)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.3 9a5.9 5.9 0 0 1 11.8 0" fill="none"/>
+<path d="M3.3 9h11.8v9c0 3.4-11.8 3.4-11.8 0Z" fill="#dededc"/>
+<ellipse cx="9.2" cy="9" rx="5.9" ry="1.7" fill="#f4f4f2"/>
+<path d="M16.5 16.5h5.4" fill="none"/>
+</g>
+</g>
+</svg>
