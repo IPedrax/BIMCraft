@@ -8566,7 +8566,7 @@ msgstr "Електричний"
 
 #: crates/core/src/graphics.rs:1168
 msgid "Electrical Ceiling"
-msgstr "Електрика: стеля"
+msgstr ""
 
 #: crates/core/src/shortcuts.rs:134
 #: crates/ui-egui/src/editor.rs:1381
@@ -8579,11 +8579,11 @@ msgstr "Електрообладнання (ЕЕ): розподільний щи
 
 #: crates/core/src/graphics.rs:1167
 msgid "Electrical Lighting"
-msgstr "Електрика: освітлення"
+msgstr ""
 
 #: crates/core/src/graphics.rs:1166
 msgid "Electrical Power"
-msgstr "Електрика: живлення"
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1081
 #: crates/ui-egui/src/lib.rs:6727
@@ -13451,7 +13451,7 @@ msgstr "Пошук сеансів у цій мережі…"
 
 #: crates/ui-egui/src/clouds.rs:546
 msgid "Low"
-msgstr "Низький"
+msgstr ""
 
 #: crates/core/src/model.rs:6655
 msgid "MDF"
