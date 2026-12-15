@@ -9,7 +9,11 @@ grid north unless the site is turned, so a building drawn along latitude and lon
 convergence there.
 
 Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL). The command's reply says so; keep it with anything
-published from the data. No OSM data is kept in the repository: tests build their files from strings.
+published from the data. An import that makes or updates a mass also keeps the credit in the project: the text project parameter
+`Data Attribution`, declared for the project and set on its information (`project_info`), so it is saved with the file and exported
+to IFC with the project's parameters. The credit is added after what the parameter says already, once (an import that finds
+"OpenStreetMap contributors" there adds nothing), in the import's own undo step; with no room left in its 256 characters the import is
+refused, saying so. No OSM data is kept in the repository: tests build their files from strings.
 
 ## What it reads
 
@@ -65,7 +69,7 @@ The scheme at https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings, as far as
   `OSM Colour`, `OSM Material`, `OSM Roof Colour` and `OSM Roof Material`. A roof as tall as the building, or taller than what it
   stands on, is not believed.
 - **The shell**: `building_shell` ([masses](massing.md#building-shell)) makes the outer walls, a floor at each storey and a roof by those
-  tags, for the masses chosen (`detail` here, or Site > Build Shell on the desktop). Not read yet: skillion, half-hipped, gambrel,
+  tags, for the masses chosen (`detail` here, or Build Shell in the Massing tab's Context panel on the desktop). Not read yet: skillion, half-hipped, gambrel,
   mansard, dome, onion, round and saltbox roofs (flat roofs, said in the reply; `cone` is a hipped roof, a cone over a round footprint), colours and materials as BIMCraft materials.
 
 ## What it makes

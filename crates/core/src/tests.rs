@@ -2646,6 +2646,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100000, "view_range": [1, 2]}),
         json!({"name": "T", "from": 1, "scale": 1e300, "detail": 5, "visual_style": []}),
         json!({"name": "T", "controls": ["scale", "scale", "style"], "scale": null, "detail": "coarse"}),
+        json!({"name": "T", "controls": ["stairs"], "stairs": {"below": 5, "same": [], "above": "upside_down", "beyond": true}}),
+        json!({"name": "T", "stairs": "not_shown", "from": 100000}),
         json!({"view": 100000, "scale": [], "detail": {}, "style": 7}),
         json!({"id": 100000, "crop": [[5, 5], [0, 0]]}),
         json!({"view": 100000, "region": [[0, 0], [0, 0]]}),
@@ -4958,8 +4960,8 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     assert_eq!(element(&mut s, room)["name"], "Ruimte");
     let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, sheet)["name"], "Naamloos");
-    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtelijst"}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, vp)["title"], "Ruimtelijst");
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtestaat"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Ruimtestaat");
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
@@ -7347,8 +7349,8 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it).
     assert_eq!(FORMAT, 22);
@@ -7718,7 +7720,7 @@ fn rooms_measure_at_the_wall_centre_lines_or_at_their_faces() {
     // It is kept with the project and undone like any change.
     let file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
-    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre or finish"));
+    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre, finish or wall"));
     assert!(s.execute("room_area", &json!({"to": "finish"})).is_err());
 
     // IFC: the space follows the setting; its quantities give both, gross at the centre lines and net at the faces.

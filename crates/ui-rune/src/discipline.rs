@@ -16,6 +16,10 @@ use serde_json::Value;
 pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
+pub mod frame_rule;
+pub mod framing_members;
+pub mod framing_report;
+pub mod framing_system;
 pub mod linkset;
 pub mod mapdraw;
 pub mod mapsystem;
@@ -222,6 +226,14 @@ pub trait Host {
     fn keep_texts(&mut self, _key: &str, _texts: Vec<String>) {}
     /// The PyAddins folder was read again: the ribbon's buttons made of its scripts are read again too.
     fn pyaddin_buttons_changed(&mut self) {}
+    /// A framing system's contour is to be drawn (Framing System's Edit Boundary): the window puts the tool in hand.
+    fn framing_boundary(&mut self, _id: Id) {}
+    /// Place Members: the window puts the two-click tool in hand for a system or a host.
+    fn framing_place(&mut self, _system: Option<Id>, _host: Option<Id>) {}
+    /// The members table for the system or host selected.
+    fn framing_members(&mut self, _system: Option<Id>, _host: Option<Id>) {}
+    /// Remember the framing rule Frame used.
+    fn framing_chose_rule(&mut self, _rule: &str) {}
 }
 
 /// One place on a [`Picture`]: a rectangle to scale (points, from the picture's top left) that a click picks.
@@ -354,10 +366,16 @@ pub enum Kind {
     UnderlaySettings,
     /// Manage > Purge Unused (PU).
     PurgeUnused,
+    /// Structure > Framing > Framing System.
+    FramingSystem,
+    /// Structure > Framing > Place Members.
+    FramingMembers,
+    /// Frame's choice among several framing rules.
+    FrameRule,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 21] = [
+    pub const ALL: [Kind; 24] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -379,6 +397,9 @@ impl Kind {
         Kind::RebarDetail,
         Kind::UnderlaySettings,
         Kind::PurgeUnused,
+        Kind::FramingSystem,
+        Kind::FramingMembers,
+        Kind::FrameRule,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -406,6 +427,9 @@ impl Kind {
             Kind::RebarDetail => "Reinforcement Detail",
             Kind::UnderlaySettings => "Underlay Settings",
             Kind::PurgeUnused => "Purge Unused",
+            Kind::FramingSystem => "Framing System",
+            Kind::FramingMembers => "Framing Members",
+            Kind::FrameRule => "Frame",
         }
     }
 
@@ -421,7 +445,10 @@ impl Kind {
             Kind::RunScript => "RS",
             Kind::UnderlaySettings => "UD",
             Kind::PurgeUnused => "PU",
-            Kind::Electrical
+            Kind::FramingSystem
+            | Kind::FramingMembers
+            | Kind::FrameRule
+            | Kind::Electrical
             | Kind::StairType
             | Kind::CurtainPattern
             | Kind::Snaps
@@ -446,6 +473,8 @@ impl Kind {
             Kind::RebarDetail => Some("rebar_detail"),
             Kind::BuildingCodes => Some("building_code"),
             Kind::PurgeUnused => Some("purge"),
+            Kind::FramingSystem => Some("framing_system"),
+            Kind::FramingMembers => Some("framing_members"),
             _ => None,
         }
     }
@@ -489,6 +518,9 @@ impl Kind {
             Kind::RebarDetail => rebardetail::RebarDetail::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::UnderlaySettings => Ok(Box::new(underlayset::UnderlaySet::open())),
             Kind::PurgeUnused => Ok(Box::new(purge::Purge::open())),
+            Kind::FramingSystem => framing_system::SystemDialog::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::FramingMembers => framing_members::MembersDialog::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::FrameRule => frame_rule::FrameRule::open(m).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::PyAddins => {
                 // The user's folder, with the samples put in it once; a test leaves it alone.
                 let store = if cfg!(test) { None } else { bimcraft_pyaddins::Store::default_store() };

@@ -26,8 +26,27 @@ So here, inside `crates/ui-rune`:
   Read Rune's root `Cargo.toml` at the new revision for its patch list first (it gained `accesskit_unix` at 3c25119c6; a patch line Rune does
   not have, or one it adds, is a `cargo` warning or a build that links the published crate), compare its `rust-toolchain.toml` with
   this crate's and the workflow's `rustup toolchain install`, and read the `default` features of `crates/rune/Cargo.toml`: ours are those minus
-  `ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `png` (the web's) and `wayland-csd-title`. `cargo metadata` fetches the revision and rebuilds
-  `Cargo.lock` without compiling anything; CI is the compiler. Rune never rewrites `dev`, and a pin is a hash, never a branch.
+  `audio-decode`/`ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `jspi`/`web-video`/`png` (the web's) and `wayland-csd-title`, plus
+  `native-file-dialog` and `tooling`, and `x11`/`wayland-csd-frame` (at `f9281c3` the latter two are defaults; the window needs them on
+  Linux). `cargo metadata` fetches the revision and rebuilds `Cargo.lock` without compiling anything; CI is the compiler. Rune never
+  rewrites `dev`, and a pin is a hash, never a branch.
+- **Vector zoom.** The plan's `world` uses Rune's `live_scale` (Rune `f9281c3`, PR anomalyco/rune#4643): every primitive scales
+  by the same factor as the camera, so stroke widths and lettering keep their proportion to the plan and the settle has no size
+  step. `ScreenScale::ALL` (`live_scale_screen`) was tried and removed (`a60e2a7`): it held stroke widths in screen units while the plan's
+  lettering (filled glyphs) scaled, so on zoom-out linework stayed visible while text shrank away. The base is `paint::base_margin`
+  with `BASE_MARGIN = 0.5` of the canvas each side, pinned at `(-m, -m)`, so zoom-out/pan within the margin has content (text
+  too); `Exact` uses `paint::base` without a margin. A zoom-out whose goal reaches past that margin draws the goal view at once
+  (`942bc0f`), so the elements it brings in are there through the move; the settle then only clears the live transform when the
+  camera is already the drawing. Beyond the margin after a pan the content still waits for the settle redraw; tiles are the next
+  step.
+- **GL on Linux.** The manifest adds a Linux-only direct `wgpu` dependency with `gles` (the comment there says why): Rune's wgpu is
+  Vulkan-only on Linux, so without it a machine with no Vulkan adapter (the Fermi card of discussion #751) stays on the CPU painter
+  although Mesa's GL works. Nothing calls wgpu here; the feature unifies with Rune's pin. Force the adapter with `WGPU_ADAPTER_NAME`
+  (a case-insensitive part of the name `glxinfo -B` prints); `--software` still means the CPU painter. On the Fermi machine the GL
+  path runs: `WGPU_ADAPTER_NAME=NVC1` logs `GPU "NVC1" (wgpu; Gl, Other)` and renders the sample house headless (14,683
+  instances); dense-plan costs and the unforced pick on a Vulkan machine are not measured. Another driver may still refuse a
+  storage-buffer pipeline; if device or pipeline creation fails, that is an upstream question, not a manifest one. Removing the
+  `[target.'cfg(target_os = "linux")'.dependencies]` table restores the old path.
 - The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
   `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
   (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
@@ -98,6 +117,13 @@ One line per module. A new module adds its line here, not to the root.
   the press, the drag with the snap from the fixed end, the release; `paint/handles.rs`: the squares. Both are copies of egui's logic, in the area write-up's words ([the plan tools](../../docs/areas/rune-ui-tools.md)).
 - `tempdim.rs`: the temporary dimensions of the element selected alone as data (`dims`: a wall's length and clearances, an opening's stretches, a standing element's four) and `apply`, the command a typed
   length makes; `app/tempdim.rs`: the dimensions and the numbers typed into them (`App::temp`, `commit_dim`); `paint/dims.rs`: where each stands and its strokes; `ui/tempdim.rs`: the layer and a `TextInput` at each line's middle.
+- `framing.rs`: framing systems beside the project: the contour being drawn (`Outline`), Place by 2 Clicks (`Place`), the rule
+  Frame chose last, the names a type may take, the eight grips of a system's box, and the Markdown of a host's, a system's or a
+  member's report. `app/framing.rs`: its slice of `App` (`ensure_system_type`, the manual system and its contour, the two-click
+  member, the report, `rebuild_framing_systems` after a type or a rule changed). `discipline/framing_system.rs`,
+  `framing_members.rs` and `frame_rule.rs`: their dialogs; `typeprops.rs` and `app/types.rs` carry a Framing System type's rule,
+  a rule's Sections and a wall's, a floor's or a roof's Framing and Framed layers; `views.rs` lists Framing Rules, Framing System
+  Types and Framing Systems; `app/grips.rs` drags a system's eight grips.
 - `camera.rs`: pan, zoom and Zoom In Region of the plan, in the core's `View` (the history Previous Pan/Zoom walks back is `App`'s). `paint.rs`: a `Drawing`'s primitives as Rune shapes (dashes split,
   lettering through `text::triangles`, what cannot be drawn counted). `reading.rs`: the typed length and angle, and a shape's own numbers (what is typed, the point it makes) and `app/reading.rs` its slice of `App`; `options.rs`: the Options Bar as data and pure functions (the controls of each tool, the settings, how they join a click's params, the type picked for a tool); `app/options.rs` its slice of `App`; `ui/options_bar.rs` the bar over the plan. `stand.rs`: what stands before it is made, pure (a wall's outline by its type and location line, the door, window or column a click would make), which `App::stands` draws as the plan does. `props.rs` and `props/`: the Properties palette's logic with no window ([the palette](../../docs/areas/rune-ui-properties.md)): `kind.rs` the editor
   kinds, shown and typed in the project's units; `table.rs` the rows of each category as data; `names.rs` the categories' names; `panel.rs` `Panel::of`, the groups,
