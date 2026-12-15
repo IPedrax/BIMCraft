@@ -1366,7 +1366,7 @@ msgstr "Агенты могут читать только этот проект.
 #: crates/ui-egui/src/control.rs:384
 #: crates/ui-rune/src/app/control.rs:131
 msgid "Agents: off"
-msgstr "Агенты: выключено"
+msgstr "Агенты выкл."
 
 #: crates/ui-egui/src/control.rs:387
 #: crates/ui-rune/src/app/control.rs:134
@@ -8524,7 +8524,7 @@ msgstr "Издательство"
 #: crates/ui-rune/src/discipline/pyaddins.rs:416
 #: crates/ui-rune/src/discipline/pyaddins.rs:417
 msgid "Editor"
-msgstr "редактор"
+msgstr "Редактор"
 
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor.rs:1671
@@ -15973,7 +15973,7 @@ msgstr "категории, которую вы выбираете."
 #: crates/ui-rune/src/ui/topbar.rs:113
 #: crates/ui-rune/src/ui/topbar.rs:119
 msgid "Off"
-msgstr "Остановиться"
+msgstr "Выключено"
 
 #: crates/ui-egui/src/steel.rs:273
 #: crates/ui-rune/src/discipline/quantities.rs:219
@@ -25519,7 +25519,7 @@ msgstr "Этот проект не имеет уровня."
 
 #: crates/ui-egui/src/lib.rs:3103
 msgid "This project has no levels. Add one with the Level tool."
-msgstr "У этого проекта нет уровней. Добавьте один с помощью инструмента Level."
+msgstr "В проекте нет уровней. Добавьте уровень инструментом «Уровень»."
 
 #: crates/ui-egui/src/roof_edges.rs:51
 msgid "This roof has no slope-defining footprint edges."
