@@ -21,6 +21,8 @@ use egui::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub accent: Color32,
+    /// The solid fill behind primary actions. BIMCraft's blues are deeper here so small white labels stay legible.
+    pub primary_fill: Color32,
     /// The accent where it must be read, as text or an icon or the ring round what has focus, on a card, a tint or a hovered
     /// row: `accent` is for fills, strokes and the drawing, and falls short of 4.5:1 on a tint.
     pub accent_ink: Color32,
@@ -64,6 +66,7 @@ const fn rgb(c: u32) -> Color32 {
 
 pub const LIGHT: Palette = Palette {
     accent: rgb(0x2678DA),
+    primary_fill: rgb(0x2064B5),
     accent_ink: rgb(0x2064B5),
     hover: rgb(0x5B9BE6),
     select_fill: rgb(0xD6E6FA),
@@ -94,6 +97,7 @@ pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: r
 
 pub const DARK: Palette = Palette {
     accent: rgb(0x3A88EE),
+    primary_fill: rgb(0x2E6DBE),
     accent_ink: rgb(0x89B8F5),
     hover: rgb(0x60A5FA),
     select_fill: rgb(0x2A466E),
@@ -121,6 +125,7 @@ pub const DARK: Palette = Palette {
 /// The optional ACPV DTG scheme. The drawing keeps its own canvas palette in every scheme.
 pub const DTG_LIGHT: Palette = Palette {
     accent: rgb(0x842513),
+    primary_fill: rgb(0x842513),
     accent_ink: rgb(0x842513),
     hover: rgb(0xA43C28),
     select_fill: rgb(0xDCDCDC),
@@ -147,6 +152,7 @@ pub const DTG_LIGHT: Palette = Palette {
 
 pub const DTG_DARK: Palette = Palette {
     accent: rgb(0xFFB4A5),
+    primary_fill: rgb(0xFFB4A5),
     accent_ink: rgb(0xFFB4A5),
     hover: rgb(0xFFDAD3),
     select_fill: rgb(0x532820),
@@ -174,6 +180,7 @@ pub const DTG_DARK: Palette = Palette {
 /// Dracula's colours (the open theme by Zeno Rocha, MIT): its purple for the accent, its ground and lines for the cards.
 pub const DRACULA: Palette = Palette {
     accent: rgb(0xBD93F9),
+    primary_fill: rgb(0xBD93F9),
     accent_ink: rgb(0xD4B5FF),
     hover: rgb(0xD6B8FF),
     select_fill: rgb(0x4B3F6E),
@@ -201,6 +208,7 @@ pub const DRACULA: Palette = Palette {
 /// Midnight: deep blues, the accent a brighter one.
 pub const MIDNIGHT: Palette = Palette {
     accent: rgb(0x4C8DFF),
+    primary_fill: rgb(0x3868BF),
     accent_ink: rgb(0x8DB6FF),
     hover: rgb(0x6FA2FF),
     select_fill: rgb(0x1F3B6B),
@@ -320,7 +328,8 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 fn with_accent(p: Palette, accent: Color32) -> Palette {
     let select_fill = step(mix(p.panel, accent, 0.25), p.panel, &[p.text], 4.5);
     let grounds = [p.panel, p.bar, p.surface, p.hover_fill, select_fill, p.control];
-    Palette { accent, accent_ink: step(accent, p.text, &grounds, 4.5), hover: mix(accent, p.text, 0.3), select_fill, ..p }
+    let primary_fill = if accent == p.accent { p.primary_fill } else { accent };
+    Palette { accent, primary_fill, accent_ink: step(accent, p.text, &grounds, 4.5), hover: mix(accent, p.text, 0.3), select_fill, ..p }
 }
 
 /// `p` on the user's panel colour `ground`: the cards in it; their bands, buttons and hovered rows a step toward the ink that reads
@@ -364,8 +373,8 @@ fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 
 }
 
 /// Readable lettering on a solid primary button, even with a custom accent.
-pub fn on_accent() -> Color32 {
-    ink_on(pal().accent)
+pub fn on_primary() -> Color32 {
+    ink_on(pal().primary_fill)
 }
 
 /// The Family Types diagram uses shades of the current surface. Keep its top face lighter
@@ -946,7 +955,7 @@ mod tests {
                 rows.extend(grounds.iter().map(|ground| (what, ink, *ground, least)));
             }
             rows.extend([
-                ("primary button lettering", on_accent(), p.accent, 4.5),
+                ("primary button lettering", on_primary(), p.primary_fill, 4.5),
                 ("lettering on the open contextual tab", p.on_context, p.context, 4.5),
                 ("an inactive contextual tab's lettering", p.context, p.context_fill, 4.5),
                 ("a caption button's focus ring and glyph", p.app_bar_text, p.app_bar_hover, 3.0),

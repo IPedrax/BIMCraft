@@ -591,8 +591,10 @@ rewrites the saved palettes or the presets.
 
 Both profiles start in BIMCraft blue and follow the system's light or dark mode. Settings > User Interface > Theme and
 View > Dark Mode offer Light, Dark and Dark UI with a Light Canvas. DTG Light and DTG Dark are optional palettes, alongside
-the dark presets Dracula, Midnight and AMOLED. All accept the user's colour overrides. The Family Types preview, selected
-parameters and selected materials use the current palette. The drawing keeps its own grid and selection colours. `style::palette`
+the dark presets Dracula, Midnight and AMOLED. All accept the user's colour overrides. Primary buttons use white semibold
+labels on a deeper BIMCraft blue. With a custom accent, the label switches between black and white for contrast.
+The Family Types preview, selected parameters and selected materials use the current palette. The drawing keeps its own
+grid and selection colours. `style::palette`
 works out the frame's colours from the profile, light or dark, the scheme and the accent, `style::follow` puts them in force each frame (and
 the widgets' look once they change) and `pal()` returns them, by value. An accent (`with_accent`) is the fills and strokes, a quarter of it
 over the card for what is picked, and its lettering stepped toward the text's colour until it holds 4.5:1 on every ground it is read on, so

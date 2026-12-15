@@ -480,9 +480,10 @@ pub(crate) fn soft_line() -> egui::Color32 {
     pal().border.lerp_to_gamma(pal().surface, 0.5)
 }
 
-/// The primary button uses the solid accent. Secondary buttons keep the dialog surface and a hairline border.
+/// The primary button uses a solid fill. Secondary buttons keep the dialog surface and a hairline border.
 pub(crate) fn primary<'a>(text: impl Into<String>) -> egui::Button<'a> {
-    egui::Button::new(RichText::new(text.into()).color(crate::style::on_accent()).strong()).fill(pal().accent)
+    egui::Button::new(RichText::new(text.into()).font(crate::style::semibold(14.0)).color(crate::style::on_primary()))
+        .fill(pal().primary_fill)
 }
 
 /// A footer remains outside the body's scroll area, at the bottom of the dialog.

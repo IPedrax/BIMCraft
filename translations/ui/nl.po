@@ -4166,7 +4166,7 @@ msgstr "Conflictdetectie"
 msgid "Class"
 msgstr "Klasse"
 
-#: crates/ui-egui/src/style.rs:579
+#: crates/ui-egui/src/style.rs:588
 msgid "Classic"
 msgstr "Klassiek"
 
@@ -19420,7 +19420,7 @@ msgstr "Referentietoren"
 msgid "References"
 msgstr "Referenties"
 
-#: crates/ui-egui/src/style.rs:580
+#: crates/ui-egui/src/style.rs:589
 msgid "Refined"
 msgstr "Verfijnd"
 

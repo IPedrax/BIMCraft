@@ -30,6 +30,8 @@ fn a_theme_preset_and_an_accent_hold_in_both_profiles_and_the_settings_file_keep
         h.run();
         let p = pal();
         assert_eq!(p.accent, egui::Color32::from_rgb(255, 200, 0));
+        assert_eq!(p.primary_fill, p.accent);
+        assert_eq!(crate::style::on_primary(), Color32::BLACK);
         for ground in [p.panel, p.bar, p.surface, p.select_fill, p.hover_fill] {
             assert!(contrast(p.accent_ink, ground) >= 4.5, "rev {rev}: {:?} on {ground:?}", p.accent_ink);
         }
@@ -249,6 +251,15 @@ fn bimcraft_blue_is_the_default_and_dtg_is_opt_in() {
             h.get_by_role_and_label(Role::RadioButton, label).click_accesskit();
             h.run();
             assert_eq!((pal().accent, crate::style::dark()), (accent, is_dark), "{label}, rev {rev}");
+            let fill = pal().primary_fill;
+            assert!(painted_boxes(&h, fill) > 0, "Settings paints its primary action in {label}");
+            if h.state().scheme == Scheme::Own {
+                assert_eq!(crate::style::on_primary(), Color32::WHITE);
+                assert!(contrast(Color32::WHITE, fill) >= 5.0, "white lettering on {fill:?}");
+                assert!(contrast(fill, pal().surface) >= 3.0, "button against the dialog in {label}");
+            } else {
+                assert_eq!(fill, accent);
+            }
         }
         press(&mut h, "Close");
         let mut again = window(rev, BOX);

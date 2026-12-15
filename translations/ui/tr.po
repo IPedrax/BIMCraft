@@ -4166,7 +4166,7 @@ msgstr "Çakışma Tespiti"
 msgid "Class"
 msgstr "Sınıf"
 
-#: crates/ui-egui/src/style.rs:579
+#: crates/ui-egui/src/style.rs:588
 msgid "Classic"
 msgstr "Klasik"
 
@@ -19420,7 +19420,7 @@ msgstr "Referans Kulesi"
 msgid "References"
 msgstr "Referanslar"
 
-#: crates/ui-egui/src/style.rs:580
+#: crates/ui-egui/src/style.rs:589
 msgid "Refined"
 msgstr "Rafine"
 

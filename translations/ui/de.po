@@ -4165,7 +4165,7 @@ msgstr ""
 msgid "Class"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:579
+#: crates/ui-egui/src/style.rs:588
 msgid "Classic"
 msgstr ""
 
@@ -19419,7 +19419,7 @@ msgstr ""
 msgid "References"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:580
+#: crates/ui-egui/src/style.rs:589
 msgid "Refined"
 msgstr ""
 
