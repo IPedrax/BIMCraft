@@ -9,6 +9,7 @@ use super::family_views::{editor, open};
 use super::*;
 use crate::editor::select_box::Picked;
 use crate::graphics::pen_name;
+use bimcraft_core::family::Category;
 use bimcraft_core::pen::Pen;
 
 const LAMP: &str = r#"family {"name": "Lamp", "category": "lighting", "types": {"T": {}}, "line_patterns": {"Lens Dash": [{"dash": 6}, {"space": 2}]}, "symbols": [{"arc": {"centre": [0, 0], "radius": 200, "from": 0, "to": 360}}, {"line": [[-140, -140], [140, 140]]}]}"#;
@@ -31,6 +32,19 @@ fn with_lens() -> Harness<'static, BimApp> {
     type_into(&mut h, "Name", "Lens");
     press(&mut h, "New");
     h
+}
+
+#[test]
+fn paper_families_open_project_object_styles_without_controls_for_their_own_subcategories() {
+    for category in [Category::Annotation, Category::TitleBlock] {
+        let mut h = app("");
+        h.state_mut().new_family(category);
+        manage(&mut h);
+        press(&mut h, "Object Styles");
+        assert!(h.query_by_role_and_label(Role::ComboBox, "Walls: Cut").is_some(), "{category:?}");
+        assert!(h.query_by_label_contains("this family's own subcategories").is_none(), "{category:?}");
+        assert!(h.query_by_role_and_label(Role::Button, "New").is_none(), "{category:?}");
+    }
 }
 
 #[test]
@@ -118,9 +132,9 @@ fn a_new_family_carries_its_templates_line_patterns_and_its_own_rows_pick_among_
     let mut h = app("");
     new_family_of(&mut h, "Lighting");
     let language = h.state().session.model.language;
-    let ed = h.state().active_family().unwrap();
-    assert_eq!(ed.line_patterns, bimcraft_core::lines::family_patterns(language), "its template's");
-    assert!(ed.line_patterns.contains_key("Dash") && !ed.line_patterns.keys().any(|n| n.starts_with("Grid")));
+    let patterns = &h.state().active_family().unwrap().styles.line_patterns;
+    assert_eq!(*patterns, bimcraft_core::lines::family_patterns(language), "its template's");
+    assert!(patterns.contains_key("Dash") && !patterns.keys().any(|n| n.starts_with("Grid")));
     manage(&mut h);
     press(&mut h, "Object Styles");
     type_into(&mut h, "Name", "Glow");

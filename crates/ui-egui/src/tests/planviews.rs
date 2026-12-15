@@ -21,6 +21,15 @@ fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
+/// The Project Browser's row `label`, opened by a double click: it may lie below the palette's fold.
+fn open_in_browser(h: &mut Harness<BimApp>, label: &str) {
+    h.run_steps(15);
+    in_browser(h, label).scroll_to_me();
+    h.run();
+    let pos = in_browser(h, label).rect().center();
+    double_click_at(h, pos);
+}
+
 #[test]
 fn browser_duplicates_an_elevation_and_opens_it_as_an_elevation() {
     for ceiling in [false, true] {
@@ -59,10 +68,7 @@ fn browser_duplicates_an_elevation_and_opens_it_as_an_elevation() {
         // Opening the Browser row again keeps its elevation type and independent settings.
         h.state_mut().open_sheet(Sheet::Section(source));
         h.run();
-        in_browser(&h, "North Elevation Copy 1").scroll_to_me();
-        h.run();
-        in_browser(&h, "North Elevation Copy 1").click();
-        h.run();
+        open_in_browser(&mut h, "North Elevation Copy 1");
         assert_eq!(h.state().sheet, Sheet::Section(copy));
     }
 }

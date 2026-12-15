@@ -90,6 +90,8 @@ impl Source {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Read {
     pub objects: Vec<Object>,
+    /// Generated object keys may take a different display name without changing the key used by reload.
+    pub(crate) unnamed: std::collections::BTreeSet<String>,
     /// What was left out, by what it was, with its count.
     pub left_out: BTreeMap<String, usize>,
 }
@@ -174,6 +176,7 @@ pub fn obj(text: &str, mm: f64, up_is_y: bool, mtl: impl Fn(&str) -> Option<Stri
     let mut colors: BTreeMap<String, [u8; 4]> = BTreeMap::new();
     let mut vertices: Vec<P3> = Vec::new();
     let mut name = String::from("Object");
+    read.unnamed.insert(name.clone());
     let mut material = String::new();
     // Objects in the order they came, each its parts by material.
     let mut objects: Vec<(String, ByMaterial)> = Vec::new();
@@ -198,6 +201,7 @@ pub fn obj(text: &str, mm: f64, up_is_y: bool, mtl: impl Fn(&str) -> Option<Stri
                 let n = line.get(1..).unwrap_or_default().trim();
                 if !n.is_empty() {
                     name = clip(n);
+                    read.unnamed.remove(&name);
                 }
             }
             "usemtl" => material = clip(line.get(6..).unwrap_or_default().trim()),
@@ -298,12 +302,32 @@ fn mtl_colors(text: &str) -> BTreeMap<String, [u8; 4]> {
 /// draw, each node with a mesh an object, in millimetres with z up. `resource` gives the bytes of a buffer the file names by
 /// path; one in a data URI it reads itself.
 pub fn gltf(bytes: &[u8], resource: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Read, String> {
+    read_gltf(bytes, Some(&resource))
+}
+
+pub(crate) const EXTERNAL_MESH: &str =
+    "central imports require a self-contained mesh. Export a .glb with all buffers, materials and textures embedded";
+
+pub(crate) fn embedded_gltf(bytes: &[u8]) -> Result<Read, String> {
+    read_gltf(bytes, None)
+}
+
+type Resource<'a> = dyn Fn(&str) -> Option<Vec<u8>> + 'a;
+
+fn read_gltf(bytes: &[u8], resource: Option<&Resource<'_>>) -> Result<Read, String> {
     if bytes.len() > MAX_BYTES {
         return Err(format!("the file is larger than {} MB", MAX_BYTES >> 20));
     }
     let (json, bin) = glb(bytes)?;
     let doc: Value = serde_json::from_slice(json).map_err(|e| format!("the glTF's JSON can't be read: {e}"))?;
     let mut read = Read::default();
+    if resource.is_none()
+        && ["buffers", "images"].iter().any(|key| {
+            doc[*key].as_array().into_iter().flatten().filter_map(|item| item["uri"].as_str()).any(|uri| !uri.starts_with("data:"))
+        })
+    {
+        return Err(EXTERNAL_MESH.into());
+    }
     for ext in doc["extensionsRequired"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         if ext == "KHR_draco_mesh_compression" || ext == "EXT_meshopt_compression" {
             return Err(format!("its meshes are compressed ({ext}), which this reader can't read; export it uncompressed"));
@@ -319,7 +343,7 @@ pub fn gltf(bytes: &[u8], resource: impl Fn(&str) -> Option<Vec<u8>>) -> Result<
             None if i == 0 => bin.map(<[u8]>::to_vec),
             None => None,
             Some(uri) if uri.starts_with("data:") => uri.split_once(";base64,").and_then(|(_, data)| crate::texture::unbase64(data)),
-            Some(uri) => resource(&percent_decoded(uri)).filter(|b| b.len() <= MAX_BYTES),
+            Some(uri) => resource.and_then(|get| get(&percent_decoded(uri))).filter(|b| b.len() <= MAX_BYTES),
         })
         .collect();
     let g = Gltf { doc: &doc, buffers: &buffers };
@@ -358,7 +382,11 @@ pub fn gltf(bytes: &[u8], resource: impl Fn(&str) -> Option<Vec<u8>>) -> Result<
         }
         let Some(mesh) = node["mesh"].as_u64() else { continue };
         let mesh = &doc["meshes"][mesh as usize];
-        let name = node["name"].as_str().or(mesh["name"].as_str()).map(clip).unwrap_or_else(|| format!("Node {n}"));
+        let name = node["name"].as_str().or(mesh["name"].as_str()).map(clip).unwrap_or_else(|| {
+            let key = format!("Node {n}");
+            read.unnamed.insert(key.clone());
+            key
+        });
         let mut parts: BTreeMap<String, Colored> = BTreeMap::new();
         for prim in mesh["primitives"].as_array().into_iter().flatten() {
             let mode = prim["mode"].as_u64().unwrap_or(4);

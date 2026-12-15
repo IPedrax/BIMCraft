@@ -240,8 +240,10 @@ wall with its solids hidden, its parts generic copies at the opening's frame, as
 card's or the processor's, as the project's is, and the card keeps the project's mesh parked beside it (`Gpu::hold_for`), so
 neither is uploaded again when the other view shows. It is moved as the project's 3D view is: a primary drag orbits about the
 point under the pointer, the middle button pans, Shift and the middle button orbit, the wheel zooms toward the point under the
-cursor, the 3D mouse moves it, the triad (left of the ViewCube) and the ViewCube turn it (a click on a face, an edge or a
-corner of the cube: [adaptive families](adaptive-families.md)), and Zoom to Fit fits it; while
+cursor, the 3D mouse moves it, the triad turns it (or the view house, the project's ViewCube shaped as a little house, where the
+user picks it in either's right-click menu: `view_house.rs`, a click on a side, an edge or a corner, a drag, Home, and the
+menu's Zoom to Fit, Orient to View on the family's own plans and elevations and House Colors; [the desktop](desktop.md#the-view-house)),
+and Zoom to Fit fits it; while
 nothing has moved it, it fits itself again as its pane is resized. It shows what is selected as the project's 3D view does (T11):
 a form, a void or a nested instance selected is tinted halfway in the selection's colour with its edges whole, through the
 project's own tints, so what stands in front of it still hides it; a void, never seen, is drawn see-through while selected
@@ -1074,9 +1076,9 @@ and that the transform would take off it is refused ("would leave the plane it i
 taken, the message says so): a form on Ref. Level turns in a plan, and in an elevation only by a half turn about a point on the
 level line. Where the transform turns the host's normal over (that half turn, a mirror across the level, a form on a reference
 line's face mirrored with the line), an extrusion's Start and End go to the other side (−End to −Start) and a Blend's base and
-top each to the other side, a sweep refusing. The points a tool clicks in the views snap to the planes' and lines' traces within
-reach, and to where two cross (`modify::snap_to`), so a centre clicked on the level line is on it; Offset's isn't, as it reads
-the side clicked. Only the numbers that change are written; one that is a formula refuses it. A mirrored arc turns the other way
+top each to the other side, a sweep refusing. In plans and elevations the points a tool takes snap to reference traces and
+visible edges through `snap::among`, with the family's snap settings or the active override. Offset reads the side clicked.
+Only the numbers that change are written. A formula refuses the change. A mirrored arc turns the other way
 and a mirrored revolve turns from −End to −Start (a turn keeps a revolve's angles); a sweep isn't mirrored (its profile would
 face the wrong way), and Scale leaves forms (a form is sized by its dimensions and parameters), its button greyed for a
 selection with one, saying so. A dimension whose references are all taken goes with them; one holding a constraint between what
@@ -1185,6 +1187,22 @@ another family's document: the copies name the first family's planes, parameters
 may not have, and nothing maps them yet, so a paste reads the text's source alone (`family::clipboard::source`). The clipboard
 is the window's, so it outlives views, ribbon tabs and document tabs. Nothing of it is saved. Tests: `tests/family_clipboard.rs`,
 `family_clipboard_tests.rs`.
+
+### Snap overrides (FE-21)
+
+Family tabs share the project's snap shortcuts. Type **SE** for Endpoint, **SM** for Midpoint, **SI** for Intersection,
+**SC** for Centre, **SP** for Perpendicular, **SQ** for Quadrant, **ST** for Tangent, or **SN** for Nearest. **SO** disables
+snapping for the next point and **SS** clears the override. Find lists the same actions, and Keyboard Shortcuts can assign a
+sequence or chord to each. The status bar shows the override that is waiting.
+
+The next point taken by a form sketch, a symbolic drawing tool, Modify, or Measure uses the override. In a plan or elevation,
+a selection or reference plane drag uses a pending override at its start. An override armed while a drag is underway applies
+to the drop point. After the point is taken, the family's regular snap settings resume. Escape clears a pending override
+before it cancels drawing or editing. Changing tools, views, or tabs clears it as well.
+
+The available snap targets depend on the tool and the geometry it can see. Modify in {3D} takes its points on the work plane
+as clicked. Reference Plane and Reference Line also take clicks directly. The Family Editor has no point-cloud or work plane
+grid override shortcuts. Tests are in `tests/family_snaps.rs`.
 
 **Measure** (`editor/measure.rs`; the Measure panel's button, in a plan or an elevation, not sketching) lays a ruler by two
 clicks, snapped as the Modify tools' points are, Shift keeping it square, and reads it over the view and in the status bar: its
@@ -1685,16 +1703,14 @@ family's own line patterns by name; none: solid) the style it starts with in a p
 refuses a blank name or one of more than 100 characters or lines, a name twice in any case, a name of one of its category's
 built-in subcategories (a door's Opening), a pen that isn't one, a pattern the family hasn't got, and more than 64.
 
-A family carries its own line patterns (`line_patterns`, `{name: segments}` as a project's `line_pattern` makes them), which its
-template starts it with: File > New > Family gives a new family a project's starter patterns in the project's language, less the
-grid types' (`lines::family_patterns`). They are named as a project's are (not Solid, no spaces round a name, at most 256,
-`subcategory::check_family_patterns`). The family document's Object Styles picks a family row's pattern among them; its scratch
-project draws with the family's own readings. Whenever the `family` command puts a family in the project (a load from a file
-or a definition, Load into Project, a family made or changed by command), the patterns it uses, its nested families' too, that
-the project hasn't got by name are added as the family has them (`subcategory::used_patterns`: those its subcategories name,
-the only thing in a family that names a line pattern); one of a name the project has keeps the project's reading, as a
-subcategory keeps the project's style (`Model::merge_line_patterns`). One the family only carries never comes, so a starter
-pattern the project deleted stays deleted, and a template's English names don't appear beside a project's translated ones. A subcategory merged from a family the project got any
+Line styles and subcategories share the family's `line_patterns` table. File > New > Family starts it with the project's
+starter patterns in the project's language, excluding the grid patterns. A family can carry up to 256 patterns. In Object
+Styles the picker uses single-line names without surrounding spaces and reserves Solid for a line without a pattern.
+
+When loading a family, `family::styles::bring_in` imports the patterns needed by its line styles. `Model::merge_line_patterns`
+also imports patterns named by subcategories, including those of nested families. The project keeps its definition when a
+name already exists. Unused patterns stay in the family, so loading a family cannot restore an unused pattern that the
+project deleted. A subcategory merged from a family the project got any
 other way (a library insert, a scratch project) brings the pattern its style names the same way (`Model::merge_subcategories`),
 so nothing a style draws with is lost. Its key is its category's and its name in lower case (`lighting:lens`,
 `subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.
@@ -1730,22 +1746,53 @@ family file field has always been treated, so it is never lost without a word.
 
 ## Symbol sets
 
-A symbol set (`symbol_set.rs`) is families that are a plan symbol and nothing else, loaded on demand and never part of a new
-project: the starter fixtures (`fixtures.rs`) are in every project, and 76 more would crowd every family list. The
-`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load AREI Symbols
+A symbol set (`symbol_set.rs`) is families drawn as plan symbols, loaded on demand and never part of a new project: the
+starter fixtures (`fixtures.rs`) are in every project, and 54 more would crowd every family list. The
+`symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load IEC 60617 Symbols
 button runs it); a family the project has by that name stays as it is, so loading twice changes nothing and an edited family is
-never overwritten (`loaded` and `kept` in the reply). Each family has one type, `Standard`, no forms, and the symbols of
-`crates/core/data/arei-symbols.json`, in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a
-switch is in category `switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting`
-and everything else (appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture
-tools list their own kinds and the others are placed with the Component tool. They have no connectors, loads or 3D forms: they
-are plan symbols only for now, and a family without a connector raises no warning in `inspect`.
+never overwritten (`loaded` and `kept` in the reply). The families are read from `crates/core/data/iec-60617-symbols.json`,
+their symbols in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a switch is in category
+`switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting` and everything else
+(appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture tools list their own
+kinds and the others are placed with the Component tool.
 
-The `arei` set is the graphical symbols of Table 2.23 of the AREI/RGIE (FOD Economie, Book 1), redrawn originally. The names
-are those printed in its Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The
-symbols are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks
-the language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch
-and every other language the English.
+Switch, Push button, Socket, Heater and Water heater are parametric: what the source draws as separate symbols are their types
+(single-, two- and three-pole, two-way, intermediate, with locator or signal lamp, dimmer, pull cord, delayed; a socket's
+count, protective contact, child protection and switch), the strokes switched by the type's values through each symbol's
+`visible`; the other families have one type, `Standard`. Every family has three instance parameters `symbol_set.rs` adds:
+`Circuit` (text) and `Show Circuit` (yes/no), a label of the circuit drawn beside the symbol when shown, and `Label Position`
+(0 right, 1 above, 2 left, 3 below), where it goes (in the desktop, Ctrl+Space steps it round for the selected symbols, and
+Space does where it has nothing else to do: [shortcuts](shortcuts.md#fixed-keys-in-modify)); a switch has a second label,
+`Circuit 2` and `Show Circuit 2`, for a
+switch that serves two. A device's label follows its circuits (`circuit_labels` and `write_labels`, which the engine runs
+after every command, after `resolve` has made the circuits' devices GUIDs, so it is part of the command's undo step): whenever a command
+makes, changes, renames, renumbers or deletes a circuit (`circuit`, `modify`, `delete` of the circuit or of the board, which
+takes its circuits), each device that circuit held before or holds now gets `Circuit` set to its circuits' names (a circuit's
+number where it has none), in order of number and parted by `, `, at most `MAX_TEXT` characters; one on no circuit any more
+has its own `Circuit` taken off (the family's `-` shows). `Show Circuit` is turned on only where the device holds no value of
+it, so a label turned off stays off. Only the circuits the command changed are looked at (`Elements::changed_since`, the
+lookup's `referrers` for the device's circuits), so a device never on a circuit keeps what was typed, and nothing in a
+command's path looks at every element. `Circuit 2` is never written, and nor is a group member (its values are its group
+type's: writing one would be a group conflict that refuses the circuit command).
+Every family also has `Symbol Offset X` and `Symbol Offset Y` (instance lengths, 0 mm), which move the
+plan symbol, its labels with it, off the component's point (a device's symbol clear of the wall it is on, say), in the
+component's own axes (`family::symbol_offset`; x along it, y to its left), so they turn with it and y flips when it is
+mirrored: `Model::component_marks_at` adds them before the marks are mirrored and placed. Everything that reads the marks
+follows: the plan's drawing and so its picking and highlight, the plan's extent and snaps (`Model::symbol_origin` lets a snap
+find a component whose symbol is far from its point); the component's point, 3D forms, connectors and host stay. A family
+without a parameter by either name is not moved, and a distance past `MAX_COORD` is refused by `Model::check` as an unusable
+symbol point is (a component the checks never saw, a tool's preview, draws unmoved).
+An appliance drawn with a lead has an instance `Lead` (0 none, 1 left, 2 right, 3 up, 4 down). The
+socket and the large appliances (washing machine, tumble dryer, dishwasher, refrigerator with or without a freezer compartment,
+freezer upright or chest) have 3D forms sized by their parameters and a power connector with their load; the rest are symbols
+only, and a family without a connector raises no warning in `inspect`.
+
+`iec60617` is IEC 60617's graphical symbols for installation plans as Table 2.23 of the Belgian AREI/RGIE (FOD Economie,
+Book 1) prints them, redrawn originally; `arei`, the set's old name, still loads it. The names are those printed in the
+AREI/RGIE's Dutch and French versions (`name_nl`, `name_fr` in the data), the English ones are working names. The symbols
+are drawn at about 30 mm per drawing point, so a socket is about 25 cm wide on a plan. `names` (`en`, `nl`, `fr`) picks the
+language of the family names; as given none, a French project gets the French wording, a Dutch project the Dutch and every
+other language the English.
 
 
 ## Nested families
@@ -1997,6 +2044,8 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `family/options.rs`: Family Category and Parameters' options.
+- `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
+- `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
@@ -2022,7 +2071,10 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
-- `editor/find_replace.rs`: Find/Replace on the family's text.
+- `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
+  its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
+  `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
+  `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.

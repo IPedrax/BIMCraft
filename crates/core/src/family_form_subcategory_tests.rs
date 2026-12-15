@@ -192,15 +192,37 @@ fn the_familys_own_plan_cuts_the_form_in_its_subcategorys_cut_pen() {
 }
 
 #[test]
-fn a_project_with_a_form_in_a_subcategory_round_trips_in_format_21() {
+fn the_family_plan_cuts_a_hollow_form_in_two_loops_with_its_subcategory_pen() {
+    let mut s = Session::new();
+    let mut ring = cabinet();
+    let corners = [[100, 0], [300, 0], [300, 2000], [100, 2000], [100, 0]];
+    let mut sketch: Vec<_> = corners.windows(2).map(|w| json!({"start": w[0], "end": w[1]})).collect();
+    sketch.push(json!({"start": [0, 0], "end": [0, 1], "axis": true}));
+    ring["forms"] = json!([{
+        "host": {"plane": crate::family::CENTER_FRONT_BACK}, "sketch": sketch, "to": 360, "subcategory": "Glass"
+    }]);
+    run(&mut s, "family", ring);
+    let id = run(&mut s, "component", json!({"family": "Cabinet", "at": [500, 300]}))["id"].as_u64().unwrap();
+    let d = render::family_plan(&s.model, 100000, view(), None);
+    let cut: Vec<_> = lines(&d, id, Some(GLASS)).into_iter().filter(|(part, ..)| *part == Part::Cut).collect();
+    assert_eq!(cut.len(), 2, "one inner and one outer outline, with no seams across the ring");
+    assert!(cut.iter().all(|(_, c, p, _)| *c == Rgb(RED[0], RED[1], RED[2]) && *p == Some(Pen(7))), "{cut:?}");
+}
+
+#[test]
+fn a_project_with_a_form_in_a_subcategory_round_trips_and_migrates_from_format_21() {
     let mut s = Session::new();
     place(&mut s);
     let text = s.model.to_json().unwrap();
-    let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["format"], json!(21));
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["format"], json!(crate::model::FORMAT));
     assert_eq!(v["families"]["Cabinet"]["forms"][1]["subcategory"], json!("GLASS"));
-    let (m, warnings) = Model::read(&text).unwrap();
-    assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(m.families["Cabinet"], s.model.families["Cabinet"]);
-    assert_eq!(m.check(), Ok(()));
+    v["format"] = json!(21);
+    for input in [text, v.to_string()] {
+        let (m, warnings) = Model::read(&input).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(m.format, crate::model::FORMAT);
+        assert_eq!(m.families["Cabinet"], s.model.families["Cabinet"]);
+        assert_eq!(m.check(), Ok(()));
+    }
 }

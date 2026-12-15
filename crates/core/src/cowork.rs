@@ -120,7 +120,7 @@ struct Changes {
 
 settings!(
     [
-        format, name, uid, units, decimals, language, room_area, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
+        format, name, uid, units, decimals, language, room_area, room_area_default, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
         phase_overrides, option_sets, line_weights, standard, codes, object_styles, subcategories, line_patterns, line_styles, fill_patterns,
         region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
@@ -445,7 +445,10 @@ pub fn import_for_guest(
     if name.trim_start_matches('.').is_empty() {
         return Err("the file has no name the host can keep it by".into());
     }
-    let dir = tempfile::Builder::new().prefix("bimcraft-cowork-").tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
+    // Give the temporary directory a content prefix. Importers still see the guest's sanitized file name.
+    let key = crate::central::folder::content_name(&bytes, "tmp")?;
+    let prefix = format!("bimcraft-cowork-{}-", &key[..12]);
+    let dir = tempfile::Builder::new().prefix(&prefix).tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let path = dir.path().join(&name);
     std::fs::write(&path, bytes).map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let mut params = params.clone();

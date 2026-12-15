@@ -144,7 +144,8 @@ fn what_isnt_a_subcategory_is_refused_saying_why() {
         (json!({" Dash": [{"dash": 1}, {"space": 1}]}), "no spaces round it"),
         (json!({"Dash": []}), "1 to 32 segments"),
     ] {
-        let mut p = lum(json!([{"name": "Lens"}]), "Lens");
+        let selected = patterns.as_object().unwrap().keys().next().unwrap();
+        let mut p = lum(json!([{"name": "Lens", "pattern": selected}]), "Lens");
         p["line_patterns"] = patterns.clone();
         let e = s.execute("family", &p).unwrap_err();
         assert!(e.contains(says), "{patterns}: {e}");
@@ -336,23 +337,36 @@ fn visibility_graphics_filters_and_templates_hide_and_restyle_a_familys_subcateg
 }
 
 #[test]
-fn a_project_with_family_subcategories_round_trips_in_format_21() {
+fn a_project_with_family_subcategories_round_trips_and_migrates_from_format_21() {
     let mut s = Session::new();
     run(&mut s, "family", luminaire("Luminaire", lens()));
     run(&mut s, "object_styles", json!({"categories": {LENS: {"cut": 11}}}));
     run(&mut s, "graphics", json!({"view": "Level 1", "categories": {LENS: {"halftone": true}}}));
+    run(&mut s, "grid_type", json!({"name": crate::grids::COMPACT, "delete": true}));
+    run(&mut s, "line_pattern", json!({"name": "Grid - Compact Dash Dot", "delete": true}));
     let text = s.model.to_json().unwrap();
-    let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(crate::model::FORMAT, 21, "it rides the unreleased 21");
-    assert_eq!(v["format"], json!(21));
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["format"], json!(crate::model::FORMAT));
     assert_eq!(v["subcategories"], json!([{"category": "lighting", "name": "Lens"}]));
     assert_eq!(v["object_styles"][LENS]["color"], json!(RED));
-    let (m, _) = Model::read(&text).unwrap();
-    assert_eq!(m.subcategories, s.model.subcategories);
-    assert_eq!(m.object_styles, s.model.object_styles);
-    assert_eq!(m.families["Luminaire"].subcategories, s.model.families["Luminaire"].subcategories);
-    assert!(graphics_of(&m, 100000).unwrap().categories.contains_key(LENS));
-    assert_eq!(m.check(), Ok(()));
+    // The family branch wrote these fields at format 21, before room measurements could be set by wall.
+    v["format"] = json!(21);
+    v["room_area"] = json!("finish");
+    v.as_object_mut().unwrap().remove("room_area_default");
+    let old_text = v.to_string();
+    for (input, wall_area) in [(text, crate::model::WallArea::Centre), (old_text, crate::model::WallArea::Finish)] {
+        let (m, left_out) = Model::read(&input).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.format, crate::model::FORMAT);
+        assert_eq!(m.room_area_default, wall_area);
+        assert_eq!(m.subcategories, s.model.subcategories);
+        assert_eq!(m.object_styles, s.model.object_styles);
+        assert_eq!(m.line_patterns, s.model.line_patterns);
+        assert_eq!(m.families["Luminaire"].subcategories, s.model.families["Luminaire"].subcategories);
+        assert_eq!(m.families["Luminaire"].line_patterns, s.model.families["Luminaire"].line_patterns);
+        assert!(graphics_of(&m, 100000).unwrap().categories.contains_key(LENS));
+        assert_eq!(m.check(), Ok(()));
+    }
 }
 
 #[test]

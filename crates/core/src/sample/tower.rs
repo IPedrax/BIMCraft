@@ -899,6 +899,7 @@ mod tests {
                 e,
                 Element::Sheet(_)
                     | Element::Viewport(_)
+                    | Element::Annotation(_)
                     | Element::Text(_)
                     | Element::PlanView(_)
                     | Element::Section(_)
