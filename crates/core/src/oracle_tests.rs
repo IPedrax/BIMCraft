@@ -413,6 +413,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "elevation",
     "footing",
     "framingsystem",
+    "graphiclegend",
     "grid",
     "groundconductor",
     "image",

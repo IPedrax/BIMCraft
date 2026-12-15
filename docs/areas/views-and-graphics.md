@@ -1359,7 +1359,7 @@ the door and window types grouped under Door and Window; picking one changes its
 `modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a
 drop-down of `text::families()`; empty means BIMCraft Lettering) and is drawn with `text::layout`/`render::lettering`. The
 title may insert parameters in braces — `{FamilyName}`, `{FamilyType}`, `{Category}`, `{Width}`, `{Height}`, `{Sill}`,
-`{Operation}` and the family's parameters such as `{Frame}` or `{Leaf}` (case-insensitive, spaces optional); hovering the
+`{Operation}` and the family's parameters such as `{Frame Width}` or `{Leaf Thickness}` (case-insensitive, spaces optional); hovering the
 Title field lists every token with its current value, and the drawn title is expanded (`table::graphic_legend_title`). It
 is picked, moved, copied, duplicated with its view, exported and printed with the drafting view; deleting the view deletes
 its legends.

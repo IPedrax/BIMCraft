@@ -366,7 +366,12 @@ fn a_graphic_schedule_is_dragged_from_the_browser_onto_a_sheet_and_draws_its_ele
     assert!(w >= 32.0 + 12.0, "the graphic column is 32 mm wide plus data columns: {w}");
     assert!(h >= 40.0, "a data row is at least 40 mm high: {h}");
     let size = crate::sheet::size(&s.model, id, 1.0).expect("its view size");
-    assert!((size.0 - w).abs() < 0.01 && (size.1 - h).abs() < 0.01, "{size:?} vs table {w} x {h}");
+    // The view's frame is whole pixels of paper: ceil(table mm × DENSITY) / DENSITY.
+    let pixel = 1.0 / crate::sheet::DENSITY;
+    assert!(
+        size.0 >= w - 1e-9 && size.0 - w <= pixel + 1e-9 && size.1 >= h - 1e-9 && size.1 - h <= pixel + 1e-9,
+        "{size:?} vs table {w} x {h}"
+    );
     let traced = crate::sheet::draw_traced(&s.model, sheet).expect("the sheet draws");
     assert!(traced.0.prims.iter().any(|p| matches!(p, crate::render::Prim::Line { .. })));
 }
@@ -518,7 +523,7 @@ fn a_graphic_legend_validates_its_host_category_type_and_edits() {
     let Some(Element::GraphicLegend(g)) = s.model.elements.get(id) else { panic!() };
     assert_eq!((g.at.0, g.at.1, g.title.as_str()), (70.0, 80.0, "D-3"));
     let e = err(&mut s, "graphic_legend", json!({"id": 123456, "title": "x"}));
-    assert!(e.contains("there's no element"), "{e}");
+    assert!(e.contains("no element"), "{e}");
     let e = crate::commands::element_json(&s.model, id);
     assert_eq!((e["category"].as_str(), e["kind"].as_str()), (Some("graphiclegend"), Some("graphiclegend")));
     assert!(e["bounds"].is_array());
@@ -557,7 +562,7 @@ fn a_graphic_legends_title_inserts_family_and_type_parameters() {
         &mut s,
         "graphic_legend",
         json!({"view": view, "at": [0, 0], "category": "door", "type": "900 x 2100", "title_font": "IBM Plex Sans",
-               "title": "{FamilyName} {FamilyType} {Width}x{Height} {Frame} {Unknown}"}),
+               "title": "{FamilyName} {FamilyType} {Width}x{Height} {Frame Width} {Unknown}"}),
     );
     assert_eq!(made["title_font"], "IBM Plex Sans");
     let id = id_of(&made);
@@ -567,8 +572,13 @@ fn a_graphic_legends_title_inserts_family_and_type_parameters() {
     assert!(tokens.iter().any(|(n, v)| n == "FamilyName" && v == "Single Door"), "{tokens:?}");
     assert!(tokens.iter().any(|(n, v)| n == "FamilyType" && v == "900 x 2100"), "{tokens:?}");
     assert!(tokens.iter().any(|(n, v)| n == "Width" && v == "900"), "{tokens:?}");
-    assert!(tokens.iter().any(|(n, v)| n == "Frame" && v == "50"), "{tokens:?}");
+    assert!(tokens.iter().any(|(n, v)| n == "Frame Width" && v == "50"), "{tokens:?}");
+    assert!(tokens.iter().any(|(n, v)| n == "Leaf Thickness" && v == "40"), "{tokens:?}");
     assert_eq!(crate::table::graphic_legend_title(&s.model, g), "Single Door 900 x 2100 900x2100 50 {Unknown}");
+    // Spaces in a token don't matter either: `{FrameWidth}` names the same parameter.
+    run(&mut s, "graphic_legend", json!({"id": id, "title": "{FrameWidth}"}));
+    let Some(Element::GraphicLegend(g)) = s.model.elements.get(id) else { panic!() };
+    assert_eq!(crate::table::graphic_legend_title(&s.model, g), "50");
     // Spaces and case in a token don't matter; the drawing uses the expanded title.
     run(&mut s, "graphic_legend", json!({"id": id, "title": "{family name} — {familytype} ({width})"}));
     let Some(Element::GraphicLegend(g)) = s.model.elements.get(id) else { panic!() };
