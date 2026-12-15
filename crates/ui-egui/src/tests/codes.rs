@@ -35,6 +35,26 @@ fn building_codes_choose_a_code_and_change_its_rules() {
 }
 
 #[test]
+fn the_rooms_section_says_how_the_code_measures_areas_and_the_project_can_follow_it() {
+    let mut h = app(BOX);
+    h.state_mut().run("building_code", json!({"set": "it-dm-1975"}));
+    press(&mut h, "Manage");
+    press(&mut h, "Building Codes");
+    h.state_mut().codes_dialog.as_mut().unwrap().tab_mut(Discipline::Architectural).section = "rooms".into();
+    h.run();
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish");
+    assert_eq!(combo_value(&h, "Shared Wall Between Units"), "At the finish faces");
+    // The project starts at its centre lines: the section says so and offers the code's way.
+    h.get_by_label("Use the Code's Measurement").scroll_to_me();
+    h.run();
+    press(&mut h, "Use the Code's Measurement");
+    assert_eq!(h.state().session.model.room_area, bimcraft_core::model::RoomArea::Finish);
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(h.state().session.model.room_area, bimcraft_core::model::RoomArea::Centre);
+}
+
+#[test]
 fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
     let mut h = app(BOX);
     h.state_mut().run("building_code", json!({"set": "nbr"}));

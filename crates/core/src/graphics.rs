@@ -798,6 +798,8 @@ impl Graphics {
         let mut g = self.clone();
         if t.controls.contains(&Group::Categories) {
             g.categories = t.graphics.categories.clone();
+        }
+        if t.controls.contains(&Group::Stairs) {
             g.stairs = t.graphics.stairs;
         }
         if t.controls.contains(&Group::Filters) {
@@ -1052,10 +1054,12 @@ pub enum Group {
     /// The canvas background grid display settings.
     #[serde(rename = "background_grid")]
     BackgroundGrid,
+    /// How a plan shows stairs, on the level below them, their own and the level above.
+    Stairs,
 }
 
 impl Group {
-    pub const ALL: [Group; 9] = [
+    pub const ALL: [Group; 10] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1065,6 +1069,7 @@ impl Group {
         Group::Detail,
         Group::Style,
         Group::BackgroundGrid,
+        Group::Stairs,
     ];
 }
 
@@ -1092,8 +1097,8 @@ impl ViewKind {
         }
     }
 
-    /// The groups a template for this kind of view holds: a plan's view range, a 3D view's visual style, the scale, detail
-    /// level and background grids of the others.
+    /// The groups a template for this kind of view holds: a plan's view range and stair display, a 3D view's visual style,
+    /// the scale, detail level and background grids of the others.
     pub fn groups(self) -> Vec<Group> {
         Group::ALL
             .into_iter()
@@ -1101,8 +1106,8 @@ impl ViewKind {
                 !matches!(
                     (self, g),
                     (ViewKind::Plan, Group::Style)
-                        | (ViewKind::Section, Group::Range | Group::Style)
-                        | (ViewKind::ThreeD, Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid)
+                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs)
+                        | (ViewKind::ThreeD, Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs)
                 )
             })
             .collect()
@@ -1194,7 +1199,7 @@ pub(crate) fn check_project(m: &Model) -> Result<(), String> {
 }
 
 /// Whether changing view `old` into `new` leaves be what the view template `new` follows controls:
-/// its categories, its filters, phase, design options, scale, detail level, visual style, a plan's view range.
+/// its categories, its filters, phase, design options, scale, detail level, visual style, a plan's view range and stair display.
 /// (Unfollowing and changing in one go is fine.)
 pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), String> {
     let (Some(a), Some(b)) = (graphics_of_element(old), graphics_of_element(new)) else { return Ok(()) };
@@ -1213,6 +1218,7 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Detail, a.detail == b.detail, "detail level")?;
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;
+    follows(Group::Stairs, a.stairs == b.stairs, "stair display")?;
     if let (Element::Level(x), Element::Level(y)) = (old, new) {
         follows(Group::Range, x.view_range == y.view_range, "view range")?;
     }
@@ -2892,7 +2898,7 @@ mod tests {
         let r = run(&mut s, "template", json!({"name": "Presentation", "from": "Level 1"}));
         assert_eq!(
             r["controls"],
-            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
         );
         assert_eq!((r["hidden"].clone(), r["categories"]["wall"]["cut"]["color"].clone()), (json!(["grid"]), json!([200, 0, 0])));
         assert!(!owned(&plan(&s, 100001), grid).is_empty() && lines(&plan(&s, 100001), up).iter().all(|l| l.1 != RED));
@@ -2906,7 +2912,7 @@ mod tests {
             (
                 json!("Presentation"),
                 json!(["grid"]),
-                json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+                json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
             )
         );
         // Change the template, and its views follow; the view it came from doesn't.
