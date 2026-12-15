@@ -7,6 +7,7 @@
 use std::io::{BufRead, Write};
 
 use bimcraft_core::bridge::{self, Lifecycle, Request};
+use bimcraft_core::catalog::filter_catalog;
 use bimcraft_core::engine::Session;
 use bimcraft_plugin::Plugins;
 use bimcraft_pyaddins::{Store, run};
@@ -24,6 +25,33 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
+/// The size every tool declares for its answers, in characters. Claude Code saves an answer of more than 50,000 to a file and
+/// tells the model to read it there, unless the tool declares a size of its own (500,000 at most).
+const MAX_ANSWER: u64 = 500_000;
+
+/// A `filter` of `list_commands` that matches more commands than this gives their headings, not their parameters.
+const MAX_DETAILED: usize = 40;
+
+/// What a heading of `list_commands` says of a command. What else the catalog says of it, its `params` today, is a detail.
+const HEADING: [&str; 6] = ["id", "label", "aliases", "menu", "files", "plugin"];
+
+/// The lists of the project's library in what `inspect` answers, nearly all of it: `inspect_model` gives the number and the
+/// names of each, and whole the one asked for.
+const LIBRARY: [&str; 12] = [
+    "types",
+    "materials",
+    "images",
+    "families",
+    "parameters",
+    "view_filters",
+    "view_templates",
+    "phase_filters",
+    "option_sets",
+    "voltages",
+    "distribution_systems",
+    "wire_types",
+];
+
 const INSTRUCTIONS: &str = "BIMCraft is a BIM modeler, a Revit-class building model. Lengths are millimetres; x east, y north, z up; \
 the model starts with Level 1 (0) and Level 2 (3000). Model with execute: wall {points: [[0,0],[8000,0],[8000,6000],[0,6000]], \
 closed: true}, door {at: [2000, 0]}, window {at: [8000, 3000]}, room {point: [4000, 3000], name: \"Living\"}, floor {} (open \
@@ -33,8 +61,9 @@ those edges upright; slopes: [30, 45, 30, 45] gives each edge its own slope; cou
 at: [4000, 800]} (on its slope), column {at: [4000, 3000]}, stair {start: [1000, 1000], end: [1000, 2000], \
 railings: true} (with landings: [{at: 8, turn: -90}], it turns right after 8 risers), ramp {start: [-5000, 0], height: 600}, \
 dimension {refs: [[0, 3000], [8000, 3000]], at: [4000, -1000]} (between the walls under those points), tag {} (every door and \
-window); or send several at once with script, one `command {json}` per line. list_commands shows every command and its \
-parameters, and the menu it sits in. Check your work with inspect_model and query_elements, look at it with render (a PNG of a level's plan, with \
+window); or send several at once with script, one `command {json}` per line. list_commands names every command and \
+the menu it sits in, and gives a command's parameters with its id as filter: read them before you use it. Check your work with \
+inspect_model (the model at a glance; part gives one of its lists whole, such as types) and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
 to .bimc or .ifc. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
@@ -236,6 +265,89 @@ fn text(v: &Value) -> Value {
     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(v).unwrap_or_default()}]})
 }
 
+/// `answer` with the line that says how to get the rest, as text of its own: what came first stays JSON alone.
+fn with_more(mut answer: Value, more: &str) -> Value {
+    if let Some(content) = answer["content"].as_array_mut() {
+        content.push(json!({"type": "text", "text": more}));
+    }
+    answer
+}
+
+/// What `list_commands` answers. The catalog search finds commands by id, label, menu, shortcut, keywords, phrases, `see_also`
+/// and, with `docs`, parameter text; with no `filter`, or more than [`MAX_DETAILED`] matches, headings come one a line
+/// ([`HEADING`]). `brief` keeps only id, label and menu; `details` gives every match whole with its parameters.
+fn list_commands(catalog: &Value, filter: &str, details: bool, docs: bool, brief: bool) -> Value {
+    let found = filter_catalog(catalog, filter, docs, brief);
+    let rows: Vec<Value> = found.as_array().cloned().unwrap_or_default();
+    if brief || details {
+        return text(&found);
+    }
+    let count = rows.len();
+    if !filter.trim().is_empty() && count <= MAX_DETAILED {
+        return text(&found);
+    }
+    let heading = |c: &Value| {
+        let kept = HEADING.iter().filter_map(|key| Some((key.to_string(), c.get(*key)?.clone())));
+        Value::Object(kept.collect()).to_string()
+    };
+    let headings: Vec<String> = rows.iter().map(heading).collect();
+    let what = match filter.trim() {
+        "" => format!("{count} commands,"),
+        _ => format!("{count} commands match `{filter}`, and more than {MAX_DETAILED} come"),
+    };
+    let listed = json!({"content": [{"type": "text", "text": format!("[\n{}\n]", headings.join(",\n"))}]});
+    with_more(
+        listed,
+        &format!(
+            "{what} without their parameters: `filter` with a command's id gives its parameters, `details: true` gives them all (long), `brief: true` gives only id, label and menu."
+        ),
+    )
+}
+
+/// How many entries a list of the library has, and their names: an entry's own (a picture's), else what it is listed under.
+/// A `grouped` list is a list of lists: the types by category, and the runs' among them by theirs.
+fn names(list: &Value, grouped: bool) -> (usize, Value) {
+    let entries = list.as_object().into_iter().flatten();
+    if !grouped {
+        let names: Vec<&str> = entries.map(|(key, entry)| entry["name"].as_str().unwrap_or(key)).collect();
+        return (names.len(), json!(names));
+    }
+    let mut count = 0;
+    let groups: serde_json::Map<String, Value> = entries
+        .map(|(key, list)| {
+            let (n, names) = names(list, key == "runs");
+            count += n;
+            (key.clone(), names)
+        })
+        .collect();
+    (count, Value::Object(groups))
+}
+
+/// What `inspect_model` answers of `model`, which is all `inspect` says: the model at a glance, its library's lists
+/// ([`LIBRARY`]) by number and names; one `part` of it, whole; or `all` of it.
+fn inspect_model(mut model: Value, part: Option<&str>) -> Result<Value, String> {
+    match part {
+        Some("all") => Ok(text(&model)),
+        Some(part) => match model.get(part) {
+            Some(whole) => Ok(text(&json!({ part: whole }))),
+            None => {
+                let parts: Vec<&str> = model.as_object().into_iter().flatten().map(|(key, _)| key.as_str()).collect();
+                Err(format!("the model has no part `{part}`: it is all, or one of {}", parts.join(", ")))
+            }
+        },
+        None => {
+            for key in LIBRARY {
+                if let Some(list) = model.get_mut(key) {
+                    let (count, names) = names(list, key == "types");
+                    *list = json!({"count": count, "names": names});
+                }
+            }
+            let more = "A list with a `count` and `names` is a heading: `part` with its name (\"types\", \"materials\") gives it whole, \"all\" gives everything (long).";
+            Ok(with_more(text(&model), more))
+        }
+    }
+}
+
 fn tool_error(e: &str) -> Value {
     json!({"content": [{"type": "text", "text": e}], "isError": true})
 }
@@ -299,6 +411,10 @@ fn tools() -> Value {
         a.extend(crate::pyaddins::tools());
         a.extend(central::tools());
     }
+    // Each tool, whichever list it comes from.
+    for tool in all.as_array_mut().into_iter().flatten() {
+        tool["_meta"] = json!({"anthropic/maxResultSizeChars": MAX_ANSWER});
+    }
     all
 }
 
@@ -307,7 +423,7 @@ fn core_tools() -> Value {
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
-            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands shows all commands with their parameters.",
+            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands names all commands, and gives a command's parameters with its id as `filter`.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
             Name a line `@name = command {json}`; later whole-string values `@name`, `$last`, `$-2` stand for an earlier result's id; \
@@ -319,10 +435,14 @@ fn core_tools() -> Value {
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
             whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
-        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label or shortcut.",
-         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}}},
-        {"name": "inspect_model", "description": "The model at a glance: levels, element counts, types, warnings (such as rooms no longer enclosed) and undo history.",
-         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label, menu, shortcut, keyword (in English or the project's language) or a command it points to (`see_also`); `docs: true` also matches its parameter text. An empty list means no command says those words — check `capabilities` for what the program can do. With no filter, or more than 40 matches, headings (id, label, aliases, menu) come one a line; `details: true` gives every match with its `params` (long), `brief: true` keeps only id, label and menu.",
+         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "docs": {"type": "boolean"}, "brief": {"type": "boolean"}, "details": {"type": "boolean"}}}},
+        {"name": "schema", "description": "What fields a category of element accepts in `modify`, with kinds, constraints and examples (`category`), or one command's parameters, example, `since` and `see_also` (`command`); without either, lists the categories and commands that have a schema. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "command": {"type": "string"}}}},
+        {"name": "capabilities", "description": "The capability index: questions in task words (such as how to cut a triangular opening or glaze a gable), the commands that answer them and the docs that explain them; `topic` filters it. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"topic": {"type": "string"}}}},
+        {"name": "inspect_model", "description": "The model at a glance: levels, element counts, warnings (such as rooms no longer enclosed), undo history and settings, and how many types, materials, families and other library entries it has, with their names. `part` gives one part of it whole, by its name in the answer (\"types\", \"materials\", \"families\", \"wire_types\"…), or \"all\" of it, which is long.",
+         "inputSchema": {"type": "object", "properties": {"part": {"type": "string"}}}},
         {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
          "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "host": {"type": ["string", "integer"]}, "room": {"type": ["string", "integer"]}, "bounds": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
         {"name": "schedule", "description": "A schedule's columns, rows and totals, and the fields it could show (`available`). `category` alone reads that category's own: rooms (number, name, level, area, perimeter), doors, windows, walls, floors, levels; ceilings, roofs, columns, components, stairs, ramps and railings too. `name` and `category` make a new one; category `multicategory` lists the elements of several categories at once, as Revit's Multi-Category Schedule (`categories`: [\"walls\", \"doors\"…], none for every built one), with the fields they share: Category, Family, Type, Level, Count, Width, Height, Length, Thickness, Area, Material. `fields` (names, or {name, formula, kind, heading, total}: a calculated one such as Area * 120, lengths in mm and areas in m²), `filters` ([{field, op: equals, greater, contains, has-value…, value}]), `sort` ([field or {field, descending}]) and `grouped` change it, each list replacing the last.",
@@ -527,20 +647,19 @@ impl Server {
                 b.script(text, atomic, dry_run)
             }
             "list_commands" => {
-                let filter = args["filter"].as_str().map(str::to_ascii_lowercase).unwrap_or_default();
-                let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&filter));
+                let details = flag_arg(name, &args, "details")?;
+                let docs = flag_arg(name, &args, "docs")?;
+                let brief = flag_arg(name, &args, "brief")?;
                 let all = b.catalog().map_err(|e| (INVALID_PARAMS, e))?;
-                Ok(all
-                    .as_array()
-                    .map(|cmds| {
-                        cmds.iter()
-                            .filter(|c| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has)))
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default())
+                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details, docs, brief));
             }
-            "inspect_model" => b.execute("inspect", &json!({})),
+            "schema" => b.execute("schema", &args),
+            "capabilities" => b.execute("capabilities", &args),
+            "inspect_model" => {
+                let part = text_arg(name, &args, "part")?;
+                let answer = b.execute("inspect", &json!({})).and_then(|model| inspect_model(model, part.as_deref()));
+                return Ok(answer.unwrap_or_else(|e| tool_error(&e)));
+            }
             "query_elements" => b.execute("elements", &args),
             "schedule" => b.execute("schedule", &args),
             "new_model" => b.own().and_then(|s| s.execute("new", &args)),
@@ -876,6 +995,144 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!(by("undo")["menu"], json!(null), "a shortcut with no place in the ribbon");
         let filtered = tool(&mut s, "list_commands", json!({"filter": "family"}));
         assert!(filtered.as_array().is_some_and(|a| a.iter().any(|c| c["menu"] == json!("Manage > Family Editor"))), "{filtered}");
+    }
+
+    /// The texts a tool answers with: its answer, then the line that says how to get the rest, if any.
+    fn texts(s: &mut Server, name: &str, args: Value) -> Vec<String> {
+        let r = call(s, 9, "tools/call", json!({"name": name, "arguments": args}));
+        assert_ne!(r["result"]["isError"], json!(true), "{name} failed: {r}");
+        r["result"]["content"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap().to_string()).collect()
+    }
+
+    /// A headless server, and one on a window.
+    fn both() -> [Server; 2] {
+        [Server::new(), Server::attached(Window::connect_to(&crate::window::tests::stand_in(usize::MAX)).unwrap())]
+    }
+
+    #[test]
+    fn every_tool_declares_the_size_of_its_answers() {
+        let list = call(&mut Server::new(), 1, "tools/list", json!({}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        // The server's own tools, the PyAddins' and the central folder's: each one listed, and each one declared.
+        let (pyaddins, central) = (crate::pyaddins::tools().len(), central::tools().len());
+        assert_eq!(tools.len(), core_tools().as_array().map_or(0, Vec::len) + pyaddins + central);
+        let named = |prefix: &str| tools.iter().filter(|t| t["name"].as_str().is_some_and(|n| n.starts_with(prefix))).count();
+        assert_eq!((named("pyaddin_"), named("central_")), (pyaddins, central));
+        assert!(central > 0 && tools.iter().all(|t| t["_meta"]["anthropic/maxResultSizeChars"] == 500_000), "{tools:?}");
+    }
+
+    #[test]
+    fn list_commands_gives_headings_and_the_parameters_on_request() {
+        for mut s in both() {
+            let catalog = s.backend.catalog().unwrap();
+            let all = catalog.as_array().unwrap().clone();
+            // No argument: every command, without its parameters, and how to get them.
+            let said = texts(&mut s, "list_commands", json!({}));
+            let headings: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert_eq!(headings.len(), all.len());
+            for (heading, c) in headings.iter().zip(&all) {
+                assert!(["id", "label", "aliases", "menu"].iter().all(|key| heading[key] == c[key]), "{heading}");
+                assert!(heading.get("params").is_none() && c["params"].is_string(), "{heading}");
+            }
+            assert!(said[0].chars().count() < 50_000, "{}", said[0].chars().count());
+            assert!(said[1].contains("`filter`") && said[1].contains("`details: true`"), "{said:?}");
+            assert_eq!(texts(&mut s, "list_commands", json!({"filter": ""})), said, "an empty filter is none");
+            // A command's id, in any case, matches that command and what shares its words, each whole.
+            let said = texts(&mut s, "list_commands", json!({"filter": "Wall"}));
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert!(found.iter().any(|c| c["id"] == "wall") && found.iter().all(|c| c["params"].is_string()), "{found:?}");
+            // Part of an id, label or shortcut: each command it matches, whole.
+            let said = texts(&mut s, "list_commands", json!({"filter": "wal"}));
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert!((2..=MAX_DETAILED).contains(&found.len()) && found.iter().all(|c| all.contains(c)), "{}", found.len());
+            assert_eq!(said.len(), 1, "{said:?}");
+            // One that matches too many gives their headings, and says so.
+            let said = texts(&mut s, "list_commands", json!({"filter": "a"}));
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert!(found.len() > MAX_DETAILED && found.iter().all(|c| c.get("params").is_none()), "{}", found.len());
+            assert!(said[1].starts_with(&format!("{} commands match `a`", found.len())), "{}", said[1]);
+            // Everything, when asked for.
+            let said = texts(&mut s, "list_commands", json!({"details": true}));
+            assert_eq!((serde_json::from_str::<Value>(&said[0]).unwrap(), said.len()), (catalog, 1));
+            let walls = tool(&mut s, "list_commands", json!({"filter": "wall", "details": true}));
+            assert!(walls.as_array().is_some_and(|a| a.len() > 1 && a.iter().all(|c| c["params"].is_string())), "{walls}");
+            let r = call(&mut s, 3, "tools/call", json!({"name": "list_commands", "arguments": {"details": "yes"}}));
+            assert_eq!(r["error"]["code"], INVALID_PARAMS);
+        }
+    }
+
+    #[test]
+    fn a_heading_keeps_to_its_fields_whatever_else_the_catalog_says() {
+        let catalog = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "params": "{}", "plugin": "a", "inputSchema": {"type": "object"}}]);
+        let first = |answer: Value| serde_json::from_str::<Value>(answer["content"][0]["text"].as_str().unwrap()).unwrap();
+        let heading = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "plugin": "a"}]);
+        assert_eq!(first(list_commands(&catalog, "", false, false, false)), heading);
+        assert_eq!(first(list_commands(&catalog, "run", false, false, false)), catalog);
+        assert_eq!(first(list_commands(&catalog, "", false, false, true)), json!([{"id": "plugin:a:run", "label": "Run", "menu": null}]));
+    }
+
+    #[test]
+    fn list_commands_searches_by_meaning_with_docs_brief_schema_and_capabilities() {
+        let mut s = Server::new();
+        let ids = |s: &mut Server, args: Value| -> Vec<String> {
+            tool(s, "list_commands", args)
+                .as_array()
+                .map(|a| a.iter().filter_map(|c| c["id"].as_str().map(str::to_string)).collect())
+                .unwrap_or_default()
+        };
+        assert!(ids(&mut s, json!({"filter": "profile"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "профиль"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "треугольный фронтон"})).contains(&"edit_profile".to_string()));
+        let docs = ids(&mut s, json!({"filter": "profile", "docs": true}));
+        assert!(docs.contains(&"edit_profile".to_string()) && docs.contains(&"modify".to_string()), "{docs:?}");
+        let brief = tool(&mut s, "list_commands", json!({"filter": "profile", "brief": true}));
+        let entries = brief.as_array().unwrap();
+        assert!(!entries.is_empty() && entries.iter().all(|c| c.get("params").is_none() && c.get("keywords").is_none()), "{brief}");
+        let wall = tool(&mut s, "schema", json!({"category": "wall"}));
+        assert!(wall["fields"].as_array().unwrap().iter().any(|f| f["name"] == "profile" && f["example"].is_array()), "{wall}");
+        let cmd = tool(&mut s, "schema", json!({"command": "edit_profile"}));
+        assert!(cmd["parameters"].as_array().unwrap().iter().any(|p| p["name"] == "sketch"), "{cmd}");
+        let caps = tool(&mut s, "capabilities", json!({"topic": "profile"}));
+        assert!(
+            caps.as_array().unwrap().iter().any(|r| r["commands"].as_array().is_some_and(|a| a.contains(&json!("edit_profile")))),
+            "{caps}"
+        );
+    }
+
+    #[test]
+    fn inspect_model_is_a_glance_and_gives_a_part_whole_on_request() {
+        for mut s in both() {
+            tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [6000, 0]]}}));
+            let whole = tool(&mut s, "execute", json!({"command": "inspect"}));
+            let said = texts(&mut s, "inspect_model", json!({}));
+            let m: Value = serde_json::from_str(&said[0]).unwrap();
+            assert!(said[0].chars().count() < 10_000, "{}", said[0].chars().count());
+            assert!(said[1].contains("`part`"), "{said:?}");
+            // The library's lists by number and names, under the categories of the types; the rest whole.
+            for (key, part) in whole.as_object().unwrap() {
+                if !LIBRARY.contains(&key.as_str()) {
+                    assert_eq!(&m[key], part, "{key}");
+                }
+            }
+            let names = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+            for key in ["materials", "families", "wire_types"] {
+                let all = names(&whole[key]);
+                assert!(!all.is_empty(), "{key}");
+                assert_eq!(m[key], json!({"count": all.len(), "names": all}), "{key}");
+            }
+            assert_eq!(m["types"]["names"]["wall"], json!(names(&whole["types"]["wall"])));
+            assert_eq!(m["types"]["names"]["runs"]["pipe"], json!(names(&whole["types"]["runs"]["pipe"])));
+            assert!(m["types"]["count"].as_u64().unwrap() > 20, "{}", m["types"]);
+            assert_eq!(m["parameters"], json!({"count": 0, "names": []}));
+            // A part is as it was, under its own name, and so is the whole.
+            assert_eq!(tool(&mut s, "inspect_model", json!({"part": "materials"})), json!({"materials": whole["materials"]}));
+            assert_eq!(tool(&mut s, "inspect_model", json!({"part": "levels"})), json!({"levels": whole["levels"]}));
+            assert_eq!(texts(&mut s, "inspect_model", json!({"part": "all"})), [serde_json::to_string_pretty(&whole).unwrap()]);
+            let e = tool_err(&mut s, "inspect_model", json!({"part": "walls"}));
+            assert!(e.contains("no part `walls`") && e.contains("all,") && e.contains("materials"), "{e}");
+            let r = call(&mut s, 3, "tools/call", json!({"name": "inspect_model", "arguments": {"part": 5}}));
+            assert_eq!(r["error"]["code"], INVALID_PARAMS);
+        }
     }
 
     #[test]

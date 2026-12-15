@@ -68,8 +68,8 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: "list_commands",
-            about: "The commands with their id, label, shortcut and parameters. Pass a filter (part of an id, label or shortcut): the whole list is long.",
-            schema: json!({"type": "object", "properties": {"filter": {"type": "string", "description": "part of an id, label or shortcut"}}}),
+            about: "The commands with their id, label, shortcut and parameters. Pass a filter (part of an id, label, menu, shortcut, keyword or task phrase, in English or Russian): the whole list is long.",
+            schema: json!({"type": "object", "properties": {"filter": {"type": "string", "description": "part of an id, label, menu, shortcut, keyword or phrase"}}}),
         },
         Tool {
             name: "inspect_model",
@@ -153,18 +153,9 @@ pub fn run(session: &mut Session, call: &Call, access: Access) -> Result<Value, 
             exec(session, command, params, access)
         }
         "list_commands" => {
-            let filter = args["filter"].as_str().map(str::to_ascii_lowercase).unwrap_or_default();
-            let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&filter));
+            let filter = args["filter"].as_str().unwrap_or_default();
             let all = bridge::run(session, &Request::Catalog, access)?;
-            Ok(all
-                .as_array()
-                .map(|cmds| {
-                    cmds.iter()
-                        .filter(|c| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has)))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default())
+            Ok(bimcraft_core::catalog::filter_catalog(&all, filter, false, false))
         }
         "inspect_model" => exec(session, "inspect", json!({}), access),
         "query_elements" => {
