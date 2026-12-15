@@ -952,7 +952,7 @@ msgstr "Nachylenie"
 #: crates/core/src/panel_schedule.rs:266
 #: crates/core/src/panel_schedule.rs:276
 msgid "Slot"
-msgstr ""
+msgstr "Pozycja"
 
 #: crates/core/src/family.rs:3616
 msgid "Sofa"
@@ -976,7 +976,7 @@ msgstr ""
 
 #: crates/core/src/panel_schedule.rs:328
 msgid "Spare"
-msgstr ""
+msgstr "Rezerwowy"
 
 #: crates/core/src/steel.rs:543
 msgid "Steel List"
@@ -1047,7 +1047,7 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:660
 msgid "Tread"
-msgstr "Głębokość stopnicy"
+msgstr "Głębokość stopnia"
 
 #: crates/core/src/panel_schedule.rs:271
 #: crates/core/src/panel_schedule.rs:276
