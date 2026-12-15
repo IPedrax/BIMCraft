@@ -19,7 +19,12 @@ server's agents do, and it is the second code that reaches the network (the firs
   as a subprocess over the Agent Client Protocol: its command is typed on the page (`hermes acp`), and it keeps its own key and its own
   model, so nothing of them passes through BIMCraft. It is started once, and given BIMCraft's own MCP server (`bimcraft-cli mcp
   --connect`), so it manages the project open in this window through the same tools the built-in assistant calls; a request of its own
-  to read or write a file, or to run a terminal, is refused. Its session carries from message to message. The control port must be open
+  to read or write a file, or to run a terminal, is refused. Its session carries from message to message. What it says while it
+  works — its reasoning, its words as they come, each tool it uses (one line a call, its title, and a ring turning while it runs
+  that becomes a tick or a red dot), and its plan as the checklist under the conversation — is shown while the turn runs, not only
+  at its end; Stop asks it to stop where it is (`session/cancel`), ending the prompt in flight. The page lists the agents people
+  reach for with the command that starts each over ACP (Claude Code, Codex, Gemini CLI, OpenCode, Hermes), one click to fill the
+  field. The control port must be open
   (File > Settings > Agents) for it to reach the project, and it is given the read-only server while the window lets agents only read.
   With a message the palette may add, as chips beside Attach: the view open in the window (its kind, name and id) and what is selected
   in it, as text blocks, and a picture of it, as an image block — a plan, a section or an elevation, drawn on the processor as the

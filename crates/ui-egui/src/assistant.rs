@@ -154,6 +154,13 @@ impl State {
     pub(crate) fn unready(&self) -> Option<String> {
         if self.chat.is_none() {
             Some(t("The assistant needs the network, which this window was started without.").to_string())
+        } else if self.provider == Provider::Local {
+            // A local agent (ACP) runs on this machine, on its own account: the window holds no key for it, and its model is its
+            // own. All it needs of us is the command that starts it.
+            match self.agent_command.trim().is_empty() {
+                true => Some(t("Give the command that starts the agent, in the Assistant settings (for example, hermes acp).").to_string()),
+                false => None,
+            }
         } else if !model_ok(self.model.trim()) {
             Some(t("Give a model id: letters, digits, dots, dashes and a slash only.").to_string())
         } else if key_ok(&self.key()) {
@@ -477,9 +484,14 @@ impl BimApp {
         let on = &self.cowork_ai.on;
         let summary = match shown.map_or(on, |s| &s.on) {
             on if session && !on.is_empty() => on.clone(),
-            _ => format!("{} · {}", a.provider.name(), a.model),
+            // A local agent (ACP) names no model: its own is chosen on the machine that runs it, and none of it is BIMCraft's. What
+            // the model box still holds of a provider chosen before is not shown.
+            _ => match a.provider {
+                Provider::Local => a.provider.name().to_string(),
+                _ => format!("{} · {}", a.provider.name(), a.model),
+            },
         };
-        let no_key = (!session && a.env_key().is_none() && !key_ok(a.key.0.trim()))
+        let no_key = (!session && a.provider != Provider::Local && a.env_key().is_none() && !key_ok(a.key.0.trim()))
             .then(|| if a.locked() { t(LOCKED) } else { t("No API key yet. Add one in the Assistant settings.") }.to_string());
         // Sticking to the bottom is for a conversation under way: before it, the palette shows its top.
         let talking = !shown.map_or(a.log(), |s| s.log.as_slice()).is_empty();
@@ -505,17 +517,19 @@ impl BimApp {
                 ui.separator();
                 let shown = self.cowork_ai.shown.as_ref();
                 for (i, line) in shown.map_or(self.assistant.log(), |s| s.log.as_slice()).iter().enumerate() {
-                    log_line(ui, i, line);
+                    log_line(ui, i, line, busy);
                 }
                 match (shown, &self.assistant.chat) {
-                    (Some(s), _) => checklist(ui, &s.todos),
-                    (None, Some(chat)) => checklist(ui, &chat.todos),
+                    (Some(s), _) => checklist(ui, &s.todos, busy),
+                    (None, Some(chat)) => checklist(ui, &chat.todos, busy),
                     (None, None) => {}
                 }
                 if busy {
-                    // Not a spinner: the reply wakes the window, so nothing needs a frame after frame meanwhile.
+                    // The ring turns while the agent works, and the frames that draw it are asked for here. Nothing else needs one
+                    // meanwhile: the reply itself wakes the window when it arrives.
                     ui.horizontal(|ui| {
-                        marker(ui, Marker::Active);
+                        let phase = turn(ui);
+                        turning_ring(ui, phase);
                         ui.label(RichText::new(t("Working…")).color(pal().muted));
                     });
                 }
@@ -555,7 +569,7 @@ impl BimApp {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Command"));
                 let width = ui.available_width().max(40.0);
-                ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.agent_command).hint_text("hermes acp")).labelled_by(l.id);
+                ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.agent_command)).labelled_by(l.id);
             });
             ui.label(
                 RichText::new(t(
@@ -566,6 +580,24 @@ impl BimApp {
                 .small()
                 .color(pal().muted),
             );
+            // The agents most people reach for, with the command that starts each over ACP. Click one to put it in the field above;
+            // the agent itself (its login, its model) is the user's. `npx` fetches an adapter the first time it runs.
+            ui.label(RichText::new(t("Examples — click one to use it:")).small().color(pal().muted));
+            for (name, command) in [
+                ("Claude Code", "npx @agentclientprotocol/claude-agent-acp"),
+                ("Codex", "npx @agentclientprotocol/codex-acp"),
+                ("Gemini CLI", "gemini --acp"),
+                ("OpenCode", "npx opencode-ai acp"),
+                ("Hermes", "hermes acp"),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new(name).small());
+                    if ui.add(egui::Link::new(RichText::new(command).small().monospace())).on_hover_text(t("Use this command")).clicked() {
+                        a.agent_command = command.to_string();
+                    }
+                });
+            }
         }
         if a.provider != Provider::Local {
             ui.horizontal(|ui| {
@@ -726,20 +758,24 @@ impl BimApp {
                 .hint_text(hint)
                 .interactive(!busy);
             ui.add(edit);
+            // The local agent is told of the project as a connected agent is: the view open in the window, what is selected in it, and
+            // a picture of it. Tick boxes on a line of their own under the box, where a narrow palette has room for them: beside
+            // Attach and Send the row was too wide, and the button lay over the chips.
+            if self.assistant.provider == Provider::Local {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.assistant.context_view, t("Attach view"))
+                        .on_hover_text(t("Tell the agent which view is open, and what kind it is"));
+                    ui.checkbox(&mut self.assistant.context_selection, t("Attach selection"))
+                        .on_hover_text(t("Tell the agent what is selected in the window"));
+                    ui.checkbox(&mut self.assistant.context_shot, t("Attach screenshot"))
+                        .on_hover_text(t("Send a screenshot of the active view (a plan, a section or an elevation)"));
+                });
+            }
             ui.horizontal(|ui| {
                 attach = ui
                     .add_enabled(self.assistant.chat.is_some(), egui::Button::new(t("Attach")).small())
                     .on_hover_text(t("Pick text files or pictures, or drop them here"))
                     .clicked();
-                // The local agent is told of the project as a connected agent is: the view, what is selected, a picture of it.
-                if self.assistant.provider == Provider::Local {
-                    ui.toggle_value(&mut self.assistant.context_view, t("View"))
-                        .on_hover_text(t("Tell the agent which view is open, and what kind it is"));
-                    ui.toggle_value(&mut self.assistant.context_selection, t("Selection"))
-                        .on_hover_text(t("Tell the agent what is selected in the window"));
-                    ui.toggle_value(&mut self.assistant.context_shot, t("Picture"))
-                        .on_hover_text(t("Send a picture of the active view (a plan, a section or an elevation)"));
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if busy {
                         stop = ui.button(t("Stop")).clicked();
@@ -901,13 +937,34 @@ fn marker(ui: &mut Ui, m: Marker) {
     }
 }
 
-/// The model's checklist: one step to a row, a ring, an arc or a tick before it, in a bordered panel.
-fn checklist(ui: &mut Ui, todos: &[Todo]) {
+/// The same three quarters of a ring as `Marker::Active`, turned by `phase`: the busy line's ring, and the ring of the step of a
+/// checklist being worked on. A ring that never moves reads as a window that has frozen, which is what a line saying the agent is at
+/// work must not look like.
+fn turning_ring(ui: &mut Ui, phase: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
+    let (c, r, painter) = (rect.center(), 5.5, ui.painter());
+    let arc = (0..=24).map(|i| c + r * Vec2::angled(phase - 1.0 + i as f32 / 24.0 * std::f32::consts::TAU * 0.75)).collect();
+    painter.add(Shape::line(arc, Stroke::new(2.0, pal().text)));
+}
+
+/// Where the ring has turned to, and the frame that draws it: a quarter turn a tick, four ticks to the turn. The tick is longer than
+/// the time between frames on purpose — a repaint asked for sooner than that is one the window takes as an immediate one, and a ui
+/// that asks for an immediate frame for ever is one that never settles.
+fn turn(ui: &Ui) -> f32 {
+    const TICK: f32 = 0.35;
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f32(TICK));
+    (ui.input(|i| i.time) as f32 / TICK).floor() * std::f32::consts::FRAC_PI_2
+}
+
+/// The model's checklist: one step to a row, a ring, an arc or a tick before it, in a bordered panel. The ring of the step being
+/// worked on turns while `busy`, as the busy line's ring does.
+fn checklist(ui: &mut Ui, todos: &[Todo], busy: bool) {
     if todos.is_empty() {
         return;
     }
     Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        let phase = if busy { Some(turn(ui)) } else { None };
         for todo in todos {
             let (m, ink) = match todo.status {
                 Status::Completed => (Marker::Done, pal().muted),
@@ -915,7 +972,10 @@ fn checklist(ui: &mut Ui, todos: &[Todo]) {
                 Status::Pending => (Marker::Pending, pal().text),
             };
             ui.horizontal_top(|ui| {
-                marker(ui, m);
+                match (todo.status, phase) {
+                    (Status::InProgress, Some(phase)) => turning_ring(ui, phase),
+                    _ => marker(ui, m),
+                }
                 ui.add(egui::Label::new(RichText::new(&todo.content).monospace().color(ink)).wrap());
             });
         }
@@ -924,8 +984,9 @@ fn checklist(ui: &mut Ui, todos: &[Todo]) {
 }
 
 /// One line of the conversation, as Claude Code draws it: what the user wrote in a box, the model's reasoning folded under
-/// Thinking, its words after a dot, each tool call a dot, its name and arguments, and its result indented under it.
-fn log_line(ui: &mut Ui, i: usize, line: &Line) {
+/// Thinking, its words after a dot, each tool call a dot, its name and arguments, and its result indented under it. A tool
+/// the local agent uses (`Line::Tool`) turns its ring while it runs (`busy`) and ticks when it is done.
+fn log_line(ui: &mut Ui, i: usize, line: &Line, busy: bool) {
     let wrap = |ui: &mut Ui, text: RichText| {
         ui.add(egui::Label::new(text).wrap());
     };
@@ -968,6 +1029,26 @@ fn log_line(ui: &mut Ui, i: usize, line: &Line) {
                 wrap(ui, RichText::new(clip(args, 120)).small().monospace().color(pal().muted));
             });
             ui.indent(("assistant-result", i), |ui| wrap(ui, RichText::new(result).small().monospace().color(ink)));
+        }
+        Line::Tool { title, status, .. } => {
+            // A tool the local agent (ACP) uses: a ring turning while it runs, a tick or a red dot when it ends.
+            let ink = match status.as_str() {
+                "failed" => pal().error,
+                "completed" => pal().muted,
+                _ => pal().text,
+            };
+            ui.horizontal_top(|ui| {
+                match (status.as_str(), busy) {
+                    ("in_progress", true) => {
+                        let phase = turn(ui);
+                        turning_ring(ui, phase);
+                    }
+                    ("completed", _) => marker(ui, Marker::Done),
+                    ("failed", _) => marker(ui, Marker::Dot(pal().error)),
+                    _ => marker(ui, Marker::Pending),
+                }
+                wrap(ui, RichText::new(title).small().color(ink));
+            });
         }
         Line::Note(text) => wrap(ui, RichText::new(text).color(pal().error)),
     }

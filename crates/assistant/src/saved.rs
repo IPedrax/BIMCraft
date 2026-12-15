@@ -59,6 +59,7 @@ pub(crate) fn line_json(l: &Line) -> Value {
         Line::Thinks(t) => json!({"t": "thinks", "text": t}),
         Line::Says(t) => json!({"t": "says", "text": t}),
         Line::Used { name, args, result, error } => json!({"t": "used", "name": name, "args": args, "result": result, "error": error}),
+        Line::Tool { id, title, status } => json!({"t": "tool", "id": id, "title": title, "status": status}),
         Line::Note(t) => json!({"t": "note", "text": t}),
     }
 }
@@ -122,6 +123,7 @@ pub(crate) fn line_from(v: &Value) -> Option<Line> {
         "thinks" => Line::Thinks(text(v, "text")?),
         "says" => Line::Says(text(v, "text")?),
         "used" => Line::Used { name: text(v, "name")?, args: text(v, "args")?, result: text(v, "result")?, error: v["error"].as_bool()? },
+        "tool" => Line::Tool { id: text(v, "id")?, title: text(v, "title")?, status: text(v, "status")? },
         "note" => Line::Note(text(v, "text")?),
         _ => return None,
     })

@@ -1483,3 +1483,100 @@ fn acp_cancels_the_work_in_flight_with_a_notification() {
     assert_eq!(sent["params"]["sessionId"], "s-1");
     assert!(sent.get("id").is_none(), "a cancel is a notification");
 }
+
+#[test]
+fn acp_saving_the_project_under_another_folder_is_not_another_agent() {
+    let mcp = vec![acp::Mcp::bimcraft("/opt/bimcraft-cli", false)];
+    let was = acp::Spec::parse("hermes acp", "/home/ivan/Projects/BIMCraft", mcp.clone());
+    // The agent works on the project through MCP, not on the disk: a project saved after the first message moves the folder under
+    // it, and that must not be a reason to start the agent again.
+    let now = acp::Spec::parse("hermes acp", "/home/ivan/Projects", mcp.clone());
+    assert!(was.is_the_same_agent(&now), "the same command and MCP servers, in another folder");
+    // A different command, different arguments, or a different MCP server is a different agent.
+    let other = acp::Spec::parse("gemini --acp", "/home/ivan/Projects/BIMCraft", mcp.clone());
+    assert!(!was.is_the_same_agent(&other));
+    let flagged = acp::Spec::parse("hermes acp --flag", "/home/ivan/Projects/BIMCraft", mcp.clone());
+    assert!(!was.is_the_same_agent(&flagged));
+    let read_only = acp::Spec::parse("hermes acp", "/home/ivan/Projects/BIMCraft", vec![acp::Mcp::bimcraft("/opt/bimcraft-cli", true)]);
+    assert!(!was.is_the_same_agent(&read_only), "the window let agents only read, so the agent is given another server");
+}
+
+#[test]
+fn the_chat_keeps_its_agent_when_only_the_folder_changed() {
+    let net = Arc::new(Fake::default());
+    let mut chat = chat_on(&net);
+    let mcp = vec![acp::Mcp::bimcraft("/opt/bimcraft-cli", false)];
+    chat.set_agent(Some(acp::Spec::parse("hermes acp", "/home/ivan/Projects/BIMCraft", mcp.clone())));
+    // The agent the first message started, as the chat holds it (no process is started here).
+    chat.agent = Some(Arc::new(std::sync::Mutex::new(None)));
+    chat.set_agent(Some(acp::Spec::parse("hermes acp", "/home/ivan/Projects", mcp.clone())));
+    assert!(chat.agent.is_some(), "a project saved elsewhere must not open a new session behind the user's back");
+    // A different command does drop it: the old process goes.
+    chat.set_agent(Some(acp::Spec::parse("gemini --acp", "/home/ivan/Projects", mcp)));
+    assert!(chat.agent.is_none(), "a different command starts the agent afresh");
+}
+
+#[test]
+fn acp_reads_a_plan_as_the_checklist_and_a_tool_update_without_its_title() {
+    let pipe = Pipe::default()
+        .says(line(json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "s"}})))
+        .says(line(json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+            "update": {"sessionUpdate": "plan", "entries": [
+                {"content": "Walls", "priority": "medium", "status": "in_progress"},
+                {"content": "Roof", "priority": "medium", "status": "pending"},
+                {"content": "Rooms", "priority": "medium", "status": "completed"}]}}})))
+        .says(line(json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+            "update": {"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed"}}})))
+        .says(line(json!({"jsonrpc": "2.0", "id": 2, "result": {"stopReason": "end_turn"}})));
+    let mut agent = acp::Agent::new(pipe);
+    agent.new_session("/w", &[]).unwrap();
+    let mut said = Vec::new();
+    agent.prompt(&[acp::Block::Text("add a floor".into())], |u| said.push(u)).unwrap();
+    let todo = |content: &str, status| crate::tools::Todo { content: content.into(), status };
+    assert_eq!(
+        said,
+        vec![
+            acp::Update::Plan(vec![
+                todo("Walls", crate::tools::Status::InProgress),
+                todo("Roof", crate::tools::Status::Pending),
+                todo("Rooms", crate::tools::Status::Completed),
+            ]),
+            acp::Update::Tool { id: "t1".into(), title: String::new(), status: "completed".into() },
+        ]
+    );
+}
+
+#[test]
+fn the_local_agents_words_tools_and_plan_show_as_they_come_and_a_tool_call_is_one_line() {
+    let net = Arc::new(Fake::default());
+    let mut chat = chat_on(&net);
+    let (tx, rx) = std::sync::mpsc::channel();
+    chat.live = Some(rx);
+    // Pieces of one thought and one answer join the line each is writing; a tool call is one line, its update writes over it.
+    for u in [
+        acp::Update::Thinks("look".into()),
+        acp::Update::Thinks("ing".into()),
+        acp::Update::Tool { id: "t1".into(), title: "execute wall".into(), status: "in_progress".into() },
+        acp::Update::Tool { id: "t1".into(), title: String::new(), status: "completed".into() },
+        acp::Update::Tool { id: "t2".into(), title: "query".into(), status: "in_progress".into() },
+        acp::Update::Says("по".into()),
+        acp::Update::Says("строй".into()),
+        acp::Update::Plan(vec![crate::tools::Todo { content: "Walls".into(), status: crate::tools::Status::InProgress }]),
+    ] {
+        tx.send(u).unwrap();
+    }
+    let mut s = Session::new();
+    assert!(chat.poll(&mut s, Access::Edit), "what the agent said changed the log");
+    assert_eq!(
+        chat.log,
+        vec![
+            Line::Thinks("looking".into()),
+            Line::Tool { id: "t1".into(), title: "execute wall".into(), status: "completed".into() },
+            Line::Tool { id: "t2".into(), title: "query".into(), status: "in_progress".into() },
+            Line::Says("построй".into()),
+        ]
+    );
+    assert_eq!(chat.todos, vec![crate::tools::Todo { content: "Walls".into(), status: crate::tools::Status::InProgress }]);
+    // Nothing new: the frame has nothing to say.
+    assert!(!chat.poll(&mut s, Access::Edit));
+}

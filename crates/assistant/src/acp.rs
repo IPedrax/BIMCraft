@@ -15,8 +15,11 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio as ChildStdio};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
+
+use crate::tools::{Status, Todo};
 
 /// The protocol version this client speaks. An agent that speaks a newer one answers with the highest it has at or below this.
 pub const VERSION: u16 = 1;
@@ -64,8 +67,11 @@ pub enum Update {
     Says(String),
     /// A piece of its reasoning, shown apart from the answer.
     Thinks(String),
-    /// A tool it is using: its id, a human title and where it stands (`pending`, `in_progress`, `completed`, `failed`).
+    /// A tool it is using: its id, a human title (empty when the update gives none) and where it stands (`pending`,
+    /// `in_progress`, `completed`, `failed`).
     Tool { id: String, title: String, status: String },
+    /// The checklist it works through (`plan`), whole: the last one replaces those before it.
+    Plan(Vec<Todo>),
     /// Something the user should know: a mode, a plan, a notice.
     Note(String),
 }
@@ -82,7 +88,7 @@ pub trait Transport: Send {
 /// (it is the agent's log, and none of ours). Dropped, the process is killed.
 pub struct Stdio {
     child: Child,
-    stdin: ChildStdin,
+    stdin: Arc<Mutex<ChildStdin>>,
     out: BufReader<ChildStdout>,
 }
 
@@ -104,16 +110,17 @@ impl Stdio {
         })?;
         let stdin = child.stdin.take().ok_or_else(|| "the agent has no standard input".to_string())?;
         let out = BufReader::new(child.stdout.take().ok_or_else(|| "the agent has no standard output".to_string())?);
-        Ok(Stdio { child, stdin, out })
+        Ok(Stdio { child, stdin: Arc::new(Mutex::new(stdin)), out })
     }
 }
 
 impl Transport for Stdio {
     fn send(&mut self, line: &str) -> Result<(), String> {
-        self.stdin
+        let mut stdin = self.stdin.lock().map_err(|_| "the agent's input is gone".to_string())?;
+        stdin
             .write_all(line.as_bytes())
-            .and_then(|()| self.stdin.write_all(b"\n"))
-            .and_then(|()| self.stdin.flush())
+            .and_then(|()| stdin.write_all(b"\n"))
+            .and_then(|()| stdin.flush())
             .map_err(|e| format!("could not write to the agent: {e}"))
     }
 
@@ -266,6 +273,35 @@ impl<T: Transport> Agent<T> {
     }
 }
 
+/// Cancels the prompt in flight with the local agent: the `session/cancel` notification. The prompt's own thread holds the
+/// [`Agent`], so the canceller writes to the agent's input itself — the same pipe, one whole line at a time (both take the lock).
+#[derive(Clone)]
+pub struct Canceller {
+    stdin: Arc<Mutex<ChildStdin>>,
+    session: Option<String>,
+}
+
+impl Canceller {
+    /// Writes the cancel notification. The agent answers by ending the turn with the stop reason `cancelled`.
+    pub fn cancel(&self) -> Result<(), String> {
+        let Some(session) = &self.session else { return Ok(()) };
+        let text = notification("session/cancel", json!({ "sessionId": session }));
+        let mut stdin = self.stdin.lock().map_err(|_| "the agent's input is gone".to_string())?;
+        stdin
+            .write_all(text.as_bytes())
+            .and_then(|()| stdin.write_all(b"\n"))
+            .and_then(|()| stdin.flush())
+            .map_err(|e| format!("could not write to the agent: {e}"))
+    }
+}
+
+impl Agent<Stdio> {
+    /// A handle to cancel the prompt in flight from another thread, where the prompt's own holds the agent.
+    pub fn canceller(&self) -> Canceller {
+        Canceller { stdin: Arc::clone(&self.transport.stdin), session: self.session.clone() }
+    }
+}
+
 /// The params of `initialize`.
 fn initialize_params() -> Value {
     json!({
@@ -322,10 +358,10 @@ fn update_of(value: &Value) -> Option<Update> {
         "agent_thought_chunk" => text_of(&update["content"]).map(Update::Thinks),
         "tool_call" | "tool_call_update" => Some(Update::Tool {
             id: update["toolCallId"].as_str().unwrap_or_default().to_string(),
-            title: update["title"].as_str().unwrap_or("a tool").to_string(),
+            title: update["title"].as_str().unwrap_or_default().to_string(),
             status: update["status"].as_str().unwrap_or("in_progress").to_string(),
         }),
-        "plan" => Some(Update::Note("The agent made a plan.".into())),
+        "plan" => Some(Update::Plan(plan_of(&update["entries"]))),
         "available_commands_update" | "current_mode_update" | "user_message_chunk" => None,
         _ => None,
     }
@@ -334,6 +370,24 @@ fn update_of(value: &Value) -> Option<Update> {
 /// The text of a content block, where it is one.
 fn text_of(content: &Value) -> Option<String> {
     content["text"].as_str().map(str::to_string)
+}
+
+/// The entries of a `plan` as the checklist: what is to be done, and where each step stands (`pending`, `in_progress`,
+/// `completed`; anything else is a step not yet started).
+fn plan_of(entries: &Value) -> Vec<Todo> {
+    let Some(entries) = entries.as_array() else { return Vec::new() };
+    entries
+        .iter()
+        .filter_map(|e| {
+            let content = e["content"].as_str()?;
+            let status = match e["status"].as_str().unwrap_or("pending") {
+                "completed" => Status::Completed,
+                "in_progress" => Status::InProgress,
+                _ => Status::Pending,
+            };
+            Some(Todo { content: content.to_string(), status })
+        })
+        .collect()
 }
 
 /// One piece of what the user sends the agent. ACP's content blocks, of the kinds this client sends: its words, or a picture.
@@ -401,6 +455,13 @@ impl Spec {
     pub fn ready(&self) -> bool {
         !self.command.is_empty()
     }
+
+    /// Whether `other` is the same agent as this one: the command, its arguments, and the MCP servers it is given. **Where it
+    /// works is not part of it** — the agent works on the project through MCP, not on the disk, and a project saved after the first
+    /// message moves that folder under it; a new session behind the user's back is not what saving should do.
+    pub fn is_the_same_agent(&self, other: &Spec) -> bool {
+        self.command == other.command && self.args == other.args && self.mcp == other.mcp
+    }
 }
 
 /// Starts the agent and opens a session with `spec`'s MCP servers: the handshake the chat does once, before the first message.
@@ -415,8 +476,10 @@ pub fn start(spec: &Spec) -> Result<Agent<Stdio>, String> {
 }
 
 /// One whole turn with a live agent: the message, and what it answered. Its tools it runs itself, through the MCP server it was
-/// given, so nothing of the project is touched here.
-pub fn turn(agent: &mut Agent<Stdio>, blocks: &[Block]) -> Result<crate::Reply, String> {
+/// given, so nothing of the project is touched here. What the agent says on the way — its words, its reasoning, the tools it
+/// uses, its plan — is handed to `seen` as it comes, so the palette shows the work while it runs; the reply holds the answer
+/// whole, for a caller that keeps it.
+pub fn turn(agent: &mut Agent<Stdio>, blocks: &[Block], mut seen: impl FnMut(Update)) -> Result<crate::Reply, String> {
     let mut says = String::new();
     let mut thinks = String::new();
     // A picture an agent cannot take is left out rather than failing the whole message.
@@ -425,10 +488,13 @@ pub fn turn(agent: &mut Agent<Stdio>, blocks: &[Block]) -> Result<crate::Reply, 
     if send.len() != blocks.len() {
         thinks.push_str("(the agent takes no pictures: one was left out)\n");
     }
-    agent.prompt(&send, |update| match update {
-        Update::Says(t) => says.push_str(&t),
-        Update::Thinks(t) => thinks.push_str(&t),
-        Update::Tool { .. } | Update::Note(_) => {}
+    agent.prompt(&send, |update| {
+        match &update {
+            Update::Says(t) => says.push_str(t),
+            Update::Thinks(t) => thinks.push_str(t),
+            _ => {}
+        }
+        seen(update);
     })?;
     Ok(crate::Reply { thinking: thinks, text: says, calls: Vec::new(), raw: Value::Null, usage: crate::Usage::default() })
 }

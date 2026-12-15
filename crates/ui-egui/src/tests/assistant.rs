@@ -218,6 +218,36 @@ fn a_send_with_no_key_or_a_bad_model_says_what_is_missing_and_goes_nowhere() {
 }
 
 #[test]
+fn a_local_agent_is_asked_for_no_key_and_its_context_boxes_are_there_to_tick() {
+    for (profile, build) in BOTH {
+        let (mut h, _net) = open(build, Fake::default());
+        h.state_mut().assistant.provider = bimcraft_assistant::Provider::Local;
+        // What the model box still holds of a provider chosen before: a local agent's own model is chosen on the machine that runs it.
+        h.state_mut().assistant.model = "claude-sonnet-5-5".into();
+        h.state_mut().assistant.agent_command = "hermes acp".into();
+        h.run();
+        // A local agent (ACP) runs on this machine on its own account: the window holds no key for it, and its model is its own.
+        assert_eq!(h.query_all_by_label_contains("No API key yet").count(), 0, "{profile}: a local agent needs no key of ours");
+        assert_eq!(
+            h.query_all_by_label_contains("claude-sonnet-5-5").count(),
+            0,
+            "{profile}: no model of a provider chosen before is named"
+        );
+        assert_eq!(
+            h.query_all_by_label_contains("Give a model id").count(),
+            0,
+            "{profile}: its model is chosen on the machine that runs it"
+        );
+        // The palette names it without a model, and the three boxes saying what goes with the message are there to tick.
+        assert!(h.query_all_by_label_contains("Local agent (ACP)").count() >= 1, "{profile}");
+        for tick in ["Attach view", "Attach selection", "Attach screenshot"] {
+            assert!(h.query_all_by_label_contains(tick).count() >= 1, "{profile}: the `{tick}` box");
+        }
+        assert!(h.query_all_by_label_contains("Agree and send").count() >= 1, "{profile}");
+    }
+}
+
+#[test]
 fn openrouter_reads_its_model_list_from_the_router_and_offers_it() {
     let models = json!({"data": [{"id": "openai/gpt-6.2-astra"}, {"id": "anthropic/claude-sonnet-5.5"}]}).to_string();
     let (mut h, net) = open(app, Fake::default().reply(200, models));
@@ -278,7 +308,7 @@ fn a_typed_key_is_written_nowhere_and_a_remembered_one_only_scrambled() {
         set_key(&mut h, KEY);
         assert_eq!(
             written(&file)["assistant"],
-            json!({"provider": "gemini", "model": "gemini-3.8-flash", "key_sealed": null}),
+            json!({"provider": "gemini", "model": "gemini-3.8-flash", "agent": "", "key_sealed": null}),
             "{profile}"
         );
         assert!(!std::fs::read_to_string(&file).unwrap().contains(KEY), "{profile}: typed, not remembered: nowhere on disk");
@@ -980,4 +1010,29 @@ fn a_chat_follows_its_project_when_it_is_saved_and_the_saved_chats_can_be_delete
     assert!(!h.state().assistant.log().is_empty(), "what is on screen stays");
     h.run();
     assert!(!chats.exists(), "and is not written again until it changes");
+}
+
+#[test]
+fn the_assistant_settings_list_the_acp_agents_to_pick_a_command_from() {
+    for (profile, build) in BOTH {
+        let (mut h, _net) = open(build, Fake::default());
+        h.state_mut().assistant.provider = bimcraft_assistant::Provider::Local;
+        h.state_mut().assistant.agent_command = "hermes acp".into();
+        settings(&mut h);
+        // Each popular agent is named with the command that starts it over ACP, and clicking one puts it in the field above.
+        assert!(h.query_all_by_label_contains("Claude Code").count() >= 1, "{profile}");
+        for command in [
+            "npx @agentclientprotocol/claude-agent-acp",
+            "npx @agentclientprotocol/codex-acp",
+            "gemini --acp",
+            "npx opencode-ai acp",
+            "hermes acp",
+        ] {
+            assert!(h.query_all_by_label_contains(command).count() >= 1, "{profile}: {command}");
+        }
+        press(&mut h, "npx @agentclientprotocol/codex-acp");
+        assert_eq!(h.state().assistant.agent_command, "npx @agentclientprotocol/codex-acp", "{profile}");
+        press(&mut h, "gemini --acp");
+        assert_eq!(h.state().assistant.agent_command, "gemini --acp", "{profile}");
+    }
 }
