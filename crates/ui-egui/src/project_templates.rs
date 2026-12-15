@@ -201,7 +201,7 @@ impl BimApp {
                 if shown.is_empty() {
                     ui.label(RichText::new(t("No templates yet: Browse… picks one, and New lists it from then on.")).color(pal().muted));
                 }
-                ScrollArea::vertical().id_salt("new-project-templates").max_height(280.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).id_salt("new-project-templates").max_height(280.0).show(ui, |ui| {
                     for (label, path) in &shown {
                         let button = Button::new(label.as_str()).min_size(vec2(ui.available_width(), 0.0));
                         if ui.add(button).on_hover_text(path.to_string_lossy()).clicked() {
@@ -269,7 +269,7 @@ impl BimApp {
         let mut pick = picked;
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ScrollArea::vertical().id_salt("templates-list").max_height(250.0).show(ui, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).id_salt("templates-list").max_height(250.0).show(ui, |ui| {
                 for (i, (label, path)) in labels.iter().zip(&paths).enumerate() {
                     if i == MAX_SHOWN {
                         ui.separator();

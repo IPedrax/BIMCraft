@@ -594,7 +594,7 @@ impl BimApp {
                 if d.offered.is_empty() {
                     ui.label(RichText::new(t(msg!("None of this project's views is like the one they were copied from."))).weak());
                 }
-                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                     for (id, name) in &d.offered {
                         let mut on = d.picked.contains(id);
                         if ui.checkbox(&mut on, name).changed() {

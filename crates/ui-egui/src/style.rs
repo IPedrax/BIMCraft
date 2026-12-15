@@ -641,7 +641,7 @@ pub fn section(ui: &mut Ui, title: &str) {
 /// `text` in `colour` in a box at most `height` tall that scrolls, for what a dialog says in itself and whose length it cannot
 /// know (a core message, a long list of what an import left out).
 pub fn boxed_text(ui: &mut Ui, id: &str, colour: Color32, text: &str, height: f32) {
-    egui::ScrollArea::vertical().id_salt(id).max_height(height).show(ui, |ui| {
+    egui::ScrollArea::vertical().auto_shrink([false, true]).id_salt(id).max_height(height).show(ui, |ui| {
         ui.colored_label(colour, text);
     });
 }
@@ -695,6 +695,31 @@ pub fn apply(ctx: &Context) {
 /// outside itself with room to spare.
 pub(crate) fn tessellation(o: &mut egui::Options) {
     o.tessellation_options.coarse_tessellation_culling = false;
+}
+
+/// The scroll bar of a dialog, as the library's: thin, of one width however the pointer moves, on a transparent track, its thumb the
+/// outline-variant and a step darker on hover and drag (never the lettering's black). It takes its room beside the content, with
+/// air between them and the edge, instead of lying over what scrolls. egui paints the thumb in the widgets' `bg_fill`, so those
+/// three are the thumb's three colours; they are set in the dialog's `ui` and nowhere else.
+pub(crate) fn dialog_scrollbars(ui: &mut egui::Ui) {
+    let pal = pal();
+    let style = ui.style_mut();
+    style.spacing.scroll = egui::style::ScrollStyle {
+        floating: false,
+        bar_width: 6.0,
+        bar_inner_margin: 6.0,
+        bar_outer_margin: 4.0,
+        handle_min_length: 24.0,
+        foreground_color: false,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        ..egui::style::ScrollStyle::solid()
+    };
+    let darker = pal.border.lerp_to_gamma(pal.text, 0.3);
+    style.visuals.widgets.inactive.bg_fill = pal.border;
+    style.visuals.widgets.hovered.bg_fill = darker;
+    style.visuals.widgets.active.bg_fill = darker;
 }
 
 /// The lettering's sizes, the spacing and the widgets' colours and corners, in both themes, for `look`.

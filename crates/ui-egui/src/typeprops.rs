@@ -156,8 +156,6 @@ pub(crate) fn head(
 pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut Table)) {
     crate::style::section(ui, t("Type Parameters"));
     let body = dialog_room(ui, below + dialog_row(ui) + 26.0).min(BODY);
-    // The scroll bar takes room of its own, so that it never lies over the fields at the right.
-    ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
     ScrollArea::vertical().id_salt((salt, "rows")).max_height(body).min_scrolled_height(body).auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         // The labels' share, and the 8 of gap the Studio dialog sets between a label and its field.

@@ -165,7 +165,7 @@ impl BimApp {
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                         Grid::new("ids-of-selection-grid").num_columns(6).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
                             for h in ["Category", "Name", msg!("ID"), msg!("GUID"), msg!("IFC GlobalId"), ""] {
                                 ui.label(RichText::new(t(h)).strong());

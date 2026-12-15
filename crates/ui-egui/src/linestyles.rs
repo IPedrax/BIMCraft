@@ -181,7 +181,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
     ui.add_space(4.0);
     let names: Vec<(usize, String)> = d.live().map(|(i, p)| (i, p.name.clone())).collect();
     let mut delete = None;
-    ScrollArea::vertical().max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
         Grid::new("line-styles").striped(true).num_columns(5).show(ui, |ui| {
             for h in ["Name", msg!("Line Weight"), msg!("Colour"), "Pattern", ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -232,26 +232,30 @@ fn patterns_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
     ui.label(t("Graphic segments in mm on paper, repeating along the centerline."));
     ui.add_space(4.0);
     let mut delete = None;
-    ScrollArea::vertical().id_salt("line-patterns-rows").max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
-        Grid::new("line-patterns").striped(true).num_columns(4).show(ui, |ui| {
-            for h in ["Name", "Sample", "", ""] {
-                ui.label(RichText::new(t(h)).strong());
-            }
-            ui.end_row();
-            for (i, p) in d.patterns.iter_mut().enumerate().filter(|(i, _)| !d.gone[*i]) {
-                let who = p.name.clone();
-                name_field(ui, &mut p.name, tf("{}: Name", &[&who]));
-                sample(ui, &p.segments, 160.0, 6.0);
-                if named_button(ui, t("Edit"), tf("{}: Edit", &[&who])) {
-                    d.creator = Some(creator::PatternEditor::new(Some(i), p.name.clone(), p.segments.clone()));
-                }
-                if named_button(ui, t("Delete"), tf("{}: Delete", &[&who])) {
-                    delete = Some(i);
+    ScrollArea::vertical()
+        .auto_shrink([false, true])
+        .id_salt("line-patterns-rows")
+        .max_height(dialog_room(ui, below + dialog_row(ui)))
+        .show(ui, |ui| {
+            Grid::new("line-patterns").striped(true).num_columns(4).show(ui, |ui| {
+                for h in ["Name", "Sample", "", ""] {
+                    ui.label(RichText::new(t(h)).strong());
                 }
                 ui.end_row();
-            }
+                for (i, p) in d.patterns.iter_mut().enumerate().filter(|(i, _)| !d.gone[*i]) {
+                    let who = p.name.clone();
+                    name_field(ui, &mut p.name, tf("{}: Name", &[&who]));
+                    sample(ui, &p.segments, 160.0, 6.0);
+                    if named_button(ui, t("Edit"), tf("{}: Edit", &[&who])) {
+                        d.creator = Some(creator::PatternEditor::new(Some(i), p.name.clone(), p.segments.clone()));
+                    }
+                    if named_button(ui, t("Delete"), tf("{}: Delete", &[&who])) {
+                        delete = Some(i);
+                    }
+                    ui.end_row();
+                }
+            });
         });
-    });
     if let Some(i) = delete {
         d.gone[i] = true;
         for s in d.styles.iter_mut().filter(|s| s.pattern == Some(i)) {

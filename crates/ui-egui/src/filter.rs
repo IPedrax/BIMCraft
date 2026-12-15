@@ -30,7 +30,7 @@ pub(crate) fn checklist(ui: &mut Ui, salt: &str, heading: &str, rows: &[(String,
         ui.label(RichText::new(heading).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(t("Count")).strong()));
     });
-    ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(300.0).show(ui, |ui| {
         Grid::new(salt).num_columns(2).striped(true).min_col_width(60.0).show(ui, |ui| {
             for ((label, count), on) in rows.iter().zip(on.iter_mut()) {
                 ui.checkbox(on, label.as_str());

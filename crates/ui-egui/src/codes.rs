@@ -1509,7 +1509,7 @@ impl BimApp {
             ctx,
             |ui| {
                 popup::body(ui, |ui| {
-                    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
                         findings(ui, &m, category, &list);
                         if proposals.is_empty() {
                             return;

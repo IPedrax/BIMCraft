@@ -44,7 +44,7 @@ fn model_tab(ui: &mut Ui, d: &mut LineWeightsDialog, units: Units) {
     ));
     ui.add_space(4.0);
     let mut delete = None;
-    ScrollArea::both().max_height(560.0).show(ui, |ui| {
+    ScrollArea::both().auto_shrink([false, true]).max_height(560.0).show(ui, |ui| {
         Grid::new("line-weights-model").striped(true).min_col_width(64.0).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             let last = d.draft.model.len() == 1;

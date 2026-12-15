@@ -105,7 +105,7 @@ fn line_weights_tab(ui: &mut Ui, std: TechnicalStandard) {
     let lw = std.line_weights(std.default_units());
     ui.label(RichText::new(t("Annotation Pens (mm on paper):")).strong());
     ui.add_space(2.0);
-    ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(140.0).show(ui, |ui| {
         Grid::new("std-lw-grid").striped(true).min_col_width(70.0).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             ui.label(RichText::new(t("Width (mm)")).strong());
@@ -188,7 +188,7 @@ fn object_styles_tab(ui: &mut Ui, std: TechnicalStandard) {
     ui.add_space(6.0);
 
     let styles = std.object_styles();
-    ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(260.0).show(ui, |ui| {
         Grid::new("std-obj-styles-grid").striped(true).num_columns(3).min_col_width(120.0).show(ui, |ui| {
             ui.label(RichText::new(t("Category")).strong());
             ui.label(RichText::new(t("Projection Pen")).strong());
@@ -303,7 +303,7 @@ impl BimApp {
             });
             ui.separator();
 
-            ScrollArea::vertical().max_height(340.0).show(ui, |ui| match d.tab {
+            ScrollArea::vertical().auto_shrink([false, true]).max_height(340.0).show(ui, |ui| match d.tab {
                 0 => overview_tab(ui, d.selected),
                 1 => line_weights_tab(ui, d.selected),
                 2 => sheets_tab(ui, d.selected),

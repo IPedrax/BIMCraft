@@ -6891,6 +6891,12 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     press(&mut h, "Edit Type");
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("type-properties.png")).unwrap();
+    // Object Styles, a table that fills the dialog.
+    press(&mut h, "Cancel");
+    let dialog = crate::objectstyles::ObjectStylesDialog::new(&h.state().session.model);
+    h.state_mut().object_styles_dialog = Some(dialog);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("object-styles.png")).unwrap();
 }
 
 #[test]

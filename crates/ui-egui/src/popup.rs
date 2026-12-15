@@ -190,6 +190,7 @@ impl Modal {
             ui.painter().hline(left..=right, bar.bottom(), Stroke::new(1.0, soft_line()));
             ctx.data_mut(|d| d.insert_temp(egui::Id::new(TITLE_LINE), bar.bottom()));
             ui.add_space(gap(ctx));
+            crate::style::dialog_scrollbars(ui);
             let result = content(ui);
             if self.resizable {
                 // The bottom edge: a strip to drag. The dialog is centred, so its edge follows the pointer at half the height's change.
