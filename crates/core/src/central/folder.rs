@@ -215,6 +215,7 @@ pub struct Folder<S = LocalShare> {
     referenced_deltas: BTreeMap<u64, Arc<Delta>>,
     pending: Option<publication::Pending>,
     pending_release: Option<leases::PendingRelease>,
+    pending_borrow: Option<(u64, String, Vec<u8>)>,
     previous: String,
     snapshot: u64,
     leases: BTreeMap<Guid, Lease>,
@@ -226,6 +227,7 @@ pub struct Folder<S = LocalShare> {
 enum PublicationReceipt<'a> {
     None,
     Commit(&'a Accepted),
+    Borrow,
     Release(&'a BTreeSet<Guid>),
 }
 
@@ -279,6 +281,7 @@ impl<S: Share> Folder<S> {
             referenced_deltas: BTreeMap::new(),
             pending: None,
             pending_release: None,
+            pending_borrow: None,
             previous,
             snapshot: 0,
             leases: BTreeMap::new(),
@@ -311,6 +314,7 @@ impl<S: Share> Folder<S> {
             referenced_deltas: BTreeMap::new(),
             pending: None,
             pending_release: None,
+            pending_borrow: None,
             previous,
             snapshot,
             leases,
@@ -432,6 +436,8 @@ impl<S: Share> Folder<S> {
     }
 
     fn commit(&mut self, mut change: Changeset, after: Arc<Model>) {
+        // Observing the winner of the next slot resolves any uncertain first borrow.
+        self.pending_borrow = None;
         self.apply_grants(&change, &after);
         if let Some(delta) = Self::take_referenced_delta(&mut change) {
             self.referenced_deltas.insert(change.version, delta);
@@ -521,6 +527,25 @@ impl<S: Share> Folder<S> {
         Ok(())
     }
 
+    /// A borrowing copy cannot silently fall back to optimistic editing after a break.
+    pub(super) fn submit_borrowed(
+        &mut self,
+        author: &str,
+        base: u64,
+        made_in: MadeIn,
+        batch: Batch,
+    ) -> Result<Result<Accepted, Rejected>, SubmitError> {
+        self.submit_with(author, base, made_in, batch, true)
+    }
+
+    pub(super) fn owns(&self, guid: &Guid) -> bool {
+        self.leases.get(guid).is_some_and(|lease| lease.writer == self.writer)
+    }
+
+    pub(super) fn release_pending(&self) -> bool {
+        self.pending_release.is_some()
+    }
+
     pub fn submit(&mut self, author: &str, base: u64, batch: Batch) -> Result<Result<Accepted, Rejected>, SubmitError> {
         self.submit_in(author, base, MadeIn::default(), batch)
     }
@@ -528,6 +553,17 @@ impl<S: Share> Folder<S> {
     /// An inner rejection is a decision by the authority. A storage error can leave the
     /// outcome uncertain. Retry the identical batch with this writer or refresh and call take_recovered.
     pub fn submit_in(&mut self, author: &str, base: u64, made_in: MadeIn, batch: Batch) -> Result<Result<Accepted, Rejected>, SubmitError> {
+        self.submit_with(author, base, made_in, batch, false)
+    }
+
+    fn submit_with(
+        &mut self,
+        author: &str,
+        base: u64,
+        made_in: MadeIn,
+        batch: Batch,
+        borrowing: bool,
+    ) -> Result<Result<Accepted, Rejected>, SubmitError> {
         if let Some(accepted) = self.resume_submission(author, base, &made_in, &batch)? {
             return Ok(Ok(accepted));
         }
@@ -547,6 +583,14 @@ impl<S: Share> Folder<S> {
                 Err(why) => return Ok(Err(why)),
             };
             let Some((change, after)) = prepared.change else { return Ok(Ok(prepared.reply)) };
+            // Replay on a newer head can reach a dependent element that did not exist on the local copy.
+            // Check the actual replay on every attempt, including after a lost publication race.
+            if borrowing && let Some(guid) = change.touched.iter().find(|&&g| self.central.head.elements.id(g).is_some() && !self.owns(&g))
+            {
+                return Ok(Err(Rejected::Held {
+                    error: format!("this edit needs a current borrow for {guid}. Review the changes before syncing"),
+                }));
+            }
             if self.publish(change, after, &nonce, PublicationReceipt::Commit(&prepared.reply))? {
                 return Ok(Ok(prepared.reply));
             }
@@ -586,6 +630,7 @@ impl<S: Share> Folder<S> {
                 match receipt {
                     PublicationReceipt::Commit(reply) => self.pending = Some(publication::Pending { bytes, reply: reply.clone() }),
                     PublicationReceipt::Release(request) => self.remember_release(request.clone(), entry, bytes),
+                    PublicationReceipt::Borrow => self.pending_borrow = Some((version, entry.nonce, bytes)),
                     PublicationReceipt::None => {}
                 }
                 return Err(error);

@@ -119,8 +119,7 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 - **Settings that are one item stay one item.** `units`, `phases`, `classification`, `georeference` and the like conflict
   as a whole. An entry name holding `/` can meet another it is not (`materials/A` and `materials/A/B`): a false conflict,
   never a missed one.
-- **Borrows have no expiry yet.** A borrow lasts until it is released; leases that expire belong to the folder step,
-  which must not trust each client's clock.
+- **In-memory borrows** last until released. The shared folder also supports recovery through writer heartbeats.
 - **The full check costs a pass over the model** on every submit.
 - **No undo through Central.** Each version is a kept model; the scratch's undo step is dropped.
 - **A number, or a string of digits, in pending params that happens to equal the id of an element the pending work made**
@@ -138,7 +137,7 @@ A project is in one mode at a time, chosen from Co-Work:
 - **Central model:** each person or agent has a local copy, borrows what they edit, and syncs when they choose, offline
   included. It adds to live Co-Work and does not replace it.
 
-The desktop does not offer central mode to people until borrowing is in.
+The core supports automatic borrowing for a person. The desktop has yet to expose central mode.
 
 ## Central folder
 
@@ -234,6 +233,38 @@ An interrupted or sleeping writer may lose a lease. Its next refresh records whi
 through `take_breaks`. Its pending edits still have their original base. An overlapping edit accepted in the
 meantime causes a conflict, including when a replacement writer has already given the element back.
 
+### Automatic borrowing for a person
+
+Open an existing folder with `central::BorrowingReplica::open_at(path, author)`. Each copy has its own writer ID.
+Use `replica()` to read the working model and pending lines, and `folder()` for the last observed head and grants.
+The ordinary `Replica` used by MCP still edits optimistically.
+
+A command (`run`) or a whole `script` runs once in a local transaction. Before keeping the result the copy asks
+for all existing elements that changed, including deletions, replaced GUIDs and changes to dependent elements.
+For example, if someone holds a door, deleting its wall fails before the wall disappears from the working copy.
+The refusal leaves the previous pending lines, results, model, phase, option and clipboard intact. A read, a no-op,
+a settings-only change or work on a locally created element needs no grant. Settings still use the ordinary
+conflict check at sync.
+
+A first borrow needs access to the folder. The folder checks for overlapping commits since the copy's base,
+including after a lost publication race. A grant advances the log. The copy keeps the version of the model
+it actually saw. Further edits covered by its known grants can continue locally during an outage. Those edits
+remain provisional. Poll `refresh()` for broken grants and check `folder().heartbeat_health()` for renewal failures.
+Polling leaves pending edits on their original base. Use `reborrow()` to request their grants again.
+
+- `undo_pending()` drops one line and retains grants. It checks any edits that become active again before
+  adopting the result. `release(guids)` returns clean grants. An empty selection means all grants, so any
+  outstanding change to an existing element blocks that request.
+- `sync()` replays the batch on the latest head. Every existing element changed by that replay must still
+  belong to the writer, including a new dependent element that the local copy never saw. A rejection keeps the
+  pending work. If publication is uncertain, retry `sync()` on the same copy before editing or releasing.
+- On acceptance the copy adopts the committed model and clears pending work. `Synced::accepted` records
+  the commit. `Synced::release` separately reports the result of returning this writer's grants. If only
+  that step failed, retry `release(&[])` without resending the edits.
+- `discard()` drops pending work, takes the latest observed model and releases the grants. A release failure
+  leaves the edits discarded. If a first borrow had an uncertain outcome, release resolves that log entry
+  before reporting success. Retry any uncertain release with the same selection on the same copy.
+
 ### Working through MCP
 
 Start each headless server with `bimcraft-cli mcp`. One process owns one replica and one writer ID. Use a
@@ -324,8 +355,9 @@ A race during the version-100 checkpoint tests replay with a hidden snapshot or 
 
 ## Follow-ups
 
-1. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
-   or a list of GUIDs for agents' long jobs.
+1. **Desktop central mode.** Connect the mode picker and create/open flow to `BorrowingReplica`, then add
+   sync, reload, release, conflict handling and ownership indicators. Larger lease scopes such as a level or
+   a workset remain open for long jobs.
 2. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
    still needs saving, user access and administration without a window, and a change to the rule that Co-Work never uses
    a server.
