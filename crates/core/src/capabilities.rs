@@ -119,6 +119,7 @@ mod tests {
     fn the_capability_doc_matches_the_index() {
         let path = repo().join("docs/capabilities.md");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let text = text.replace("\r\n", "\n");
         assert_eq!(text, markdown(), "docs/capabilities.md is out of date with capabilities.rs");
     }
 }
