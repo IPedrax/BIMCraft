@@ -281,7 +281,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
-pub const FORMAT: u32 = 22;
+/// 23: Russian ("ru") is a project language. Older readers cannot deserialize it.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -7836,6 +7837,7 @@ impl Model {
                 }
             }
         }
+        // 22 to 23: no conversion. Existing names and the project's language stay as saved.
         self.format = FORMAT;
     }
 

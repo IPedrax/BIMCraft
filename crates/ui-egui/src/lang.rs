@@ -1,5 +1,5 @@
 //! The interface's language: English, as the code writes it, Brazilian Portuguese, Spanish, Polish, Czech, French, German, Dutch,
-//! Italian, Vietnamese, Turkish or Simplified Chinese. What
+//! Italian, Vietnamese, Russian, Turkish or Simplified Chinese. What
 //! the window shows goes through [`t`], English being its own key; the widget helpers translate
 //! their labels and tips, so most call sites pass English and read it back translated. What a
 //! project holds (names, what its drawings say) follows the project's language instead, and the
@@ -56,13 +56,14 @@ pub enum Lang {
     Dutch,
     Italian,
     Vietnamese,
+    Russian,
     Turkish,
     Chinese,
     TraditionalChinese,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 13] = [
+    pub const ALL: [Lang; 14] = [
         Lang::English,
         Lang::Portuguese,
         Lang::Spanish,
@@ -73,6 +74,7 @@ impl Lang {
         Lang::Dutch,
         Lang::Italian,
         Lang::Vietnamese,
+        Lang::Russian,
         Lang::Turkish,
         Lang::Chinese,
         Lang::TraditionalChinese,
@@ -96,10 +98,11 @@ impl Lang {
             Lang::Dutch => Language::Dutch,
             Lang::Italian => Language::Italian,
             Lang::Vietnamese => Language::Vietnamese,
+            Lang::Russian => Language::Russian,
         }
     }
 
-    /// Its code in the settings file: en, pt, es, pl, vi, tr, zh, zh_TW (also the name of its catalog).
+    /// Its code in the settings file: en, pt, es, pl, vi, ru, tr, zh, zh_TW (also the name of its catalog).
     pub fn code(self) -> &'static str {
         match self {
             Lang::Turkish => "tr",
@@ -153,6 +156,7 @@ impl From<Language> for Lang {
             Language::Dutch => Lang::Dutch,
             Language::Italian => Lang::Italian,
             Language::Vietnamese => Lang::Vietnamese,
+            Language::Russian => Lang::Russian,
         }
     }
 }
