@@ -6917,8 +6917,8 @@ impl BimApp {
                     self.override_selection();
                 }
                 // What can be picked while hidden is what Reveal Hidden Elements draws: its selection can be brought back.
-                let (elements, categories) = self.hidden_selection();
-                if !elements.is_empty() {
+                let (elements, groups, categories) = self.hidden_selection();
+                if !elements.is_empty() || !groups.is_empty() {
                     let tip = msg!("Unhide Element (EU): bring back the selected elements this view hides");
                     if big_button(ui, Icon::Visibility, "Unhide Element", false, tip).clicked() {
                         self.unhide_selection(false);
