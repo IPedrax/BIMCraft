@@ -421,6 +421,12 @@ Instances and the framing of sections and 3D views take what `Look` shows too. A
 transparency shows in 3D only. A surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
 plain views too) and the view's override for its element (not in a plain view); both painters take it from `Tri::alpha`.
 
+`graphics` hides individual elements with `hide_elements`/`show_elements` and whole groups with `hide_groups`/`show_groups`
+(group instance ids, expanded into the non-excluded drawable members' `Graphics.elements[guid].hidden` overrides; other member
+overrides stay). A detail group is accepted only in its own view, while a model group is hidden independently in each view. The
+reply's `hidden_groups` lists groups whose drawable members in that view are all hidden by element override (not by category).
+These are view-own settings: `hide_groups`/`show_groups` are refused for view templates, like `hide_elements`/`show_elements`.
+
 A 3D view sketches on its work plane (`workplane.rs`), as Revit's Work Plane > Set and more: `View3D::work_plane`, a `WorkPlane` on a
 `level` (a GUID, in `visit_refs!`), through three `points`, on a `surface` picked on the model (a point and a normal), or on a
 reference plane of the project (`ref_plane`, a GUID in `visit_refs!` too; T12), each moved `offset` mm along its normal; with none, the
