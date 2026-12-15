@@ -322,6 +322,8 @@ pub enum Tool {
     Table,
     /// A legend of a category's types where clicked on a sheet.
     Legend,
+    /// A Graphic Legend of door or window types where clicked in a drafting view.
+    GraphicLegend,
     /// A numbered note block where clicked on a sheet.
     NoteBlock,
     /// A spot elevation where clicked.
@@ -1398,6 +1400,9 @@ pub struct BimApp {
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
     pub(crate) drawn_as: Option<bimcraft_core::phasing::Status>,
     new_schedule: Option<properties::NewSchedule>,
+    /// The door or window category and type the Graphic Legend tool places, by `opening_types` label.
+    graphic_legend_category: String,
+    graphic_legend_type: Option<String>,
     /// The Material Takeoff dialog, while it's open.
     new_takeoff: Option<takeoff::NewTakeoff>,
     /// The material the Paint tool lays; the first of the library's while it isn't one it has.
@@ -2426,6 +2431,8 @@ impl BimApp {
             active_option: None,
             drawn_as: None,
             new_schedule: None,
+            graphic_legend_category: "door".into(),
+            graphic_legend_type: None,
             new_takeoff: None,
             component: None,
             component_angle: 0.0,
@@ -2683,6 +2690,7 @@ impl BimApp {
             Tool::Text => Some(msg!("Place Text")),
             Tool::Table => Some(msg!("Place TextTable")),
             Tool::Legend => Some(msg!("Place Legend")),
+            Tool::GraphicLegend => Some(msg!("Place Graphic Legend")),
             Tool::NoteBlock => Some(msg!("Place Note Block")),
             Tool::DetailGroup => Some(msg!("Place Detail Group")),
             Tool::ModelGroup => Some(msg!("Place Model Group")),
@@ -2725,13 +2733,13 @@ impl BimApp {
         let categories: BTreeSet<String> = self
             .selection
             .iter()
-            .filter_map(|id| m.elements.get(id))
-            .map(|e| {
+            .filter_map(|id| m.elements.get(id).map(|e| (*id, e)))
+            .map(|(id, e)| {
                 match e {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
                     _ => None,
                 }
-                .unwrap_or_else(|| lang::category(m.parameter_category(e), true))
+                .unwrap_or_else(|| lang::element_category(m, id, true))
             })
             .collect();
         match categories.len() {
@@ -5031,13 +5039,18 @@ impl BimApp {
             (None, _) => (json!(name), tf("Schedule: {}", &[t(name)]), *name),
         });
         let made = self.schedules().into_iter().map(|(id, name)| (json!(id), tf("Schedule: {}", &[name]), name));
+        let graphics = self.graphic_schedules().into_iter().map(|(id, name)| (json!(id), tf("Graphic Schedule: {}", &[name]), name));
         // Drafting views: drawings of the project's own.
         let drafts = m.rare("drafting").into_iter().filter_map(|id| match m.elements.get(id) {
             Some(Element::DraftingView(v)) => Some((json!(id), tf("Drafting View: {}", &[&v.name]), v.name.as_str())),
             _ => None,
         });
         let boards = self.panel_schedules().into_iter().map(|(id, name)| (json!(id), tf("Panel Schedule: {}", &[name]), name));
-        let others = std::iter::once((json!("{3D}"), t("3D View: {3D}").to_string(), "{3D}")).chain(builtin).chain(made).chain(boards);
+        let others = std::iter::once((json!("{3D}"), t("3D View: {3D}").to_string(), "{3D}"))
+            .chain(builtin)
+            .chain(made)
+            .chain(graphics)
+            .chain(boards);
         plans
             .chain(cuts)
             .chain(drafts)
@@ -5054,9 +5067,27 @@ impl BimApp {
             .rare("schedule")
             .into_iter()
             .filter_map(|id| match m.elements.get(id) {
-                Some(Element::Schedule(sc)) if !sc.standard && schedule::builtin(Some(&sc.name), None).is_none() => {
+                Some(Element::Schedule(sc))
+                    if sc.graphic.is_none() && !sc.standard && schedule::builtin(Some(&sc.name), None).is_none() =>
+                {
                     Some((id, sc.name.as_str()))
                 }
+                _ => None,
+            })
+            .collect();
+        out.sort_by_key(|(_, name)| name.to_lowercase());
+        out
+    }
+
+    /// The project's Graphic Schedules (schedule views of door or window types with their elevations): ids and names,
+    /// by name. They are listed in the Project Browser and dragged onto sheets as schedules are.
+    pub(crate) fn graphic_schedules(&self) -> Vec<(Id, &str)> {
+        let m = &self.session.model;
+        let mut out: Vec<(Id, &str)> = m
+            .rare("schedule")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::Schedule(sc)) if sc.graphic.is_some() => Some((id, sc.name.as_str())),
                 _ => None,
             })
             .collect();
@@ -6290,6 +6321,12 @@ impl BimApp {
                 (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
                 (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
                 (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
+                (
+                    Icon::GraphicLegend,
+                    "Graphic Legend",
+                    msg!("Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"),
+                    Tool::GraphicLegend,
+                ),
                 (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
             ],
         );
@@ -6558,6 +6595,9 @@ impl BimApp {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
                     self.new_schedule = Some(properties::NewSchedule::default());
                 }
+                if ui.button(t("Graphic Schedule…")).clicked() {
+                    self.new_graphic_schedule();
+                }
                 if ui.button(t("Material Takeoff…")).clicked() {
                     self.new_takeoff = Some(takeoff::NewTakeoff::new(&self.session.model));
                 }
@@ -6567,8 +6607,13 @@ impl BimApp {
                         self.open_sheet(Sheet::Schedule(cat));
                     }
                 }
-                let made: Vec<(Id, String)> =
-                    self.schedules().into_iter().chain(self.panel_schedules()).map(|(id, n)| (id, n.to_string())).collect();
+                let made: Vec<(Id, String)> = self
+                    .schedules()
+                    .into_iter()
+                    .chain(self.graphic_schedules())
+                    .chain(self.panel_schedules())
+                    .map(|(id, n)| (id, n.to_string()))
+                    .collect();
                 for (id, name) in made {
                     if ui.button(name).clicked() {
                         self.open_sheet(Sheet::Table(id));
@@ -7607,6 +7652,7 @@ impl BimApp {
                         self.paint_material = n;
                     }
                 }
+                Tool::GraphicLegend => self.graphic_legend_options(ui),
                 Tool::Column => {
                     if let Some(level) = self.plan_level() {
                         height_options(ui, &self.session.model, level, &mut self.column_top, &mut self.column_height, "column-top");
@@ -7982,6 +8028,34 @@ impl BimApp {
         self.placing().is_some_and(|(f, _)| self.session.model.families.get(&f).is_some_and(|f| f.work_plane_based))
     }
 
+    /// The Graphic Legend tool's Options Bar: the door or window category and the type placed in a drafting view.
+    fn graphic_legend_options(&mut self, ui: &mut Ui) {
+        let categories = [("door", lang::category("door", false)), ("window", lang::category("window", false))];
+        let now_cat = if self.graphic_legend_category == "window" { "window" } else { "door" };
+        let names: Vec<String> = categories.iter().map(|(_, n)| n.clone()).collect();
+        let now_name = categories.iter().find(|(k, _)| *k == now_cat).map_or_else(String::new, |(_, n)| n.clone());
+        let l = ui.label(t("Category:"));
+        if let Some(picked) = properties::combo_narrow(ui, (0, "graphic-legend-category"), l.id, &now_name, &names) {
+            self.graphic_legend_category = categories.iter().find(|(_, n)| *n == picked).map_or("door", |(k, _)| *k).to_string();
+            self.graphic_legend_type = None;
+        }
+        let labels: Vec<String> =
+            bimcraft_core::table::opening_types(&self.session.model, &self.graphic_legend_category).into_iter().map(|e| e.label).collect();
+        let default = bimcraft_core::table::default_graphic_legend_type(&self.session.model, &self.graphic_legend_category);
+        let current = self.graphic_legend_type.clone().filter(|n| labels.contains(n)).or(default);
+        if let Some(cur) = &current {
+            self.graphic_legend_type = Some(cur.clone());
+        }
+        let l = ui.label(t("Type:"));
+        if let Some(cur) = current {
+            if let Some(picked) = properties::combo_narrow(ui, (0, "graphic-legend-type"), l.id, &cur, &labels) {
+                self.graphic_legend_type = Some(picked);
+            }
+        } else {
+            ui.label(t("No door or window types in the project."));
+        }
+    }
+
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
@@ -8226,6 +8300,9 @@ impl BimApp {
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Text) => {
                 return msg!("Type the note in the Options Bar, then click where it goes.");
             }
+            (view, Tool::GraphicLegend) if !matches!(view, Sheet::Drafting(_)) => {
+                return msg!("Graphic Legend is placed in a drafting view: open one from the Project Browser.");
+            }
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
             }
@@ -8295,6 +8372,9 @@ impl BimApp {
         match &self.tool {
             Tool::Table => msg!("Click a sheet to place a TextTable, then edit its Markdown table."),
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
+            Tool::GraphicLegend => {
+                msg!("Click in a drafting view to place the front elevation of the door or window chosen in the Options Bar.")
+            }
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
                 msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
@@ -8743,6 +8823,12 @@ impl BimApp {
             return self.rebar_detail_view(ui, id);
         }
         let Some((id, sc)) = self.shown_schedule() else { return };
+        if sc.graphic.is_some() {
+            if let Some(id) = id {
+                self.graphic_schedule_view(ui, id, &sc);
+            }
+            return;
+        }
         // The right-click menu, on the schedule and on each of its cells.
         let groups = self.context_items();
         let levels = self.level_choices();
@@ -8863,6 +8949,44 @@ impl BimApp {
         });
         if let Some(action) = chosen {
             self.act(action);
+        }
+    }
+
+    /// A Graphic Schedule's view tab: its name, its Edit button and its rows of door or window types; it is created in
+    /// the Project Browser and dragged onto a sheet like a schedule.
+    fn graphic_schedule_view(&mut self, ui: &mut Ui, id: Id, sc: &bimcraft_core::model::Schedule) {
+        let Some(g) = sc.graphic.as_ref() else { return };
+        let table = g.table();
+        let shown = bimcraft_core::table::shown(&self.session.model, &table);
+        let mut cleared = false;
+        Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let ground = ui.interact(ui.max_rect(), ui.id().with(("graphic-schedule-ground", id)), Sense::click());
+            ui.label(RichText::new(&sc.name).heading());
+            ui.add_space(8.0);
+            ScrollArea::both().show(ui, |ui| {
+                Grid::new(("graphic-schedule", id)).striped(true).spacing(vec2(24.0, 6.0)).show(ui, |ui| {
+                    for heading in &shown.headings {
+                        ui.label(RichText::new(heading).strong());
+                    }
+                    ui.end_row();
+                    for row in &shown.rows {
+                        for cell in row {
+                            ui.label(cell);
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            if ground.clicked() {
+                cleared = true;
+            }
+        });
+        if cleared {
+            self.selection.clear();
+            self.browser_picked.clear();
+            self.browser_sel.clear();
+            self.browser_anchor = None;
         }
     }
 

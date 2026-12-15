@@ -875,7 +875,13 @@ impl BimApp {
                     self.browser_anchor = Some(s);
                     self.sync_browser_picked();
                 }
-                *act = Some(node.act.clone());
+                if let Act::Open(Sheet::Table(id)) = &node.act
+                    && matches!(self.session.model.elements.get(*id), Some(Element::Schedule(sc)) if sc.graphic.is_some())
+                {
+                    self.open_table_editor(*id);
+                } else {
+                    *act = Some(node.act.clone());
+                }
             } else if row_clicked {
                 *click = Some(node.rename.clone());
                 // The row's own click is the focus, whatever the palette's rect measured last frame.
@@ -889,8 +895,15 @@ impl BimApp {
                         self.browser_anchor = Some(s);
                         self.sync_browser_picked();
                     }
-                    // A view or a sheet is picked by a click and opened by a double click.
-                    if !view_row {
+                    // A view or a sheet is picked by a click and opened by a double click; a Graphic Schedule switches
+                    // Properties to itself on the click, so its view opens and the selection is let go.
+                    if let Act::Open(Sheet::Table(id)) = &node.act
+                        && matches!(self.session.model.elements.get(*id), Some(Element::Schedule(sc)) if sc.graphic.is_some())
+                    {
+                        let id = *id;
+                        self.selection.clear();
+                        self.open_sheet(Sheet::Table(id));
+                    } else if !view_row {
                         *act = Some(node.act.clone());
                     }
                 }
@@ -1439,12 +1452,14 @@ impl BimApp {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
                     Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
                     Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    Some(Element::DraftingView(_)) => Sheet::Drafting(host),
                     _ => return None,
                 };
                 let kind = match tb.kind {
                     bimcraft_core::table::TableKind::Table => t("TextTable"),
                     bimcraft_core::table::TableKind::Legend => t("Legend"),
                     bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                    bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
                 };
                 let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
                 Some((*id, title, sheet))
@@ -1623,6 +1638,12 @@ impl BimApp {
             .collect();
         // The project's own have a right-click Delete; the seven every project has stay.
         kids.extend(self.schedules().into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))));
+        // Graphic Schedules: door or window types with their elevations, dragged onto sheets as schedules are.
+        let graphics = self.graphic_schedules();
+        if !graphics.is_empty() {
+            let leaves = graphics.into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))).collect();
+            kids.push(Node::group(t("Graphic Schedules"), true, leaves));
+        }
         // The panel schedules of the distribution boards.
         let panels = self.panel_schedules();
         if !panels.is_empty() {

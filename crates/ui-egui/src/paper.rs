@@ -106,10 +106,16 @@ impl BimApp {
         }
         let now = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let papers = &mut self.paper;
-        let by = papers.drag.zip(now).map(|(from, to)| {
-            let d = to - from;
-            P2(d.0.round(), d.1.round())
+        let drag_move = papers.drag.zip(now).map(|(from, to)| {
+            let raw = P2((to.0 - from.0).round(), (to.1 - from.1).round());
+            match self.selection.as_slice() {
+                [one] => element_corners(&model, *one, id)
+                    .map_or((raw, None), |corners| snap_drag(&model, id, *one, &corners, raw, view.scale, snap)),
+                _ => (raw, None),
+            }
         });
+        let by = drag_move.map(|(by, _)| by);
+        let snapped_corner = drag_move.and_then(|(_, corner)| corner);
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
@@ -145,10 +151,10 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
-        // Where a dragged view would go: its turned frame, moved.
+        // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {
-                if let Some(corners) = sheet::corners(&model, *vp) {
+                if let Some(corners) = element_corners(&model, *vp, id) {
                     let pts: Vec<Pos2> = corners
                         .iter()
                         .map(|q| {
@@ -158,6 +164,10 @@ impl BimApp {
                         .collect();
                     p.add(Shape::closed_line(pts, Stroke::new(1.0, pal().accent)));
                 }
+            }
+            if let Some(corner) = snapped_corner {
+                let at = rect.min + vec2(view.px(corner).0, view.px(corner).1);
+                p.rect_stroke(Rect::from_center_size(at, vec2(9.0, 9.0)), 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
         }
         if response.drag_stopped()
@@ -194,6 +204,18 @@ impl BimApp {
             && let Some(table) = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Table(_))))
         {
             self.open_table_editor(table);
+            return;
+        }
+        // A double click on a placed Graphic Schedule opens its editor, as a table's does.
+        if response.double_clicked()
+            && let Some(view) = hovered.and_then(|id| match model.elements.get(id) {
+                Some(Element::Viewport(v)) => Some(v.view),
+                _ => None,
+            })
+            && matches!(model.elements.get(view), Some(Element::Schedule(sc)) if sc.graphic.is_some())
+            && let Some(schedule) = model.elements.id(view)
+        {
+            self.open_table_editor(schedule);
             return;
         }
         if response.double_clicked()
@@ -246,6 +268,12 @@ impl BimApp {
                             self.set_tool(Tool::Modify);
                         }
                     }
+                }
+                _ if self.tool == Tool::GraphicLegend => {
+                    self.status = Status {
+                        text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
+                        error: true,
+                    };
                 }
                 _ if self.tool == Tool::Table => {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
@@ -379,26 +407,79 @@ fn schedule_size(m: &Model, drag: &DragSchedule) -> Option<P2> {
     }
 }
 
-/// The frames of the schedules already placed on sheet `sheet`, paper mm: their tables' bottom
-/// left and top right corners, whose corners take a dragged schedule's.
-fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
-    m.on_sheet(sheet)
-        .into_iter()
-        .filter_map(|id| {
-            let Element::Viewport(vp) = m.elements.get(id)? else { return None };
-            if !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) {
-                return None;
+/// A table annotation's four corners on its sheet, paper mm: top left, top right, bottom right, bottom left.
+fn table_corners(m: &Model, t: &bimcraft_core::table::Table) -> Option<[P2; 4]> {
+    let (w, h) = bimcraft_core::table::size(m, t);
+    Some([P2(t.at.0, t.at.1), P2(t.at.0 + w, t.at.1), P2(t.at.0 + w, t.at.1 - h), P2(t.at.0, t.at.1 - h)])
+}
+
+/// The corners of element `id` on sheet `sheet` when it is a table or a schedule placed there: what a drag snaps.
+fn element_corners(m: &Model, id: Id, sheet: Id) -> Option<[P2; 4]> {
+    let guid = m.guid(sheet);
+    match m.elements.get(id)? {
+        Element::Table(t) if t.view == guid => table_corners(m, t),
+        Element::Viewport(vp) if vp.sheet == guid && matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) => sheet::corners(m, id),
+        _ => None,
+    }
+}
+
+/// The corners of every table and placed schedule on sheet `sheet` (paper mm), leaving out `except` (the one being
+/// dragged), whose corners a dragged table or schedule snaps to.
+fn placed_sheet_corners(m: &Model, sheet: Id, except: Option<Id>) -> Vec<P2> {
+    let guid = m.guid(sheet);
+    let mut out = Vec::new();
+    for id in m.on_sheet(sheet) {
+        if Some(id) == except {
+            continue;
+        }
+        match m.elements.get(id) {
+            Some(Element::Viewport(vp)) if vp.sheet == guid && matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) => {
+                if let Some(corners) = sheet::corners(m, id) {
+                    out.extend(corners);
+                }
             }
-            let size = sheet::size(m, vp.view, vp.scale)?;
-            let half = P2(size.0 / 2.0, size.1 / 2.0);
-            Some([P2(vp.at.0 - half.0, vp.at.1 - half.1), P2(vp.at.0 + half.0, vp.at.1 + half.1)])
-        })
-        .collect()
+            Some(Element::Table(t)) if t.view == guid => {
+                if let Some(corners) = table_corners(m, t) {
+                    out.extend(corners);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A dragged table's or schedule's delta, snapped when one of its moved corners is within `SNAP` screen pixels of an end
+/// or corner of the title block's lines or of another table's or schedule's corner; the snapped corner is returned too
+/// to mark it.
+fn snap_drag(m: &Model, sheet: Id, moved: Id, corners: &[P2; 4], raw: P2, scale: f64, snap: bool) -> (P2, Option<P2>) {
+    if !snap {
+        return (raw, None);
+    }
+    let mut refs = sheet::title_corners(m, sheet);
+    refs.extend(placed_sheet_corners(m, sheet, Some(moved)));
+    let reach = SNAP / scale.max(f64::EPSILON);
+    let mut best: Option<(f64, P2, P2)> = None;
+    for corner in corners {
+        let placed = P2(corner.0 + raw.0, corner.1 + raw.1);
+        for r in &refs {
+            let (dx, dy) = (r.0 - placed.0, r.1 - placed.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            let closer = match best {
+                Some((best, _, _)) => d < best,
+                None => true,
+            };
+            if d <= reach && closer {
+                best = Some((d, P2(raw.0 + dx, raw.1 + dy), *r));
+            }
+        }
+    }
+    best.map_or((raw, None), |(_, delta, corner)| (delta, Some(corner)))
 }
 
 /// Where a dragged schedule's middle would be: at the pointer, or, within `SNAP` screen pixels, where
-/// one of its corners meets an end or a corner of the title block's lines or another schedule's corner, which is returned
-/// too to mark the snap.
+/// one of its corners meets an end or a corner of the title block's lines or another table's or schedule's corner, which
+/// is returned too to mark the snap.
 fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f64, snap: bool) -> (P2, Option<P2>) {
     let fallback = P2(raw.0.round(), raw.1.round());
     if !snap {
@@ -406,9 +487,9 @@ fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f6
     }
     let Some(size) = schedule_size(m, drag) else { return (fallback, None) };
     // The ends and corners of the title block's lines (its border, its title box), as Revit snaps to a title block's lines,
-    // and the corners of the schedules already placed on the sheet, so they line up.
+    // and the corners of the schedules and tables already placed on the sheet, so they line up.
     let mut corners = sheet::title_corners(m, sheet);
-    corners.extend(placed_schedule_frames(m, sheet).into_iter().flat_map(|[lo, hi]| [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)]));
+    corners.extend(placed_sheet_corners(m, sheet, None));
     let reach = SNAP / scale.max(f64::EPSILON);
     let half = P2(size.0 / 2.0, size.1 / 2.0);
     let mut best: Option<(f64, P2, P2)> = None;
@@ -426,4 +507,34 @@ fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f6
         }
     }
     best.map_or((fallback, None), |(_, middle, corner)| (middle, Some(corner)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dragging_a_table_snaps_its_corner_to_another_table() {
+        let mut s = bimcraft_core::engine::Session::new();
+        let sheet = match s.execute("sheet", &json!({"name": "Snap"})) {
+            Ok(r) => r["id"].as_u64().unwrap_or_default(),
+            Err(e) => panic!("{e}"),
+        };
+        let first = match s.execute("table", &json!({"sheet": sheet, "at": [50, 150], "columns": ["A"], "rows": [["x"]]})) {
+            Ok(r) => r["id"].as_u64().unwrap_or_default(),
+            Err(e) => panic!("{e}"),
+        };
+        let target = element_corners(&s.model, first, sheet).expect("the table's corners")[1];
+        let second =
+            match s.execute("table", &json!({"sheet": sheet, "at": [target.0 + 2.0, target.1 - 1.0], "columns": ["A"], "rows": [["y"]]})) {
+                Ok(r) => r["id"].as_u64().unwrap_or_default(),
+                Err(e) => panic!("{e}"),
+            };
+        let corners = element_corners(&s.model, second, sheet).expect("the dragged table's corners");
+        let (delta, snapped) = snap_drag(&s.model, sheet, second, &corners, P2(0.0, 0.0), 2.0, true);
+        assert_eq!(snapped, Some(target), "its top left corner snaps to the first table's top right");
+        assert!((corners[0].0 + delta.0 - target.0).abs() < 1e-6 && (corners[0].1 + delta.1 - target.1).abs() < 1e-6);
+        // Without snapping its delta is unchanged.
+        assert_eq!(snap_drag(&s.model, sheet, second, &corners, P2(0.0, 0.0), 2.0, false), (P2(0.0, 0.0), None));
+    }
 }

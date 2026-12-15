@@ -3,10 +3,12 @@
 //! dimension previews under the cursor and is made as it is in a plan. Regions are sketched, tables and legends placed, and
 //! Move, Copy, Rotate and a drag work as they do on a plan.
 
+use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id};
 use bimcraft_core::render;
 use bimcraft_core::table::TableKind;
 use egui::{Sense, Ui};
+use serde_json::json;
 
 use crate::canvas::{self, PICK, Place, click_modifiers, color, pos};
 use crate::{BimApp, Status, Tool};
@@ -30,6 +32,7 @@ fn draws_here(tool: &Tool) -> bool {
             | Tool::RepeatingDetail(_)
             | Tool::Table
             | Tool::Legend
+            | Tool::GraphicLegend
             | Tool::NoteBlock
             | Tool::Measure(_)
             | Tool::Split
@@ -43,6 +46,21 @@ fn draws_here(tool: &Tool) -> bool {
 }
 
 impl BimApp {
+    /// Places the Graphic Legend of the door or window chosen in the Options Bar at `at` in drafting view `view`, then selects
+    /// it and returns to Modify.
+    pub(crate) fn place_graphic_legend_in_view(&mut self, view: Id, at: P2) {
+        let mut params = json!({"view": view, "at": [at.0, at.1], "category": self.graphic_legend_category});
+        if let Some(ty) = self.graphic_legend_type.clone() {
+            params["type"] = json!(ty);
+        }
+        if let Some(made) = self.run("graphic_legend", params)
+            && let Some(id) = made["id"].as_u64()
+        {
+            self.selection = vec![id];
+        }
+        self.set_tool(Tool::Modify);
+    }
+
     /// Drafting view `id`, filling `ui`.
     pub(crate) fn drafting_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -108,11 +126,22 @@ impl BimApp {
                 self.place_table_in_view(id, mm, TableKind::Table);
             } else if matches!(self.tool, Tool::Legend) {
                 self.place_table_in_view(id, mm, TableKind::Legend);
+            } else if matches!(self.tool, Tool::GraphicLegend) {
+                self.place_graphic_legend_in_view(id, mm);
             } else if matches!(self.tool, Tool::NoteBlock) {
                 self.place_table_in_view(id, mm, TableKind::Notes);
             } else {
                 self.click(&model, (id, id), &view, q, pick(q), click_modifiers(ui));
             }
+        }
+        // A double click on a table opens its editor, as on a sheet.
+        if response.double_clicked()
+            && let Some(q) = local
+            && let Some(picked) = pick(q)
+            && matches!(model.elements.get(picked), Some(Element::Table(_)))
+        {
+            self.open_table_editor(picked);
+            return;
         }
         // A double click ends a spline or a polyline at the point clicked, as Enter does.
         if response.double_clicked() && self.finishable() {

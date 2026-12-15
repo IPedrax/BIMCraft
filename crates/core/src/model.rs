@@ -281,7 +281,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
-pub const FORMAT: u32 = 22;
+/// 23: a table annotation may be a graphic schedule (`kind: "graphicschedule"`, `graphic: "elevation"`), drawing each door
+/// or window type's front elevation in its first column, and a graphic legend (`category: "graphiclegend"`) is one door's or
+/// window's front elevation placed in a drafting view; a build that reads up to 22 would refuse the table or element as an
+/// unknown variant or field. Nothing in a file of 22 changes, and `Model::migrate` has no step for 23.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2099,12 +2103,21 @@ pub struct Schedule {
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeoff: Option<crate::takeoff::Takeoff>,
+    /// A Graphic Schedule's content: a table of door or window types with their elevations, where `of` is `door` or
+    /// `window`. It is a schedule view like any other: listed in the Project Browser and placed on a sheet with `place`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphic: Option<crate::table::GraphicSchedule>,
 }
 
 impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
+    }
+
+    /// Whether this schedule view is a Graphic Schedule.
+    pub fn is_graphic(&self) -> bool {
+        self.graphic.is_some()
     }
 }
 
@@ -3466,6 +3479,7 @@ macro_rules! visit_refs {
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
+            Element::GraphicLegend(g) => f(& $($m)? g.view),
             Element::NorthArrow(n) => f(& $($m)? n.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
@@ -3898,6 +3912,9 @@ pub enum Element {
     Annotation(Annotation),
     /// A table, a legend or a numbered note block: an annotation of a sheet or a view.
     Table(crate::table::Table),
+    /// One door's or window's front elevation placed in a drafting view.
+    #[serde(rename = "graphiclegend")]
+    GraphicLegend(crate::table::GraphicLegend),
     /// A detail line: drawn in one view, in a line style; of the Lines category, as Revit's.
     #[serde(rename = "line")]
     DetailLine(DetailLine),
@@ -4162,6 +4179,7 @@ impl Element {
             Element::Text(_) => "text",
             Element::Annotation(_) => "annotation",
             Element::Table(_) => "table",
+            Element::GraphicLegend(_) => "graphiclegend",
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -8602,6 +8620,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
@@ -9177,6 +9196,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
@@ -11915,6 +11935,10 @@ impl Model {
                 point(who, t.at)?;
                 crate::table::check(self, t)?;
             }
+            Element::GraphicLegend(g) => {
+                point(who, g.at)?;
+                crate::table::check_graphic_legend(self, g)?;
+            }
             Element::Text(n) => {
                 point(who, n.at)?;
                 let len = n.text.chars().count();
@@ -13759,6 +13783,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
@@ -13951,34 +13976,39 @@ impl Model {
                     return Err(format!("{who}: a view needs a name"));
                 }
                 crate::schedule::check(self, sc).map_err(|e| format!("{who} (`{}`): {e}", sc.name))?;
-                // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
-                // category's, so the browser lists it once and the category's built-in name stays taken.
-                let mine = sc.category();
-                let named = crate::schedule::builtin(Some(&sc.name), None);
-                if sc.standard {
-                    if crate::schedule::builtin(None, Some(&mine)).is_none() {
-                        return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                if !sc.is_graphic() {
+                    // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
+                    // category's, so the browser lists it once and the category's built-in name stays taken.
+                    let mine = sc.category();
+                    let named = crate::schedule::builtin(Some(&sc.name), None);
+                    if sc.standard {
+                        if crate::schedule::builtin(None, Some(&mine)).is_none() {
+                            return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                        }
+                        if let Some((of, _)) = named
+                            && of != mine
+                        {
+                            return Err(format!(
+                                "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
+                                sc.name, of
+                            ));
+                        }
+                        if !standards.insert(mine.clone()) {
+                            return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
+                        }
+                    } else if let Some((of, _)) = named
+                        && !standards.insert(of.to_string())
+                    {
+                        return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
                     }
-                    if let Some((of, _)) = named
-                        && of != mine
+                    if let Some((of, name)) = named
+                        && !twins.insert(of)
                     {
                         return Err(format!(
-                            "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
-                            sc.name, of
+                            "{who} (`{}`): another schedule is already the {of}s' {name}; call it something else",
+                            sc.name
                         ));
                     }
-                    if !standards.insert(mine.clone()) {
-                        return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
-                    }
-                } else if let Some((of, _)) = named
-                    && !standards.insert(of.to_string())
-                {
-                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
-                }
-                if let Some((of, name)) = named
-                    && !twins.insert(of)
-                {
-                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' {name}; call it something else", sc.name));
                 }
                 if !view_names.insert(sc.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", sc.name));

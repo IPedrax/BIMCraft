@@ -138,6 +138,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
         E::Annotation(_) => Err("an annotation symbol is placed on a sheet or a view; group its lines as a detail group if needed".into()),
+        E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
     }
 }

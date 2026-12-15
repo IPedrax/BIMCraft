@@ -35,7 +35,7 @@ use crate::paint;
 use crate::phasing;
 use crate::rebar;
 use crate::sketch::{self, SketchLine};
-use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
+use crate::table::{Cell, Column as TableColumn, Graphic, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
 use crate::units::Units;
 use crate::walls::{self, Axis, Face as WallFace, stacked};
@@ -1701,6 +1701,33 @@ pub static ALL: &[Command] = &[
          title?, width?, style?} a legend of a category's types: a sample beside each name, then the columns asked for \
          (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category",
         legend_note,
+    ),
+    edit(
+        "graphic_schedule",
+        ui_msg!("Graphic Schedule"),
+        &[],
+        "{id?, name?, category?: door | window, types?: [name], columns?: [heading | {heading, width?, align?}], \
+         graphic_heading?, graphic_width?, title?, width?, style?, merges?} a Graphic Schedule of door or window types in the \
+         Project Browser (a schedule view, not placed on a sheet): each type's front elevation is drawn from its family's \
+         forms (a project type's clear opening rectangle), then the columns asked for (Type, Family, Width, Height, Sill, \
+         Operation; default Type, Width, Height). `types` names types or [Family: Type] where names repeat; none of `types`, \
+         every type of the category. Place it on a sheet with `place {sheet, view: id, at}` as any schedule; `sheet`, `view` \
+         and `at` are refused here. Returns {id, kind: graphicschedule, name, category, size, rows, types, graphic}",
+        graphic_schedule,
+    ),
+    edit(
+        "graphic_legend",
+        ui_msg!("Graphic Legend"),
+        &[],
+        "{id?, view, at: [x, y], category?: door | window, type?: name, title?, title_font?} one door's or one window's front \
+         elevation in a drafting view, at its actual size in the view's millimetres (not a table): the family's forms in the \
+         front view (a project type's clear opening rectangle), drawn about `at`, the middle of the opening's bottom (the \
+         family's origin); `type` names a type or [Family: Type] where names repeat, else the category's default family type. \
+         `title` is lettered below it when given, with `{{FamilyName}}`, `{{FamilyType}}` and other parameters expanded, in \
+         `title_font` (a font name; empty, BIMCraft Lettering). `view` must be a drafting view from `drafting_view`; place the \
+         view on a sheet with `place`. Returns {id, kind: graphiclegend, view, category, family, type, at, title, title_font, \
+         bounds}",
+        graphic_legend,
     ),
     edit(
         "note_block",
@@ -5846,6 +5873,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!([w, h]));
             extra.insert("columns".into(), json!(sh.headings));
             extra.insert("rows".into(), json!(sh.rows));
+            if let Some(g) = t.graphic {
+                extra.insert("graphic".into(), json!(g.name()));
+            }
+        }
+        Element::GraphicLegend(g) => {
+            extra.insert("kind".into(), json!("graphiclegend"));
+            if let Some([lo, hi]) = crate::table::graphic_legend_bounds(m, g) {
+                extra.insert("bounds".into(), json!([[lo.0, lo.1], [hi.0, hi.1]]));
+            }
         }
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
@@ -6007,6 +6043,17 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("members".into(), json!(sys.members));
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
+        }
+        Element::Schedule(sc) if sc.graphic.is_some() => {
+            let g = sc.graphic.as_ref().map(|g| g.table()).unwrap_or_default();
+            let shown = crate::table::shown(m, &g);
+            let (w, h) = crate::table::size(m, &g);
+            extra.insert("kind".into(), json!("graphicschedule"));
+            extra.insert("graphic".into(), json!("elevation"));
+            extra.insert("size".into(), json!([w, h]));
+            extra.insert("columns".into(), json!(shown.headings));
+            extra.insert("rows".into(), json!(shown.rows));
+            extra.insert("types".into(), json!(g.types));
         }
         Element::Grid(_)
         | Element::RefPlane(_)
@@ -17486,6 +17533,10 @@ fn table_note(s: &mut Session, p: &Value) -> R {
     if t.rows.is_empty() {
         t.rows = vec![vec![Cell::literal(""); t.columns.len()]];
     }
+    if t.kind == TableKind::GraphicSchedule {
+        t.graphic = Some(Graphic::Elevation);
+        t.rows = crate::table::graphic_schedule_rows(m, &t);
+    }
     crate::table::check(m, &t).map_err(|e| bad(c, e))?;
     let (w, h) = crate::table::size(m, &t);
     let id = match edit_id {
@@ -17541,6 +17592,332 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "kind": "legend", "size": [w, h]}))
 }
 
+/// The drafting view `what` lives in: `view` is required and must name an `Element::DraftingView`; `sheet` isn't accepted.
+fn drafting_view_host(c: &str, m: &Model, p: &Value, what: &str) -> Result<Guid, String> {
+    if p.get("sheet").is_some_and(|v| !absent(Some(v))) {
+        return Err(bad(c, format!("a {what} goes in a drafting view: give `view`, not `sheet`")));
+    }
+    if absent(p.get("view")) {
+        return Err(bad(c, format!("`view` is required: a {what} goes in a drafting view (make one with `drafting_view` first)")));
+    }
+    let view = view_param(c, m, p, false)?;
+    if !matches!(m.elements.get(view), Some(Element::DraftingView(_))) {
+        let name = m.view_name(view).unwrap_or_default();
+        return Err(bad(c, format!("`{name}` isn't a drafting view: a {what} goes in a drafting view")));
+    }
+    Ok(m.guid(view))
+}
+
+fn graphic_legend_view(c: &str, m: &Model, p: &Value) -> Result<Guid, String> {
+    drafting_view_host(c, m, p, "graphic legend")
+}
+
+/// Apply a `graphic_schedule` command's fields to `spec`, our graphic schedule content.
+fn graphic_schedule_apply(c: &str, m: &Model, p: &Value, spec: &mut crate::table::GraphicSchedule, new: bool) -> Result<(), String> {
+    if let Some(cat) = string(c, p, "category")? {
+        spec.category = category(&cat);
+    }
+    if new && spec.category.trim().is_empty() {
+        return Err(bad(c, "`category` is required: a graphic schedule shows doors or windows"));
+    }
+    if let Some(types) = p.get("types").filter(|v| !absent(Some(v))) {
+        spec.types = serde_json::from_value(types.clone()).map_err(|e| bad(c, format!("`types`: {e}")))?;
+    }
+    let existing_graphic = spec
+        .columns
+        .first()
+        .cloned()
+        .unwrap_or_else(|| TableColumn { heading: m.language.word(msg!("Graphic")).to_string(), ..TableColumn::default() });
+    let existing_data: Vec<TableColumn> = spec.columns.iter().skip(1).cloned().collect();
+    let mut data = if let Some(cols) = table_columns(c, p)? {
+        cols
+    } else if new && existing_data.is_empty() {
+        ["Type", "Width", "Height"].iter().map(|h| TableColumn { heading: (*h).to_string(), ..TableColumn::default() }).collect()
+    } else {
+        existing_data
+    };
+    for col in &mut data {
+        let key = crate::table::graphic_schedule_column(&col.heading, m.language).ok_or_else(|| {
+            bad(
+                c,
+                format!(
+                    "`{}` isn't a graphic schedule column; there are: {}",
+                    col.heading,
+                    crate::table::GRAPHIC_SCHEDULE_COLUMNS.join(", ")
+                ),
+            )
+        })?;
+        col.heading = key.to_string();
+    }
+    let mut graphic_col = existing_graphic;
+    if let Some(h) = string(c, p, "graphic_heading")? {
+        let h = h.trim();
+        graphic_col.heading = if h.is_empty() { m.language.word(msg!("Graphic")).to_string() } else { h.to_string() };
+    }
+    if graphic_col.heading.trim().is_empty() {
+        graphic_col.heading = m.language.word(msg!("Graphic")).to_string();
+    }
+    if let Some(w) = num(c, p, "graphic_width")? {
+        graphic_col.width = w;
+    }
+    spec.columns = vec![graphic_col];
+    spec.columns.extend(data);
+    if let Some(title) = string(c, p, "title")? {
+        spec.title = title;
+    }
+    if let Some(width) = num(c, p, "width")? {
+        spec.width = width;
+    }
+    if let Some(style) = table_style(c, p)? {
+        spec.style = style;
+    }
+    if let Some(merges) = table_merges(c, p)? {
+        spec.merges = merges;
+    }
+    spec.category = category(&spec.category);
+    Ok(())
+}
+
+fn graphic_schedule(s: &mut Session, p: &Value) -> R {
+    let c = "graphic_schedule";
+    only(
+        c,
+        p,
+        &[
+            "id",
+            "name",
+            "category",
+            "types",
+            "columns",
+            "title",
+            "width",
+            "style",
+            "merges",
+            "graphic",
+            "graphic_heading",
+            "graphic_width",
+            "sheet",
+            "view",
+            "at",
+        ],
+    )?;
+    if p.get("view").is_some_and(|v| !absent(Some(v)))
+        || p.get("sheet").is_some_and(|v| !absent(Some(v)))
+        || p.get("at").is_some_and(|v| !absent(Some(v)))
+    {
+        return Err(bad(
+            c,
+            "a graphic schedule is a schedule view in the Project Browser: make it without `sheet`/`view`/`at`, then place it with `place {sheet, view}`",
+        ));
+    }
+    if let Some(v) = p.get("graphic").filter(|v| !absent(Some(v)))
+        && v.as_str().is_none_or(|g| !g.eq_ignore_ascii_case("elevation"))
+    {
+        return Err(bad(c, format!("`graphic` is elevation, not {v}")));
+    }
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let edited = match edit_id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::Schedule(sc)) if sc.graphic.is_some() => Some((
+                sc.name.clone(),
+                sc.graphic.clone().unwrap_or_else(|| crate::table::GraphicSchedule {
+                    category: sc.of.clone(),
+                    types: Vec::new(),
+                    columns: Vec::new(),
+                    style: Default::default(),
+                    title: String::new(),
+                    width: 0.0,
+                    merges: Vec::new(),
+                }),
+            )),
+            Some(Element::Schedule(sc)) => {
+                return Err(bad(c, format!("{} is the schedule `{}`, not a graphic schedule", id, sc.name)));
+            }
+            Some(Element::Table(t)) if t.kind == TableKind::GraphicSchedule => {
+                Some((String::new(), crate::table::GraphicSchedule::from_table(t)))
+            }
+            Some(Element::Table(t)) => return Err(bad(c, format!("{id} is a {}, not a graphic schedule", t.kind.name()))),
+            Some(e) => return Err(bad(c, format!("{id} is a {}, not a graphic schedule", e.category()))),
+            None => return Err(bad(c, format!("there's no element {id}"))),
+        },
+        None => None,
+    };
+    let new = edited.is_none();
+    let mut spec = match &edited {
+        Some((_, g)) => g.clone(),
+        None => crate::table::GraphicSchedule {
+            category: String::new(),
+            types: Vec::new(),
+            columns: Vec::new(),
+            style: Default::default(),
+            title: String::new(),
+            width: 0.0,
+            merges: Vec::new(),
+        },
+    };
+    graphic_schedule_apply(c, m, p, &mut spec, new)?;
+    let cat_word = if spec.category == "window" { msg!("Window") } else { msg!("Door") };
+    let default_name = format!("{} {}", m.language.word(cat_word), m.language.word(msg!("Graphic Schedule")));
+    let name = string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    if new && spec.title.trim().is_empty() {
+        spec.title = default_name.clone();
+    }
+    let new_name = name.clone().or_else(|| new.then(|| default_name.clone())).unwrap_or_default();
+    if matches!(spec.category.as_str(), "door" | "window") {
+        crate::table::select_opening_types(m, &spec.category, &spec.types).map_err(|e| bad(c, e))?;
+    }
+    crate::table::check_graphic_schedule(m, &spec).map_err(|e| bad(c, e))?;
+    let t = spec.table();
+    let (w, h) = crate::table::size(m, &t);
+    let shown = crate::table::shown(m, &t);
+    let types: Vec<String> = if matches!(spec.category.as_str(), "door" | "window") {
+        crate::table::select_opening_types(m, &spec.category, &spec.types)
+            .map(|v| v.into_iter().map(|e| e.label).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let legacy_rows = crate::table::graphic_schedule_rows(m, &spec.table());
+    let id = match edit_id {
+        Some(id) => {
+            match s.model_mut().elements.get_mut(id) {
+                Some(Element::Schedule(sc)) => {
+                    if let Some(n) = name {
+                        sc.name = n;
+                    }
+                    sc.of = spec.category.clone();
+                    sc.graphic = Some(spec.clone());
+                }
+                Some(Element::Table(t)) => {
+                    let (view, at) = (t.view, t.at);
+                    let mut nt = spec.table();
+                    nt.view = view;
+                    nt.at = at;
+                    nt.rows = legacy_rows;
+                    *t = nt;
+                }
+                _ => return Err(bad(c, format!("there's no graphic schedule {id}"))),
+            }
+            id
+        }
+        None => s.model_mut().insert(Element::Schedule(crate::model::Schedule {
+            name: new_name.clone(),
+            of: spec.category.clone(),
+            graphic: Some(spec.clone()),
+            ..Default::default()
+        })),
+    };
+    let name = match s.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.name.clone(),
+        _ => new_name,
+    };
+    Ok(json!({
+        "id": id,
+        "kind": "graphicschedule",
+        "name": name,
+        "category": spec.category,
+        "size": [w, h],
+        "rows": shown.rows,
+        "types": types,
+        "graphic": "elevation"
+    }))
+}
+
+fn graphic_legend(s: &mut Session, p: &Value) -> R {
+    let c = "graphic_legend";
+    only(c, p, &["id", "sheet", "view", "at", "category", "type", "title", "title_font"])?;
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let existing = match edit_id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::GraphicLegend(g)) => Some(g.clone()),
+            Some(e) => return Err(bad(c, format!("{id} is a {}, not a graphic legend", e.category()))),
+            None => return Err(bad(c, format!("there's no element {id}"))),
+        },
+        None => None,
+    };
+    let mut g = match &existing {
+        Some(g) => g.clone(),
+        None => {
+            let view = graphic_legend_view(c, m, p)?;
+            let at = point_req(c, p, "at")?;
+            let cat = string(c, p, "category")?.unwrap_or_else(|| "door".into());
+            crate::table::GraphicLegend {
+                view,
+                at,
+                category: category(&cat),
+                family: None,
+                type_name: String::new(),
+                title: String::new(),
+                title_font: String::new(),
+            }
+        }
+    };
+    if let Some(at) = point_opt(c, p, "at")? {
+        g.at = at;
+    }
+    if let Some(cat) = string(c, p, "category")? {
+        g.category = category(&cat);
+    }
+    if !matches!(g.category.as_str(), "door" | "window") {
+        let why = if g.category.trim().is_empty() {
+            "`category` is required: door or window".to_string()
+        } else {
+            format!("`category` is door or window, not `{}`", g.category)
+        };
+        return Err(bad(c, why));
+    }
+    if p.get("view").is_some_and(|v| !absent(Some(v))) || p.get("sheet").is_some_and(|v| !absent(Some(v))) {
+        g.view = graphic_legend_view(c, m, p)?;
+    }
+    if let Some(title) = string(c, p, "title")? {
+        g.title = title;
+    }
+    if let Some(font) = string(c, p, "title_font")? {
+        g.title_font = font;
+    }
+    let kept = existing.is_some() && p.get("type").is_none() && p.get("category").is_none();
+    let entry = if kept {
+        crate::table::opening_type_entry(m, &g.category, g.family.as_deref(), &g.type_name)
+            .ok_or_else(|| bad(c, format!("its type `{}` isn't a {} type any more; give `type`", g.type_name, g.category)))?
+    } else if let Some(ty) = string(c, p, "type")?.filter(|s| !s.trim().is_empty()) {
+        let mut found = crate::table::select_opening_types(m, &g.category, &[ty]).map_err(|e| bad(c, e))?;
+        found.pop().ok_or_else(|| bad(c, "`type` names no type"))?
+    } else {
+        let label = crate::table::default_graphic_legend_type(m, &g.category)
+            .ok_or_else(|| bad(c, format!("there are no {} types to show", g.category)))?;
+        let mut found = crate::table::select_opening_types(m, &g.category, &[label]).map_err(|e| bad(c, e))?;
+        found.pop().ok_or_else(|| bad(c, "`type` names no type"))?
+    };
+    g.category = entry.category.clone();
+    g.family = entry.family;
+    g.type_name = entry.type_name;
+    crate::table::check_graphic_legend(m, &g).map_err(|e| bad(c, e))?;
+    let bounds = crate::table::graphic_legend_bounds(m, &g)
+        .ok_or_else(|| bad(c, format!("the {} type `{}` has no elevation to draw", g.category, g.type_name)))?;
+    let view_name = m.elements.id(g.view).and_then(|id| m.view_name(id)).unwrap_or_default().to_string();
+    let id = match edit_id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, Element::GraphicLegend(g.clone()));
+            id
+        }
+        None => s.model_mut().insert(Element::GraphicLegend(g.clone())),
+    };
+    Ok(json!({
+        "id": id,
+        "kind": "graphiclegend",
+        "view": view_name,
+        "category": g.category,
+        "family": g.family,
+        "type": g.type_name,
+        "at": [g.at.0, g.at.1],
+        "title": g.title,
+        "title_font": g.title_font,
+        "bounds": [[bounds[0].0, bounds[0].1], [bounds[1].0, bounds[1].1]]
+    }))
+}
+
 fn note_block(s: &mut Session, p: &Value) -> R {
     let c = "note_block";
     only(c, p, &["id", "sheet", "view", "at", "width", "items", "title", "style", "columns", "rows"])?;
@@ -17586,7 +17963,17 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
     only(c, p, &["id", "ids"])?;
     let ids = ids_param(c, &s.model, p)?;
     let mut kept: Vec<(Id, TableAnnotation)> = Vec::new();
+    let mut out = Vec::new();
     for id in ids {
+        if let Some(Element::Schedule(sc)) = s.model.elements.get(id)
+            && let Some(g) = &sc.graphic
+        {
+            let t = g.table();
+            let (w, h) = crate::table::size(&s.model, &t);
+            let shown = crate::table::shown(&s.model, &t);
+            out.push(json!({"id": id, "kind": "graphicschedule", "columns": shown.headings, "rows": shown.rows, "size": [w, h]}));
+            continue;
+        }
         let Some(Element::Table(t)) = s.model.elements.get(id) else {
             return Err(bad(c, format!("{id} isn't a table")));
         };
@@ -17594,7 +17981,6 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
         crate::table::refresh(&s.model, &mut t).map_err(|e| bad(c, e))?;
         kept.push((id, t));
     }
-    let mut out = Vec::new();
     for (id, t) in kept {
         let (w, h) = crate::table::size(&s.model, &t);
         let shown = crate::table::shown(&s.model, &t);
@@ -21721,6 +22107,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
                 Element::RepeatingDetail(r) => r.view = guid,
                 Element::Annotation(a) => a.view = guid,
                 Element::Table(t) => t.view = guid,
+                Element::GraphicLegend(g) => g.view = guid,
                 _ => {}
             }
             m.insert(e);
@@ -26343,6 +26730,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             a.mirrored ^= mo.mirror;
         }
         Element::Table(t) => t.at = f(t.at),
+        Element::GraphicLegend(g) => g.at = f(g.at),
         Element::Spot(sp) => {
             sp.at = f(sp.at);
             sp.end = sp.end.map(f);
@@ -29475,6 +29863,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Viewport(v)) => gone.contains(&v.sheet) || gone.contains(&v.view),
                 Some(Element::Text(n)) => gone.contains(&n.view),
                 Some(Element::Annotation(a)) => gone.contains(&a.view),
+                Some(Element::Table(t)) => gone.contains(&t.view),
+                Some(Element::GraphicLegend(g)) => gone.contains(&g.view),
                 Some(Element::NorthArrow(n)) => gone.contains(&n.view),
                 Some(Element::DetailLine(l)) => gone.contains(&l.view),
                 Some(Element::FilledRegion(r)) => gone.contains(&r.view),

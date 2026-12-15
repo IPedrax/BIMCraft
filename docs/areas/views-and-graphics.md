@@ -1237,7 +1237,9 @@ views and the room's corners. Long titles reserve their actual lettering width; 
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
-title block's lines (`sheet::title_corners`).
+title block's lines (`sheet::title_corners`). Moving a table annotation or a placed schedule (including a Graphic Schedule) on
+a sheet snaps it the same way: `paper::snap_drag` snaps its corners to the title block's lines' ends/corners and to the
+corners of the other tables and schedules on the sheet, marking the snapped corner.
 
 **Older projects** (FORMAT 21 and before, `title_block::migrate`, FORMAT 22): each title block of the project's own, and its
 standard's, becomes a family of that name (`title_block::from_old`) with a type for each paper of the sheets drawn with it; the
@@ -1330,6 +1332,37 @@ existing drafting view instead of making a fragment: `DetailView::target` holds 
 has no drawing of its own), `place` refuses it, and its mark takes the target's name and number. Deleting the mark leaves the
 drafting view; deleting the drafting view takes its marks. This is Revit's **Reference Other View**, limited in this version
 to drafting views.
+
+`Table`, `Legend` and `Note Block` can be placed in a drafting view: their `view` is the drafting view, their `at` is in
+its millimetres, `render::drafting` draws them with the view's annotation and `render::drafting_extent` includes each
+table's full rectangle (`table::size` times the view's scale), not just its top-left corner, so crop, fit and sheet framing
+cover the whole table. A **Graphic Schedule** (`graphic_schedule`) is a schedule view (`Element::Schedule` with `graphic`)
+listed under **Graphic Schedules** in the Project Browser: it lists door or window types with each type's vector front
+elevation drawn from the family's forms (`table::TypeGraphic`, `fit_graphic`), one image per row, with configurable columns
+(`Type`, `Family`, `Width`, `Height`, `Sill`, `Operation`) and per-column widths. It is created from **View > Schedules >
+Graphic Schedule…** in the Project Browser (no dialog, not on a sheet yet), opened in its view tab, and dragged onto a
+sheet (or placed with `place`) as a schedule, with the same snapping to title-block lines and other schedules.
+**Edit Graphic Schedule…** in Properties opens the editor (Category and columns as drop-downs, types as checkboxes, a
+Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);
+the button is not in the schedule's table view. Clicking an empty spot in the Graphic Schedule view or its name in the
+Project Browser switches Properties to that Graphic Schedule. See [Schedules and quantities](schedules.md#graphic-schedule).
+
+A **Graphic Legend** (`graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
+front elevation in a drafting view, not a table: its family's forms projected to the front view at actual size in the view's
+millimetres about `at` (the middle of the opening's bottom), with an optional title lettered below. It lives only in a
+drafting view; the Annotate > Text panel's **Graphic Legend** tool places the type chosen in the Options Bar, whose narrow
+Category and Type drop-downs are only as wide as their widest name; the category defaults to Door's starter family type
+(`Single Door`, which draws its frame and handles, rather than a project type's plain rectangle). The command takes `view`,
+`at`, `category`, `type?` and `title?`. Selecting a Graphic Legend shows its Type Selector in Properties: a drop-down of
+the door and window types grouped under Door and Window; picking one changes its category and type through
+`graphic_legend {id, category, type}`. Its title is a parameter of the legend (Identity Data > Title in Properties, changed by
+`modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a
+drop-down of `text::families()`; empty means BIMCraft Lettering) and is drawn with `text::layout`/`render::lettering`. The
+title may insert parameters in braces — `{FamilyName}`, `{FamilyType}`, `{Category}`, `{Width}`, `{Height}`, `{Sill}`,
+`{Operation}` and the family's parameters such as `{Frame}` or `{Leaf}` (case-insensitive, spaces optional); hovering the
+Title field lists every token with its current value, and the drawn title is expanded (`table::graphic_legend_title`). It
+is picked, moved, copied, duplicated with its view, exported and printed with the drafting view; deleting the view deletes
+its legends.
 
 ## Elevations that look at a reference
 

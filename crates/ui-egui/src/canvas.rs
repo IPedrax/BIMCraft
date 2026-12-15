@@ -4004,6 +4004,12 @@ impl BimApp {
         let drafting = matches!(m.elements.get(key), Some(Element::DraftingView(_)));
         match &self.tool {
             Tool::Table | Tool::Legend | Tool::NoteBlock => {}
+            Tool::GraphicLegend => {
+                self.status = Status {
+                    text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
+                    error: true,
+                };
+            }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {
                 let p = self.snap(m, level, v, at, &[], false).at;
@@ -7916,7 +7922,7 @@ pub(crate) fn snap_name(m: &Model, f: &Found) -> String {
     let Some((id, e)) = f.source.and_then(|id| Some((id, m.elements.get(id)?))) else {
         return t(f.kind.name()).to_string();
     };
-    let of = crate::lang::category(e.category(), false);
+    let of = crate::lang::element_category(m, id, false);
     // A wall says which of its three lines it snapped to, as its dimensions do; anything else says what kind of snap it is.
     // TRANSLATORS: what a point snapped to, then the category and id of its element: "Exterior Face of Wall 100231".
     let what = match (f.face, e.category()) {

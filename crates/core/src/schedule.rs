@@ -153,7 +153,7 @@ pub fn builtin(name: Option<&str>, cat: Option<&str>) -> Option<(&'static str, &
 pub fn standard_id(m: &Model, cat: &str) -> Option<Id> {
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
         Some(Element::Schedule(sc)) => {
-            sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
+            sc.graphic.is_none() && sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
         }
         _ => false,
     })
@@ -169,6 +169,7 @@ pub fn named(m: &Model, name: &str) -> Option<Id> {
         return Some(id);
     }
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
+        Some(Element::Schedule(sc)) if sc.graphic.is_some() => false,
         Some(Element::Schedule(sc)) if twin.is_some() => builtin(Some(&sc.name), None) == twin,
         Some(Element::Schedule(sc)) => sc.name == name,
         _ => false,
@@ -901,6 +902,15 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 /// or calculated from them (each once, formulas reading numbers, none coming back to itself), its
 /// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds.
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
+    if let Some(g) = &sc.graphic {
+        if sc.takeoff.is_some() || !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+            return Err("a graphic schedule has no fields, filters, sort or takeoff of its own".to_string());
+        }
+        if !sc.categories.is_empty() || sc.standard {
+            return Err("a graphic schedule has no categories or standard flag".to_string());
+        }
+        return crate::table::check_graphic_schedule(m, g);
+    }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));

@@ -68,7 +68,13 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
         Element::DetailView(_) => render::detail_extent(m, view)?.into_iter().map(|p| turn(p, angle)).collect(),
         Element::DraftingView(_) => render::drafting_extent(m, view)?.into_iter().collect(),
         Element::Schedule(sc) => {
-            let (width, height) = table_size(&sc.name, &table_of(m, m.elements.id(view), sc));
+            let (width, height) = match &sc.graphic {
+                Some(g) => {
+                    let (w, h) = crate::table::size(m, &g.table());
+                    ((w * DENSITY).ceil() as u32, (h * DENSITY).ceil() as u32)
+                }
+                None => table_size(&sc.name, &table_of(m, m.elements.id(view), sc)),
+            };
             return Some(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width, height });
         }
         Element::PanelSchedule(ps) => {
@@ -642,7 +648,11 @@ fn view_into(
         Some(Element::DraftingView(_)) => render::drafting_at(m, id, view, 1.0),
         // Its title is its first row; it has no view title under it.
         Some(Element::Schedule(sc)) => {
-            table(d, m, m.elements.id(id), sc, (ox, oy));
+            if let Some(g) = &sc.graphic {
+                crate::table::draw_at(d, m, &g.table(), (ox, oy));
+            } else {
+                table(d, m, m.elements.id(id), sc, (ox, oy));
+            }
             return Some(false);
         }
         Some(Element::PanelSchedule(ps)) => {

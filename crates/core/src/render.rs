@@ -1353,6 +1353,7 @@ fn plan_filter<'a>(
             Element::Text(_)
             | Element::Annotation(_)
             | Element::Table(_)
+            | Element::GraphicLegend(_)
             | Element::DetailLine(_)
             | Element::FilledRegion(_)
             | Element::Dimension(_)
@@ -1567,6 +1568,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
                 | Element::Tag(_)
                 | Element::Text(_)
                 | Element::Table(_)
+                | Element::GraphicLegend(_)
                 | Element::Spot(_)
                 | Element::NorthArrow(_)
                 | Element::Grid(_)
@@ -2091,6 +2093,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 extent.extend(annotation_corners(m, a));
             }
             Element::Table(t) if m.annotation_in(e, key, false) => extent.push(t.at),
+            Element::GraphicLegend(g) if m.annotation_in(e, key, false) => extent.push(g.at),
             Element::DetailLine(l) if m.annotation_in(e, key, false) => extent.extend(l.curve.points()),
             Element::FilledRegion(r) if m.annotation_in(e, key, false) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
             Element::DetailGroup(g) if m.annotation_in(e, key, false) => extent.push(g.at),
@@ -2120,6 +2123,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Text(n) => note(&mut d, m, n),
         Element::Annotation(a) => annotation_symbol(&mut d, m, a, false),
         Element::Table(t) => table::draw(&mut d, m, t),
+        Element::GraphicLegend(g) => table::draw_graphic_legend(&mut d, m, g),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
@@ -4252,6 +4256,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Text(n) if m.same(n.view, id) => note(&mut d, m, n),
             Element::Annotation(a) if m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, id) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.same(g.view, id) => table::draw_graphic_legend(&mut d, m, g),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
@@ -4544,7 +4549,14 @@ pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
             Element::FilledRegion(r) if m.same(r.view, id) => r.sketch.iter().flat_map(|c| c.points()).collect(),
             Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader).collect(),
             Element::Annotation(a) if m.same(a.view, id) => vec![a.at],
-            Element::Table(t) if m.same(t.view, id) => vec![t.at],
+            Element::Table(t) if m.same(t.view, id) => {
+                let (w, h) = table::size(m, t);
+                let n = v.scale;
+                vec![t.at, P2(t.at.0 + w * n, t.at.1 - h * n)]
+            }
+            Element::GraphicLegend(g) if m.same(g.view, id) => {
+                table::graphic_legend_bounds(m, g).map_or_else(Vec::new, |[lo, hi]| vec![lo, hi])
+            }
             Element::Dimension(d) if d.view.is_some_and(|v| m.same(v, id)) => vec![d.at],
             Element::RepeatingDetail(r) if m.same(r.view, id) => vec![r.start, r.end],
             Element::DetailGroup(g) if m.same(g.view, id) => vec![g.at],
@@ -4594,6 +4606,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
             Element::Text(n) if m.same(n.view, own_view) => note(&mut d, m, n),
             Element::Annotation(a) if m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, own_view) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.same(g.view, own_view) => table::draw_graphic_legend(&mut d, m, g),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, own_view)) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, own_view) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
@@ -5960,6 +5973,7 @@ pub(crate) fn plan_raw(
             Element::Text(n) if m.annotation_in(e, key, up) && inside(n.at) => note(&mut d, m, n),
             Element::Annotation(a) if m.annotation_in(e, key, up) && inside(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.annotation_in(e, key, up) && inside(t.at) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.annotation_in(e, key, up) && inside(g.at) => table::draw_graphic_legend(&mut d, m, g),
             Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
@@ -6039,6 +6053,7 @@ pub(crate) fn plan_finish(
                         | Element::Text(_)
                         | Element::Annotation(_)
                         | Element::Table(_)
+                        | Element::GraphicLegend(_)
                         | Element::Spot(_)
                         | Element::NorthArrow(_)
                         | Element::Elevation(_)

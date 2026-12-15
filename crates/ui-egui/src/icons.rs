@@ -194,6 +194,7 @@ icon_names! {
     Expand,
     Search,
     Legend,
+    GraphicLegend,
     Home,
     NewFile,
     Code,
@@ -1929,6 +1930,18 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(12.0, 6.5), (21.0, 6.5)]);
             g.closed(&[(3.0, 15.0), (8.0, 15.0), (8.0, 20.0), (3.0, 20.0)]);
             g.line(&[(12.0, 17.5), (21.0, 17.5)]);
+        }
+        Icon::GraphicLegend => {
+            // A legend card whose first column holds a door's elevation, with its lines of description beside it.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(11.0, 4.0), (11.0, 20.0)]);
+            g.closed(&[(5.2, 7.0), (9.0, 7.0), (9.0, 17.0), (5.2, 17.0)]);
+            if !compact {
+                g.circle((8.2, 12.2), 0.45);
+            }
+            g.line(&[(13.0, 8.2), (19.0, 8.2)]);
+            g.line(&[(13.0, 12.0), (19.0, 12.0)]);
+            g.line(&[(13.0, 15.8), (16.6, 15.8)]);
         }
         Icon::Cowork => {
             // Two people, one a step behind the other.
