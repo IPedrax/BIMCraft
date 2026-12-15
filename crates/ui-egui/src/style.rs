@@ -634,6 +634,15 @@ pub fn semibold(size: f32) -> FontId {
     }
 }
 
+/// `semibold`, for a painter whose context may have none of the window's fonts (a test's bare one, say): its own fonts are asked.
+pub fn semibold_for(p: &egui::Painter, size: f32) -> FontId {
+    let family = FontFamily::Name(SEMIBOLD.into());
+    match p.fonts(|f| f.definitions().families.contains_key(&family)) {
+        true => FontId::new(size, family),
+        false => FontId::proportional(size),
+    }
+}
+
 const SEMIBOLD: &str = "plex-semibold";
 
 /// Every family the window's text is set in. A font meant for all the text (the Chinese one) joins each: egui does not fall back

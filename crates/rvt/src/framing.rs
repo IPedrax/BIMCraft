@@ -75,14 +75,13 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
             }
-            // Two rows, `p` and `q`, change together: each column is read from both before either is written.
-            let (mut row_p, mut row_q) = (a[p], a[q]);
-            for (pk, qk) in row_p.iter_mut().zip(row_q.iter_mut()) {
-                let (kp, kq) = (*pk, *qk);
-                *pk = c * kp - s * kq;
-                *qk = s * kp + c * kq;
+            // A column of `a`, not a row: the loop runs over the second index.
+            #[allow(clippy::needless_range_loop)]
+            for k in 0..3 {
+                let (pk, qk) = (a[p][k], a[q][k]);
+                a[p][k] = c * pk - s * qk;
+                a[q][k] = s * pk + c * qk;
             }
-            (a[p], a[q]) = (row_p, row_q);
             for row in &mut v {
                 let (vp, vq) = (row[p], row[q]);
                 row[p] = c * vp - s * vq;

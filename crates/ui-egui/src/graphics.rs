@@ -125,6 +125,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Detail => "Detail Level",
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
+        Group::Stairs => msg!("Stair Display"),
     }
 }
 
@@ -300,11 +301,7 @@ impl BimApp {
 
     /// The selected elements views draw.
     pub(crate) fn drawn_selection(&self, m: &Model) -> Vec<Id> {
-        self.selection
-            .iter()
-            .copied()
-            .filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
-            .collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
     }
 
     /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
@@ -618,7 +615,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let (mut edit, mut assign, mut set) = (false, false, None::<(&str, Value)>);
+        let (mut edit, mut assign, mut set, mut stairs) = (false, false, None::<(&str, Value)>, None::<Id>);
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = picked_detail.or(match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
@@ -716,45 +713,23 @@ impl BimApp {
                 }
                 ui.end_row();
             }
-            // How stairs show in a plan: by each one's type, or as this view says.
-            if let (Sheet::Plan(_), false) = (self.sheet, model.rare("stair").is_empty()) {
-                let note = controlled(Group::Categories);
-                let ways = crate::stairtype::plan_ways();
-                let now = shown.stairs;
-                for (i, (key, label)) in [
-                    ("below", msg!("Stairs on the Level Below")),
-                    ("same", msg!("Stairs on Their Own Level")),
-                    ("above", msg!("Stairs on the Level Above")),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let l = ui
-                        .label(t(label))
-                        .on_hover_text(t("How stairs show in this view. By Type follows each stair type's Floor Plan Display."));
-                    let current = now.map(|w| [w.below, w.same, w.above]).and_then(|w| w.get(i).copied());
-                    let said = current
-                        .and_then(|w| ways.iter().find(|(k, _)| *k == w).map(|(_, s)| t(s).to_string()))
-                        .unwrap_or_else(|| t("By Type").to_string());
-                    ui.add_enabled_ui(note.is_none(), |ui| {
-                        egui::ComboBox::from_id_salt(("stair-display", key))
-                            .selected_text(said)
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                if ui.selectable_label(current.is_none(), t("By Type")).clicked() {
-                                    set = Some(("stair_display", json!({"view": view, "by_type": true})));
-                                }
-                                for (w, name) in &ways {
-                                    if ui.selectable_label(current == Some(*w), t(name)).clicked() {
-                                        set = Some(("stair_display", json!({"view": view, key: w})));
-                                    }
-                                }
-                            })
-                            .response
-                            .labelled_by(l.id);
-                    });
-                    ui.end_row();
+            // How stairs show in a plan: by each one's type, or as this view (or its template) says, in a dialog of its own.
+            // Every plan has it, stairs or none yet, as its template's row does.
+            if let Sheet::Plan(id) = self.sheet {
+                let note = controlled(Group::Stairs);
+                ui.label(t("Stair Display")).on_hover_text(t(
+                    "How stairs show in this view on the level below them, their own and the level above: by each stair type's Floor \
+                     Plan Display, or as this view says",
+                ));
+                let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, t("Edit…"))).inner;
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, note.is_none(), tf("Edit {}", &[t("Stair Display")])));
+                if r.clicked() {
+                    stairs = Some(id);
                 }
+                if let Some(note) = note {
+                    r.on_disabled_hover_text(note);
+                }
+                ui.end_row();
             }
             // A button naming the template, as Revit's: it opens the dialog to pick another, or none.
             ui.label(t("View Template"));
@@ -775,6 +750,9 @@ impl BimApp {
         });
         if let Some((command, p)) = set {
             self.run(command, p);
+        }
+        if let Some(view) = stairs {
+            self.open_stair_display(view);
         }
         if edit {
             self.open_graphics(0);
@@ -1378,7 +1356,7 @@ fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
         let drawn: Vec<Id> = selection
             .iter()
             .copied()
-            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
+            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(model, e)))
             .collect();
         if ui.add_enabled(!drawn.is_empty(), Button::new(t("Add Selected"))).clicked() {
             d.listed.extend(drawn);

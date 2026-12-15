@@ -1,6 +1,6 @@
 {
   "git": {
-    "sha1": "21a8dcf42b84f2e8cbdcfd8b2b414488535d0d67"
+    "sha1": "4c9460b644b27168d16fdadf646f4390aab2250f"
   },
   "path_in_vcs": "crates/egui-winit"
 }

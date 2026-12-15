@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 name = "egui-winit"
-version = "0.38.0"
+version = "0.38.1"
 authors = ["Emil Ernerfeldt <emil.ernerfeldt@gmail.com>"]
 build = false
 include = [
@@ -104,7 +104,7 @@ version = "0.2.12"
 optional = true
 
 [dependencies.egui]
-version = "0.38.0"
+version = "0.38.1"
 default-features = false
 
 [dependencies.log]

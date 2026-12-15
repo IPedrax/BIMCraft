@@ -100,7 +100,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
         Sheet::View3D => (three_d.map_or_else(|| json!("{3D}"), |id| json!(id)), three_d.or_else(|| base.default_3d())),
         Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => return Ok(Arc::clone(base)),
     };
-    let drawn = |id: &Id| base.elements.get(id).is_some_and(|e| graphics::drawn(e.category()));
+    let drawn = |id: &Id| base.elements.get(id).is_some_and(|e| graphics::draws(base, e));
     let mut p = json!({
         "view": view,
         "hide_elements": temp.elements.iter().copied().filter(drawn).collect::<Vec<_>>(),
@@ -200,10 +200,7 @@ impl BimApp {
             true => {
                 (BTreeSet::new(), MODEL.iter().chain(&ANNOTATION).filter(|c| !categories.contains(**c)).map(|c| c.to_string()).collect())
             }
-            false => (
-                m.elements.iter().filter(|(id, e)| graphics::drawn(e.category()) && kept(id)).map(|(id, _)| *id).collect(),
-                BTreeSet::new(),
-            ),
+            false => (m.elements.iter().filter(|(id, e)| graphics::draws(m, e) && kept(id)).map(|(id, _)| *id).collect(), BTreeSet::new()),
         };
         self.selection.clear();
     }
@@ -212,7 +209,7 @@ impl BimApp {
     fn temp_picked(&mut self) -> Option<(BTreeSet<Id>, BTreeSet<&'static str>)> {
         let m = Arc::clone(&self.session.model);
         let elements: BTreeSet<Id> =
-            self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::drawn(e.category()))).collect();
+            self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::draws(&m, e))).collect();
         if self.graphic_view().is_none() {
             self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
             return None;

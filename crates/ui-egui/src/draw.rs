@@ -342,7 +342,13 @@ impl BimApp {
             Target::Wall => self.drawing.wall,
         };
         let picking_walls = matches!(self.tool, Tool::SketchPick);
-        let drawing = matches!(self.tool, Tool::SketchLine(_));
+        // The shape in hand shows pressed while its tool draws: Wall and Detail Line show their panel only while they are in
+        // hand, and a sketch's lines are drawn while Sketch Line is (Pick Walls and Modify draw none).
+        let drawing = match target {
+            Target::Sketch => matches!(self.tool, Tool::SketchLine(_)),
+            Target::Wall => matches!(self.tool, Tool::Wall(_)),
+            Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
+        };
         panel(ui, msg!("Draw"), |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;

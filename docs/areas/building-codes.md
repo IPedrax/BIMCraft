@@ -123,6 +123,13 @@ holds, and is held to the kind's least area, width and height and its natural li
 over its floor's, the IBC's 8 % for a habitable room). Its windows are those in the walls the lookup finds round it whose
 middle lies on its boundary and whose height is the room's.
 
+The rooms section also says how its code measures a room's area (`area_measure`: `unstated`, `centre` or `finish`) and how
+it measures a wall shared by two separate units (`unit_boundary`). `code_check` returns a top-level `room_area` block with
+the project's setting, the code's, the unit boundary, whether they agree (`agrees`; in a project measuring `By Wall` it is
+true only when every room-bounding wall matches), the walls' counts in that mode, and a message. `inspect` has
+`room_area_code` and `room_area_agrees`. The Rooms section shows the same comparison, and **Use the Code's Measurement**
+sets the project's `room_area` in one undo; choosing a code never changes it by itself.
+
 ## Manage > Building Codes
 
 The desktop's dialog (`crates/ui-egui/src/codes.rs`) has an **Overview** and a tab for each discipline.
@@ -140,6 +147,8 @@ The desktop's dialog (`crates/ui-egui/src/codes.rs`) has an **Overview** and a t
   - the sections down the left: `•` marks the project's changes, `(ref.)` a reference, and a search box looks through
     every rule;
   - the rules grid: Rule, Value, From and Source. A changed rule shows "Changed: the code says …" and Reset;
+  - the Rooms section's status line over the kinds of room: whether the project's Room Area Computation agrees with the
+    code, with **Use the Code's Measurement** when it does not;
   - a table editor for a rule that is a table: cells edited in place, rows added and taken away, Copy and Paste as
     tab-separated text for a spreadsheet; the kinds of room have rows of their own (kind, room names, least area, width
     and height, natural light as a percentage);
@@ -218,6 +227,13 @@ its candidates from the lookup and culling by box and height brought it to under
   - only the numbers and the documents' names, items and pages taken from the documents; the words are ours.
 - If it only changes another code, it is an amendment (`amends`), and holds only what it changes.
 - A preset in `presets.json` if it makes a region.
+
+**Ukraine.** `architectural/ua-dbn.json` is the Ukrainian **building code**, not the drawing standard: DBN V.2.2-15:2019
+with Change 1 for dwellings, DBN V.2.2-9:2018 with Change 1 for public buildings, DBN V.2.2-40:2018 with Changes 1-3 for
+accessibility, DBN V.1.1-7:2016 for escape, and DBN V.2.6-31:2021 for the thermal envelope. Its `checked` is empty until
+someone reads the official text. The Ukrainian technical standard for drawings (DSTU B A.2.4-4:2009, in `standards/ua.rs`)
+is a separate mechanism, under Manage > Technical Standards, and is not changed by this code. In its file the names of DBN and
+DSTU are Latin, never Cyrillic; the names of rooms stay Ukrainian, so a room called `Спальня` is held to the bedroom's rules.
 
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:

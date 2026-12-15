@@ -182,8 +182,10 @@ elements; the plan of a level is the dense picture the Rune window shows):
   was meant for, a Windows machine with no card on the CPU renderer over a plan of the house's size (a wheel notch a twenty-fifth, a
   pan step two fifths), level over the tower there, and mixed or worse on Linux and on any software-GPU path, where Rune seems to draw
   a scaled subtree again in full each frame (the cost sits in the live frames, not in the core). I have not profiled why. The window
-  therefore opens in `CameraMode::Live` on Windows and `Exact` elsewhere (`BIMCRAFT_RUNE_CAMERA=live` or `exact` chooses), to be measured
-  again when Rune's Linux CPU renderer is released. A real card, which composites a scaled layer for nothing, was not measured.
+  therefore opened in `CameraMode::Live` on Windows and `Exact` elsewhere; since 2026-12-08 it opens in `Live` everywhere
+  (`BIMCRAFT_RUNE_CAMERA=exact` keeps the old path): Linux now draws through GL, where the software-Vulkan caveat does not apply, and the
+  wheel eases to its target over 0.12 s instead of jumping. To be measured again when Rune's Linux CPU renderer is released. A real card,
+  which composites a scaled layer for nothing, was not measured.
 
   Two more runs say how far to trust the table. The Windows house, `Live` again (runs 45532642548 and 45538998003): a wheel notch 2.8 to
   3.4 and then 4.2 to 5.6 ms, a pan step 13.6 and then 18.1 to 18.4 against 33 for `Exact`: the runners differ by a third, the win does not.
@@ -268,6 +270,57 @@ still overrides the builder), a Windows rule that a machine whose only adapters 
 `DeviceType::Cpu`, lavapipe or llvmpipe, the window stays on the CPU painter and hands over only for a frame that needs a GPU-only feature).
 `software.rs` is now `CpuFirst::Only` on the `App`, for `--software` and `BIMCRAFT_SOFTWARE=1`, with no second start; the default (`Auto`)
 needs no flag on those machines. A pinned `WGPU_ADAPTER_NAME`, `RUNE_CPU_FIRST=0` or `CpuFirst::Off` opts out of the rule.
+
+## GL on Linux (2026-12-08)
+
+Rune's wgpu on Linux compiles the Vulkan backend only (at the pinned revision, `crates/rune-gpu/Cargo.toml` enables `wgpu`'s `vulkan`
+for Linux and `gles` for Android alone). On a machine with no Vulkan adapter — the Fermi Quadro 600 of discussion #751, where Mesa
+offers OpenGL 4.3 through `NVC1` — Rune therefore had no GPU path and drew with its CPU painter, while the 0.12.0 egui build used
+OpenGL.
+
+`crates/ui-rune/Cargo.toml` now carries a Linux-only direct dependency on the same `wgpu ~30.0.1` with the `gles` feature. Nothing in
+this crate calls wgpu: Cargo unifies features across the graph, so Rune's own `wgpu` is built with `gles` too, and Rune's
+`wgpu_instance()` (`rune/src/render/device.rs`, `Backends::all()`) enumerates the GL adapter. Rune's adapter picker
+(`rune-gpu/src/pick.rs`) takes it where no Vulkan adapter is usable.
+
+To force the GL adapter, name it the way `glxinfo -B` prints it: `WGPU_ADAPTER_NAME=NVC1`; `WGPU_POWER_PREF=low` or `high` steers
+the choice too. `--software` (or `BIMCRAFT_SOFTWARE=1`) still forces Rune's CPU painter and is unchanged.
+
+Status: the dependency was added on 2026-12-08; `cargo check` compiles it, and on the Fermi machine Rune ran on the GL
+backend: `WGPU_ADAPTER_NAME=NVC1` logs `GPU "NVC1" (wgpu; Gl, Other)` and a headless snapshot of the sample house renders 14,683
+instances; the unforced snapshot is byte-identical, and the window's process holds EGL/gallium and `/dev/dri/renderD128`, so the
+default path is GL too. What is not measured is the dense-plan cost (wheel, pan, hover) and the adapter choice on a machine where
+Vulkan works. Another driver may still refuse a pipeline: the springs use a storage buffer (`rune-gpu/src/springs.rs`), and storage
+buffers, formats, `DUAL_SOURCE_BLENDING`, `IMMEDIATES` and limits vary by driver. If device or pipeline creation fails, the fix
+belongs upstream — a Rune `gl`/`gles` feature or a supported fallback — not here, and the CPU painter remains. The other risk
+is adapter preference: on a machine where Vulkan works, GL must not silently replace it; check the chosen adapter on such a machine
+before treating this as a default.
+
+## Vector zoom and the base margin (2026-12-09, `a60e2a7`)
+
+Rune was bumped to `f9281c3` (PR [anomalyco/rune#4643](https://github.com/anomalyco/rune/pull/4643), issue #4550), which adds
+opt-in screen-unit scaling under `live_scale`/`scale`. The plan's `world` element uses `live_scale` (Layer scaling): positions,
+stroke widths, filled shapes and lettering all shrink or grow by the same factor, exactly as the settled `render::draw` will, so
+the zoom is smooth and the settle has no size step. `ScreenScale::ALL` (`live_scale_screen`) was tried first and removed on
+2026-12-09: it held stroke widths and text elements at 1× screen size, but the plan's lettering is filled vector glyphs
+(`Prim::Text`'s fallback and `Drawing::text`'s strokes), so text scaled with the plan while linework stayed constant; on zoom-out
+lines remained legible and text shrank away. `Exact` is unchanged.
+
+The plan's base is drawn with `paint::base_margin` (`BASE_MARGIN = 0.5` of the canvas each side) and pinned at `(-m, -m)`
+while `Live`; the canvas clips it. A zoom-out or pan within that margin brings in content that is already in the layer, so it
+no longer appears in a jump when the exact drawing replaces it. `Exact` keeps `paint::base` and no margin.
+
+A drawing kept from a zoomed-in camera covers only the canvas plus that margin, so a reverse zoom past it used to show empty
+edges until `SETTLE`. `zoom_smooth` now draws the goal view at once when the goal reaches farther than the layer (`942bc0f`):
+the move animates toward that drawing, its content is there from the crossing on, and `settle_if_still` only clears the live
+transform when the camera is already the drawing. The core is drawn once at the crossing, not per frame. A long pan still waits
+for the settle redraw beyond the margin; tiles are the next step.
+
+Verified on the Fermi machine (debug build, GL): eight wheel notches in, a settle, then twelve out — the frame before the
+reverse move settles and the settled one agree (whole plan, lettering and strokes in proportion); six notches out alone also
+agree, and a text note placed just outside the right edge (inside the 0.5 margin) comes in and scales with it. Not measured yet:
+the cost of the 4× base on dense plans and the release wheel/pan numbers. Content brought in by a long pan still appears only
+with the settle redraw; tiles are the next step if that matters.
 
 ## The unknowns
 
@@ -413,7 +466,8 @@ window whichever way it goes, a click leaves it armed, Escape disarms it) and Pr
 `zoom.rs`; the wheel and a pan are no steps). Their Revit shortcuts (ZF, ZR, ZO, ZP) wait for the shared registry. Slice 3, the live camera, is the
 answer to the naive wheel and drag of "What costs what", and its measurement there is mixed: a wheel notch or a pan moves the last drawing through
 `live_offset` and `live_scale` (`App::glide`; hover and picks map the pointer back into the drawing), and the core draws it exactly once the camera has been
-still for 150 ms (`ui::poll`) or a click, a box or a command needs it. It is the default on Windows only (`CameraMode`). Rune's `Live` is a lock-free 128-bit atomic and asserts that the CPU has them, so the
+still for 150 ms (`ui::poll`) or a click, a box or a command needs it. It is the default everywhere since 2026-12-08 (`CameraMode`;
+`BIMCRAFT_RUNE_CAMERA=exact` keeps the old path), and the wheel eases the scale to its target over 0.12 s rather than jumping. Rune's `Live` is a lock-free 128-bit atomic and asserts that the CPU has them, so the
 crate would stop at start on one that does not (x86_64 before 2007, riscv64); Rune's own platforms have them. Slice 4, snapping, is built
 (`snapping.rs`, `paint/snap.rs`, `App::landing`, `picked`, `pick_point`): with a tool in hand the pointer lands as egui's does, through the core's
 `snap::snap` (what the plan has there, an angle step from the last point picked, else the nearest 10 mm) and the temporary alignment guides

@@ -33,9 +33,9 @@ pub(crate) enum Found {
 
 /// Whether `label` has every word of `query` in it, whatever their case. Nothing typed matches nothing.
 pub(crate) fn matches(label: &str, query: &str) -> bool {
-    let label = label.to_lowercase();
+    let label = crate::lang::fold_case(label);
     let mut words = query.split_whitespace().peekable();
-    words.peek().is_some() && words.all(|w| label.contains(&w.to_lowercase()))
+    words.peek().is_some() && words.all(|w| label.contains(&crate::lang::fold_case(w)))
 }
 
 /// The Find button on BIMCraft's title bar: a search icon, its name, and Ctrl K.
