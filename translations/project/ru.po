@@ -161,7 +161,7 @@ msgstr "Вырезать в буфер обмена"
 #: crates/core/src/render.rs:7481
 #: crates/core/src/render.rs:7997
 msgid "DN"
-msgstr "Ду"
+msgstr "ВНИЗ"
 
 #: crates/core/src/lines.rs:178
 msgid "Dash"
