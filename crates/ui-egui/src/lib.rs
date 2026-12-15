@@ -59,6 +59,7 @@ mod profile;
 mod publisher;
 mod railingtype;
 mod rehost;
+mod stairdisplay;
 mod stairgrips;
 mod stairtype;
 mod viewrange;
@@ -449,6 +450,15 @@ enum Once {
     Off,
 }
 
+impl Once {
+    fn snaps(self) -> Snaps {
+        match self {
+            Self::Only(kind) => Snaps::only(kind),
+            Self::Off => Snaps::none(),
+        }
+    }
+}
+
 /// The ribbon's tabs. `Context` is the contextual Modify tab of the tool or the selection.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Tab {
@@ -836,6 +846,8 @@ pub struct BimApp {
     pub(crate) scan_memory_mb: Option<u32>,
     pub(crate) scan_points: Option<u32>,
     background_grid_dialog: Option<background_grid::GridDialog>,
+    /// Stair Display, on a plan or a view template, while it's open.
+    stair_dialog: Option<stairdisplay::StairDialog>,
     /// The underlay of the view on screen, made and kept on the card (`underlay.rs`).
     pub(crate) underlay: underlay::Layer,
     /// Underlay Settings, open for this view.
@@ -2120,6 +2132,7 @@ impl BimApp {
             scan_memory_mb: None,
             scan_points: None,
             background_grid_dialog: None,
+            stair_dialog: None,
             underlay: Default::default(),
             underlay_dialog: None,
             underlay_edit: None,
@@ -3924,11 +3937,7 @@ impl BimApp {
     /// The snaps in force for the next point picked: Manage > Snaps, unless a shortcut (SE, SM, SI,
     /// SC, SP, SN, SO) has overridden them for it.
     pub(crate) fn snaps_now(&self) -> Snaps {
-        match self.snap_once {
-            Some(Once::Only(kind)) => Snaps::only(kind),
-            Some(Once::Off) => Snaps::none(),
-            None => self.snaps,
-        }
+        self.snap_once.map_or(self.snaps, Once::snaps)
     }
 
     /// What the status bar says of a snap override waiting for the next point.
@@ -4900,6 +4909,10 @@ impl BimApp {
         }
         if sheet != self.sheet && self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
+        }
+        if self.sheet != sheet && (matches!(self.sheet, Sheet::Family(..)) || matches!(sheet, Sheet::Family(..))) {
+            self.snap_once = None;
+            self.typed.clear();
         }
         let changed_vertical_plane = self.sheet != sheet && (matches!(self.sheet, Sheet::Section(_)) || matches!(sheet, Sheet::Section(_)));
         // A family document's view: its tab after the document's others (after the project's and the documents' before it),
@@ -8103,7 +8116,7 @@ impl BimApp {
             }
             (Sheet::Section(_), Tool::Move(_)) => {
                 return msg!(
-                    "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+                    "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
                 );
             }
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
@@ -8884,6 +8897,7 @@ impl BimApp {
         self.plugin_update_window(ctx);
         self.plugin_form_window(ctx);
         self.background_grid_window(ctx);
+        self.stair_display_window(ctx);
         self.underlay_window(ctx);
         self.installing_box(ctx);
         self.importing_box(ctx);

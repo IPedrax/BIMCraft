@@ -32,6 +32,8 @@ fn the_browser_lists_every_view_of_the_sample_house_in_egui_groups() {
             "Sections (Building Section)",
             "Schedules/Quantities (all)",
             "Sheets (all)",
+            "Framing Rules",
+            "Framing System Types",
             "Families"
         ],
         "the groups a project has, in egui's order: no empty callouts, panel schedules or reinforcement details, and the families"
@@ -198,7 +200,7 @@ fn a_tab_keeps_to_one_kind_of_group_and_all_has_every_one() {
     assert_eq!(all.len(), v.groups.len(), "All lists every group");
     for (tab, only) in [
         (Tab::Sheets, &["Sheets (all)"][..]),
-        (Tab::Families, &["Families"][..]),
+        (Tab::Families, &["Framing Rules", "Framing System Types", "Families"][..]),
         (Tab::Schedules, &["Schedules/Quantities (all)"][..]),
         (Tab::Views, &["Floor Plans", "Ceiling Plans", "3D Views", "Elevations (Building Elevation)", "Sections (Building Section)"][..]),
     ] {

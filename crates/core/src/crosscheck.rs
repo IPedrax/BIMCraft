@@ -133,7 +133,7 @@ pub fn describe(m: &Model) -> Value {
         "version": VERSION,
         "units": "mm",
         "project": m.name,
-        "room_area": match m.room_area { RoomArea::Centre => "centre", RoomArea::Finish => "finish" },
+        "room_area": match m.room_area { RoomArea::Centre => "centre", RoomArea::Finish => "finish", RoomArea::Wall => "wall" },
         "computation_height": CUT_HEIGHT,
         "levels": levels,
         "wall_types": types(wall_types),
