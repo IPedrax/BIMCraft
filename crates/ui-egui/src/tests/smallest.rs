@@ -203,19 +203,6 @@ fn dialog_fits(h: &Harness<BimApp>, modal: &str, labels: &[&str], said: &str) {
     let w = window(least());
     let area = h.ctx.memory(|m| m.area_rect(egui::Id::new(modal))).expect("the dialog is open");
     assert!(w.expand(0.5).contains_rect(area), "{said}: the dialog {area:?} runs off the window {w:?}");
-    {
-        use egui_kittest::kittest::{By, NodeT};
-        for n in h.query_all(By::new()) {
-            let node = n.accesskit_node();
-            if let (Some(r), Some(l)) = (node.bounding_box(), node.label())
-                && r.x0 as f32 >= area.left() - 1.0
-                && r.x1 as f32 <= area.right() + 1.0
-                && r.y1 as f32 >= area.bottom() - 140.0
-            {
-                eprintln!("DBGS area {area:?} y {:.0}..{:.0} {:?} {l}", r.y0, r.y1, node.role());
-            }
-        }
-    }
     for label in labels {
         // (The ribbon behind the dialog may carry the same word.)
         let found: Vec<Rect> = h.get_all_by_label(label).map(|n| n.rect()).filter(|r| r.intersects(area)).collect();
