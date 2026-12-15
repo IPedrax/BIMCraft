@@ -3233,11 +3233,9 @@ fn dark_mode_turns_the_window_and_the_drawing_dark() {
     assert!(!crate::style::dark(), "opening the menu leaves the current theme in place");
     pick(&mut h, Role::RadioButton, "Dark");
     assert!(crate::style::dark() && h.ctx.theme() == egui::Theme::Dark);
-    // Ink light on a dark ground, the grid in the DTG's neutral grey (light on dark, no longer the drawing's blue).
-    let (ground, ink, grid) =
-        (crate::canvas::color(PAPER), crate::canvas::color(Rgb(25, 25, 25)), crate::canvas::color(bimcraft_core::render::GRID));
-    let neutral = grid.b().abs_diff(grid.r()) < 16 && grid.g().abs_diff(grid.r()) < 16;
-    assert!(ground.r() < 40 && ink.r() > 200 && grid.r() > 120 && neutral, "{ground:?} {ink:?} {grid:?}");
+    // Ink light on a dark ground, the grid still blue.
+    let (ground, ink, grid) = (crate::canvas::color(PAPER), crate::canvas::color(Rgb(25, 25, 25)), crate::canvas::color(Rgb(60, 100, 150)));
+    assert!(ground.r() < 40 && ink.r() > 200 && grid.b() > grid.r() + 40, "{ground:?} {ink:?} {grid:?}");
     assert_eq!(crate::style::pal().surface, crate::style::DARK.surface);
     press(&mut h, "Dark Mode");
     pick(&mut h, Role::RadioButton, "Light");
@@ -5314,13 +5312,13 @@ fn the_reading_a_line_paints_the_field_tab_is_on_in_the_accent() {
     let boxes = painted_boxes(&h, crate::style::canvas_pal().accent);
     let idle = painted_text(&h).into_iter().find(|t| t.contains("mm")).expect("the reading");
     assert!(!idle.contains('['), "Idle reads plainly, no box: {idle}");
-    // The active tool's button is filled in the accent too, so the field is counted over what stands before it.
+    assert_eq!(boxes, 0, "no field is in hand");
     key(&mut h, Key::Tab);
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), boxes + 1, "one field in the accent's selection fill");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "one field in the accent's selection fill");
     h.event(Event::Text("500".into()));
     h.run();
     assert!(painted_text(&h).iter().any(|t| t.trim() == "500"), "the typed number is the field's: {:?}", painted_text(&h));
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), boxes + 1, "the pill did not fall back to bare text");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "the pill did not fall back to bare text");
 }
 
 /// The numbers lock the geometry as they are typed: the line is drawn at them, the pointer only sets the angle (a length
@@ -5514,9 +5512,8 @@ fn a_move_reads_and_types_its_distance_in_the_same_pill() {
     let texts = painted_text(&h);
     assert!(texts.iter().any(|t| t.contains("mm")), "the length: {texts:?}");
     assert!(texts.iter().any(|t| t.contains('°')), "the angle: {texts:?}");
-    let before = painted_boxes(&h, crate::style::canvas_pal().accent);
     key(&mut h, Key::Tab);
-    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), before + 1, "the field in hand");
+    assert_eq!(painted_boxes(&h, crate::style::canvas_pal().accent), 1, "the field in hand");
     h.event(Event::Text("1000".into()));
     h.run();
     let texts = painted_text(&h);

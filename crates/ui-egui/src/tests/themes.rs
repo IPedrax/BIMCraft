@@ -1,4 +1,4 @@
-//! Themes: the system's by default, presets (Dracula, Midnight, AMOLED), and an accent, a panel, a canvas and a text colour of the
+//! Themes: the system's by default, presets (DTG, Dracula, Midnight, AMOLED), and an accent, a panel, a canvas and a text colour of the
 //! user's own over any of them, the same in both profiles.
 
 use super::*;
@@ -225,4 +225,85 @@ fn a_new_canvas_colour_draws_a_sections_picture_again_on_it() {
         }
         assert!(still >= 1, "rev {rev}");
     }
+}
+
+/// A fresh installation keeps BIMCraft's blues. DTG is an explicit choice, saved independently of the light or dark mode.
+#[test]
+fn bimcraft_blue_is_the_default_and_dtg_is_opt_in() {
+    for rev in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut h = window(rev, BOX);
+        h.state_mut().use_settings(file.clone());
+        h.run();
+        let light = rgb([0x26, 0x78, 0xDA]);
+        let dark = rgb([0x3A, 0x88, 0xEE]);
+        assert_eq!(pal().accent, if crate::style::dark() { dark } else { light });
+        press(&mut h, "Settings");
+        for (label, accent, is_dark) in [
+            ("Light", light, false),
+            ("Dark", dark, true),
+            ("DTG Light", rgb([0x84, 0x25, 0x13]), false),
+            ("DTG Dark", rgb([0xFF, 0xB4, 0xA5]), true),
+        ] {
+            h.get_by_role_and_label(Role::RadioButton, label).click_accesskit();
+            h.run();
+            assert_eq!((pal().accent, crate::style::dark()), (accent, is_dark), "{label}, rev {rev}");
+        }
+        press(&mut h, "Close");
+        let mut again = window(rev, BOX);
+        again.state_mut().use_settings(file);
+        again.run();
+        assert_eq!(pal().accent, rgb([0xFF, 0xB4, 0xA5]));
+        press(&mut again, "Settings");
+        again.get_by_role_and_label(Role::RadioButton, "Light").click_accesskit();
+        again.run();
+        assert_eq!(pal().accent, light);
+        assert_eq!(again.state().scheme, Scheme::Own);
+    }
+}
+
+/// A selection already on screen follows new colours, including the Family Types diagram alongside the table.
+#[test]
+fn studio_rows_and_preview_follow_custom_colours() {
+    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000]}}"));
+    let selected = |h: &Harness<BimApp>, name: &str| {
+        let at = h.get_by_label(name).rect().center();
+        let tint = pal().select_fill;
+        assert!(
+            h.output().shapes.iter().any(|s| matches!(&s.shape, Shape::Rect(r) if r.fill == tint && r.rect.contains(at))),
+            "{name} should be on {tint:?}"
+        );
+    };
+    click(&mut h, P2(3800.0, 3000.0));
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    press(&mut h, "Edit Family");
+    press(&mut h, "Family Types");
+    press(&mut h, "Depth");
+    selected(&h, "Depth");
+    let before = crate::style::preview_ink().ground;
+    h.state_mut().panel_colour = Some([30, 47, 45]);
+    h.state_mut().accent = Some([196, 141, 255]);
+    h.run();
+    selected(&h, "Depth");
+    let after = crate::style::preview_ink().ground;
+    assert_ne!(before, after);
+    assert!(painted_boxes(&h, after) > 0);
+    press(&mut h, "Cancel");
+    press(&mut h, "Close Family");
+    press(&mut h, "Manage");
+    press(&mut h, "Materials");
+    press(&mut h, "Brick");
+    selected(&h, "Brick");
+    // The selected Pattern controls share the list's readable ink, even with a pale accent.
+    assert!(
+        h.output()
+            .shapes
+            .iter()
+            .any(|s| { matches!(&s.shape, Shape::Text(t) if t.galley.text() == "Pattern" && t.fallback_color == pal().accent_ink) })
+    );
+    h.state_mut().accent = Some([230, 160, 30]);
+    h.run();
+    selected(&h, "Brick");
 }

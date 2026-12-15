@@ -510,7 +510,7 @@ fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Materia
     let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
     row.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, name.as_str()));
     if selected || row.hovered() {
-        ui.painter().rect_filled(rect, 0.0, if selected { crate::style::surface_variant() } else { pal().hover_fill });
+        ui.painter().rect_filled(rect, 0.0, if selected { pal().select_fill } else { pal().hover_fill });
     }
     if selected {
         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(2.0, rect.height())), 0.0, pal().accent);
@@ -549,7 +549,7 @@ fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Materia
         asked.star = Some((name.clone(), !kept));
     }
     let colour = if kept {
-        pal().accent
+        pal().accent_ink
     } else if star.hovered() {
         pal().text
     } else {

@@ -105,7 +105,7 @@ pub struct Settings {
     /// The Compact layout: the bars and palettes flush to the window's edges, not floating cards.
     pub compact: bool,
     pub profile: Profile,
-    /// A preset's colours when dark, and the user's accent.
+    /// The chosen scheme and the user's accent.
     pub scheme: Scheme,
     pub accent: Option<[u8; 3]>,
     /// The user's own panel, canvas and text colours, over any scheme.
@@ -730,11 +730,13 @@ impl BimApp {
                 }
             }
         }
-        // The presets, dark ones: one picked puts the window dark in its colours.
-        for scheme in Scheme::PRESETS {
-            if ui.radio(self.scheme == scheme, scheme.name()).clicked() {
+        let dtg = [(ThemePreference::Light, t("Light")), (ThemePreference::Dark, t("Dark"))]
+            .map(|(theme, mode)| (Scheme::Dtg, theme, format!("{} {mode}", Scheme::Dtg.name())));
+        let dark = Scheme::DARK_PRESETS.map(|s| (s, ThemePreference::Dark, s.name().to_owned()));
+        for (scheme, theme, label) in dtg.into_iter().chain(dark) {
+            if ui.radio(self.scheme == scheme && current.0 == theme, label).clicked() {
                 (self.light_canvas, self.scheme) = (false, scheme);
-                ui.ctx().set_theme(ThemePreference::Dark);
+                ui.ctx().set_theme(theme);
                 ui.ctx().request_repaint();
                 if menu {
                     ui.close();

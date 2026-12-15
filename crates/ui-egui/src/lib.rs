@@ -1692,7 +1692,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
     let (fill, stroke, mut ink) = match (active, r.hovered() && enabled) {
-        (true, _) => (pal().accent, Stroke::new(1.0, pal().accent), style::on_accent()),
+        (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
@@ -1705,7 +1705,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     p.rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
     icons::paint(p, icon, Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(32.0, 32.0)), ink);
     let text = match (active, enabled) {
-        (true, _) => style::on_accent(),
+        (true, _) => pal().accent_ink,
         (false, true) => pal().text,
         (false, false) => pal().muted.gamma_multiply(0.6),
     };
@@ -1737,7 +1737,7 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, label));
     let (fill, stroke, ink) = match (active, r.hovered() && enabled) {
-        (true, _) => (pal().accent, Stroke::new(1.0, pal().accent), style::on_accent()),
+        (true, _) => (pal().select_fill, Stroke::new(1.0, pal().accent), pal().accent_ink),
         (false, true) => (pal().hover_fill, Stroke::new(1.0, pal().hover), pal().icon),
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
@@ -1919,7 +1919,7 @@ fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Respo
 
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
 /// `room`: points kept clear left of the label (an icon's) and right of it (a close button's). `pill` draws it as one option of
-/// the library's segmented control, in its accent variant: a round pill, the open one solid accent, on a track the caller paints.
+/// the library's segmented control, a round pill with the active view on the selection tint, on a track the caller paints.
 fn tab_button_with(
     ui: &mut Ui,
     label: &str,
@@ -1938,7 +1938,7 @@ fn tab_button_with(
     let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
         (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
         (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
-        (false, true, _) => (pal().accent, Stroke::NONE, style::on_accent()),
+        (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
         (false, false, true) if pill => (track_tint().gamma_multiply(0.6), Stroke::NONE, pal().text),
         (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
         (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
@@ -2024,7 +2024,7 @@ fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(32.0, 30.0), Sense::click());
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, open, label));
     let (fill, ink) = match (open, r.hovered()) {
-        (true, _) => (pal().accent, style::on_accent()),
+        (true, _) => (pal().select_fill, pal().accent_ink),
         (false, true) => (pal().hover_fill, pal().icon),
         (false, false) => (Color32::TRANSPARENT, pal().icon),
     };
@@ -8394,7 +8394,7 @@ impl BimApp {
                             ui.painter(),
                             Icon::FamilyEditor,
                             icon,
-                            if sheet == self.front { style::on_accent() } else { pal().icon },
+                            if sheet == self.front { pal().accent_ink } else { pal().icon },
                         );
                         r.on_hover_text(tf("Family document: {}", &[doc]))
                     }
@@ -8412,13 +8412,7 @@ impl BimApp {
                     if c.hovered() {
                         ui.painter().rect_filled(x, 3.0, pal().hover_fill);
                     }
-                    let ink = if sheet == self.front {
-                        style::on_accent()
-                    } else if c.hovered() {
-                        pal().text
-                    } else {
-                        pal().muted
-                    };
+                    let ink = if c.hovered() || sheet == self.front { pal().text } else { pal().muted };
                     let d = 3.5;
                     for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
                         ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));

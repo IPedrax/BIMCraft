@@ -1,7 +1,7 @@
 //! Look and feel: a lean desktop tool, light or dark (the system's theme until one is picked on the View tab).
 //! A dark app bar on top; under it the view, and over it the ribbon, the Options Bar, the palettes and the status bar as
 //! cards: rounded, a hairline border and a soft shadow, `GAP` off the edges and each other (the Floating layout), or the
-//! same pieces flush and square (Compact). One coral accent (the ACPV DTG tertiary) for the active tool, selection and focus; IBM Plex for the
+//! same pieces flush and square (Compact). One blue accent for the active tool, selection and focus; IBM Plex for the
 //! lettering; the icons are drawn in `icons.rs`.
 //! A dark interface may keep the drawing canvas light; canvas painters use `canvas_dark`, chrome uses `dark`. The user's own panel,
 //! canvas and text colours go over any of it, what is read on them stepped until it reads (`with_ground`, `with_text`).
@@ -63,6 +63,63 @@ const fn rgb(c: u32) -> Color32 {
 }
 
 pub const LIGHT: Palette = Palette {
+    accent: rgb(0x2678DA),
+    accent_ink: rgb(0x2064B5),
+    hover: rgb(0x5B9BE6),
+    select_fill: rgb(0xD6E6FA),
+    hover_fill: rgb(0xE2EAF6),
+    text: rgb(0x262A32),
+    muted: rgb(0x636873),
+    icon: rgb(0x3A404C),
+    panel: rgb(0xFAFBFC),
+    bar: rgb(0xECEEF2),
+    control: rgb(0xE0E3E9),
+    border: rgb(0xD0D4DC),
+    error: rgb(0xCC2020),
+    context: rgb(0x15803D),
+    context_fill: rgb(0xDCFCE7),
+    on_context: rgb(0xFFFFFF),
+    surface: rgb(0xFFFFFF),
+    desk: rgb(0xD4D4D4),
+    app_bar: rgb(0x343840),
+    app_bar_text: rgb(0xE6EAF2),
+    app_bar_muted: rgb(0xBEC3CB),
+    app_bar_hover: rgb(0x4A4F59),
+    shadow: Color32::from_rgba_premultiplied(9, 10, 12, 46),
+};
+
+/// The light palette where the drawing paints on its white paper: a deeper hover stroke (3.3:1 on the paper; the interface's is 2.9:1)
+/// and a deeper selection tint, so a glance tells hover from selection. The interface keeps [`LIGHT`]'s tints, the drawing alone has these.
+pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: rgb(0xBFD8F7), ..LIGHT };
+
+pub const DARK: Palette = Palette {
+    accent: rgb(0x3A88EE),
+    accent_ink: rgb(0x89B8F5),
+    hover: rgb(0x60A5FA),
+    select_fill: rgb(0x2A466E),
+    hover_fill: rgb(0x363D4A),
+    text: rgb(0xDEE2E8),
+    muted: rgb(0xA2A8B3),
+    icon: rgb(0xCFD4DB),
+    panel: rgb(0x272B34),
+    bar: rgb(0x2F343E),
+    control: rgb(0x3A404C),
+    border: rgb(0x3F4552),
+    error: rgb(0xF87171),
+    context: rgb(0x4ADE80),
+    context_fill: rgb(0x14341F),
+    on_context: rgb(0x0F1F16),
+    surface: rgb(0x1E2229),
+    desk: rgb(0x2A2E35),
+    app_bar: rgb(0x1C1F26),
+    app_bar_text: rgb(0xE6EAF2),
+    app_bar_muted: rgb(0x9FA5B1),
+    app_bar_hover: rgb(0x343A46),
+    shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
+};
+
+/// The optional ACPV DTG scheme. The drawing keeps its own canvas palette in every scheme.
+pub const DTG_LIGHT: Palette = Palette {
     accent: rgb(0x842513),
     accent_ink: rgb(0x842513),
     hover: rgb(0xA43C28),
@@ -88,11 +145,7 @@ pub const LIGHT: Palette = Palette {
     shadow: Color32::from_rgba_premultiplied(0, 0, 0, 46),
 };
 
-/// The light palette where the drawing paints on its white paper: a deeper hover stroke (3.3:1 on the paper; the interface's is 2.9:1)
-/// and a deeper selection tint, so a glance tells hover from selection. The interface keeps [`LIGHT`]'s tints, the drawing alone has these.
-pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0xA43C28), select_fill: rgb(0xCFCFCF), ..LIGHT };
-
-pub const DARK: Palette = Palette {
+pub const DTG_DARK: Palette = Palette {
     accent: rgb(0xFFB4A5),
     accent_ink: rgb(0xFFB4A5),
     hover: rgb(0xFFDAD3),
@@ -193,23 +246,25 @@ pub const AMOLED: Palette = Palette {
     ..DARK
 };
 
-/// The colours a user picks over the profile's own: one of the presets (dark ones), or the profile's light and dark.
+/// Both profiles start in BIMCraft blue. DTG has a light and a dark palette, the other presets are dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheme {
     #[default]
     Own,
+    Dtg,
     Dracula,
     Midnight,
     Amoled,
 }
 
 impl Scheme {
-    pub const PRESETS: [Scheme; 3] = [Scheme::Dracula, Scheme::Midnight, Scheme::Amoled];
+    pub const DARK_PRESETS: [Scheme; 3] = [Scheme::Dracula, Scheme::Midnight, Scheme::Amoled];
 
     /// Its name, which is its label too: names, so never translated.
     pub fn name(self) -> &'static str {
         match self {
             Scheme::Own => "Own",
+            Scheme::Dtg => "DTG",
             Scheme::Dracula => "Dracula",
             Scheme::Midnight => "Midnight",
             Scheme::Amoled => "AMOLED",
@@ -220,6 +275,7 @@ impl Scheme {
     pub fn code(self) -> &'static str {
         match self {
             Scheme::Own => "own",
+            Scheme::Dtg => "dtg",
             Scheme::Dracula => "dracula",
             Scheme::Midnight => "midnight",
             Scheme::Amoled => "amoled",
@@ -227,14 +283,15 @@ impl Scheme {
     }
 
     pub fn from_code(code: &str) -> Option<Scheme> {
-        [Scheme::Own].into_iter().chain(Scheme::PRESETS).find(|s| s.code() == code)
+        [Scheme::Own, Scheme::Dtg].into_iter().chain(Scheme::DARK_PRESETS).find(|s| s.code() == code)
     }
 }
 
-/// The colours a frame is drawn in: the profile's own, light or dark, or the scheme picked when dark (the presets are dark ones),
-/// with the user's own panel, text and accent colours over them when there are some.
+/// Apply the user's panel, text and accent colours over the chosen scheme.
 pub fn palette(dark: bool, look: Look) -> Palette {
     let base = match (dark, look.scheme) {
+        (false, Scheme::Dtg) => DTG_LIGHT,
+        (true, Scheme::Dtg) => DTG_DARK,
         (true, Scheme::Dracula) => DRACULA,
         (true, Scheme::Midnight) => MIDNIGHT,
         (true, Scheme::Amoled) => AMOLED,
@@ -306,23 +363,31 @@ fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 
     (0..=20).map(|i| mix(from, to, i as f32 / 20.0)).find(|c| grounds.iter().all(|g| contrast(*c, *g) >= least)).unwrap_or(to)
 }
 
-/// Black or white, whichever reads more on `ground`: one of the two always holds 4.5:1 on it (4.58:1 at worst).
-/// The library's `--md-sys-color-surface-variant`: what a picked row or item is tinted with, as the Studio dialogs tint theirs.
-pub fn surface_variant() -> Color32 {
-    if dark() { rgb(0x4C4546) } else { rgb(0xEBE0E1) }
-}
-
-/// The library's `--md-sys-color-on-surface-variant`: the lettering on [`surface_variant`].
-pub fn on_surface_variant() -> Color32 {
-    if dark() { rgb(0xCFC4C5) } else { rgb(0x4C4546) }
-}
-
-/// What is drawn on a solid `accent` fill (the tool in use, the open tab): white on the light themes' tertiary, dark on the dark
-/// ones' pale coral, whichever holds more contrast.
+/// Readable lettering on a solid primary button, even with a custom accent.
 pub fn on_accent() -> Color32 {
     ink_on(pal().accent)
 }
 
+/// The Family Types diagram uses shades of the current surface. Keep its top face lighter
+/// than its sides even when a custom panel colour reverses the theme's contrast.
+pub(crate) struct PreviewInk {
+    pub ground: Color32,
+    pub grid: Color32,
+    pub edge: Color32,
+    pub top: Color32,
+    pub left: Color32,
+    pub right: Color32,
+}
+
+pub(crate) fn preview_ink() -> PreviewInk {
+    let p = pal();
+    let ground = mix(p.surface, p.accent_ink, 0.045);
+    let shade = |amount| mix(ground, p.text, amount);
+    let (top, right) = if ink_on(ground) == Color32::WHITE { (0.28, 0.09) } else { (0.09, 0.28) };
+    PreviewInk { ground, grid: p.muted, edge: shade(0.75), top: shade(top), left: shade(0.18), right: shade(right) }
+}
+
+/// Black or white, whichever reads more on `ground`: one of the two always holds 4.5:1 on it (4.58:1 at worst).
 fn ink_on(ground: Color32) -> Color32 {
     if contrast(Color32::BLACK, ground) >= contrast(Color32::WHITE, ground) { Color32::BLACK } else { Color32::WHITE }
 }
@@ -558,7 +623,7 @@ pub struct Look {
     /// The cards sit flush and square (Compact) rather than floating.
     pub compact: bool,
     pub profile: Profile,
-    /// A preset's colours when dark, and the user's accent.
+    /// The chosen scheme and the user's accent.
     pub scheme: Scheme,
     pub accent: Option<[u8; 3]>,
     /// The user's own colours over any scheme: the cards' ground, the drawing's, and the lettering.
@@ -824,14 +889,11 @@ mod tests {
     #[test]
     fn what_is_read_holds_its_contrast_on_what_it_sits_on_in_both_themes() {
         let mut fails = Vec::new();
-        let mut looks: Vec<(String, Palette, bool)> = vec![("light".into(), LIGHT, false), ("dark".into(), DARK, true)];
-        for s in Scheme::PRESETS {
-            looks.push((s.name().into(), palette(true, Look { scheme: s, ..Look::default() }), true));
-        }
         let look = |scheme: Scheme| Look { scheme, ..Look::default() };
+        let bases = [(false, Scheme::Own), (true, Scheme::Own), (false, Scheme::Dtg), (true, Scheme::Dtg)];
+        let bases = bases.into_iter().chain(Scheme::DARK_PRESETS.map(|s| (true, s)));
+        let mut looks: Vec<_> = bases.clone().map(|(dark, s)| (format!("{s:?}, dark {dark}"), palette(dark, look(s)), dark)).collect();
         // An accent of every kind on every ground: a pale yellow, a dark navy, a mid grey, pure red.
-        let bases = [(false, Scheme::Own), (true, Scheme::Own)];
-        let bases = bases.into_iter().chain(Scheme::PRESETS.map(|s| (true, s)));
         for accent in [[255, 255, 0], [0, 17, 51], [128, 128, 128], [255, 0, 0]] {
             for (dark, scheme) in bases.clone() {
                 let name = format!("{accent:?} over {scheme:?}, dark {dark}");
@@ -875,6 +937,7 @@ mod tests {
                 rows.extend(grounds.iter().map(|ground| (what, ink, *ground, least)));
             }
             rows.extend([
+                ("primary button lettering", on_accent(), p.accent, 4.5),
                 ("lettering on the open contextual tab", p.on_context, p.context, 4.5),
                 ("an inactive contextual tab's lettering", p.context, p.context_fill, 4.5),
                 ("a caption button's focus ring and glyph", p.app_bar_text, p.app_bar_hover, 3.0),
@@ -890,12 +953,11 @@ mod tests {
         assert!(fails.is_empty(), "{fails:#?}");
     }
 
-    /// The plain Light interface keeps its tints: the ribbon's pressed buttons, the open view tab and the selected rows draw
-    /// `select_fill`, `hover` and `accent_ink`, here the ACPV DTG tertiary for the accent and a neutral grey, no longer the coral tint, for what is picked.
-    /// Only the drawing asked for deeper ones, and those are `CANVAS_LIGHT`'s.
+    /// The plain Light interface keeps the tints it has always had: the ribbon's pressed buttons, the open view tab and the selected
+    /// rows draw `select_fill`, `hover` and `accent_ink`. Only the drawing asked for deeper ones, and those are `CANVAS_LIGHT`'s.
     #[test]
     fn the_light_interface_keeps_its_tints() {
-        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x842513), rgb(0xA43C28), rgb(0xDCDCDC)));
+        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x2064B5), rgb(0x5B9BE6), rgb(0xD6E6FA)));
     }
 
     /// What the drawing paints on its paper, from the canvas's palette: what a click would pick (hover) and what is picked are

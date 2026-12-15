@@ -499,14 +499,14 @@ impl BimApp {
                 // Named apart from the ribbon's Schedules and the tree's Families, for screen readers and tests.
                 let what = tf("List {}", &[name]);
                 let font = TextStyle::Small.resolve(ui.style()).clone();
-                let text = on.then(|| ui.painter().layout_no_wrap(name.to_string(), font, crate::style::on_accent()));
+                let text = on.then(|| ui.painter().layout_no_wrap(name.to_string(), font, pal().text));
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
                 r.widget_info(|| WidgetInfo::selected(WidgetType::Button, tab.ready(), on, &what));
                 let p = ui.painter();
                 let fill = if on {
-                    pal().accent
+                    pal().select_fill
                 } else if r.hovered() && tab.ready() {
                     pal().hover_fill
                 } else {
@@ -517,14 +517,14 @@ impl BimApp {
                     p.rect_stroke(rect, 4.0, crate::style::focus_ring(), StrokeKind::Inside);
                 }
                 let ink = match (on, tab.ready()) {
-                    (true, _) => crate::style::on_accent(),
+                    (true, _) => pal().accent_ink,
                     (false, true) => pal().icon,
                     (false, false) => pal().muted.gamma_multiply(0.6),
                 };
                 let icon = Rect::from_center_size(rect.left_center() + vec2(13.0, 0.0), vec2(16.0, 16.0));
                 icons::paint(p, tab.icon(), icon, ink);
                 if let Some(g) = text {
-                    p.galley(rect.left_center() + vec2(24.0, -g.size().y / 2.0), g, crate::style::on_accent());
+                    p.galley(rect.left_center() + vec2(24.0, -g.size().y / 2.0), g, pal().accent_ink);
                 }
                 let r = if tab.ready() { r.on_hover_text(&what) } else { r.on_hover_text(t("Coming in a later version")) };
                 if r.clicked() {
@@ -808,40 +808,26 @@ impl BimApp {
                 Some(s) => self.browser_sel.contains(s) || (self.browser_sel.len() <= 1 && node.on),
                 None => node.on,
             };
-            // The picked row: the card's own colour inside, its border and its text the accent.
-            let picked_look = ui.visuals().selection;
-            {
-                let v = ui.visuals_mut();
-                v.selection.bg_fill = pal().surface;
-                v.selection.stroke = Stroke::new(1.0, pal().accent_ink);
-            }
-            let r = {
+            let r = if let Some(drag) = node.drag.clone() {
+                // The row senses the drag from the start: one widget with one id and one
+                // accessibility node, so a press and release still opens the schedule.
+                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+                r.dnd_set_drag_payload(drag);
+                if ui.ctx().is_being_dragged(r.id)
+                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
                 {
-                    if let Some(drag) = node.drag.clone() {
-                        // The row senses the drag from the start: one widget with one id and one
-                        // accessibility node, so a press and release still opens the schedule.
-                        let r = ui
-                            .add(egui::Button::selectable(on, text).sense(Sense::click_and_drag()))
-                            .on_hover_cursor(egui::CursorIcon::Grab);
-                        r.dnd_set_drag_payload(drag);
-                        if ui.ctx().is_being_dragged(r.id)
-                            && let Some(pointer) = ui.ctx().pointer_interact_pos()
-                        {
-                            let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
-                            let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
-                            let pad = vec2(6.0, 3.0);
-                            let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
-                            p.rect_filled(frame, 3.0, pal().surface);
-                            p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
-                            p.galley(frame.min + pad, galley, pal().text);
-                        }
-                        r
-                    } else {
-                        ui.selectable_label(on, text)
-                    }
+                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+                    let pad = vec2(6.0, 3.0);
+                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+                    p.rect_filled(frame, 3.0, pal().surface);
+                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                    p.galley(frame.min + pad, galley, pal().text);
                 }
+                r
+            } else {
+                ui.selectable_label(on, text)
             };
-            ui.visuals_mut().selection = picked_look;
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let row_clicked = if node.drag.is_some() {

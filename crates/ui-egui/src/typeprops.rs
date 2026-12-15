@@ -302,7 +302,7 @@ impl Table<'_> {
         Frame::new().inner_margin(Margin { left: 0, right: 0, top: 12, bottom: 2 }).show(self.ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(t(name)).font(semibold(14.0)).color(pal().accent));
+            ui.label(RichText::new(t(name)).font(semibold(14.0)).color(pal().accent_ink));
             if !about.is_empty() {
                 ui.add(Label::new(RichText::new(t(about)).color(pal().muted).small()).wrap());
             }

@@ -291,34 +291,28 @@ fn preview(ed: &mut FamilyEditor, ui: &mut Ui) {
 /// 280 by 294 drawing, fitted to `rect`): the faces in three greys, the grid under it cut by the box's edges.
 fn box_view(ui: &mut Ui, rect: Rect, size: [f32; 3]) {
     let [w, d, h] = size;
-    let dark = ui.visuals().dark_mode;
-    let (grid, edge, left, right, top, wash) = if dark {
-        (0xFF76656B_u32, 0xFFBCA7AF_u32, 0xFF58464E_u32, 0xFF493943_u32, 0xFF69535D_u32, 0xFF2B2327_u32)
-    } else {
-        (0xFFBCAEB0, 0xFF75696A, 0xFFDED2D3, 0xFFC9B9BB, 0xFFEEE6E5, 0xFFFAF7F7)
-    };
-    let rgb = |v: u32| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    let crate::style::PreviewInk { ground, grid, edge, top, left, right } = crate::style::preview_ink();
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, 4.0, rgb(wash));
+    painter.rect_filled(rect, 4.0, ground);
     let fit = (196.0 / (w + d)).min(137.0 / ((w + d) * 0.54 + h));
     let origin = (140.0 - (w - d) * fit / 2.0, 148.0 + (w + d) * fit * 0.27 + h * fit / 2.0);
     // The drawing's 280 by 294 box, as large as the rect lets it be, in its middle.
     let k = (rect.width() / 280.0).min(rect.height() / 294.0);
     let at = rect.center() - vec2(140.0, 147.0) * k;
     let project = |[x, y, z]: [f32; 3]| at + vec2(origin.0 + (x - y) * fit, origin.1 - ((x + y) * 0.54 + z) * fit) * k;
-    let lines = Stroke::new(0.5 * k.max(1.0), rgb(grid).gamma_multiply(0.45));
+    let lines = Stroke::new(0.5 * k.max(1.0), grid.gamma_multiply(0.45));
     for i in -1..=5 {
         let (x, y) = (i as f32 * w / 4.0, i as f32 * d / 4.0);
         painter.line_segment([project([x, -d * 0.35, 0.0]), project([x, d * 1.23, 0.0])], lines);
         painter.line_segment([project([-w * 0.33, y, 0.0]), project([w * 1.22, y, 0.0])], lines);
     }
-    let outline = Stroke::new(1.15, rgb(edge));
+    let outline = Stroke::new(1.15, edge);
     for (fill, face) in [
         (right, [[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, 0.0, h], [0.0, 0.0, h]]),
         (left, [[0.0, 0.0, 0.0], [0.0, d, 0.0], [0.0, d, h], [0.0, 0.0, h]]),
         (top, [[0.0, 0.0, h], [w, 0.0, h], [w, d, h], [0.0, d, h]]),
     ] {
-        painter.add(egui::Shape::convex_polygon(face.iter().map(|&p| project(p)).collect(), rgb(fill), outline));
+        painter.add(egui::Shape::convex_polygon(face.iter().map(|&p| project(p)).collect(), fill, outline));
     }
 }
 
@@ -601,14 +595,13 @@ fn row(
     // Revit marks an instance parameter's: what is typed is the value a new instance starts with.
     let label = if p.instance { format!("{name} {}", t("(default)")) } else { name.clone() };
     let selected = types_dialog.selected.as_deref() == Some(name.as_str());
-    // The picked row is tinted across the table with the library's surface variant, its name in the lettering on it, and has the
-    // accent's bar at the table's left edge, as tall as the row with the room round it.
+    // The picked row shares the selection tint and lettering of the other lists, with a bar on the left.
     let ground = ui.painter().add(egui::Shape::Noop);
     let name_cell = cell(ui, NAME_W, |ui| {
         ui.add_space(NAME_INDENT);
         // Its name is lettering on the row, picked by a click: no button's outline round it.
         let text = RichText::new(label);
-        let text = if selected { text.color(crate::style::on_surface_variant()) } else { text };
+        let text = if selected { text.color(pal().accent_ink) } else { text };
         ui.add(egui::Label::new(text).selectable(false).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand)
     });
     if selected {
@@ -618,7 +611,7 @@ fn row(
         let width = right - left;
         let tall = ui.spacing().interact_size.y + 11.0;
         let band = Rect::from_min_size(pos2(left, r.center().y - tall / 2.0), vec2(width, tall));
-        ui.painter().set(ground, egui::epaint::RectShape::filled(band, 0.0, crate::style::surface_variant()));
+        ui.painter().set(ground, egui::epaint::RectShape::filled(band, 0.0, pal().select_fill));
         let bar = Rect::from_min_max(pos2(left, band.top()), pos2(left + 2.0, band.bottom()));
         ui.painter().rect_filled(bar, 0.0, pal().accent);
     }

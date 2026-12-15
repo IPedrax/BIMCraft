@@ -60,10 +60,6 @@ pub(crate) const INK: Rgb = Rgb(25, 25, 25);
 pub(crate) const FAINT: Rgb = Rgb(120, 120, 120);
 /// How far apart a pattern's lines are in a [`Swatch`], px.
 const SWATCH_GAP: f64 = 6.0;
-/// A grid's colour in a drawing. The window shows it in a neutral grey instead (`canvas::color`); a sheet and an export keep it.
-pub const GRID: Rgb = Rgb(60, 100, 150);
-/// The Project Base Point's and the Survey Point's colour in a drawing; the window shows it in grey too (`canvas::color`).
-pub const ORIGIN: Rgb = Rgb(40, 80, 170);
 /// A reference plane's line in plan.
 pub(crate) const REFERENCE_PLANE: Rgb = Rgb(70, 140, 90);
 /// A mass's outline, dashed.
@@ -9404,7 +9400,7 @@ fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2, view: Option<G
 /// triangle in it, as Revit draws them. Annotation-sized, and no element's, so never picked.
 pub(crate) fn origin_marks(d: &mut Drawing, m: &Model, shows: impl Fn(&str) -> bool, to: impl Fn([f64; 3]) -> Option<P2>) {
     const R: f32 = 9.0;
-    const BLUE: Rgb = ORIGIN;
+    const BLUE: Rgb = Rgb(40, 80, 170);
     let ring = |c: (f32, f32)| -> Vec<(f32, f32)> {
         (0..40)
             .map(|i| {

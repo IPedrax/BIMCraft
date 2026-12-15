@@ -156,8 +156,9 @@ impl Modal {
     /// The dialog's width, and its height between its own least and the room it has, the body scrolling past that.
     fn fit(&self, ui: &mut Ui, room: Vec2) {
         ui.set_width(self.width.min((room.x - FRAME_MARGIN).max(120.0)));
-        // The Studio dialogs' buttons are white with a hairline on the white window, not the grey of the ribbon's.
+        // Buttons share the dialog surface. egui also uses the selection stroke as the lettering on a selected control.
         ui.visuals_mut().widgets.inactive.weak_bg_fill = pal().surface;
+        ui.visuals_mut().selection.stroke.color = pal().accent_ink;
         // Their buttons are 32 high with 11 of padding, and their fields as tall.
         ui.spacing_mut().interact_size.y = 32.0;
         ui.spacing_mut().button_padding = vec2(11.0, 6.0);
@@ -214,7 +215,7 @@ impl Modal {
         if let Some(icon) = self.icon {
             let tile = Rect::from_min_size(egui::pos2(bar.left(), bar.center().y - TILE / 2.0), vec2(TILE, TILE));
             ui.painter().rect_filled(tile, 5.0, pal().select_fill);
-            crate::icons::paint(ui.painter(), icon, tile.shrink(6.0), pal().accent);
+            crate::icons::paint(ui.painter(), icon, tile.shrink(6.0), pal().accent_ink);
             text.min.x = tile.right() + 11.0;
         }
         // From the left, beside the icon, as the Studio dialogs set it.
@@ -451,8 +452,7 @@ pub(crate) fn soft_line() -> egui::Color32 {
     pal().border.lerp_to_gamma(pal().surface, 0.5)
 }
 
-/// A dialog's main button (OK, Create, Done): the accent solid with its lettering on it, as the library's filled button is; the
-/// others beside it stay white with a hairline.
+/// The primary button uses the solid accent. Secondary buttons keep the dialog surface and a hairline border.
 pub(crate) fn primary<'a>(text: impl Into<String>) -> egui::Button<'a> {
     egui::Button::new(RichText::new(text.into()).color(crate::style::on_accent()).strong()).fill(pal().accent)
 }
