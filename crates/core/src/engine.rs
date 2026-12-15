@@ -941,10 +941,20 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // An array's items held to it: gone ones leave places, moved ones move or respace it.
+                    crate::array::keep(self, &before)?;
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
+                    }
+                    // A sheet's title block is its sheet type's: placed, changed or taken off as the command changed either.
+                    let unkept = crate::sheet::title_blocks_unkept(&self.model, &before);
+                    if !unkept.is_empty() {
+                        crate::sheet::keep_title_blocks(self.model_mut(), &unkept);
+                        if !self.model.library_in_step() {
+                            self.model_mut().sync_library();
+                        }
                     }
                 }
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file

@@ -1,7 +1,8 @@
-//! Select Title Block, as Revit's New Sheet dialog and its Title Block tool: the project's title block families' types and
-//! None, and Load… for a family file. For New Sheet, OK makes a sheet with the one picked (`sheet {title_block}`); for the
-//! Title Block button (TB) on an open sheet, OK puts it there in place of the one it has, or takes it off
-//! (`title_block {sheet, type}`).
+//! Select Title Block, as Revit's New Sheet dialog and its Title Block tool: the project's sheet types, each with the title
+//! block it names (the one with none among them), then each type of a title block family no sheet type names yet, and Load…
+//! for a family file. For New Sheet, OK makes a sheet of the sheet type picked (`sheet {type}`), or of a new one with the
+//! title block picked (`sheet {title_block}`); for the Title Block button (TB) on an open sheet, OK gives it that sheet type
+//! (`modify {type}`, or `title_block {sheet, type}`), and so that title block and paper.
 
 use bimcraft_core::model::{Id, Model};
 use egui::{Context, Id as UiId, RichText, ScrollArea};
@@ -11,11 +12,19 @@ use crate::lang::t;
 use crate::popup::Modal;
 use crate::{BimApp, Sheet};
 
-/// The dialog: for a new sheet (`sheet` none) or the sheet given, and the choice picked: `Family: Type`, or none for None.
+/// What Select Title Block picks: one of the project's sheet types, or a title block type (`Family: Type`) no sheet type
+/// names yet, which OK makes a sheet type of.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Pick {
+    SheetType(String),
+    TitleBlock(String),
+}
+
+/// The dialog: for a new sheet (`sheet` none) or the sheet given, and what is picked.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SelectTitleBlock {
     pub(crate) sheet: Option<Id>,
-    pub(crate) picked: Option<String>,
+    pub(crate) picked: Option<Pick>,
 }
 
 /// Each type of each of the project's title block families, as `Family: Type`, in the order they are listed.
@@ -23,15 +32,43 @@ pub(crate) fn choices(m: &Model) -> Vec<String> {
     m.families.iter().filter(|(_, f)| f.is_title_block()).flat_map(|(n, f)| f.types.keys().map(move |t| format!("{n}: {t}"))).collect()
 }
 
+/// What the dialog lists: each sheet type with the title block it names (none for none), then the title block types no
+/// sheet type names.
+fn listed(m: &Model) -> Vec<(Pick, String)> {
+    let named: Vec<String> = m.types.sheet.values().filter_map(|t| t.title_block.as_ref().map(ToString::to_string)).collect();
+    let types = m.types.sheet.iter().map(|(n, ty)| {
+        let shown = match &ty.title_block {
+            Some(tb) => format!("{n}  ({tb})"),
+            None => n.clone(),
+        };
+        (Pick::SheetType(n.clone()), shown)
+    });
+    let loose = choices(m).into_iter().filter(|c| !named.contains(c)).map(|c| (Pick::TitleBlock(c.clone()), c));
+    types.chain(loose).collect()
+}
+
 impl BimApp {
-    /// Select Title Block, for sheet `sheet` (picked on the one it has) or for a new sheet (picked on the first, which a
-    /// project with none makes the Default Title Block of).
+    /// Select Title Block, for sheet `sheet` (picked on its sheet type) or for a new sheet (picked on the first title block).
     pub(crate) fn open_select_title_block(&mut self, sheet: Option<Id>) {
         let m = &self.session.model;
-        let all = choices(m);
         let picked = match sheet {
-            Some(id) => m.title_block_on(id).map(|(_, a)| format!("{}: {}", a.family, a.type_name)),
-            None => all.first().cloned().or_else(|| Some(String::new())),
+            Some(id) => m.sheet_type(id).map(|(n, _)| Pick::SheetType(n.clone())),
+            // The first with a title block: a sheet type's, else one no sheet type names yet, else the first sheet type.
+            None => {
+                let all = listed(m);
+                let titled = m.types.sheet.iter().find(|(_, t)| t.title_block.is_some()).map(|(n, _)| Pick::SheetType(n.clone()));
+                // Of those no sheet type names, one of the standard's paper first.
+                let standard = bimcraft_core::model::paper(m.standard().default_sheet_size());
+                let on_standard = |c: &str| {
+                    c.split_once(": ").and_then(|(f, t)| m.families.get(f).and_then(|f| f.paper(t))).is_some_and(|p| Some(p) == standard)
+                };
+                let loose = all
+                    .iter()
+                    .filter(|(p, _)| matches!(p, Pick::TitleBlock(_)))
+                    .min_by_key(|(p, _)| !matches!(p, Pick::TitleBlock(c) if on_standard(c)))
+                    .map(|(p, _)| p.clone());
+                titled.or(loose).or_else(|| all.first().map(|(p, _)| p.clone()))
+            }
         };
         self.select_title_block = Some(SelectTitleBlock { sheet, picked });
     }
@@ -49,27 +86,17 @@ impl BimApp {
     /// Select Title Block, while it's open.
     pub(crate) fn select_title_block_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.select_title_block.take() else { return };
-        let all = choices(&self.session.model);
+        let all = listed(&self.session.model);
         let (mut ok, mut cancel, mut load) = (false, false, false);
         let title = if d.sheet.is_some() { t("Title Block") } else { t("New Sheet") };
         let r = Modal::new(UiId::new("select-title-block"), title).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(t("Select titleblocks:")).strong());
+                ui.label(RichText::new(t("Select a sheet type:")).strong());
                 ScrollArea::vertical().id_salt("title-block-choices").max_height(260.0).show(ui, |ui| {
-                    // A project with none yet: the Default Title Block, made as the sheet is.
-                    if all.is_empty() && d.sheet.is_none() {
-                        let is = d.picked.as_deref() == Some("");
-                        if ui.selectable_label(is, t("Default Title Block")).clicked() {
-                            d.picked = Some(String::new());
+                    for (pick, shown) in &all {
+                        if ui.selectable_label(d.picked.as_ref() == Some(pick), shown).clicked() {
+                            d.picked = Some(pick.clone());
                         }
-                    }
-                    for c in &all {
-                        if ui.selectable_label(d.picked.as_ref() == Some(c), c).clicked() {
-                            d.picked = Some(c.clone());
-                        }
-                    }
-                    if ui.selectable_label(d.picked.is_none(), t("None")).clicked() {
-                        d.picked = None;
                     }
                 });
                 let tip = t("Load Family: a title block family saved as a .bimf file");
@@ -95,24 +122,30 @@ impl BimApp {
             self.select_title_block = Some(d);
             return;
         }
-        let which = match &d.picked {
-            None => json!("none"),
-            Some(c) if c.is_empty() => serde_json::Value::Null,
-            Some(c) => json!(c),
+        let Some(pick) = d.picked.clone() else {
+            self.status = crate::Status { text: t("Pick a sheet type").into(), error: true };
+            self.select_title_block = Some(d);
+            return;
         };
-        match d.sheet {
-            Some(sheet) => {
-                if self.run("title_block", json!({"sheet": sheet, "type": which})).is_none() {
-                    self.select_title_block = Some(d);
-                }
-            }
-            None => {
-                let p = if which.is_null() { json!({}) } else { json!({"title_block": which}) };
+        let done = match (d.sheet, pick) {
+            (Some(sheet), Pick::SheetType(n)) => self.run("modify", json!({"id": sheet, "type": n})).is_some(),
+            (Some(sheet), Pick::TitleBlock(c)) => self.run("title_block", json!({"sheet": sheet, "type": c})).is_some(),
+            (None, pick) => {
+                let p = match pick {
+                    Pick::SheetType(n) => json!({"type": n}),
+                    Pick::TitleBlock(c) => json!({"title_block": c}),
+                };
                 match self.run("sheet", p).and_then(|made| made["id"].as_u64()) {
-                    Some(id) => self.open_sheet(Sheet::Paper(id)),
-                    None => self.select_title_block = Some(d),
+                    Some(id) => {
+                        self.open_sheet(Sheet::Paper(id));
+                        true
+                    }
+                    None => false,
                 }
             }
+        };
+        if !done {
+            self.select_title_block = Some(d);
         }
     }
 }

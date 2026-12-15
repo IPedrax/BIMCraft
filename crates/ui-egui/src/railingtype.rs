@@ -727,8 +727,7 @@ impl BimApp {
                     edit.pick = (edit.pick != Some(HostPick::Remove)).then_some(HostPick::Remove);
                 }
                 let tip = msg!("Finish: stop editing the hosts");
-                let finished =
-                    crate::inked_button(ui, Icon::Check, msg!("Finish"), false, tip, Some(crate::style::pal().context)).clicked();
+                let finished = crate::finish_button(ui, msg!("Finish"), tip).clicked();
                 self.railing_hosts = (!finished).then_some(edit);
                 if finished {
                     self.selection = vec![edit.railing];

@@ -48,6 +48,8 @@ pub struct Copies {
     pub symbols: Vec<Symbol>,
     pub connectors: Vec<Connector>,
     pub nested: Vec<NestedInstance>,
+    /// A group of the family's for each all of whose symbols are copied: of the same name (its type), its symbols the copies.
+    pub groups: Vec<crate::family::groups::Group>,
     pub dimensions: Vec<FamilyDimension>,
     /// The place in the family's dimensions of what each of `dimensions` copies.
     pub dimensions_of: Vec<usize>,
@@ -84,6 +86,17 @@ impl Copies {
             DimRef::Point(f, l, s) => DimRef::Point(m(f)?, m(l)?, s),
             DimRef::Line(g, face) => DimRef::Line(m(g)?, face),
             DimRef::LinePoint(g, s) => DimRef::LinePoint(m(g)?, s),
+            DimRef::Symbol(g, line, edge, 0) => DimRef::Symbol(
+                m(g)?,
+                match line {
+                    Some(l) => Some(m(l)?),
+                    None => None,
+                },
+                edge,
+                0,
+            ),
+            // A copy brings a group's symbols, so a dimension to a generated item has no matching copy.
+            DimRef::Symbol(..) => return None,
         })
     }
 }
@@ -159,7 +172,20 @@ impl Family {
         }
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
-            out.symbols.push(Symbol { id: 0, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });
+            let guid = out.renew(s.guid);
+            let mut copy = Symbol { id: 0, guid, ..s.clone() };
+            // A region's sketch lines new too, so a dimension to one of them follows the copy.
+            for l in copy.fill.iter_mut().flat_map(|f| &mut f.sketch) {
+                (l.id, l.guid) = (0, out.renew(l.guid));
+            }
+            out.symbols.push(copy);
+        }
+        // A group all of whose symbols are copied: another of its name, of the copies.
+        for g in &self.groups {
+            let mapped: Option<Vec<Guid>> = g.symbols.iter().map(|s| out.guids.get(s).copied()).collect();
+            if let Some(symbols) = mapped {
+                out.groups.push(crate::family::groups::Group { guid: Guid::new(), name: g.name.clone(), symbols });
+            }
         }
         for &i in &copying.connectors {
             let Some(c) = self.connectors.get(i) else { continue };

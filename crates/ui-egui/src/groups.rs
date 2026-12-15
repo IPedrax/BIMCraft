@@ -346,16 +346,12 @@ impl BimApp {
                 }
             }
             let tip = msg!("Finish: the group's type becomes what it now is, and every group of it changes with it");
-            if crate::inked_button(ui, Icon::Check, msg!("Finish Edit Group"), false, tip, Some(crate::style::pal().context)).clicked()
-                && self.run("finish_group", json!({})).is_some()
-            {
+            if crate::finish_button(ui, msg!("Finish Edit Group"), tip).clicked() && self.run("finish_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }
             let tip = msg!("Cancel: the group and everything else as it was when the edit began");
-            if crate::inked_button(ui, Icon::Close, msg!("Cancel Edit Group"), false, tip, Some(crate::style::pal().error)).clicked()
-                && self.run("cancel_group", json!({})).is_some()
-            {
+            if crate::cancel_button(ui, msg!("Cancel Edit Group"), tip).clicked() && self.run("cancel_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }
@@ -440,13 +436,13 @@ impl BimApp {
     /// The members Place Detail Group would put at `at` in view `view`.
     pub(crate) fn group_at(&self, m: &Model, view: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// The members Place Model Group would put at `at` on level `level`.
     pub(crate) fn model_group_at(&self, m: &Model, level: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_model_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// Place Detail Group's Options Bar: the type it places.

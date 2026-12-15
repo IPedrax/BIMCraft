@@ -75,7 +75,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
         // A group's members are elements of their own, with their own lines.
-        Element::DetailGroup(_) | Element::ModelGroup(_) => Vec::new(),
+        Element::DetailGroup(_) | Element::ModelGroup(_) | Element::Array(_) => Vec::new(),
         Element::RepeatingDetail(r) => r.members(m).iter().flat_map(|e| element_lines(m, e)).collect(),
         Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map_or_else(Vec::new, |l| {
             l.runs.iter().flat_map(|r| path(&r.ring(), true)).chain(l.pads.iter().flat_map(|p| path(&p.ring, true))).collect()
@@ -188,15 +188,15 @@ pub fn sketch_lines(
 
 /// A turn around the target line's midpoint, then the shortest translation onto the reference.
 /// Parallel lines pointing in opposite directions do not cause a half turn.
-pub(crate) struct Placement {
+pub struct Placement {
     pub(crate) about: P2,
-    pub(crate) angle: f64,
+    pub angle: f64,
     pub(crate) by: P2,
 }
 
 impl Placement {
-    pub(crate) fn new(reference: Line, line: Line) -> Result<Self, String> {
-        if reference.0.dist(reference.1) <= TOL || line.0.dist(line.1) <= TOL {
+    pub fn new(reference: Line, line: Line) -> Result<Self, String> {
+        if reference.0.dist(reference.1) <= 1e-6 || line.0.dist(line.1) <= 1e-6 {
             return Err("align: a reference or target line has no length".into());
         }
         let (u, v) = ((reference.1 - reference.0).unit(), (line.1 - line.0).unit());
@@ -222,9 +222,14 @@ impl Placement {
         Ok(p)
     }
 
-    pub(crate) fn map(&self, q: P2) -> P2 {
+    /// Apply the motion in model coordinates before any rounding for storage.
+    pub fn point(&self, q: P2) -> P2 {
         let (s, c) = self.angle.to_radians().sin_cos();
         let d = q - self.about;
-        crate::commands::micron(self.about + P2(d.0 * c - d.1 * s, d.0 * s + d.1 * c) + self.by)
+        self.about + P2(d.0 * c - d.1 * s, d.0 * s + d.1 * c) + self.by
+    }
+
+    pub(crate) fn map(&self, q: P2) -> P2 {
+        crate::commands::micron(self.point(q))
     }
 }

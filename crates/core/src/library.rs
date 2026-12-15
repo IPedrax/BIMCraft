@@ -750,6 +750,7 @@ impl Model {
                 "ceiling" => self.types.ceiling.remove(name).is_some(),
                 "railing" => self.types.railing.remove(name).is_some(),
                 "room" => self.types.room.remove(name).is_some(),
+                "sheet" => self.types.sheet.remove(name).is_some(),
                 "stair" => self.types.stair.remove(name).is_some(),
                 "ramp" => self.types.ramp.remove(name).is_some(),
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
@@ -804,6 +805,7 @@ impl Model {
                 "ceiling" => mv(&mut self.types.ceiling, from, to),
                 "railing" => mv(&mut self.types.railing, from, to),
                 "room" => mv(&mut self.types.room, from, to),
+                "sheet" => mv(&mut self.types.sheet, from, to),
                 "stair" => mv(&mut self.types.stair, from, to),
                 "ramp" => mv(&mut self.types.ramp, from, to),
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
@@ -906,6 +908,7 @@ impl Model {
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
+        add(Kind::Type("sheet".into()), &mut t.sheet.keys());
         add(Kind::Type("stair".into()), &mut t.stair.keys());
         add(Kind::Type("ramp".into()), &mut t.ramp.keys());
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
@@ -1086,7 +1089,7 @@ impl Model {
         }
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
-            add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
+            add(&mut out, "sketch line", "family", n, f.sketch_lines().map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
@@ -1441,7 +1444,7 @@ impl Model {
         }
         for f in self.families.values_mut() {
             f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
+            f.sketch_lines_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
@@ -1671,6 +1674,8 @@ impl crate::model::Element {
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
             Element::ModelGroup(g) => f(&Kind::ModelGroup, &mut g.type_name),
+            Element::Array(a) if a.host.is_some() => {}
+            Element::Array(a) => f(if a.detail { &Kind::DetailGroup } else { &Kind::ModelGroup }, &mut a.group_type),
             Element::RepeatingDetail(r) => f(&Kind::DetailGroup, &mut r.type_name),
             Element::FilledRegion(r) => {
                 f(&Kind::FilledRegionType, &mut r.type_name);
@@ -1702,8 +1707,8 @@ impl crate::model::Element {
                     f(&Kind::ElevationType, t);
                 }
             }
-            // Neither the built-in one nor none is an entry of the library.
-            Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
+            // A sheet of no type (a file of 22 before it is given one) names none.
+            Element::Sheet(sh) if !sh.type_name.is_empty() => f(&Kind::Type(category), &mut sh.type_name),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
                     f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
@@ -1808,6 +1813,10 @@ impl Model {
                 f(&Kind::Material, &mut section.material);
             }
         }
+        // A sheet type's title block is a type of a title block family.
+        for tb in t.sheet.values_mut().filter_map(|x| x.title_block.as_mut()) {
+            family_and_type(&mut tb.family, &mut tb.type_name, f);
+        }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
             if let Some(floor) = &mut r.floor {
@@ -1877,9 +1886,6 @@ impl Model {
                 f(&Kind::Picture, &mut tx.image);
             }
         }
-        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
-            f(&Kind::Picture, &mut l.image);
-        }
         for vf in self.view_filters.values_mut() {
             rules_refs(&mut [], &mut vf.rules, f);
         }
@@ -1948,11 +1954,6 @@ impl Model {
             {
                 if let Some(family) = &mut heading.family {
                     f(&Kind::Family, &mut family.family);
-                }
-            }
-            if let Some(block) = &mut definition.title_block {
-                for logo in &mut block.logos {
-                    f(&Kind::Picture, &mut logo.image);
                 }
             }
         }
@@ -2085,9 +2086,10 @@ impl PartOwner {
 
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
-    let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
+    let symbols_were: Vec<Guid> = f.symbols.iter().map(|x| x.guid).collect();
+    let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-    f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
+    f.sketch_lines_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
@@ -2103,9 +2105,18 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
-    // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+    // Groups and dimensions follow their parts when a copied family gets new GUIDs.
+    let symbols = moved(&symbols_were, f.symbols.iter().map(|x| x.guid).collect());
+    if !symbols.is_empty() {
+        for g in f.groups.iter_mut().flat_map(|g| &mut g.symbols) {
+            if let Some((_, new)) = symbols.iter().find(|(old, _)| old == g) {
+                *g = *new;
+            }
+        }
+    }
     let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    parts.extend(moved(&lines_were, f.sketch_lines().map(|l| l.guid).collect()));
+    parts.extend(symbols);
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);
     }

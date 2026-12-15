@@ -316,6 +316,22 @@ impl BimApp {
         if let Some(id) = action.as_deref().filter(|id| crate::shortcuts::is_snap_override(id)) {
             return self.execute_action(ctx, id);
         }
+        // Create Group, Array and Ungroup, on the symbols selected (`groups.rs`).
+        if matches!(self.typed.as_str(), "GP" | "AR" | "UG")
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.sketch.is_none()
+        {
+            let said = match self.typed.as_str() {
+                "GP" => ed.create_group().err(),
+                "AR" => ed.array_start().err(),
+                _ => ed.ungroup(),
+            };
+            if let Some(e) = said {
+                self.status = crate::Status { text: e, error: true };
+            }
+            return true;
+        }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
@@ -331,6 +347,15 @@ impl BimApp {
         {
             s.trim_tool();
             ed.views.aligning = None;
+            return true;
+        }
+        // And in the plan, on the symbols' lines.
+        if self.typed == "TR"
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.adaptive.is_none()
+            && ed.views.shown == Some(bimcraft_core::family::views::Which::Plan)
+        {
+            ed.corner_start();
             return true;
         }
         // Aligned Dimension and Align there too (F7).

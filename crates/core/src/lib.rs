@@ -7,6 +7,9 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod array;
+#[cfg(test)]
+mod array_tests;
 pub mod assets;
 #[cfg(test)]
 mod assets_tests;
@@ -114,6 +117,8 @@ mod family_blend_tests;
 mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
+#[cfg(test)]
+mod family_group_tests;
 #[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
@@ -377,8 +382,6 @@ mod timber;
 mod title_block_family_tests;
 #[cfg(test)]
 mod title_block_sheet_tests;
-pub mod title_starters;
-pub mod titleblock;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

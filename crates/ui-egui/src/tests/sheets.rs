@@ -1,40 +1,44 @@
-//! A sheet drawn with no title block is a choice of its Title Block, beside the built-in one and the project's, not a
-//! separate drawing path.
+//! Sheets in the desktop: their Properties (the built-in parameters, Scale read only, the sheet type and so the title block and
+//! its paper), viewports on them, and schedules dragged onto them.
 use super::*;
 
 #[test]
-fn a_sheets_size_and_orientation_are_chosen_from_dropdowns_and_custom_takes_numbers() {
-    // A sheet with a title block is on its type's paper: Size and Orientation are a sheet's of none, as Revit's.
-    let mut h = harness("sheet {\"size\": \"A4\"}", 0.25, crate::style::Profile::BimCraft);
-    let titled = ids(&h, "sheet")[0];
-    h.state_mut().open_sheet(Sheet::Paper(titled));
-    h.run();
-    assert!(h.query_by_role_and_label(Role::ComboBox, "Size").is_none(), "its title block type's paper");
-    let mut h = harness("sheet {\"size\": \"A4\", \"title_block\": \"none\"}", 0.25, crate::style::Profile::BimCraft);
+fn a_sheets_properties_are_its_built_in_parameters_its_scale_read_only_and_its_paper_its_title_blocks() {
+    let script = format!("{}\nsheet {{\"title_block\": \"Test Title Block: A4 Portrait\"}}", title_block_family());
+    let mut h = harness(&script, 0.25, crate::style::Profile::BimCraft);
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
-    assert_eq!(combo_value(&h, "Size"), "A4");
-    assert_eq!(combo_value(&h, "Orientation"), "Landscape");
-    assert!(h.query_by_role_and_label(Role::TextInput, "Size").is_none(), "Size is a choice, not a typed string");
-
-    choose(&mut h, "Size", "A3");
-    assert_eq!(field(&h, sheet, "size"), json!("A3"));
-    choose(&mut h, "Orientation", "Portrait");
-    assert_eq!(field(&h, sheet, "orientation"), json!("portrait"));
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(297.0, 420.0)));
-    choose(&mut h, "Orientation", "Landscape");
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(420.0, 297.0)));
-
-    choose(&mut h, "Size", "Custom…");
-    type_into(&mut h, "Width", "500");
+    // No Size or Orientation of its own: the title block type's paper.
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "Size").is_none() && h.query_by_role_and_label(Role::ComboBox, "Orientation").is_none()
+    );
+    assert_eq!(h.state().session.model.sheet_paper(sheet), Some(P2(210.0, 297.0)));
+    for (label, name, value) in [
+        ("Created By", "created_by", "A. Bell"),
+        ("Approved By", "approved_by", "K. Lee"),
+        ("Revision", "revision", "B"),
+        ("Date", "date", "2026-12-14"),
+    ] {
+        h.get_by_role_and_label(Role::TextInput, label).scroll_to_me();
+        h.run();
+        type_into(&mut h, label, value);
+        key(&mut h, Key::Enter);
+        assert_eq!(field(&h, sheet, name), json!(value), "{label}");
+    }
+    // Scale is worked out, shown and not typed; Scale Override is what it shows when given.
+    assert!(h.query_by_role_and_label(Role::TextInput, "Scale").is_none(), "Scale is read only");
+    h.get_by_role_and_label(Role::TextInput, "Scale Override").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Scale Override", "NTS");
     key(&mut h, Key::Enter);
-    assert_eq!(field(&h, sheet, "size"), json!("500 x 297"));
-    type_into(&mut h, "Height", "400");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, sheet, "size"), json!("500 x 400"));
-    choose(&mut h, "Orientation", "Portrait");
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(400.0, 500.0)));
+    assert_eq!(field(&h, sheet, "scale"), json!("NTS"));
+    let said = bimcraft_core::family::title_block::lettered(&h.state().session.model, sheet).unwrap();
+    assert!(said.iter().any(|t| t == "NTS") && said.iter().any(|t| t == "A. Bell"), "{said:?}");
+    // Its title block is a parameter read only, the sheet type's: no picker, no buttons here.
+    assert!(h.query_by_label("Test Title Block: A4 Portrait").is_some(), "the title block shown");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Title Block").is_none(), "read only");
+    assert!(h.query_by_label("Select Title Block…").is_none(), "no picker in the sheet's Properties");
 }
 
 #[test]
@@ -74,34 +78,38 @@ fn a_viewport_turns_in_properties_and_by_rotate() {
 }
 
 #[test]
-fn a_sheets_title_block_is_shown_and_set_to_none_in_properties_in_both_profiles_and_every_look() {
+fn a_sheets_type_selector_swaps_its_sheet_type_and_so_its_title_block_in_both_profiles_and_every_look() {
     for profile in crate::style::Profile::ALL {
         for (theme, light_canvas) in
             [(egui::ThemePreference::Light, false), (egui::ThemePreference::Dark, false), (egui::ThemePreference::Dark, true)]
         {
-            let mut h = harness("sheet {}", 0.25, profile);
+            let script = format!(
+                "{}\ntype {{\"category\": \"sheet\", \"name\": \"Large\", \"title_block\": \"Test Title Block: A1\"}}\nsheet {{\"title_block\": \"Test Title Block: A3\"}}",
+                title_block_family()
+            );
+            let mut h = harness(&script, 0.25, profile);
             let sheet = ids(&h, "sheet")[0];
             h.state_mut().open_sheet(Sheet::Paper(sheet));
             h.ctx.set_theme(theme);
             h.state_mut().light_canvas = light_canvas;
             h.run();
-            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"));
-            h.get_by_role_and_label(Role::ComboBox, "Title Block").scroll_to_me();
-            h.run();
-            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("Default Title Block: A3"));
-            choose(&mut h, "Title Block", "None");
+            assert_eq!(field(&h, sheet, "title_block"), json!("Test Title Block: A3"));
+            assert!(h.query_by_label("Test Title Block: A3").is_some(), "its Title Block group says which");
+            press(&mut h, "Type Selector");
+            press(&mut h, "Large");
+            assert_eq!(field(&h, sheet, "title_block"), json!("Test Title Block: A1"), "{profile:?}");
+            assert_eq!(h.state().session.model.sheet_paper(sheet), Some(P2(841.0, 594.0)));
+            press(&mut h, "Type Selector");
+            press(&mut h, bimcraft_core::model::SHEET_TYPE);
             assert_eq!(field(&h, sheet, "title_block"), Value::Null, "{profile:?}");
             assert!(h.state().session.model.title_block_on(sheet).is_none());
-            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("None"));
-            choose(&mut h, "Title Block", "Default Title Block: A3");
-            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"), "{profile:?}");
         }
     }
 }
 
 /// The middle of sheet `id`'s paper, in paper mm.
 fn paper_centre(h: &Harness<BimApp>, id: Id) -> P2 {
-    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(id).unwrap().size).unwrap();
+    let size = h.state().session.model.sheet_paper(id).unwrap();
     P2(size.0 / 2.0, size.1 / 2.0)
 }
 
@@ -190,14 +198,14 @@ fn a_schedule_let_go_off_the_paper_or_with_no_sheet_open_places_nothing() {
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
-    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    let size = h.state().session.model.sheet_paper(sheet).unwrap();
     drag_schedule(&mut h, "Room Schedule", P2(size.0 / 2.0, -40.0));
     assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
 }
 
 #[test]
 fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
-    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let mut h = app(&format!("{BOX}\n{}\nsheet {{\"name\": \"Plans\", \"title_block\": \"Test Title Block: A3\"}}", title_block_family()));
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -226,7 +234,7 @@ fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
 
 #[test]
 fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
-    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let mut h = app(&format!("{BOX}\n{}\nsheet {{\"name\": \"Plans\", \"title_block\": \"Test Title Block: A3\"}}", title_block_family()));
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -255,7 +263,7 @@ fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
     // A3: the first schedule goes a quarter of the paper in, leaving room for the second at its top right.
-    let paper = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    let paper = h.state().session.model.sheet_paper(sheet).unwrap();
     let start = P2(paper.0 * 0.25, paper.1 * 0.25);
     h.state_mut().run("place", json!({"sheet": sheet, "view": "Room Schedule", "at": [start.0, start.1]})).unwrap();
     h.run();

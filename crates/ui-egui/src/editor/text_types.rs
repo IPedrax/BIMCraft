@@ -110,18 +110,17 @@ impl FamilyEditor {
 
 /// A text's or a label's Type Selector, as the project's Properties has one: what it is (Text, Label) over its type, a
 /// click listing the family's text types; the one picked, if one was.
-fn type_selector(ui: &mut Ui, what: &str, current: &str, names: &[String]) -> Option<String> {
+pub(super) fn type_selector(ui: &mut Ui, icon: crate::icons::Icon, what: &str, current: &str, names: &[String]) -> Option<String> {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Type Selector")));
     let p = ui.painter();
     p.rect(rect, 3.0, pal().surface, Stroke::new(1.0, if r.hovered() { pal().hover } else { pal().border }), StrokeKind::Inside);
     let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));
     p.rect_filled(swatch, 2.0, pal().bar);
-    crate::icons::paint(p, crate::icons::Icon::Text, swatch.shrink(8.0), pal().icon);
+    crate::icons::paint(p, icon, swatch.shrink(8.0), pal().icon);
     let x = swatch.right() + 10.0;
     p.text(egui::pos2(x, rect.top() + 16.0), Align2::LEFT_CENTER, what, FontId::proportional(13.0), pal().text);
-    let below = if current.is_empty() { t("Family lettering") } else { current };
-    p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, below, FontId::proportional(12.5), pal().muted);
+    p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, current, FontId::proportional(12.5), pal().muted);
     let c = egui::pos2(rect.right() - 14.0, rect.center().y);
     p.add(Shape::convex_polygon(vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)], pal().icon, Stroke::NONE));
     if r.has_focus() {
@@ -148,7 +147,8 @@ impl BimApp {
         let Some(y) = ed.symbols.get(i) else { return };
         let what = if ed.is_label(i) || y.value.contains('{') { t("Label") } else { t("Text") };
         let names: Vec<String> = ed.text_types.keys().cloned().collect();
-        if let Some(name) = type_selector(ui, what, &y.text_type.clone(), &names) {
+        let current = if y.text_type.is_empty() { t("Family lettering") } else { &y.text_type };
+        if let Some(name) = type_selector(ui, crate::icons::Icon::Text, what, current, &names) {
             ed.put_on_text_type(&[i], &name);
         }
         let mut edit = false;

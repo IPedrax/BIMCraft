@@ -281,3 +281,19 @@ fn the_families_categories_are_listed_alphabetically_by_their_names() {
     let at = |name: &str| names.iter().position(|n| n == name);
     assert!(matches!((at("Washbasin"), at("WC")), (Some(a), Some(b)) if a < b), "case aside: {names:?}");
 }
+
+#[test]
+fn title_block_families_are_listed_under_title_blocks_with_their_types() {
+    let mut h = app(&title_block_family());
+    press(&mut h, "List Families");
+    // Under Title Blocks, not among the component families: the group, the family in it, its types in that.
+    let group = h.get_by_label("Title Blocks").rect();
+    let family = h.get_by_label("Test Title Block").rect();
+    assert!(family.left() > group.left() && family.top() > group.top(), "the family under Title Blocks: {group:?} {family:?}");
+    h.get_by_label("Test Title Block").click_accesskit();
+    h.run();
+    for ty in ["A1", "A3", "A4 Portrait"] {
+        let row = h.get_by_label(ty).rect();
+        assert!(row.left() > family.left() && row.top() > family.top(), "{ty} under its family");
+    }
+}
