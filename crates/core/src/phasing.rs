@@ -936,7 +936,7 @@ mod tests {
         let r = run(&mut s, "template", json!({"name": "Survey", "from": 100000}));
         assert_eq!(
             r["controls"],
-            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid"])
+            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
         );
         assert_eq!(
             (r["phase"].clone(), r["phase_filter"].clone(), r["options"].clone()),
@@ -1015,7 +1015,8 @@ mod tests {
         let walls = phased_house(&mut s);
         run(&mut s, "sheet", json!({"name": "Plans"}));
         run(&mut s, "place", json!({"sheet": "A101", "view": "Level 1"}));
-        let (sheet, vp) = (100006, 100007);
+        // The sheet, its title block and the viewport.
+        let (sheet, vp) = (100006, 100008);
         let colour = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();
             let pm = tiny_skia::Pixmap::decode_png(&crate::render::png(&d).unwrap()).unwrap();

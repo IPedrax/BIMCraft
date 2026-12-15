@@ -36,6 +36,26 @@ pub fn handles(ends: [P2; 2], live: Option<usize>, view: &View, pal: &Palette) -
     Painted { shape, pieces, skipped: 0 }
 }
 
+/// Squares at any number of grips (a framing system's eight), `live` the one held.
+pub fn at(grips: &[P2], live: Option<usize>, view: &View, pal: &Palette) -> Painted {
+    let size = (view.width as f32, view.height as f32);
+    let px: Vec<(f32, f32)> = grips.iter().map(|p| view.px(*p)).collect();
+    let (mut shape, mut pieces) = (Shape::new(), 0);
+    if px.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return Painted { shape, pieces, skipped: 0 };
+    }
+    for (k, &(x, y)) in px.iter().enumerate() {
+        let square = [(x - HALF, y - HALF), (x + HALF, y - HALF), (x + HALF, y + HALF), (x - HALF, y + HALF)];
+        if !reaches(&square, size, 0.0) {
+            continue;
+        }
+        shape = shape.fill(points(&square), if live == Some(k) { pal.accent } else { pal.paper });
+        shape = shape.stroke_with(points(&square), true, WIDTH, LineCap::Butt, pal.accent);
+        pieces += 2;
+    }
+    Painted { shape, pieces, skipped: 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

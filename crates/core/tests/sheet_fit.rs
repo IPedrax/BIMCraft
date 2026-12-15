@@ -85,8 +85,14 @@ mod tests {
         assert!(placed.get("warning").is_none(), "{placed}");
         // A drawing area 200 mm wide: seen horizontally, the picture 379 mm wide at 1 : 200 takes 1 : 500 to fit it.
         let mut s = building(60000.0, 40000.0);
-        s.execute("title_block", &json!({"name": "Area", "drawing_area": [[25, 60], [225, 280]]})).unwrap();
-        s.execute("sheet", &json!({"number": "A102", "size": "A3", "title_block": "Area"})).unwrap();
+        s.execute(
+            "family",
+            &json!({"name": "Area", "category": "title_block", "types": {"A3": {}},
+                "parameters": [{"name": "Sheet Width", "kind": "length", "value": 420}, {"name": "Sheet Height", "kind": "length", "value": 297}],
+                "options": {"drawing_area": [[25, 60], [225, 280]]}}),
+        )
+        .unwrap();
+        s.execute("sheet", &json!({"number": "A102", "title_block": "Area: A3"})).unwrap();
         let placed = s.execute("place", &json!({"sheet": "A102", "view": "{3D}", "elevation": 0, "azimuth": -45})).unwrap();
         assert_eq!(placed["scale"], 500.0, "{placed}");
         let at = placed["at"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();

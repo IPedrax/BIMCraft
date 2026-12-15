@@ -51,6 +51,8 @@ pub fn label(c: Category) -> &'static str {
         Category::Window => "Window",
         // Not offered in New Family: Rune has no editor for paper symbols yet (#600 drew it in egui).
         Category::Annotation => "Generic Annotation",
+        // Not offered either: a title block is a paper family too.
+        Category::TitleBlock => "Title Block",
     }
 }
 

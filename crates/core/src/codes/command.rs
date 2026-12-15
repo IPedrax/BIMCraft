@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
+use super::checks::{RoomAreaStatus, RoomRules};
 use super::{
     BuildingCode, Codes, Discipline, Kind, Layer, ORDER, Site, Source, find, layered, own_name, resolve_in, section_def, sections,
 };
@@ -908,5 +909,6 @@ pub(crate) fn code_check(s: &mut Session, p: &Value) -> R {
         count += findings.len();
         out.push(json!({"id": id, "category": e.category(), "findings": findings}));
     }
-    Ok(json!({"elements": out, "count": count}))
+    let rooms = m.rules::<RoomRules>();
+    Ok(json!({"elements": out, "count": count, "room_area": RoomAreaStatus::of(m, &rooms)}))
 }

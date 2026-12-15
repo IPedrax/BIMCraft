@@ -671,30 +671,30 @@ fn the_discipline_tabs_speak_portuguese_and_spanish_and_leave_no_english() {
 }
 
 #[test]
-fn the_electrical_tab_loads_the_arei_symbols_on_request_and_only_once() {
+fn the_electrical_tab_loads_the_iec_60617_symbols_on_request_and_only_once() {
     let mut h = app(BOX);
     // A new project doesn't come with them.
-    assert!(!h.state().session.model.families.contains_key("Switch, single-pole"));
+    assert!(!h.state().session.model.families.contains_key("Switch (IEC 60617)"));
     press(&mut h, "Electrical");
-    press(&mut h, "Load AREI Symbols");
+    press(&mut h, "Load IEC 60617 Symbols");
     let families = |h: &Harness<BimApp>| h.state().session.model.families.clone();
     let loaded = families(&h);
-    assert!(loaded.contains_key("Switch, single-pole") && loaded.contains_key("Socket, protective contact"));
+    assert!(loaded.contains_key("Switch (IEC 60617)") && loaded.contains_key("Socket (IEC 60617)"));
     assert!(!h.state().status.error, "{}", h.state().status.text);
     // Again changes nothing, and the Device tool lists the symbols of its kinds.
-    press(&mut h, "Load AREI Symbols");
+    press(&mut h, "Load IEC 60617 Symbols");
     assert_eq!(families(&h), loaded);
     press(&mut h, "Device");
     press(&mut h, "Type Selector");
-    assert!(h.query_by_label("Switch, single-pole: Standard").is_some());
+    assert!(h.query_by_label("Switch (IEC 60617): Single-pole").is_some());
     assert!(h.query_by_label("Cooker: Standard").is_none(), "a cooker is not a device");
     // And one placed on the plan is a component of its family.
-    h.get_by_label("Switch, single-pole: Standard").scroll_to_me();
+    h.get_by_label("Switch (IEC 60617): Single-pole").scroll_to_me();
     h.run();
-    press(&mut h, "Switch, single-pole: Standard");
+    press(&mut h, "Switch (IEC 60617): Single-pole");
     click(&mut h, P2(2000.0, 2000.0));
     let placed = ids(&h, "component");
-    assert_eq!(field(&h, placed[0], "family"), json!("Switch, single-pole"));
+    assert_eq!(field(&h, placed[0], "family"), json!("Switch (IEC 60617)"));
 }
 
 /// A plan with a box of walls, a ceiling luminaire, an outlet and a switch.
@@ -957,6 +957,8 @@ fn a_panel_schedule_is_in_the_browser_and_place_view_puts_it_on_a_sheet() {
     assert!(h.query_by_label("Panel Schedules").is_some());
     press(&mut h, "View");
     press(&mut h, "Sheet");
+    // New Sheet: the title block picked, the project's first.
+    press(&mut h, "OK");
     press(&mut h, "View");
     press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Panel Schedule: QD-1");
@@ -1004,4 +1006,127 @@ fn the_panel_schedule_edits_its_circuits_in_place_and_marks_slots_as_spares_and_
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
     assert_eq!(circuit_of(&h, circuit).map(|c| c.number), Some(1));
+}
+
+/// A box with IEC 60617's symbols loaded and two switches placed, and a bed: what Label Position's keys are tried on.
+fn symbols(h: &Harness<BimApp>) -> (Id, Id, Id) {
+    let comps = ids(h, "component");
+    let family = |id: Id| match h.state().session.model.elements.get(id) {
+        Some(Element::Component(c)) => c.family.clone(),
+        _ => String::new(),
+    };
+    let switches: Vec<Id> = comps.iter().copied().filter(|id| family(*id) == "Switch (IEC 60617)").collect();
+    let bed = comps.iter().copied().find(|id| family(*id) == "Bed").expect("a bed");
+    (switches[0], switches[1], bed)
+}
+
+const SYMBOLS: &str = r#"symbol_set {"set": "iec60617", "names": "en"}
+component {"family": "Switch (IEC 60617)", "type": "Single-pole", "at": [2000, 2000], "params": {"Show Circuit": true, "Circuit": "C1"}}
+component {"family": "Switch (IEC 60617)", "type": "Single-pole", "at": [4000, 2000], "params": {"Label Position": -7}}
+component {"family": "Bed", "type": "900 x 2000", "at": [6000, 3000]}"#;
+
+fn label_position(h: &Harness<BimApp>, id: Id) -> Value {
+    field(h, id, "params")["Label Position"].clone()
+}
+
+fn ctrl_space(h: &mut Harness<BimApp>) {
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Space);
+    h.run();
+}
+
+#[test]
+fn ctrl_space_steps_a_symbols_label_round_right_above_left_below_one_undo_step_a_press() {
+    let mut h = app(&format!("{BOX}\n{SYMBOLS}"));
+    let (switch, _, _) = symbols(&h);
+    assert_eq!(label_position(&h, switch), Value::Null, "the family's default, right");
+    h.state_mut().selection = vec![switch];
+    h.run();
+    let steps = h.state().session.history().len();
+    for (press, want) in [1, 2, 3, 0].into_iter().enumerate() {
+        ctrl_space(&mut h);
+        assert_eq!(label_position(&h, switch), json!(want));
+        assert_eq!(h.state().session.history().len(), steps + press + 1, "one undo step a press");
+        assert_eq!(h.state().session.history().last(), Some(&"Label Position"));
+    }
+    assert_eq!(field(&h, switch, "angle"), json!(0.0), "not turned");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(label_position(&h, switch), json!(3));
+}
+
+#[test]
+fn space_steps_the_labels_only_where_it_would_do_nothing_else() {
+    let mut h = app(&format!("{BOX}\n{SYMBOLS}"));
+    let (a, b, _) = symbols(&h);
+    // Two symbols, not dragged: Space has no flip and no turn for them, so it steps both labels in one undo step. A value out
+    // of the four (-7) counts round from where it falls, Above.
+    h.state_mut().selection = vec![a, b];
+    h.run();
+    let steps = h.state().session.history().len();
+    key(&mut h, Key::Space);
+    assert_eq!((label_position(&h, a), label_position(&h, b)), (json!(1), json!(2)));
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    // One symbol alone: Space turns it, as it turns any component, and leaves the label.
+    h.state_mut().selection = vec![a];
+    h.run();
+    key(&mut h, Key::Space);
+    assert_eq!(field(&h, a, "angle"), json!(90.0));
+    assert_eq!(label_position(&h, a), json!(1));
+    assert_eq!(h.state().session.history().last(), Some(&"Rotate"));
+}
+
+#[test]
+fn with_a_wall_selected_space_flips_and_ctrl_space_steps_the_symbols_label() {
+    let mut h = app(&format!("{BOX}\n{SYMBOLS}"));
+    let (switch, _, _) = symbols(&h);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![wall, switch];
+    h.run();
+    key(&mut h, Key::Space);
+    assert_eq!(h.state().session.history().last(), Some(&"Flip"));
+    assert_eq!(label_position(&h, switch), Value::Null, "Space flips the wall and leaves the label");
+    let wall_before = element_json(&h.state().session.model, wall);
+    ctrl_space(&mut h);
+    assert_eq!(h.state().session.history().last(), Some(&"Label Position"));
+    assert_eq!(label_position(&h, switch), json!(1));
+    assert_eq!(element_json(&h.state().session.model, wall), wall_before, "Ctrl+Space leaves the wall");
+}
+
+#[test]
+fn ctrl_space_leaves_components_without_a_label_position_alone() {
+    let mut h = app(&format!("{BOX}\n{SYMBOLS}"));
+    let (switch, _, bed) = symbols(&h);
+    let bed_before = element_json(&h.state().session.model, bed);
+    h.state_mut().selection = vec![bed];
+    h.run();
+    let steps = h.state().session.history().len();
+    ctrl_space(&mut h);
+    assert_eq!(h.state().session.history().len(), steps, "nothing to step");
+    h.state_mut().selection = vec![bed, switch];
+    h.run();
+    ctrl_space(&mut h);
+    assert_eq!(label_position(&h, switch), json!(1));
+    assert_eq!(element_json(&h.state().session.model, bed), bed_before);
+    // Space on the bed alone is the quarter turn it was.
+    h.state_mut().selection = vec![bed];
+    h.run();
+    let steps = h.state().session.history().len();
+    key(&mut h, Key::Space);
+    assert_eq!(field(&h, bed, "angle"), json!(90.0), "one bed alone turns, as before");
+    assert_eq!(h.state().session.history().len(), steps + 1);
+}
+
+#[test]
+fn space_while_placing_a_symbol_still_turns_it() {
+    let mut h = app(&format!("{BOX}\n{SYMBOLS}"));
+    let (switch, _, _) = symbols(&h);
+    h.state_mut().selection = vec![switch];
+    tool(&mut h, "Component");
+    let steps = h.state().session.history().len();
+    key(&mut h, Key::Space);
+    assert_eq!(h.state().component_angle, 90.0);
+    assert_eq!(h.state().session.history().len(), steps, "nothing changed in the model");
+    ctrl_space(&mut h);
+    assert_eq!(h.state().session.history().len(), steps, "Ctrl+Space is Modify's");
+    assert_eq!(label_position(&h, switch), Value::Null);
 }

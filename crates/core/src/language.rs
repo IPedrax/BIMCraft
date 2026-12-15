@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn words_come_in_the_projects_language() {
         let pt = Language::Portuguese;
-        assert_eq!([pt.word("Level"), pt.word("UP"), pt.word("SCALE AS INDICATED")], ["Nível", "SOBE", "ESCALA CONFORME INDICADO"]);
+        assert_eq!([pt.word("Level"), pt.word("UP"), pt.word("AS INDICATED")], ["Nível", "SOBE", "INDICADA"]);
         assert_eq!(Language::English.word("Level"), "Level");
         assert_eq!(pt.word("Id"), "Id", "a word with no translation stays");
         assert_eq!(pt.find("tabela de ambientes", &["Room Schedule", "Door Schedule"]), Some("Room Schedule"));
@@ -189,8 +189,8 @@ mod tests {
     fn dutch_words_and_locales_are_project_language() {
         let nl = Language::Dutch;
         assert_eq!((nl.code(), nl.label()), ("nl", "Nederlands"));
-        assert_eq!([nl.word("Level"), nl.word("UP"), nl.word("Room Schedule")], ["Niveau", "OMHOOG", "Ruimtelijst"]);
-        assert_eq!(nl.find("DEURENLIJST", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
+        assert_eq!([nl.word("Level"), nl.word("UP"), nl.word("Room Schedule")], ["Niveau", "OMHOOG", "Ruimtestaat"]);
+        assert_eq!(nl.find("DEURENSTAAT", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
         assert_eq!(["nl", "nl-BE", "nl-NL", "nl_BE.UTF-8", "dutch", "Nederlands", "NL"].map(Language::from_code), [Some(nl); 7]);
         assert!(Language::ALL.contains(&nl));
     }
@@ -220,7 +220,7 @@ mod tests {
         let vi = Language::Vietnamese;
         assert_eq!((vi.code(), vi.label()), ("vi", "Tiếng Việt"));
         assert_eq!([vi.word("Level"), vi.word("UP"), vi.word("Room Schedule")], ["Tầng", "LÊN", "Bảng thống kê phòng"]);
-        assert_eq!([vi.word("SCALE"), vi.word("DN"), vi.word("Room Name")], ["TỶ LỆ", "XUỐNG", "Tên phòng"]);
+        assert_eq!([vi.word("AS INDICATED"), vi.word("DN"), vi.word("Room Name")], ["NHƯ GHI CHÚ", "XUỐNG", "Tên phòng"]);
         assert_eq!(vi.find("BẢNG THỐNG KÊ CỬA ĐI", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
         assert_eq!(["vi", "vi-VN", "vi_VN.UTF-8", "vietnamese", "Tiếng Việt", "VI"].map(Language::from_code), [Some(vi); 6]);
         assert!(Language::ALL.contains(&vi));

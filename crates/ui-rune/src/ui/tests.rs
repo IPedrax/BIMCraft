@@ -85,11 +85,13 @@ fn a_tap_selects_and_the_panel_lists_its_properties_and_delete_goes_through_the_
 #[test]
 fn the_wheel_zooms_about_the_pointer() {
     let mut rt = window();
+    rt.poll = Some(super::poll);
     let (ox, oy) = plan_origin(&rt).expect("the plan");
     let (x, y) = (ox + 300.0, oy + 200.0);
     let before = rt.state.camera.scale;
     rt.wheel_event(WheelEvent::new(0.0, 200.0).at(x, y));
     rt.frame(0.0);
+    rt.frame(0.2);
     assert!(rt.state.camera.scale > before, "wheel forward zooms in: {before} -> {}", rt.state.camera.scale);
 }
 

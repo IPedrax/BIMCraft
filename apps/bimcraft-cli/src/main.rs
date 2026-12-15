@@ -27,6 +27,8 @@ const USAGE: &str = "USAGE:
                                  .rfa file, its release, last save, levels and element counts by category
   bimcraft-cli convert IN OUT    a project, an IFC file or a Revit .rvt file to .ifc, .glb, .svg, .png or .bimc
   bimcraft-cli commands          every command and its parameters
+  bimcraft-cli central probe FOLDER
+                                 test exclusive publication and read visibility in an existing central folder
   bimcraft-cli mcp [--read-only] [FILE | --connect [PORT]]
                                  an MCP server on stdio, for agents: on a headless project of its own (FILE, opened first, or an
                                  empty one), or with --connect on the project open in a window whose control port is open
@@ -76,6 +78,13 @@ pub(crate) fn note_plugins(plugins: &Plugins, seen: &mut usize) {
 }
 
 fn cli(args: &[String], out: &mut impl Write) -> Result<(), String> {
+    if let [cmd, sub, folder] = args
+        && cmd == "central"
+        && sub == "probe"
+    {
+        let leftovers = bimcraft_core::central::folder::probe(std::path::Path::new(folder))?;
+        return print_pretty(out, &json!({"ok": true, "leftovers": leftovers}));
+    }
     let mut s = Session::new();
     s.dwg = dwg_reader();
     dwg_writer(&mut s);
@@ -295,6 +304,18 @@ mod tests {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let mut out = Vec::new();
         cli(&args, &mut out).map(|()| String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn central_probe_reports_staged_files_without_removing_them() {
+        let root = tempfile::tempdir().unwrap();
+        let staging = root.path().join("tmp");
+        std::fs::create_dir(&staging).unwrap();
+        let orphan = staging.join("writer-staged");
+        std::fs::write(&orphan, b"unfinished publication").unwrap();
+        let out: Value = serde_json::from_str(&cli_out(&["central", "probe", root.path().to_str().unwrap()]).unwrap()).unwrap();
+        assert_eq!(out, json!({"ok":true,"leftovers":["writer-staged"]}));
+        assert!(orphan.is_file());
     }
 
     #[test]

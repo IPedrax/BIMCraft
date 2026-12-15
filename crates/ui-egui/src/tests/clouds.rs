@@ -633,7 +633,9 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     let now = id(&h);
     h.get_by_label_contains("survey (").click_secondary();
     h.run();
-    press(&mut h, "Rebuild Index");
+    // Clicked and stepped once, as above: run() would keep repainting until the rebuild ends, past its step limit on a slow machine.
+    h.get_by_label("Rebuild Index").click();
+    h.step();
     if let Some(job) = &h.state().cloud_reading {
         job.progress.cancel();
     }

@@ -15,7 +15,7 @@ grips. When in doubt about how a tool should behave, it should behave as Revit's
 here is copied from Autodesk (the root rules).
 
 **Read, in order:** this page; `crates/core/src/adaptive/mod.rs` (the definition, `Host`, `Operation`, `Placement`, the
-evaluator), `adaptive/edit.rs` (every modelling edit and `Evaluation::pick`), `adaptive/frame.rs` (frames and their
+evaluator), `adaptive/edit.rs` (every modelling edit and the pointer queries `Evaluation::pick_all` and `pick`), `adaptive/frame.rs` (frames and their
 local/project conversions), `adaptive/geometry.rs` (meshes); the commands `adaptive_capture`, `adaptive_place`, `adaptive_move`,
 `adaptive_evaluate` in `commands.rs`; `Model::component_axes`, `adaptive_placement`, `adaptive_points` in `model.rs`. In the
 desktop: `adaptive_view.rs` (the modelling view), `adaptive_editor.rs` (Properties and the element list), `adaptive_place.rs`
@@ -100,10 +100,11 @@ asks for.
 The modelling view (`adaptive_view.rs`) is a 3D view drawn as Revit's of a family: a grey ground lighter towards the bottom (on
 the drawing's own ground: lighter in a dark interface when the canvas is kept light), Ref. Level a dash-dot outline, the
 reference planes dashed green, forms light grey with their edges where their faces fold (`Mesh::folds`), points as black dots,
-placement numbers in blue; and a **ViewCube** at the top right (a face clicked looks from that side, `cube_faces`; an edge or a
-corner, a band 0.3 of half a face in from its rim, looks from between the faces it joins, 45° over an edge of the top and
-35.26° over a corner, and the zone under the pointer is lit on every face that shows it: `Orbit::cube_zone`, `cube_look`; the house
-over it is the default view; a drag on it orbits; `Orbit::cube_faces`, shared with the family's {3D}). It opens framing the family and its datums, and is orbited by Shift and the middle button (as Revit's), panned with the middle button, zoomed with the wheel toward the cursor, through the project's 3D view's navigation (`Orbit::zoom` and `Orbit::navigate`, in the view's points); a drag on
+placement numbers in blue; and the **view house** at the top right, the ViewCube as a little house (`view_house.rs`, shared
+with the family's {3D} and the project's 3D view: [the desktop](desktop.md#the-view-house)): a side clicked looks from that side; an
+edge or a corner, a band 0.3 of half a side in from its rim, looks from between the sides it joins, 45° over an edge of the top and
+35.26° over a corner, and the zone under the pointer is lit on every side that shows it (`view_house::zone_at`, `look`); its names
+show while the pointer is over it; Home over its corner is the default view. It opens framing the family and its datums, and is orbited by Shift and the middle button (as Revit's), panned with the middle button, zoomed with the wheel toward the cursor, through the project's 3D view's navigation (`Orbit::zoom` and `Orbit::navigate`, in the view's points); a drag on
 empty space draws a selection box, as Revit's: left to right it takes what lies wholly inside it (a solid outline), right to
 left what it touches (dashed), Ctrl adding to the selection and Shift taking away (`Evaluation::in_box`, by the rule a
 family's plans and elevations box by too, `geom::SelectBox`). It draws the family's
@@ -147,7 +148,13 @@ Its tools:
   points and the higher numbers close up (`make_adaptive`, `make_reference`).
 - **Create Solid Form** and **Create Void Form**: one closed profile selected is extruded `Depth` along its normal, two or more
   profiles are lofted in the order selected (`create_form`).
-- **Modify**: a click selects (Ctrl adds), a drag of a point moves it over its height, and a point selected alone shows a gizmo:
+- **Modify** selects the highlighted candidate on a click. Ctrl or Shift toggles it in the selection. Where several elements overlap,
+  Tab steps through the points and then the lines in order of distance from the pointer, followed by forms from front to back at that pixel.
+  The candidate chosen with Tab stays highlighted while the same elements remain under the pointer, even if their order changes.
+  Moving to a different set starts at its first candidate. Placement Plane’s Pick and the ViewCube handle their own hover.
+  An already selected candidate keeps its selection colour.
+  Point Element cycles through points to snap to and lines to host on. Line, Move, Copy and Rotate cycle through points and
+  otherwise use the work plane. A drag of a point moves it over its height, and a point selected alone shows a gizmo:
   a drag of its red, green or blue arrow moves it along x, y or z (`move_point`; a point on a line slides along it, one hosted on
   a point changes its offset). **Delete** removes what is selected and what depends on it, as Revit does (`remove`).
 - **Undo** steps back through the document's edits, **Redo** forward again; Close Family forgets what was not loaded, Load into
@@ -169,7 +176,7 @@ Properties (a name, Type or Instance; the kind is the row's) and adds it to the 
 (`adaptive_editor::associate`, held open in `FamilyEditor::associating`). Then come its relationship (host) and a form's depth and void. Below it, **All elements and the test placement**
 lists every element with the same fields, the test placement's frames, and what the evaluation says; that is where a relationship
 the tools don't make yet (a point on a form's face by index, an intersection, a Bezier) is set. What is under the pointer is the
-core's to say (`Evaluation::pick`: a point first, then a line, then the form nearest the camera).
+core's to say. `Evaluation::pick_all` returns the points, lines and forms in Tab order, and `pick` returns its first candidate.
 
 On the Create tab's Test Placement panel, with adaptive instances selected in the project, **Capture Placement** takes their
 points as the test placement (see Context capture). Selecting an adaptive instance and choosing Edit Family opens it with that
