@@ -2216,6 +2216,8 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
     }
     let needle = d.category_filter.trim().to_lowercase();
     ScrollArea::vertical().auto_shrink([false, true]).id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
+        // Keep the twelve checkbox rows in view. The dialog's taller buttons and fields keep their own spacing.
+        ui.spacing_mut().interact_size.y = 24.0;
         Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {

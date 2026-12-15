@@ -626,8 +626,7 @@ fn project_parameters_pages_in_three_looks() {
 
 #[test]
 fn the_categories_tab_lists_every_category_in_three_columns_without_scrolling() {
-    // The Studio dialog's bars take more of a short window: a tall one gives the form the room it had.
-    let mut h = app_tall(BOX);
+    let mut h = app(BOX);
     h.state_mut().run("parameter", json!({"name": "Rating", "categories": ["wall"]}));
     open(&mut h);
     press(&mut h, "Categories");
@@ -636,7 +635,13 @@ fn the_categories_tab_lists_every_category_in_three_columns_without_scrolling() 
     let (walls, floors, ceilings) = (at(&h, "Walls"), at(&h, "Floors"), at(&h, "Ceilings"));
     assert!((walls.top() - floors.top()).abs() < 1.0 && (walls.top() - ceilings.top()).abs() < 1.0, "three in a row");
     let names: Vec<String> = bimcraft_core::model::PARAMETER_CATEGORIES.iter().map(|c| crate::lang::category(c, true)).collect();
-    let last = at(&h, names.last().unwrap());
+    let last_name = names.last().unwrap();
+    let last = at(&h, last_name);
     let close = h.get_by_role_and_label(Role::Button, "Close").rect();
-    assert!(last.bottom() < close.top() - 30.0, "the last one shows without scrolling: {last:?}, Close at {close:?}");
+    assert!(last.bottom() < close.top() - 40.0, "the last one shows without scrolling: {last:?}, Close at {close:?}");
+    // Click directly, since the usual pick helper scrolls a row into view first.
+    h.get_by_role_and_label(Role::CheckBox, last_name).click();
+    h.run();
+    let checked = h.get_by_role_and_label(Role::CheckBox, last_name).accesskit_node().toggled();
+    assert_eq!(checked, Some(egui::accesskit::Toggled::True), "the last checkbox is reachable");
 }
