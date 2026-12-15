@@ -1888,7 +1888,7 @@ msgstr "Кутові розміри під час креслення ще не �
 #: crates/ui-egui/src/lib.rs:1985
 #: crates/ui-rune/src/messages.rs:31
 msgid "Annotate"
-msgstr "Анотація"
+msgstr "Анотації"
 
 #: crates/ui-egui/src/underlay.rs:423
 msgid "Annotation"
@@ -9711,7 +9711,7 @@ msgstr "добре"
 #: crates/ui-egui/src/sketch.rs:1586
 #: crates/ui-egui/src/sketch.rs:1589
 msgid "Finish"
-msgstr "Готово"
+msgstr "Завершити"
 
 #: crates/ui-egui/src/context.rs:103
 #: crates/ui-rune/src/messages.rs:143
@@ -13040,7 +13040,7 @@ msgstr "Лінії накладаються ({}): одна лежить уздо
 #: crates/core/src/shortcuts.rs:114
 #: crates/ui-egui/src/lib.rs:6983
 msgid "Linework"
-msgstr "лінія"
+msgstr "Лінійна графіка"
 
 #: crates/ui-egui/src/lib.rs:6984
 msgid "Linework (LW): click an edge to draw it in another line style, or hide it, in this view only"
@@ -13780,7 +13780,7 @@ msgstr "Масові підлоги (MF): поверх на кожному рі�
 
 #: crates/ui-egui/src/lib.rs:1986
 msgid "Massing"
-msgstr "Маси"
+msgstr "Формування мас"
 
 #: crates/core/src/commands.rs:2773
 #: crates/core/src/shortcuts.rs:126
@@ -14313,7 +14313,7 @@ msgstr "Моделі"
 #: crates/ui-egui/src/lib.rs:5911
 #: crates/ui-rune/src/ui/family/sketch.rs:176
 msgid "Modify"
-msgstr "Редагування"
+msgstr "Змінити"
 
 #: crates/ui-egui/src/editor/sketch.rs:2134
 msgid "Modify (MD): pick lines of the sketch, and drag their ends"
@@ -18983,7 +18983,7 @@ msgstr "Поруччя: клацніть сходи чи пандус, щоб у
 #: crates/ui-egui/src/lib.rs:7662
 #: crates/ui-rune/src/messages.rs:299
 msgid "Railings"
-msgstr "Перила"
+msgstr "Огорожі"
 
 #: crates/core/src/graphics.rs:192
 #: crates/ui-egui/src/railingtype.rs:243
@@ -20345,7 +20345,7 @@ msgstr "Дах {}: висота звісу {} → {}"
 #: crates/ui-egui/src/properties.rs:1660
 #: crates/ui-rune/src/messages.rs:309
 msgid "Roofs"
-msgstr "Дах"
+msgstr "Дахи"
 
 #: crates/core/src/commands.rs:922
 msgid "Room"
@@ -21696,7 +21696,7 @@ msgstr "Тіні"
 
 #: crates/ui-egui/src/lib.rs:6108
 msgid "Shaft"
-msgstr "Кошик"
+msgstr "Шахта"
 
 #: crates/core/src/commands.rs:660
 #: crates/ui-egui/src/shortcuts.rs:897
@@ -21733,7 +21733,7 @@ msgstr "Форма ручки точки (адаптивний)"
 #: crates/ui-egui/src/editor/options.rs:20
 #: crates/ui-rune/src/messages.rs:330
 msgid "Shared"
-msgstr "Почати"
+msgstr "Спільний"
 
 #: crates/ui-egui/src/coordinates.rs:47
 msgid "Shared (the survey's, the site's)"
@@ -21872,7 +21872,7 @@ msgstr "Шорти"
 #: crates/ui-egui/src/workplane.rs:278
 #: crates/ui-rune/src/ui/assistant/page.rs:159
 msgid "Show"
-msgstr "Почати"
+msgstr "Показати"
 
 #: crates/ui-egui/src/project_units.rs:427
 msgid "Show + for positive values"
@@ -22061,7 +22061,7 @@ msgstr "Душ"
 #: crates/ui-egui/src/properties.rs:534
 #: crates/ui-rune/src/props/table.rs:367
 msgid "Side"
-msgstr "Почати"
+msgstr "Бік"
 
 #: crates/ui-egui/src/railingtype.rs:317
 #: crates/ui-egui/src/railingtype.rs:427
@@ -22889,7 +22889,7 @@ msgstr "Почати"
 
 #: crates/ui-egui/src/properties.rs:3019
 msgid "Start Along"
-msgstr "Почати"
+msgstr "Почати вздовж"
 
 #: crates/ui-egui/src/editor/extrusion.rs:196
 #: crates/ui-egui/src/editor/sketch.rs:2275
@@ -22970,7 +22970,7 @@ msgstr "Start-End-Radius Arc: натисніть його початок, йог
 #: crates/ui-egui/src/clouds.rs:463
 #: crates/ui-egui/src/opening.rs:188
 msgid "Starting"
-msgstr "Почати"
+msgstr "Початковий"
 
 #: crates/ui-egui/src/reinforce.rs:110
 #: crates/ui-egui/src/reinforce.rs:138
@@ -23258,7 +23258,7 @@ msgstr "Навігація"
 #: crates/ui-egui/src/spots.rs:353
 #: crates/ui-rune/src/props/table.rs:163
 msgid "Suffix"
-msgstr "Кошик"
+msgstr "Суфікс"
 
 #: crates/ui-egui/src/dimtypes.rs:268
 #: crates/ui-egui/src/parameters.rs:1798
@@ -25678,7 +25678,7 @@ msgstr "Настя"
 #: crates/ui-egui/src/reinforce.rs:116
 #: crates/ui-rune/src/messages.rs:367
 msgid "Ties"
-msgstr "Кошик"
+msgstr "Звʼязки"
 
 #: crates/ui-egui/src/materials.rs:65
 msgid "Tile"
@@ -26466,7 +26466,7 @@ msgstr "Лінія (Ctrl+U)"
 #: crates/ui-rune/src/ui/family/window.rs:98
 #: crates/ui-rune/src/ui/topbar.rs:87
 msgid "Undo"
-msgstr "Скасувати"
+msgstr "Скасувати дію"
 
 #: crates/ui-egui/src/codes.rs:1044
 msgid "Undo Changes in This Tab"
@@ -26869,7 +26869,7 @@ msgstr "Вентиляція"
 
 #: crates/ui-egui/src/export/mod.rs:923
 msgid "Version"
-msgstr "Редагування"
+msgstr "Версія"
 
 #: crates/ui-egui/src/start.rs:539
 msgid "Version {}"
@@ -29203,7 +29203,7 @@ msgstr "сход: {}"
 #: crates/ui-egui/src/lang.rs:31
 #: crates/ui-rune/src/messages.rs:420
 msgid "start"
-msgstr "Почати"
+msgstr "початок"
 
 #: crates/ui-egui/src/editor/drag_move.rs:540
 #: crates/ui-rune/src/family/tools/edit.rs:373
