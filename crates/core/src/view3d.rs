@@ -317,8 +317,8 @@ impl Frame {
 /// with its centre and its centre line's radius, its faces being one surface each); or triangles
 /// (a component's form, which sections show and don't cut; a round run's tube, convex, which they do, as `cut` says): a round
 /// one's sides, past `caps`, are one curved surface; any other's facets that turn little where they meet are ([`facets`]). A
-/// `shared` round one's sides are one surface with the sides of its owner's other shared meshes: a lofted curved wall's faces,
-/// each strip of it a piece of its own, shade and edge as one, as an upright curved wall's do.
+/// `shared` round mesh shades and draws as one surface with the other strips of a lofted curved wall. On a straight wall,
+/// `shared` joins a cut piece's flat faces to the uncut pieces by plane. Its curved reveals keep their own surfaces.
 #[derive(Clone, PartialEq)]
 pub(crate) enum Solid {
     Box { owner: Id, color: Rgb, tex: u32, frame: Frame, a: (f64, f64), c: (f64, f64), z: (f64, f64) },
@@ -872,8 +872,8 @@ impl Solid {
             // Each surface, and each flat face, keyed by its first triangle's place in `out`, which no other form's shares.
             // ponytail: worked out again for each component of a family; keep it per form if many big meshes slow a scene.
             Solid::Mesh { owner, color, tex, tris, caps, round, shared, vis, part, .. } => {
-                // A shared surface's key is past any triangle's place, so no other surface's is the same.
-                let first = if *shared { usize::MAX - *caps } else { out.len() };
+                // A shared round surface's key is past any triangle's place, so no other surface's is the same.
+                let first = if *round && *shared { usize::MAX - *caps } else { out.len() };
                 let (surfaces, faces) = if *round {
                     ((0..tris.len()).map(|i| (i >= *caps).then_some(*caps)).collect(), vec![None; tris.len()])
                 } else {
@@ -886,7 +886,7 @@ impl Solid {
                         color: *color,
                         tex: *tex,
                         curve: s.map(|s| (*owner, first + s)),
-                        face: f.map(|f| (first + f) as u32),
+                        face: f.filter(|_| !*shared).map(|f| (first + f) as u32),
                         vis: *vis,
                         part: *part,
                     });
@@ -1572,14 +1572,14 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     // Slanted, or joined to a slanted wall at an end: its ends move as it rises.
     if walls::slant::lofted(m, id, index) {
         let solids = leaning(true);
-        let solids = if voids.is_empty() { solids } else { cut_by_voids(id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
+        let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
         return solids.into_iter().map(|s| shared_faces(m, s)).collect();
     }
     let prisms = walls::prisms_in(m, id, true, index).into_iter().map(prism).collect();
     let body = if voids.is_empty() {
         prisms
     } else {
-        cut_by_voids(id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
+        cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
     };
     framed(m, id, body)
 }
@@ -1821,10 +1821,10 @@ fn shared_faces(m: &Model, solid: Solid) -> Solid {
     Solid::Mesh { owner, color, tex, tris: rest.into_iter().chain(faces).collect(), caps, round: true, shared: true, cut, vis, part }
 }
 
-/// `solids`, element `owner`'s, less `voids`: each solid a void's box reaches as its triangles less them, a mesh in `color`
-/// a section cuts in its own shape; the others as they are, so a host nothing reaches is drawn as before. None where cutting
-/// fails (too many faces).
-fn cut_by_voids(owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[Vec<[P3; 3]>]) -> Option<Vec<Solid>> {
+/// Cut the solids each void reaches into meshes, keeping the others as they are. None if cutting exceeds the face budget.
+/// A long edge can meet several shorter edges after a cut. Keep straight walls numbered by plane so those splits draw no lines.
+fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[Vec<[P3; 3]>]) -> Option<Vec<Solid>> {
+    let shared = m.wall(owner).is_some_and(|w| w.arc == 0.0);
     let boxes: Vec<(P3, P3)> = voids.iter().map(|v| tri_box(v)).collect();
     let mut meter = crate::csg::Meter::default();
     let mut out = Vec::new();
@@ -1842,7 +1842,7 @@ fn cut_by_voids(owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[Vec<[P3; 3]>
             tris = crate::csg::subtract(&tris, &voids[k], &mut meter).ok()?;
         }
         if !tris.is_empty() {
-            out.push(Solid::Mesh { owner, color, tex: 0, caps: 0, round: false, shared: false, cut: true, tris, vis: 0, part: 0 });
+            out.push(Solid::Mesh { owner, color, tex: 0, caps: 0, round: false, shared, cut: true, tris, vis: 0, part: 0 });
         }
     }
     Some(out)
@@ -1952,7 +1952,7 @@ fn host_slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
         Element::Roof(_) => ROOF,
         _ => SLAB,
     };
-    cut_by_voids(id, color, solids.clone(), &voids).unwrap_or(solids)
+    cut_by_voids(m, id, color, solids.clone(), &voids).unwrap_or(solids)
 }
 
 /// The voids of what is on host `id`'s faces that reach it, as [`Model::hosted_voids`] gives them: those whose boxes reach
@@ -2958,8 +2958,9 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                 };
                 if !inside.is_empty() {
                     let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
-                    let layer = Solid::Mesh { owner, color, tex, tris: inside, caps: 0, round: false, shared: false, cut, vis, part };
-                    out.push((if shared { shared_faces(m, layer) } else { layer }, Some(k)));
+                    let layer =
+                        Solid::Mesh { owner, color, tex, tris: inside, caps: 0, round: false, shared: shared && !round, cut, vis, part };
+                    out.push((if shared && round { shared_faces(m, layer) } else { layer }, Some(k)));
                 }
             }
             out
