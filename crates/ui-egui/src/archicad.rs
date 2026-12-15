@@ -31,18 +31,25 @@ impl BimApp {
         self.profile = next;
     }
 
-    pub(crate) fn ac_title(&self, ui: &mut Ui, view: &str) {
+    pub(crate) fn ac_title(&mut self, ui: &mut Ui, view: &str) {
         ui.horizontal(|ui| {
-            ui.set_min_height(22.0);
+            self.scale_chip(ui);
             let room = (ui.available_width() - 3.0 * titlebar::BUTTON_WIDTH).max(0.0);
             let caption = self.window_title(view);
-            ui.add_sized([room, 22.0], egui::Label::new(caption).truncate().halign(egui::Align::Min).sense(Sense::hover()));
+            ui.add_sized(
+                [room, 22.0],
+                egui::Label::new(RichText::new(caption).color(pal().app_bar_text))
+                    .truncate()
+                    .halign(egui::Align::Min)
+                    .sense(Sense::hover()),
+            );
         });
     }
 
     pub(crate) fn ac_bars(&mut self, ui: &mut Ui) {
-        let frame = Frame::new().fill(pal().panel).inner_margin(Margin::symmetric(5, 2));
-        Panel::top("ac-menus").frame(frame.fill(pal().surface)).show_separator_line(false).show(ui, |ui| {
+        let frame = style::card([true, true, true, false]).inner_margin(Margin::symmetric(5, 2));
+        Panel::top("ac-bars").frame(frame).show_separator_line(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let menu = |label: &'static str| {
@@ -99,30 +106,43 @@ impl BimApp {
                     self.update_menu(ui);
                 });
             });
-        });
-        Panel::top("ac-standard").frame(frame).show_separator_line(true).show(ui, |ui| {
+            ui.separator();
             ScrollArea::horizontal().id_salt("ac-toolbar").auto_shrink([false, true]).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     let ctx = ui.ctx().clone();
-                    if icon_button(ui, Icon::Undo, "Undo").clicked() {
+                    let editing = self.editing_tools;
+                    let button = |ui: &mut Ui, icon, key: &'static str| {
+                        if ribbon::scale_hides(key) || (!editing && ribbon::tool_hidden(key)) {
+                            return false;
+                        }
+                        let r = icon_button(ui, icon, key);
+                        if editing {
+                            let rect = r.rect;
+                            edit_tool(ui, r, rect, key);
+                            false
+                        } else {
+                            r.clicked()
+                        }
+                    };
+                    if button(ui, Icon::Undo, "Undo") {
                         if self.sketch.is_some() {
                             self.unsketch()
                         } else {
                             self.run("undo", json!({}));
                         }
                     }
-                    if icon_button(ui, Icon::Redo, "Redo").clicked() {
+                    if button(ui, Icon::Redo, "Redo") {
                         self.run("redo", json!({}));
                     }
                     ui.separator();
-                    if icon_button(ui, Icon::Home, "Home").clicked() {
+                    if button(ui, Icon::Home, "Home") {
                         self.toggle_home();
                     }
-                    if icon_button(ui, Icon::Open, "Open").clicked() {
+                    if button(ui, Icon::Open, "Open") {
                         self.guard(Pending::Open, &ctx);
                     }
-                    if icon_button(ui, Icon::Save, "Save").clicked() {
+                    if button(ui, Icon::Save, "Save") {
                         self.save(&ctx, None);
                     }
                     ui.separator();
@@ -137,7 +157,7 @@ impl BimApp {
                         (Icon::Offset, "Offset"),
                         (Icon::Split, "Split"),
                     ] {
-                        if icon_button(ui, icon, label).clicked() {
+                        if button(ui, icon, label) {
                             if label == "Mirror Draw Axis" {
                                 self.mirror_copy = false;
                             }
@@ -148,27 +168,26 @@ impl BimApp {
                         }
                     }
                     ui.separator();
-                    if icon_button(ui, Icon::Plan, "Floor Plan").clicked() {
+                    if button(ui, Icon::Plan, "Floor Plan") {
                         self.ac_recall(0);
                     }
-                    if icon_button(ui, Icon::View3D, "3D View").clicked() {
+                    if button(ui, Icon::View3D, "3D View") {
                         self.open_sheet(Sheet::View3D);
                     }
-                    if icon_button(ui, Icon::Visibility, "Visibility/Graphics").clicked() {
+                    if button(ui, Icon::Visibility, "Visibility/Graphics") {
                         self.open_graphics(0);
                     }
-                    if icon_button(ui, Icon::Settings, "Settings").clicked() {
+                    if button(ui, Icon::Settings, "Settings") {
                         self.settings_page = Some(settings::Page::Interface);
                     }
                     self.agents_toggle(ui);
                     ui.separator();
-                    if find::button(ui).clicked() {
+                    if icon_button(ui, Icon::Search, "Find").clicked() {
                         self.find = Some(String::new());
                     }
                 });
             });
-        });
-        Panel::top("ac-info").frame(frame).show_separator_line(true).show(ui, |ui| {
+            ui.separator();
             ScrollArea::horizontal().id_salt("ac-info-scroll").auto_shrink([false, true]).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let model = self.session.model.clone();
@@ -220,21 +239,24 @@ impl BimApp {
     pub(crate) fn ac_tools(&mut self, ui: &mut Ui) {
         ScrollArea::vertical().id_salt("ac-toolbox").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if self.editing_tools && ui.button(t("Done")).clicked() {
-                self.edit_tools(false);
+            let edit = if self.editing_tools { "Done" } else { "Edit Tools" };
+            if ui.button(t(edit)).clicked() {
+                self.edit_tools(!self.editing_tools);
             }
-            ribbon::rows(ui, |ui| {
-                let arrow = self.tool == Tool::Modify;
-                if list_row(ui, Icon::Modify, "Pointer", arrow && !self.ac.marquee, "Select").clicked() {
-                    self.set_tool(Tool::Modify);
-                }
-                if list_row(ui, Icon::Rectangle, "Marquee", self.ac.marquee, msg!("Drag a rectangle to select elements in the plan"))
-                    .clicked()
-                {
-                    self.set_tool(Tool::Modify);
-                    self.ac.marquee = true;
-                }
-            });
+            if self.editing_tools || !ribbon::panel_hidden("tab:Architecture/Select") {
+                ribbon::rows(ui, |ui| {
+                    let arrow = self.tool == Tool::Modify;
+                    if list_row(ui, Icon::Modify, "Pointer", arrow && !self.ac.marquee, "Select").clicked() {
+                        self.set_tool(Tool::Modify);
+                    }
+                    if list_row(ui, Icon::Rectangle, "Marquee", self.ac.marquee, msg!("Drag a rectangle to select elements in the plan"))
+                        .clicked()
+                    {
+                        self.set_tool(Tool::Modify);
+                        self.ac.marquee = true;
+                    }
+                });
+            }
             if self.sketch.is_some() {
                 ribbon::rows(ui, |ui| self.tab_content(ui, Tab::Modify));
             }
@@ -249,7 +271,7 @@ impl BimApp {
                 (Icon::CurtainGridVertical, CURTAIN_TOOL, Tool::Wall(Vec::new())),
                 (Icon::Door, "Door", Tool::Door),
                 (Icon::Window, "Window", Tool::Window),
-                (Icon::Shaft, "Shaft Opening", Tool::Shaft(None)),
+                (Icon::Shaft, "Shaft", Tool::Shaft(None)),
                 (Icon::Room, "Room", Tool::Room),
                 (Icon::Mass, "Mass", Tool::Mass(Vec::new())),
                 (Icon::Component, "Component", Tool::Component),
@@ -267,7 +289,20 @@ impl BimApp {
                 if group(ui, name, true) {
                     ribbon::rows(ui, |ui| {
                         for (icon, label, tool) in tools {
-                            self.model_tool(ui, *icon, label, label, tool);
+                            // These rows are shortcuts to panels in other tabs. Respect their existing preset keys.
+                            let panel = match *label {
+                                "Beam" => "tab:Structure/Structure",
+                                "Stair" | "Railing" | "Ramp" => "tab:Architecture/Circulation",
+                                "Shaft" => "tab:Architecture/Opening",
+                                "Room" => "tab:Architecture/Room & Area",
+                                "Mass" => "tab:Massing/Conceptual Mass",
+                                "Level" | "Grid" => "tab:Architecture/Datum",
+                                "Section" | "Elevation" | "Callout" => "tab:View/Create",
+                                _ => "tab:Architecture/Build",
+                            };
+                            if self.editing_tools || !ribbon::panel_hidden(panel) {
+                                self.model_tool(ui, *icon, label, label, tool);
+                            }
                         }
                     });
                 }
