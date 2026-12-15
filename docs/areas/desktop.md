@@ -216,6 +216,8 @@ The interface's language is `lang::Lang`: a project's language, or Simplified Ch
 (a drawing's lettering, `font.rs`, is drawn in code and has no hanzi, so a project is never in Chinese and `Lang::project()` gives
 it English). Its words, including the schedule headings shown in the window, are in `translations/ui/*.po`;
 missing or unfinished translations show English. Project text has separate catalogs; see [translations](translations.md).
+Ukrainian is both a project's language and the interface's: the catalogs are `translations/project/uk.po` and
+`translations/ui/uk.po`, and IBM Plex Sans and the stroke lettering both have its letters.
 egui's own fonts have no hanzi, so the window in Chinese needs a font the system has: `lang::use_chinese_font` puts one behind egui's
 (`lang/font.rs` tries each system's known places, then the Linux font folders, taking Noto Sans CJK's Simplified face) the first frame the
 language is Chinese. Where there is none, `set_lang` leaves the language as it was and the status says why, and a settings file that says

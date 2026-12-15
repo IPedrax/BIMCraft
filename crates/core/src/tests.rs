@@ -7312,8 +7312,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it).
-    assert_eq!(FORMAT, 22);
+    // 23 is Ukrainian as a project's language.
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -8705,4 +8705,38 @@ fn a_property_line_is_made_from_a_sketch_as_the_desktops_tool_draws_it() {
     assert!(e.contains("one ring"), "{e}");
     let e = s.execute("property_line", &json!({"sketch": lot, "points": [[0, 0], [1000, 0], [0, 1000]]})).unwrap_err();
     assert!(e.contains("not both"), "{e}");
+}
+
+#[test]
+fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
+    let mut s = Session::new();
+    let made = run(&mut s, "new", json!({"language": "uk"}));
+    assert_eq!((&made["name"], &made["language"]), (&json!("Проєкт"), &json!("uk")));
+    let i = run(&mut s, "inspect", json!({}));
+    assert_eq!(
+        [&i["name"], &i["levels"][0]["name"], &i["levels"][1]["name"], &i["language"]],
+        [&json!("Проєкт"), &json!("Рівень 1"), &json!("Рівень 2"), &json!("uk")]
+    );
+    assert_eq!(s.model.standard(), crate::standards::TechnicalStandard::Ua);
+    assert_eq!(crate::titleblock::date(crate::language::Language::Ukrainian, 2026, 11, 7), "07.11.2026");
+    house(&mut s);
+    assert_eq!(run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["name"], "Розріз 1");
+    let ids = run(&mut s, "elevation", json!({}))["ids"].clone();
+    let names: Vec<Value> = ids.as_array().unwrap().iter().map(|id| element(&mut s, id.as_u64().unwrap())["name"].clone()).collect();
+    assert_eq!(names, ["Північ", "Південь", "Схід", "Захід"]);
+    let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, room)["name"], "Приміщення");
+    run(&mut s, "sheet", json!({}));
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "Відомість приміщень"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Відомість приміщень");
+    run(&mut s, "language", json!({"code": "uk-UA"}));
+    assert_eq!(run(&mut s, "language", json!({}))["language"], "uk");
+    let e = s.execute("language", &json!({"code": "klingon"})).unwrap_err();
+    assert!(e.contains("uk"), "{e}");
+    let path = temp("ukrainian.bimc");
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    run(&mut t, "open", json!({"path": path}));
+    assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
+    let _ = std::fs::remove_file(path);
 }

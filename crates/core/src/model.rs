@@ -281,7 +281,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
-pub const FORMAT: u32 = 22;
+/// 23: a project's language may be Ukrainian (`uk`); nothing in a file of 22 changes, and `Model::migrate` has no step for 23.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -6512,6 +6513,7 @@ impl Model {
     pub fn new_in(name: &str, language: Language) -> Model {
         let standard = match language {
             Language::Portuguese => Some(crate::standards::StandardRef::Builtin(crate::standards::TechnicalStandard::Nbr)),
+            Language::Ukrainian => Some(crate::standards::StandardRef::Builtin(crate::standards::TechnicalStandard::Ua)),
             _ => None,
         };
         let mut m = Model {
@@ -7583,6 +7585,7 @@ impl Model {
     /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
+        // 22 to 23 (Ukrainian as a project's language) has no step: a file of 22 holds none.
         self.codes_from_386();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.

@@ -1,6 +1,6 @@
 //! A project's language: the words its drawings print (a stair's UP, a title block's SCALE, a
 //! schedule's headings) and the names commands give what they make (levels, views, sheets, rooms).
-//! English, Brazilian Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish or Vietnamese. Names
+//! English, Brazilian Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Ukrainian or Vietnamese. Names
 //! already given stay as they are; the core's messages, which agents read, stay English.
 
 use serde::{Deserialize, Serialize};
@@ -32,10 +32,12 @@ pub enum Language {
     Polish,
     #[serde(rename = "vi")]
     Vietnamese,
+    #[serde(rename = "uk")]
+    Ukrainian,
 }
 
 impl Language {
-    pub const ALL: [Language; 11] = [
+    pub const ALL: [Language; 12] = [
         Language::English,
         Language::Portuguese,
         Language::Spanish,
@@ -47,11 +49,12 @@ impl Language {
         Language::Italian,
         Language::Polish,
         Language::Vietnamese,
+        Language::Ukrainian,
     ];
 
-    /// Its code in commands and files: en, pt, es, sv, cs, fr, de, nl, it, pl, vi.
+    /// Its code in commands and files: en, pt, es, sv, cs, fr, de, nl, it, pl, vi, uk.
     pub fn code(self) -> &'static str {
-        self.of(["en", "pt", "es", "sv", "cs", "fr", "de", "nl", "it", "pl", "vi"])
+        self.of(["en", "pt", "es", "sv", "cs", "fr", "de", "nl", "it", "pl", "vi", "uk"])
     }
 
     /// Its name, in itself.
@@ -68,11 +71,15 @@ impl Language {
             "Italiano",
             "Polski",
             "Tiếng Việt",
+            "Українська",
         ])
     }
 
     /// Of one thing in each language, English first, this language's.
-    pub fn of<T>(self, [english, portuguese, spanish, swedish, czech, french, german, dutch, italian, polish, vietnamese]: [T; 11]) -> T {
+    pub fn of<T>(
+        self,
+        [english, portuguese, spanish, swedish, czech, french, german, dutch, italian, polish, vietnamese, ukrainian]: [T; 12],
+    ) -> T {
         match self {
             Language::English => english,
             Language::Portuguese => portuguese,
@@ -85,10 +92,11 @@ impl Language {
             Language::Italian => italian,
             Language::Polish => polish,
             Language::Vietnamese => vietnamese,
+            Language::Ukrainian => ukrainian,
         }
     }
 
-    /// A language by its code or its name, or from a locale as systems give one: pt-BR, es_419.UTF-8, sv-SE, cs-CZ, fr-FR, de-DE, nl-BE, it-IT, pl-PL, vi-VN.
+    /// A language by its code or its name, or from a locale as systems give one: pt-BR, es_419.UTF-8, sv-SE, cs-CZ, fr-FR, de-DE, nl-BE, it-IT, pl-PL, vi-VN, uk-UA.
     pub fn from_code(code: &str) -> Option<Language> {
         let code = code.trim().to_lowercase();
         Some(match code.split(['-', '_', '.']).next().unwrap_or_default() {
@@ -103,6 +111,7 @@ impl Language {
             "it" | "italian" | "italiano" => Language::Italian,
             "pl" | "polish" | "polski" => Language::Polish,
             "vi" | "vietnamese" | "tiếng việt" | "tieng viet" => Language::Vietnamese,
+            "uk" | "ukr" | "ua" | "ukrainian" | "українська" => Language::Ukrainian,
             _ => return None,
         })
     }
@@ -229,6 +238,27 @@ mod tests {
         let words: Vec<&str> =
             catalog.lines().filter_map(|l| l.strip_prefix("msgstr \"")?.strip_suffix('"')).filter(|w| !w.contains('\\')).collect();
         assert!(words.len() > 150 && words.contains(&"XUỐNG"), "{}", words.len());
+        for word in words {
+            assert!(word.chars().all(|c| c.is_whitespace() || crate::font::has(c)), "{word}");
+        }
+    }
+
+    #[test]
+    fn ukrainian_words_and_locales_are_project_language() {
+        let uk = Language::Ukrainian;
+        assert_eq!((uk.code(), uk.label()), ("uk", "Українська"));
+        assert_eq!([uk.word("Level"), uk.word("UP"), uk.word("Room Schedule")], ["Рівень", "ВГОРУ", "Відомість приміщень"]);
+        assert_eq!([uk.word("AS INDICATED"), uk.word("DN"), uk.word("Room Name")], ["ЯК ПОКАЗАНО", "ВНИЗ", "Назва приміщення"]);
+        assert_eq!(uk.find("ВІДОМІСТЬ ДВЕРЕЙ", &["Room Schedule", "Door Schedule"]), Some("Door Schedule"));
+        assert_eq!(["uk", "uk-UA", "uk_UA.UTF-8", "UK", "ukr", "ukrainian", "Українська", "ua"].map(Language::from_code), [Some(uk); 8]);
+        assert!(Language::ALL.contains(&uk));
+        // Every word its catalog has, the lettering draws, with no question marks; and the catalog is finished.
+        let catalog = include_str!("../../../translations/project/uk.po");
+        assert!(!catalog.contains("#, fuzzy"), "fuzzy entry in project/uk.po");
+        assert!(!catalog.lines().any(|l| l == "msgstr \"\""), "unfinished Ukrainian translation");
+        let words: Vec<&str> =
+            catalog.lines().filter_map(|l| l.strip_prefix("msgstr \"")?.strip_suffix('"')).filter(|w| !w.contains('\\')).collect();
+        assert!(words.len() > 250 && words.contains(&"ВГОРУ"), "{}", words.len());
         for word in words {
             assert!(word.chars().all(|c| c.is_whitespace() || crate::font::has(c)), "{word}");
         }

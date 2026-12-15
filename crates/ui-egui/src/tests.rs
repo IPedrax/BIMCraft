@@ -3860,7 +3860,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
     h.run();
     // The probe finds what it looks for: in English, the same labels are all English.
     assert!(english(&h, Lang::Spanish).contains(&"Architecture".to_string()));
-    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese] {
+    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese, Lang::Ukrainian] {
         // A machine has the fonts it has: a window is told it has one for Chinese.
         crate::lang::assume_cjk_font(&h.ctx);
         h.state_mut().lang = l;
@@ -4939,7 +4939,7 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
 #[test]
 fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
     use crate::lang::Lang;
-    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese, Lang::Ukrainian] {
         let mut h = app(BOX);
         h.state_mut().lang = language;
         h.run();
@@ -6681,6 +6681,18 @@ fn project_language_lists_every_project_language_and_picks_vietnamese() {
     assert!(missing.is_empty(), "not in the list: {missing:?}");
     press(&mut h, "Tiếng Việt");
     assert_eq!(h.state().session.model.language, Language::Vietnamese);
+}
+
+/// Manage > Project Language lists Ukrainian too, and picking it puts the project in it.
+#[test]
+fn project_language_lists_every_project_language_and_picks_ukrainian() {
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    press(&mut h, "Українська");
+    assert_eq!(h.state().session.model.language, Language::Ukrainian);
 }
 
 /// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the

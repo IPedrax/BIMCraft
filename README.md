@@ -242,7 +242,7 @@ The desktop app is a native window with everything in one place: plans, ceiling 
 orbit and fly through, schedules and sheets, each in a tab you can float on a second screen. It is laid out as Revit is, with the
 ribbon, the green Modify tab, the Options Bar, Properties and the Project Browser, or as BIMCraft's own profile. Pick a look
 (light, dark and dark presets), hide the tools you never use, find any of them with **Find** (Ctrl+K), dock the palettes where
-you like, and work in twelve languages. Autosave keeps a recovery copy while you work, and every click runs the same command an
+you like, and work in thirteen languages. Autosave keeps a recovery copy while you work, and every click runs the same command an
 agent would, so it is checked and can be undone.
 
 The wiki shows you how, step by step:
