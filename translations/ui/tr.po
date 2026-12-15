@@ -781,7 +781,7 @@ msgstr "Süpürmeli karışımın yolu bir çizgi veya bir yaydır."
 msgid "A symbol is drawn only in plan: only its detail levels change"
 msgstr "Simge yalnızca planda çizilir: yalnızca detay düzeyleri değişir"
 
-#: crates/ui-egui/src/materials.rs:901
+#: crates/ui-egui/src/materials.rs:910
 msgid "A table of your own: code, name, #rrggbb"
 msgstr "Kendinize ait bir tablo: kod, ad, #rrggbb"
 
@@ -3315,7 +3315,7 @@ msgstr "CAD çizimleri (DWG, DXF)"
 msgid "COBie's Category fields take another system's codes: pick the tables, loaded under that system."
 msgstr "COBie'nin Category alanları başka bir sistemin kodlarını alır: o sistem altında yüklenen tabloları seçin."
 
-#: crates/ui-egui/src/materials.rs:977
+#: crates/ui-egui/src/materials.rs:987
 msgid "CSV Files"
 msgstr "CSV Dosyaları"
 
@@ -3452,7 +3452,7 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-egui/src/lineweights.rs:164
 #: crates/ui-egui/src/links.rs:112
 #: crates/ui-egui/src/materials.rs:851
-#: crates/ui-egui/src/materials.rs:969
+#: crates/ui-egui/src/materials.rs:979
 #: crates/ui-egui/src/mesh.rs:196
 #: crates/ui-egui/src/objectstyles.rs:118
 #: crates/ui-egui/src/objectstyles.rs:122
@@ -5183,7 +5183,7 @@ msgstr "Saat yönünde"
 #: crates/ui-egui/src/inquiry.rs:203
 #: crates/ui-egui/src/lib.rs:8512
 #: crates/ui-egui/src/manage_links.rs:180
-#: crates/ui-egui/src/materials.rs:1084
+#: crates/ui-egui/src/materials.rs:1094
 #: crates/ui-egui/src/parameters.rs:909
 #: crates/ui-egui/src/parameters.rs:927
 #: crates/ui-egui/src/phasing.rs:419
@@ -5373,11 +5373,11 @@ msgstr "İşbirliği"
 msgid "Collapse All"
 msgstr "Tümünü Daralt"
 
-#: crates/ui-egui/src/materials.rs:891
+#: crates/ui-egui/src/materials.rs:900
 msgid "Collection"
 msgstr "Koleksiyon"
 
-#: crates/ui-egui/src/materials.rs:913
+#: crates/ui-egui/src/materials.rs:922
 msgid "Collection Name"
 msgstr "Koleksiyon Adı"
 
@@ -5406,7 +5406,7 @@ msgstr "Renk Kipi"
 msgid "Colors"
 msgstr "Renkler"
 
-#: crates/ui-egui/src/materials.rs:960
+#: crates/ui-egui/src/materials.rs:970
 msgid "Colors are RGB approximations of standard colors."
 msgstr "Renkler, standart renklerin RGB yaklaşıklarıdır."
 
@@ -6276,7 +6276,7 @@ msgstr "Maskeleme Bölgesi Sınırı Oluştur"
 msgid "Create Mass"
 msgstr "Kütle Oluştur"
 
-#: crates/ui-egui/src/materials.rs:970
+#: crates/ui-egui/src/materials.rs:980
 msgid "Create Material"
 msgstr "Malzeme Oluştur"
 
@@ -9379,7 +9379,7 @@ msgstr "Yalnızca sık kullanılanlar"
 msgid "Favorites: the materials and families you keep for every project; add one to this project with a click"
 msgstr "Sık Kullanılanlar: her proje için sakladığınız malzemeler ve aileler; bir tıklamayla bu projeye ekleyin"
 
-#: crates/ui-egui/src/materials.rs:1080
+#: crates/ui-egui/src/materials.rs:1090
 msgid "Favorites…"
 msgstr "Sık Kullanılanlar…"
 
@@ -11559,7 +11559,7 @@ msgstr "Resimler (PNG, JPEG)"
 
 #: crates/ui-egui/src/editor/document.rs:959
 #: crates/ui-egui/src/lib.rs:6576
-#: crates/ui-egui/src/materials.rs:920
+#: crates/ui-egui/src/materials.rs:929
 #: crates/ui-egui/src/parameters.rs:900
 #: crates/ui-rune/src/messages.rs:174
 msgid "Import"
@@ -11595,7 +11595,7 @@ msgstr "CAD İçe Aktar"
 msgid "Import CAD: a DWG or DXF drawing brought into the project, drawn under the model in the plans of a level, its layers, colours and linetypes kept, and snapped to"
 msgstr "CAD İçe Aktar: projeye getirilen bir DWG veya DXF çizimi; bir katın planlarında modelin altına çizilir, katmanları, renkleri ve çizgi tipleri korunur ve yakalanır"
 
-#: crates/ui-egui/src/materials.rs:901
+#: crates/ui-egui/src/materials.rs:910
 msgid "Import CSV…"
 msgstr "CSV İçe Aktar…"
 
@@ -13863,7 +13863,7 @@ msgstr "Malzeme:"
 #: crates/ui-egui/src/asset_manager.rs:18
 #: crates/ui-egui/src/editor/document.rs:1007
 #: crates/ui-egui/src/lib.rs:6636
-#: crates/ui-egui/src/materials.rs:1033
+#: crates/ui-egui/src/materials.rs:1043
 #: crates/ui-egui/src/stairtype.rs:359
 #: crates/ui-egui/src/steel.rs:395
 #: crates/ui-egui/src/structure.rs:124
@@ -16844,7 +16844,7 @@ msgstr "Parametre:"
 
 #: crates/ui-egui/src/editor/document.rs:2622
 #: crates/ui-egui/src/editor/purge.rs:54
-#: crates/ui-egui/src/materials.rs:1070
+#: crates/ui-egui/src/materials.rs:1080
 #: crates/ui-egui/src/parameters.rs:849
 #: crates/ui-egui/src/parameters.rs:989
 #: crates/ui-egui/src/parameters.rs:1569
@@ -17622,8 +17622,8 @@ msgid "Picture"
 msgstr "Resim"
 
 #: crates/ui-egui/src/asset_manager.rs:23
-#: crates/ui-egui/src/materials.rs:1132
-#: crates/ui-egui/src/materials.rs:1139
+#: crates/ui-egui/src/materials.rs:1142
+#: crates/ui-egui/src/materials.rs:1149
 #: crates/ui-rune/src/messages.rs:281
 msgid "Pictures"
 msgstr "Resimler"
@@ -19575,7 +19575,7 @@ msgstr "Anahtarı hatırla"
 #: crates/ui-egui/src/graphics.rs:1277
 #: crates/ui-egui/src/graphics.rs:1369
 #: crates/ui-egui/src/groups.rs:340
-#: crates/ui-egui/src/materials.rs:905
+#: crates/ui-egui/src/materials.rs:914
 #: crates/ui-egui/src/project_templates.rs:319
 #: crates/ui-egui/src/properties.rs:4221
 #: crates/ui-egui/src/properties.rs:5872
@@ -21090,7 +21090,7 @@ msgstr "Betikler kendi Python'unuzda (3.9 veya daha yeni) çalışır: BIMCraft'
 msgid "Search"
 msgstr "Ara"
 
-#: crates/ui-egui/src/materials.rs:925
+#: crates/ui-egui/src/materials.rs:934
 msgid "Search by code or name"
 msgstr "Koda veya ada göre ara"
 
@@ -22561,7 +22561,7 @@ msgid "Sorting/Grouping"
 msgstr "Sıralama/Gruplama"
 
 #: crates/ui-egui/src/codes.rs:1166
-#: crates/ui-egui/src/materials.rs:916
+#: crates/ui-egui/src/materials.rs:925
 #: crates/ui-egui/src/parameters.rs:1051
 #: crates/ui-egui/src/parameters.rs:1661
 #: crates/ui-egui/src/parameters.rs:2157
@@ -22577,7 +22577,7 @@ msgstr "Kaynak kod GitHub'da"
 msgid "Source:"
 msgstr "Kaynak:"
 
-#: crates/ui-egui/src/materials.rs:962
+#: crates/ui-egui/src/materials.rs:972
 msgid "Source: {}"
 msgstr "Kaynak: {}"
 
@@ -22856,7 +22856,7 @@ msgid "Standard"
 msgstr "Standart"
 
 #: crates/core/src/commands.rs:2228
-#: crates/ui-egui/src/materials.rs:889
+#: crates/ui-egui/src/materials.rs:898
 msgid "Standard Colors"
 msgstr "Standart Renkler"
 
