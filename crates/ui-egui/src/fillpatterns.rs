@@ -375,7 +375,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
     let mut delete = None;
     // The heading above, the row of buttons and the gap below are not the rows' room.
     let rows = (room - 2.0 * dialog_row(ui) - 6.0 - EDITOR_GAP).max(60.0);
-    ScrollArea::vertical().id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
         Grid::new("pattern-families").striped(true).num_columns(6).show(ui, |ui| {
             for h in ["", "Angle", msg!("X"), msg!("Y"), msg!("Spacing"), ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -531,7 +531,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
         + 2.0 * ui.spacing().button_padding.x;
     let room = dialog_room(ui, below + dialog_row(ui));
     let editor = if d.editing.is_some() { room / 2.0 } else { 0.0 };
-    ScrollArea::vertical().max_height(room - editor).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(room - editor).show(ui, |ui| {
         Grid::new("fill-patterns").striped(true).num_columns(8).show(ui, |ui| {
             for h in ["Name", "Type", msg!("Sample"), "", ""] {
                 ui.label(RichText::new(t(h)).strong());

@@ -208,7 +208,9 @@ fn dialog_fits(h: &Harness<BimApp>, modal: &str, labels: &[&str], said: &str) {
         for n in h.query_all(By::new()) {
             let node = n.accesskit_node();
             if let (Some(r), Some(l)) = (node.bounding_box(), node.label())
-                && r.x0 as f32 >= area.left() - 1.0 && r.x1 as f32 <= area.right() + 1.0 && r.y1 as f32 >= area.bottom() - 140.0
+                && r.x0 as f32 >= area.left() - 1.0
+                && r.x1 as f32 <= area.right() + 1.0
+                && r.y1 as f32 >= area.bottom() - 140.0
             {
                 eprintln!("DBGS area {area:?} y {:.0}..{:.0} {:?} {l}", r.y0, r.y1, node.role());
             }
@@ -249,6 +251,9 @@ fn fill_patterns_and_edit_type_with_forty_patterns_and_a_long_note_stay_inside_t
     h.state_mut().fill_patterns_dialog = Some(crate::fillpatterns::FillPatternsDialog::edit(&model, "Region 39", Vec::new()));
     h.run();
     dialog_fits(&h, "fill-patterns", &[&["Type Properties"][..], &buttons].concat(), "Edit Type");
+    // Its row may lie below the table's viewport in the least window: scrolled to, as a user would, before it is clicked.
+    h.get_by_label("Foreground Pattern: Edit Patterns").scroll_to_me();
+    h.run();
     press(&mut h, "Foreground Pattern: Edit Patterns");
     long_note(&mut h);
     dialog_fits(&h, "fill-patterns", &[&["Type Properties", "New Pattern", "Import..."][..], &buttons].concat(), "Edit Type's Patterns");

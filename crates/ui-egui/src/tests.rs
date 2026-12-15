@@ -103,6 +103,9 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
+    // A dialog is as tall as its window lets it be, so a control may lie below its scrolling form's edge: scrolled to, as a user would.
+    h.get_by_label(label).scroll_to_me();
+    h.run();
     h.get_by_label(label).click();
     h.run();
 }
@@ -119,8 +122,15 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
     let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
-    click_at(h, row.expect("the category is listed").center());
+    let first = |h: &Harness<BimApp>| {
+        h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()))
+    };
+    let at = first(h).expect("the category is listed");
+    if let Some(n) = h.get_all_by_label(name).find(|n| n.rect() == at) {
+        n.scroll_to_me();
+    }
+    h.run();
+    click_at(h, first(h).expect("the category is listed").center());
     press_near(h, "OK", "Category:");
 }
 
@@ -162,6 +172,8 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
 
 /// Replace a text field's contents, as a user selecting all and typing does.
 fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
     h.get_by_label(label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -372,12 +384,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
-    // scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
-        h.get_by_role_and_label(role, label).scroll_to_me();
-        h.run();
-    }
+    // A row can start outside its table's or form's viewport; scroll as a user would before clicking.
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run();
     h.get_by_role_and_label(role, label).click();
     h.run();
 }
@@ -7281,6 +7290,16 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     press(&mut h, "Brick");
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("materials.png")).unwrap();
+    // The same, opened from the Family Editor, with the note over it.
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = true;
+    }
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials-family.png")).unwrap();
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = false;
+    }
+    h.run();
     // Settings.
     press(&mut h, "Close");
     press(&mut h, "File");
@@ -7293,6 +7312,12 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     press(&mut h, "Edit Type");
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("type-properties.png")).unwrap();
+    // Object Styles, a table that fills the dialog.
+    press(&mut h, "Cancel");
+    let dialog = crate::objectstyles::ObjectStylesDialog::new(&h.state().session.model);
+    h.state_mut().object_styles_dialog = Some(dialog);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("object-styles.png")).unwrap();
 }
 
 #[test]

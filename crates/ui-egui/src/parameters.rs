@@ -1492,7 +1492,7 @@ impl BimApp {
         if !left.is_empty() {
             let n = left.len().to_string();
             check_menu(ui, &tf("Left out or changed ({})", &[&n]), |ui| {
-                ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(200.0).show(ui, |ui| {
                     for l in &left {
                         ui.label(*l);
                     }
@@ -1544,7 +1544,7 @@ impl BimApp {
                     d.family_rows.push(FamilyRow::blank(name));
                 }
                 ui.menu_button(t("From a Project Parameter"), |ui| {
-                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                         for name in model.parameters.keys() {
                             if ui.button(name).clicked() {
                                 ui.close();
@@ -1561,7 +1561,7 @@ impl BimApp {
                     let Some(file) = loaded.get(&r.path).and_then(Option::as_ref) else { continue };
                     let mut picked = None;
                     ui.menu_button(tf("From {}", &[source]), |ui| {
-                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                             for q in &file.parameters {
                                 if ui.button(&q.name).clicked() {
                                     ui.close();
@@ -1757,7 +1757,7 @@ impl BimApp {
                 });
                 combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Family")));
             });
-            ScrollArea::vertical().id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
                 Grid::new("family-parameter-table").striped(true).num_columns(5).spacing([8.0, 3.0]).show(ui, |ui| {
                     for head in ["", msg!("Name"), msg!("Type of Parameter"), msg!("Instance/Type"), msg!("Formula")] {
                         ui.label(RichText::new(if head.is_empty() { "" } else { t(head) }).strong());
@@ -2006,7 +2006,7 @@ impl BimApp {
                 }
                 ui.add_enabled_ui(any, |ui| {
                     ui.menu_button(t("Categories of Checked"), |ui| {
-                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                             for cat in PARAMETER_CATEGORIES {
                                 let has = |r: &DictionaryRow| r.definition.categories.iter().any(|c| c == cat);
                                 let checked = || open.rows.iter().filter(|r| r.checked);
@@ -2116,7 +2116,7 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
     ui.horizontal_top(|ui| {
         let categories_label = tf("Categories of {}", &[&label]);
         let menu = check_menu(ui, "...", |ui| {
-            ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                 for cat in PARAMETER_CATEGORIES {
                     let mut on = q.categories.iter().any(|c| c == cat);
                     if ui.checkbox(&mut on, lang::category(cat, true)).changed() {
@@ -2215,7 +2215,7 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
         }
     }
     let needle = d.category_filter.trim().to_lowercase();
-    ScrollArea::vertical().id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
         Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {

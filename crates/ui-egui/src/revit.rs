@@ -234,7 +234,7 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(format!("{} · {}", report.file, report.schema)).color(pal().muted));
                 ui.add_space(6.0);
-                ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(height).show(ui, |ui| {
                     ui.label(RichText::new(tf("Came in: {}", &[&came_in.to_string()])).strong());
                     for (cat, n) in &report.counts {
                         ui.label(format!("{n} {}", category(cat, *n != 1)));

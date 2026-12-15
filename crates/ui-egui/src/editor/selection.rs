@@ -275,7 +275,7 @@ impl FamilyEditor {
         let r = Modal::new(UiId::new("family-ids-of-selection"), t("IDs of Selection")).icon(crate::icons::Icon::IdsOfSelection).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                     egui::Grid::new("family-ids-of-selection-grid").num_columns(3).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
                         for h in [msg!("Name"), msg!("ID"), msg!("GUID")] {
                             ui.label(RichText::new(t(h)).strong());

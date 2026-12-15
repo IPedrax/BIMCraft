@@ -30,6 +30,34 @@ fn its_three_columns_stand_side_by_side() {
     assert!(h.query_by_label("Material preview").is_some());
 }
 
+/// The window can be made shorter by dragging its bottom edge, and a double click on it gives the window's height back.
+#[test]
+fn the_window_is_narrowed_in_height_by_dragging_its_bottom_edge() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    open_materials(&mut h);
+    h.run();
+    let area = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("materials"))).expect("Materials is open");
+    let tall = area(&h);
+    let at = egui::pos2(tall.center().x, tall.bottom() - 2.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    for k in 1..=10 {
+        h.event(egui::Event::PointerMoved(at - egui::vec2(0.0, 20.0 * k as f32)));
+        h.run();
+    }
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run();
+    h.run();
+    let short = area(&h);
+    assert!(short.height() < tall.height() - 100.0, "narrowed: {} then {}", tall.height(), short.height());
+    assert!(short.height() >= 459.0, "not below its least: {}", short.height());
+    // The footer is still in the dialog.
+    let close = h.get_by_role_and_label(Role::Button, "Close").rect();
+    assert!(short.contains_rect(close), "{close:?} in {short:?}");
+}
+
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
     use bimcraft_core::model::Pattern;

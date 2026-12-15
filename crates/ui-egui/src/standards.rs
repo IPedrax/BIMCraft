@@ -173,7 +173,7 @@ fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
 fn line_weights_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, units: Units) {
     ui.label(t("What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."));
     ui.add_space(4.0);
-    ScrollArea::both().max_height(420.0).show(ui, |ui| {
+    ScrollArea::both().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-lw").striped(true).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             for col in &def.line_weights.model {
@@ -210,7 +210,7 @@ fn line_weights_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, u
 fn sheets_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
     ui.label(t("Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."));
     ui.add_space(4.0);
-    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-sheets").striped(true).show(ui, |ui| {
             for name in ["Paper", "Left", "Top", "Right", "Bottom", "Title width", "Title height", "Folds"] {
                 ui.label(RichText::new(t(name)).strong());
@@ -231,7 +231,7 @@ fn sheets_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
 fn object_styles_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
     ui.label(t("The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."));
     ui.add_space(4.0);
-    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-object-styles").striped(true).num_columns(3).show(ui, |ui| {
             ui.label(RichText::new(t("Category")).strong());
             ui.label(RichText::new(t("Projection Pen")).strong());

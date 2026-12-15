@@ -370,7 +370,7 @@ fn size_tab(ui: &mut Ui, d: &mut TitleBlocksDialog) {
         ui.label(t("Font"));
         let fonts = bimcraft_core::text::families();
         ComboBox::from_id_salt("title-block-font").selected_text(d.tb.font.clone()).width(220.0).show_ui(ui, |ui| {
-            ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).max_height(260.0).show(ui, |ui| {
                 for f in &fonts {
                     ui.selectable_value(&mut d.tb.font, f.clone(), f);
                 }
@@ -649,7 +649,7 @@ impl BimApp {
                     // The project's title blocks, and what makes and takes them.
                     ui.vertical(|ui| {
                         ui.set_width(190.0);
-                        ScrollArea::vertical().id_salt("title-block-list").max_height(300.0).show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink([false, true]).id_salt("title-block-list").max_height(300.0).show(ui, |ui| {
                             for n in &names {
                                 if ui.selectable_label(*n == d.name, n).clicked() && *n != d.name {
                                     pick = Some(n.clone());
@@ -738,7 +738,7 @@ impl BimApp {
                             }
                         });
                         ui.separator();
-                        ScrollArea::both().id_salt("title-block-tab").max_height(220.0).show(ui, |ui| match d.tab {
+                        ScrollArea::both().auto_shrink([false, true]).id_salt("title-block-tab").max_height(220.0).show(ui, |ui| match d.tab {
                             0 => fields_tab(ui, &mut d),
                             1 => texts_tab(ui, &mut d),
                             2 => lines_tab(ui, &mut d),

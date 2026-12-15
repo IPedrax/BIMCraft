@@ -105,8 +105,8 @@ fn edit_type_on_a_dimension_opens_dimension_type_properties_where_a_duplicate_is
     type_into(&mut h, "New type", "Dots");
     press(&mut h, "Create");
     assert!(h.state().dimension_type_dialog.as_ref().is_some_and(|d| d.error().is_none()));
-    // The row is in view first: the dialog's bars leave a short window little room for the form.
-    h.get_by_label("Center Marks").scroll_to_me();
+    // A row far down the table: scrolled to, as a user would, before it is clicked.
+    h.get_by_role_and_label(Role::CheckBox, "Center Marks").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Center Marks");
     press(&mut h, "OK");

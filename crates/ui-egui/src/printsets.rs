@@ -168,9 +168,12 @@ impl BimApp {
                         ui.set_width(440.0);
                         ui.add(egui::TextEdit::singleline(&mut d.find).hint_text(t("Search…")).desired_width(440.0));
                         egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4.0).show(ui, |ui| {
-                            egui::ScrollArea::vertical().id_salt("print-set-list").min_scrolled_height(LIST).max_height(LIST).show(
-                                ui,
-                                |ui| {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, true])
+                                .id_salt("print-set-list")
+                                .min_scrolled_height(LIST)
+                                .max_height(LIST)
+                                .show(ui, |ui| {
                                     ui.set_width(426.0);
                                     let words = crate::browser::words(&d.find);
                                     for (id, title, sheet) in &all {
@@ -189,8 +192,7 @@ impl BimApp {
                                             }
                                         }
                                     }
-                                },
-                            );
+                                });
                         });
                         ui.horizontal(|ui| {
                             ui.label(t("Show"));

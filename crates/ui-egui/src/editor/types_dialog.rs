@@ -254,6 +254,17 @@ fn preview(ed: &mut FamilyEditor, ui: &mut Ui) {
     ui.painter().rect(rect, 5.0, pal().surface, Stroke::new(1.0, crate::popup::soft_line()), egui::StrokeKind::Inside);
     ui.add_space(12.0);
     ui.label(RichText::new(t("Axonometric")).size(12.0).color(pal().muted));
+    // A family with a width, a depth or a height is drawn as the Studio dialog draws it: its box on an axonometric grid.
+    let values = ed.values();
+    let length = |name: &str| match values.get(name) {
+        Some(Val::Number(x)) if x.is_finite() && *x > 0.0 => Some(*x as f32),
+        _ => None,
+    };
+    let (w, d, h) = (length("Width"), length("Depth"), length("Height"));
+    if w.is_some() || d.is_some() || h.is_some() {
+        box_view(ui, rect.shrink(1.0), [w.unwrap_or(1000.0), d.unwrap_or(600.0), h.unwrap_or(500.0)]);
+        return;
+    }
     let Some((key, model)) = ed.scene3d.as_ref().map(|s| (s.key(), Arc::clone(&s.model))) else {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, t("No preview yet"), egui::FontId::proportional(13.0), pal().muted);
         return;
@@ -273,6 +284,41 @@ fn preview(ed: &mut FamilyEditor, ui: &mut Ui) {
     if let Some((_, texture)) = &ed.types_dialog.preview {
         let inner = rect.shrink(1.0);
         egui::Image::new(texture).fit_to_exact_size(inner.size()).corner_radius(4).paint_at(ui, inner);
+    }
+}
+
+/// A box of `size` (width, depth, height) in axonometric view on a ground grid, in the Studio dialog's own projection (its
+/// 280 by 294 drawing, fitted to `rect`): the faces in three greys, the grid under it cut by the box's edges.
+fn box_view(ui: &mut Ui, rect: Rect, size: [f32; 3]) {
+    let [w, d, h] = size;
+    let dark = ui.visuals().dark_mode;
+    let (grid, edge, left, right, top, wash) = if dark {
+        (0xFF76656B_u32, 0xFFBCA7AF_u32, 0xFF58464E_u32, 0xFF493943_u32, 0xFF69535D_u32, 0xFF2B2327_u32)
+    } else {
+        (0xFFBCAEB0, 0xFF75696A, 0xFFDED2D3, 0xFFC9B9BB, 0xFFEEE6E5, 0xFFFAF7F7)
+    };
+    let rgb = |v: u32| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 4.0, rgb(wash));
+    let fit = (196.0 / (w + d)).min(137.0 / ((w + d) * 0.54 + h));
+    let origin = (140.0 - (w - d) * fit / 2.0, 148.0 + (w + d) * fit * 0.27 + h * fit / 2.0);
+    // The drawing's 280 by 294 box, as large as the rect lets it be, in its middle.
+    let k = (rect.width() / 280.0).min(rect.height() / 294.0);
+    let at = rect.center() - vec2(140.0, 147.0) * k;
+    let project = |[x, y, z]: [f32; 3]| at + vec2(origin.0 + (x - y) * fit, origin.1 - ((x + y) * 0.54 + z) * fit) * k;
+    let lines = Stroke::new(0.5 * k.max(1.0), rgb(grid).gamma_multiply(0.45));
+    for i in -1..=5 {
+        let (x, y) = (i as f32 * w / 4.0, i as f32 * d / 4.0);
+        painter.line_segment([project([x, -d * 0.35, 0.0]), project([x, d * 1.23, 0.0])], lines);
+        painter.line_segment([project([-w * 0.33, y, 0.0]), project([w * 1.22, y, 0.0])], lines);
+    }
+    let outline = Stroke::new(1.15, rgb(edge));
+    for (fill, face) in [
+        (right, [[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, 0.0, h], [0.0, 0.0, h]]),
+        (left, [[0.0, 0.0, 0.0], [0.0, d, 0.0], [0.0, d, h], [0.0, 0.0, h]]),
+        (top, [[0.0, 0.0, h], [w, 0.0, h], [w, d, h], [0.0, d, h]]),
+    ] {
+        painter.add(egui::Shape::convex_polygon(face.iter().map(|&p| project(p)).collect(), rgb(fill), outline));
     }
 }
 
