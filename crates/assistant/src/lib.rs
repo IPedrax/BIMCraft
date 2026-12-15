@@ -319,6 +319,6 @@ pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, 
         Provider::OpenAi => openai::parse(status, &body),
         Provider::Gemini => gemini::parse(status, &body),
         Provider::OpenRouter => openrouter::parse(status, &body),
-        Provider::Local => return Err("the local agent (ACP) is not a network provider".into()),
+        Provider::Local => Err("the local agent (ACP) is not a network provider".into()),
     }
 }
