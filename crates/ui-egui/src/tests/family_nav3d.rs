@@ -264,10 +264,10 @@ fn view_house_zones_screenshots() {
                     .with_size([120.0, 120.0])
                     .with_pixels_per_point(4.0)
                     .build_ui(move |ui| {
-                    let ground = if dark { egui::Color32::from_rgb(40, 42, 46) } else { egui::Color32::WHITE };
-                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, ground);
-                    crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours);
-                });
+                        let ground = if dark { egui::Color32::from_rgb(40, 42, 46) } else { egui::Color32::WHITE };
+                        ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, ground);
+                        crate::view_house::draw(ui.painter(), &cam, rect, hover, names, &colours);
+                    });
                 h.run();
                 let look = if dark { "dark" } else { "light" };
                 h.render().unwrap().save(std::path::Path::new(&dir).join(format!("house-{look}-{view}-{name}.png"))).unwrap();
@@ -414,9 +414,9 @@ fn view_house_turntable_screenshot() {
                 .with_size([cell as f32, cell as f32])
                 .with_pixels_per_point(ppp)
                 .build_ui(move |ui| {
-                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-                crate::view_house::draw(ui.painter(), &cam, rect, None, 1.0, &colours);
-            });
+                    ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                    crate::view_house::draw(ui.painter(), &cam, rect, None, 1.0, &colours);
+                });
             one.run();
             let img = one.render().unwrap();
             image::imageops::overlay(&mut sheet, &img, i64::from(px * col), i64::from(px * row as u32));
