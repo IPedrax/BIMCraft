@@ -6561,7 +6561,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7425
 #: crates/ui-egui/src/shortcuts.rs:928
 msgid "Cut Geometry"
-msgstr ""
+msgstr "Cortar geometría"
 
 #: crates/ui-egui/src/editor/document.rs:1205
 msgid "Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"
@@ -12293,7 +12293,7 @@ msgstr "Unirse"
 #: crates/ui-egui/src/lib.rs:7447
 #: crates/ui-egui/src/shortcuts.rs:930
 msgid "Join Geometry"
-msgstr ""
+msgstr "Unir geometría"
 
 #: crates/ui-egui/src/editor/document.rs:1211
 msgid "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
@@ -32040,7 +32040,7 @@ msgstr "Cables"
 #: crates/ui-egui/src/lib.rs:7444
 msgctxt "geometry"
 msgid "Join"
-msgstr ""
+msgstr "Unir"
 
 #: crates/core/src/triad.rs:114
 msgctxt "side"
