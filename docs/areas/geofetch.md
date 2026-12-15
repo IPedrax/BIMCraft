@@ -45,7 +45,12 @@ fetcher the session holds on a thread of its own (`Job`, one at a time, the busy
 when the answer comes hands it to the **unchanged** `fetch_osm` through `geo::Prefetched`: a `GeoSource` that holds that one reply for
 that one box and query and answers only it, taking its credits from the real fetcher. `session.geo` is swapped for it for the length of
 the command and put back whatever the command says. So there is one validation path, one undo step, one report and one attribution
-line, and a refusal (no place on Earth, a bad height) is said in the box. Cancel drops what the thread brings. An agent's `fetch_osm`
+line, and a refusal (no place on Earth, a bad height) is said in the box. Cancel drops what the thread brings.
+
+A site with no place on Earth yet opens the box on a box of degrees (a distance needs the origin's place), with Pick on Map first,
+and the map systems for the box's centre to choose from; the box says where the site will be placed. Nothing is set before the
+fetch: when it comes, `location` and `fetch_osm` run as one undo step (`exec_batch`), so a fetch cancelled, failed or refused leaves
+the site as it was. The masses an import made or updated are selected, and its box offers Build Shell for them. An agent's `fetch_osm`
 through `mcp --connect`, a script's and the assistant's fetch on the window's thread. A plugin, a Co-Work guest and a session that may
 only read never fetch.
 

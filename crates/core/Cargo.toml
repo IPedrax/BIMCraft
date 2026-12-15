@@ -17,7 +17,7 @@ laz = ["dep:laz"]
 [dependencies]
 bimcraft-i18n = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tiny-skia = { workspace = true }
 roxmltree = { workspace = true }
 flate2 = { workspace = true }
@@ -29,6 +29,7 @@ jpeg-encoder = { workspace = true }
 hayro = { workspace = true }
 encoding_rs = { workspace = true }
 getrandom = { workspace = true }
+ring = { workspace = true }
 tempfile = { workspace = true }
 rayon = { workspace = true }
 # LAZ (and COPC) point clouds, through the laz crate, Apache-2.0 only: on by default, and a build without it refuses LAZ.
@@ -37,7 +38,7 @@ ttf-parser = { workspace = true }
 proj4rs = { workspace = true }
 crs-definitions = { workspace = true }
 
-zip = { version = "9.2.0", default-features = false, features = ["deflate-flate2"] }
+zip = { workspace = true }
 quick-xml = { version = "0.41", features = ["serialize"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]

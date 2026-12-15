@@ -78,6 +78,30 @@ fn each_pattern_is_picked_from_a_list_that_shows_it() {
 }
 
 #[test]
+fn manage_materials_edits_a_project_with_a_placed_png_and_pdf() {
+    use bimcraft_core::model::Pattern;
+
+    let mut h = app(BOX);
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("site.png");
+    let pdf = dir.path().join("plans.pdf");
+    let mut source = Session::new();
+    let sheet = source.execute("sheet", &json!({})).unwrap()["id"].as_u64().unwrap();
+    source.execute("export", &json!({"format": "png", "view": "Level 1", "path": png})).unwrap();
+    source.execute("export", &json!({"format": "pdf", "view": sheet, "path": pdf})).unwrap();
+    h.state_mut().place_image(&png, false, None);
+    h.state_mut().place_image(&pdf, false, None);
+    assert_eq!(ids(&h, "image").len(), 2);
+
+    open_materials(&mut h);
+    press(&mut h, "Brick");
+    choose(&mut h, "Surface Background Pattern", "Square Grid");
+    let state = h.state();
+    assert!(!state.status.error, "{}", state.status.text);
+    assert_eq!(state.session.model.materials["Brick"].surface_background.as_ref().map(|l| l.pattern), Some(Pattern::Grid));
+}
+
+#[test]
 fn duplicate_makes_a_copy_and_picks_it() {
     let mut h = app(BOX);
     open_materials(&mut h);

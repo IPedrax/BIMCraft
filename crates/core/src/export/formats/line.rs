@@ -662,7 +662,7 @@ mod tests {
         assert!(lo.0 >= -0.5 && lo.1 >= -0.5 && hi.0 <= 420.5 && hi.1 <= 297.5, "{lo:?} {hi:?}");
         assert!(hi.0 > 380.0, "{hi:?}");
         // Its title block on the sheet's layer, the plan's walls on theirs.
-        assert!(f.entities.iter().any(|e| e.layer == "sheet"));
+        assert!(f.entities.iter().any(|e| e.layer == "titleblock"), "the title block's lines, on a layer of their own");
         assert!(f.entities.iter().any(|e| e.layer == "wall"));
         let _ = P2(0.0, 0.0);
     }
