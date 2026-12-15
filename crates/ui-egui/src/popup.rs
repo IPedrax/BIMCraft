@@ -253,7 +253,9 @@ impl Modal {
         let width = self.width.min((room.x - FRAME_MARGIN).max(120.0)) + 2.0 * PAD;
         let open = Rect::from_min_size(ui.max_rect().min, vec2(width, room.y));
         let mut close = false;
-        let shown = ui.scope_builder(UiBuilder::new().max_rect(open), |ui| {
+        // Under an id of its own, the same for the unseen measuring and the window itself: what the form's scroll areas learned
+        // while it was measured (that one needs its bar) is what they know when the window opens.
+        let shown = ui.scope_builder(UiBuilder::new().id(self.id.with("own-dialog")).max_rect(open), |ui| {
             studio_frame(ui.ctx()).show(ui, |ui| {
                 self.fit(ui, room);
                 let (shut, _) = self.title_bar(ui);
@@ -287,7 +289,12 @@ impl Modal {
             last
         });
         let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
-        if fresh {
+        // Measured twice, in two frames: the first shows the form's scroll areas how tall their content is, the second lays it out
+        // with the bars they need, so the window opens at the width it will keep.
+        let warm_id = self.id.with("own-warm");
+        let warming = !fresh && ctx.data(|d| d.get_temp::<bool>(warm_id)).unwrap_or(false);
+        if fresh || warming {
+            ctx.data_mut(|d| d.insert_temp(warm_id, fresh));
             let open = Rect::from_min_size(Pos2::ZERO, vec2(width, room.y));
             let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));
             let mut ui = Ui::new(ctx.clone(), self.id.with("measure"), UiBuilder::new().layer_id(layer).max_rect(open).invisible());
