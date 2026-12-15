@@ -29,7 +29,7 @@ use crate::model::{
     Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
     Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
     RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair,
-    SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading,
+    SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -571,14 +571,16 @@ pub static ALL: &[Command] = &[
         msg!("Wall"),
         &["WA"],
         "{points: [[x,y],…], closed?, type?, level?, top_level?, top_offset?, height?, base_offset?, arc?, slant?, location?, attach_top?, \
-         attach_base?, room_bounding?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
+         attach_base?, room_bounding?, room_area?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
          to `top_level`, `top_offset` mm above it (0; negative, below it; the top must stay above the base). `arc`: degrees each turns from its start to its end, counter-clockwise (180, a half circle bulging to \
          its right). `slant`: degrees its faces lean from upright about its location line at its base (Revit's Cross-Section \
          Slanted), toward its exterior positive, up to 60 either way; a curtain wall's grid leans with it. `location`: the line \
          of it the points are on: centre (the default), core-centre, exterior-finish, \
          interior-finish, exterior-core or interior-core; its exterior side is to the left of its start to its end, so walls \
          drawn clockwise face out. `attach_top`, `attach_base`: a roof or floor its top follows from below, or its base stands \
-         on. `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them",
+         on. `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them. \
+         `room_area`: how this wall measures a room when the project measures rooms by wall (centre or finish); left out, it \
+         follows the project's last centre/finish setting",
         wall,
     )
     .menu("Architecture > Wall"),
@@ -2828,7 +2830,8 @@ pub static ALL: &[Command] = &[
          down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
          section/elevation `view`, `by` is [along, up]: moves \
          its annotations in drawing coordinates, straight-wall openings in their host (refusing motion off the host), levels up \
-         or down, and unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
+         or down, unhosted non-adaptive components in world coordinates, and model groups along the view only (a group has no height of \
+         its own to rise by). Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
          moves (a grid's other end stays, and it keeps some length). One \
@@ -3468,10 +3471,11 @@ pub static ALL: &[Command] = &[
         "room_area",
         ui_msg!("Area and Volume Computations"),
         &[],
-        "{at?: centre|finish} where the project measures its rooms' areas, perimeters and IFC spaces, as Revit's Area and \
-         Volume Computations: at the walls' centre lines (`centre`, as a project starts) or at their finish faces \
-         (`finish`, the floor inside the walls: the área útil Brazilian codes ask for). Rooms keep their points; only their \
-         measured outline changes. IFC spaces carry both areas in Qto_SpaceBaseQuantities whichever is chosen",
+        "{at?: centre|finish|wall} where the project measures its rooms' areas, perimeters and IFC spaces, as Revit's Area and \
+         Volume Computations: at the walls' centre lines (`centre`, as a project starts), at their finish faces \
+         (`finish`, the floor inside the walls: the área útil Brazilian codes ask for), or each wall as its own \
+         `room_area` says (`wall`; a wall without one follows the last centre/finish setting). Rooms keep their points; only \
+         their measured outline changes. IFC spaces carry both areas in Qto_SpaceBaseQuantities whichever is chosen",
         room_area,
     )
     .menu("Manage > Room Area Computation"),
@@ -3649,8 +3653,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Check Building Codes"),
         "{ids?: [id, …]} where elements are outside the project's building codes: for each element (those in `ids`, else all) \
          that is outside a rule, its `id`, `category` and `findings`, each the `rule` broken, the element's `value`, the rule's \
-         `limit` and a `message` saying what to change; `count` is how many in all. Stairs today. It reads and never changes \
-         an element: what is outside a rule is still built",
+         `limit` and a `message` saying what to change; `count` is how many in all; `room_area` compares the project's Room Area \
+         Computation with the code's (`project`, `code`, `unit_boundary`, `agrees`, a `message`, and in `By Wall` the `walls` \
+         counted each way). Stairs, ramps, doors and rooms today. It reads and never changes an element: what is outside a rule \
+         is still built",
         code_check,
     ),
     edit(
@@ -3829,8 +3835,9 @@ pub static ALL: &[Command] = &[
     other(
         "inspect",
         ui_msg!("Inspect"),
-        "{brief?} levels, element counts, types, warnings and undo history; with `brief` the library is its size only \
-         (`library`), not its types, materials, families, parameters and images, which is most of the answer",
+        "{brief?} levels, element counts, types, warnings and undo history, and how the project measures room areas \
+         (`room_area`, `room_area_code`, `room_area_agrees`); with `brief` the library is its size only (`library`), not its \
+         types, materials, families, parameters and images, which is most of the answer",
         inspect,
     ),
     other_files(
@@ -4064,16 +4071,17 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid], view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs], stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
-         plan's, view range, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all nine unless it says) and cannot change for themselves: its \
+         plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
+         `controls` is what views following it get from it (all ten unless it says) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
-         command), its detail level (`detail`), its visual style (`visual_style`). `hide`, `show`, `categories`, `filters`, \
+         command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`). `stairs` merges \
+         into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
          `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid` and `reset` change it as they change a view; \
          `view_range` merges into its range, its planes measured from the level of each plan that follows it (associated, \
          above, below or unlimited; never a level named, as `modify` may give a plan's). Changed, every view following it follows. Gone, they keep their own settings. \
@@ -5351,6 +5359,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     | Element::StructuralColumn(Column { room_bounding, .. }) = e
     {
         extra.insert("room_bounding".into(), json!(room_bounding));
+    }
+    // A wall's own room measurement, which a file leaves out while the project's setting is what it follows.
+    if let Element::Wall(w) = e {
+        extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
     }
     // Its family's OmniClass number and title, where it has one.
     if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
@@ -8700,6 +8712,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "detail",
         "visual_style",
         "background_grid",
+        "stairs",
     ];
     let makes = keys.iter().any(|k| !absent(p.get(k))) || p.get("template").is_some();
     if was.is_none() && !makes {
@@ -8744,6 +8757,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             detail: resolved.detail,
             style: resolved.style,
             background_grid: resolved.background_grid,
+            stairs: resolved.stairs,
             ..Graphics::default()
         };
         t.view_range = match m.elements.get(view) {
@@ -8792,6 +8806,21 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     }
     t.graphics.detail = detail_param(c, p)?.unwrap_or(t.graphics.detail);
     t.graphics.style = style_param(c, p, "visual_style")?.unwrap_or(t.graphics.style);
+    // How its plans show stairs: what each level shows, merged into what it says now; null, as each stair's type says.
+    match p.get("stairs") {
+        None => {}
+        Some(Value::Null) => t.graphics.stairs = None,
+        Some(v @ Value::Object(given)) => {
+            let mut all = serde_json::to_value(t.graphics.stairs.unwrap_or_default()).map_err(|e| bad(c, e))?;
+            for (k, w) in given {
+                all[k] = w.clone();
+            }
+            t.graphics.stairs = Some(serde_json::from_value(all).map_err(|_| {
+                bad(c, format!("`stairs` is {{below?, same?, above?}}, each a way `stair_display` takes, or null for each type's, not {v}"))
+            })?);
+        }
+        Some(v) => return Err(bad(c, format!("`stairs` is {{below?, same?, above?}} or null, not {v}"))),
+    }
     if was.as_ref() != Some(&t) {
         s.model_mut().view_templates.insert(name.clone(), t.clone());
         t.check(&s.model).map_err(|e| bad(c, e))?;
@@ -8815,6 +8844,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
     reply["kind"] = json!(t.kind);
     reply["controls"] = json!(t.controls);
     reply["view_range"] = json!(t.view_range);
+    reply["stairs"] = t.graphics.stairs.map_or(json!("by type"), |w| json!(w));
     reply["views"] = json!(
         m.elements
             .iter()
@@ -14575,6 +14605,10 @@ fn wall(s: &mut Session, p: &Value) -> R {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(bad(c, "`room_bounding` is true or false")),
     };
+    let room_area = match string(c, p, "room_area")? {
+        Some(n) => Some(WallArea::parse(&n).ok_or_else(|| bad(c, format!("`room_area` is centre or finish, not `{n}`")))?),
+        None => None,
+    };
     // A Fixed Grid draws a wall in its pattern's lengths: each end moves to the nearest, the next wall going on from there. A
     // closed chain's last wall still closes it. A height a top level sets can't move, and its top row takes up the difference.
     let pattern = m.types.wall.get(&type_name).and_then(|t| t.curtain.as_ref());
@@ -14618,6 +14652,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 attach_top,
                 attach_base,
                 room_bounding,
+                room_area,
                 join: true,
                 curtain: None,
                 panel_of: None,
@@ -15996,6 +16031,10 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         }
         detail_report = Some(report);
     }
+    // The data's credit, kept in the project itself so it goes with the file and its IFC: the licence asks it of what is published.
+    if made + updated > 0 {
+        credit_data(s.model_mut(), OSM_CREDIT, "OpenStreetMap contributors").map_err(|why| bad(c, why))?;
+    }
     let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
     for (_, why) in &skipped {
         *reasons.entry(why.split(" (").next().unwrap_or(why).to_string()).or_default() += 1;
@@ -16010,7 +16049,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         "entrances": entrances_placed, "entrances_by_kind": by_kind, "entrances_unplaced": entrances_unplaced.len(),
         "entrances_unplaced_list": entrances_unplaced.iter().take(20).collect::<Vec<_>>(), "entrances_dropped": entrances_dropped,
         "ids": ids, "ids_truncated": truncated,
-        "attribution": "Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright",
+        "attribution": OSM_CREDIT,
     });
     if let Some(d) = detail_report {
         out["detail"] = d;
@@ -16093,6 +16132,35 @@ fn roof_peak(m: &Model, r: &Roof) -> Result<f64, String> {
     let base = m.elevation(r.level) + r.offset;
     let top = m.roof_faces(r)?.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(f64::MIN, f64::max);
     if top.is_finite() { Ok(top - base) } else { Err("it has no slopes".into()) }
+}
+
+/// OpenStreetMap's credit, as `import_osm` says it and the project keeps it.
+const OSM_CREDIT: &str =
+    "Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright";
+/// The project parameter, on the project's information, that keeps the credits of data brought into the project.
+const DATA_ATTRIBUTION: &str = "Data Attribution";
+
+/// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
+/// it names `who` already; what else it says stays.
+fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+    declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
+    let id = match m.project_info() {
+        Some((id, _)) => id,
+        None => m.insert(Element::ProjectInfo(crate::project_info::ProjectInfo::default())),
+    };
+    let Some(Element::ProjectInfo(info)) = m.elements.get_mut(id) else { return Err("the project's information is gone".into()) };
+    let had = info.params.get(DATA_ATTRIBUTION).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if had.contains(who) {
+        return Ok(());
+    }
+    let text = if had.is_empty() { credit.to_string() } else { format!("{had}; {credit}") };
+    if text.chars().count() > MAX_TEXT {
+        return Err(format!(
+            "the project parameter `{DATA_ATTRIBUTION}` has no room for the data's credit ({MAX_TEXT} characters at most): shorten it"
+        ));
+    }
+    info.params.insert(DATA_ATTRIBUTION.into(), json!(text));
+    Ok(())
 }
 
 /// A text project parameter for `category`, declared if the project has none of the name.
@@ -20179,6 +20247,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             attach_top: Some(roof_guid),
             attach_base: Some(host),
             room_bounding: true,
+            room_area: None,
             join: true,
             curtain: None,
             panel_of: None,
@@ -21652,7 +21721,7 @@ fn stair_display(s: &mut Session, p: &Value) -> R {
     let given: Vec<(&str, &Value)> =
         ["below", "same", "above"].into_iter().filter_map(|k| p.get(k).filter(|v| !v.is_null()).map(|v| (k, v))).collect();
     if by_type || !given.is_empty() {
-        own_to_set(c, &s.model, view, Group::Categories, "stair display")?;
+        own_to_set(c, &s.model, view, Group::Stairs, "stair display")?;
     }
     if by_type {
         change_graphics(s, view, |g| g.stairs = None);
@@ -22113,10 +22182,11 @@ fn material(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "material": mat}))
 }
 
-/// The pictures no material's texture or image fill is made of, taken out of the project.
+/// Take unused pictures and their PDF page data out of the project.
 fn prune_images(m: &mut Model) {
-    let used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
-    m.images.retain(|id, _| used.contains(id));
+    let used = m.library_uses();
+    m.images.retain(|id, _| used.contains_key(&(LibKind::Picture, id.clone())));
+    m.pdfs.retain(|id, _| m.images.contains_key(id));
 }
 
 /// Two numbers, `[a, b]`, or one for both.
@@ -27380,6 +27450,7 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     let xy = P2(delta[0], delta[1]);
     let mut edits = Vec::new();
     let mut annotations = Vec::new();
+    let mut groups = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         if let Some(own) = m.annotation_plan(e) {
@@ -27406,11 +27477,22 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
             }
             // A level goes up or down, and what stands on it with it.
             Element::Level(l) => edits.push(json!({"id": id, "elevation": l.elevation + delta[2]})),
+            // A model group moves along the view, its members with it, as in plan: it stands on its level, with no height of
+            // its own to take a rise.
+            Element::ModelGroup(_) if delta[2].abs() > TOL => {
+                return Err(bad(
+                    c,
+                    format!(
+                        "model group {id} moves only along the view: it stands on its level; set its Reference Level to put it on another"
+                    ),
+                ));
+            }
+            Element::ModelGroup(_) => groups.push(id),
             _ => {
                 return Err(bad(
                     c,
                     format!(
-                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings and unhosted components",
+                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings, unhosted components and model groups",
                         e.category()
                     ),
                 ));
@@ -27422,6 +27504,9 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     }
     for p in edits {
         modify(s, &p)?;
+    }
+    if !groups.is_empty() {
+        move_elements(s, &json!({"ids": groups, "by": [xy.0, xy.1]}))?;
     }
     Ok(json!({"moved":ids}))
 }
@@ -30337,12 +30422,16 @@ fn room_area(s: &mut Session, p: &Value) -> R {
     let c = "room_area";
     only(c, p, &["at"])?;
     if p.get("at").is_some_and(|v| !v.is_string()) {
-        return Err(bad(c, "`at` is centre or finish"));
+        return Err(bad(c, "`at` is centre, finish or wall"));
     }
     if let Some(name) = string(c, p, "at")? {
-        let at = RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`at` is centre or finish, not `{name}`")))?;
+        let at = RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`at` is centre, finish or wall, not `{name}`")))?;
         if at != s.model.room_area {
-            s.model_mut().room_area = at;
+            let m = s.model_mut();
+            m.room_area = at;
+            if let Some(area) = at.uniform() {
+                m.room_area_default = area;
+            }
         }
     }
     Ok(json!({"at": s.model.room_area.name()}))
@@ -31142,13 +31231,14 @@ fn inspect(s: &mut Session, p: &Value) -> R {
         *counts.entry(e.category()).or_default() += 1;
     }
     let levels: Vec<Value> = m.levels().iter().map(|(id, l)| json!({"id": id, "name": l.name, "elevation": l.elevation})).collect();
+    let area = crate::codes::checks::RoomAreaStatus::of(m, &m.rules::<crate::codes::checks::RoomRules>());
     let warnings = m.warnings();
     let circuits: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::Circuit(_))).map(|(id, _)| element_json(m, *id)).collect();
     let panel_schedules: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::PanelSchedule(_))).map(|(id, _)| element_json(m, *id)).collect();
     let mut out = json!({
-        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
+        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "room_area_code": area.code, "room_area_agrees": area.agrees, "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
         "counts": counts,
         "warnings": warnings,
         "circuits": circuits, "demand_factors": m.demand_factors, "panel_schedules": panel_schedules,

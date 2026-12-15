@@ -49,6 +49,34 @@ const BLUE: [u8; 3] = [20, 20, 220];
 const GREEN: [u8; 3] = [20, 200, 20];
 
 #[test]
+fn material_edits_keep_placed_pictures_and_pdf_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("site.png");
+    picture(&png, 40, 20, RED, BLUE);
+    let pdf = dir.path().join("plans.pdf");
+    let mut s = Session::new();
+    let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
+    run(&mut s, "export", json!({"format": "pdf", "view": sheet, "path": pdf}));
+
+    let raster = run(&mut s, "image", json!({"path": png, "width": 1000}));
+    let page = run(&mut s, "image", json!({"path": pdf, "link": true}));
+    let raster_picture = raster["picture"].as_str().unwrap();
+    let page_picture = page["picture"].as_str().unwrap();
+    run(&mut s, "material", json!({"name": "Brick", "transparency": 30}));
+
+    assert_eq!(s.model.materials["Brick"].transparency, 30);
+    assert!(s.model.images.contains_key(raster_picture));
+    assert!(s.model.images.contains_key(page_picture));
+    assert!(s.model.pdfs.contains_key(page_picture));
+
+    run(&mut s, "delete", json!({"ids": [page["id"]]}));
+    run(&mut s, "material", json!({"name": "Brick", "transparency": 40}));
+    assert!(s.model.images.contains_key(raster_picture));
+    assert!(!s.model.images.contains_key(page_picture));
+    assert!(!s.model.pdfs.contains_key(page_picture));
+}
+
+#[test]
 fn an_image_is_drawn_in_its_levels_plan_where_it_stands_at_its_width() {
     let dir = dir("drawn");
     let path = dir.join("site.png");

@@ -156,6 +156,22 @@ impl Host for App {
         self.reload_pyaddin_buttons();
     }
 
+    fn framing_boundary(&mut self, id: Id) {
+        self.begin_outline(id, false);
+    }
+
+    fn framing_place(&mut self, system: Option<Id>, host: Option<Id>) {
+        self.begin_place(system, host);
+    }
+
+    fn framing_members(&mut self, _system: Option<Id>, _host: Option<Id>) {
+        self.open_discipline(Kind::FramingMembers);
+    }
+
+    fn framing_chose_rule(&mut self, rule: &str) {
+        self.framing.frame_rule = Some(rule.to_string());
+    }
+
     fn copy_text(&mut self, text: String) {
         self.clip_out = Some(text);
     }

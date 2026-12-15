@@ -1483,6 +1483,39 @@ fn a_dimension_measures_to_a_stair_s_edges_and_a_view_shows_its_parts_as_it_says
     assert!(s.execute("stair_display", &json!({"view": level, "below": "upside_down"})).is_err());
 }
 
+/// A view template holds a plan's stair display and controls it as one of its own settings (`controls`' `stairs`), apart
+/// from its categories: a plan following it shows its stairs as it says, and can't change that for itself.
+#[test]
+fn a_view_template_controls_how_its_plans_show_stairs() {
+    let mut s = Session::new();
+    run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "height": 2800, "width": 1200}));
+    let level = s.model.levels()[0].0;
+    let shown = |s: &Session| crate::graphics::graphics_of(&s.model, level).and_then(|g| g.resolved(&s.model).stairs);
+    // Made from a plan: its stair display with the rest.
+    run(&mut s, "stair_display", json!({"view": level, "same": "no_break_visible"}));
+    let r = run(&mut s, "template", json!({"name": "Stairs Plain", "from": level}));
+    assert_eq!(r["stairs"]["same"], "no_break_visible", "{r}");
+    assert!(r["controls"].as_array().is_some_and(|c| c.iter().any(|g| g == "stairs")), "a new template controls it: {r}");
+    // Set on the template: what each level shows, by name, or back to each type's.
+    let r = run(&mut s, "template", json!({"name": "Stairs Plain", "stairs": {"below": "below_visible"}}));
+    assert_eq!((r["stairs"]["below"].as_str(), r["stairs"]["same"].as_str()), (Some("below_visible"), Some("no_break_visible")), "{r}");
+    assert!(s.execute("template", &json!({"name": "Stairs Plain", "stairs": {"below": "upside_down"}})).is_err());
+    // A plan following it shows its stairs as it says, and can't say otherwise for itself.
+    run(&mut s, "stair_display", json!({"view": level, "by_type": true}));
+    run(&mut s, "graphics", json!({"view": level, "template": "Stairs Plain"}));
+    assert_eq!(shown(&s).map(|w| w.below), Some(crate::model::PlanShow::BelowVisible));
+    let error = s.execute("stair_display", &json!({"view": level, "same": "not_shown"})).unwrap_err();
+    assert!(error.contains("Stairs Plain"), "{error}");
+    // It controls the stairs apart from the categories: without `stairs`, the plan's own stair display is its own again.
+    run(&mut s, "template", json!({"name": "Stairs Plain", "controls": ["categories", "filters"]}));
+    assert_eq!(shown(&s), None, "the plan's own: by type");
+    run(&mut s, "stair_display", json!({"view": level, "same": "not_shown"}));
+    assert_eq!(shown(&s).map(|w| w.same), Some(crate::model::PlanShow::NotShown));
+    // And `stairs` with no ways is each type's again.
+    let r = run(&mut s, "template", json!({"name": "Stairs Plain", "stairs": null}));
+    assert_eq!(r["stairs"], "by type", "{r}");
+}
+
 #[test]
 fn a_spiral_converts_to_a_sketch_and_any_converted_stair_converts_back() {
     let mut s = Session::new();

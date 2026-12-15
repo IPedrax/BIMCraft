@@ -1464,7 +1464,7 @@ impl FamilyEditor {
             }
         }
         let aligning = self.views.aligning.is_some();
-        let snaps = self.snaps;
+        let snaps = self.active_snaps();
         let step = self.snap_to_coordinates.then_some(self.snap_step);
         let shift = ui.input(|i| i.modifiers.shift);
         let options = self.views.modify_options.clone();
@@ -1554,6 +1554,7 @@ impl FamilyEditor {
         if response.drag_stopped() {
             if let (Some(Drag::Grip(from)), Some(to)) = (s.sketch.drag, hover) {
                 s.sketch.move_end(from, to);
+                self.snap_once = None;
             }
             s.sketch.drag = None;
         } else if !response.dragged() && matches!(s.sketch.drag, Some(Drag::Box(_))) {
@@ -1564,7 +1565,11 @@ impl FamilyEditor {
             && response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            match at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw }) {
+            let point = at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw });
+            if snapping && point.is_some() {
+                self.snap_once = None;
+            }
+            match point {
                 Some(p) if s.pasting.is_some() => paste_at = Some(p),
                 Some(p) if s.edit.is_some() => {
                     // A Modify tool: on the lines picked, or the line clicked.
