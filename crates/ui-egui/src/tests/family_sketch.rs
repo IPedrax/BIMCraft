@@ -735,3 +735,37 @@ fn regions_of_every_kind_are_sketched_edited_refused_and_retyped() {
     assert_eq!(region(&h, 0).type_name.as_deref(), Some("Diagonal Up"));
     save(&mut h, "6-retyped-hatch");
 }
+
+/// The Family Editor's Finish Edit Mode is green and its Cancel Edit Mode red, as the project's are (`crate::finish_button`):
+/// counted in the pixels each button's place shows, on a real adapter (none, nothing to look at).
+#[test]
+fn a_family_sketchs_finish_is_green_and_its_cancel_red_as_the_projects() {
+    let mut h = app(FAMILY);
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Box");
+    h.run();
+    view(&mut h, Some(Which::Plan));
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Filled Region");
+    h.hover_at(pos2(2.0, 2.0));
+    h.run();
+    let Ok(picture) = h.render() else { return };
+    let ppp = h.ctx.pixels_per_point();
+    let inked = |label: &str, ink: fn([u8; 4]) -> bool| {
+        let r = h.get_by_label(label).rect();
+        let mut n = 0;
+        for y in r.top() as u32..r.bottom() as u32 {
+            for x in r.left() as u32..r.right() as u32 {
+                let (px, py) = ((x as f32 * ppp) as u32, (y as f32 * ppp) as u32);
+                if px < picture.width() && py < picture.height() && ink(picture.get_pixel(px, py).0) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    let green = |c: [u8; 4]| c[1] > c[0].saturating_add(40) && c[1] > c[2].saturating_add(40);
+    let red = |c: [u8; 4]| c[0] > c[1].saturating_add(60) && c[0] > c[2].saturating_add(60);
+    assert!(inked("Finish Edit Mode", green) > 20, "Finish Edit Mode has no green");
+    assert!(inked("Cancel Edit Mode", red) > 20, "Cancel Edit Mode has no red");
+}

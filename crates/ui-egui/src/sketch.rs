@@ -22,7 +22,7 @@ use crate::contour::{ContourDraft, ContourTarget};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
+use crate::{BimApp, Sheet, Status, Tool, big_button, draw, panel, ribbon, small_button};
 
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1487,11 +1487,11 @@ impl BimApp {
                     } else {
                         msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes")
                     };
-                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                    if crate::finish_button(ui, "Finish Edit Mode", tip).clicked() {
                         self.finish_sketch();
                     }
                     let tip = "Cancel Edit Mode: drop the lines, keep it as it was";
-                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                    if crate::cancel_button(ui, "Cancel Edit Mode", tip).clicked() {
                         self.cancel_sketch();
                     }
                 } else if profile {

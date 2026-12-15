@@ -1276,7 +1276,8 @@ Only a lone circle is `round` in plan. `edit_work_plane`'s `keep` maps the sketc
 other way; `rename_parameter` and `every_formula` reach its formulas; the conservative bounds box an arc by its circle.
 
 In the family document (`editor/sketch.rs`), Create > Extrusion or Revolve, or Void Forms > Void Extrusion or Void Revolve, sketch
-on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode), Draw (Boundary Line
+on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode, green and red as
+the project's: `finish_button` and `cancel_button`, which every edit mode's Finish and Cancel use), Draw (Boundary Line
 and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc and, in a plan or an elevation,
 Pick Lines: in a plan or an elevation a plane's or reference line's trace (where the type previewed puts it, as the view draws
 it), or another form's edge; in {3D} another form's edge (`snap::creases`), a reference line or the line a reference plane was
@@ -1693,7 +1694,9 @@ wrong one:
   nothing are refused for each type, naming the symbol and the project's problem (`symbol_region_tests` holds a family's
   region and the `filled_region` command to the same answers). A model
   pattern starts at the family's origin and turns with the component. A plan draws a family's fills first, under all its lines
-  (`render::marks`), each outline less its holes, painted by the drafting region's own painter (`render::paint_regions`); SVG,
+  (`render::marks`), each outline less its holes, painted by the drafting region's own painter (`render::paint_regions`: the
+outline less its holes in `triangulation::pieces`' triangles, as a floor's top, corner to corner so no crack or sliver shows
+round a round hole, triangulated scaled up for details under a millimetre); SVG,
   PDF and DXF (a solid fill as a HATCH) take them from the drawing as they take a filled region.
 - An **annotation** family's is drawn on its paper (`family::annotation`, `render::annotation_marks`). It takes `type`, the
   project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), solved and painted by the same

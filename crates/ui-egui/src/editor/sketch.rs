@@ -2076,8 +2076,8 @@ impl BimApp {
                     msg!("Cancel Edit Mode: drop the lines, keep it as it was"),
                 ),
             };
-            finish |= crate::big_button(ui, Icon::Check, "Finish Edit Mode", false, tip).clicked();
-            cancel |= crate::big_button(ui, Icon::Close, "Cancel Edit Mode", false, cancel_tip).clicked();
+            finish |= crate::finish_button(ui, "Finish Edit Mode", tip).clicked();
+            cancel |= crate::cancel_button(ui, "Cancel Edit Mode", cancel_tip).clicked();
         });
         // F6: a Blend's Edit Top and Edit Base, a sweep's path and profiles, and Edit Vertices' twist.
         let mut part = None;

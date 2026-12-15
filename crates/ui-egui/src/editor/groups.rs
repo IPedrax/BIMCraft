@@ -638,13 +638,13 @@ impl BimApp {
         if ed.group_edit.is_some() {
             ribbon::panel(ui, msg!("Edit Group"), |ui| {
                 let tip = msg!("Finish: the group's type becomes what it now is, and every group of it changes with it");
-                if crate::inked_button(ui, Icon::Check, msg!("Finish Edit Group"), false, tip, Some(crate::style::pal().context)).clicked()
+                if crate::finish_button(ui, msg!("Finish Edit Group"), tip).clicked()
                     && let Some(e) = ed.finish_group_edit()
                 {
                     self.status = crate::Status { text: e, error: true };
                 }
                 let tip = msg!("Cancel: the group and everything else as it was when the edit began");
-                if crate::inked_button(ui, Icon::Close, msg!("Cancel Edit Group"), false, tip, Some(crate::style::pal().error)).clicked() {
+                if crate::cancel_button(ui, msg!("Cancel Edit Group"), tip).clicked() {
                     ed.cancel_group_edit();
                 }
             });

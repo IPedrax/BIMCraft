@@ -8159,10 +8159,10 @@ pub(crate) fn paint_regions(d: &mut Drawing, m: &Model, regions: &[crate::geom::
     let part = std::mem::replace(&mut d.part, fill.part);
     for region in regions {
         let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
-        // Its outline less its holes, as convex pieces: a solid fill and a mask need them, and they cost more than a
-        // pattern's lines do, which run through the rings as they are.
+        // Its outline less its holes, as triangles corner to corner (`triangulation::pieces`, as a floor's): a solid fill and
+        // a mask need them, and they cost more than a pattern's lines do, which run through the rings as they are.
         let pieces = if fill.masking || fill.layers.iter().any(|(p, _)| p.is_solid()) {
-            region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole))
+            crate::triangulation::pieces(&region.outer, &region.holes)
         } else {
             Vec::new()
         };

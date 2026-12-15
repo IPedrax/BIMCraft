@@ -340,16 +340,12 @@ impl BimApp {
                 }
             }
             let tip = msg!("Finish: the group's type becomes what it now is, and every group of it changes with it");
-            if crate::inked_button(ui, Icon::Check, msg!("Finish Edit Group"), false, tip, Some(crate::style::pal().context)).clicked()
-                && self.run("finish_group", json!({})).is_some()
-            {
+            if crate::finish_button(ui, msg!("Finish Edit Group"), tip).clicked() && self.run("finish_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }
             let tip = msg!("Cancel: the group and everything else as it was when the edit began");
-            if crate::inked_button(ui, Icon::Close, msg!("Cancel Edit Group"), false, tip, Some(crate::style::pal().error)).clicked()
-                && self.run("cancel_group", json!({})).is_some()
-            {
+            if crate::cancel_button(ui, msg!("Cancel Edit Group"), tip).clicked() && self.run("cancel_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }

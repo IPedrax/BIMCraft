@@ -2,11 +2,12 @@
 //! what's built on them later (filled regions, topography).
 //!
 //! A sketch is lines and arcs ([`SketchLine`]), drawn in any order and either way round; the element they draw keeps them,
-//! each line a part with an id and a GUID of its own. [`solve`] joins them, end to end within [`JOIN`], into closed loops and
-//! nests the loops: a loop inside no other is an outline, one inside an outline a hole in it, one inside a hole an island,
-//! an outline again. What can't be solved it names, every problem at once and the lines it's about, so the lines can be
-//! shown to whoever drew them: a line too short or out of range, two lines crossing or one ending on another, two lines
-//! along each other, an end no other line meets, three or more lines meeting at a point.
+//! each line a part with an id and a GUID of its own. [`solve`] joins them, end to end within [`JOIN`] (two ends with no
+//! other near them, within [`CLOSE`]), into closed loops and nests the loops: a loop inside no other is an outline, one
+//! inside an outline a hole in it, one inside a hole an island, an outline again. What can't be solved it names, every
+//! problem at once and the lines it's about, so the lines can be shown to whoever drew them: a line too short or out of
+//! range, two lines crossing or one ending on another, two lines along each other, an end no other line meets, three or
+//! more lines meeting at a point.
 
 use std::fmt;
 
@@ -20,6 +21,11 @@ use crate::model::{Element, MAX_COORD, MAX_POINTS, Model, TOL};
 /// How near two ends are to be one point, and how long a line must be, in a sketch [`solve`] closes: the shortest a line
 /// may be anywhere ([`crate::curves::MIN_LENGTH`]), so a sketch draws a detail of any size.
 pub const JOIN: f64 = crate::curves::MIN_LENGTH;
+
+/// How near two ends may be to be joined when no other end is as near either of them: a corner a hand left open is closed,
+/// half way between them, however short the lines are. Where three or more ends lie that near, which meets which isn't
+/// guessed, and each end is open unless it's within [`JOIN`] of another.
+pub const CLOSE: f64 = TOL;
 
 /// A straight line, from one end to the other.
 pub type Line = [P2; 2];
@@ -451,6 +457,7 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
     let mut welder = Welder::default();
     let mut pieces: Vec<(Line, usize)> = Vec::with_capacity(count);
     let mut ends: Vec<[usize; 2]> = Vec::with_capacity(count);
+    let closed = closed_corners(lines);
     for (i, l) in lines.iter().enumerate() {
         // Two corners of a polyline a millimetre apart or less: said where they are, to be drawn as one. (The chords of a small
         // arc or curve that fall that close are only left out.)
@@ -463,7 +470,13 @@ pub fn solve(lines: &[SketchLine]) -> Result<Profile, Vec<Problem>> {
             problems.push(Problem::Malformed { line: i, why });
             continue;
         }
-        let pts = l.points();
+        let mut pts = l.points();
+        if let Some(p) = closed.get(&(i, false)) {
+            pts.first_mut().into_iter().for_each(|q| *q = *p);
+        }
+        if let Some(p) = closed.get(&(i, true)) {
+            pts.last_mut().into_iter().for_each(|q| *q = *p);
+        }
         let nodes: Vec<usize> = pts.iter().map(|p| welder.weld(*p)).collect();
         for (w, n) in pts.windows(2).zip(nodes.windows(2)) {
             // A chord of a small curve that welds to a point is no piece.
@@ -871,6 +884,78 @@ fn congruent(a: &[P2], b: &[P2], work: &mut usize) -> bool {
 
 /// Points made one where they lie within [`JOIN`] of each other: a grid of cells [`JOIN`] across holds them, so a point is
 /// looked for among those in its own cell and the eight round it, not among all.
+/// The ends of `lines` to move to close a corner left open ([`CLOSE`]): by line and end (`true` its end), where it goes: where
+/// its line and the line of the one other end that near it meet, run on, or else half way between the two. Two ends of one
+/// line are never joined, nor two within [`JOIN`] (they're one point already). Past [`MAX_WORK`] steps of looking, none:
+/// the ends are left open, and said to be.
+fn closed_corners(lines: &[SketchLine]) -> std::collections::HashMap<(usize, bool), P2> {
+    let ends: Vec<(usize, bool, P2)> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !l.curve.is_closed())
+        .flat_map(|(i, l)| [(i, false, l.start()), (i, true, l.end())])
+        .collect();
+    let cell = |p: P2| ((p.0 / CLOSE).floor() as i64, (p.1 / CLOSE).floor() as i64);
+    let mut cells: std::collections::HashMap<(i64, i64), Vec<usize>> = std::collections::HashMap::new();
+    for (n, e) in ends.iter().enumerate() {
+        cells.entry(cell(e.2)).or_default().push(n);
+    }
+    let work = std::cell::Cell::new(0usize);
+    // The ends within CLOSE of end `n`, but itself: two at most, which is as many as it takes to know it's more than one.
+    let near = |n: usize| -> Vec<usize> {
+        let p = ends[n].2;
+        let (cx, cy) = cell(p);
+        let mut found = Vec::new();
+        for x in cx - 1..=cx + 1 {
+            for y in cy - 1..=cy + 1 {
+                for &m in cells.get(&(x, y)).into_iter().flatten() {
+                    work.set(work.get() + 1);
+                    if m != n && ends[m].2.dist(p) <= CLOSE {
+                        found.push(m);
+                        if found.len() > 1 {
+                            return found;
+                        }
+                    }
+                }
+            }
+        }
+        found
+    };
+    // The last piece of line `i` up to its end (`end`) or its start, toward it.
+    let toward = |i: usize, end: bool| {
+        let pts = lines[i].points();
+        let n = pts.len();
+        let at = |k: usize| pts.get(k).copied().unwrap_or_default();
+        if end { (at(n.saturating_sub(2)), at(n.saturating_sub(1))) } else { (at(1), at(0)) }
+    };
+    let mut out = std::collections::HashMap::new();
+    for (n, &(i, end, p)) in ends.iter().enumerate() {
+        if work.get() > MAX_WORK {
+            #[cfg(test)]
+            spent(work.get());
+            return std::collections::HashMap::new();
+        }
+        let &[m] = near(n).as_slice() else { continue };
+        let (j, other, q) = ends[m];
+        if n > m || j == i || p.dist(q) <= JOIN || near(m).as_slice() != [n] {
+            continue;
+        }
+        // Where the two lines would meet, run on: the corner meant. Lines that run the same way, or would meet further off,
+        // meet half way between their ends.
+        let ((a, b), (c, d)) = (toward(i, end), toward(j, other));
+        let corner = (!geom::parallel(a, b, c, d))
+            .then(|| geom::line_intersection(a, b, c, d))
+            .flatten()
+            .filter(|x| x.dist(p) <= CLOSE && x.dist(q) <= CLOSE)
+            .unwrap_or(P2((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));
+        out.insert((i, end), corner);
+        out.insert((j, other), corner);
+    }
+    #[cfg(test)]
+    spent(work.get());
+    out
+}
+
 #[derive(Default)]
 struct Welder {
     points: Vec<P2>,
@@ -1150,6 +1235,46 @@ mod tests {
     }
 
     #[test]
+    fn two_ends_alone_within_a_millimetre_are_joined_and_more_or_further_are_left_open() {
+        // A corner a hand left 0.8 mm open: no other end near, so it closes, half way between.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls[0] = SketchLine::new(P2(0.8, 0.0), ls[0].end());
+        let r = solve_one(&ls).unwrap();
+        assert!((r.area() - 1000.0 * 1000.0).abs() < 1e-6, "{}", r.area());
+        assert!(r.outer.iter().any(|p| p.dist(P2(0.0, 0.0)) < 1e-9), "where the lines meet: {:?}", r.outer);
+        // Two lines that run on the same way, 0.6 mm apart end to end: half way.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls[0] = SketchLine::new(P2(0.0, 0.0), P2(400.0, 0.0));
+        ls.push(SketchLine::new(P2(400.6, 0.0), P2(1000.0, 0.0)));
+        let r = solve_one(&ls).unwrap();
+        assert!(r.outer.iter().any(|p| p.dist(P2(400.3, 0.0)) < 1e-9), "{:?}", r.outer);
+        // An arc's end as well.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls[1] = SketchLine::arc(P2(1000.0, 0.0), P2(1000.6, 1000.0), P2(1200.0, 500.0));
+        assert!(solve_one(&ls).is_ok());
+        // Further apart than a millimetre: open, as it was.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls[0] = SketchLine::new(P2(1.2, 0.0), ls[0].end());
+        let problems = solve(&ls).unwrap_err();
+        assert!(problems.iter().all(|p| matches!(p, Problem::Open { .. })), "{problems:?}");
+        assert_eq!(problems.len(), 2);
+        // Four open ends within a millimetre (two squares left open at the corner where they nearly meet): which to join to
+        // which isn't for the solver to guess.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls[2] = SketchLine::new(P2(999.6, 1000.0), ls[2].end());
+        let mut other = square(1000.3, 1000.3, 1000.0);
+        other[0] = SketchLine::new(P2(1000.7, 1000.3), other[0].end());
+        ls.extend(other);
+        let problems = solve(&ls).unwrap_err();
+        assert!(problems.iter().all(|p| matches!(p, Problem::Open { .. })), "{problems:?}");
+        assert_eq!(problems.len(), 4);
+        // A line's own two ends are never joined to each other: a stray line under a millimetre is open at both.
+        let mut ls = square(0.0, 0.0, 1000.0);
+        ls.push(SketchLine::new(P2(500.0, 500.0), P2(500.5, 500.0)));
+        assert!(matches!(solve(&ls).unwrap_err().as_slice(), [Problem::Open { .. }, Problem::Open { .. }]));
+    }
+
+    #[test]
     fn lines_in_any_order_either_way_round_close_into_one_outline_counter_clockwise() {
         let mut ls = square(0.0, 0.0, 4000.0);
         ls.swap(0, 2);
@@ -1297,10 +1422,10 @@ mod tests {
     }
 
     #[test]
-    fn ends_meet_within_join_and_no_further_whichever_cell_they_fall_in() {
-        // The last side ends exactly JOIN (a thousandth of a millimetre) from where the first begins: one corner. A hundredth
-        // more and the loop is open; half a millimetre, which Revit would close, is open too.
-        for (gap, meets) in [(JOIN, true), (0.999 * JOIN, true), (1.01 * JOIN, false), (0.5, false)] {
+    fn ends_meet_within_join_or_alone_within_close_whichever_cell_they_fall_in() {
+        // The last side ends exactly JOIN (a thousandth of a millimetre) from where the first begins: one point. Further, as
+        // far as CLOSE, the two ends alone there are a corner left open, and closed; past it, open.
+        for (gap, meets) in [(JOIN, true), (0.999 * JOIN, true), (1.01 * JOIN, true), (0.5, true), (CLOSE, true), (1.01 * CLOSE, false)] {
             let mut ls = square(0.0, 0.0, 4000.0);
             ls[3] = SketchLine::new(ls[3].start(), P2(-gap, 0.0));
             assert_eq!(solve(&ls).is_ok(), meets, "{gap} mm apart");

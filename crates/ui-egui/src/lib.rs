@@ -1626,6 +1626,17 @@ fn inked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, o
     ribbon_button(ui, icon, label, active, &tip, true, own)
 }
 
+/// Finish in an edit mode (a sketch's, a group's, a railing's hosts'), in the project and the Family Editor alike: a big button
+/// with its check mark and name in green.
+pub(crate) fn finish_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    inked_button(ui, Icon::Check, label, false, tip, Some(crate::style::pal().context))
+}
+
+/// Cancel in an edit mode, beside [`finish_button`]: its cross and name in red.
+pub(crate) fn cancel_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    inked_button(ui, Icon::Close, label, false, tip, Some(crate::style::pal().error))
+}
+
 /// A ribbon button whose label is a plugin's data: it isn't translated, as its manifest wrote it, and it has no icon
 /// (icons come later, from a limited set of glyphs in the manifest).
 fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
