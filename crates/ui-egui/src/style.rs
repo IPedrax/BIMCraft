@@ -238,23 +238,6 @@ pub fn palette(dark: bool, look: Look) -> Palette {
         (true, Scheme::Dracula) => DRACULA,
         (true, Scheme::Midnight) => MIDNIGHT,
         (true, Scheme::Amoled) => AMOLED,
-        (false, _) if look.profile == Profile::Archicad => Palette {
-            panel: rgb(0xEFEFEF),
-            bar: rgb(0xE6E6E6),
-            control: rgb(0xD7D7D7),
-            surface: Color32::WHITE,
-            border: rgb(0xB6B6B6),
-            select_fill: rgb(0xCBE8FF),
-            hover_fill: rgb(0xDFEFFE),
-            text: rgb(0x151C22),
-            icon: rgb(0x26343B),
-            accent_ink: rgb(0x123855),
-            app_bar: rgb(0xF1F4F8),
-            app_bar_text: rgb(0x151C22),
-            app_bar_muted: rgb(0x535A62),
-            app_bar_hover: rgb(0xD7DDE5),
-            ..LIGHT
-        },
         (false, _) => LIGHT,
         (true, _) => DARK,
     };
@@ -356,8 +339,8 @@ thread_local! {
     static GROUND: Cell<Option<Color32>> = const { Cell::new(None) };
     /// Whether this frame lays the window out flush (Compact) rather than in cards (Floating).
     static COMPACT: Cell<bool> = const { Cell::new(false) };
-    /// Whether this frame wears the Rev profile.
     static ARCHICAD: Cell<bool> = const { Cell::new(false) };
+    /// Whether this frame wears the Rev profile.
     static REV: Cell<bool> = const { Cell::new(false) };
     /// The colours this frame is drawn in (`palette`), set by `follow`.
     static CURRENT: Cell<Palette> = const { Cell::new(LIGHT) };
@@ -578,7 +561,7 @@ pub fn follow(ctx: &Context, look: Look) {
     // A canvas in the user's colour takes the ink that reads on it, whatever the interface is: never black lines on black.
     CANVAS_DARK.with(|d| d.set(ground.map_or(dark() && !look.light_canvas, |g| ink_on(g) == Color32::WHITE)));
     GROUND.with(|g| g.set(ground));
-    COMPACT.with(|c| c.set(look.compact || look.profile == Profile::Archicad));
+    COMPACT.with(|c| c.set(look.compact));
     ARCHICAD.with(|a| a.set(look.profile == Profile::Archicad));
     REV.with(|r| r.set(look.profile == Profile::Rev));
     CURRENT.with(|c| c.set(palette(dark(), look)));

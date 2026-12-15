@@ -18,6 +18,7 @@ mod background;
 mod background_grid;
 pub mod bench;
 mod browser;
+mod browser_org;
 mod cad;
 mod camera;
 mod canvas;
@@ -1505,6 +1506,8 @@ pub struct BimApp {
     browser_edit: Option<browser::BrowserEdit>,
     /// Expand All or Collapse All, for the next frame's groups.
     browser_fold: Option<bool>,
+    /// The Browser Organization dialog, while it is open.
+    browser_org: Option<browser_org::OrgDialog>,
     /// The export being written, on a thread of its own.
     export_job: Option<export::worker::Running>,
     /// The format the last export was to, and each format's settings, for the next export while the window is open.
@@ -2482,6 +2485,7 @@ impl BimApp {
             browser_ren: None,
             browser_edit: None,
             browser_fold: None,
+            browser_org: None,
             browser_reveal: None,
             browser_scroll: false,
             export_job: None,
@@ -3012,13 +3016,7 @@ impl BimApp {
                         Frame::new().inner_margin(Margin { left: g, right: g, top: g, bottom: 4 })
                     })
                     .show_separator_line(false)
-                    .show(ui, |ui| {
-                        if ac {
-                            ScrollArea::horizontal().id_salt("ac-tabs").auto_shrink([false, true]).show(ui, |ui| self.view_tabs(ui));
-                        } else {
-                            self.view_tabs(ui);
-                        }
-                    });
+                    .show(ui, |ui| self.view_tabs(ui));
                 self.tabs_foot = f32::NEG_INFINITY;
                 // The views' area is what the tab bar leaves; columns and cells are counted inside it.
                 self.views_rect = ui.available_rect_before_wrap();
@@ -3145,12 +3143,13 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
-        // A schedule let go anywhere while no sheet is open has nowhere to go.
+        // A view or a schedule let go over the views while no sheet is open has nowhere to go.
         if ui.input(|i| i.pointer.any_released())
-            && egui::DragAndDrop::payload::<crate::browser::DragSchedule>(ui.ctx()).is_some()
+            && ui.ui_contains_pointer()
+            && egui::DragAndDrop::payload::<crate::browser::BrowserDrag>(ui.ctx()).is_some_and(|d| d.place.is_some())
             && !self.views.iter().any(|s| matches!(s, Sheet::Paper(_)))
         {
-            self.status = Status { text: t("open a sheet to drop a schedule on it").into(), error: true };
+            self.status = Status { text: t("open a sheet to drop a view or a schedule on it").into(), error: true };
         }
         if floating {
             self.view_control_bar(ui);
@@ -3435,15 +3434,7 @@ impl BimApp {
         // browser's Rename is the function key Revit's is. With no row picked it falls through to its shortcut (Floor
         // Plan by default), so the browser does not swallow a key it has nothing to rename.
         let picked = self.browser_ren.as_ref().is_some_and(|ren| self.ren_exists(ren));
-        if self.browser_focus
-            && picked
-            && !ctx.text_edit_focused()
-            && self
-                .shortcuts
-                .action_for_chord(&shortcuts::KeyChord::new(Key::F2, false, false, false, false))
-                .is_none_or(|a| a.as_ref() != "ui.view.last_plan")
-            && pressed(Modifiers::NONE, Key::F2)
-        {
+        if self.browser_focus && picked && !ctx.text_edit_focused() && self.browser_f2_renames() && pressed(Modifiers::NONE, Key::F2) {
             self.begin_browser_rename(None);
             return;
         }
@@ -8507,6 +8498,14 @@ impl BimApp {
 
     /// The docked views' tabs: a click opens one, a drag moves it along the bar or, let go off it, floats it.
     fn view_tabs(&mut self, ui: &mut Ui) {
+        if style::archicad() && !self.family_doc() {
+            ScrollArea::horizontal().id_salt("ac-tabs").auto_shrink([true, true]).show(ui, |ui| self.tab_row(ui));
+        } else {
+            self.tab_row(ui);
+        }
+    }
+
+    fn tab_row(&mut self, ui: &mut Ui) {
         self.tab_rects.clear();
         let mut closed = None;
         // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
@@ -8869,6 +8868,7 @@ impl BimApp {
         self.publisher_window(ctx);
         self.print_sets_window(ctx);
         self.name_set_window(ctx);
+        self.browser_org_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);
         }
