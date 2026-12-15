@@ -6556,7 +6556,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7425
 #: crates/ui-egui/src/shortcuts.rs:928
 msgid "Cut Geometry"
-msgstr ""
+msgstr "Cortar geometria"
 
 #: crates/ui-egui/src/lib.rs:7419
 msgid "Cut Geometry (GU): pick an element, then the component whose voids cut it. Uncut Geometry restores the cut material."
@@ -12251,7 +12251,7 @@ msgstr "Entrar"
 #: crates/ui-egui/src/lib.rs:7447
 #: crates/ui-egui/src/shortcuts.rs:930
 msgid "Join Geometry"
-msgstr ""
+msgstr "Unir geometria"
 
 #: crates/ui-egui/src/lib.rs:7432
 msgid "Join Geometry (JO): pick a wall, a floor, a roof or a ceiling, then another it meets, which it cuts; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
@@ -31943,7 +31943,7 @@ msgstr "Fios"
 #: crates/ui-egui/src/lib.rs:7444
 msgctxt "geometry"
 msgid "Join"
-msgstr ""
+msgstr "Unir"
 
 #: crates/core/src/triad.rs:114
 msgctxt "side"

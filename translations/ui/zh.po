@@ -31943,7 +31943,7 @@ msgstr "导线"
 #: crates/ui-egui/src/lib.rs:7444
 msgctxt "geometry"
 msgid "Join"
-msgstr ""
+msgstr "合并"
 
 #: crates/core/src/triad.rs:114
 msgctxt "side"
