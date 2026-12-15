@@ -238,6 +238,23 @@ pub fn palette(dark: bool, look: Look) -> Palette {
         (true, Scheme::Dracula) => DRACULA,
         (true, Scheme::Midnight) => MIDNIGHT,
         (true, Scheme::Amoled) => AMOLED,
+        (false, _) if look.profile == Profile::Archicad => Palette {
+            panel: rgb(0xEFEFEF),
+            bar: rgb(0xE6E6E6),
+            control: rgb(0xD7D7D7),
+            surface: Color32::WHITE,
+            border: rgb(0xB6B6B6),
+            select_fill: rgb(0xCBE8FF),
+            hover_fill: rgb(0xDFEFFE),
+            text: rgb(0x151C22),
+            icon: rgb(0x26343B),
+            accent_ink: rgb(0x123855),
+            app_bar: rgb(0xF1F4F8),
+            app_bar_text: rgb(0x151C22),
+            app_bar_muted: rgb(0x535A62),
+            app_bar_hover: rgb(0xD7DDE5),
+            ..LIGHT
+        },
         (false, _) => LIGHT,
         (true, _) => DARK,
     };
@@ -340,6 +357,7 @@ thread_local! {
     /// Whether this frame lays the window out flush (Compact) rather than in cards (Floating).
     static COMPACT: Cell<bool> = const { Cell::new(false) };
     /// Whether this frame wears the Rev profile.
+    static ARCHICAD: Cell<bool> = const { Cell::new(false) };
     static REV: Cell<bool> = const { Cell::new(false) };
     /// The colours this frame is drawn in (`palette`), set by `follow`.
     static CURRENT: Cell<Palette> = const { Cell::new(LIGHT) };
@@ -501,23 +519,24 @@ impl GuideStyle {
     }
 }
 
-/// Which interface the window wears: BIMCraft's own (the default), its tools a palette, or Rev, the ribbon tool its users know:
-/// the ribbon in place of the palette, Revit's palette layout and names. One look: the same cards, colours and Layout.
+/// The window's tools and palette layout, independent of theme and project.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Profile {
     #[default]
     BimCraft,
     Rev,
+    Archicad,
 }
 
 impl Profile {
-    pub const ALL: [Profile; 2] = [Profile::BimCraft, Profile::Rev];
+    pub const ALL: [Profile; 3] = [Profile::BimCraft, Profile::Rev, Profile::Archicad];
 
     /// Its name, which is its label too: a name, so never translated.
     pub fn name(self) -> &'static str {
         match self {
             Profile::BimCraft => "BIMCraft",
             Profile::Rev => "Rev",
+            Profile::Archicad => "Archicad",
         }
     }
 
@@ -526,6 +545,7 @@ impl Profile {
         match self {
             Profile::BimCraft => "bimcraft",
             Profile::Rev => "rev",
+            Profile::Archicad => "archicad",
         }
     }
 
@@ -558,7 +578,8 @@ pub fn follow(ctx: &Context, look: Look) {
     // A canvas in the user's colour takes the ink that reads on it, whatever the interface is: never black lines on black.
     CANVAS_DARK.with(|d| d.set(ground.map_or(dark() && !look.light_canvas, |g| ink_on(g) == Color32::WHITE)));
     GROUND.with(|g| g.set(ground));
-    COMPACT.with(|c| c.set(look.compact));
+    COMPACT.with(|c| c.set(look.compact || look.profile == Profile::Archicad));
+    ARCHICAD.with(|a| a.set(look.profile == Profile::Archicad));
     REV.with(|r| r.set(look.profile == Profile::Rev));
     CURRENT.with(|c| c.set(palette(dark(), look)));
     // The widgets' look is the context's, set for both themes: again only when the look changes (the profile, the colours).
@@ -569,6 +590,10 @@ pub fn follow(ctx: &Context, look: Look) {
     }
     let semibold = ctx.fonts(|f| f.definitions().families.contains_key(&FontFamily::Name(SEMIBOLD.into())));
     SEMIBOLD_ON.with(|s| s.set(semibold));
+}
+
+pub fn archicad() -> bool {
+    ARCHICAD.with(Cell::get)
 }
 
 /// Whether this frame is laid out flush: the Compact layout.

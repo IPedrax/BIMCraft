@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c
   </tr>
   <tr>
     <td><sub><b>Your look.</b> Light, Dark, Midnight, Dracula and more, with your own accent and panel colours.</sub></td>
-    <td><sub><b>Two profiles.</b> Revit's ribbon, or BIMCraft's own: a Tools palette, the Inspector and the Navigator.</sub></td>
+    <td><sub><b>Three profiles.</b> Choose BIMCraft's palettes, the Rev ribbon or the Archicad-style toolbox, Info Box and Navigator.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/screenshots/edit-tools.png" alt="The ribbon in Edit Tools mode: every tool with a check box to keep or hide it, and Done at the right"></td>

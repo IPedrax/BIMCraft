@@ -479,14 +479,24 @@ impl BimApp {
     pub(crate) fn browser_palette(&mut self, ui: &mut Ui) {
         self.browser_rect = ui.max_rect();
         egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 }).show(ui, |ui| {
-            self.minimap(ui);
+            if !crate::style::archicad() {
+                self.minimap(ui);
+            }
             self.browser_tabs(ui);
             ui.add_space(4.0);
             self.browser_search(ui);
         });
         ui.separator();
         let scroll = egui::ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(0.0);
-        scroll.id_salt("browser").show(ui, |ui| egui::Frame::new().inner_margin(8.0).show(ui, |ui| self.browser(ui)));
+        let ac = crate::style::archicad();
+        if ac {
+            ui.painter().rect_filled(ui.available_rect_before_wrap(), 0., pal().surface);
+            ui.spacing_mut().item_spacing.y = 2.;
+            ui.spacing_mut().interact_size.y = 22.;
+        }
+        scroll
+            .id_salt("browser")
+            .show(ui, |ui| egui::Frame::new().inner_margin(if ac { 4.0 } else { 8.0 }).show(ui, |ui| self.browser(ui)));
     }
 
     /// One tab a kind, its icon, and the one in force named too, so they fit a narrow palette.
@@ -499,7 +509,7 @@ impl BimApp {
                 // Named apart from the ribbon's Schedules and the tree's Families, for screen readers and tests.
                 let what = tf("List {}", &[name]);
                 let font = TextStyle::Small.resolve(ui.style()).clone();
-                let text = on.then(|| ui.painter().layout_no_wrap(name.to_string(), font, pal().text));
+                let text = (on && !crate::style::archicad()).then(|| ui.painter().layout_no_wrap(name.to_string(), font, pal().text));
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
@@ -554,7 +564,13 @@ impl BimApp {
                     if !self.browser_find.is_empty() && icon_button(ui, Icon::Close, "Clear the Search").clicked() {
                         self.browser_find.clear();
                     }
-                    let hint = if focused { String::new() } else { t("Search…").to_string() };
+                    let hint = if focused {
+                        String::new()
+                    } else if crate::style::archicad() {
+                        t("Search Project Map…").to_string()
+                    } else {
+                        t("Search…").to_string()
+                    };
                     let edit = TextEdit::singleline(&mut self.browser_find)
                         .id(id)
                         .hint_text(hint)
@@ -748,12 +764,18 @@ impl BimApp {
             Some(s) => self.browser_sel.contains(s) || (self.browser_sel.len() <= 1 && node.on),
             None => node.on,
         };
-        let text = marked(ui, &node.label, words, view_row && node.on && !on);
+        let ac = crate::style::archicad();
+        let text = marked(ui, &node.label, words, view_row && node.on && (!on || ac));
         // Its right-click menu: Rename, Delete (when the row can be deleted), its own items, a print set of what is picked (or
         // of what it holds), and folding.
+        let plan_key = self
+            .shortcuts
+            .action_for_chord(&crate::shortcuts::KeyChord::new(Key::F2, false, false, false, false))
+            .is_some_and(|a| a.as_ref() == "ui.view.last_plan");
         let menu = |ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>, delete_label: Option<&'static str>| {
             if let Some(ren) = &node.rename {
-                let mut response = ui.add(Button::new(t("Rename")).shortcut_text("F2"));
+                let button = Button::new(t("Rename"));
+                let mut response = ui.add(if plan_key { button } else { button.shortcut_text("F2") });
                 if matches!(ren, Ren::Sheet(_)) {
                     response = response.on_hover_text(t("A sheet's number changes in Properties."));
                 }
@@ -813,10 +835,35 @@ impl BimApp {
             if editing {
                 return;
             }
+            let icon = match node.act {
+                Act::Open(Sheet::Plan(_)) => Some(Icon::Plan),
+                Act::Open(Sheet::Ceiling(_)) => Some(Icon::Ceiling),
+                Act::Open(Sheet::Section(_)) => Some(Icon::Section),
+                Act::Open(Sheet::Paper(_)) => Some(Icon::Sheet),
+                Act::Open(Sheet::Table(_) | Sheet::Schedule(_)) => Some(Icon::Schedule),
+                Act::Open3D(_) => Some(Icon::View3D),
+                _ => None,
+            };
+            let icon = icon.filter(|_| ac);
+            let row =
+                if icon.is_some() { egui::Button::selectable(on, (text, egui::Atom::grow())) } else { egui::Button::selectable(on, text) };
+            let draw_row = |ui: &mut Ui, button: egui::Button<'_>| {
+                if let Some(icon) = icon {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 1.;
+                        let (rect, _) = ui.allocate_exact_size(vec2(17., 20.), Sense::hover());
+                        icons::paint(ui.painter(), icon, rect.shrink(1.), pal().icon);
+                        ui.add_sized([ui.available_width(), 22.], button.truncate())
+                    })
+                    .inner
+                } else {
+                    ui.add(button)
+                }
+            };
             let r = if let Some(drag) = node.drag.clone() {
                 // The row senses the drag from the start: one widget with one id and one
                 // accessibility node, so a press and release still picks the schedule.
-                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+                let r = draw_row(ui, row.sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
                 r.dnd_set_drag_payload(drag);
                 if ui.ctx().is_being_dragged(r.id)
                     && let Some(pointer) = ui.ctx().pointer_interact_pos()
@@ -831,7 +878,7 @@ impl BimApp {
                 }
                 r
             } else {
-                ui.selectable_label(on, text)
+                draw_row(ui, row)
             };
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
@@ -1355,7 +1402,19 @@ impl BimApp {
         let wants = |t: Tab| tab == Tab::All || tab == t;
         let mut out = Vec::new();
         if wants(Tab::Views) {
-            out.push(self.views_node());
+            let mut views = self.views_node();
+            if crate::style::archicad() && tab == Tab::All {
+                if let Some(plans) = views.kids.first_mut() {
+                    plans.label = t(msg!("Stories")).to_string();
+                    plans.kids.reverse();
+                }
+                if let Some(ceilings) = views.kids.get_mut(1) {
+                    ceilings.open = false;
+                }
+                out.extend(views.kids);
+            } else {
+                out.push(views);
+            }
         }
         if wants(Tab::Schedules) {
             out.push(self.schedules_node());
@@ -1387,6 +1446,9 @@ impl BimApp {
             out.push(scans);
         }
         // Keeping to one kind, its group is all there is: what's in it, without it.
+        if tab == Tab::All && crate::style::archicad() {
+            return vec![Node::group(&self.session.model.name, true, out)];
+        }
         if tab != Tab::All && out.len() == 1 {
             return out.pop().map(|n| n.kids).unwrap_or_default();
         }

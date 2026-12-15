@@ -529,6 +529,18 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.tool.mirror_draw", "Mirror Draw Axis", Category::Edit, ActionKind::Tool, "Mirror Draw Axis"),
     ("ui.view.3d", "3D View", Category::View, ActionKind::Immediate, "3D View"),
     ("ui.view.plan", "Floor Plan", Category::View, ActionKind::Immediate, "Floor Plan"),
+    ("ui.view.last_plan", msg!("Last Floor Plan"), Category::View, ActionKind::Immediate, "Last Floor Plan"),
+    ("ui.view.last_3d", msg!("Last 3D View"), Category::View, ActionKind::Immediate, "Last 3D View"),
+    ("ui.view.last_section", msg!("Last Section"), Category::View, ActionKind::Immediate, "Last Section"),
+    ("ui.view.last_sheet", msg!("Last Sheet"), Category::View, ActionKind::Immediate, "Last Sheet"),
+    ("ui.view.story_up", msg!("Go Up One Story"), Category::View, ActionKind::Immediate, "Go Up One Story"),
+    ("ui.view.story_down", msg!("Go Down One Story"), Category::View, ActionKind::Immediate, "Go Down One Story"),
+    ("ui.view.perspective", msg!("3D Perspective"), Category::View, ActionKind::Immediate, "3D Perspective"),
+    ("ui.view.axonometry", msg!("3D Axonometry"), Category::View, ActionKind::Immediate, "3D Axonometry"),
+    ("ui.edit.rotate_copy", msg!("Rotate a Copy"), Category::Edit, ActionKind::Tool, "Rotate a Copy"),
+    ("ui.edit.mirror", msg!("Mirror About Line"), Category::Edit, ActionKind::Tool, "Mirror About Line"),
+    ("ui.edit.mirror_copy", msg!("Mirror a Copy"), Category::Edit, ActionKind::Tool, "Mirror a Copy"),
+    ("ui.edit.element_settings", msg!("Element Settings"), Category::Edit, ActionKind::Dialog, "Element Settings"),
     ("ui.view.home", "Home", Category::View, ActionKind::Immediate, "Home"),
     ("ui.view.zoom_fit", "Zoom to Fit", Category::View, ActionKind::Immediate, "Zoom to Fit"),
     ("ui.view.thin_lines", "Thin Lines", Category::View, ActionKind::Immediate, "Thin Lines"),
@@ -603,7 +615,24 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
 ];
 
 /// The Archicad-like profile's extra chords, and its `Ctrl+D` for Move.
-const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[("cmd.move", &["Ctrl+D"])];
+const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[
+    ("cmd.move", &["Ctrl+D"]),
+    ("cmd.rotate", &["Ctrl+E"]),
+    ("ui.edit.rotate_copy", &["Ctrl+Shift+E"]),
+    ("ui.edit.mirror", &["Ctrl+M"]),
+    ("ui.edit.mirror_copy", &["Ctrl+Shift+M"]),
+    ("Create Group", &["Ctrl+G"]),
+    ("Ungroup", &["Ctrl+Shift+G"]),
+    ("ui.edit.element_settings", &["Ctrl+T"]),
+    ("ui.view.last_plan", &["F2"]),
+    ("ui.view.last_3d", &["F3"]),
+    ("ui.view.perspective", &["Shift+F3"]),
+    ("ui.view.axonometry", &["Ctrl+F3"]),
+    ("ui.view.last_section", &["F6"]),
+    ("ui.view.last_sheet", &["F7"]),
+    ("ui.view.story_up", &["Ctrl+ArrowUp"]),
+    ("ui.view.story_down", &["Ctrl+ArrowDown"]),
+];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
@@ -1950,6 +1979,11 @@ impl Shortcuts {
 
 /// The starting bindings of one action under `profile`.
 pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
+    if profile == Profile::Archicad {
+        // Only the winning command may recover an overridden chord on Reset.
+        static DEFAULTS: OnceLock<Shortcuts> = OnceLock::new();
+        return DEFAULTS.get_or_init(|| Shortcuts::defaults(profile)).bindings(id).to_vec();
+    }
     let Some(def) = registry().get(id) else { return Vec::new() };
     if !def.kind.bindable() || profile == Profile::Empty || profile == Profile::Custom {
         return Vec::new();
@@ -1957,7 +1991,7 @@ pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
     let mut out: Vec<Binding> = def.defaults.iter().filter_map(|s| parse_binding(s).ok()).collect();
     let chord_sets: &[&[(&str, &[&str])]] = match profile {
         Profile::BimCraft => &[DEFAULT_CHORDS],
-        Profile::Archicad => &[DEFAULT_CHORDS, ARCHICAD_CHORDS],
+        Profile::Archicad => &[],
         Profile::Revit => &[&DEFAULT_CHORDS[..10]],
         Profile::Empty | Profile::Custom => &[],
     };
@@ -2720,6 +2754,19 @@ impl BimApp {
         self.shortcuts_dialog.preset_note = Some(tf("Preset “{}” deleted.", &[name]));
     }
 
+    /// Follow the layout only for untouched defaults. Named presets and hand-edited bindings stay in charge.
+    pub(crate) fn follow_layout_shortcuts(&mut self, entering: bool) {
+        let (from, to) = if entering { (Profile::BimCraft, Profile::Archicad) } else { (Profile::Archicad, Profile::BimCraft) };
+        if self.shortcuts.profile != from
+            || self.active_shortcut_preset.is_some()
+            || self.shortcuts.to_config().bindings != Config::defaults(from).bindings
+        {
+            return;
+        }
+        self.shortcuts = Shortcuts::defaults(to);
+        publish(&self.shortcuts);
+    }
+
     fn apply_shortcuts(&mut self) {
         self.shortcuts = self.shortcuts_dialog.pending.clone();
         self.active_shortcut_preset = self.shortcuts_dialog.active_preset.clone();
@@ -2764,6 +2811,51 @@ impl BimApp {
             }
             "ui.view.alignment_guides" | "ui.view.orthogonal_guides" => {
                 self.toggle_alignment_guides();
+                true
+            }
+            "ui.view.last_3d" => {
+                self.open_sheet(crate::Sheet::View3D);
+                true
+            }
+            "ui.view.last_plan" => {
+                self.ac_recall(0);
+                true
+            }
+            "ui.view.last_section" => {
+                self.ac_recall(1);
+                true
+            }
+            "ui.view.last_sheet" => {
+                self.ac_recall(2);
+                true
+            }
+            "ui.view.story_up" | "ui.view.story_down" => {
+                self.ac_story(id == "ui.view.story_up");
+                true
+            }
+            "ui.view.perspective" | "ui.view.axonometry" => {
+                self.ac_projection(id == "ui.view.perspective");
+                true
+            }
+            "ui.edit.rotate_copy" => {
+                self.rotate_copy = true;
+                self.execute_shortcut_action("Rotate")
+            }
+            "ui.edit.mirror" | "ui.edit.mirror_copy" => {
+                self.mirror_copy = id == "ui.edit.mirror_copy";
+                self.execute_shortcut_action("Mirror Draw Axis")
+            }
+            "cmd.rotate" if self.shortcuts.profile == Profile::Archicad => {
+                self.rotate_copy = false;
+                self.execute_shortcut_action("Rotate")
+            }
+            "ui.edit.element_settings" => {
+                if self.type_subject().is_some() {
+                    self.edit_type();
+                } else {
+                    self.show_palette(crate::dock::Palette::Properties, true);
+                    self.docking.activate(crate::dock::Palette::Properties);
+                }
                 true
             }
             "ui.view.plan" => {

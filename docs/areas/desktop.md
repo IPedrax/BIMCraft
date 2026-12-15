@@ -538,6 +538,23 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+### Archicad profile
+
+Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
+The menu bar opens BIMCraft's command panels. **Tools** includes the other disciplines, plugins and keyboard settings.
+The next row has file, editing and view commands. The Info Box below it follows the tool or selection.
+Use the type picker to change type and the button beside it to edit the type. The toolbox on the left has folding groups. **Marquee** starts a selection
+rectangle on the plan even over an element. **Pointer** restores picking and dragging.
+
+The Navigator lists stories from top to bottom. Search filters the tree. Double-click a view to open it and use
+the tabs to switch or close views. The default 3D tab accompanies a single plan on first entry. The properties
+palette sits below the Navigator. Drag the divider to give it more room. The view controls sit below the drawing.
+This profile uses flush panels and respects the selected colours. The family editor keeps its own ribbon.
+
+The settings file stores this palette arrangement separately from the one shared by BIMCraft and Rev.
+**Reset Palette Layout** restores the current profile's panels. See [keyboard shortcuts](shortcuts.md) for the
+automatic switch and manual overrides. The profile changes the workspace only. File formats are unchanged.
+
 BIMCraft's tools and Find. BIMCraft has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `BimApp::tool_column`), a
 palette like the others, so it docks on any side, floats and closes, and the settings file keeps where (one a file from before it never
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
@@ -548,7 +565,7 @@ layout (`Docking::default`) is the Tools palette on the left and Properties over
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
 opens (`BimApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
-closes it. Keyboard shortcuts are the same in both profiles. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
+closes it. BIMCraft and Rev share keyboard shortcuts. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
 layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on

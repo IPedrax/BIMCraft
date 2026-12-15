@@ -22,7 +22,7 @@ use crate::graphics::controlled_note;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, small_button};
+use crate::{BimApp, Sheet, Status, icon_button, small_button};
 
 /// What Revit draws round a view that is hiding or isolating for now.
 pub(crate) const FRAME: Color32 = Color32::from_rgb(0, 190, 220);
@@ -380,6 +380,21 @@ impl BimApp {
                     // Onto a second row where the view is narrower than the bar, never under the palettes beside it.
                     ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
+                    if crate::style::archicad() {
+                        if self.sheet == Sheet::View3D && icon_button(ui, Icon::View3D, "Home View").clicked() {
+                            self.home3d();
+                        }
+                        if icon_button(ui, Icon::ZoomIn, "Zoom In").clicked() {
+                            self.zoom_view(1.25);
+                        }
+                        if icon_button(ui, Icon::ZoomOut, "Zoom Out").clicked() {
+                            self.zoom_view(0.8);
+                        }
+                        if icon_button(ui, Icon::Fit, "Zoom to Fit").clicked() {
+                            self.fit();
+                        }
+                        ui.separator();
+                    }
                     match (self.graphic_view(), self.sheet == Sheet::View3D) {
                         (Some(view), false) => self.scale_and_detail(ui, &view),
                         (_, true) => {
