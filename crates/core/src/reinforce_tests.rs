@@ -1613,3 +1613,33 @@ fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     let text = run(&mut s, "reinforce", floor)["notes"].to_string();
     assert!(text.contains("9.3.1.1") && text.contains("250 mm"), "{text}");
 }
+
+/// Table 4.4N's XD3 and XS3 are a step over XD2 and XS2, 5 mm in every structural class: 45 + 10 = 55 mm in S4 for a beam,
+/// 40 + 10 = 50 mm in S3 for a slab or a concrete of C45/55.
+#[test]
+fn the_cover_for_xd3_and_xs3_is_5_mm_over_xd2_and_xs2() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let arm = |cover: f64| json!({"host": host, "cover": cover, "bottom": {"count": 2, "diameter": 16}, "stirrup": {"diameter": 8, "spacing": 150}});
+    let notes = |s: &mut Session, cover: f64, class: &str, fck: f64| {
+        run(s, "reinforce", en(&arm(cover), json!({"exposure": class, "fck": fck, "fyk": 500})))["notes"].to_string()
+    };
+    for class in ["XD3", "XS3"] {
+        let text = notes(&mut s, 50.0, class, 30.0);
+        assert!(text.contains("4.4.1.2") && text.contains("55 mm") && text.contains(class), "{class}: {text}");
+        assert!(!notes(&mut s, 55.0, class, 30.0).contains("4.4.1.2"), "{class}");
+        // C45/55 takes the class down to S3: 50 mm.
+        assert!(!notes(&mut s, 50.0, class, 45.0).contains("4.4.1.2"), "{class}");
+    }
+    for class in ["XD2", "XS2"] {
+        assert!(!notes(&mut s, 50.0, class, 30.0).contains("4.4.1.2"), "{class}");
+    }
+    // A slab is S3: XD3 asks 50 mm.
+    let fl = slab(&mut s, json!({}));
+    let floor = |cover: f64| {
+        en(&json!({"host": fl, "cover": cover, "bottom": {"x": {"diameter": 12, "spacing": 150}}}), json!({"exposure": "XD3"}))
+    };
+    let text = run(&mut s, "reinforce", floor(45.0))["notes"].to_string();
+    assert!(text.contains("50 mm") && text.contains("XD3"), "{text}");
+    assert!(!run(&mut s, "reinforce", floor(50.0))["notes"].to_string().contains("4.4.1.2"));
+}
