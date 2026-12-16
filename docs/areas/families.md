@@ -1888,6 +1888,12 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
 - **IFC.** `ifc.rs` writes it as an element of its own of its family's class, named `Family:Type`, placed with its host,
   its body the pieces that are its own (taken out of its host's body), and aggregated into its host with the
   `IfcRelAggregates` that reinforcing bars use; a part isn't in the storey's `IfcRelContainedInSpatialStructure`.
+  When shared parts supply all the geometry of a host or nested assembly, the assembly keeps its placement, type and
+  children and omits its own representation.
+  The occurrence's `BIMCraft_FamilyParameters` property set carries its evaluated values, including bindings from its host.
+  A child without authored parameters carries its family and type names in `BIMCraft_NestedFamily`. Where the IFC schema
+  provides a type class, `IfcRelDefinesByType` links occurrences to the shared type object. Its `HasPropertySets` carries
+  the family's declared type values. A host binding can give two instances of that type different values.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
   it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
   refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
@@ -1912,7 +1918,7 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   nested in, the nearest written, else into its host (cabinet, handle, knob: two `IfcRelAggregates`). A shared family
   inside one that isn't shared stays part of it, as before. No FORMAT change: a file holds the GUIDs it held.
 
-Known: IFC writes it without a type object or a property set of its own. A component's plan marks now include those of
+A component's plan marks now include those of
 its nested instances standing on its level planes even when it has no symbols of its own (before, a host without symbols
 dropped them).
 
