@@ -639,7 +639,9 @@ impl BimApp {
         d.preview.show(ui, &d.options.page);
         ui.add_space(4.0);
         let laid = d.preview.layout(&d.options.page);
-        match (&d.preview.made, laid) {
+        // One line, whatever the preview's state: when it comes the line changes its words, not the dialog's height, so the
+        // buttons under the form stay where a hand aiming at them found them.
+        let (text, colour) = match (&d.preview.made, laid) {
             (Some(Ok(_)), Some(Ok(l))) => {
                 let pages = l.pages.len();
                 let mut text = if l.cols * l.rows > 1 {
@@ -651,16 +653,13 @@ impl BimApp {
                     t("1 page").to_string()
                 };
                 text.push_str(&format!(" · {} × {} mm · 1 : {}", l.paper.0.round(), l.paper.1.round(), ratio_text(l.ratio)));
-                ui.label(RichText::new(text).color(pal().muted));
+                (text, pal().muted)
             }
-            (Some(Ok(_)), Some(Err(e))) => {
-                ui.label(RichText::new(e).color(pal().error));
-            }
-            (Some(Err(e)), _) => {
-                ui.label(RichText::new(e.as_str()).color(pal().error));
-            }
-            _ => {}
-        }
+            (Some(Ok(_)), Some(Err(e))) => (e, pal().error),
+            (Some(Err(e)), _) => (e.as_str().to_string(), pal().error),
+            _ => (t("Drawing the preview…").to_string(), pal().muted),
+        };
+        ui.add(egui::Label::new(RichText::new(text).color(colour)).truncate());
         if format.id() == "pdf" {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -1120,13 +1119,6 @@ impl Preview {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, pal().surface);
         if self.made.is_none() {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                t("Drawing the preview…"),
-                egui::FontId::proportional(14.0),
-                pal().muted,
-            );
             return;
         }
         let Some(Ok((paged, styled))) = self.shown(setup) else { return };

@@ -102,7 +102,7 @@ msgstr ""
 msgid "0: as wide as the cells need"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:824
+#: crates/ui-egui/src/export/mod.rs:823
 msgid "1 :"
 msgstr ""
 
@@ -124,7 +124,7 @@ msgstr ""
 msgid "1 function"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:651
+#: crates/ui-egui/src/export/mod.rs:653
 msgid "1 page"
 msgstr ""
 
@@ -475,7 +475,7 @@ msgstr ""
 msgid "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:849
+#: crates/ui-egui/src/export/mod.rs:848
 msgid "A hairline in the margin where pages meet, to show where to cut them to put them together"
 msgstr ""
 
@@ -1557,7 +1557,7 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:43
 #: crates/ui-egui/src/cad.rs:105
-#: crates/ui-egui/src/export/mod.rs:864
+#: crates/ui-egui/src/export/mod.rs:863
 #: crates/ui-egui/src/phasing.rs:72
 #: crates/ui-rune/src/views.rs:82
 msgid "All"
@@ -1768,7 +1768,7 @@ msgstr ""
 msgid "An arc's points along its axes: east, north, west and south"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:933
+#: crates/ui-egui/src/export/mod.rs:932
 msgid "An archive has its standard's version"
 msgstr ""
 
@@ -2148,11 +2148,11 @@ msgstr ""
 msgid "Architecture"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:912
+#: crates/ui-egui/src/export/mod.rs:911
 msgid "Archive"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:667
+#: crates/ui-egui/src/export/mod.rs:666
 msgid "Archive (PDF/A), version, and the document's title"
 msgstr ""
 
@@ -2408,12 +2408,12 @@ msgid "Attached files go to {} with your message."
 msgstr ""
 
 #: crates/core/src/project_info.rs:60
-#: crates/ui-egui/src/export/mod.rs:945
+#: crates/ui-egui/src/export/mod.rs:944
 msgid "Author"
 msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:899
-#: crates/ui-egui/src/export/mod.rs:810
+#: crates/ui-egui/src/export/mod.rs:809
 #: crates/ui-egui/src/lib.rs:7729
 #: crates/ui-egui/src/settings.rs:1049
 msgid "Auto"
@@ -2865,7 +2865,7 @@ msgstr ""
 msgid "Black and White"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:752
+#: crates/ui-egui/src/export/mod.rs:751
 msgid "Black and white"
 msgstr ""
 
@@ -2958,7 +2958,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor/view_graphics.rs:344
 #: crates/ui-egui/src/editor.rs:1723
-#: crates/ui-egui/src/export/mod.rs:988
+#: crates/ui-egui/src/export/mod.rs:987
 #: crates/ui-egui/src/properties.rs:318
 #: crates/ui-egui/src/railingtype.rs:363
 #: crates/ui-egui/src/railingtype.rs:455
@@ -2997,7 +2997,7 @@ msgstr ""
 msgid "Bottom ends turned up"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:987
+#: crates/ui-egui/src/export/mod.rs:986
 msgid "Bottom left"
 msgstr ""
 
@@ -3005,7 +3005,7 @@ msgstr ""
 msgid "Bottom offset"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:989
+#: crates/ui-egui/src/export/mod.rs:988
 msgid "Bottom right"
 msgstr ""
 
@@ -3785,7 +3785,7 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:415
 #: crates/ui-egui/src/editor.rs:1631
 #: crates/ui-egui/src/editor.rs:1711
-#: crates/ui-egui/src/export/mod.rs:985
+#: crates/ui-egui/src/export/mod.rs:984
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Centre"
 msgstr ""
@@ -5412,8 +5412,8 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1762
 #: crates/ui-egui/src/editor.rs:1777
-#: crates/ui-egui/src/export/mod.rs:748
-#: crates/ui-egui/src/export/mod.rs:750
+#: crates/ui-egui/src/export/mod.rs:747
+#: crates/ui-egui/src/export/mod.rs:749
 #: crates/ui-egui/src/linestyles.rs:184
 #: crates/ui-egui/src/properties.rs:1614
 msgid "Colour"
@@ -5720,7 +5720,7 @@ msgstr ""
 msgid "Construction"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:841
+#: crates/ui-egui/src/export/mod.rs:840
 msgid "Content"
 msgstr ""
 
@@ -5812,7 +5812,7 @@ msgstr ""
 msgid "Coordinates acquired from {}."
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:693
+#: crates/ui-egui/src/export/mod.rs:692
 msgid "Coordinates from"
 msgstr ""
 
@@ -6369,7 +6369,7 @@ msgstr ""
 msgid "Created by"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:947
+#: crates/ui-egui/src/export/mod.rs:946
 msgid "Creator"
 msgstr ""
 
@@ -6493,7 +6493,7 @@ msgid "Curved"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1029
-#: crates/ui-egui/src/export/mod.rs:879
+#: crates/ui-egui/src/export/mod.rs:878
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:311
 #: crates/ui-egui/src/materials.rs:360
@@ -6518,7 +6518,7 @@ msgstr ""
 msgid "Custom region"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:781
+#: crates/ui-egui/src/export/mod.rs:780
 msgid "Custom size"
 msgstr ""
 
@@ -6785,7 +6785,7 @@ msgstr ""
 msgid "Default 3D View"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:947
+#: crates/ui-egui/src/export/mod.rs:946
 msgid "Default Creator"
 msgstr ""
 
@@ -6794,7 +6794,7 @@ msgstr ""
 msgid "Default Elevation"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:951
+#: crates/ui-egui/src/export/mod.rs:950
 msgid "Default Producer"
 msgstr ""
 
@@ -7881,7 +7881,7 @@ msgstr ""
 msgid "Draw box"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:848
+#: crates/ui-egui/src/export/mod.rs:847
 msgid "Draw cut marks"
 msgstr ""
 
@@ -7949,7 +7949,7 @@ msgstr ""
 msgid "Drawing Area"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:1126
+#: crates/ui-egui/src/export/mod.rs:660
 msgid "Drawing the preview…"
 msgstr ""
 
@@ -9848,7 +9848,7 @@ msgstr ""
 msgid "Fit inside the view"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:821
+#: crates/ui-egui/src/export/mod.rs:820
 msgid "Fit to page"
 msgstr ""
 
@@ -10175,7 +10175,7 @@ msgstr ""
 msgid "Fonts the PDF doesn't hold, drawn in a stand-in: {}"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:850
+#: crates/ui-egui/src/export/mod.rs:849
 msgid "For a drawing printed across several pages"
 msgstr ""
 
@@ -10438,7 +10438,7 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1165
 #: crates/ui-egui/src/coordinates.rs:1182
-#: crates/ui-egui/src/export/mod.rs:868
+#: crates/ui-egui/src/export/mod.rs:867
 msgid "From"
 msgstr ""
 
@@ -10732,7 +10732,7 @@ msgstr ""
 msgid "Gravel"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:751
+#: crates/ui-egui/src/export/mod.rs:750
 msgid "Greyscale"
 msgstr ""
 
@@ -10926,7 +10926,7 @@ msgstr ""
 msgid "Hairline"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:756
+#: crates/ui-egui/src/export/mod.rs:755
 msgid "Hairlines"
 msgstr ""
 
@@ -12026,7 +12026,7 @@ msgstr ""
 msgid "Internal coordinates are the file's own, where the geometry is. The Project Base Point is a reference that elevations, spot coordinates and links measure from: moving it moves nothing else."
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:695
+#: crates/ui-egui/src/export/mod.rs:694
 msgid "Internal origin"
 msgstr ""
 
@@ -12509,7 +12509,7 @@ msgstr ""
 msgid "Landings and Turns"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:812
+#: crates/ui-egui/src/export/mod.rs:811
 #: crates/ui-egui/src/properties.rs:3808
 msgid "Landscape"
 msgstr ""
@@ -12639,7 +12639,7 @@ msgstr ""
 msgid "Leave Out"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:1192
+#: crates/ui-egui/src/export/mod.rs:1184
 msgid "Leave blank to omit this entry."
 msgstr ""
 
@@ -12649,7 +12649,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1711
-#: crates/ui-egui/src/export/mod.rs:984
+#: crates/ui-egui/src/export/mod.rs:983
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Left"
 msgstr ""
@@ -13690,7 +13690,7 @@ msgstr ""
 msgid "Marble"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:833
+#: crates/ui-egui/src/export/mod.rs:832
 msgid "Margin"
 msgstr ""
 
@@ -16429,7 +16429,7 @@ msgstr ""
 msgid "Orient to View"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:808
+#: crates/ui-egui/src/export/mod.rs:807
 #: crates/ui-egui/src/graphics.rs:660
 #: crates/ui-egui/src/properties.rs:333
 #: crates/ui-egui/src/properties.rs:409
@@ -16452,7 +16452,7 @@ msgid "Origin (mm): {}"
 msgstr ""
 
 #: crates/ui-egui/src/colour.rs:60
-#: crates/ui-egui/src/export/mod.rs:818
+#: crates/ui-egui/src/export/mod.rs:817
 msgid "Original"
 msgstr ""
 
@@ -16629,7 +16629,7 @@ msgstr ""
 msgid "PDF Settings"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:667
+#: crates/ui-egui/src/export/mod.rs:666
 msgid "PDF Settings…"
 msgstr ""
 
@@ -16637,7 +16637,7 @@ msgstr ""
 msgid "PDF files"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:921
+#: crates/ui-egui/src/export/mod.rs:920
 msgid "PDF/A, for keeping: PDF/A-2b is the usual one. A file that wouldn't pass isn't written."
 msgstr ""
 
@@ -16657,13 +16657,13 @@ msgstr ""
 #: crates/core/src/title_starters.rs:46
 #: crates/core/src/title_starters.rs:69
 #: crates/core/src/title_starters.rs:86
-#: crates/ui-egui/src/export/mod.rs:774
+#: crates/ui-egui/src/export/mod.rs:773
 #: crates/ui-egui/src/properties.rs:600
 #: crates/ui-rune/src/props/table.rs:426
 msgid "Page"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:885
+#: crates/ui-egui/src/export/mod.rs:884
 msgid "Page numbers and runs of them, by commas: 1, 3, 5-7"
 msgstr ""
 
@@ -16675,11 +16675,11 @@ msgstr ""
 msgid "Page {}  ({} × {} mm)"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:861
+#: crates/ui-egui/src/export/mod.rs:860
 msgid "Pages"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:886
+#: crates/ui-egui/src/export/mod.rs:885
 msgid "Pages to print"
 msgstr ""
 
@@ -16753,7 +16753,7 @@ msgstr ""
 msgid "Panels: {}"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:778
+#: crates/ui-egui/src/export/mod.rs:777
 msgid "Paper"
 msgstr ""
 
@@ -17996,7 +17996,7 @@ msgstr ""
 msgid "Placed {} on {}: {}"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:836
+#: crates/ui-egui/src/export/mod.rs:835
 msgid "Placement"
 msgstr ""
 
@@ -18271,7 +18271,7 @@ msgid "Port"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:283
-#: crates/ui-egui/src/export/mod.rs:811
+#: crates/ui-egui/src/export/mod.rs:810
 msgid "Portrait"
 msgstr ""
 
@@ -18495,7 +18495,7 @@ msgstr ""
 msgid "Processor"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:950
+#: crates/ui-egui/src/export/mod.rs:949
 msgid "Producer"
 msgstr ""
 
@@ -18566,7 +18566,7 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:174
 #: crates/ui-egui/src/coordinates.rs:702
-#: crates/ui-egui/src/export/mod.rs:696
+#: crates/ui-egui/src/export/mod.rs:695
 #: crates/ui-egui/src/spots.rs:340
 msgid "Project Base Point"
 msgstr ""
@@ -18866,7 +18866,7 @@ msgstr ""
 msgid "Quadrant"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:710
+#: crates/ui-egui/src/export/mod.rs:709
 msgid "Quality"
 msgstr ""
 
@@ -19032,7 +19032,7 @@ msgstr ""
 msgid "Ran {} lines in {} parts: {}."
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:844
+#: crates/ui-egui/src/export/mod.rs:843
 msgid "Raster"
 msgstr ""
 
@@ -20030,7 +20030,7 @@ msgstr ""
 msgid "Residual-Current Devices"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:854
+#: crates/ui-egui/src/export/mod.rs:853
 msgid "Resolution"
 msgstr ""
 
@@ -20203,7 +20203,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor.rs:1711
-#: crates/ui-egui/src/export/mod.rs:986
+#: crates/ui-egui/src/export/mod.rs:985
 #: crates/ui-egui/src/spots.rs:366
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Right"
@@ -20882,7 +20882,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:71
 #: crates/ui-egui/src/editor/modify.rs:103
 #: crates/ui-egui/src/editor/modify.rs:1535
-#: crates/ui-egui/src/export/mod.rs:815
+#: crates/ui-egui/src/export/mod.rs:814
 #: crates/ui-egui/src/footer.rs:297
 #: crates/ui-egui/src/scale.rs:107
 #: crates/ui-rune/src/family/tools/edit.rs:514
@@ -21760,7 +21760,7 @@ msgid "Shared Parameters"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:755
-#: crates/ui-egui/src/export/mod.rs:698
+#: crates/ui-egui/src/export/mod.rs:697
 msgid "Shared coordinates"
 msgstr ""
 
@@ -23238,7 +23238,7 @@ msgstr ""
 msgid "Subgrid pen"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:946
+#: crates/ui-egui/src/export/mod.rs:945
 msgid "Subject"
 msgstr ""
 
@@ -23364,7 +23364,7 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:175
 #: crates/ui-egui/src/coordinates.rs:708
-#: crates/ui-egui/src/export/mod.rs:697
+#: crates/ui-egui/src/export/mod.rs:696
 #: crates/ui-egui/src/spots.rs:340
 msgid "Survey Point"
 msgstr ""
@@ -24334,7 +24334,7 @@ msgstr ""
 msgid "The drag plane is edge-on to this view."
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:780
+#: crates/ui-egui/src/export/mod.rs:779
 msgid "The drawing's own"
 msgstr ""
 
@@ -25058,7 +25058,7 @@ msgstr ""
 msgid "The top is closed: Finish Edit Mode makes the blend, or Edit Base to change its base."
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:717
+#: crates/ui-egui/src/export/mod.rs:716
 msgid "The topic is about the {} elements selected."
 msgstr ""
 
@@ -25728,7 +25728,7 @@ msgstr ""
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
 #: crates/ui-egui/src/classification.rs:797
-#: crates/ui-egui/src/export/mod.rs:944
+#: crates/ui-egui/src/export/mod.rs:943
 msgid "Title"
 msgstr ""
 
@@ -25813,7 +25813,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor/view_graphics.rs:344
 #: crates/ui-egui/src/editor.rs:1721
-#: crates/ui-egui/src/export/mod.rs:982
+#: crates/ui-egui/src/export/mod.rs:981
 #: crates/ui-egui/src/lib.rs:7754
 #: crates/ui-egui/src/properties.rs:319
 #: crates/ui-egui/src/railingtype.rs:374
@@ -25885,7 +25885,7 @@ msgstr ""
 msgid "Top is Attached"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:981
+#: crates/ui-egui/src/export/mod.rs:980
 msgid "Top left"
 msgstr ""
 
@@ -25898,7 +25898,7 @@ msgstr ""
 msgid "Top offset"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:983
+#: crates/ui-egui/src/export/mod.rs:982
 msgid "Top right"
 msgstr ""
 
@@ -26859,7 +26859,7 @@ msgid "Vary by group instance"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:153
-#: crates/ui-egui/src/export/mod.rs:843
+#: crates/ui-egui/src/export/mod.rs:842
 msgid "Vector"
 msgstr ""
 
@@ -26867,7 +26867,7 @@ msgstr ""
 msgid "Ventilation"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:923
+#: crates/ui-egui/src/export/mod.rs:922
 msgid "Version"
 msgstr ""
 
@@ -29335,7 +29335,7 @@ msgstr ""
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:873
+#: crates/ui-egui/src/export/mod.rs:872
 #: crates/ui-rune/src/messages.rs:421
 msgid "to"
 msgstr ""
@@ -30059,7 +30059,7 @@ msgstr ""
 msgid "{} of {} in the project"
 msgstr ""
 
-#: crates/ui-egui/src/export/mod.rs:647
+#: crates/ui-egui/src/export/mod.rs:649
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
