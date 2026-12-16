@@ -182,23 +182,32 @@ NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118
 is held to) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
 file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes (a test makes one asking 12 mm column
 bars). The class for the cover is `aggressiveness` (the code's class by number, from 1) or `exposure` (by its name: NBR 6118's I to IV,
-EN 1992-1-1's X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), and `fck` and `fyk` (MPa) are the strengths. `reinforce` then returns `notes` where
-the bars made fall short of the code's usual limits for the kind of host: the cover by class (and `ground_least` for a footing cast on the
-ground, whatever the class); for a beam the most steel (of all the bars, or of each face's with `ratio_max_each_face`), the least tension steel
+EN 1992-1-1's X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), `fck` and `fyk` (MPa) are the strengths and `aggregate` the aggregate's largest
+size dg (mm). `reinforce` then returns `notes` where the bars made fall short of the code's usual limits for the kind of host: the cover by
+class, looked up in `covers` (`cover` `method: table`, the default, NBR 6118's) or computed for the bars (`method: computed`, EN
+1992-1-1 4.4.1: max(`c_min_b` φ, c_min,dur + Δc_dur,γ − Δc_dur,st − Δc_dur,add, `c_min`) + Δc_dev, c_min,dur by class and structural class,
+the class taken down for a strong concrete and a slab, checked for the stirrups and for the bars inside them), and `ground_least` for a footing
+cast on the ground, whatever the class; for a beam the most steel (of all the bars, or of each face's with `ratio_max_each_face`), the least tension steel
 (`ratio_min` of b h, or of b d with `ratio_min_of_d`, and `ratio_min_fctm` fctm / fyk where the code has it; NBR 6118 gives it up to C30 only,
 `ratio_min_fck_max`), skin bars where the code has them, stirrups' least and greatest diameter, spacing (`stirrup_spacing_d` d, and
 `stirrup_spacing_max`) and least ratio (`stirrup_ratio_sqrt_fck` sqrt(fck) / fyk of b s); for a column the least bar, the bar to the side, the
 fewest bars, the least and most steel, the spacing along a face where the code has it, the stirrups' least diameter and their spacing (in
 diameters of the thickest bar, or the thinnest with `stirrup_spacing_thinnest`); for a floor the thickest bar where the code has it and the
-spacing. A rule a code hasn't is left out of its section and isn't checked; a formula two codes write differently is named by the data
+spacing. For every host, the detailing rules, in one shape for both codes (#836): the least clear distance between bars side by side
+(`spacing`: max(`mm`, `bars` φ, `aggregate` dg + `plus`), the aggregate's term only with `aggregate`, and a note saying so); a bar run past a
+beam's end or a column's base is anchored there (`bond` and `anchorage`: fbd = surface factor × bond position × diameter factor × fctd,
+lb,rqd = φ / 4 · fyd / fbd, lbd = α1 lb,rqd and at least `tension_min`, α1 = `bent` for a bend or a hook with cd over `bent_cover` φ),
+and a column's bars run past its top lap there with the bars above, all at one section (`lap`: l0 = α6 lb,rqd, α6 by the share lapped, at
+least `least`, and no lap of a bar over `bar_max`). What a bar list doesn't hold is taken on the safe side and said in the note: the bar at
+fyd (no As,req / As,prov and no α5), α2 = α3 = 1, an anchorage in tension. Each of these sections is optional: a code without one has
+its check skipped, with a note (NBR 6118's code has none yet). A rule a code hasn't is left out of its section and isn't checked; a formula two codes write differently is named by the data
 (`ratio_min_fctm`, `ratio_max_each_face`, `stirrup_spacing_thinnest`), and fctm from fck is the material's (Table 3.1), the only number in
 the module. A note never refuses: an engineer may know better, and the bars are made. Each note starts with the code's `standard` and the item
 its check names in `items` (`cover`, `cover_ground`, `beam_ratio`, `beam_skin`, `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`,
-`column_stirrup`, `floor`). It reads only the bars made, so a limit that needs shear, the load or the aggregate is not in it (EN 1992-1-1's
-column steel of 0.10 NEd / fyd, its bond cover). The numbers are typed from handbooks, course material and public guides that print them, not
-from the standards' text, which is paid for: NBR 6118's items are the 2014 edition's at the level of the chapter's item, EN 1992-1-1's covers
-are Table 4.4N at structural class S4 (S3 for a floor) plus 10 mm for deviation, with XD3 and XS3 kept at XD2 and XS2's values until a public
-text confirms the step up, so a note about them errs low. Check one against a copy before relying on it. The desktop's Check row (Standard,
+`column_stirrup`, `floor`, `spacing`, `anchorage`, `lap`, `lap_bar_max`). It reads only the bars made, so a limit that needs shear or the
+load is not in it (EN 1992-1-1's column steel of 0.10 NEd / fyd). The numbers are typed from handbooks, course material and public guides that print them, not
+from the standards' text, which is paid for: NBR 6118's items are the 2014 edition's at the level of the chapter's item, EN 1992-1-1's are the
+2004 edition's recommended values (its cover from Tables 4.3N and 4.4N, XD3 and XS3 a step over XD2 and XS2). Check one against a copy before relying on it. The desktop's Check row (Standard,
 then that standard's own fields: Aggressiveness class and fck, or Exposure class, fck and fyk) shows the notes inside the dialog, which stays
 open, with the bars made, so a field can change and OK remake them.
 
