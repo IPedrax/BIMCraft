@@ -285,7 +285,7 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
 /// The status box's message laid out as its popup draws it, with its link spans.
 fn status_layout(h: &Harness<BimApp>, status: &crate::Status) -> (std::sync::Arc<egui::Galley>, Vec<crate::status::LinkSpan>) {
     let spans = crate::status::link_spans(&status.text, &status.folders);
-    let style = h.ctx.style();
+    let style = h.ctx.style_of(h.ctx.theme());
     let font = egui::TextStyle::Body.resolve(&style);
     let job = crate::status::layout_job(&status.text, &spans, font, style.visuals.text_color(), crate::style::pal().accent_ink, 380.0);
     let galley = h.ctx.fonts_mut(|fonts| fonts.layout_job(job));

@@ -2,7 +2,6 @@
 //! selects the text, and Copy and Ctrl+C keep copying plain text.
 
 use super::*;
-use egui_kittest::kittest::NodeT;
 
 /// A byte index of the UTF-8 character nearest to `byte` that is not after it.
 fn char_byte_at(text: &str, byte: usize) -> usize {
@@ -48,7 +47,7 @@ fn clicking_a_folder_path_opens_it_and_leaves_the_popup_status_and_selection() {
     let folder = dir.path().to_path_buf();
     click(&mut h, P2(4000.0, 0.0));
     let selected = h.state().selection.clone();
-    let tool = h.state().tool;
+    let tool = h.state().tool.clone();
     let text = format!("Exported Sample House.pdf to {}.", folder.display());
     h.state_mut().status = status_with_text(text.clone(), vec![folder.clone()], false);
     h.run();
