@@ -1580,7 +1580,7 @@ fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
 }
 
 /// The library pins EN 1992-1-1:2004, and Romania's National Annex is an amendment over it that holds only what it changes:
-/// a column's least bar and steel and its stirrups' spacing, and a slab's bar spacing.
+/// a slab's Δc_dev, a column's least bar and steel and its stirrups' spacing, and a slab's bar spacing.
 #[test]
 fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     use crate::codes::Discipline;
@@ -1592,7 +1592,7 @@ fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     let concrete = ro.section("concrete").expect("its concrete changes");
     let mut held: Vec<&String> = concrete.keys().collect();
     held.sort();
-    assert_eq!(held, ["column", "floor"], "only what the annex changes");
+    assert_eq!(held, ["column", "cover", "floor"], "only what the annex changes");
 
     let mut s = Session::new();
     let host = column(&mut s, 0.0);
@@ -1602,6 +1602,10 @@ fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     );
     let fl = slab(&mut s, json!({}));
     let floor = en(&json!({"host": fl, "cover": 30, "bottom": {"x": {"diameter": 10, "spacing": 300}}}), json!({"exposure": "XC1"}));
+    // A slab in XC1 (S3): max(10, 10, 10) + Δc_dev, 10 mm recommended and 5 in Romania.
+    let thin = en(&json!({"host": fl, "cover": 15, "bottom": {"x": {"diameter": 10, "spacing": 200}}}), json!({"exposure": "XC1"}));
+    let text = run(&mut s, "reinforce", thin.clone())["notes"].to_string();
+    assert!(text.contains("4.4.1.2") && text.contains("20 mm"), "{text}");
     // The recommended values: 10 mm bars are over 8, 0.7 % over 0.2 %, 180 under min(20 x 10, 300, 400), 300 under min(3 h, 400).
     assert_eq!(findings(&run(&mut s, "reinforce", col.clone())), json!([]));
     assert_eq!(findings(&run(&mut s, "reinforce", floor.clone())), json!([]));
@@ -1612,6 +1616,7 @@ fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
     assert!(text.contains("9.5.3") && text.contains("= 150 mm"), "{text}");
     let text = run(&mut s, "reinforce", floor)["notes"].to_string();
     assert!(text.contains("9.3.1.1") && text.contains("250 mm"), "{text}");
+    assert_eq!(findings(&run(&mut s, "reinforce", thin)), json!([]), "15 mm is Romania's 10 + 5 for a slab");
 }
 
 /// Table 4.4N's XD3 and XS3 are a step over XD2 and XS2, 5 mm in every structural class: 45 + 10 = 55 mm in S4 for a beam,

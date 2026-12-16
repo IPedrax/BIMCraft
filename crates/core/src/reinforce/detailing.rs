@@ -62,6 +62,9 @@ pub struct CoverRules {
     pub dc_dur_add: f64,
     #[serde(default)]
     pub dc_dev: f64,
+    /// Δc_dev of a slab, mm, where the code gives one of its own (Romania's annex: 5 mm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dc_dev_slab: Option<f64>,
 }
 
 /// c_min,b is `add` mm more for an aggregate over `over` mm.
@@ -249,7 +252,9 @@ pub(super) fn check(
             return Err("concrete: `cover` `class_down_fck` is a concrete's fck, 10 to 150 MPa".into());
         }
         if !within(c.c_min_b, 0.1, 10.0)
-            || ![c.c_min, c.dc_dur_gamma, c.dc_dur_st, c.dc_dur_add, c.dc_dev].iter().all(|v| within(*v, 0.0, 200.0))
+            || ![c.c_min, c.dc_dur_gamma, c.dc_dur_st, c.dc_dur_add, c.dc_dev, c.dc_dev_slab.unwrap_or(0.0)]
+                .iter()
+                .all(|v| within(*v, 0.0, 200.0))
         {
             return Err("concrete: `cover` `c_min_b` is a share of the bar, 0.1 to 10, and `c_min` and the Δc are 0 to 200 mm".into());
         }
@@ -403,7 +408,8 @@ impl Norm {
             (Some(l), Some(g)) if g > l.over + EPS => l.add,
             _ => 0.0,
         };
-        let need = |d: f64| (c.c_min_b * d + coarse).max(dur.unwrap_or(0.0)).max(c.c_min) + c.dc_dev;
+        let dev = if kind == "floor" { c.dc_dev_slab.unwrap_or(c.dc_dev) } else { c.dc_dev };
+        let need = |d: f64| (c.c_min_b * d + coarse).max(dur.unwrap_or(0.0)).max(c.c_min) + dev;
         let (outer, inside) = if stirrup > 0.0 { (stirrup, Some(main).filter(|m| *m > 0.0)) } else { (main, None) };
         let by_class = dur.map(|_| need(outer).max(inside.map_or(0.0, |m| need(m) - stirrup)));
         let on_ground = if ground { r.ground_least } else { None };
@@ -420,7 +426,7 @@ impl Norm {
                     "{}: the {kind}'s {face} cover of {have} mm is under the {least} mm c_nom for class {k} (structural class S{s}, bars of {outer} mm{}, Δc_dev {} mm)",
                     self.cite("cover"),
                     inside.map(|m| format!(" round {m} mm ones")).unwrap_or_default(),
-                    c.dc_dev
+                    dev
                 ),
                 _ => format!(
                     "{}: the {kind}'s {face} cover of {have} mm is under the {least} mm least for concrete cast on the ground",

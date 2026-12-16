@@ -6,12 +6,130 @@
  "region": "România",
  "amends": "eurocode",
  "references": [
-  "SR EN 1992-1-1:2004/NB:2008, Eurocod 2: Proiectarea structurilor de beton, Partea 1-1: Reguli generale și reguli pentru clădiri, Anexa națională (ASRO)",
-  "Nemetschek Scia, Theoretical Background: National Annexes to EN 1992 (2016), Romania, pages 102 to 106: the values the Romanian National Annex sets where they differ from EN 1992-1-1's recommended ones"
+  "SR EN 1992-1-1:2004/NB:2008, Eurocod 2: Proiectarea structurilor de beton, Partea 1-1: Reguli generale și reguli pentru clădiri, Anexa națională (ASRO), pages 7, 18 and 19"
  ],
- "note": "Romania's National Annex to EN 1992-1-1:2004 over the Eurocode's recommended values, holding only what it changes and a check reads: a column's bars at least 12 mm and 0.4 % of the section (9.5.2), its stirrups at most min(15 φ of the thinnest bar, the smaller side, 300 mm) apart (9.5.3), and a slab's main bars at most min(2 h, 250 mm) apart (9.3.1.1). The partial factors (γc 1.5, γs 1.15), the cover, bond, anchorage, laps and the clear distance between bars are the recommended ones there. Not here, as nothing reads them yet: fyk at most 500 MPa (3.2.2), a beam's stirrup legs at most min(0.75 d, 350 mm) apart across it (9.2.2 (8)), a slab's secondary bars min(3 h, 350 mm) (9.3.1.1), the least steel of a column from its load, 0.10 NEd / fyd (9.5.2), and a wall's horizontal bars (9.6.3). Typed from a software maker's public summary of the annex, not from the annex itself, and unchecked: check it against your copy. The seismic rules of P100-1 are a code of their own, over these.",
+ "note": "Romania's National Annex to EN 1992-1-1:2004 over the Eurocode's recommended values, holding only what it changes and a check reads: Δc_dev of 5 mm for a slab, 10 mm for the rest (4.4.1.3 (1)P), a column's bars at least 12 mm and 0.4 % of the section (9.5.2 (1) and (2)), its stirrups at most min(15 φ of the thinnest bar, the smaller side, 300 mm) apart (9.5.3 (3)), and a slab's main bars at most min(2 h, 250 mm) apart (9.3.1.1 (3)). The rest is the recommended values there: the partial factors (γc 1.5, γs 1.15), c_min,b, the structural classes and c_min,dur (Tables 4.3N and 4.4N), k1 = 40 and k2 = 75 mm on the ground, k1 = 1 and k2 = 5 mm between bars (8.2), φlarge = 32 mm (8.8), the beams' limits of 9.2. Not here, as nothing reads them yet: fyk at most 500 MPa (3.2.2 (3)), C50/60 at most where the structure takes earthquakes unless its ductility is shown (3.1.2 (2)P), a beam's stirrup legs at most min(0.75 d, 350 mm) apart across it (9.2.2 (8)), a slab's secondary bars min(3 h, 350 mm) apart and min(1.5 h, 200 mm) and min(2.5 h, 300 mm) where loads are concentrated or the moment is greatest (9.3.1.1 (3)), and a column's least steel from its load, 0.10 NEd / fyd (9.5.2 (2)). The cover rule holds the Eurocode's whole, since an amendment replaces a rule whole. The seismic rules of P100-1 are a code of their own, over these.",
  "sections": {
   "concrete": {
+   "cover": {
+    "method": "computed",
+    "structural_class": 4,
+    "c_min_dur": {
+     "X0": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0
+     ],
+     "XC1": [
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0
+     ],
+     "XC2": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC3": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC4": [
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0
+     ],
+     "XD1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XS1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XD2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XS2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XD3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ],
+     "XS3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ]
+    },
+    "class_down_fck": {
+     "X0": 30.0,
+     "XC1": 30.0,
+     "XC2": 35.0,
+     "XC3": 35.0,
+     "XC4": 40.0,
+     "XD1": 40.0,
+     "XS1": 40.0,
+     "XD2": 40.0,
+     "XS2": 45.0,
+     "XD3": 45.0,
+     "XS3": 45.0
+    },
+    "class_down_slab": 1,
+    "c_min_b": 1.0,
+    "large_aggregate": {
+     "over": 32.0,
+     "add": 5.0
+    },
+    "c_min": 10.0,
+    "dc_dur_gamma": 0.0,
+    "dc_dur_st": 0.0,
+    "dc_dur_add": 0.0,
+    "dc_dev": 10.0,
+    "dc_dev_slab": 5.0
+   },
    "column": {
     "bar_dia_min": 12.0,
     "bars_min_rect": 4,
@@ -31,15 +149,20 @@
   }
  },
  "sources": {
+  "concrete.cover": {
+   "doc": "nb",
+   "item": "4.4.1.3 (1)P: Δc_dev = 10 mm, 5 mm for slabs; 4.4.1.2 (3) to (8): the recommended c_min,b, structural classes, c_min,dur and Δc_dur",
+   "page": "6-7"
+  },
   "concrete.column": {
    "doc": "nb",
-   "item": "9.5.2 (1) φmin = 12 mm; 9.5.2 (2) As,min at least 0.004 Ac; 9.5.3 (3) s_cl,tmax = min(15 φl, bmin, 300 mm), φl the thinnest bar; the rest EN 1992-1-1's recommended values",
-   "note": "as Nemetschek Scia's summary (scia) gives them, pages 105 and 106, not read from the annex"
+   "item": "9.5.2 (1) φmin = 12 mm; 9.5.2 (2) (9.12N RO) As,min at least 0.004 Ac; 9.5.3 (3) s_cl,tmax = min(15 φ of the thinnest bar, the smaller side, 300 mm); 9.5.2 (3) As,max = 0.04 Ac recommended",
+   "page": "19"
   },
   "concrete.floor": {
    "doc": "nb",
-   "item": "9.3.1.1 (3): main bars s_max,slab = 2.0 h, at most 250 mm",
-   "note": "as Nemetschek Scia's summary (scia) gives it, page 105, not read from the annex"
+   "item": "9.3.1.1 (3): main bars s_max,slabs = 2 h ≤ 250 mm",
+   "page": "18"
   }
  },
  "documents": {
@@ -47,13 +170,6 @@
    "title": "SR EN 1992-1-1:2004/NB:2008",
    "edition": "2008",
    "publisher": "ASRO"
-  },
-  "scia": {
-   "title": "Theoretical Background: National Annexes to EN 1992",
-   "edition": "2016",
-   "publisher": "Nemetschek Scia",
-   "url": "https://help.scia.net/19.1/en/krs/attachments/theory_na_en_1992_enu.pdf",
-   "accessed": "2026-12-16"
   }
  }
 }
