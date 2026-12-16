@@ -22,6 +22,9 @@ pub mod annotation;
 mod bounds;
 pub mod clipboard;
 pub mod constraints;
+mod drill;
+#[cfg(test)]
+mod drill_tests;
 pub mod forms;
 pub mod handles;
 mod kernel;
@@ -41,6 +44,8 @@ mod validate;
 pub mod views;
 pub mod visibility;
 
+#[cfg(test)]
+pub(crate) use drill::with_budget as with_drill_budget;
 use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
@@ -3195,18 +3200,32 @@ impl Family {
                 continue;
             };
             if !form.void {
-                solids.push(solid);
+                solids.push((i, solid));
             } else if form.cuts().forms() {
                 voids.push((i, solids.len(), kernel.cutter(solid)));
             }
         }
-        // Each void cuts only the solids that precede it. A host-only void never enters this list.
-        for (i, before, void) in &voids {
-            for solid in &mut solids[..*before] {
-                kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+        if let Some((_, last, _)) = voids.last() {
+            let mut profiles = drill::Profiles::new(self, values, read);
+            let drilled: Vec<_> = solids[..*last]
+                .iter_mut()
+                .enumerate()
+                .map(|(index, (form, solid))| {
+                    let first = voids.partition_point(|(_, before, _)| *before <= index);
+                    kernel.drill(solid, *form, &voids[first..], &mut profiles)
+                })
+                .collect();
+            // Each void cuts only the solids that precede it. Preserve the order in which the
+            // remaining subtractions share the meter and report errors.
+            for (i, before, void) in &voids {
+                for ((_, solid), drilled) in solids[..*before].iter_mut().zip(&drilled) {
+                    if !drilled {
+                        kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                    }
+                }
             }
         }
-        Ok(solids.into_iter().map(Into::into).filter(|p: &Piece| !p.tris.is_empty()).collect())
+        Ok(solids.into_iter().map(|(_, solid)| solid.into()).filter(|p: &Piece| !p.tris.is_empty()).collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`

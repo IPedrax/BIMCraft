@@ -27,6 +27,16 @@ impl Default for Meter {
 const TOO_MUCH: &str = "it has too many faces to cut: give it fewer sides, or fewer triangles";
 
 impl Meter {
+    #[cfg(test)]
+    pub(crate) fn poor(work: u64) -> Meter {
+        Meter { work, ..Meter::default() }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn left(&self) -> u64 {
+        self.work
+    }
+
     fn work(&mut self, corners: usize) -> Result<(), String> {
         self.work = self.work.checked_sub(corners as u64 + 1).ok_or(TOO_MUCH)?;
         Ok(())
@@ -259,10 +269,15 @@ impl Bsp {
 }
 
 /// The corners of the box round `tris`.
-fn bounds(tris: &[[P3; 3]]) -> (P3, P3) {
+pub(crate) fn bounds(tris: &[[P3; 3]]) -> (P3, P3) {
     tris.iter().flatten().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
         (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
     })
+}
+
+/// Whether the bounds are clear of each other at the cutter's precision.
+pub(crate) fn bounds_miss((lo_s, hi_s): (P3, P3), (lo_v, hi_v): (P3, P3)) -> bool {
+    (0..3).any(|k| lo_v[k] > hi_s[k] + EPS || hi_v[k] < lo_s[k] - EPS)
 }
 
 /// `solid` less what `void` takes of it: each a closed surface of triangles turned outward; what's
@@ -273,8 +288,7 @@ pub fn subtract(solid: &[[P3; 3]], void: &[[P3; 3]], meter: &mut Meter) -> Resul
             return Err(format!("{what} has {n} triangles; it can't have more than {MAX_TRIANGLES} to cut"));
         }
     }
-    let ((lo_s, hi_s), (lo_v, hi_v)) = (bounds(solid), bounds(void));
-    if (0..3).any(|k| lo_v[k] > hi_s[k] + EPS || hi_v[k] < lo_s[k] - EPS) {
+    if bounds_miss(bounds(solid), bounds(void)) {
         return Ok(solid.to_vec());
     }
     let (mut a, mut b) = (Bsp::of(solid, meter)?, Bsp::of(void, meter)?);
