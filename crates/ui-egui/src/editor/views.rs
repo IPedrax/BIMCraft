@@ -215,6 +215,14 @@ fn shift_symbol(y: &mut super::SymbolText, node: Option<SymbolNode>, d: P2) {
     }
 }
 
+/// The fit of what is visible and the family's extents before applying the view's graphics.
+#[derive(Clone, Copy)]
+struct RoomFit {
+    key: u64,
+    bounds: ([f64; 3], [f64; 3]),
+    view: View,
+}
+
 /// What the family document's views keep for the session.
 #[derive(Default)]
 pub(crate) struct Views {
@@ -318,7 +326,7 @@ pub(crate) struct Views {
     fitted: std::collections::HashMap<Which, ([u32; 2], View)>,
     /// Each view fitted to the room the family takes up and to the marks round it, and what it was fitted for (the room, the
     /// size, the view's graphics): worked out again only when one of those changes, as the fit draws the view a few times.
-    room_fit: std::collections::HashMap<Which, (u64, View)>,
+    room_fit: std::collections::HashMap<Which, RoomFit>,
     /// The picture shown, and what it was drawn of.
     pub(super) cache: Option<Cached>,
     /// Aligned Dimension (DI): on, with the references picked so far; Radial or Diameter Dimension too (`dim_kind`), its
@@ -382,6 +390,29 @@ pub(crate) struct Views {
 }
 
 impl Views {
+    /// The frame relative to which this view's zoom and pan were recorded.
+    pub(super) fn fit_for(&self, which: Which) -> Option<View> {
+        self.fitted.get(&which).map(|(_, view)| *view)
+    }
+
+    /// Only an explicit Zoom to Fit needs this comparison. The cached room may still include a temporarily hidden
+    /// host or describe the family before a drag. Use the same visible geometry as the new fit.
+    pub(super) fn at_fit(&mut self, which: Which) -> Option<bool> {
+        let c = self.cache.as_mut().filter(|c| c.which == which)?;
+        Some(c.view == c.staged.fitted(which, c.view.width, c.view.height))
+    }
+
+    /// Restore the world frame in the pane that is showing it now.
+    pub(super) fn restore_fit(&mut self, which: Which, mut saved: View) {
+        if let Some((_, current)) = self.fitted.get_mut(&which) {
+            (saved.width, saved.height) = (current.width, current.height);
+            if *current != saved {
+                *current = saved;
+                self.cache = None;
+            }
+        }
+    }
+
     /// Keep pictures only for views whose tabs are still open in this document.
     pub(crate) fn retain_tiles(&mut self, open: &[Option<Which>]) {
         self.tiles_2d.retain(|which, _| open.contains(&Some(*which)));
@@ -825,6 +856,7 @@ impl FamilyEditor {
         match self.views.shown {
             Some(which) => {
                 self.views.fitted.remove(&which);
+                self.views.room_fit.remove(&which);
             }
             None => self.views.fitted.clear(),
         }
@@ -884,13 +916,15 @@ impl FamilyEditor {
                 h.finish()
             };
             let room = match (kept, room_fit) {
-                (Some(v), _) if dragging => (fit_key, v),
-                (_, Some((k, v))) if k == fit_key => (k, v),
-                _ => (fit_key, st.fitted(which, size[0], size[1])),
+                (Some(v), _) if dragging => RoomFit { key: fit_key, bounds: st.room, view: v },
+                (_, Some(fit)) if fit.key == fit_key => fit,
+                _ => RoomFit { key: fit_key, bounds: st.room, view: st.fitted(which, size[0], size[1]) },
             };
+            // Hiding or revealing the host changes the fit of the visible elements, but the family hasn't grown.
+            // Keep the frame until an explicit fit, a resize or an edit that takes the family past its bounds.
             let fitted = match kept {
-                Some(v) if dragging || holds(&v, &room.1) => v,
-                _ => room.1,
+                Some(v) if dragging || room_fit.is_some_and(|last| last.bounds == st.room) || holds(&v, &room.view) => v,
+                _ => room.view,
             };
             let shown = st.draw_lines_at(which, fitted, zoom, P2(pan.0, pan.1))?;
             Ok((st, shown, fitted, room))
