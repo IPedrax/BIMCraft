@@ -318,7 +318,7 @@ fn gpu_parallel_and_oblique_views_with_a_section_box_pick_what_the_processor_doe
     assert_eq!(h.state().selection, [wall], "below the section box's top");
     h.state_mut().selection.clear();
     h.run();
-    let gone = h.state().screen3([5000.0, -100.0, 2600.0]);
+    let gone = h.state().screen3([7000.0, -100.0, 2600.0]);
     click_at(&mut h, gone);
     assert!(h.state().selection.is_empty(), "the parallel section box cuts the card's pick too");
 
