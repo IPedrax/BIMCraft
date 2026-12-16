@@ -81,6 +81,7 @@ icon_names! {
     View3D,
     Section,
     DetailView,
+    DraftingView,
     ScopeBox,
     Elevation,
     Camera,
@@ -193,6 +194,7 @@ icon_names! {
     Expand,
     Search,
     Legend,
+    GraphicLegend,
     Home,
     NewFile,
     Code,
@@ -831,6 +833,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 4.0), (15.0, 4.0), (15.0, 13.0), (3.0, 13.0)]);
             g.circle((18.0, 17.5), 3.5);
             g.line(&[(15.0, 13.0), (16.2, 15.3)]);
+        }
+        Icon::DraftingView => {
+            // A corner section of a wall, hatched, with break lines at its ends: a drafting detail.
+            g.closed(&[(4.0, 4.0), (20.0, 4.0), (20.0, 10.0), (10.0, 10.0), (10.0, 20.0), (4.0, 20.0)]);
+            g.line(&[(4.5, 12.0), (12.0, 4.5)]);
+            g.line(&[(4.5, 16.0), (16.0, 4.5)]);
+            g.line(&[(4.5, 20.0), (20.0, 4.5)]);
+            g.line(&[(8.0, 20.0), (20.0, 8.0)]);
+            // The break at the right end, and its extension line.
+            g.line(&[(21.0, 3.2), (21.0, 10.8)]);
+            g.line(&[(20.0, 5.4), (19.2, 6.4), (21.0, 7.0), (19.2, 7.6), (20.0, 8.6)]);
+            // The break at the bottom end, and its extension line.
+            g.line(&[(3.2, 21.0), (10.8, 21.0)]);
+            g.line(&[(5.4, 20.0), (6.4, 19.2), (7.0, 21.0), (7.6, 19.2), (8.6, 20.0)]);
         }
         Icon::ScopeBox => {
             // A scope box: an outline of dashes, and a grip at one corner.
@@ -1914,6 +1930,18 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(12.0, 6.5), (21.0, 6.5)]);
             g.closed(&[(3.0, 15.0), (8.0, 15.0), (8.0, 20.0), (3.0, 20.0)]);
             g.line(&[(12.0, 17.5), (21.0, 17.5)]);
+        }
+        Icon::GraphicLegend => {
+            // A legend card whose first column holds a door's elevation, with its lines of description beside it.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(11.0, 4.0), (11.0, 20.0)]);
+            g.closed(&[(5.2, 7.0), (9.0, 7.0), (9.0, 17.0), (5.2, 17.0)]);
+            if !compact {
+                g.circle((8.2, 12.2), 0.45);
+            }
+            g.line(&[(13.0, 8.2), (19.0, 8.2)]);
+            g.line(&[(13.0, 12.0), (19.0, 12.0)]);
+            g.line(&[(13.0, 15.8), (16.6, 15.8)]);
         }
         Icon::Cowork => {
             // Two people, one a step behind the other.

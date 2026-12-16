@@ -147,6 +147,35 @@ fn a_detail_line_a_note_and_a_tag_in_a_callout_of_a_plan_are_the_callouts() {
 }
 
 #[test]
+fn the_graphic_legend_button_places_one_doors_elevation_in_a_drafting_view() {
+    let mut h = app("");
+    let view = h.state_mut().run("drafting_view", json!({"name": "Scheme", "scale": 1})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Text", "Graphic Legend");
+    assert_eq!(h.state().tool, Tool::GraphicLegend);
+    h.state_mut().place_graphic_legend_in_view(view, P2(100.0, 200.0));
+    h.run();
+    let legend = h
+        .state()
+        .session
+        .model
+        .elements
+        .values()
+        .find_map(|e| match e {
+            Element::GraphicLegend(g) => Some(g),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no graphic legend placed: {}", h.state().status.text));
+    assert_eq!(legend.category, "door");
+    assert_eq!((legend.at.0, legend.at.1), (100.0, 200.0));
+    assert!(matches!(h.state().session.model.elements.get(h.state().selection[0]), Some(Element::GraphicLegend(_))));
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().table_edit.is_none(), "it is an elevation scheme, not a table");
+}
+
+#[test]
 fn a_section_dimensions_wall_faces_and_a_point_snaps_to_a_corner_of_what_is_under_the_cursor() {
     let mut h = app(ROOM);
     let across = ids(&h, "section")[0];

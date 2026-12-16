@@ -281,7 +281,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
-pub const FORMAT: u32 = 22;
+/// 23: a table annotation may be a graphic schedule (`kind: "graphicschedule"`, `graphic: "elevation"`), drawing each door
+/// or window type's front elevation in its first column, and a graphic legend (`category: "graphiclegend"`) is one door's or
+/// window's front elevation placed in a drafting view; a build that reads up to 22 would refuse the table or element as an
+/// unknown variant or field. Nothing in a file of 22 changes, and `Model::migrate` has no step for 23.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2099,12 +2103,21 @@ pub struct Schedule {
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeoff: Option<crate::takeoff::Takeoff>,
+    /// A Graphic Schedule's content: a table of door or window types with their elevations, where `of` is `door` or
+    /// `window`. It is a schedule view like any other: listed in the Project Browser and placed on a sheet with `place`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphic: Option<crate::table::GraphicSchedule>,
 }
 
 impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
+    }
+
+    /// Whether this schedule view is a Graphic Schedule.
+    pub fn is_graphic(&self) -> bool {
+        self.graphic.is_some()
     }
 }
 
@@ -2170,9 +2183,45 @@ pub struct DetailView {
     /// runs from the mark to the fragment's boundary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<P2>,
+    /// The view its mark opens instead of a fragment of its parent: a drafting view it refers to (Revit's Reference Other
+    /// View). Such a callout is a mark only, with no drawing of its own; its name and number are the target's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Guid>,
     /// What it hides and how it draws the rest.
     #[serde(default, skip_serializing_if = "Graphics::is_default")]
     pub graphics: Graphics,
+}
+
+/// A drafting view: a sheet of drawing of the project's own, in its own 2D coordinates (mm at 1 : 1), showing no model. Its
+/// annotation (lines, filled regions, notes, dimensions, detail groups) points at it as it would at a plan, a section or a
+/// callout; it goes on a sheet and prints as they do. A view a modelling detail hasn't yet replaced: `replace_view` puts a
+/// callout in its place on the sheet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftingView {
+    pub name: String,
+    /// The paper it stands for, 1 : `scale`; its coordinates are mm at 1 : 1.
+    pub scale: f64,
+    /// What it shows, mm in its own coordinates: its south-west and north-east corners. None: everything drawn, with a margin
+    /// ([`crate::render::drafting_extent`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<[P2; 2]>,
+    /// Its number for reference callouts and its title (`DR-01`), kept apart from its name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub number: String,
+    /// What it hides and how it draws the rest.
+    #[serde(default, skip_serializing_if = "Graphics::is_default")]
+    pub graphics: Graphics,
+}
+
+impl DraftingView {
+    /// The middle of what it shows, in its own coordinates: what a canvas opens on.
+    pub fn middle(&self) -> P2 {
+        match self.crop {
+            Some([a, b]) => (a + b) * 0.5,
+            None => P2(0.0, 0.0),
+        }
+    }
 }
 
 impl DetailView {
@@ -3346,7 +3395,7 @@ macro_rules! visit_refs {
                 for g in & $($m)? b.hidden_in { f(g) }
                 for g in & $($m)? b.shown_in { f(g) }
             }
-            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::DraftingView(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -3356,7 +3405,10 @@ macro_rules! visit_refs {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::DetailView(v) => f(& $($m)? v.parent),
+            Element::DetailView(v) => {
+                f(& $($m)? v.parent);
+                if let Some(g) = & $($m)? v.target { f(g) }
+            }
             Element::Wall(w) => {
                 f(& $($m)? w.level);
                 if let Some(g) = & $($m)? w.top_level { f(g) }
@@ -3427,6 +3479,7 @@ macro_rules! visit_refs {
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
+            Element::GraphicLegend(g) => f(& $($m)? g.view),
             Element::NorthArrow(n) => f(& $($m)? n.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
@@ -3859,6 +3912,9 @@ pub enum Element {
     Annotation(Annotation),
     /// A table, a legend or a numbered note block: an annotation of a sheet or a view.
     Table(crate::table::Table),
+    /// One door's or window's front elevation placed in a drafting view.
+    #[serde(rename = "graphiclegend")]
+    GraphicLegend(crate::table::GraphicLegend),
     /// A detail line: drawn in one view, in a line style; of the Lines category, as Revit's.
     #[serde(rename = "line")]
     DetailLine(DetailLine),
@@ -3883,6 +3939,9 @@ pub enum Element {
     /// A detail view: a fragment of a plan, section or elevation, at its own scale (`detail_view`).
     #[serde(rename = "detail")]
     DetailView(DetailView),
+    /// A drafting view: drawing of the project's own, in its own 2D coordinates, showing no model (`drafting_view`).
+    #[serde(rename = "drafting")]
+    DraftingView(DraftingView),
     Link(Link),
     /// A scan placed in the model.
     PointCloud(PointCloud),
@@ -4120,6 +4179,7 @@ impl Element {
             Element::Text(_) => "text",
             Element::Annotation(_) => "annotation",
             Element::Table(_) => "table",
+            Element::GraphicLegend(_) => "graphiclegend",
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -4138,6 +4198,7 @@ impl Element {
             Element::View3D(_) => "view3d",
             Element::PlanView(_) => "planview",
             Element::DetailView(_) => "detail",
+            Element::DraftingView(_) => "drafting",
             Element::Level(_) => "level",
             Element::Grid(_) => "grid",
             Element::RefPlane(_) => "refplane",
@@ -8496,7 +8557,8 @@ impl Model {
             Element::Level(_) => self.elements.id(key),
             Element::PlanView(v) => self.elements.id(v.level),
             // A detail of a plan is of the plan's level.
-            Element::DetailView(v) => self.plan_level(v.parent),
+            // A detail of a plan is of the plan's level; a reference callout is no fragment, and is of none.
+            Element::DetailView(v) if v.target.is_none() => self.plan_level(v.parent),
             _ => None,
         }
     }
@@ -8544,7 +8606,7 @@ impl Model {
             Element::Level(l) => l.crop,
             Element::PlanView(v) => v.crop,
             // A detail shows its fragment, whichever plan its parent is.
-            Element::DetailView(v) if self.plan_level(v.parent).is_some() => Some(v.region),
+            Element::DetailView(v) if v.target.is_none() && self.plan_level(v.parent).is_some() => Some(v.region),
             _ => None,
         }
     }
@@ -8558,6 +8620,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
@@ -9133,6 +9196,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
@@ -9155,6 +9219,7 @@ impl Model {
             | Element::ProjectInfo(_)
             | Element::Dimension3D(_)
             | Element::DetailView(_)
+            | Element::DraftingView(_)
             | Element::ScopeBox(_)
             | Element::View3D(_) => None,
         }
@@ -10328,7 +10393,12 @@ impl Model {
             Some(Element::RebarDetail(rd)) => Some(&rd.name),
             Some(Element::View3D(v)) => Some(&v.name),
             Some(Element::PlanView(v)) => Some(&v.name),
-            Some(Element::DetailView(v)) => Some(&v.name),
+            Some(Element::DetailView(v)) => match v.target {
+                // A reference callout is named by the view it opens, which follows a rename of it.
+                Some(t) => self.view_name(t),
+                None => Some(&v.name),
+            },
+            Some(Element::DraftingView(v)) => Some(&v.name),
             _ => None,
         }
     }
@@ -10345,7 +10415,7 @@ impl Model {
             })
             .collect();
         let mut ids: BTreeSet<Id> = lookup.levels().filter(|id| !primary.contains(&self.guid(*id))).collect();
-        for cat in ["planview", "section", "elevation", "detail", "schedule", "panelschedule", "rebardetail", "view3d"] {
+        for cat in ["planview", "section", "elevation", "detail", "drafting", "schedule", "panelschedule", "rebardetail", "view3d"] {
             ids.extend(lookup.rare(cat));
         }
         ids
@@ -11865,6 +11935,10 @@ impl Model {
                 point(who, t.at)?;
                 crate::table::check(self, t)?;
             }
+            Element::GraphicLegend(g) => {
+                point(who, g.at)?;
+                crate::table::check_graphic_legend(self, g)?;
+            }
             Element::Text(n) => {
                 point(who, n.at)?;
                 let len = n.text.chars().count();
@@ -13053,7 +13127,14 @@ impl Model {
         let level_ok = |l: Guid| self.level(l).map(|_| ()).ok_or(format!("{who}: level {} doesn't exist", self.shown(l)));
         // A view annotation is drawn in: a plan, a section or an elevation, or with `sheets`, a sheet.
         let view_ok = |v: Guid, sheets: bool| match self.elements.get(v) {
-            Some(Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Ok(()),
+            Some(
+                Element::Level(_)
+                | Element::PlanView(_)
+                | Element::Section(_)
+                | Element::Elevation(_)
+                | Element::DetailView(_)
+                | Element::DraftingView(_),
+            ) => Ok(()),
             Some(Element::Sheet(_)) if sheets => Ok(()),
             Some(other) => Err(format!(
                 "{who}: {} {} isn't a plan, a section, an elevation{}",
@@ -13533,6 +13614,7 @@ impl Model {
                 }
             }
             Element::Dimension(d) => {
+                let drafting = d.view.is_some_and(|v| matches!(self.elements.get(v), Some(Element::DraftingView(_))));
                 let vertical = d.view.is_some_and(|v| self.section(v).is_some());
                 if vertical {
                     if !matches!(d.kind, DimKind::Aligned | DimKind::Linear) || d.equal || !d.locked.is_empty() || d.alignment {
@@ -13543,11 +13625,11 @@ impl Model {
                     if d.view != Some(d.level) {
                         return Err(format!("{who}: a section/elevation dimension's anchor must be its view"));
                     }
-                } else {
+                } else if !drafting {
                     level_ok(d.level)?;
                 }
-                // In a plan view of its level, or a detail (callout) of one of that level's plans.
-                if let Some(v) = d.view.filter(|_| !vertical) {
+                // In a plan view of its level, a detail (callout) of one of that level's plans, or a drafting view of its own.
+                if let Some(v) = d.view.filter(|_| !vertical && !drafting) {
                     let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
                         && self.plan_level(v).is_some_and(|l| self.same(l, d.level));
                     if !detail && self.plan_view_of(v, d.level).is_none() {
@@ -13701,6 +13783,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::GraphicLegend(crate::table::GraphicLegend { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
@@ -13893,34 +13976,39 @@ impl Model {
                     return Err(format!("{who}: a view needs a name"));
                 }
                 crate::schedule::check(self, sc).map_err(|e| format!("{who} (`{}`): {e}", sc.name))?;
-                // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
-                // category's, so the browser lists it once and the category's built-in name stays taken.
-                let mine = sc.category();
-                let named = crate::schedule::builtin(Some(&sc.name), None);
-                if sc.standard {
-                    if crate::schedule::builtin(None, Some(&mine)).is_none() {
-                        return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                if !sc.is_graphic() {
+                    // A category has one standard schedule, and only one of the seven has one at all: renamed, it stays its
+                    // category's, so the browser lists it once and the category's built-in name stays taken.
+                    let mine = sc.category();
+                    let named = crate::schedule::builtin(Some(&sc.name), None);
+                    if sc.standard {
+                        if crate::schedule::builtin(None, Some(&mine)).is_none() {
+                            return Err(format!("{who} (`{}`): only the schedules every project has can be standard", sc.name));
+                        }
+                        if let Some((of, _)) = named
+                            && of != mine
+                        {
+                            return Err(format!(
+                                "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
+                                sc.name, of
+                            ));
+                        }
+                        if !standards.insert(mine.clone()) {
+                            return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
+                        }
+                    } else if let Some((of, _)) = named
+                        && !standards.insert(of.to_string())
+                    {
+                        return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
                     }
-                    if let Some((of, _)) = named
-                        && of != mine
+                    if let Some((of, name)) = named
+                        && !twins.insert(of)
                     {
                         return Err(format!(
-                            "{who} (`{}`): `{}` names the {of}s' built-in schedule, and this one is of {mine}s",
-                            sc.name, of
+                            "{who} (`{}`): another schedule is already the {of}s' {name}; call it something else",
+                            sc.name
                         ));
                     }
-                    if !standards.insert(mine.clone()) {
-                        return Err(format!("{who} (`{}`): another schedule is already the {mine}s' standard", sc.name));
-                    }
-                } else if let Some((of, _)) = named
-                    && !standards.insert(of.to_string())
-                {
-                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' standard", sc.name));
-                }
-                if let Some((of, name)) = named
-                    && !twins.insert(of)
-                {
-                    return Err(format!("{who} (`{}`): another schedule is already the {of}s' {name}; call it something else", sc.name));
                 }
                 if !view_names.insert(sc.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", sc.name));
@@ -13951,11 +14039,52 @@ impl Model {
                 if !(a.0 < b.0 - TOL && a.1 < b.1 - TOL) {
                     return Err(format!("{who}: its region runs from a south-west or bottom-left corner to a north-east or top-right one"));
                 }
-                if !(v.scale.is_finite() && (1.0..=50.0).contains(&v.scale)) {
+                // A callout of a fragment is 1 : 1 to 1 : 50; a reference callout draws no fragment, so the view it opens may be
+                // at any scale the project offers.
+                let scale_ok = v.scale.is_finite()
+                    && if v.target.is_some() { crate::graphics::SCALES.contains(&v.scale) } else { (1.0..=50.0).contains(&v.scale) };
+                if !scale_ok {
                     return Err(format!("{who}: its scale is 1 : 1 to 1 : 50, not 1 : {}", v.scale));
                 }
                 if let Some(mark) = v.mark {
                     point(&format!("{who} mark"), mark)?;
+                }
+                if let Some(t) = v.target {
+                    match self.elements.get(t) {
+                        Some(Element::DraftingView(_)) => {}
+                        Some(other) => {
+                            return Err(format!(
+                                "{who}: it refers to a {} {}, not a drafting view; a reference callout opens a drafting view",
+                                other.category(),
+                                self.shown(t)
+                            ));
+                        }
+                        None => return Err(format!("{who}: the view it refers to, {t}, doesn't exist")),
+                    }
+                    if self.same(t, id) {
+                        return Err(format!("{who}: it can't refer to itself"));
+                    }
+                }
+                v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
+                // A reference callout borrows its name from the view it opens, which keeps it.
+                if v.target.is_none() && !view_names.insert(v.name.as_str()) {
+                    return Err(format!("{who}: another view is already named `{}`", v.name));
+                }
+            }
+            Element::DraftingView(v) => {
+                text(&who, "name", &v.name)?;
+                if v.name.trim().is_empty() {
+                    return Err(format!("{who}: a view needs a name"));
+                }
+                if !(v.scale.is_finite() && crate::graphics::SCALES.contains(&v.scale)) {
+                    return Err(format!("{who}: its scale is 1 : 1 to 1 : {}, not 1 : {}", crate::graphics::SCALES.end(), v.scale));
+                }
+                if let Some([a, b]) = v.crop {
+                    crop(&who, a, b)?;
+                }
+                text(&who, "number", &v.number)?;
+                if v.number.chars().count() > 32 {
+                    return Err(format!("{who}: its number is longer than 32 characters"));
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
                 if !view_names.insert(v.name.as_str()) {

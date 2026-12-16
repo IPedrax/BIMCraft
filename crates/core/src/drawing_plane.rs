@@ -25,6 +25,10 @@ pub struct DrawingPlane {
 
 impl DrawingPlane {
     pub fn of(m: &Model, view: impl Key) -> Option<Self> {
+        // A drafting view is its own 2D sheet: x and y are its millimetres, the origin where it starts.
+        if matches!(m.elements.get(view), Some(Element::DraftingView(_))) {
+            return Some(Self { origin: [0.0, 0.0, 0.0], right: [1.0, 0.0, 0.0], up: [0.0, 1.0, 0.0] });
+        }
         if let Some(s) = section_plane(m, view) {
             let u = (s.end - s.start).unit();
             Some(Self { origin: [s.start.0, s.start.1, 0.0], right: [u.0, u.1, 0.0], up: [0.0, 0.0, 1.0] })

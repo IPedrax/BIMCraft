@@ -213,6 +213,7 @@ impl BimApp {
                 self.session.model.plan_view(level).is_none_or(|v| v.parent.is_none() || v.primary).then(|| json!(level))
             }
             Sheet::Section(id) => Some(json!(id)),
+            Sheet::Drafting(id) => Some(json!(id)),
             Sheet::View3D => Some(self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id))),
             Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => None,
         }
@@ -221,7 +222,7 @@ impl BimApp {
     /// The view the active tab is of, when it is one whose graphics it keeps.
     fn active_view_id(&self) -> Option<Id> {
         match self.sheet {
-            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
+            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
             Sheet::View3D => self.active_3d(),
             _ => None,
         }
@@ -234,6 +235,9 @@ impl BimApp {
         if let Some(bimcraft_core::model::Element::DetailView(v)) = m.elements.get(id) {
             g.scale = Some(v.scale);
         }
+        if let Some(bimcraft_core::model::Element::DraftingView(v)) = m.elements.get(id) {
+            g.scale = Some(v.scale);
+        }
         g
     }
 
@@ -242,6 +246,9 @@ impl BimApp {
         let m = &self.session.model;
         let mut g = self.graphics_for(id).resolved(m).into_owned();
         if let Some(bimcraft_core::model::Element::DetailView(v)) = m.elements.get(id) {
+            g.scale = Some(v.scale);
+        }
+        if let Some(bimcraft_core::model::Element::DraftingView(v)) = m.elements.get(id) {
             g.scale = Some(v.scale);
         }
         g
@@ -619,7 +626,7 @@ impl BimApp {
         let (mut edit, mut assign, mut set, mut stairs) = (false, false, None::<(&str, Value)>, None::<Id>);
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = picked_detail.or(match self.sheet {
-            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
+            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
             _ => None,
         });
         crate::properties::grid(ui, "graphics-properties", |ui| {

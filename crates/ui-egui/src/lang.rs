@@ -311,6 +311,19 @@ fn fold_latin(c: char) -> char {
     }
 }
 
+/// Element `id`'s category name in the interface: table annotations keep their own kinds' names (`Graphic Schedule`, `Legend`,
+/// `Note Block`) rather than the shared `table` category's.
+pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::model::Id, several: bool) -> String {
+    match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::Table(table)) if table.kind == bimcraft_core::table::TableKind::GraphicSchedule => {
+            return t(if several { "Graphic Schedules" } else { "Graphic Schedule" }).to_string();
+        }
+        Some(bimcraft_core::model::Element::GraphicLegend(_)) => return category("graphiclegend", several),
+        _ => {}
+    }
+    category(model.elements.get(id).map_or("element", |e| model.parameter_category(e)), several)
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
@@ -324,6 +337,7 @@ pub fn category(category: &str, several: bool) -> String {
         "dimension" => (msg!("category", "Dimension"), msg!("category-plural", "Dimensions")),
         "tag" => (msg!("category", "Tag"), msg!("category-plural", "Tags")),
         "section" => (msg!("category", "Section"), msg!("category-plural", "Sections")),
+        "drafting" => (msg!("category", "Drafting View"), msg!("category-plural", "Drafting Views")),
         "elevation" => (msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
         "camera" => (msg!("category", "Camera"), msg!("category-plural", "Cameras")),
         "sheet" => (msg!("category", "Sheet"), msg!("category-plural", "Sheets")),
@@ -385,6 +399,7 @@ pub fn category(category: &str, several: bool) -> String {
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
+        "graphiclegend" => (msg!("category", "Graphic Legend"), msg!("category-plural", "Graphic Legends")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),

@@ -1,12 +1,15 @@
-//! Table annotations: arbitrary tables, legends and numbered note blocks on a sheet or in a view.
+//! Table annotations: arbitrary tables, legends, graphic schedules and numbered note blocks on a sheet or in a view.
 //!
 //! A table is an element of its own, not a schedule: its cells are literals or sources (a project
 //! parameter, a schedule's total, a formula), so it also holds what the model has no category for.
-//! A legend is a table of a category's types with a sample beside each name; a note block is a
-//! numbered list in one column. All three are drawn by `draw` in paper millimetres, on a sheet or
-//! in a view, and picked as the element that owns them.
+//! A legend is a table of a category's types with a sample beside each name; a graphic schedule is a
+//! table of door or window types with each type's front elevation drawn in the first column; a
+//! note block is a numbered list in one column. All are drawn by `draw` in paper millimetres, on a
+//! sheet or in a view, and picked as the element that owns them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use bimcraft_i18n::msg;
 
 use serde::de::Deserializer;
 use serde::ser::{SerializeStruct, Serializer};
@@ -27,8 +30,126 @@ pub const MAX_MERGES: usize = 1000;
 pub const MAX_CELL: usize = 1024;
 /// The most items a note block holds.
 pub const MAX_ITEMS: usize = 500;
+/// A graphic schedule's column width, height of its data rows and padding, paper millimetres.
+pub const GRAPHIC_WIDTH: f64 = 32.0;
+pub const GRAPHIC_HEIGHT: f64 = 40.0;
+pub const GRAPHIC_PAD: f64 = 2.0;
+/// The range a graphic schedule's own column width may ask for, paper millimetres.
+pub const MIN_GRAPHIC_WIDTH: f64 = 8.0;
+pub const MAX_GRAPHIC_WIDTH: f64 = 500.0;
+/// The most line segments a type's elevation may hold before it falls back to its clear opening.
+pub const MAX_GRAPHIC_SEGMENTS: usize = 20_000;
+/// The graphic schedule's columns of data, as stored in `Column::heading`.
+pub const GRAPHIC_SCHEDULE_COLUMNS: [&str; 6] = ["Type", "Family", "Width", "Height", "Sill", "Operation"];
 
-/// What a table annotation is: a table of its own, a legend of types, or a numbered note block.
+/// What a graphic schedule draws in its first column: the type's front elevation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Graphic {
+    Elevation,
+}
+
+impl Graphic {
+    pub fn name(self) -> &'static str {
+        match self {
+            Graphic::Elevation => "elevation",
+        }
+    }
+}
+
+/// A type's front elevation: vector lines in millimetres in the family's x–z plane (x along the wall from the middle
+/// of the opening, z up from its bottom), with the box round them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypeGraphic {
+    /// `[xmin, zmin, xmax, zmax]`, mm.
+    pub bounds: [f64; 4],
+    /// Polylines of at least two points each, mm.
+    pub lines: Vec<Vec<P2>>,
+}
+
+/// A graphic legend: one door's or one window's front elevation, placed in a drafting view at its actual size in the
+/// view's millimetres (not a table). `at` is the family's origin in the front elevation, the middle of the opening's
+/// bottom; x and z of the elevation are added to it. An optional title is lettered below it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphicLegend {
+    pub view: Guid,
+    pub at: P2,
+    /// `door` or `window`, stored as `of` in the file (`category` is the element's tag).
+    #[serde(rename = "of")]
+    pub category: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// The font of its title (`text::families()`): empty, BIMCraft Lettering, as drawings lettered before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title_font: String,
+}
+
+/// A Graphic Schedule's content: a table of door or window types with their front elevations, held by a Schedule view
+/// in the Project Browser and placed on a sheet with `place` as any schedule is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphicSchedule {
+    /// `door` or `window`.
+    #[serde(rename = "of")]
+    pub category: String,
+    /// Its types by label; none, every type of the category.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<String>,
+    /// Its columns: the elevation first, then the data columns.
+    pub columns: Vec<Column>,
+    #[serde(default, skip_serializing_if = "TableStyle::is_default")]
+    pub style: TableStyle,
+    /// A heading over the table.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// The table's asked width, mm; 0, as wide as the cells need.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<Merge>,
+}
+
+impl GraphicSchedule {
+    /// The table annotation this schedule draws as: of the Graphic Schedule kind, with its elevations.
+    pub fn table(&self) -> Table {
+        Table {
+            view: Guid::default(),
+            at: P2(0.0, 0.0),
+            kind: TableKind::GraphicSchedule,
+            columns: self.columns.clone(),
+            rows: Vec::new(),
+            merges: self.merges.clone(),
+            style: self.style.clone(),
+            title: self.title.clone(),
+            category: self.category.clone(),
+            types: self.types.clone(),
+            items: Vec::new(),
+            width: self.width,
+            graphic: Some(Graphic::Elevation),
+        }
+    }
+
+    /// The graphic schedule a table annotation holds, for editing one made before it was a schedule view.
+    pub fn from_table(t: &Table) -> GraphicSchedule {
+        GraphicSchedule {
+            category: t.category.clone(),
+            types: t.types.clone(),
+            columns: t.columns.clone(),
+            style: t.style.clone(),
+            title: t.title.clone(),
+            width: t.width,
+            merges: t.merges.clone(),
+        }
+    }
+}
+
+/// What a table annotation is: a table of its own, a legend of types, a graphic schedule of doors or windows, or a
+/// numbered note block.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TableKind {
@@ -36,6 +157,9 @@ pub enum TableKind {
     Table,
     Legend,
     Notes,
+    /// A graphic schedule table; `graphiclelegend` is the earlier name of the same kind, kept for files saved then.
+    #[serde(alias = "graphiclelegend")]
+    GraphicSchedule,
 }
 
 impl TableKind {
@@ -44,6 +168,7 @@ impl TableKind {
             TableKind::Table => "table",
             TableKind::Legend => "legend",
             TableKind::Notes => "notes",
+            TableKind::GraphicSchedule => "graphicschedule",
         }
     }
 
@@ -52,12 +177,19 @@ impl TableKind {
             TableKind::Table => "TextTable",
             TableKind::Legend => "legend",
             TableKind::Notes => "note block",
+            TableKind::GraphicSchedule => "graphic schedule",
         }
     }
 
     fn is_table(&self) -> bool {
         *self == TableKind::Table
     }
+}
+
+/// The canonical key of a graphic schedule's data column, from its heading in any case or its localized name.
+pub fn graphic_schedule_column(heading: &str, language: crate::language::Language) -> Option<&'static str> {
+    let h = heading.trim();
+    GRAPHIC_SCHEDULE_COLUMNS.iter().copied().find(|key| key.eq_ignore_ascii_case(h) || language.word(key).eq_ignore_ascii_case(h))
 }
 
 /// How a cell's text stands in its column.
@@ -75,6 +207,9 @@ pub enum Align {
 #[serde(deny_unknown_fields)]
 pub struct Column {
     pub heading: String,
+    /// A graphic schedule data column's own heading, shown instead of the localized default of its `heading` key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub width: f64,
     #[serde(default, skip_serializing_if = "Align::is_left")]
@@ -299,6 +434,9 @@ pub struct Table {
     /// The width a note block wraps at, or a table's asked width, mm; 0, as wide as the cells need.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub width: f64,
+    /// What a graphic schedule draws in its first column; none for another table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphic: Option<Graphic>,
 }
 
 impl Table {
@@ -313,20 +451,26 @@ fn is_zero(v: &f64) -> bool {
 }
 
 /// What a table shows: its headings, its rows as text, its column widths, and its title's band, all
-/// in paper millimetres.
+/// in paper millimetres. A graphic schedule's rows also carry the elevation of each row's type.
 pub struct Shown {
     pub headings: Vec<String>,
     pub rows: Vec<Vec<String>>,
     pub widths: Vec<f64>,
     pub title_height: f64,
     pub legend: bool,
+    pub graphic_schedule: bool,
+    pub graphics: Vec<Option<TypeGraphic>>,
 }
 
 /// A table as it reads now: each source worked out from the model, then each formula over the
 /// columns' totals. Nothing is stored back: a drawing always reads the model as it is.
 pub fn shown(m: &Model, t: &Table) -> Shown {
-    let source_rows: Vec<Vec<Cell>> =
-        if t.kind == TableKind::Legend && t.rows.is_empty() { legend_rows(m, &t.category, &t.types, &t.columns) } else { t.rows.clone() };
+    let graphic_schedule = t.kind == TableKind::GraphicSchedule;
+    let (source_rows, graphics): (Vec<Vec<Cell>>, Vec<Option<TypeGraphic>>) = match t.kind {
+        TableKind::GraphicSchedule => graphic_schedule_data(m, t),
+        TableKind::Legend if t.rows.is_empty() => (legend_rows(m, &t.category, &t.types, &t.columns), Vec::new()),
+        _ => (t.rows.clone(), Vec::new()),
+    };
     let mut rows: Vec<Vec<String>> = source_rows
         .iter()
         .map(|r| {
@@ -349,6 +493,22 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
     let columns = if t.kind == TableKind::Notes { 1 } else { t.columns.len().max(rows.iter().map(Vec::len).max().unwrap_or(0)) };
     let mut headings: Vec<String> = if t.kind == TableKind::Notes {
         Vec::new()
+    } else if graphic_schedule {
+        (0..columns)
+            .map(|i| match (i, t.columns.get(i)) {
+                (0, Some(c)) if !c.heading.trim().is_empty() => c.heading.clone(),
+                (0, _) => m.language.word(msg!("Graphic")).to_string(),
+                (_, Some(c)) => {
+                    if !c.label.trim().is_empty() {
+                        c.label.clone()
+                    } else {
+                        graphic_schedule_column(&c.heading, m.language)
+                            .map_or_else(|| c.heading.clone(), |key| graphic_schedule_heading(m, key))
+                    }
+                }
+                _ => String::new(),
+            })
+            .collect()
     } else {
         (0..columns).map(|i| t.columns.get(i).map_or_else(String::new, |c| c.heading.clone())).collect()
     };
@@ -405,6 +565,10 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
     {
         *first += 9.0;
     }
+    if graphic_schedule && let Some(first) = widths.first_mut() {
+        let asked = t.columns.first().map_or(0.0, |c| c.width);
+        *first = if asked > 0.0 { asked } else { GRAPHIC_WIDTH };
+    }
     if t.width > 0.0 && columns == 1 {
         widths[0] = t.width;
     } else if t.width > 0.0 && !widths.is_empty() {
@@ -414,7 +578,7 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
             widths.iter_mut().for_each(|w| *w = (*w * k).max(8.0));
         }
     }
-    Shown { headings, rows, widths, title_height, legend: t.kind == TableKind::Legend }
+    Shown { headings, rows, widths, title_height, legend: t.kind == TableKind::Legend, graphic_schedule, graphics }
 }
 
 /// The width `text` takes at `height` mm, mm.
@@ -637,10 +801,539 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     String::new()
 }
 
+/// A door or window type a graphic schedule may show: a family type or one of the project's own, with its sizes and
+/// operation worked out from the model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpeningTypeEntry {
+    /// Its name in the legend's `types` and row list: the type name, or `Family: Type` when names repeat.
+    pub label: String,
+    /// `door` or `window`.
+    pub category: String,
+    pub family: Option<String>,
+    pub type_name: String,
+    pub width: f64,
+    pub height: f64,
+    pub sill: f64,
+    pub operation: Option<crate::model::Operation>,
+}
+
+/// Every door or window type in the model: the project's own types and the types of families of the category, in
+/// model order, with `Family: Type` for names that repeat.
+pub fn opening_types(m: &Model, category: &str) -> Vec<OpeningTypeEntry> {
+    let cat = crate::commands::category(category);
+    if !matches!(cat.as_str(), "door" | "window") {
+        return Vec::new();
+    }
+    type RawOpening = (Option<String>, String, f64, f64, f64, Option<crate::model::Operation>);
+    let mut raw: Vec<RawOpening> = Vec::new();
+    let own = if cat == "door" { &m.types.door } else { &m.types.window };
+    for (name, t) in own {
+        raw.push((None, name.clone(), t.width, t.height, t.sill, t.operation));
+    }
+    let kind = if cat == "door" { crate::family::Category::Door } else { crate::family::Category::Window };
+    for (fname, fam) in &m.families {
+        if fam.category != kind {
+            continue;
+        }
+        for type_name in fam.types.keys() {
+            let values = fam.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok();
+            let num = |key: &str| match values.as_ref().and_then(|v| v.get(key)) {
+                Some(crate::family::Val::Number(x)) => Some(*x),
+                _ => None,
+            };
+            let width = num(crate::family::WIDTH).unwrap_or(0.0);
+            let height = num(crate::family::HEIGHT).unwrap_or(0.0);
+            let default_sill = if cat == "door" { 0.0 } else { 900.0 };
+            let sill = num(crate::family::SILL).unwrap_or(default_sill);
+            raw.push((Some(fname.clone()), type_name.clone(), width, height, sill, fam.operation));
+        }
+    }
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, name, ..) in &raw {
+        *counts.entry(name.clone()).or_insert(0) += 1;
+    }
+    raw.into_iter()
+        .map(|(family, name, width, height, sill, operation)| {
+            let repeated = counts.get(&name).copied().unwrap_or(0) > 1;
+            let label = match (&family, repeated) {
+                (Some(f), true) => format!("{f}: {name}"),
+                _ => name.clone(),
+            };
+            OpeningTypeEntry { label, category: cat.clone(), family, type_name: name, width, height, sill, operation }
+        })
+        .collect()
+}
+
+/// The door or window types `wanted` names for a graphic schedule: none gives every type; each name is a label or an
+/// unambiguous type name; an unknown or ambiguous name is an error listing the types there are.
+pub fn select_opening_types(m: &Model, category: &str, wanted: &[String]) -> Result<Vec<OpeningTypeEntry>, String> {
+    let all = opening_types(m, category);
+    if wanted.is_empty() {
+        return Ok(all);
+    }
+    let mut out: Vec<OpeningTypeEntry> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for want in wanted {
+        let want = want.trim();
+        if want.is_empty() {
+            continue;
+        }
+        let entry: OpeningTypeEntry = if let Some(found) = all.iter().find(|e| e.label == want) {
+            found.clone()
+        } else {
+            let named: Vec<&OpeningTypeEntry> = all.iter().filter(|e| e.type_name == want).collect();
+            match named.as_slice() {
+                [one] => (*one).clone(),
+                [] => {
+                    let labels: Vec<&str> = all.iter().map(|e| e.label.as_str()).collect();
+                    return Err(format!("there's no {category} type `{want}` (there are: {})", labels.join(", ")));
+                }
+                many => {
+                    let labels: Vec<&str> = many.iter().map(|e| e.label.as_str()).collect();
+                    return Err(format!("`{want}` names more than one {category} type: {}", labels.join(", ")));
+                }
+            }
+        };
+        if seen.insert(entry.label.clone()) {
+            out.push(entry);
+        }
+    }
+    Ok(out)
+}
+
+/// The type a new Graphic Legend chooses: the category's default family type when it has one (the starter `Single Door`
+/// or `Fixed Window`, whose front elevation draws its forms and details), else the first family type, else the first type.
+pub fn default_graphic_legend_type(m: &Model, category: &str) -> Option<String> {
+    let cat = crate::commands::category(category);
+    let all = opening_types(m, &cat);
+    if let Some((f, t)) = m.default_family(&cat)
+        && let Some(e) = all.iter().find(|e| e.family.as_deref() == Some(f) && e.type_name == t)
+    {
+        return Some(e.label.clone());
+    }
+    all.iter().find(|e| e.family.is_some()).or_else(|| all.first()).map(|e| e.label.clone())
+}
+
+/// One door or window type by category, family and type name, for a graphic legend and its checks.
+pub fn opening_type_entry(m: &Model, category: &str, family: Option<&str>, type_name: &str) -> Option<OpeningTypeEntry> {
+    let cat = crate::commands::category(category);
+    if !matches!(cat.as_str(), "door" | "window") {
+        return None;
+    }
+    let kind = if cat == "door" { crate::family::Category::Door } else { crate::family::Category::Window };
+    if let Some(fname) = family {
+        let f = m.families.get(fname)?;
+        if f.category != kind || !f.types.contains_key(type_name) {
+            return None;
+        }
+        let values = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok()?;
+        let num = |key: &str| match values.get(key) {
+            Some(crate::family::Val::Number(x)) => Some(*x),
+            _ => None,
+        };
+        let width = num(crate::family::WIDTH)?;
+        let height = num(crate::family::HEIGHT)?;
+        let sill = num(crate::family::SILL).unwrap_or(if cat == "door" { 0.0 } else { 900.0 });
+        Some(OpeningTypeEntry {
+            label: type_name.to_string(),
+            category: cat,
+            family: Some(fname.to_string()),
+            type_name: type_name.to_string(),
+            width,
+            height,
+            sill,
+            operation: f.operation,
+        })
+    } else {
+        let t = if cat == "door" { m.types.door.get(type_name)? } else { m.types.window.get(type_name)? };
+        Some(OpeningTypeEntry {
+            label: type_name.to_string(),
+            category: cat,
+            family: None,
+            type_name: type_name.to_string(),
+            width: t.width,
+            height: t.height,
+            sill: t.sill,
+            operation: t.operation,
+        })
+    }
+}
+
+/// The front elevation of graphic legend `g`'s single type, or none where the type has none.
+pub fn graphic_legend_graphic(m: &Model, g: &GraphicLegend) -> Option<TypeGraphic> {
+    let entry = opening_type_entry(m, &g.category, g.family.as_deref(), &g.type_name)?;
+    type_graphic(m, &entry.category, entry.family.as_deref(), &entry.type_name, entry.width, entry.height)
+}
+
+/// The box of graphic legend `g`'s elevation in its drafting view's coordinates: `[lo, hi]`.
+pub fn graphic_legend_bounds(m: &Model, g: &GraphicLegend) -> Option<[P2; 2]> {
+    let graphic = graphic_legend_graphic(m, g)?;
+    let [xmin, zmin, xmax, zmax] = graphic.bounds;
+    Some([P2(g.at.0 + xmin, g.at.1 + zmin), P2(g.at.0 + xmax, g.at.1 + zmax)])
+}
+
+/// What is wrong with graphic legend `g`, said of `graphic legend`.
+pub fn check_graphic_legend(m: &Model, g: &GraphicLegend) -> Result<(), String> {
+    let cat = crate::commands::category(&g.category);
+    if !matches!(cat.as_str(), "door" | "window") {
+        let what = if g.category.trim().is_empty() {
+            "needs a category".to_string()
+        } else {
+            format!("shows one door or one window, not `{}`", g.category)
+        };
+        return Err(format!("graphic legend: {what}"));
+    }
+    if !matches!(m.elements.id(g.view).and_then(|id| m.elements.get(id)), Some(Element::DraftingView(_))) {
+        return Err("graphic legend: a graphic legend goes in a drafting view".to_string());
+    }
+    if opening_type_entry(m, &cat, g.family.as_deref(), &g.type_name).is_none() {
+        let family = g.family.as_deref().map_or_else(String::new, |f| format!(" of family `{f}`"));
+        return Err(format!("graphic legend: there's no {cat} type `{}`{family}", g.type_name));
+    }
+    if g.title.chars().count() > MAX_TEXT {
+        return Err(format!("graphic legend: its title is longer than {MAX_TEXT} characters"));
+    }
+    if g.title_font.chars().count() > MAX_TEXT {
+        return Err(format!("graphic legend: its title font is longer than {MAX_TEXT} characters"));
+    }
+    Ok(())
+}
+
+/// A token name as a title's `{...}` matches it: case-insensitive, without spaces or underscores.
+fn graphic_legend_token_key(name: &str) -> String {
+    name.chars().filter(|c| !c.is_whitespace() && *c != '_').flat_map(char::to_lowercase).collect()
+}
+
+fn graphic_value_number(x: f64) -> String {
+    let s = format!("{x:.4}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" { "0".to_string() } else { s.to_string() }
+}
+
+fn graphic_family_value(m: &Model, kind: Option<crate::family::Kind>, value: &crate::family::Val) -> String {
+    use crate::family::{Kind, Val};
+    match (kind, value) {
+        (_, Val::Text(text)) => text.clone(),
+        (Some(Kind::YesNo), Val::Number(x)) => m.language.word(if *x != 0.0 { msg!("Yes") } else { msg!("No") }).to_string(),
+        (Some(Kind::Integer), Val::Number(x)) => format!("{}", x.round()),
+        (Some(Kind::Angle), Val::Number(x)) => format!("{}°", graphic_value_number(*x)),
+        (Some(Kind::Area), Val::Number(x)) => {
+            let (v, unit) = m.units.area(*x);
+            format!("{} {unit}", graphic_value_number(v))
+        }
+        (Some(Kind::Volume), Val::Number(x)) => {
+            let (v, unit) = m.units.volume(*x);
+            format!("{} {unit}", graphic_value_number(v))
+        }
+        (Some(Kind::Length), Val::Number(x)) => m.units.length_to(*x, m.decimals),
+        (_, Val::Number(x)) => graphic_value_number(*x),
+    }
+}
+
+/// The parameters a Graphic Legend's title may insert in braces: `(name, value)` in the project's units, the family and
+/// type names, the opening's dimensions and operation, and its family's parameters.
+pub fn graphic_legend_parameter_tokens(m: &Model, g: &GraphicLegend) -> Vec<(String, String)> {
+    let Some(entry) = opening_type_entry(m, &g.category, g.family.as_deref(), &g.type_name) else { return Vec::new() };
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut push = |name: &str, value: String| {
+        if seen.insert(graphic_legend_token_key(name)) {
+            out.push((name.to_string(), value));
+        }
+    };
+    push("FamilyName", entry.family.clone().unwrap_or_default());
+    push("FamilyType", entry.type_name.clone());
+    let category = if entry.category == "window" { msg!("Window") } else { msg!("Door") };
+    push("Category", m.language.word(category).to_string());
+    push("Width", m.units.length_to(entry.width, m.decimals));
+    push("Height", m.units.length_to(entry.height, m.decimals));
+    push("Sill", m.units.length_to(entry.sill, m.decimals));
+    push("Operation", entry.operation.map_or_else(String::new, |op| m.language.word(op.label()).to_string()));
+    if let Some(family_name) = &entry.family
+        && let Some(family) = m.families.get(family_name)
+        && let Ok(values) = family.values_in(&entry.type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL)
+    {
+        for p in &family.parameters {
+            if let Some(value) = values.get(&p.name) {
+                push(&p.name, graphic_family_value(m, Some(p.kind), value));
+            }
+        }
+        for (name, value) in &values {
+            let kind = family.parameters.iter().find(|p| &p.name == name).map(|p| p.kind);
+            push(name, graphic_family_value(m, kind, value));
+        }
+    }
+    out
+}
+
+/// Graphic legend `g`'s title with `{parameter}` tokens replaced by [`graphic_legend_parameter_tokens`]' values;
+/// unknown tokens stay as they are.
+pub fn graphic_legend_title(m: &Model, g: &GraphicLegend) -> String {
+    let values: BTreeMap<String, String> =
+        graphic_legend_parameter_tokens(m, g).into_iter().map(|(name, value)| (graphic_legend_token_key(&name), value)).collect();
+    let text = g.title.as_str();
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let inner = &after[..end];
+        if let Some(value) = values.get(&graphic_legend_token_key(inner)) {
+            out.push_str(value);
+        } else {
+            out.push_str(&rest[start..start + 1 + end + 1]);
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Draw graphic legend `g` in `d`: its type's front elevation at actual size in the drafting view's millimetres,
+/// and its title lettered below it.
+pub fn draw_graphic_legend(d: &mut Drawing, m: &Model, g: &GraphicLegend) {
+    let Some(graphic) = graphic_legend_graphic(m, g) else { return };
+    for line in &graphic.lines {
+        if line.len() < 2 {
+            continue;
+        }
+        let pts: Vec<(f32, f32)> = line.iter().map(|p| d.view.px(P2(g.at.0 + p.0, g.at.1 + p.1))).collect();
+        d.stroke(pts, Pen::MEDIUM, INK, None, false);
+    }
+    let title = graphic_legend_title(m, g);
+    if !title.trim().is_empty() {
+        let view_id = m.elements.id(g.view);
+        let n = view_id.map_or(1.0, |id| crate::graphics::scale_of(m, id));
+        let cx = g.at.0 + (graphic.bounds[0] + graphic.bounds[2]) / 2.0;
+        let cy = g.at.1 + graphic.bounds[1] - 1.6 * 2.5 * n;
+        let (px, py) = d.view.px(P2(cx, cy));
+        let font = if g.title_font.trim().is_empty() { crate::text::LETTERING.to_string() } else { g.title_font.clone() };
+        let tt = crate::text::TextType { font, size: 2.5, ..Default::default() };
+        let layout = crate::text::layout(&tt, &title, &crate::text::styles(&tt, &title, false, &[]));
+        let k = d.px(sheet::DENSITY as f32);
+        let at = (px - layout.width as f32 * k / 2.0, py - layout.height as f32 * k / 2.0);
+        crate::render::lettering(d, &layout, crate::render::NoteFrame { at, k, angle: 0.0 }, INK);
+    }
+}
+
+/// A graphic schedule's heading for a canonical column key, in the project's language.
+#[allow(clippy::needless_match)]
+fn graphic_schedule_heading(m: &Model, key: &str) -> String {
+    let english = match key {
+        "Type" => msg!("Type"),
+        "Family" => msg!("Family"),
+        "Width" => msg!("Width"),
+        "Height" => msg!("Height"),
+        "Sill" => msg!("Sill"),
+        "Operation" => msg!("Operation"),
+        other => other,
+    };
+    m.language.word(english).to_string()
+}
+
+/// A graphic schedule's rows and the elevation of each row's type, read from the model.
+fn graphic_schedule_data(m: &Model, t: &Table) -> (Vec<Vec<Cell>>, Vec<Option<TypeGraphic>>) {
+    let category = crate::commands::category(&t.category);
+    if !matches!(category.as_str(), "door" | "window") || t.columns.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let entries = select_opening_types(m, &category, &t.types).unwrap_or_default();
+    let mut rows = Vec::with_capacity(entries.len());
+    let mut graphics = Vec::with_capacity(entries.len());
+    for e in &entries {
+        let mut row = Vec::with_capacity(t.columns.len());
+        row.push(Cell::literal(""));
+        for c in t.columns.iter().skip(1) {
+            let text = match graphic_schedule_column(&c.heading, m.language) {
+                Some("Type") => e.type_name.clone(),
+                Some("Family") => e.family.clone().unwrap_or_default(),
+                Some("Width") => m.units.length_to(e.width, m.decimals),
+                Some("Height") => m.units.length_to(e.height, m.decimals),
+                Some("Sill") => m.units.length_to(e.sill, m.decimals),
+                Some("Operation") => e.operation.map(|op| m.language.word(op.label()).to_string()).unwrap_or_default(),
+                _ => String::new(),
+            };
+            row.push(Cell::literal(text));
+        }
+        rows.push(row);
+        graphics.push(type_graphic(m, &category, e.family.as_deref(), &e.type_name, e.width, e.height));
+    }
+    (rows, graphics)
+}
+
+/// The rows of a graphic schedule, read from the model.
+pub fn graphic_schedule_rows(m: &Model, t: &Table) -> Vec<Vec<Cell>> {
+    graphic_schedule_data(m, t).0
+}
+
+/// The front elevation of a door or window type, or none when its sizes are degenerate. A family's elevation comes
+/// from its forms in the front view at medium detail; a project-owned type is its clear opening's rectangle.
+pub fn type_graphic(m: &Model, category: &str, family: Option<&str>, type_name: &str, width: f64, height: f64) -> Option<TypeGraphic> {
+    if let Some(fname) = family
+        && let Some(f) = m.families.get(fname)
+    {
+        let kind =
+            if crate::commands::category(category) == "door" { crate::family::Category::Door } else { crate::family::Category::Window };
+        if f.category == kind
+            && let Some(g) = family_elevation(f, type_name, width, height)
+        {
+            return Some(g);
+        }
+    }
+    opening_rectangle(width, height)
+}
+
+/// The clear opening as a rectangle, `Width × Height`, centred on x = 0 with its bottom at z = 0.
+pub fn opening_rectangle(width: f64, height: f64) -> Option<TypeGraphic> {
+    if !(width.is_finite() && height.is_finite() && width > 1e-6 && height > 1e-6) {
+        return None;
+    }
+    let (half, top) = (width / 2.0, height);
+    Some(TypeGraphic {
+        bounds: [-half, 0.0, half, top],
+        lines: vec![vec![P2(-half, 0.0), P2(half, 0.0), P2(half, top), P2(-half, top), P2(-half, 0.0)]],
+    })
+}
+
+/// A family type's front elevation, projected to x–z from the forms `Family::pieces` builds: silhouette and crease
+/// edges (faces meeting above 20 degrees) of the forms visible in Front/Back at Medium detail, no triangulation
+/// diagonals. None where there is nothing to draw, so the caller falls back to the clear opening.
+fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, height: f64) -> Option<TypeGraphic> {
+    let values = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok()?;
+    let pieces = f.pieces(&values).ok()?;
+    type EdgeKey = ((i64, i64), (i64, i64));
+    let mut points: BTreeMap<(i64, i64), P2> = BTreeMap::new();
+    let mut edges: BTreeMap<EdgeKey, EdgeFaces> = BTreeMap::new();
+    let quant = |p: P2| ((p.0 * 1000.0).round() as i64, (p.1 * 1000.0).round() as i64);
+    for piece in &pieces {
+        if let Some(vis) = piece.vis
+            && !vis.along(crate::family::visibility::Class::FrontBack, crate::graphics::Detail::Medium, false)
+        {
+            continue;
+        }
+        for tri in &piece.tris {
+            let normal = tri_normal(*tri);
+            let projected = [P2(tri[0][0], tri[0][2]), P2(tri[1][0], tri[1][2]), P2(tri[2][0], tri[2][2])];
+            for k in 0..3 {
+                let (a, b) = (projected[k], projected[(k + 1) % 3]);
+                let (ka, kb) = (quant(a), quant(b));
+                if ka == kb {
+                    continue;
+                }
+                points.entry(ka).or_insert(a);
+                points.entry(kb).or_insert(b);
+                let key = if ka < kb { (ka, kb) } else { (kb, ka) };
+                let entry = edges.entry(key).or_default();
+                if entry.faces.is_empty() {
+                    entry.points = if ka < kb { (a, b) } else { (b, a) };
+                }
+                entry.faces.push((normal, piece.material.clone()));
+            }
+        }
+    }
+    let mut lines: Vec<Vec<P2>> = Vec::new();
+    for (key, edge) in &edges {
+        let keep = match edge.faces.as_slice() {
+            [] => false,
+            [(_, _)] => true,
+            faces => {
+                let (normal, material) = &faces[0];
+                faces.iter().skip(1).any(|(other, other_material)| {
+                    if other_material != material {
+                        return true;
+                    }
+                    let dot = normal[0] * other[0] + normal[1] * other[1] + normal[2] * other[2];
+                    dot.clamp(-1.0, 1.0).acos().to_degrees() > 20.0
+                })
+            }
+        };
+        if !keep {
+            continue;
+        }
+        let a = points.get(&key.0).copied().unwrap_or(edge.points.0);
+        let b = points.get(&key.1).copied().unwrap_or(edge.points.1);
+        if a.dist(b) > 1e-6 {
+            lines.push(vec![a, b]);
+        }
+        if lines.len() > MAX_GRAPHIC_SEGMENTS {
+            return None;
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let mut xmin = f64::INFINITY;
+    let mut zmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut zmax = f64::NEG_INFINITY;
+    for p in lines.iter().flatten() {
+        if !(p.0.is_finite() && p.1.is_finite()) {
+            return None;
+        }
+        xmin = xmin.min(p.0);
+        zmin = zmin.min(p.1);
+        xmax = xmax.max(p.0);
+        zmax = zmax.max(p.1);
+    }
+    if !(xmax - xmin > 1e-6 && zmax - zmin > 1e-6) {
+        // A line-like projection still has a readable box from the width and height; fall back to the opening.
+        let _ = (width, height);
+        return None;
+    }
+    Some(TypeGraphic { bounds: [xmin, zmin, xmax, zmax], lines })
+}
+
+#[derive(Default)]
+struct EdgeFaces {
+    /// The first face's endpoints, in the order of the edge's canonical key.
+    points: (P2, P2),
+    faces: Vec<([f64; 3], String)>,
+}
+
+/// A triangle's unit normal, or zero for a degenerate triangle.
+fn tri_normal(tri: [[f64; 3]; 3]) -> [f64; 3] {
+    let a = [tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]];
+    let b = [tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]];
+    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let len = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
+    if len > 1e-12 { [cross[0] / len, cross[1] / len, cross[2] / len] } else { [0.0; 3] }
+}
+
+/// Fit `g` into a `w × h` box (units of the canvas, y down) with `pad` on every side, centred and keeping its
+/// proportions. Returns polylines in the box's coordinates, from its top left corner; empty when there is nothing to fit.
+pub fn fit_graphic(g: &TypeGraphic, w: f64, h: f64, pad: f64) -> Vec<Vec<P2>> {
+    if !(w.is_finite() && h.is_finite() && pad.is_finite()) || w <= 2.0 * pad || h <= 2.0 * pad {
+        return Vec::new();
+    }
+    let [xmin, zmin, xmax, zmax] = g.bounds;
+    let (bw, bh) = (xmax - xmin, zmax - zmin);
+    if !(bw.is_finite() && bh.is_finite() && bw > 1e-6 && bh > 1e-6) {
+        return Vec::new();
+    }
+    let s = ((w - 2.0 * pad) / bw).min((h - 2.0 * pad) / bh);
+    if !(s.is_finite() && s > 0.0) {
+        return Vec::new();
+    }
+    let (cx, cy, mx, mz) = (w / 2.0, h / 2.0, (xmin + xmax) / 2.0, (zmin + zmax) / 2.0);
+    g.lines
+        .iter()
+        .filter(|l| l.len() >= 2)
+        .map(|line| line.iter().map(|p| P2(cx + (p.0 - mx) * s, cy - (p.1 - mz) * s)).collect())
+        .collect()
+}
+
 /// A legend's rows made again from its category's types.
 pub fn refresh(m: &Model, t: &mut Table) -> Result<(), String> {
     match t.kind {
         TableKind::Legend => t.rows = legend_rows(m, &t.category, &t.types, &t.columns),
+        TableKind::GraphicSchedule => {
+            t.graphic = Some(Graphic::Elevation);
+            t.rows = graphic_schedule_rows(m, t);
+        }
         TableKind::Notes => {
             t.rows = t.items.iter().enumerate().map(|(i, item)| vec![Cell::literal(format!("{}. {item}", i + 1))]).collect()
         }
@@ -715,19 +1408,85 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
             return Err(format!("{who}: merge at row {}, column {} doesn't fit the table", mrg.row + 1, mrg.col + 1));
         }
     }
-    if t.kind == TableKind::Legend {
-        if t.category.trim().is_empty() {
-            return Err(format!("{who}: a legend needs a category"));
+    match t.kind {
+        TableKind::Legend => {
+            if t.graphic.is_some() {
+                return Err(format!("{who}: `graphic` is for a graphic schedule only"));
+            }
+            if t.category.trim().is_empty() {
+                return Err(format!("{who}: a legend needs a category"));
+            }
+            if m.type_names(&t.category).is_empty() {
+                return Err(format!("{who}: there are no types of `{}` to show", t.category));
+            }
         }
-        if m.type_names(&t.category).is_empty() {
-            return Err(format!("{who}: there are no types of `{}` to show", t.category));
+        TableKind::GraphicSchedule => check_graphic_schedule_table(m, t, who, true)?,
+        TableKind::Table | TableKind::Notes => {
+            if t.graphic.is_some() {
+                return Err(format!("{who}: `graphic` is for a graphic schedule only"));
+            }
         }
     }
     if t.kind == TableKind::Notes && t.items.is_empty() && t.rows.is_empty() {
         return Err(format!("{who}: a note block needs items"));
     }
-    if t.kind != TableKind::Notes && (t.columns.is_empty() || t.rows.is_empty()) {
+    if t.kind != TableKind::Notes && t.kind != TableKind::GraphicSchedule && (t.columns.is_empty() || t.rows.is_empty()) {
         return Err(format!("{who}: a table needs at least one column and one row"));
+    }
+    Ok(())
+}
+
+/// What is wrong with graphic schedule `g`, said of `graphic schedule`.
+pub fn check_graphic_schedule(m: &Model, g: &GraphicSchedule) -> Result<(), String> {
+    check_graphic_schedule_table(m, &g.table(), "graphic schedule", false)
+}
+
+fn check_graphic_schedule_table(m: &Model, t: &Table, who: &str, need_sheet: bool) -> Result<(), String> {
+    if t.graphic != Some(Graphic::Elevation) {
+        return Err(format!("{who}: a graphic schedule needs `graphic` of elevation"));
+    }
+    let cat = crate::commands::category(&t.category);
+    if !matches!(cat.as_str(), "door" | "window") {
+        let what = if t.category.trim().is_empty() {
+            "needs a category".to_string()
+        } else {
+            format!("shows doors or windows, not `{}`", t.category)
+        };
+        return Err(format!("{who}: a graphic schedule {what}"));
+    }
+    if need_sheet {
+        let host = m.elements.id(t.view).and_then(|id| m.elements.get(id));
+        if !matches!(host, Some(Element::Sheet(_))) {
+            return Err(format!("{who}: a graphic schedule goes on a sheet"));
+        }
+    }
+    if t.columns.is_empty() {
+        return Err(format!("{who}: a graphic schedule needs at least its graphic column"));
+    }
+    let first = &t.columns[0];
+    if first.heading.chars().count() > MAX_TEXT {
+        return Err(format!("{who}: column 1's heading is too long"));
+    }
+    for (i, c) in t.columns.iter().enumerate().skip(1) {
+        if c.label.chars().count() > MAX_TEXT {
+            return Err(format!("{who}: column {}'s heading is too long", i + 1));
+        }
+    }
+    if first.width != 0.0 && !(first.width.is_finite() && (MIN_GRAPHIC_WIDTH..=MAX_GRAPHIC_WIDTH).contains(&first.width)) {
+        return Err(format!("{who}: graphic_width is 0 or {MIN_GRAPHIC_WIDTH} to {MAX_GRAPHIC_WIDTH} mm, not {}", first.width));
+    }
+    for (i, c) in t.columns.iter().enumerate().skip(1) {
+        if graphic_schedule_column(&c.heading, m.language).is_none() {
+            return Err(format!(
+                "{who}: column {} (`{}`) isn't a graphic schedule column; there are: {}",
+                i + 1,
+                c.heading,
+                GRAPHIC_SCHEDULE_COLUMNS.join(", ")
+            ));
+        }
+    }
+    if !t.items.is_empty() {
+        return Err(format!("{who}: a graphic schedule has no items"));
     }
     Ok(())
 }
@@ -755,6 +1514,12 @@ fn row_heights(t: &Table, sh: &Shown) -> Vec<f64> {
             lines = lines.max(wrap(text, width, t.style.text_height).len());
         }
         let natural = lines as f64 * t.style.line() + 2.0 * t.style.padding() * 0.5;
+        if t.kind == TableKind::GraphicSchedule && !(heading_rows == 1 && i == 0) {
+            // A graphic schedule's rows are as tall as Row Height asks; 0 keeps them tall enough for an elevation.
+            let height = if t.style.row_height > 0.0 { t.style.row_height } else { natural.max(GRAPHIC_HEIGHT) };
+            heights.push(height.max(4.0));
+            continue;
+        }
         let least = if heading_rows == 1 && i == 0 { t.style.heading_height } else { t.style.row_height };
         heights.push(natural.max(least).max(4.0));
     }
@@ -787,13 +1552,19 @@ fn wrap(text: &str, width: f64, height: f64) -> Vec<String> {
     if out.is_empty() { vec![String::new()] } else { out }
 }
 
-/// Draw `t` in `d`: its title, its heading, its rows, its rules and a legend's samples.
+/// Draw `t` in `d` at its own `at`: an annotation on a sheet or in a view.
 pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
+    let at = d.view.px(t.at);
+    draw_at(d, m, t, at);
+}
+
+/// Draw `t` in `d` with its top left corner at `origin` (drawing pixels, paper millimetres at [`sheet::DENSITY`]): its
+/// title, its heading, its rows, its rules, a legend's samples and a graphic schedule's elevations.
+pub fn draw_at(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
     let sh = shown(m, t);
     let heights = row_heights(t, &sh);
     let width: f64 = sh.widths.iter().sum();
     let total = sh.title_height + heights.iter().sum::<f64>();
-    let (x, y) = d.view.px(t.at);
     let k = d.px(sheet::DENSITY as f32);
     let origin = (x, y);
     let point = |dx: f64, dy: f64| (origin.0 + dx as f32 * k, origin.1 + dy as f32 * k);
@@ -826,7 +1597,18 @@ pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
             }
             let span = t.merges.iter().find(|m| m.row == model_row && m.col == c).map_or(1, |m| m.span);
             let merged: f64 = sh.widths.iter().skip(c).take(span).sum();
-            {
+            if sh.graphic_schedule && !*heading && c == 0 {
+                // A graphic schedule's first column: the row's type elevation, fitted in its cell.
+                if let Some(Some(g)) = sh.graphics.get(model_row) {
+                    for line in fit_graphic(g, merged, *height, GRAPHIC_PAD) {
+                        if line.len() < 2 {
+                            continue;
+                        }
+                        let pts: Vec<(f32, f32)> = line.iter().map(|p| point(left + p.0, top + p.1)).collect();
+                        d.stroke(pts, Pen::FINE, INK, None, false);
+                    }
+                }
+            } else {
                 let pad = t.style.padding();
                 let h = (t.style.text_height * sheet::DENSITY) as f32;
                 let lines = wrap(text, merged - 2.0 * pad, t.style.text_height);

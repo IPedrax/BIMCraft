@@ -4,12 +4,12 @@
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::table::{Align, Cell, Table, TableKind, TableStyle};
-use egui::{Context, DragValue, Key, Modifiers, TextEdit};
+use bimcraft_core::table::{Align, Cell, Column as TableColumn, GRAPHIC_SCHEDULE_COLUMNS, Table, TableKind, TableStyle};
+use egui::{Context, DragValue, Key, Modifiers, ScrollArea, TextEdit};
 use serde_json::{Value, json};
 
 use crate::BimApp;
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::popup::Modal;
 
 /// A table open for editing: what the fields say, and the cells as they were, so a cell whose text
@@ -22,6 +22,12 @@ pub(crate) struct TableEditor {
     category: String,
     types: String,
     style: TableStyle,
+    /// A graphic schedule's first column heading and width, its types and its data columns.
+    graphic_heading: String,
+    graphic_width: f64,
+    graphic_all_types: bool,
+    graphic_types: Vec<String>,
+    graphic_columns: Vec<TableColumn>,
     /// A legend's headings, separated by `|`.
     headings: String,
     /// A TextTable as Markdown: a header line, an optional `---` line, then one line a row.
@@ -34,9 +40,20 @@ pub(crate) struct TableEditor {
     error: Option<String>,
 }
 
+/// The table an editor shows: a table annotation, or a Graphic Schedule view's content.
+fn table_for_edit(m: &Model, id: Id) -> Option<Table> {
+    match m.elements.get(id) {
+        Some(Element::Table(t)) => Some(t.clone()),
+        Some(Element::Schedule(sc)) => sc.graphic.as_ref().map(|g| g.table()),
+        _ => None,
+    }
+}
+
 impl TableEditor {
     pub(crate) fn of(m: &Model, id: Id) -> Option<TableEditor> {
-        let Some(Element::Table(t)) = m.elements.get(id) else { return None };
+        let t = table_for_edit(m, id)?;
+        let graphic = t.kind == TableKind::GraphicSchedule;
+        let headings_from = usize::from(graphic);
         Some(TableEditor {
             id,
             kind: t.kind,
@@ -45,10 +62,15 @@ impl TableEditor {
             category: t.category.clone(),
             types: t.types.join(", "),
             style: t.style.clone(),
-            headings: t.columns.iter().map(|c| c.heading.clone()).collect::<Vec<_>>().join(" | "),
-            markdown: markdown(t),
-            widths: t.columns.iter().map(|c| c.width).collect(),
-            aligns: t.columns.iter().map(|c| c.align).collect(),
+            graphic_heading: t.columns.first().map(|c| c.heading.clone()).unwrap_or_default(),
+            graphic_width: t.columns.first().map(|c| c.width).unwrap_or(0.0),
+            graphic_all_types: graphic && t.types.is_empty(),
+            graphic_types: if graphic { t.types.clone() } else { Vec::new() },
+            graphic_columns: if graphic { t.columns.iter().skip(1).cloned().collect() } else { Vec::new() },
+            headings: t.columns.iter().skip(headings_from).map(|c| c.heading.clone()).collect::<Vec<_>>().join(" | "),
+            markdown: markdown(&t),
+            widths: t.columns.iter().skip(headings_from).map(|c| c.width).collect(),
+            aligns: t.columns.iter().skip(headings_from).map(|c| c.align).collect(),
             items: t.items.join("\n"),
             original: t.rows.clone(),
             error: None,
@@ -57,8 +79,8 @@ impl TableEditor {
 
     /// The table as the fields say, its cells' sources kept where their text stands.
     fn table(&self, m: &Model) -> Table {
-        let Some(Element::Table(was)) = m.elements.get(self.id) else { return Table::default() };
-        let mut t = was.clone();
+        let Some(was) = table_for_edit(m, self.id) else { return Table::default() };
+        let mut t = was;
         t.title = self.title.clone();
         t.width = self.width.max(0.0);
         match t.kind {
@@ -107,6 +129,15 @@ impl TableEditor {
                     })
                     .collect();
             }
+            TableKind::GraphicSchedule => {
+                let mut g = t.columns.first().cloned().unwrap_or_default();
+                g.heading = self.graphic_heading.clone();
+                g.width = self.graphic_width;
+                t.columns = vec![g];
+                t.columns.extend(self.graphic_columns.iter().cloned());
+                t.category = self.category.clone();
+                t.types = if self.graphic_all_types { Vec::new() } else { self.graphic_types.clone() };
+            }
             TableKind::Notes => {}
         }
         t
@@ -117,6 +148,30 @@ impl TableEditor {
     }
 
     fn command(&self, m: &Model) -> (&'static str, Value) {
+        if self.kind == TableKind::GraphicSchedule {
+            let types: Vec<String> = if self.graphic_all_types { Vec::new() } else { self.graphic_types.clone() };
+            let columns: Vec<Value> = self
+                .graphic_columns
+                .iter()
+                .map(|c| {
+                    let mut v = json!({"heading": c.heading});
+                    if !c.label.trim().is_empty() {
+                        v["label"] = json!(c.label.trim());
+                    }
+                    if c.width > 0.0 {
+                        v["width"] = json!(c.width);
+                        v["align"] = json!(c.align);
+                    }
+                    v
+                })
+                .collect();
+            return (
+                "graphic_schedule",
+                json!({"id": self.id, "title": self.title, "width": self.width.max(0.0), "style": self.style_json(),
+                       "category": self.category, "types": types, "graphic_heading": self.graphic_heading,
+                       "graphic_width": self.graphic_width, "columns": columns}),
+            );
+        }
         if self.kind == TableKind::Legend {
             let types: Vec<&str> = self.types.split(',').map(str::trim).filter(|t| !t.is_empty()).collect();
             let columns: Vec<Value> = split_headings(&self.headings)
@@ -277,6 +332,29 @@ impl BimApp {
                 ("legend", json!({"sheet": sheet, "at": [at.0, at.1], "category": "wall", "columns": ["Type", "Thickness"]}))
             }
             TableKind::Notes => ("note_block", json!({"sheet": sheet, "at": [at.0, at.1], "width": 90.0, "items": ["Note"]})),
+            TableKind::GraphicSchedule => return,
+        };
+        if let Some(made) = self.run(command, params)
+            && let Some(id) = made["id"].as_u64()
+        {
+            self.open_table_editor(id);
+        }
+    }
+
+    /// [`place_table`] in a view of its own (a drafting view), in the view's millimetres.
+    pub(crate) fn place_table_in_view(&mut self, view: Id, at: P2, kind: TableKind) {
+        let (command, params) = match kind {
+            TableKind::Table => (
+                "table",
+                json!({"view": view, "at": [at.0, at.1],
+                       "columns": [{"heading": "Item"}, {"heading": "Quantity"}],
+                       "rows": [["", ""]]}),
+            ),
+            TableKind::Legend => {
+                ("legend", json!({"view": view, "at": [at.0, at.1], "category": "wall", "columns": ["Type", "Thickness"]}))
+            }
+            TableKind::Notes => ("note_block", json!({"view": view, "at": [at.0, at.1], "width": 90.0, "items": ["Note"]})),
+            TableKind::GraphicSchedule => return,
         };
         if let Some(made) = self.run(command, params)
             && let Some(id) = made["id"].as_u64()
@@ -302,9 +380,16 @@ impl BimApp {
             TableKind::Table => t("TextTable"),
             TableKind::Legend => t("Legend"),
             TableKind::Notes => t("Note Block"),
+            TableKind::GraphicSchedule => t("Graphic Schedule"),
         };
+        let cat_names = [crate::lang::category("door", false), crate::lang::category("window", false)];
+        let options: Vec<String> = GRAPHIC_SCHEDULE_COLUMNS.iter().map(|c| (*c).to_string()).collect();
+        let door_types: Vec<String> =
+            bimcraft_core::table::opening_types(&self.session.model, "door").into_iter().map(|e| e.label).collect();
+        let window_types: Vec<String> =
+            bimcraft_core::table::opening_types(&self.session.model, "window").into_iter().map(|e| e.label).collect();
         let (mut apply, mut close) = (false, false);
-        let modal = Modal::new(egui::Id::new("table-editor"), name.to_string()).width(640.0);
+        let modal = Modal::new(egui::Id::new("table-editor"), name.to_string()).width(560.0);
         let response = modal.show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(t("Title:"));
@@ -332,6 +417,121 @@ impl BimApp {
                     ui.add(TextEdit::singleline(&mut edit.types).desired_width(260.0));
                 });
             }
+            if kind == TableKind::GraphicSchedule {
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Category:"));
+                    let now = if edit.category == "window" { cat_names[1].clone() } else { cat_names[0].clone() };
+                    if let Some(picked) = crate::properties::combo(ui, (0, "gs-category"), l.id, &now, &cat_names) {
+                        let key = if picked == cat_names[1] { "window" } else { "door" };
+                        if edit.category != key {
+                            edit.category = key.to_string();
+                            edit.graphic_all_types = true;
+                            edit.graphic_types.clear();
+                        }
+                    }
+                    ui.label(t("Graphic column width:"));
+                    ui.add(DragValue::new(&mut edit.graphic_width).speed(1.0).range(0.0..=500.0).suffix(" mm"));
+                    ui.label(t("0: 32 mm"));
+                });
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Graphic heading:"));
+                    ui.add(TextEdit::singleline(&mut edit.graphic_heading).desired_width(360.0)).labelled_by(l.id);
+                });
+                let available: &[String] = if edit.category == "window" { &window_types } else { &door_types };
+                ui.horizontal(|ui| {
+                    let mut all = edit.graphic_all_types;
+                    if ui.checkbox(&mut all, t("All types")).changed() {
+                        edit.graphic_all_types = all;
+                        if all {
+                            edit.graphic_types.clear();
+                        } else {
+                            edit.graphic_types = available.to_vec();
+                        }
+                    }
+                    if !edit.graphic_all_types {
+                        ui.label(tf("{} of {} types selected", &[&edit.graphic_types.len().to_string(), &available.len().to_string()]));
+                    }
+                });
+                if !edit.graphic_all_types {
+                    ScrollArea::vertical().max_height(110.0).show(ui, |ui| {
+                        for label in available {
+                            let mut on = edit.graphic_types.contains(label);
+                            if ui.checkbox(&mut on, label).changed() {
+                                if on {
+                                    if !edit.graphic_types.contains(label) {
+                                        edit.graphic_types.push(label.clone());
+                                    }
+                                } else {
+                                    edit.graphic_types.retain(|n| n != label);
+                                }
+                            }
+                        }
+                        if available.is_empty() {
+                            ui.label(t("No door or window types in the project."));
+                        }
+                    });
+                }
+                ui.add_space(4.0);
+                ui.label(t("Columns after the elevation:"));
+                let mut remove = None;
+                let all_choices: Vec<Vec<String>> = (0..edit.graphic_columns.len())
+                    .map(|i| {
+                        options
+                            .iter()
+                            .filter(|o| {
+                                let used_elsewhere = edit.graphic_columns.iter().enumerate().any(|(j, c)| j != i && c.heading == **o);
+                                !used_elsewhere
+                            })
+                            .cloned()
+                            .collect()
+                    })
+                    .collect();
+                for (i, choices) in all_choices.iter().enumerate() {
+                    let mut picked_heading = None;
+                    let current = {
+                        let heading = &edit.graphic_columns[i].heading;
+                        if choices.contains(heading) { heading.clone() } else { choices.first().cloned().unwrap_or_default() }
+                    };
+                    ui.horizontal(|ui| {
+                        let l = ui.label(format!("#{}", i + 1));
+                        if let Some(picked) = crate::properties::combo_narrow(ui, (i as u64, "gs-column"), l.id, &current, choices) {
+                            picked_heading = Some(picked);
+                        }
+                        let hl = ui.label(t("Heading:"));
+                        ui.add(TextEdit::singleline(&mut edit.graphic_columns[i].label).desired_width(130.0).hint_text(&current))
+                            .labelled_by(hl.id);
+                        let wl = ui.label(t("Width:"));
+                        ui.add(DragValue::new(&mut edit.graphic_columns[i].width).speed(1.0).range(0.0..=1000.0).suffix(" mm"))
+                            .labelled_by(wl.id)
+                            .on_hover_text(t("0: as wide as its cells need"));
+                        if ui.button(t("Remove")).clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    if let Some(picked) = picked_heading
+                        && edit.graphic_columns[i].heading != picked
+                    {
+                        edit.graphic_columns[i].heading = picked;
+                        edit.graphic_columns[i].label.clear();
+                    }
+                }
+                if let Some(i) = remove {
+                    edit.graphic_columns.remove(i);
+                }
+                let used: Vec<String> = edit.graphic_columns.iter().map(|c| c.heading.clone()).collect();
+                let unused: Vec<String> = options.iter().filter(|o| !used.contains(o)).cloned().collect();
+                ui.horizontal(|ui| {
+                    if unused.is_empty() {
+                        ui.label(t("All columns are shown."));
+                    } else {
+                        let l = ui.label(t("Add column:"));
+                        if let Some(picked) = crate::properties::combo(ui, (0, "gs-add-column"), l.id, t("Add column…"), &unused) {
+                            edit.graphic_columns.push(TableColumn { heading: picked, ..Default::default() });
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+            }
             if kind == TableKind::Notes {
                 ui.label(t("Items, one in a line:"));
                 ui.add(TextEdit::multiline(&mut edit.items).desired_rows(10).desired_width(f32::INFINITY));
@@ -346,6 +546,8 @@ impl BimApp {
                         .desired_width(f32::INFINITY)
                         .hint_text("| 10 | 80 | 30 |\n| No | Item | Quantity |\n| --- | --- | --- |\n| 1 | Screw 8×220 | 900 |"),
                 );
+            } else if kind == TableKind::GraphicSchedule {
+                // Its columns, category and types are edited above as drop-downs and checkboxes.
             } else {
                 ui.label(t("Column headings, separated by |:"));
                 ui.add(TextEdit::singleline(&mut edit.headings).desired_width(f32::INFINITY));
@@ -412,5 +614,38 @@ mod tests {
         assert!(widths.is_empty());
         assert_eq!(headings, ["No", "Item"]);
         assert_eq!(rows, [vec!["1", "Screw"]]);
+    }
+
+    #[test]
+    fn a_graphic_schedule_editor_reads_and_writes_its_columns() {
+        let mut session = bimcraft_core::engine::Session::new();
+        let made = session.execute("graphic_schedule", &json!({"category": "door"})).unwrap();
+        let id = made["id"].as_u64().unwrap();
+        let mut editor = TableEditor::of(&session.model, id).unwrap();
+        assert_eq!(editor.kind, TableKind::GraphicSchedule);
+        assert!(editor.graphic_all_types);
+        assert_eq!(editor.graphic_columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), ["Type", "Width", "Height"]);
+        editor.graphic_columns.truncate(2);
+        editor.graphic_columns[0].width = 42.0;
+        editor.graphic_columns[0].label = "Door Type".into();
+        editor.graphic_heading = "Facade".into();
+        editor.graphic_all_types = false;
+        editor.graphic_types = vec!["900 x 2100".into()];
+        let (command, params) = editor.command(&session.model);
+        assert_eq!(command, "graphic_schedule");
+        assert_eq!(params["graphic_heading"], "Facade");
+        assert_eq!(params["types"], json!(["900 x 2100"]));
+        assert_eq!(params["columns"].as_array().unwrap().len(), 2);
+        assert_eq!(params["columns"][0]["heading"], "Type");
+        assert_eq!(params["columns"][0]["label"], "Door Type");
+        assert_eq!(params["columns"][0]["width"], 42.0);
+        assert_eq!(params["columns"][1]["heading"], "Width");
+        // The table form keeps the graphic column in front of the data columns.
+        let table = editor.table(&session.model);
+        assert_eq!(table.kind, TableKind::GraphicSchedule);
+        assert_eq!(table.columns.first().map(|c| c.heading.as_str()), Some("Facade"));
+        assert_eq!(table.columns.get(1).map(|c| c.heading.as_str()), Some("Type"));
+        assert_eq!(table.columns.len(), 3);
+        assert_eq!(table.types, ["900 x 2100"]);
     }
 }
