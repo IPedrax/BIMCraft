@@ -569,6 +569,46 @@ it: `Orbit::built` holds the camera the picture was built from, and a difference
 model anew instead of its old camera being written back over the move; a floating window, drawn while the hand works in another
 view, writes nothing.
 
+**Parallel cameras and axonometric views (FORMAT 24).** A 3D view with a stored `camera` and `perspective.on == false` is drawn
+parallel along its `eye` → `target` direction: `Camera::parallel_at` builds that camera, `placed_camera` returns it for
+`(camera = Some, lens = None, …)` (scale from `parallel_frame.height` when present, otherwise 1.0 for the caller to fit), and
+`perspective {on: false}` after `camera` keeps the direction (and pan/zoom) instead of falling back to `azimuth`/`elevation`.
+`camera {…, parallel: true}` makes a parallel camera at once (`perspective.on = false`, `parallel: true` in its reply, keeping
+the lens for a return to perspective); `perspective {on: true}` returns perspective and clears any oblique preset.
+An `axonometric` preset keeps a stored `camera` but does not use it while the oblique or axonometric projection frames the view
+(`View3D::active_camera` is `None` then): the camera keeps its mark on the plan in plan views, editing the projection never
+loses its eye and target, and returning to perspective puts the view back in the same place. Parallel framing is cleared by
+the preset, so the preset fits the visible content again.
+`View3D::oblique` is `None`, `Military` or `Cavalier` (FORMAT 24: `axonometric` kinds; files of 23 have none, and
+`Model::migrate` needs no step). `axonometric {view?, kind?, azimuth?, elevation?, angle?, scale?}` sets `isometric`
+(`azimuth = -45°`, `elevation = atan(1/√2) ≈ 35.2643897°`), `free` (given angles, current ones where left out), `military` (plan
+x-y true size rotated by `angle`, 45° unless set, z vertical scaled by `scale`, 1 unless set) or `cavalier` (front x-z true
+size, depth +y at `angle` from horizontal, 45° unless set, scaled by `scale`, 1 unless set; 0.5 is a cabinet-like depth);
+`angle` is -360° to 360°, `scale` 0 to 10, kept when switching between military and cavalier and cleared on leaving oblique.
+The same values are editable in Properties as **Oblique Angle** and **Oblique Scale** (`oblique_angle`, `oblique_scale` on
+`View3D`, omitted when default), where an oblique view shows those instead of the unused `azimuth`/`elevation`; a `modify` of
+those fields updates the projection and refits the view. Without `kind` or angles it reads `kind`, `azimuth`, `elevation`,
+`angle`, `scale`, `oblique`, `perspective` and `parallel` without changing the model. `Camera::axes` gives
+oblique views their non-orthonormal `(back, right, up)` axes from the kind, angle and scale, `dual_axes` keeps the inverse basis so `Camera::project`,
+`unproject`, `point_at`, `at_depth` and the ray methods (`on_plane`, `on_slope`, `on`) stay mutual inverses, and `Boxed` uses the
+same inverse basis to cut triangles and pixels to the section box. `Look::shows` plus the section box (including a scope box
+followed into `View3D::section_box`) bound `visible_extent` and the clipped framing points: `camera_in` and `camera_of` fit only
+visible clipped geometry (falling back to the whole model when nothing is visible), and on a sheet a parallel or oblique view is
+centred on that visible content at the sheet's scale `k = DENSITY / scale`, so `sheet::framing`/`size`/`corners`, `place`,
+`default_scale`/`free_spot` and PDF/PNG/SVG exports shrink to the section box plus `ROOM` instead of the whole model.
+`render` and the desktop's `Orbit` fit through the same `Scene::fit_from`/`fit_from_target` (respecting the view's camera,
+oblique preset and clipped look; a parallel camera without a stored frame keeps its target), and `Orbit::built` also notices
+changes of oblique preset and angles. Panning or zooming a parallel camera or oblique view writes its `parallel_frame`
+(`target`, `height`) back; the direction stays the camera's or the preset's. The ViewCube menu offers Isometric, Military,
+Cavalier and Free Axonometric (calling `axonometric`), and Properties shows the current projection type and the editable Oblique
+Angle/Scale. The ViewCube house itself is an orthonormal orientation indicator: an oblique projection's axes are not an
+orthonormal camera, so its house turns by the view's ordinary azimuth/elevation rather than showing only the roof. The card projects
+oblique axes through the same `right`/`up`/`back` dot products in `gpu.wgsl`, lighting with the processor's normalized light,
+and cuts the same section box uniform in parallel and perspective; oblique meshes skip the screen-side culling in
+`Mesh::visible_cut`. BCF keeps its perspective and orthographic cameras; an orthographic viewpoint imports as
+`parallel_frame` and now frames through `camera_of`, while an oblique view exports as the nearest orthographic parallel camera
+by its `azimuth`/`elevation`.
+
 
 The 3D view is drawn on the graphics card where there is one ([where this is going](../3d-acceleration-plan.md): no limit on size) (File > Settings > Performance turns it off: `BimApp::card`, `settings.json`'s
 `gpu_3d`). `view3d::gpu::Mesh` is the triangles a view shows as f32 vertices relative to the middle of what is drawn (millimetres far

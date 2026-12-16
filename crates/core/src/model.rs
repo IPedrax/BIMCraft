@@ -281,7 +281,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
-pub const FORMAT: u32 = 22;
+/// 24: a 3D view may be an oblique parallel projection (military or cavalier); nothing in a file of 23 changes, and
+/// Model::migrate has no step for 24.
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2198,6 +2200,43 @@ impl DetailView {
     }
 }
 
+/// An oblique parallel projection of a 3D view: military (plan at ±45°, height vertical) or cavalier (front true size,
+/// depth at 45° full length).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Oblique {
+    Military,
+    Cavalier,
+}
+
+impl Oblique {
+    /// Its name as the `axonometric` command and BCF reports spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Oblique::Military => "military",
+            Oblique::Cavalier => "cavalier",
+        }
+    }
+}
+
+/// The orthographic axonometric preset a 3D view was last set to: isometric or free angles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Axonometric {
+    Isometric,
+    Free,
+}
+
+impl Axonometric {
+    /// Its name as the `axonometric` command and the view house's menu spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Axonometric::Isometric => "isometric",
+            Axonometric::Free => "free",
+        }
+    }
+}
+
 /// A 3D view, seen from `azimuth` degrees round from east (counter-clockwise) and `elevation`
 /// degrees up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2216,7 +2255,9 @@ pub struct View3D {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perspective: Option<Perspective>,
     /// Where the view's camera stands and what it looks at, when it was placed as Revit's Camera tool does (an eye and a
-    /// target in the model). None for a view that is fitted over the model rather than through a camera of its own.
+    /// target in the model). None for a view that is fitted over the model rather than through a camera of its own. Kept
+    /// (though not framing the view) while an oblique or axonometric projection turns it, so its plan mark and a return to
+    /// perspective keep it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<ViewCamera>,
     /// A placed parallel view's centre and vertical framing, in model millimetres.
@@ -2234,6 +2275,21 @@ pub struct View3D {
     /// The scope box it is cropped to: its section box the box ([`crate::scope_box`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_box: Option<Guid>,
+    /// The oblique parallel projection it is seen in (military or cavalier); none for an ordinary orthographic or
+    /// perspective view. Ignored while the view is in perspective (`lens().is_some()`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique: Option<Oblique>,
+    /// The oblique projection's angle, degrees from horizontal (45 unless set): the depth axis's direction for Cavalier,
+    /// the plan's rotation for Military. Ignored unless `oblique` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_angle: Option<f64>,
+    /// The oblique projection's scale along its depth (Cavalier) or height (Military) axis (1 unless set).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_scale: Option<f64>,
+    /// The orthographic axonometric preset last chosen: isometric or free angles, kept apart from `azimuth`/`elevation`
+    /// when the two happen to coincide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axonometric: Option<Axonometric>,
 }
 
 /// A 3D view's camera: the model point its eye stands at, and the model point it looks at, in mm. The view is seen in
@@ -2270,6 +2326,24 @@ impl View3D {
         self.perspective.filter(|p| p.on).map(|p| p.lens)
     }
 
+    /// The oblique projection's angle in degrees, 45 unless set.
+    pub fn oblique_angle(&self) -> f64 {
+        self.oblique_angle.unwrap_or(crate::view3d::OBLIQUE_ANGLE)
+    }
+
+    /// The oblique projection's depth or height scale, 1 unless set.
+    pub fn oblique_scale(&self) -> f64 {
+        self.oblique_scale.unwrap_or(crate::view3d::OBLIQUE_SCALE)
+    }
+
+    /// The stored camera that frames the view now: in perspective, or in parallel while no oblique or axonometric
+    /// projection turns the view instead. The camera itself is kept through those projections, so its mark stays on the
+    /// plan and returning to perspective finds it in the same place.
+    pub fn active_camera(&self) -> Option<ViewCamera> {
+        let uses_camera = self.lens().is_some() || (self.oblique.is_none() && self.axonometric.is_none());
+        self.camera.filter(|_| uses_camera)
+    }
+
     /// The default 3D view, `{3D}`, as it is before anything changes it.
     pub fn default_view() -> View3D {
         View3D {
@@ -2285,6 +2359,10 @@ impl View3D {
             background: Default::default(),
             work_plane: None,
             scope_box: None,
+            oblique: None,
+            oblique_angle: None,
+            oblique_scale: None,
+            axonometric: None,
         }
     }
 }
@@ -7817,6 +7895,7 @@ impl Model {
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
         // 20 to 21 (north arrows) has no step: a file of 20 holds none.
+        // 23 to 24 (an oblique parallel projection, `View3D::oblique`) has no step: a file of 23 holds none.
         // 21 to 22: the project may measure each wall as it says (`By Wall`). A file of 21 measures every wall one way, so
         // its walls follow that way until one is given its own, and a frozen room keeps the boundary it had as the
         // boundary of each wall's way too.
@@ -14033,6 +14112,24 @@ impl Model {
                 coord(&format!("{who} azimuth"), v.azimuth)?;
                 if !(-89.0..=89.0).contains(&v.elevation) {
                     return Err(format!("{who}: elevation {}° isn't between -89° and 89°", v.elevation));
+                }
+                if let Some(a) = v.oblique_angle
+                    && !(a.is_finite() && (crate::view3d::MIN_OBLIQUE_ANGLE..=crate::view3d::MAX_OBLIQUE_ANGLE).contains(&a))
+                {
+                    return Err(format!(
+                        "{who}: its oblique angle {a}° isn't between {}° and {}°",
+                        crate::view3d::MIN_OBLIQUE_ANGLE,
+                        crate::view3d::MAX_OBLIQUE_ANGLE
+                    ));
+                }
+                if let Some(s) = v.oblique_scale
+                    && !(s.is_finite() && (crate::view3d::MIN_OBLIQUE_SCALE..=crate::view3d::MAX_OBLIQUE_SCALE).contains(&s))
+                {
+                    return Err(format!(
+                        "{who}: its oblique scale {s} isn't between {} and {}",
+                        crate::view3d::MIN_OBLIQUE_SCALE,
+                        crate::view3d::MAX_OBLIQUE_SCALE
+                    ));
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
                 if let Some(b) = &v.section_box {

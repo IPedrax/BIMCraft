@@ -80,7 +80,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64) -> Option<View
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width, height });
         }
         Element::View3D(v) => {
-            let cam = view3d::camera_in(m, v.azimuth, v.elevation, k, ROOM * DENSITY, &Look::of(m, view));
+            let cam = view3d::camera_of(m, v, k, ROOM * DENSITY, &Look::of(m, view));
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width: cam.width, height: cam.height });
         }
         _ => return None,

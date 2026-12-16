@@ -343,6 +343,7 @@ impl BimApp {
                         width,
                         height,
                         lens: None,
+                        oblique: None,
                     });
                 }
             }

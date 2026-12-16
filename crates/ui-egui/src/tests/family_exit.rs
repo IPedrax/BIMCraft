@@ -567,6 +567,7 @@ fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
         width: 1000,
         height: 1000,
         lens: None,
+        oblique: None,
     };
     let img = scene.render(&cam, &[]);
     let at = |x: f64, z: f64| {

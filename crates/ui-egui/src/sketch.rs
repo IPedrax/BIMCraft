@@ -836,6 +836,7 @@ impl BimApp {
             self.orbit.camera.map_or((800, 500), |c| (c.width, c.height))
         };
         self.orbit.camera = Some(bimcraft_core::view3d::Camera {
+            oblique: None,
             azimuth: frame.normal[1].atan2(frame.normal[0]).to_degrees(),
             elevation: 0.0,
             scale: (f64::from(width) / (max.0 - min.0).max(1000.0)).min(f64::from(height) / (max.1 - min.1).max(1000.0)) * 0.7,

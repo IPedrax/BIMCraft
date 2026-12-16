@@ -144,7 +144,11 @@ type Row = (&'static str, &'static str, &'static str, Kind);
 fn field_of(e: &Value, key: &str, kind: Kind) -> Value {
     match key.split('.').try_fold(e, |v, k| v.get(k)) {
         Some(v) => v.clone(),
-        None if matches!(kind, Length | Number | Angle | RoofPitch | Slope) => json!(0.0),
+        None if matches!(kind, Length | Number | Angle | RoofPitch | Slope) => match key {
+            "oblique_angle" => json!(bimcraft_core::view3d::OBLIQUE_ANGLE),
+            "oblique_scale" => json!(bimcraft_core::view3d::OBLIQUE_SCALE),
+            _ => json!(0.0),
+        },
         None => Value::Null,
     }
 }
@@ -166,6 +170,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
+        (_, "azimuth" | "elevation") => e["oblique"].is_null(),
+        (_, "oblique_angle" | "oblique_scale") => !e["oblique"].is_null(),
         _ => true,
     }
 }
@@ -395,6 +402,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             (msg!("Camera"), "azimuth", "Azimuth", Angle),
             ("Camera", "elevation", "Elevation", Angle),
+            ("Camera", "oblique_angle", msg!("Oblique Angle"), Angle),
+            ("Camera", "oblique_scale", msg!("Oblique Scale"), Number),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[

@@ -1091,6 +1091,14 @@ impl Mesh {
     /// [`visible`](Self::visible), cut to section box `cut` (a box being dragged, or the mesh's own): what lies wholly past one
     /// of its sides leaves no pixel either.
     pub fn visible_cut(&self, cam: &Camera, cut: Option<(P3, P3)>) -> Visible {
+        // Oblique axes are not orthonormal, so the screen-side half-spaces below don't hold; draw all groups and let the
+        // shader project and cut them as the processor does.
+        if cam.lens.is_none() && cam.oblique.is_some() {
+            return Visible {
+                vertices: (!self.vertices.is_empty()).then_some(0..self.vertices.len()).into_iter().collect(),
+                instances: (!self.instances.is_empty()).then_some(0..self.instances.len()).into_iter().collect(),
+            };
+        }
         let view = self.view(cam);
         let f = |v: [f32; 3]| v.map(f64::from);
         let (right, up, back, target) = (f(view.right), f(view.up), f(view.back), f(view.target));

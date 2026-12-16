@@ -3013,7 +3013,7 @@ impl BimApp {
         ed.orbit.gizmo = gizmo;
         let off_gizmo = move |p: &egui::Pos2| !crate::view_house::on_gizmo(gizmo, gizmo_at, *p);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion);
-        let menu = || crate::view_house::Menu { perspective: None, views: crate::view_house::family_views(), gizmo };
+        let menu = || crate::view_house::Menu { perspective: None, views: crate::view_house::family_views(), gizmo, ..Default::default() };
         let input = ed.orbit.input(ui, pane, &response, gizmo_at, device, &menu);
         let base = Arc::clone(&self.session.model);
         ed.stage_3d(&base);

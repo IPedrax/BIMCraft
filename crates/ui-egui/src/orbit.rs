@@ -35,7 +35,7 @@ use bimcraft_core::dims3d;
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::handles::{self, Handle};
-use bimcraft_core::model::{Dimension3D, Element, Id, Model, Ref3, TOL, ViewCamera};
+use bimcraft_core::model::{Axonometric, Dimension3D, Element, Id, Model, Ref3, TOL, ViewCamera};
 use bimcraft_core::render::{self, Rgb};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d;
@@ -113,6 +113,77 @@ impl Heavy {
     }
 }
 
+/// What of a 3D view decides the camera the window shows: its stored camera, lens, oblique preset and angles. A change
+/// outside the hand (a command, undo) makes the view stand from the model afresh.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Built {
+    pub id: Option<Id>,
+    pub camera: Option<ViewCamera>,
+    pub lens: Option<f64>,
+    pub oblique: Option<view3d::ObliqueView>,
+    pub axonometric: Option<Axonometric>,
+    pub azimuth: f64,
+    pub elevation: f64,
+}
+
+pub(crate) fn built_key(model: &Model, view: Option<Id>) -> Built {
+    match view.and_then(|id| model.elements.get(id)) {
+        Some(Element::View3D(v)) => Built {
+            id: view,
+            camera: v.camera,
+            lens: v.lens(),
+            oblique: view3d::ObliqueView::from_view(v),
+            axonometric: v.axonometric,
+            azimuth: v.azimuth,
+            elevation: v.elevation,
+        },
+        _ => Built { id: None, camera: None, lens: None, oblique: None, axonometric: None, azimuth: AZIMUTH, elevation: ELEVATION },
+    }
+}
+
+/// The camera a 3D view is fitted through in the window: its own perspective camera, its oblique preset, its parallel
+/// camera (keeping its target) or its parallel framing, over what its look shows clipped to its section box.
+fn view_fit_camera(scene: &Scene, model: &Model, view: Option<Id>, width: u32, height: u32, lens: Option<f64>, look: &Look) -> Camera {
+    // The default `{3D}` view is stored as `view = None` by the 3D tab, so resolve it to its element: its oblique preset,
+    // angles and section box must frame it too.
+    let view = view.or_else(|| model.default_3d());
+    if let Some(v) = view.and_then(|id| match model.elements.get(id) {
+        Some(Element::View3D(v)) => Some(v),
+        _ => None,
+    }) {
+        if v.lens().is_some() {
+            if let Some(cam) = view3d::placed_camera(v, width, height) {
+                return cam;
+            }
+            return scene
+                .fit_from(Camera { lens: v.lens(), oblique: None, ..scene.fit_in(v.azimuth, v.elevation, width, height, look) }, look);
+        }
+        if let Some(cam) = view3d::placed_camera(v, width, height) {
+            if v.parallel_frame.is_some() {
+                return cam;
+            }
+            if v.active_camera().is_some() {
+                return scene.fit_from_target(cam, look);
+            }
+        }
+        if let Some(oblique) = view3d::ObliqueView::from_view(v) {
+            let base = Camera {
+                azimuth: v.azimuth,
+                elevation: v.elevation.clamp(-89.0, 89.0),
+                scale: 1.0,
+                target: [0.0; 3],
+                width,
+                height,
+                lens: None,
+                oblique: Some(oblique),
+            };
+            return scene.fit_from(base, look);
+        }
+        return scene.fit_from(Camera { lens: None, ..scene.fit_in(v.azimuth, v.elevation, width, height, look) }, look);
+    }
+    scene.fit_from(Camera { lens, ..scene.fit_in(AZIMUTH, ELEVATION, width, height, look) }, look)
+}
+
 struct SceneJob {
     /// The machine's memory, asked when the whole scene is made afresh.
     memory: Option<Memory>,
@@ -163,8 +234,7 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         return None;
     }
     let look = Look::of_3d_view(&job.model, job.view);
-    let fitted =
-        job.fit.then(|| scene.fit_from(Camera { lens: job.lens, ..scene.fit_in(AZIMUTH, ELEVATION, job.width, job.height, &look) }, &look));
+    let fitted = job.fit.then(|| view_fit_camera(&scene, &job.model, job.view, job.width, job.height, job.lens, &look));
     if cancel.cancelled() {
         return None;
     }
@@ -544,7 +614,7 @@ pub struct Orbit {
     lift: Option<(Vec<P2>, P3, Pos2)>,
     /// The view and the camera its model held when the picture on screen was built from it or written back as: a difference
     /// means the camera changed elsewhere (dragged on a plan, a command, undo), so the picture stands from the model anew.
-    pub(crate) built: Option<(Id, ViewCamera, Option<f64>)>,
+    pub(crate) built: Option<Built>,
     /// The 3D view it shows (none: the default `{3D}`, as a family's view does): what it hides, its filters and template,
     /// its section box. Set by [`Orbit::show_view`].
     pub(crate) view: Option<Id>,
@@ -910,19 +980,72 @@ fn on_screen(cam: &Camera, rect: Rect, ppp: f32, p: [f64; 3]) -> Pos2 {
     rect.min + vec2(x as f32 / ppp, y as f32 / ppp)
 }
 
-/// The view house's menu in the project's 3D view `active`: whether it is in perspective, and the views of `model` it can be
-/// oriented to (`orient::targets`), a level twice, as its floor plan and its ceiling plan.
+/// The view house's menu in the project's 3D view `active`: whether it is in perspective, the active axonometric preset,
+/// whether it is the un-oriented default 3D view, and the views of `model` it can be oriented to (`orient::targets`), a
+/// level twice, as its floor plan and its ceiling plan, with the one it currently matches.
 fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
-    use bimcraft_core::orient::{Kind, targets};
-    let perspective = active.and_then(|id| match model.elements.get(id) {
-        Some(bimcraft_core::model::Element::View3D(v)) => Some(v.perspective.is_some_and(|p| p.on)),
+    use bimcraft_core::orient::{Kind, orient, targets};
+    let view = active.and_then(|id| match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::View3D(v)) => Some(v),
         _ => None,
     });
-    let views = targets(model, active)
-        .into_iter()
-        .map(|(kind, id, name)| (kind, name, crate::view_house::Target::View(id, kind == Kind::CeilingPlan)))
-        .collect();
-    crate::view_house::Menu { perspective: Some(perspective.unwrap_or(false)), views, gizmo: Default::default() }
+    let perspective = view.is_some_and(|v| v.perspective.is_some_and(|p| p.on));
+    let azimuth = view.map_or(AZIMUTH, |v| v.azimuth);
+    let elevation = view.map_or(ELEVATION, |v| v.elevation);
+    let oblique = view.and_then(|v| v.oblique);
+    let parallel = view.is_none_or(|v| v.lens().is_none());
+    let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+    let isometric = (azimuth + 45.0).abs() <= 1e-2 && (elevation - isometric_elevation).abs() <= 1e-2;
+    let axonometric = if !parallel {
+        None
+    } else if let Some(kind) = oblique {
+        Some(kind.as_str())
+    } else if let Some(kind) = view.and_then(|v| v.axonometric) {
+        match kind {
+            bimcraft_core::model::Axonometric::Isometric if !isometric => Some("free"),
+            other => Some(other.as_str()),
+        }
+    } else if isometric {
+        Some("isometric")
+    } else {
+        Some("free")
+    };
+    let default_orientation = view.is_none_or(|v| {
+        v.camera.is_none()
+            && v.oblique.is_none()
+            && v.axonometric.is_none()
+            && v.section_box.is_none_or(|b| !b.on)
+            && (v.azimuth - AZIMUTH).abs() < 1e-6
+            && (v.elevation - ELEVATION).abs() < 1e-6
+    });
+    let boxed = view.and_then(|v| v.section_box.filter(|b| b.on).map(|b| (b.min, b.max)));
+    let near_box = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-4);
+    let matches = |target: &crate::view_house::Target| match *target {
+        crate::view_house::Target::View(id, ceiling) => {
+            if oblique.is_some() {
+                return false;
+            }
+            let Some(o) = orient(model, id, ceiling) else { return false };
+            if (azimuth - o.azimuth).abs() >= 1e-6 || (elevation - o.elevation.clamp(-89.0, 89.0)).abs() >= 1e-6 {
+                return false;
+            }
+            match o.section_box {
+                Some((lo, hi)) => boxed.is_some_and(|(a, b)| near_box(a, lo) && near_box(b, hi)),
+                None => true,
+            }
+        }
+        crate::view_house::Target::Look(..) => false,
+    };
+    let mut views = Vec::new();
+    let mut current = None;
+    for (kind, id, name) in targets(model, active) {
+        let target = crate::view_house::Target::View(id, kind == Kind::CeilingPlan);
+        if current.is_none() && matches(&target) {
+            current = Some(target);
+        }
+        views.push((kind, name, target));
+    }
+    crate::view_house::Menu { perspective: Some(perspective), axonometric, default_orientation, views, current, gizmo: Default::default() }
 }
 
 pub(crate) fn rgb(c: Color32) -> Rgb {
@@ -1010,7 +1133,7 @@ impl Orbit {
     /// Home: the camera turned to Revit's default orientation and fitted over the model on the worker, through `lens`.
     pub(crate) fn home(&mut self, lens: Option<f64>) {
         if let Some(c) = self.camera {
-            self.fit_target = Some(Camera { azimuth: AZIMUTH, elevation: ELEVATION, lens, ..c });
+            self.fit_target = Some(Camera { azimuth: AZIMUTH, elevation: ELEVATION, lens, oblique: None, ..c });
             self.fit_requested = None;
             self.fit_from = None;
         }
@@ -1413,7 +1536,7 @@ impl Orbit {
 
     /// The camera turned to look from `azimuth` and `elevation`, gliding there from `from`, and then fitted over the model.
     pub(crate) fn turn_to(&mut self, from: Camera, azimuth: f64, elevation: f64) {
-        let to = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), ..from };
+        let to = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), oblique: None, ..from };
         self.cancel_fit();
         self.glide = Some(crate::view_house::Glide { from, to, done: 0.0, then_fit: true });
     }
@@ -2051,7 +2174,15 @@ impl BimApp {
         });
         let lens = three_d.and_then(bimcraft_core::model::View3D::lens);
         let stored = three_d.and_then(|v| v.camera);
-        let installed_camera = three_d.and_then(|v| bimcraft_core::view3d::placed_camera(v, w, h));
+        // A parallel camera without a stored framing, or an oblique preset without one, has its scale fitted over the
+        // visible clipped model by the worker; everything else stored is installed directly.
+        let installed_camera = three_d.and_then(|v| {
+            if v.lens().is_none() && v.parallel_frame.is_none() && (v.active_camera().is_some() || v.oblique.is_some()) {
+                None
+            } else {
+                bimcraft_core::view3d::placed_camera(v, w, h)
+            }
+        });
         let snaps = self.snaps_now();
         // The points a drawing tool's next snaps from (guides, perpendiculars), as in a plan.
         let from: Vec<P2> = match (&self.tool, self.shape()) {
@@ -2072,15 +2203,29 @@ impl BimApp {
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
         let paste_box = paste_plane.and_then(|_| self.paste_extent(&bimcraft_core::clipboard::Frame::ThreeD));
+        let current_built = built_key(&model, active);
         let o = &mut self.orbit;
         o.detail_most = self.scan_points;
         (o.rect, o.ppp) = (rect, ppp);
         o.show_view(&model, active);
         // The camera changed elsewhere than by the hand in this view (dragged on a plan, a command, undo): the picture stands
         // from the model afresh, so the old one it showed isn't written back over the change.
-        let elsewhere = match (o.built, active, stored) {
-            (Some((id, cam, l)), Some(active), Some(stored)) => id != active || cam != stored || l != lens,
-            _ => false,
+        let elsewhere = match o.built {
+            None => false,
+            Some(old) => {
+                let has_camera = old.camera.is_some() || current_built.camera.is_some();
+                let turned = old.oblique != current_built.oblique
+                    || old.axonometric != current_built.axonometric
+                    || old.azimuth != current_built.azimuth
+                    || old.elevation != current_built.elevation;
+                if has_camera {
+                    old.id != current_built.id || old.camera != current_built.camera || old.lens != current_built.lens || turned
+                } else {
+                    // Without a stored camera a lens change keeps the view's eye where the hand and Properties left it
+                    // (`Camera::sized`); a change of direction or oblique preset stands it from the model anew.
+                    turned
+                }
+            }
         };
         if elsewhere && o.camera.is_some() && o.drag.is_none() && wheel == 0.0 && pinch == 1.0 && input.motion.is_none() {
             o.camera = None;
@@ -2088,7 +2233,7 @@ impl BimApp {
         // The view stands from the model anew: a camera view where its camera looks from, which needs no fitting; another is
         // fitted over the model on the worker, with its scene.
         if o.camera.is_none() {
-            o.built = active.zip(stored).map(|(id, cam)| (id, cam, lens));
+            o.built = Some(current_built);
             o.camera = installed_camera;
         }
         o.keep_for_a_new_box(&model);
@@ -3339,6 +3484,7 @@ impl BimApp {
             && self.orbit.fly.is_none()
             && !self.passive
             && stored.is_some()
+            && built_key(&self.session.model, active) == current_built
             && let (Some(eye), Some(lens)) = (cam.eye(), lens)
             && let Some(id) = active
         {
@@ -3351,7 +3497,35 @@ impl BimApp {
                 && self.run("camera", json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})).is_some()
             {
                 // What the model holds now is what the picture shows.
-                self.orbit.built = Some((id, ViewCamera { eye, target: cam.target }, Some(lens)));
+                self.orbit.built = Some(built_key(&self.session.model, Some(id)));
+            }
+        }
+        // A parallel camera or oblique view remembers where the hand panned and how far it zoomed as its parallel framing,
+        // keeping its direction from the camera or oblique preset.
+        if settled
+            && self.orbit.fly.is_none()
+            && !self.passive
+            && lens.is_none()
+            && built_key(&self.session.model, active) == current_built
+            && let Some(id) = active
+            && let Some(bimcraft_core::model::Element::View3D(v)) = self.session.model.elements.get(id)
+            && v.lens().is_none()
+            && (v.active_camera().is_some() || v.oblique.is_some())
+            && let Some(cam) = self.orbit.camera
+            && cam.scale.is_finite()
+            && cam.scale > 0.0
+        {
+            let height = f64::from(cam.height.max(1)) / cam.scale;
+            let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 0.01_f64.max(y.abs() * 1e-4));
+            let same =
+                v.parallel_frame.is_some_and(|f| near(f.target, cam.target) && (f.height - height).abs() <= height.abs() * 1e-4 + 0.001);
+            if height.is_finite()
+                && (0.001..=bimcraft_core::model::MAX_COORD).contains(&height)
+                && cam.target.iter().all(|x| x.is_finite() && x.abs() <= bimcraft_core::model::MAX_COORD)
+                && !same
+                && self.run("modify", json!({"id": id, "parallel_frame": {"target": cam.target, "height": height}})).is_some()
+            {
+                self.orbit.built = Some(built_key(&self.session.model, Some(id)));
             }
         }
     }
@@ -3370,6 +3544,26 @@ impl BimApp {
             House::Perspective(on) => {
                 self.run("perspective", json!({"view": view, "on": on}));
             }
+            House::Axonometric(kind) => {
+                self.run("axonometric", json!({"view": view, "kind": kind}));
+            }
+            House::Default3D => {
+                let reset = self.active_3d().is_none_or(|id| {
+                    self.run(
+                        "modify",
+                        json!({
+                            "id": id, "azimuth": AZIMUTH, "elevation": ELEVATION, "camera": null,
+                            "parallel_frame": null, "oblique": null, "oblique_angle": null, "oblique_scale": null,
+                            "axonometric": null, "section_box": null
+                        }),
+                    )
+                    .is_some()
+                });
+                if reset {
+                    self.orbit.camera = None;
+                    self.orbit.built = None;
+                }
+            }
             House::Orient(Target::View(to, ceiling)) => {
                 if let Some(r) = self.run("orient_to_view", json!({"view": view, "to": to, "ceiling": ceiling}))
                     && let (Some(azimuth), Some(elevation)) = (r["azimuth"].as_f64(), r["elevation"].as_f64())
@@ -3378,9 +3572,21 @@ impl BimApp {
                 }
             }
             House::Orient(Target::Look(azimuth, elevation)) => self.orbit.turn_to(cam, azimuth, elevation),
+            House::Look(azimuth, elevation) => {
+                // Clicking a ViewCube side on an oblique view leaves the oblique projection for an ordinary parallel
+                // view from that side.
+                let oblique = self.active_3d().and_then(|id| match self.session.model.elements.get(id) {
+                    Some(bimcraft_core::model::Element::View3D(v)) => Some((v.lens().is_none(), v.oblique.is_some())),
+                    _ => None,
+                });
+                if oblique == Some((true, true)) {
+                    self.run("axonometric", json!({"view": view, "kind": "free", "azimuth": azimuth, "elevation": elevation}));
+                }
+                self.orbit.turn_to(cam, azimuth, elevation);
+            }
             House::Colours => self.house_colours_open = true,
             House::Gizmo(gizmo) => self.gizmos.project = gizmo,
-            House::Look(..) | House::Turn(_) => {}
+            House::Turn(_) => {}
         }
     }
 
