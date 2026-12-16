@@ -273,7 +273,7 @@ impl Scene {
     pub(crate) fn section_pick_all(
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
-        (cam, clip): (&Camera, &Clip),
+        (cam, clip, fine): SectionView<'_>,
         look: &Look,
         at: (f64, f64),
     ) -> Vec<PickCandidate> {
@@ -281,12 +281,12 @@ impl Scene {
             return Vec::new();
         }
         let mut ray = Ray::new(cam, Some(clip), look, at);
-        let mut components = crate::component_geometry::Components::new(m);
+        let mut components = crate::component_geometry::Components::for_section(m, fine);
         for ((id, _), bounds) in placed.iter().zip(boxes) {
             if !look.shows(*id) || matches!(m.elements.get(*id), Some(Element::Mass(_))) {
                 continue;
             }
-            if bounds.as_ref().is_some_and(|b| !ray.may_hit(b)) {
+            if section_component_bounds(m, *id, *bounds, fine).as_ref().is_some_and(|b| !ray.may_hit(b)) {
                 continue;
             }
             let mut tris = Vec::new();

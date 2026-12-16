@@ -222,7 +222,7 @@ impl Cut {
         if let Some((_, work)) = &self.work {
             self.overlay = Some(render::SectionOverlay::new(model, work, id, view));
             self.levels = self.overlay.as_ref().map(|o| o.levels().clone()).unwrap_or_default();
-            self.image = render::section_picture_with(model, work, id, pixels, &[]).map(Arc::new);
+            self.image = render::section_picture_of_cancellable(model, work, id, view, pixels, &[], &|| false).map(Arc::new);
         }
         self.shown = Some((Arc::clone(model), id, view, pixels));
         self.repaint(ctx, model, id, view, tints, ground, grid_background);
@@ -397,7 +397,8 @@ impl BimApp {
             _ => None,
         });
         let modifying = self.tool == Tool::Modify && !self.passive;
-        let shown_pixels = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, _, pixels)| *pixels);
+        let shown_view = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, view, pixels)| (*view, *pixels));
+        let shown_pixels = shown_view.map(|(_, pixels)| pixels);
         if modifying {
             let frame = project_tab::Frame::Section(id, view, source, shown_pixels.unwrap_or(pixels));
             self.project_tab.track(&model, frame, local.map(|(x, y)| (f64::from(x), f64::from(y))), hovered);
@@ -457,14 +458,14 @@ impl BimApp {
             });
         }
         let candidates = || {
-            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (Vec::new(), Vec::new()) };
+            let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (Vec::new(), Vec::new()) };
             let overlay = d.pick_all(at, PICK / k);
             let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
             let work = self.cut.picking.get();
             let prepared = work.as_deref();
             #[cfg(test)]
             let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
-            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
+            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all_of(&model, work, id, view, pixels, pixel));
             (overlay, geometry)
         };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there

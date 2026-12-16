@@ -727,7 +727,7 @@ pub struct Derived {
 #[derive(Default)]
 struct KeptShapes {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     bytes: usize,
 }
 
@@ -1068,19 +1068,20 @@ impl Derived {
         families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> Vec<crate::family::Piece>,
-    ) -> Arc<Vec<crate::family::Piece>> {
+    ) -> Arc<crate::component_geometry::DefaultShape> {
         if let Ok(kept) = self.shapes.lock()
             && kept.families.as_ref().is_some_and(|f| f.is_of(families))
             && let Some(pieces) = kept.pieces.get(key)
         {
             return Arc::clone(pieces);
         }
-        let made = Arc::new(make());
+        let made = Arc::new(crate::component_geometry::DefaultShape::build(make));
         if let Ok(mut kept) = self.shapes.lock() {
             if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
                 *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
             }
             let bytes = made
+                .pieces()
                 .iter()
                 .map(|p| 72 * p.tris.len() + 16 * (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) + 160)
                 .sum::<usize>();

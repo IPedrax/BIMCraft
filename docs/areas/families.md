@@ -1984,6 +1984,27 @@ Line, the dimension tools, Align, Measure, the Modify tools by their names in Fi
 never does an edit again, works outside a sketch and a dialog, and says why where the tool can't be used now. None has a key
 in a family yet; Find lists each on a family's tab. Tests: `tests/family_windows.rs`.
 
+## Curves at the view's scale
+
+Family forms use 32 chords per turn by default. A plan, section, or elevation that shows the curve up close asks for a
+smaller chord error, about half a pixel at the drawing's scale (`Fineness::for_view`). The tolerance is rounded down to a
+power of two, from 128 mm to 1/16 mm. Nearby zoom levels share builds. Each arc, circle, or revolve uses the number of
+chords its own radius needs, between 32 and 2048 per turn. Nested geometry uses its host build's tolerance.
+`Family::pieces_fine` builds at a specific tolerance and falls back to the default if finer geometry exceeds the cut budget.
+
+Project and family plans refine components that reach the displayed area. Their default boxes are expanded to account for
+how far refined curves may extend. Project plans use the displayed geometry's heights for projection and view depth, so a
+curve that rises above the view depth or dips under the cut plane can appear at close zoom. Section and elevation windows
+also account for the crop and near and far clip planes. Their raster, cut, and picking use the drawing's tolerance at any
+display pixel density. The section worker uses the cached graphics-card mesh for default geometry and the software renderer
+when the visible section needs finer geometry.
+
+The default geometry cache records which tolerances change each shape's chords. The finer geometry cache keeps up to four
+family-map generations and 256 MiB of shapes, evicting the least recently used first. It keys shapes by family-map identity,
+component geometry, and tolerance. It also retains the default result for an attempted fine build that exceeds the cut budget.
+Tests in `family_fineness_tests.rs`, `plan_fineness_tests.rs`, and `section_fineness_tests.rs` cover chord error, the expanded
+bounds, view-depth filtering, picking, cache reuse, and the fallback.
+
 ## Where the code lives
 
 Moved from the root `CLAUDE.md`'s module map, which names the files and points here for what each owns.
@@ -2001,6 +2022,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
+- `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
 - `family/kernel.rs` defines `FormKernel`. Each backend receives the original form sketch and builds its solids in
   family coordinates. The mesh backend keeps just the triangles of each void and spends the family's shared CSG budget

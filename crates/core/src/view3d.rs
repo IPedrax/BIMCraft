@@ -3901,19 +3901,18 @@ impl Scene {
     ///
     /// Every pixel of its picture is what the whole scene's is: what is left out was behind, and the rest are drawn in the
     /// order they are in the whole scene.
-    pub(crate) fn section(m: &Model, work: Work<'_>, cam: &Camera, clip: &Clip, look: &Look) -> Scene {
-        Self::section_cancellable(m, work, cam, clip, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
+    pub(crate) fn section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+        Self::section_cancellable(m, work, view, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     pub(crate) fn section_cancellable(
         m: &Model,
         work: Work<'_>,
-        cam: &Camera,
-        clip: &Clip,
+        view: SectionView<'_>,
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, (cam, clip, look), None, cancelled)?;
+        let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
         Self::section_of(m, tris, cancelled)
     }
 
@@ -3925,7 +3924,8 @@ impl Scene {
     pub(crate) fn section_tris(
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
-        (cam, clip, look): (&Camera, &Clip, &Look),
+        (cam, clip, fine): SectionView<'_>,
+        look: &Look,
         again: Option<SectionAgain<'_>>,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Vec<Tri>> {
@@ -3941,7 +3941,7 @@ impl Scene {
                     Some(Element::Component(_)) => 0..0,
                     _ => ranges.get(&id).cloned().unwrap_or(0..0),
                 };
-                (id, *b, at)
+                (id, section_component_bounds(m, id, *b, fine), at)
             })
         };
         let own = |id: Id, at: &std::ops::Range<usize>| solids.painted(at.clone()).filter(move |s| s.owner() == id && s.seen_in(look));
@@ -3961,7 +3961,7 @@ impl Scene {
                 })
                 .collect();
             let screens: Vec<Option<[f64; 6]>> = near.iter().map(|(_, b, _)| b.as_ref().and_then(|b| Tiles::screen(&project, b))).collect();
-            return again.tris(m, (&near, &screens), (w, h), (clip, &project), &make, cancelled);
+            return again.tris((m, fine), (&near, &screens), (w, h), (clip, &project), &make, cancelled);
         }
         // Each element's box, and where its solids are.
         let listed: Vec<_> = placed.iter().zip(boxes).collect();
@@ -4037,7 +4037,7 @@ impl Scene {
             in_order(&screened, |(b, s)| tiles.may_show_on(clip, s.as_ref()).then_some(*b)).into_iter().flatten().collect();
         let groups: Vec<&[&Boxed3]> = kept.chunks(TRIS_AT_ONCE).collect();
         let made = in_order(&groups, |group| {
-            let mut components = crate::component_geometry::Components::new(m);
+            let mut components = crate::component_geometry::Components::for_section(m, fine);
             let mut tris = Vec::new();
             for b in group.iter().copied() {
                 if cancelled() {
@@ -4052,6 +4052,18 @@ impl Scene {
             tris.extend(part?);
         }
         Some(tris)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn section_whole(m: &Model, (solids, ranges, placed, _): Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+        let mut components = crate::component_geometry::Components::for_section(m, view.2);
+        let mut tris = Vec::new();
+        for (id, _) in placed {
+            if look.shows(*id) && !matches!(m.elements.get(*id), Some(Element::Mass(_))) {
+                section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
+            }
+        }
+        Self::section_of(m, tris, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     /// A section's scene of `tris` ([`Scene::section_tris`]): their faces and planes.
@@ -4322,6 +4334,22 @@ fn in_order<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U>
 /// element's are among them, and each element's farthest points ([`extremes`]).
 pub(crate) type Work<'a> = (&'a PreparedSolids, &'a HashMap<Id, std::ops::Range<usize>>, &'a [(Id, Vec<P3>)], &'a [Option<[P3; 2]>]);
 
+pub(crate) type SectionView<'a> = (&'a Camera, &'a Clip, Option<crate::component_geometry::SectionFine>);
+
+/// Expand a component's section culling box by the possible reach of finer chords.
+pub(crate) fn section_component_bounds(
+    m: &Model,
+    id: Id,
+    bounds: Option<[P3; 2]>,
+    fine: Option<crate::component_geometry::SectionFine>,
+) -> Option<[P3; 2]> {
+    if fine.is_some() && matches!(m.elements.get(id), Some(Element::Component(_))) {
+        bounds.map(crate::family::fineness::finer_reach)
+    } else {
+        bounds
+    }
+}
+
 /// An element, the box round it (none where it isn't known) and where its solids are in the list (a component's are made
 /// only when it shows).
 type Boxed3 = (Id, Option<[P3; 2]>, std::ops::Range<usize>);
@@ -4347,7 +4375,7 @@ impl SectionAgain<'_> {
     /// the scene makes them; of every other, what the scene before held of it.
     fn tris(
         self,
-        m: &Model,
+        (m, fine): (&Model, Option<crate::component_geometry::SectionFine>),
         (boxes, screens): (&[Boxed3], &[Option<[f64; 6]>]),
         (w, h): (usize, usize),
         (clip, project): (&Clip, &Projector),
@@ -4371,7 +4399,7 @@ impl SectionAgain<'_> {
         let made: Vec<&Boxed3> = boxes.iter().zip(&fresh).filter(|(_, f)| **f).map(|(b, _)| b).collect();
         let groups: Vec<&[&Boxed3]> = made.chunks(TRIS_AT_ONCE).collect();
         let made = in_order(&groups, |group| {
-            let mut components = crate::component_geometry::Components::new(m);
+            let mut components = crate::component_geometry::Components::for_section(m, fine);
             let mut each = Vec::with_capacity(group.len());
             for b in group.iter().copied() {
                 if cancelled() {
@@ -7581,7 +7609,7 @@ mod tests {
             let view = crate::render::section_fit(&m, id, 900, 600);
             let (cam, clip) = crate::render::section_camera(&m, id, view).unwrap();
             let look = Look::of(&m, id);
-            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), &cam, &clip, &look);
+            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), (&cam, &clip, None), &look);
             lean.cut_in(&cam, &clip, &[], &look).same_as(&whole.cut_in(&cam, &clip, &[], &look)).unwrap();
             // The furniture behind the facade, and the rooms' services, are left out.
             assert!(lean.tris.len() * 4 < whole.tris.len(), "{name}: {} of {} triangles", lean.tris.len(), whole.tris.len());

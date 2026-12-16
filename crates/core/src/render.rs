@@ -1262,7 +1262,7 @@ fn plan_candidates<'a>(
     for (group, one) in lookup.groups() {
         let found = match (group, m.elements.get(one)) {
             (crate::derived::Group::Component { .. }, Some(Element::Component(c))) => {
-                let (under, over) = components.local_heights(c);
+                let (under, over) = components.plan_lookup_heights(c);
                 if under > over {
                     // No geometry: none of them shows.
                     continue;
@@ -1337,11 +1337,12 @@ fn plan_filter<'a>(
             Element::Wall(w) => m.base_z(w) <= r.cut && m.top_z(w) > r.depth - TOL,
             Element::Door(o) | Element::Window(o) => m.wall(o.host).is_some_and(|w| m.spans(w, r.cut)),
             Element::Component(c) => {
+                let reaches = |bottom, top| bottom < r.cut && top > r.depth || over_cut(m, e, r, bottom);
                 let (bottom, top) = components.heights_of(c);
                 // Its plan symbols are annotation of its level, whatever height its forms reach.
-                bottom < r.cut && top > r.depth
-                    || over_cut(m, e, r, bottom)
+                reaches(bottom, top)
                     || c.level == level && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty())
+                    || components.finer_heights(c).is_some_and(|(bottom, top)| reaches(bottom, top))
             }
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
@@ -2143,7 +2144,8 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             }
         }
         Element::Component(c) => {
-            component(&mut d, m, &m.component_pieces(c), false);
+            let mut components = crate::component_geometry::Components::for_view(m, &view);
+            component(&mut d, m, &components.pieces(c), false);
             if d.detail != Detail::Coarse {
                 marks(&mut d, m, &m.component_marks(c));
             }
@@ -2703,7 +2705,9 @@ impl SectionWork {
         };
         // Its twin, which tests hold it to: of every solid's corners.
         #[cfg(test)]
-        assert_eq!(extent, m.model_extent(), "the model's extent from the components' farthest points");
+        if twins() {
+            assert_eq!(extent, m.model_extent(), "the model's extent from the components' farthest points");
+        }
         Some(*self.extent.get_or_init(|| extent))
     }
 }
@@ -2717,7 +2721,9 @@ fn heights(m: &Model, w: &SectionWork, look: &Look, cancelled: &(dyn Fn() -> boo
     let found = if w.deferred.is_empty() { of(&mut w.heights(look)) } else { w.deferred_heights(m, look, cancelled)? };
     // Its twin, which tests hold it to: of every solid the look shows.
     #[cfg(test)]
-    assert_eq!(found, of(&mut view3d::solids(m).iter().filter(|s| look.shows(s.owner())).map(|s| s.heights())), "a view's heights");
+    if twins() {
+        assert_eq!(found, of(&mut view3d::solids(m).iter().filter(|s| look.shows(s.owner())).map(|s| s.heights())), "a view's heights");
+    }
     Some(found)
 }
 
@@ -2756,7 +2762,7 @@ fn span(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn F
     let solids = [least, most].into_iter().filter(|_| least <= most);
     // Its twin, which tests hold it to: every corner of every solid the look shows, as far along the line.
     #[cfg(test)]
-    {
+    if twins() {
         let fold = |xs: &mut dyn Iterator<Item = f64>| xs.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
         let every = view3d::solids(m);
         let all = fold(&mut every.iter().filter(|s| look.shows(s.owner())).flat_map(|s| s.corners()).map(|p| along(P2(p[0], p[1]))));
@@ -2959,14 +2965,76 @@ pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Cl
     Some((cam, Clip { near: -near, far, x: columns, y: rows }))
 }
 
+#[cfg(test)]
+thread_local! {
+    static SECTION_TWINS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+fn twins() -> bool {
+    #[cfg(test)]
+    return SECTION_TWINS.get();
+    #[cfg(not(test))]
+    false
+}
+
+#[cfg(test)]
+pub(crate) fn without_twins<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SECTION_TWINS.set(self.0);
+        }
+    }
+    let _restore = Restore(SECTION_TWINS.replace(false));
+    f()
+}
+
+/// The chord tolerance and visible window shared by a section's picture, cut and picking.
+fn section_fine_of(m: &Model, id: impl Key, view: View) -> Option<crate::component_geometry::SectionFine> {
+    let (cam, clip) = section_camera(m, id, view)?;
+    crate::component_geometry::section_fine(view.scale, &cam, &clip)
+}
+
+/// Which section drawings need a finer mesh than the reusable default section card.
+pub fn section_needs_fine_cancellable(
+    m: &Model,
+    work: &SectionWork,
+    id: Id,
+    view: View,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<bool> {
+    let Some(fine) = section_fine_of(m, id, view) else { return Some(false) };
+    let look = Look::of(m, id);
+    let mut components = crate::component_geometry::Components::for_section(m, Some(fine));
+    for ((id, _), bounds) in work.placed.iter().zip(&work.boxes) {
+        if cancelled() {
+            return None;
+        }
+        if let Some(Element::Component(c)) = m.elements.get(*id)
+            && look.shows(*id)
+            && view3d::section_component_bounds(m, *id, *bounds, Some(fine))
+                .is_none_or(|b| fine.1.meets((0..8).map(|k| std::array::from_fn(|axis| b[(k >> axis) & 1][axis]))))
+            && components.fineness(c) != crate::family::Fineness::DEFAULT
+        {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// Owners under `at` in the section's rendered pixel coordinates, including those its picture occludes.
 pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
+    section_pick_all_of(m, work, id, pixels, pixels, at)
+}
+
+/// [`section_pick_all`] for a high-density picture of a section drawn through `view`.
+pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
     let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
     if !work.is_of(m) {
         return Vec::new();
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-    Scene::section_pick_all(m, solids, (&cam, &clip), &Look::of(m, id), at)
+    Scene::section_pick_all(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), at)
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
@@ -3006,7 +3074,7 @@ pub fn section_picture_and_over_with(
         fresh = SectionWork::new(m);
         &fresh
     };
-    let picture = section_picture_in(m, w, id, pixels, tints);
+    let picture = section_picture_of_in(m, w, id, view, pixels, tints);
     let drawing = section_in(m, w, id, view, annotation(m, id, view), scale_of(m, id), picture.as_ref());
     (picture, drawing)
 }
@@ -3022,6 +3090,8 @@ pub struct SectionKept {
     tris: Vec<view3d::Tri>,
     id: Id,
     view: View,
+    pixels: View,
+    refined: bool,
     generation: u64,
     again: bool,
 }
@@ -3053,16 +3123,34 @@ pub fn section_picture_kept_cancellable(
     kept: Option<SectionKept>,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<(Image, SectionKept)> {
+    section_picture_kept_of_cancellable(m, work, (id, view, view), tints, kept, cancelled)
+}
+
+/// [`section_picture_kept_cancellable`] at the display's pixel density, with chords chosen at the drawing's scale.
+pub fn section_picture_kept_of_cancellable(
+    m: &Model,
+    work: &SectionWork,
+    (id, view, pixels): (Id, View, View),
+    tints: &[(Id, Rgb)],
+    kept: Option<SectionKept>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<(Image, SectionKept)> {
     if cancelled() {
         return None;
     }
     if !work.is_of(m) {
         return Some((
-            section_picture_cancellable(m, work, id, view, tints, cancelled)?,
-            SectionKept { tris: Vec::new(), id, view, generation: 0, again: false },
+            section_picture_of_cancellable(m, work, id, view, pixels, tints, cancelled)?,
+            SectionKept { tris: Vec::new(), id, view, pixels, refined: false, generation: 0, again: false },
         ));
     }
-    let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view), kept, cancelled)?;
+    let kept = kept.filter(|k| k.id == id && k.view == view && k.pixels == pixels);
+    let refined = match &kept {
+        Some(k) if k.generation == work.generation => k.refined,
+        _ => section_needs_fine_cancellable(m, work, id, view, cancelled)?,
+    };
+    let fine = refined.then(|| section_fine_of(m, id, view)).flatten();
+    let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view, pixels), fine, kept, cancelled)?;
     let detail = scan_detail_for(m, &cam, &look);
     let image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
     if cancelled() {
@@ -3072,11 +3160,13 @@ pub fn section_picture_kept_cancellable(
     #[cfg(test)]
     {
         let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-        if let Err(e) = image.same_as(&Scene::section(m, solids, &cam, &clip, &look).cut_detailed(&cam, &clip, tints, &look, &detail)) {
+        if let Err(e) =
+            image.same_as(&Scene::section(m, solids, (&cam, &clip, fine), &look).cut_detailed(&cam, &clip, tints, &look, &detail))
+        {
             panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
         }
     }
-    Some((image, SectionKept { tris: scene.into_tris(), id, view, generation: work.generation, again }))
+    Some((image, SectionKept { tris: scene.into_tris(), id, view, pixels, refined, generation: work.generation, again }))
 }
 
 /// What a section's or an elevation's picture is drawn from: its scene, the camera and clip it is seen through, its look, and
@@ -3094,30 +3184,34 @@ struct SceneKept {
 fn section_scene_kept(
     m: &Model,
     work: &SectionWork,
-    (id, view): (Id, View),
+    (id, view, pixels): (Id, View, View),
+    fine: Option<crate::component_geometry::SectionFine>,
     kept: Option<SectionKept>,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<SceneKept> {
-    let (cam, clip) = section_camera(m, id, view)?;
+    let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-    let kept = kept.filter(|k| k.id == id && k.view == view);
+    // Incremental dirty regions describe default geometry. When a fine view may use other geometry,
+    // draw the scene again after an edit and keep its unchanged family shapes.
     let (tris, again) = match (kept, &work.edit) {
         // The same state: the same scene.
         (Some(k), _) if k.generation == work.generation => (k.tris, true),
-        (Some(k), Some(edit)) if edit.from == k.generation && !edit.made.contains(&id) && cam.eye().is_none() => {
+        (Some(k), Some(edit))
+            if !k.refined && fine.is_none() && edit.from == k.generation && !edit.made.contains(&id) && cam.eye().is_none() =>
+        {
             // What may show where the edit is: what lies before or behind it, looking along the camera, a pixel's room to spare.
             let (back, ..) = cam.axes();
             let room = 2.0 / view.scale.max(1e-9) + 1.0;
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, &look), Some(again), cancelled)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), cancelled)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
     Some(SceneKept { scene, cam, clip, look, again })
@@ -3158,7 +3252,7 @@ pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled
         return section_card_cancellable(m, &fresh, id, cancelled);
     }
     let fit = section_fit_cancellable(m, work, id, CARD_FIT, CARD_FIT, cancelled)?;
-    let SceneKept { scene, cam, look, .. } = section_scene_kept(m, work, (id, fit), None, cancelled)?;
+    let SceneKept { scene, cam, look, .. } = section_scene_kept(m, work, (id, fit, fit), None, None, cancelled)?;
     let pivot = cam.target;
     let scene = scene.turned(pivot, -cam.azimuth);
     if cancelled() {
@@ -3182,16 +3276,31 @@ pub fn section_picture_cancellable(
     tints: &[(Id, Rgb)],
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Image> {
+    section_picture_of_cancellable(m, work, id, view, view, tints, cancelled)
+}
+
+/// [`section_picture_cancellable`] at the display's pixel density.
+pub fn section_picture_of_cancellable(
+    m: &Model,
+    work: &SectionWork,
+    id: Id,
+    view: View,
+    pixels: View,
+    tints: &[(Id, Rgb)],
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Image> {
     if cancelled() {
         return None;
     }
     if !work.is_of(m) {
         let fresh = SectionWork::new_cancellable(m, cancelled)?;
-        return section_picture_cancellable(m, &fresh, id, view, tints, cancelled);
+        return section_picture_of_cancellable(m, &fresh, id, view, pixels, tints, cancelled);
     }
-    let (cam, clip) = section_camera(m, id, view)?;
+    let fine = section_fine_of(m, id, view);
+    let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
-    let scene = Scene::section_cancellable(m, (&work.solids, &work.ranges, &work.placed, &work.boxes), &cam, &clip, &look, cancelled)?;
+    let scene =
+        Scene::section_cancellable(m, (&work.solids, &work.ranges, &work.placed, &work.boxes), (&cam, &clip, fine), &look, cancelled)?;
     let detail = scan_detail_for(m, &cam, &look);
     let image = scene.cut_detailed_cancellable((&cam, &clip), tints, &look, cancelled, &detail);
     (!cancelled()).then_some(image)
@@ -3199,15 +3308,23 @@ pub fn section_picture_cancellable(
 
 /// [`section_picture`], of `w`'s solids and points.
 pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
-    let (cam, clip) = section_camera(m, id, view)?;
+    section_picture_of_in(m, w, id, view, view, tints)
+}
+
+fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, pixels: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+    let fine = section_fine_of(m, id, view);
+    let (cam, clip) = section_camera(m, id, pixels)?;
     let look = Look::of(m, id);
     let detail = scan_detail_for(m, &cam, &look);
-    let picture =
-        Scene::section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), &cam, &clip, &look).cut_detailed(&cam, &clip, tints, &look, &detail);
+    let work: view3d::Work<'_> = (&w.solids, &w.ranges, &w.placed, &w.boxes);
+    let picture = Scene::section(m, work, (&cam, &clip, fine), &look).cut_detailed(&cam, &clip, tints, &look, &detail);
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
-    if let Err(e) = picture.same_as(&Scene::new(m).cut_detailed(&cam, &clip, tints, &look, &detail)) {
-        panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
+    if twins() {
+        let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::new(m) };
+        if let Err(e) = picture.same_as(&whole.cut_detailed(&cam, &clip, tints, &look, &detail)) {
+            panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
+        }
     }
     Some(picture)
 }
@@ -3450,13 +3567,17 @@ fn section_base_cancellable(
     }
     // The round runs not made yet, and the components a section cuts (the work holds none of theirs): only those whose
     // boxes the line's plane crosses.
-    let mut lazy = crate::component_geometry::Components::new(m);
+    let fine = section_fine_of(m, id, view);
+    let mut lazy = crate::component_geometry::Components::for_section(m, fine);
     let cut_component = |e: &Element| match e {
         Element::Component(c) => m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views),
         _ => false,
     };
     for (at, (id, _)) in work.placed.iter().enumerate() {
-        if cfg!(not(test)) && !crossed(at) {
+        if !twins()
+            && view3d::section_component_bounds(m, *id, work.boxes.get(at).copied().flatten(), fine)
+                .is_some_and(|[lo, hi]| all_one_side(&lo, &hi))
+        {
             continue;
         }
         if !look.shows(*id) {
@@ -3475,7 +3596,7 @@ fn section_base_cancellable(
             let rings = s.cuts(v.start + u * first, u, last - first);
             // Its twin, which tests hold it to: what is left out cuts nothing.
             #[cfg(test)]
-            assert!(!one_side(*id) || rings.is_empty(), "{id} is cut by a line it lies all on one side of");
+            assert!(!twins() || fine.is_some() || !one_side(*id) || rings.is_empty(), "{id} is cut by a line it lies all on one side of");
             for ring in rings {
                 cuts.entry(*id).or_default().push(ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect());
             }
@@ -5073,7 +5194,7 @@ pub(crate) fn plan_raw(
     let shown = |id: Id| look.shows(id);
     d.pattern_styles = look.pattern_styles();
     let range = plan_range_of(m, key, level, up);
-    let mut components = crate::component_geometry::Components::new(m);
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
     let (elements, only, kept, coloured_others, under_again, base) = match redraw {
         Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.coloured, r.under, r.base),
         // Near the view only, where it asks: what lies farther draws nothing it shows.
@@ -5210,7 +5331,7 @@ pub(crate) fn plan_raw(
         let mut pieces = components.pieces(c);
         d.owner = Some(id);
         if !up && !pieces.is_empty() {
-            let (bottom, top) = components.heights(c);
+            let (bottom, top) = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
             if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) {
                 if range.under(top) {
                     underlay.insert(id);
@@ -5564,7 +5685,10 @@ pub(crate) fn plan_raw(
                 }
                 Element::Component(c) => {
                     let (bottom, top) = components.heights(c);
-                    if up || bottom >= range.cut || top <= range.depth {
+                    if up
+                        || (bottom >= range.cut || top <= range.depth)
+                            && !components.finer_heights(c).is_some_and(|(bottom, top)| bottom < range.cut && top > range.depth)
+                    {
                         continue;
                     }
                     for p in components.pieces(c).iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
@@ -9800,12 +9924,13 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
     let look = Look::of(m, level);
     let mut extra = Drawing::new(view);
     (extra.k, extra.paper, extra.detail, extra.weights) = (d.k, d.paper, d.detail, d.weights);
+    let mut components = crate::component_geometry::Components::for_view(m, &view);
     for (&id, e) in m.elements.iter() {
         let Element::Component(c) = e else { continue };
         if !look.shows(id) {
             continue;
         }
-        let mut pieces = m.component_pieces(c);
+        let mut pieces = components.pieces(c);
         pieces.retain(|p| plan_draws(p, d.detail, cut) && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi));
         extra.owner = Some(id);
         extra.part(Part::Projection);

@@ -115,6 +115,8 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_fineness_tests;
+#[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
 mod family_nested_tests;
@@ -339,6 +341,8 @@ mod scope_box_tests;
 mod section_box_tests;
 #[cfg(test)]
 mod section_dimension_tests;
+#[cfg(test)]
+mod section_fineness_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
@@ -432,6 +436,8 @@ mod network_tests;
 mod panel_schedule_tests;
 #[cfg(test)]
 mod panel_tests;
+#[cfg(test)]
+mod plan_fineness_tests;
 #[cfg(test)]
 mod plan_view_tests;
 #[cfg(test)]

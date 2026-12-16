@@ -44,6 +44,9 @@ pub mod visibility;
 use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
+pub mod fineness;
+pub use fineness::Fineness;
+
 pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
     Pivoted, Spot, Unsat,
@@ -3010,6 +3013,15 @@ impl Family {
         self.pieces_at(values, None)
     }
 
+    /// Build [`Family::pieces`] at the requested tolerance. If the finer geometry exceeds the cutting
+    /// budget, retry with the default chords so zooming in cannot make a component disappear.
+    pub fn pieces_fine(&self, values: &BTreeMap<String, Val>, fineness: Fineness) -> Result<Vec<Piece>, String> {
+        match fineness.scoped(|| self.pieces(values)) {
+            Err(_) if fineness != Fineness::DEFAULT => self.pieces(values),
+            built => built,
+        }
+    }
+
     pub fn pieces_at(&self, values: &BTreeMap<String, Val>, placement: Option<&crate::adaptive::Placement>) -> Result<Vec<Piece>, String> {
         self.pieces_metered(values, placement, &mut nested::Meter::default())
     }
@@ -3687,7 +3699,7 @@ fn revolve(
     let w = cross(u, n);
     let turn = to - from;
     let full = turn > 360.0 - 1e-9;
-    let steps = (turn / 360.0 * SEGMENTS as f64 - 1e-9).ceil().max(1.0) as usize;
+    let steps = fineness::steps(turn, most.max(-least));
     let angle = |k: usize| (from + turn * (if full { k % steps } else { k }) as f64 / steps as f64).to_radians().sin_cos();
     let at = |c: P2, k: usize| -> P3 {
         let (t, r) = reach_of(c);
