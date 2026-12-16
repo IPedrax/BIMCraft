@@ -11,7 +11,7 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
-fn view_of<'a>(s: &'a Session, id: u64) -> &'a View3D {
+fn view_of(s: &Session, id: u64) -> &View3D {
     match s.model.elements.get(id) {
         Some(Element::View3D(v)) => v,
         other => panic!("{id} isn't a 3D view: {other:?}"),
@@ -254,7 +254,7 @@ fn axonometric_and_camera_commands() {
     assert_eq!(view_of(&s, id).oblique, Some(Oblique::Cavalier));
 
     let free = run(&mut s, "axonometric", json!({"view": id, "kind": "free", "azimuth": 30.0, "elevation": 20.0}));
-    assert_eq!(free["oblique"].is_null(), true, "{free}");
+    assert!(free["oblique"].is_null(), "{free}");
     assert!(near(free["azimuth"].as_f64().unwrap(), 30.0) && near(free["elevation"].as_f64().unwrap(), 20.0), "{free}");
     let v = view_of(&s, id);
     assert_eq!((v.oblique, v.camera, v.parallel_frame), (None, None, None));
