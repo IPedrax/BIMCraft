@@ -707,7 +707,7 @@ mod tests {
             }
         }
         // Two shapes, as the 3D view has: the six alike, and the taller one.
-        assert_eq!(cache.local.len(), 2);
+        assert_eq!(cache.defaults.len(), 2);
         assert_eq!(SharedComponents::new(model, &|| false).unwrap().shapes.len(), 2);
         // The check builds each shape once by the same key: two of them.
         let keys: std::collections::BTreeSet<Key> = model
