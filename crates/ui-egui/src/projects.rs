@@ -51,6 +51,18 @@ pub(crate) struct FamilyLoadPick {
 }
 
 impl BimApp {
+    /// Whether the active project is the untouched blank one the window starts with or New makes: no file, nothing changed,
+    /// nothing in it but its two default levels. Opening or starting another project replaces it rather than leaving a
+    /// second empty `Level 1` tab beside it.
+    pub(crate) fn active_is_blank_project(&self) -> bool {
+        let m = &self.session.model;
+        self.session.path.is_none()
+            && !self.session.dirty()
+            && self.session.history().is_empty()
+            && m.elements.len() == 2
+            && m.elements.values().all(|e| matches!(e, Element::Level(_)))
+    }
+
     /// How many projects are open, the active one included.
     pub(crate) fn project_count(&self) -> usize {
         1 + self.projects.len()
@@ -407,15 +419,29 @@ impl BimApp {
         true
     }
 
-    /// Makes a freshly opened session a new project tab beside the current one, which stays open. Returns its opening order.
+    /// Makes a freshly opened session a new project tab beside the current one, which stays open; an untouched blank project
+    /// (the window's first or New's) gives way to it instead of leaving a second empty tab. Returns its opening order.
     pub(crate) fn install_new_project(&mut self, session: Session) -> u64 {
         let seq = self.next_open_seq;
         self.next_open_seq = self.next_open_seq.saturating_add(1);
         let family_tabs = self.family_tabs();
-        let mut current = self.take_active_project();
-        let shared = current.autosave.take_shared();
-        self.projects.push(current);
-        let mut fresh = self.carried(session);
+        let replace_blank = self.active_is_blank_project();
+        let shared;
+        let mut fresh;
+        if replace_blank {
+            self.retire_autosave();
+            let old_seq = self.project_seq;
+            let mut current = self.take_active_project();
+            shared = current.autosave.take_shared();
+            drop(current);
+            self.remove_owner_tabs(TabOwner::Project(old_seq));
+            fresh = self.carried(session);
+        } else {
+            let mut current = self.take_active_project();
+            shared = current.autosave.take_shared();
+            self.projects.push(current);
+            fresh = self.carried(session);
+        }
         fresh.autosave.put_shared(shared);
         fresh.project_seq = seq;
         let own = fresh.views.clone();

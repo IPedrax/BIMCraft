@@ -977,12 +977,6 @@ impl BimApp {
                     }
                 });
                 ribbon::panel(ui, msg!("Windows"), |ui| {
-                    let tip = msg!(
-                        "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
-                    );
-                    if big_button(ui, Icon::Theme, msg!("Colorized Tabs"), self.tab_colors_open, tip).clicked() {
-                        self.tab_colors_open = true;
-                    }
                     if ui
                         .button(t(msg!("Tile Windows")))
                         .on_hover_text(t(msg!("Tile Windows: show this family's open views together")))

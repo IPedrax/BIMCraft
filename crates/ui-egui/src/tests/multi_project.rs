@@ -45,16 +45,16 @@ fn projects_open_side_by_side_with_their_own_sessions_tabs_and_undo() {
     let mut h = app("");
     h.set_size(vec2(1600.0, 900.0));
     h.run();
-    let home_uid = h.state().project_seq;
-    let home_seq = h.state().project_seq;
+    assert!(h.state().active_is_blank_project(), "the window starts on one untouched empty project");
     assert!(h.state_mut().open_path(&alpha));
     h.run();
-    assert_eq!(h.state().project_count(), 2);
+    assert_eq!(h.state().project_count(), 1, "the first opened project takes the blank one's place");
+    assert_eq!(h.state().tabs.len(), 1, "and only its own tab is shown, not a second empty Level 1");
     assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
     assert_eq!(wall_count(&h), 1);
     assert!(h.state_mut().open_path(&beta));
     h.run();
-    assert_eq!(h.state().project_count(), 3, "the window keeps the projects opened before it");
+    assert_eq!(h.state().project_count(), 2, "the window keeps the projects opened before it");
     assert_eq!(h.state().session.path.as_deref(), Some(beta.as_path()));
     // Beta's own edit and undo never touch Alpha or the initial project.
     h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
@@ -87,10 +87,7 @@ fn projects_open_side_by_side_with_their_own_sessions_tabs_and_undo() {
     assert!(h.state_mut().switch_project_uid(beta_uid));
     assert_eq!(h.state().session.path.as_deref(), Some(beta.as_path()));
     assert_eq!(wall_count(&h), 1);
-    // The initial project is still there too.
-    assert!(h.state_mut().switch_project_uid(home_uid));
-    assert_eq!(h.state().project_seq, home_seq);
-    assert_eq!(h.state().project_count(), 3);
+    assert_eq!(h.state().project_count(), 2, "Alpha and Beta, no phantom empty project");
 }
 
 #[test]
@@ -167,16 +164,22 @@ fn colorized_tabs_button_opens_the_properties_window_and_colors_follow_open_orde
     h.set_size(vec2(1600.0, 950.0));
     h.run();
     h.state_mut().use_settings(file.clone());
-    press(&mut h, "View");
-    press(&mut h, "Colorized Tabs");
-    assert!(h.query_by_label("Colorized tabs").is_some(), "the properties window is open");
-    assert!(h.query_by_label("Tab 1 Color").is_some() && h.query_by_label("Tab 10 Color").is_some(), "up to ten colours");
+    press(&mut h, "Settings");
+    h.get_by_label("Enable colored tabs").scroll_to_me();
+    h.run();
+    assert!(h.query_by_label("Enable colored tabs").is_some(), "the Tabs section is in Settings > User Interface");
+    assert!(h.query_by_label("Group Tabs").is_some(), "grouping is a setting too");
     assert!(!h.state().tab_colors.enabled, "off until the user turns it on");
-    pick(&mut h, Role::CheckBox, "Colorized tabs");
+    pick(&mut h, Role::CheckBox, "Enable colored tabs");
     assert!(h.state().tab_colors.enabled);
+    press(&mut h, "Tab Colors…");
+    assert!(h.query_by_label("Tab 1 Color").is_some() && h.query_by_label("Tab 10 Color").is_some(), "up to ten colours");
+    assert!(h.query_by_label("Enable colored tabs").is_some(), "the settings page stays behind the color window");
+    assert_eq!(h.query_all_by_label("Colorized tabs").count(), 0, "the window has only the colour selection, no checkbox");
     // Turning the second colour off shifts the later ones up.
     pick(&mut h, Role::CheckBox, "Tab 2 Color");
     assert!(!h.state().tab_colors.slots[1].on);
+    press_near(&mut h, "Close", "Tab 10 Color");
     press(&mut h, "Close");
     assert!(h.state().tab_colors.enabled);
     let palette = h.state().tab_colors.active();
@@ -327,14 +330,55 @@ fn multi_project_tabs_screenshots() {
     }
     press(&mut h, "•••");
     h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-overflow.png")).unwrap();
-    // The Colorized Tabs button on the project's View tab and in the Family Editor's View tab, the same icon.
+    // Settings > User Interface: the Tabs section, and the colour window it opens.
     let mut h = app(&format!("{BOX}\n{FAMILIES}"));
     h.set_size(vec2(1600.0, 950.0));
     h.run();
-    press(&mut h, "View");
-    h.render().unwrap().save(std::path::Path::new(&folder).join("view-tab-project.png")).unwrap();
-    h.state_mut().edit_family("Box");
+    press(&mut h, "Settings");
+    h.get_by_label("Tab Colors…").scroll_to_me();
     h.run();
-    press(&mut h, "View");
-    h.render().unwrap().save(std::path::Path::new(&folder).join("view-tab-family.png")).unwrap();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("settings-tabs.png")).unwrap();
+    press(&mut h, "Tab Colors…");
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tab-colors-from-settings.png")).unwrap();
+}
+
+#[test]
+fn a_new_empty_project_from_the_startup_blank_shows_one_level_1_tab() {
+    let mut h = app("");
+    h.set_size(vec2(1200.0, 800.0));
+    h.run();
+    assert!(h.state().active_is_blank_project());
+    new_project(&mut h);
+    assert_eq!(h.state().project_count(), 1, "the untouched startup project was replaced");
+    assert_eq!(h.state().tabs.len(), 1, "one Level 1 tab, not two empty projects");
+    assert_eq!(h.state().tabs[0].sheet, Sheet::Plan(100000));
+}
+
+#[test]
+fn closing_a_projects_last_tab_closes_the_project_and_the_last_one_goes_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert!(h.state_mut().open_path(&beta));
+    h.run();
+    assert_eq!(h.state().project_count(), 2);
+    // The × on Beta's only tab closes Beta (not ignored): Alpha comes forward.
+    let idx = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(h.state().project_seq)).unwrap();
+    let r = h.state().tab_rects[idx].1;
+    click_at(&mut h, pos2(r.right() - 16.0, r.center().y));
+    h.run();
+    assert_eq!(h.state().project_count(), 1);
+    assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
+    // The × on Alpha's only tab (the last project) closes it and goes back to the start page.
+    let r = h.state().tab_rects[0].1;
+    click_at(&mut h, pos2(r.right() - 16.0, r.center().y));
+    h.run();
+    assert!(h.state().home.shown, "back to the start page");
+    assert_eq!(h.state().tabs.len(), 1, "one fresh blank project behind the start page");
+    assert!(h.state().active_is_blank_project());
 }

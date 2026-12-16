@@ -1,5 +1,6 @@
 //! Colorized tabs: the open projects' and families' tabs tinted with up to ten colours, assigned in the order the documents
-//! were opened. The switch, the colours and which of them are on are the user's, kept in `settings.json` like the theme.
+//! were opened. The switch and grouping are Settings > User Interface > Tabs; the colours and which of them are on live here,
+//! kept in `settings.json` like the theme.
 
 use egui::{Align, Id as UiId, Layout, RichText};
 
@@ -102,7 +103,8 @@ fn read_rgb(v: &serde_json::Value) -> Option<[u8; 3]> {
     parts.try_into().ok()
 }
 
-/// The Colorized Tabs dialog: a switch for the tinting and a row for each of the ten colours, each with its own switch.
+/// The Colorized Tabs Properties dialog (opened by Tab Colors… in Settings > User Interface): a row for each of the ten colours,
+/// each with its own switch and colour picker.
 pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
     if !app.tab_colors_open {
         return;
@@ -111,8 +113,6 @@ pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
     let mut close = false;
     let r = Modal::new(UiId::new("colorized-tabs"), t("Colorized Tabs Properties")).width(390.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
-            ui.checkbox(&mut colors.enabled, t("Colorized tabs"));
-            ui.add_space(2.0);
             ui.label(RichText::new(t("Colors are assigned in order to the open projects and families, up to 10.")).color(pal().muted));
             ui.add_space(8.0);
             for (i, slot) in colors.slots.iter_mut().enumerate() {

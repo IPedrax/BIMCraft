@@ -6816,13 +6816,6 @@ impl BimApp {
             {
                 self.open_publisher();
             }
-            // Last, so a narrow window hands it to the panel's list before the tools a user looks for by name.
-            let tip = msg!(
-                "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
-            );
-            if small_button(ui, Icon::Theme, "Colorized Tabs", self.tab_colors_open, tip).clicked() {
-                self.tab_colors_open = true;
-            }
         });
     }
 
@@ -8753,12 +8746,21 @@ impl BimApp {
                 projects::TabOwner::Project(_) => None,
             };
             let last_family = matches!(tab.sheet, Sheet::Family(id, _) if self.doc_tabs(id).len() == 1);
-            let close_label = if last_family { t("Close Family").to_string() } else { tf("Close {}", &[&name]) };
+            let owner_tabs = self.tabs.iter().filter(|t| t.owner == tab.owner).count();
+            let only_project_tab = matches!(tab.owner, projects::TabOwner::Project(_)) && owner_tabs <= 1;
+            let has_close = matches!(tab.owner, projects::TabOwner::Project(_)) || many;
+            let close_label = if last_family {
+                t("Close Family").to_string()
+            } else if only_project_tab {
+                t("Close Project").to_string()
+            } else {
+                tf("Close {}", &[&name])
+            };
             let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
             let shown = t(&name).to_string();
             let text_w = ui.painter().layout_no_wrap(shown, font, pal().text).size().x;
             let lead = if family.is_some() { 18.0 } else { 0.0 };
-            let room = if many { 18.0 } else { 0.0 };
+            let room = if has_close { 18.0 } else { 0.0 };
             vis.push(TabVis {
                 tab: *tab,
                 name,
@@ -8766,7 +8768,7 @@ impl BimApp {
                 active,
                 family,
                 close_label,
-                has_close: many,
+                has_close,
                 tint: self.tab_tint(tab.owner),
             });
         }
@@ -8937,7 +8939,15 @@ impl BimApp {
             self.activate_tab(tab.owner, tab.sheet);
         }
         if let Some(tab) = events.closed {
-            self.close_tab(tab.owner, tab.sheet);
+            let owner_tabs = self.tabs.iter().filter(|t| t.owner == tab.owner).count();
+            if owner_tabs <= 1
+                && let projects::TabOwner::Project(id) = tab.owner
+            {
+                let ctx = ui.ctx().clone();
+                self.request_close_project(id, &ctx);
+            } else {
+                self.close_tab(tab.owner, tab.sheet);
+            }
         }
         if let Some(tab) = events.float {
             let at = self.view_rect.left_top() + vec2(60.0, 60.0);

@@ -876,6 +876,33 @@ impl BimApp {
             ui.checkbox(&mut reopen, t("Open the last project at startup"));
             ui.checkbox(&mut views, t("Reopen the views that were open"));
         });
+        heading(ui, msg!("Tabs"));
+        let mut colored = self.tab_colors.enabled;
+        if ui
+            .checkbox(&mut colored, t("Enable colored tabs"))
+            .on_hover_text(t("Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"))
+            .changed()
+        {
+            self.tab_colors.enabled = colored;
+        }
+        if ui
+            .button(t("Tab Colors…"))
+            .on_hover_text(t("Pick the colours assigned in order to the open projects' and families' tabs"))
+            .clicked()
+        {
+            self.tab_colors_open = true;
+        }
+        let mut grouped = self.tab_groups;
+        if ui
+            .checkbox(&mut grouped, t("Group Tabs"))
+            .on_hover_text(t("Keep the tabs of the same project next to each other; new tabs open within their project's group"))
+            .changed()
+        {
+            self.tab_groups = grouped;
+            if grouped {
+                self.regroup_tabs();
+            }
+        }
     }
 
     fn updates_page(&mut self, ui: &mut Ui) {
