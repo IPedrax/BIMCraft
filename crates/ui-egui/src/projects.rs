@@ -1,12 +1,28 @@
 //! Several projects open at once in one window: each with its own session, model, undo history, view tabs, selection and
 //! autosave. The active project lives in `BimApp`'s own fields as it always did; the others are [`OpenProject`] snapshots in
-//! `BimApp::projects`, each a tab on the window's document bar. Switching projects carries the window's own state (settings,
-//! palettes, plugins, family documents) across through [`BimApp::carried`] and puts the other project's state in place.
+//! `BimApp::projects`. All open tabs of the projects and family documents share the window's one tab row (`BimApp::tabs`):
+//! each remembers its owning document, so a tab has its document's colour and, when tab grouping is on, tabs of the same
+//! project sit next to each other. Switching projects carries the window's own state across through [`BimApp::carried`] and
+//! puts the other project's state in place.
 //!
 //! Family documents stay the window's (beside the projects, in any order); their view tabs are kept across project switches and
 //! a family document loads into the project the user picks when several are open.
 
 use super::*;
+
+/// The document a tab belongs to: an open project by its window id (its opening order), or a family document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum TabOwner {
+    Project(u64),
+    Family(editor::tabs::DocId),
+}
+
+/// One tab of the window's one tab row: its document and its view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OpenTab {
+    pub(crate) owner: TabOwner,
+    pub(crate) sheet: Sheet,
+}
 
 /// A project open behind the active one: its session and the per-project window state that moves with it.
 pub(crate) struct OpenProject {
@@ -50,6 +66,251 @@ impl BimApp {
 
     fn project_label_current(&self) -> String {
         project_label_of(&self.session)
+    }
+
+    /// The owner a sheet has in the active project or a family document.
+    pub(crate) fn tab_owner(&self, sheet: Sheet) -> TabOwner {
+        match sheet {
+            Sheet::Family(id, _) => TabOwner::Family(id),
+            _ => TabOwner::Project(self.project_seq),
+        }
+    }
+
+    /// Tints a tab by its document's colour in open order.
+    pub(crate) fn tab_tint(&self, owner: TabOwner) -> Option<[u8; 3]> {
+        match owner {
+            TabOwner::Project(id) => self.project_tint(id),
+            TabOwner::Family(id) => self.family_tint(id),
+        }
+    }
+
+    /// Adds one tab to the window's row: ungrouped, always at the last position; grouped, after the other tabs of its project.
+    pub(crate) fn insert_open_tab(&mut self, owner: TabOwner, sheet: Sheet) {
+        if self.tabs.iter().any(|t| t.owner == owner && t.sheet == sheet) {
+            return;
+        }
+        let tab = OpenTab { owner, sheet };
+        if self.tab_groups
+            && let Some(at) = self.tabs.iter().rposition(|t| t.owner == owner)
+        {
+            self.tabs.insert(at + 1, tab);
+        } else {
+            self.tabs.push(tab);
+        }
+    }
+
+    pub(crate) fn remove_tab(&mut self, owner: TabOwner, sheet: Sheet) {
+        self.tabs.retain(|t| !(t.owner == owner && t.sheet == sheet));
+    }
+
+    pub(crate) fn remove_owner_tabs(&mut self, owner: TabOwner) {
+        self.tabs.retain(|t| t.owner != owner);
+    }
+
+    /// Reorders the tabs so every project's or family's tabs are next to one another, groups in the order first seen.
+    pub(crate) fn regroup_tabs(&mut self) {
+        let old = std::mem::take(&mut self.tabs);
+        let mut owners: Vec<TabOwner> = Vec::new();
+        for t in &old {
+            if !owners.contains(&t.owner) {
+                owners.push(t.owner);
+            }
+        }
+        for owner in owners {
+            self.tabs.extend(old.iter().copied().filter(|t| t.owner == owner));
+        }
+        self.sync_views_from_tabs();
+    }
+
+    /// Keeps `tabs` covering every open docked view of the active project, the family documents and the projects behind,
+    /// in their order, and drops what has closed. Entries new to the row are placed as `insert_tab` says.
+    pub(crate) fn reconcile_tabs(&mut self) {
+        let active_owner = TabOwner::Project(self.project_seq);
+        let views = self.views.clone();
+        let families: Vec<editor::tabs::DocId> = self.families.iter().map(|d| d.id).collect();
+        let backgrounds: Vec<(u64, Vec<Sheet>)> = self.projects.iter().map(|p| (p.uid, p.views.clone())).collect();
+        self.tabs.retain(|t| match t.owner {
+            TabOwner::Project(id) if id == self.project_seq => !matches!(t.sheet, Sheet::Family(..)) && views.contains(&t.sheet),
+            TabOwner::Family(id) => families.contains(&id) && views.contains(&t.sheet),
+            TabOwner::Project(id) => backgrounds.iter().any(|(pid, pv)| *pid == id && pv.contains(&t.sheet)),
+        });
+        for sheet in views.clone() {
+            let owner = match sheet {
+                Sheet::Family(id, _) => TabOwner::Family(id),
+                _ => active_owner,
+            };
+            if !self.tabs.iter().any(|t| t.owner == owner && t.sheet == sheet) {
+                self.insert_open_tab(owner, sheet);
+            }
+        }
+        for (id, pv) in backgrounds {
+            for sheet in pv {
+                let owner = TabOwner::Project(id);
+                if !self.tabs.iter().any(|t| t.owner == owner && t.sheet == sheet) {
+                    self.tabs.push(OpenTab { owner, sheet });
+                }
+            }
+        }
+    }
+
+    /// Puts the active project's own tabs first in `views`, then the family documents', each in their tab row's order.
+    pub(crate) fn sync_views_from_tabs(&mut self) {
+        let active_owner = TabOwner::Project(self.project_seq);
+        let families: Vec<editor::tabs::DocId> = self.families.iter().map(|d| d.id).collect();
+        let own: Vec<Sheet> = self.tabs.iter().filter(|t| t.owner == active_owner).map(|t| t.sheet).collect();
+        let fam: Vec<Sheet> =
+            self.tabs.iter().filter(|t| matches!(t.owner, TabOwner::Family(id) if families.contains(&id))).map(|t| t.sheet).collect();
+        if own.is_empty() && fam.is_empty() {
+            return;
+        }
+        // Keep sheets still in `views` that aren't in the row (a floating view never is, and neither is a just-opened one).
+        let keep = self.views.clone();
+        self.views = own;
+        for s in &fam {
+            if !self.views.contains(s) {
+                self.views.push(*s);
+            }
+        }
+        for s in keep {
+            if !self.views.contains(&s) && !matches!(s, Sheet::Family(..)) {
+                // A project view that isn't in the row was floated; it stays out of `views`.
+                let _ = s;
+            }
+        }
+        self.sync_background_views_from_tabs();
+    }
+
+    fn sync_background_views_from_tabs(&mut self) {
+        for p in &mut self.projects {
+            let owner = TabOwner::Project(p.uid);
+            let ordered: Vec<Sheet> = self.tabs.iter().filter(|t| t.owner == owner).map(|t| t.sheet).collect();
+            if ordered.is_empty() {
+                continue;
+            }
+            let mut views = ordered;
+            for s in &p.views {
+                if !views.contains(s) {
+                    views.push(*s);
+                }
+            }
+            p.views = views;
+            let floating = |sheet: Sheet| p.floating.iter().any(|f| f.sheet == sheet);
+            if !p.views.contains(&p.front) && !floating(p.front) {
+                p.front = p.views.last().copied().unwrap_or(p.front);
+            }
+            if !p.views.contains(&p.sheet) && !floating(p.sheet) {
+                p.sheet = p.front;
+            }
+        }
+    }
+
+    /// Brings tab `(owner, sheet)` forward: its project becomes active if it isn't, then its view opens.
+    pub(crate) fn activate_tab(&mut self, owner: TabOwner, sheet: Sheet) {
+        match owner {
+            TabOwner::Project(id) => {
+                if id != self.project_seq && !self.switch_project_uid(id) {
+                    return;
+                }
+                self.open_sheet(sheet);
+            }
+            TabOwner::Family(id) => {
+                if self.doc(id).is_some() {
+                    self.open_sheet(sheet);
+                }
+            }
+        }
+        if self.home.shown {
+            self.home.shown = false;
+        }
+    }
+
+    /// Moves the dragged tab before the tab at row position `to` (its index among the visible tabs, which are the first
+    /// ones). Grouped, the projects are put back next to each other again; ungrouped the order is as shuffled.
+    pub(crate) fn reorder_tab(&mut self, owner: TabOwner, sheet: Sheet, to: usize) {
+        let Some(from) = self.tabs.iter().position(|t| t.owner == owner && t.sheet == sheet) else { return };
+        let tab = self.tabs.remove(from);
+        let at = if from < to { to.saturating_sub(1) } else { to }.min(self.tabs.len());
+        self.tabs.insert(at, tab);
+        if self.tab_groups {
+            self.regroup_tabs();
+        }
+        self.sync_views_from_tabs();
+    }
+
+    /// Closes tab `(owner, sheet)`: a family's tab through its document's rules, the active project's through `close_view`,
+    /// and a project behind through its own views (its last view stays).
+    pub(crate) fn close_tab(&mut self, owner: TabOwner, sheet: Sheet) {
+        match owner {
+            TabOwner::Family(_) => self.close_family_tab(sheet),
+            TabOwner::Project(id) if id == self.project_seq => self.close_view(sheet),
+            TabOwner::Project(id) => {
+                if self.tabs.iter().filter(|t| t.owner == owner).count() < 2 {
+                    return;
+                }
+                self.tabs.retain(|t| !(t.owner == owner && t.sheet == sheet));
+                if let Some(p) = self.projects.iter_mut().find(|p| p.uid == id) {
+                    p.views.retain(|v| *v != sheet);
+                    if p.sheet == sheet {
+                        p.sheet = p.views.last().copied().unwrap_or(p.sheet);
+                    }
+                    if p.front == sheet {
+                        p.front = p.sheet;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Makes the owner of `(owner, sheet)` active, for floating or snapping a tab of a project that isn't in front.
+    pub(crate) fn bring_owner_forward(&mut self, owner: TabOwner, sheet: Sheet) -> bool {
+        match owner {
+            TabOwner::Project(id) => {
+                if id != self.project_seq && !self.switch_project_uid(id) {
+                    return false;
+                }
+                self.open_sheet(sheet);
+                true
+            }
+            TabOwner::Family(_) => false,
+        }
+    }
+
+    /// A tab's shown name, read from its own project's model when its project isn't the active one.
+    pub(crate) fn tab_caption(&self, tab: &OpenTab) -> String {
+        match tab.owner {
+            TabOwner::Project(id) if id != self.project_seq => {
+                let Some(p) = self.projects.iter().find(|p| p.uid == id) else { return String::new() };
+                let m = &p.session.model;
+                match tab.sheet {
+                    Sheet::Plan(key) => m.view_name(key).map_or_else(|| "Floor Plan".into(), String::from),
+                    Sheet::Ceiling(key) => {
+                        let name = if m.level(key).is_some() { m.ceiling_view_name(key) } else { m.view_name(key) };
+                        tf("Ceiling Plan: {}", &[name.unwrap_or("Ceiling Plan")])
+                    }
+                    Sheet::View3D => p.active_3d.and_then(|id| m.view_name(id).map(String::from)).unwrap_or_else(|| "{3D}".into()),
+                    Sheet::Section(id) => m.view_name(id).map_or_else(|| "Section".into(), String::from),
+                    Sheet::Paper(id) => m.sheet(id).map_or_else(|| "Sheet".into(), |s| format!("{} - {}", s.number, s.name)),
+                    Sheet::Schedule(cat) => match schedule::standard(m, cat) {
+                        (Some(_), sc) => sc.name,
+                        (None, _) => crate::lang::t(SCHEDULES.iter().find(|(c, _)| *c == cat).map_or(cat, |(_, name)| name)).to_string(),
+                    },
+                    Sheet::Table(id) => match m.elements.get(id) {
+                        Some(Element::Schedule(sc)) => sc.name.clone(),
+                        Some(Element::PanelSchedule(ps)) => ps.name.clone(),
+                        Some(Element::RebarDetail(rd)) => rd.name.clone(),
+                        _ => "Schedule".into(),
+                    },
+                    Sheet::Family(..) => String::new(),
+                }
+            }
+            _ => {
+                if matches!(tab.sheet, Sheet::Ceiling(_)) {
+                    self.view_title(tab.sheet)
+                } else {
+                    self.view_name(tab.sheet)
+                }
+            }
+        }
     }
 
     pub(crate) fn family_tabs(&self) -> Vec<Sheet> {
@@ -101,12 +362,17 @@ impl BimApp {
         fresh.autosave.put_shared(shared);
         fresh.project = fresh.session.model.uid;
         fresh.project_seq = seq;
-        fresh.views = views;
-        for s in family_tabs {
+        let owner = TabOwner::Project(seq);
+        let ordered: Vec<Sheet> = fresh.tabs.iter().filter(|t| t.owner == owner).map(|t| t.sheet).collect();
+        fresh.views = if ordered.is_empty() { views } else { ordered };
+        let fams: Vec<Sheet> =
+            fresh.tabs.iter().filter(|t| matches!(t.owner, TabOwner::Family(id) if fresh.doc(id).is_some())).map(|t| t.sheet).collect();
+        for s in fams.into_iter().chain(family_tabs) {
             if !fresh.views.contains(&s) {
                 fresh.views.push(s);
             }
         }
+        fresh.reconcile_tabs();
         fresh.floating = floating;
         fresh.arrange = arrange;
         fresh.selection = selection;
@@ -129,6 +395,7 @@ impl BimApp {
         if uid == self.project_seq {
             return true;
         }
+        self.reconcile_tabs();
         let Some(pos) = self.projects.iter().position(|p| p.uid == uid) else { return false };
         let family_tabs = self.family_tabs();
         let mut current = self.take_active_project();
@@ -151,12 +418,19 @@ impl BimApp {
         let mut fresh = self.carried(session);
         fresh.autosave.put_shared(shared);
         fresh.project_seq = seq;
+        let own = fresh.views.clone();
+        for s in own {
+            if !matches!(s, Sheet::Family(..)) {
+                fresh.insert_open_tab(TabOwner::Project(seq), s);
+            }
+        }
         for s in family_tabs {
             if !fresh.views.contains(&s) {
                 fresh.views.push(s);
             }
         }
         *self = fresh;
+        self.reconcile_tabs();
         self.autosave_document();
         seq
     }
@@ -167,14 +441,17 @@ impl BimApp {
         if uid != self.project_seq {
             if let Some(pos) = self.projects.iter().position(|p| p.uid == uid) {
                 self.projects.remove(pos);
+                self.remove_owner_tabs(TabOwner::Project(uid));
             }
             return;
         }
         self.retire_autosave();
         let family_tabs = self.family_tabs();
+        let closing = self.project_seq;
         let mut current = self.take_active_project();
         let shared = current.autosave.take_shared();
         drop(current);
+        self.remove_owner_tabs(TabOwner::Project(closing));
         if let Some(target) = self.projects.pop() {
             self.activate_project(target, shared, family_tabs);
             return;
@@ -189,12 +466,19 @@ impl BimApp {
         let mut fresh = self.carried(s);
         fresh.autosave.put_shared(shared);
         fresh.project_seq = seq;
+        let own = fresh.views.clone();
+        for sheet in own {
+            if !matches!(sheet, Sheet::Family(..)) {
+                fresh.insert_open_tab(TabOwner::Project(seq), sheet);
+            }
+        }
         for sheet in family_tabs {
             if !fresh.views.contains(&sheet) {
                 fresh.views.push(sheet);
             }
         }
         *self = fresh;
+        self.reconcile_tabs();
         if self.families.is_empty() {
             self.home.shown = true;
         }
@@ -218,7 +502,25 @@ impl BimApp {
         seqs
     }
 
+    /// Asks first when project `uid` has unsaved changes, then closes its tab.
+    pub(crate) fn request_close_project(&mut self, uid: u64, ctx: &Context) {
+        let dirty = if uid == self.project_seq {
+            self.dirty()
+        } else {
+            self.projects.iter().find(|p| p.uid == uid).is_some_and(|p| p.session.dirty())
+        };
+        if dirty {
+            if uid != self.project_seq {
+                self.switch_project_uid(uid);
+            }
+            self.pending = Some(Pending::CloseProject(uid));
+        } else {
+            self.close_project_uid(uid, ctx);
+        }
+    }
+
     /// The tint of the active project's own view tabs and its document tab, when colorized tabs are on.
+    #[cfg(test)]
     pub(crate) fn active_project_tint(&self) -> Option<[u8; 3]> {
         let ranks = self.document_color_ranks();
         let rank = ranks.iter().position(|s| *s == self.project_seq)?;

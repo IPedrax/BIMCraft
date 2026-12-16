@@ -1,7 +1,8 @@
 //! Several projects open at once beside the family documents, in any order, with their own sessions, tabs, undo and autosave;
-//! Load into Project asks which open project takes the family; the View tab's Colorized Tabs tints document tabs in open order.
+//! Load into Project asks which open project takes the family; the View tab's Colorized Tabs tints the tabs in open order.
 
 use super::*;
+use crate::projects::TabOwner;
 use std::path::{Path, PathBuf};
 
 const FAMILIES: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [500, 0], [500, 300], [0, 300]], "to": 400}]}
@@ -17,6 +18,12 @@ fn saved_project(dir: &Path, name: &str, script: &str) -> PathBuf {
 
 fn wall_count(h: &Harness<BimApp>) -> usize {
     h.state().session.model.elements.values().filter(|e| matches!(e, Element::Wall(_))).count()
+}
+
+fn click_project_tab(h: &mut Harness<BimApp>, project_seq: u64) {
+    let idx = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(project_seq)).expect("its tab");
+    let pos = h.state().tab_rects[idx].1.center();
+    click_at(h, pos);
 }
 
 fn click_label_below(h: &mut Harness<BimApp>, label: &str, min_y: f32) {
@@ -54,8 +61,10 @@ fn projects_open_side_by_side_with_their_own_sessions_tabs_and_undo() {
     assert_eq!(wall_count(&h), 2);
     h.state_mut().run("undo", json!({}));
     assert_eq!(wall_count(&h), 1);
-    // Switching to Alpha by its document tab brings back its session, tabs and file.
-    click_label_below(&mut h, "Alpha", 0.0);
+    // Switching to Alpha by its tab brings back its session, tabs and file.
+    let alpha_uid = h.state().open_project_list().into_iter().find(|(_, _, n, _)| n == "Alpha").unwrap().0;
+    click_project_tab(&mut h, alpha_uid);
+    h.run();
     assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
     assert_eq!(wall_count(&h), 1);
     let w = h
@@ -161,12 +170,12 @@ fn colorized_tabs_button_opens_the_properties_window_and_colors_follow_open_orde
     press(&mut h, "View");
     press(&mut h, "Colorized Tabs");
     assert!(h.query_by_label("Colorized tabs").is_some(), "the properties window is open");
-    assert!(h.query_by_label("Color 1").is_some() && h.query_by_label("Color 10").is_some(), "up to ten colours");
+    assert!(h.query_by_label("Tab 1 Color").is_some() && h.query_by_label("Tab 10 Color").is_some(), "up to ten colours");
     assert!(!h.state().tab_colors.enabled, "off until the user turns it on");
     pick(&mut h, Role::CheckBox, "Colorized tabs");
     assert!(h.state().tab_colors.enabled);
     // Turning the second colour off shifts the later ones up.
-    pick(&mut h, Role::CheckBox, "Color 2");
+    pick(&mut h, Role::CheckBox, "Tab 2 Color");
     assert!(!h.state().tab_colors.slots[1].on);
     press(&mut h, "Close");
     assert!(h.state().tab_colors.enabled);
@@ -190,4 +199,83 @@ fn colorized_tabs_button_opens_the_properties_window_and_colors_follow_open_orde
     assert!(again.state().tab_colors.enabled);
     assert!(!again.state().tab_colors.slots[1].on);
     assert_eq!(again.state().tab_colors.active(), palette);
+}
+
+#[test]
+fn hidden_tabs_sit_behind_the_three_dot_tab_and_its_menu_lists_their_names() {
+    use crate::SCHEDULES;
+    let mut h = app("");
+    h.set_size(vec2(900.0, 700.0));
+    h.run();
+    for (cat, _) in SCHEDULES {
+        h.state_mut().open_sheet(Sheet::Schedule(cat));
+        h.run();
+    }
+    assert!(h.state().tabs.len() >= 8, "many tabs open");
+    assert!(h.state().tab_rects.len() < h.state().tabs.len(), "some do not fit the narrow bar");
+    let fake = h.get_by_label("•••").rect().center();
+    assert!(fake.x > 0.0, "the fake three-dot tab is at the end");
+    let hidden = *h.state().tabs.last().unwrap();
+    let name = h.state().tab_caption(&hidden);
+    press(&mut h, "•••");
+    assert!(h.query_all_by_label(&name).count() >= 1, "the hidden tab's name is listed: {name}");
+    // Pick the listed row just under the fake tab (the popup's), not a browser row of the same name.
+    let at = h
+        .get_all_by_label(&name)
+        .map(|n| n.rect().center())
+        .filter(|p| p.y > fake.y && p.y < fake.y + 260.0)
+        .min_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap_or_else(|| panic!("the popup's row for {name}; fake at {fake:?}"));
+    click_at(&mut h, at);
+    h.run();
+    assert_eq!(h.state().sheet, hidden.sheet, "the hidden tab picked comes forward");
+}
+
+#[test]
+fn grouping_tabs_keeps_a_projects_tabs_next_to_each_other_and_ungrouped_new_tabs_open_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app(BOX);
+    h.set_size(vec2(1600.0, 950.0));
+    h.run();
+    let p0 = h.state().project_seq;
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.state_mut().edit_family("Box");
+    h.run();
+    assert!(h.state_mut().open_path(&beta));
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    let p1 = h.state().project_seq;
+    assert_eq!(h.state().tabs.iter().filter(|t| t.owner == TabOwner::Project(p0)).count(), 2);
+    // Shuffle: move P0's plan tab to the end so the projects' tabs are no longer together.
+    let len = h.state().tabs.len();
+    h.state_mut().reorder_tab(TabOwner::Project(p0), Sheet::Plan(100000), len);
+    let contiguous = |h: &Harness<BimApp>, owner: TabOwner| {
+        let pos: Vec<usize> = h.state().tabs.iter().enumerate().filter(|(_, t)| t.owner == owner).map(|(i, _)| i).collect();
+        pos.windows(2).all(|w| w[1] == w[0] + 1)
+    };
+    assert!(!contiguous(&h, TabOwner::Project(p0)), "shuffled apart");
+    // Right-click a tab and tick Group Tabs.
+    let tab_at = h.state().tab_rects[0].1.center();
+    right_click_at(&mut h, tab_at);
+    pick(&mut h, Role::CheckBox, "Group Tabs");
+    assert!(h.state().tab_groups, "the checkbox turned grouping on");
+    for owner in [TabOwner::Project(p0), TabOwner::Project(p1)] {
+        assert!(contiguous(&h, owner), "grouped: {owner:?} sits together");
+    }
+    // While grouped, a new tab opens inside its project's group, not at the very end.
+    assert!(h.state_mut().switch_project_uid(p0));
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.state_mut().open_sheet(Sheet::Schedule("room"));
+    h.run();
+    assert!(contiguous(&h, TabOwner::Project(p0)), "new tab added to the project's group");
+    // Untick Group Tabs: new tabs open at the last position again.
+    let tab_at = h.state().tab_rects[0].1.center();
+    right_click_at(&mut h, tab_at);
+    pick(&mut h, Role::CheckBox, "Group Tabs");
+    assert!(!h.state().tab_groups);
+    let new_sheet = Sheet::Schedule(crate::SCHEDULES[1].0);
+    h.state_mut().open_sheet(new_sheet);
+    h.run();
+    assert_eq!(h.state().tabs.last().map(|t| t.sheet), Some(new_sheet), "ungrouped new tabs open last");
 }

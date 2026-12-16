@@ -148,6 +148,11 @@ impl BimApp {
             Sheet::Family(_, _) => kept.contains(&float.sheet),
             _ => true,
         });
+        let views = self.views.clone();
+        self.tabs.retain(|t| match t.owner {
+            crate::projects::TabOwner::Family(_) => views.contains(&t.sheet),
+            _ => true,
+        });
     }
 
     /// `ed` open as a document of its own, opened from file `path` (none: from the project, or new), its view's tab brought
@@ -236,6 +241,7 @@ impl BimApp {
         let Sheet::Family(id, _) = sheet else { return };
         if self.doc_tabs(id).len() > 1 {
             self.views.retain(|v| *v != sheet);
+            self.remove_tab(crate::projects::TabOwner::Family(id), sheet);
             if self.sheet == sheet
                 && let Some(last) = self.doc_tabs(id).last().copied()
             {
@@ -276,6 +282,7 @@ impl BimApp {
         let Some(at) = self.families.iter().position(|d| d.id == id) else { return };
         let doc = self.families.remove(at);
         self.views.retain(|v| !matches!(v, Sheet::Family(d, _) if *d == id));
+        self.remove_owner_tabs(crate::projects::TabOwner::Family(id));
         if matches!(self.sheet, Sheet::Family(d, _) if d == id) {
             let host = doc.host.filter(|h| self.doc(*h).is_some());
             match host {

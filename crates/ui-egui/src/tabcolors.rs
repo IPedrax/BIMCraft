@@ -4,7 +4,7 @@
 use egui::{Align, Id as UiId, Layout, RichText};
 
 use crate::BimApp;
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
 
@@ -117,20 +117,17 @@ pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
             ui.add_space(8.0);
             for (i, slot) in colors.slots.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
+                    let label = tf("Tab {} Color", &[&(i + 1).to_string()]);
                     let mut on = slot.on;
-                    if ui.checkbox(&mut on, format!("{} {}", t("Color"), i + 1)).changed() {
+                    if ui.checkbox(&mut on, label.as_str()).changed() {
                         slot.on = on;
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let mut rgb = slot.rgb;
                         let swatch = crate::colour::srgb(ui, &mut rgb);
-                        let swatch_label = format!("{} {} {}", t("Color"), i + 1, t("value"));
+                        let swatch_label = format!("{} {}", label, t("value"));
                         swatch.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, swatch_label.as_str()));
                         slot.rgb = rgb;
-                        let (rect, _) = ui.allocate_exact_size(egui::vec2(56.0, 18.0), egui::Sense::hover());
-                        let fill = if slot.on { egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]) } else { pal().muted.gamma_multiply(0.25) };
-                        ui.painter().rect_filled(rect, 3.0, fill);
-                        ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
                     });
                 });
                 ui.add_space(2.0);
