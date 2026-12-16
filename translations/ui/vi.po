@@ -9140,6 +9140,10 @@ msgstr "Phạm vi"
 msgid "Exterior Face"
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:655
+msgid "Extra space after each letter, mm on paper; negative tightens it."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:767
 #: crates/ui-egui/src/editor/sketch.rs:2259
 #: crates/ui-egui/src/editor.rs:256
@@ -12772,6 +12776,10 @@ msgstr "Chỉ cho họ vào nếu màn hình của họ hiện đúng các chữ
 #: crates/ui-rune/src/ui/cowork.rs:238
 msgid "Let this session's chat use your AI key for others who have none? What they ask is billed to your account."
 msgstr "Cho phép chat của phiên này dùng khóa AI của bạn cho những người chưa có khóa? Những gì họ hỏi sẽ tính vào tài khoản của bạn."
+
+#: crates/ui-egui/src/notes.rs:649
+msgid "Letter Spacing"
+msgstr ""
 
 #: crates/core/src/commands.rs:377
 #: crates/core/src/takeoff.rs:314

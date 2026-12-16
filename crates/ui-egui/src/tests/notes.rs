@@ -124,3 +124,63 @@ fn edit_type_on_a_note_opens_text_type_properties_where_its_font_and_border_chan
     assert!(h.state().session.model.text_types["Small"].border, "what was typed before the rename is kept, and applied");
     assert!(matches!(h.state().session.model.elements.get(id), Some(Element::Text(n)) if n.type_name == "Small"));
 }
+
+#[test]
+fn text_type_properties_sets_letter_spacing() {
+    let script = format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [2000, 3000]}}");
+    let mut h = app(&script);
+    let id = ids(&h, "text")[0];
+    click(&mut h, P2(2100.0, 2950.0));
+    let before = h.state().session.history().len();
+    press(&mut h, "Edit Type");
+    assert!(h.state().text_type_dialog.is_some());
+    type_into(&mut h, "Letter Spacing", "1.25");
+    press(&mut h, "OK");
+    assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 1.25);
+    assert_eq!(h.state().session.history().len(), before + 1, "one undo step");
+    // Undo takes the type's spacing back; the note stays.
+    chord(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 0.0);
+    assert!(matches!(h.state().session.model.elements.get(id), Some(Element::Text(_))));
+    // Cancel keeps what was typed out of the type.
+    press(&mut h, "Edit Type");
+    type_into(&mut h, "Letter Spacing", "2");
+    press(&mut h, "Cancel");
+    assert!(h.state().text_type_dialog.is_none());
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 0.0);
+    // The field takes the range -2 to 20 mm: values beyond it are clamped as they are entered.
+    press(&mut h, "Edit Type");
+    type_into(&mut h, "Letter Spacing", "25");
+    key(&mut h, Key::Enter);
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 20.0);
+    press(&mut h, "Edit Type");
+    type_into(&mut h, "Letter Spacing", "-5");
+    key(&mut h, Key::Enter);
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, -2.0);
+}
+
+#[test]
+fn text_type_properties_under_a_built_in_standard_are_read_only_until_duplicated() {
+    use egui_kittest::kittest::NodeT;
+    let script = format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [2000, 3000]}}");
+    let mut h = app(&script);
+    h.state_mut().run("standard", json!({"set": "nbr"}));
+    click(&mut h, P2(2100.0, 2950.0));
+    press(&mut h, "Edit Type");
+    assert!(h.state().text_type_dialog.is_some());
+    assert!(h.query_by_label("Built-in — read-only").is_some(), "{}", h.state().status.text);
+    assert!(h.get_by_label("Letter Spacing").accesskit_node().is_disabled(), "Letter Spacing is disabled with the rest");
+    assert!(h.get_by_label("Text Size").accesskit_node().is_disabled());
+    // Duplicate Standard… makes an editable copy and the dialog stays open on it.
+    press(&mut h, "Duplicate Standard…");
+    assert!(!h.state().session.model.standard_locked(), "{}", h.state().status.text);
+    assert!(h.state().text_type_dialog.is_some(), "{}", h.state().status.text);
+    assert!(!h.get_by_label("Letter Spacing").accesskit_node().is_disabled());
+    type_into(&mut h, "Letter Spacing", "1.5");
+    press(&mut h, "OK");
+    assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 1.5);
+}

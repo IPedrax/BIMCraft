@@ -9139,6 +9139,10 @@ msgstr "Meze"
 msgid "Exterior Face"
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:655
+msgid "Extra space after each letter, mm on paper; negative tightens it."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:767
 #: crates/ui-egui/src/editor/sketch.rs:2259
 #: crates/ui-egui/src/editor.rs:256
@@ -12771,6 +12775,10 @@ msgstr "Pusťte ji dovnitř, jen když její obrazovka ukazuje stejné číslice
 #: crates/ui-rune/src/ui/cowork.rs:238
 msgid "Let this session's chat use your AI key for others who have none? What they ask is billed to your account."
 msgstr "Má chat této relace použít váš klíč AI pro ostatní, kdo žádný nemají? Co se zeptají, bude účtováno na váš účet."
+
+#: crates/ui-egui/src/notes.rs:649
+msgid "Letter Spacing"
+msgstr ""
 
 #: crates/core/src/commands.rs:377
 #: crates/core/src/takeoff.rs:314

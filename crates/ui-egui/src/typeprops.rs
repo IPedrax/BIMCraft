@@ -376,6 +376,13 @@ impl Table<'_> {
         self.row(label, |ui, l| ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], value).labelled_by(l));
     }
 
+    /// A row of a number dragged or typed, with what it does when hovered.
+    pub(crate) fn drag_about(&mut self, label: &str, value: DragValue, about: &str) {
+        self.row(label, |ui, l| {
+            ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], value).labelled_by(l).on_hover_text(about)
+        });
+    }
+
     /// A row of a colour.
     pub(crate) fn color(&mut self, label: &str, rgb: &mut [u8; 3]) {
         self.row(label, |ui, l| crate::colour::srgb(ui, rgb).labelled_by(l));

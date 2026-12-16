@@ -566,8 +566,8 @@ impl TextTypeDialog {
     fn params(&self, name: &str) -> Value {
         let t = &self.t;
         json!({"name": name, "like": self.name, "font": t.font, "size": t.size, "bold": t.bold, "italic": t.italic,
-               "underline": t.underline, "width_factor": t.width_factor, "color": t.color, "border": t.border,
-               "border_offset": t.border_offset, "border_pen": t.border_pen.0})
+               "underline": t.underline, "width_factor": t.width_factor, "letter_spacing": t.letter_spacing, "color": t.color,
+               "border": t.border, "border_offset": t.border_offset, "border_pen": t.border_pen.0})
     }
 }
 
@@ -645,6 +645,15 @@ impl BimApp {
                         tb.check(t("Italic"), &mut d.t.italic);
                         tb.check(t("Underline"), &mut d.t.underline);
                         tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
+                        tb.drag_about(
+                            t("Letter Spacing"),
+                            DragValue::new(&mut d.t.letter_spacing)
+                                .range(bimcraft_core::text::LETTER_SPACING_RANGE)
+                                .speed(0.05)
+                                .max_decimals(2)
+                                .suffix(" mm"),
+                            t("Extra space after each letter, mm on paper; negative tightens it."),
+                        );
                     });
                 });
                 typeprops::error(ui, d.error.as_deref());

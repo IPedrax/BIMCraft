@@ -9140,6 +9140,10 @@ msgstr "範圍"
 msgid "Exterior Face"
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:655
+msgid "Extra space after each letter, mm on paper; negative tightens it."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:767
 #: crates/ui-egui/src/editor/sketch.rs:2259
 #: crates/ui-egui/src/editor.rs:256
@@ -12772,6 +12776,10 @@ msgstr "只有當對方的螢幕顯示這些相同的數字時才讓其進入：
 #: crates/ui-rune/src/ui/cowork.rs:238
 msgid "Let this session's chat use your AI key for others who have none? What they ask is billed to your account."
 msgstr "允許此工作階段的聊天為沒有 AI 金鑰的人使用你的 AI 金鑰嗎？他們的提問將計入你的帳戶。"
+
+#: crates/ui-egui/src/notes.rs:649
+msgid "Letter Spacing"
+msgstr ""
 
 #: crates/core/src/commands.rs:377
 #: crates/core/src/takeoff.rs:314
