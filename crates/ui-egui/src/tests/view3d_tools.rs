@@ -385,9 +385,10 @@ fn on_the_plane_facing_a_side_moves_snap_to_levels_and_constrain_keeps_them_squa
 fn the_3d_views_background_button_is_as_wide_as_the_other_rows_buttons() {
     let mut h = app(TWO);
     press(&mut h, "Default 3D View");
-    h.get_by_label("None…").scroll_to_me();
+    // egui 0.38 names the row's button by its label: the Background row, whatever it shows.
+    h.get_by_label("Background").scroll_to_me();
     h.run();
-    let background = h.get_by_label("None…").rect();
+    let background = h.get_by_label("Background").rect();
     h.get_by_label("Edit Visibility/Graphics Overrides").scroll_to_me();
     h.run();
     let edit = h.get_by_label("Edit Visibility/Graphics Overrides").rect();
