@@ -475,7 +475,7 @@ fn a_camera_is_kept_through_axonometric_and_returns_to_perspective_in_place() {
         assert!(fitted.lens.is_none(), "{kind}: still a parallel view");
     }
     let back = run(&mut s, "perspective", json!({"view": id, "on": true}));
-    assert_eq!(back["perspective"], json!(true), "{back}");
+    assert_eq!(back["on"], json!(true), "{back}");
     let v = view_of(&s, id);
     assert_eq!(v.camera, Some(stored), "perspective comes back to the same camera");
     assert_eq!(v.active_camera(), Some(stored));

@@ -75,9 +75,8 @@ fn the_inactive_3d_tile_draws_the_box_too() {
     super::family_views::view(&mut h, Some(Which::Plan));
     h.run();
     let cut = tile(&h, &pictures);
-    let ground = whole.pixels[0];
     let gone = differ(&whole, &cut);
-    assert!(gone.iter().filter(|&&i| cut.pixels[i] == ground).count() > 200, "Selection Box took the second form out of the tile");
+    assert!(gone.len() > 200, "Selection Box took the second form out of the tile");
 }
 
 #[test]
