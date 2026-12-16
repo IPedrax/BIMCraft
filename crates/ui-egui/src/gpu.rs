@@ -140,13 +140,13 @@ impl Card {
         Card { wanted: true, gpu: Some(gpu), ..Card::default() }
     }
 
-    /// How the 2D canvas's triangles are drawn on the window's card; none in a window with no wgpu device, as in every test.
+    /// Reuse a healthy canvas pipeline. Only creating a pipeline needs the window's render state.
     pub(crate) fn canvas(&mut self) -> Option<std::sync::Arc<crate::retained::Pipeline>> {
-        let (state, loss) = self.state.as_ref()?;
-        if loss.error().is_some() {
+        if self.device_loss().and_then(DeviceLoss::error).is_some() {
             return None;
         }
         if self.canvas.is_none() {
+            let (state, _) = self.state.as_ref()?;
             self.canvas = Some(std::sync::Arc::new(crate::retained::Pipeline::new(&state.device, &state.queue, state.target_format)));
         }
         self.canvas.clone()
@@ -4536,6 +4536,22 @@ floor {}"#,
         // Nothing but the ground, and the new project's level lines over it.
         let ground = pixels.as_chunks::<4>().0.iter().filter(|p| **p == [10, 20, 30, 255]).count();
         assert!(ground * 10 >= pixels.len() / 4 * 9 && ground < pixels.len() / 4, "{ground} of {} pixels are the ground", pixels.len() / 4);
+    }
+
+    #[test]
+    fn a_cached_canvas_works_without_a_window_until_its_device_is_lost() {
+        let Some(gpu) = headless() else {
+            eprintln!("no graphics adapter here: the cached canvas is not tested");
+            return;
+        };
+        let pipeline = Arc::new(crate::retained::Pipeline::new(&gpu.device, &gpu.queue, wgpu::TextureFormat::Bgra8Unorm));
+        let mut card = Card::with(gpu);
+        card.canvas = Some(pipeline.clone());
+        assert!(Arc::ptr_eq(&card.canvas().unwrap(), &pipeline));
+        card.gpu.as_ref().unwrap().lose();
+        assert!(card.canvas().is_none());
+        assert!(card.take_loss().is_some());
+        assert!(card.canvas.is_none());
     }
 
     #[test]
