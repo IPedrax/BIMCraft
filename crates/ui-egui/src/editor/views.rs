@@ -320,7 +320,7 @@ pub(crate) struct Views {
     /// size, the view's graphics): worked out again only when one of those changes, as the fit draws the view a few times.
     room_fit: std::collections::HashMap<Which, (u64, View)>,
     /// The picture shown, and what it was drawn of.
-    pub(super) cache: Option<Cached>,
+    pub(super) cache: Option<Arc<Cached>>,
     /// Aligned Dimension (DI): on, with the references picked so far; Radial or Diameter Dimension too (`dim_kind`), its
     /// circle picked once it is.
     pub(crate) dimensioning: Option<Vec<DimRef>>,
@@ -370,7 +370,11 @@ pub(crate) struct Views {
     /// a click takes: Tab steps through them, as Revit's Tab does.
     pub(crate) under: Vec<Guid>,
     pub(crate) cycle: usize,
-    /// Tab's candidates for the reference lines and plane traces under the pointer: a chain, or one line.
+    /// Selectable elements under the pointer in the active view.
+    pub(crate) stack: Vec<Picked>,
+    pub(crate) stack_at: usize,
+    stack_key: Option<StackKey>,
+    /// Tab's candidates for connected reference lines and plane traces.
     pub(crate) chain_candidates: Vec<crate::chain::Candidate<Picked>>,
     pub(crate) chain_index: usize,
     pub(crate) chain_active: bool,
@@ -381,7 +385,57 @@ pub(crate) struct Views {
     pub(crate) paste_views: Option<super::clipboard::PasteViews>,
 }
 
+#[derive(PartialEq)]
+pub(super) enum StackKey {
+    Drawing {
+        which: Which,
+        at: egui::Pos2,
+        pane: Rect,
+        scene_key: u64,
+        by_face: bool,
+    },
+    ThreeD {
+        at: egui::Pos2,
+        pane: Rect,
+        cam: bimcraft_core::view3d::Camera,
+        scene_key: u64,
+        /// Refining the displayed scene can change a surface under a stationary pointer.
+        mesh: usize,
+        picture: Option<bimcraft_core::model::Id>,
+    },
+}
+
 impl Views {
+    pub(super) fn stack_matches(&self, key: &StackKey) -> bool {
+        self.stack_key.as_ref() == Some(key)
+    }
+
+    pub(crate) fn clear_stack(&mut self) {
+        self.stack.clear();
+        self.stack_at = 0;
+        self.stack_key = None;
+    }
+
+    pub(super) fn set_stack(&mut self, key: StackKey, hits: Vec<Picked>) {
+        let same_view = match (&self.stack_key, &key) {
+            (Some(StackKey::Drawing { which: a, .. }), StackKey::Drawing { which: b, .. }) => a == b,
+            (Some(StackKey::ThreeD { .. }), StackKey::ThreeD { .. }) => true,
+            _ => false,
+        };
+        if !same_view || hits != self.stack {
+            self.stack_at = 0;
+        }
+        self.stack = hits;
+        self.stack_key = Some(key);
+    }
+
+    pub(super) fn step_stack(&mut self, reverse: bool) {
+        if self.stack.len() > 1 {
+            let len = self.stack.len();
+            self.stack_at = (self.stack_at + if reverse { len - 1 } else { 1 }) % len;
+        }
+    }
+
     /// Keep pictures only for views whose tabs are still open in this document.
     pub(crate) fn retain_tiles(&mut self, open: &[Option<Which>]) {
         self.tiles_2d.retain(|which, _| open.contains(&Some(*which)));
@@ -407,7 +461,7 @@ pub(crate) struct EndDrag {
 }
 
 /// The planes the view draws under pixel `(x, y)` of `drawing` (within reach), each once, nearest first.
-fn planes_under(drawing: &Drawing, staged: &Staged, at: (f32, f32)) -> Vec<Guid> {
+pub(super) fn planes_under(drawing: &Drawing, staged: &Staged, at: (f32, f32)) -> Vec<Guid> {
     let mut out: Vec<Guid> = Vec::new();
     for g in drawing.pick_all(at, 6.0).into_iter().filter_map(|id| staged.plane_of(id)) {
         if !out.contains(&g) {
@@ -443,6 +497,7 @@ pub(super) struct Cached {
     pub(super) staged: Staged,
     pub(super) view: View,
     drawing: Drawing,
+    pick_geometry: std::sync::OnceLock<fv::PickGeometry>,
     /// An elevation's hidden-line picture, which its drawing is painted over; and the picture itself, kept for a test.
     texture: Option<TextureHandle>,
     #[cfg(test)]
@@ -451,7 +506,7 @@ pub(super) struct Cached {
 
 #[derive(Default)]
 struct Tile2d {
-    cache: Option<Cached>,
+    cache: Option<Arc<Cached>>,
 }
 
 pub(super) struct Tile3d {
@@ -564,6 +619,7 @@ impl Views {
         if self.shown != which {
             self.shown = which;
             self.chain_clear();
+            self.clear_stack();
             self.drawing = None;
             self.picking = None;
             self.drag = None;
@@ -920,16 +976,17 @@ impl FamilyEditor {
                         ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
                     ctx.load_texture("family-view", picture, TextureOptions::NEAREST)
                 });
-                self.views.cache = Some(Cached {
+                self.views.cache = Some(Arc::new(Cached {
                     key,
                     which,
                     staged,
                     view: shown.view,
                     drawing: shown.drawing,
+                    pick_geometry: Default::default(),
                     texture,
                     #[cfg(test)]
                     picture: shown.picture,
-                });
+                }));
                 self.problem = self.family().ok().and_then(|f| super::missing_materials(base, &f));
             }
             Err(e) => {
@@ -1418,7 +1475,15 @@ impl FamilyEditor {
 
     /// The plan or elevation shown, filling `pane`: its picture, what is selected over it, the work plane tinted while Show is
     /// on, the plane being drawn; and the clicks and drags in it.
-    pub(crate) fn view_2d(&mut self, ui: &mut Ui, base: &Model, which: Which, pane: Rect, thin: bool) -> Option<String> {
+    pub(crate) fn view_2d(
+        &mut self,
+        ui: &mut Ui,
+        base: &Model,
+        which: Which,
+        pane: Rect,
+        thin: bool,
+        accepts_input: bool,
+    ) -> Option<String> {
         let size = [pane.width().clamp(64.0, 2400.0) as u32, pane.height().clamp(64.0, 1600.0) as u32];
         // A handle's drag begun in another view, or in this one before something else was shown, is given up.
         let pass = ui.ctx().cumulative_pass_nr();
@@ -1453,7 +1518,7 @@ impl FamilyEditor {
             (m.selection, m.tool) = (self.selection.items().to_vec(), m.tool.fresh());
         }
         self.refresh_view(ui.ctx(), base, which, size, None);
-        let response = ui.interact(pane, UiId::new("family-view-2d"), Sense::click_and_drag());
+        let response = super::document::canvas_response(ui, pane, UiId::new("family-view-2d"), accepts_input);
         self.views.pane = Some(pane);
         #[cfg(test)]
         {
@@ -1474,6 +1539,7 @@ impl FamilyEditor {
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
             crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.views.clear_stack();
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             self.write_on_canvas(ui, &response, &painter, view, pane, &cache.staged.model);
@@ -1488,6 +1554,7 @@ impl FamilyEditor {
             let painter = ui.painter_at(pane);
             painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
             crate::canvas::paint(&painter, crate::canvas::Place::at(pane.min), &cache.drawing, &[], None, thin, &[]);
+            self.views.clear_stack();
             self.paint_paper(&painter, view, pane);
             self.paint_dimensions_under_a_tool(&painter, view, pane, which, &cache.staged, base.units);
             let problem = self.symbol_in_view(ui, &response, &painter, view, pane, which, &cache.staged);
@@ -1495,7 +1562,15 @@ impl FamilyEditor {
             self.zoom_and_pan(ui, &response, which, view.scale);
             return problem;
         }
-        let c = self.views.cache.as_ref().filter(|c| c.which == which)?;
+        let free_selection = accepts_input && self.free_selection();
+        let primary_down = ui.input(|i| i.pointer.primary_down());
+        if !free_selection || (!primary_down && response.hover_pos().is_none()) {
+            self.views.clear_stack();
+        }
+        let Some(c) = self.views.cache.as_ref().filter(|c| c.which == which).cloned() else {
+            self.views.clear_stack();
+            return None;
+        };
         let view = c.view;
         let painter = ui.painter_at(pane);
         painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
@@ -1547,7 +1622,8 @@ impl FamilyEditor {
         let plane_under: Vec<Picked> = under.iter().map(|g| Picked::Plane(*g)).collect();
         let under_all: Vec<Picked> = line_under.iter().chain(&plane_under).copied().collect();
         // A chain stays while the pointer moves along it, and goes when it leaves, another view shows or a tool takes over.
-        let chain_ok = editable
+        let chain_ok = free_selection
+            && editable
             && self.views.modify.is_none()
             && self.views.drawing.is_none()
             && self.views.picking.is_none()
@@ -1565,13 +1641,24 @@ impl FamilyEditor {
                 self.views.chain_view = None;
             }
         }
-        if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::Tab)) {
+        // Tab can give a text field focus in this pass while the pointer is over the drawing.
+        let editing_text = ui.ctx().text_edit_focused() && ui.ctx().memory(|m| m.focused().is_some_and(|id| m.had_focus_last_frame(id)));
+        let tab = if accepts_input && response.hovered() && !editing_text {
+            ui.input(|i| {
+                i.events.iter().find_map(|event| match event {
+                    egui::Event::Key { key: egui::Key::Tab, pressed: true, modifiers, .. } => Some(modifiers.shift),
+                    _ => None,
+                })
+            })
+        } else {
+            None
+        };
+        if let Some(shift) = tab {
             ui.ctx().memory_mut(|m| {
                 if let Some(f) = m.focused() {
                     m.surrender_focus(f);
                 }
             });
-            let shift = ui.input(|i| i.modifiers.shift);
             if !chain_ok {
                 // A tool in hand keeps Tab; only planes on one another still step under it, as they always have.
                 if self.views.under.len() > 1 {
@@ -1584,23 +1671,14 @@ impl FamilyEditor {
                 } else {
                     self.views.chain_index = if shift { (self.views.chain_index + n - 1) % n } else { (self.views.chain_index + 1) % n };
                 }
-            } else if line_under.is_empty() {
-                // Only planes under the pointer: Tab steps through them as it always has.
-                if self.views.under.len() > 1 {
-                    self.views.cycle = (self.views.cycle + 1) % self.views.under.len();
-                }
-            } else {
+            } else if !line_under.is_empty() {
                 let line_lines = ref_line_chains(&self.lines);
                 let mut list = crate::chain::candidates3d(&line_under, 64, |_| line_lines.clone());
                 // Planes under the same pointer come after the lines: their chains and their singles.
                 let plane_lines = ref_plane_chains(&self.planes, &c.staged, which);
                 list.extend(crate::chain::candidates(&plane_under, 64, |_| plane_lines.clone()));
                 list.truncate(64);
-                if list.is_empty() {
-                    if self.views.under.len() > 1 {
-                        self.views.cycle = (self.views.cycle + 1) % self.views.under.len();
-                    }
-                } else {
+                if list.iter().any(|candidate| candidate.is_chain()) {
                     self.views.chain_index = if shift { list.len().saturating_sub(1) } else { 0 };
                     self.views.chain_candidates = list;
                     self.views.chain_active = true;
@@ -1641,7 +1719,7 @@ impl FamilyEditor {
                     _ => {}
                 }
             }
-        } else if editable && under.len() > 1 {
+        } else if editable && !free_selection && under.len() > 1 {
             for s in plane_strokes(&c.drawing, &c.staged, under[cycle % under.len()], pane.min) {
                 painter.line_segment(s, Stroke::new(2.0, PRESELECT));
             }
@@ -1989,11 +2067,6 @@ impl FamilyEditor {
         // click would pick it.
         let connector_marks = if editable { self.connector_marks() } else { Vec::new() };
         let project = |q: [f64; 3]| Some(screen(c.staged.to_view(which, q)));
-        self.connector_hover = response.hover_pos().and_then(|p| super::connector_marks::pick(&connector_marks, &project, p));
-        let lit = (PICKED, crate::style::canvas_pal().hover);
-        let chosen_connectors: Vec<usize> =
-            self.selection.items().iter().filter_map(|p| if let Picked::Connector(i) = p { Some(*i) } else { None }).collect();
-        super::connector_marks::paint(&painter, &connector_marks, &project, &chosen_connectors, self.connector_hover, lit);
         // The insertion point, where the planes that define the origin cross (O1).
         if let Some(at) = self.origin_mark() {
             super::origin_mark::paint(&painter, &project, at);
@@ -2006,8 +2079,18 @@ impl FamilyEditor {
             Some(f) if self.document.preview_visibility => fv::hidden_in(f, &values, Some(which), self.views.detail, c.staged.cut()),
             _ => Vec::new(),
         };
-        let hidden: Vec<bool> =
-            (0..self.forms.len()).map(|i| self.temp_hidden_form(i) || by_view.get(i).copied().unwrap_or(false)).collect();
+        let hidden: Vec<bool> = (0..self.forms.len())
+            .map(|i| {
+                self.temp_hidden_form(i)
+                    || by_view.get(i).copied().unwrap_or(false)
+                    || (self.document.preview_visibility
+                        && family
+                            .as_ref()
+                            .and_then(|f| f.forms.get(i))
+                            .and_then(|form| form.visible.as_ref())
+                            .is_some_and(|visible| crate::adaptive_editor::worth(visible, &values) == Some(0.0)))
+            })
+            .collect();
         let scene = family.as_ref().map(|f| super::select_box::Scene {
             family: f,
             values: &values,
@@ -2024,9 +2107,71 @@ impl FamilyEditor {
             by_face: self.selecting.by_face,
             drag_faces: self.selecting.drag_faces,
         });
+        let by_face = self.selecting.by_face;
+        let key_at = |at| StackKey::Drawing { which, at, pane, scene_key: c.key, by_face };
+        let preview_visibility = self.document.preview_visibility;
+        let geometry = || {
+            c.pick_geometry.get_or_init(|| {
+                let Some(f) = family.as_ref() else { return fv::PickGeometry::default() };
+                let ghosted = (!preview_visibility).then(|| super::ghosted(f, &values, &by_view)).flatten();
+                fv::PickGeometry::new(
+                    ghosted.as_ref().unwrap_or(f),
+                    &values,
+                    &c.staged,
+                    which,
+                    |part| !matches!(part, fv::Part::Form(i) if hidden.get(i).copied().unwrap_or(false)),
+                )
+            })
+        };
+        let candidates_at = |p| scene.as_ref().map(|s| s.stack(p, geometry())).unwrap_or_default();
+        if free_selection
+            && !primary_down
+            && !self.boxing()
+            && let Some(at) = response.hover_pos()
+        {
+            let key = key_at(at);
+            if !self.views.stack_matches(&key) {
+                self.views.set_stack(key, candidates_at(at));
+            }
+            if let Some(shift) = tab
+                && !self.views.chain_active
+            {
+                self.views.step_stack(shift);
+            }
+        }
+        let candidate = if free_selection && !self.views.chain_active { self.lit() } else { None };
+        let stepped = candidate.is_some() && self.views.stack_at != 0;
+        let click_candidate = |p| {
+            if self.views.stack_matches(&key_at(p)) {
+                return (candidate, stepped);
+            }
+            let hits = candidates_at(p);
+            if hits == self.views.stack { (candidate, stepped) } else { (hits.first().copied(), false) }
+        };
+        let interaction_at = (response.clicked() || response.double_clicked()).then(|| response.interact_pointer_pos()).flatten();
+        let press_at = response.drag_started_by(PointerButton::Primary).then(|| ui.input(|i| i.pointer.press_origin())).flatten();
+        let box_at = self.selection.box_click(ui, &response);
+        let interaction_hit = interaction_at.and_then(|p| click_candidate(p).0);
+        let (press_candidate, press_stepped) = press_at.map(click_candidate).unwrap_or_default();
+        let box_candidate = box_at.and_then(|p| click_candidate(p).0);
         if editable && let Some(scene) = scene.as_ref() {
             scene.paint_selected(&painter, self.selection.items());
+            if !primary_down
+                && !self.boxing()
+                && let Some(p) = candidate.filter(|p| !self.selection.contains(*p))
+            {
+                scene.paint_lit(&painter, p, geometry());
+            }
         }
+        self.connector_hover = match candidate {
+            Some(Picked::Connector(i)) if !primary_down => Some(i),
+            _ if !free_selection => response.hover_pos().and_then(|p| super::connector_marks::pick(&connector_marks, &project, p)),
+            _ => None,
+        };
+        let lit = (PICKED, crate::style::canvas_pal().hover);
+        let chosen_connectors: Vec<_> =
+            self.selection.items().iter().filter_map(|p| if let Picked::Connector(i) = p { Some(*i) } else { None }).collect();
+        super::connector_marks::paint(&painter, &connector_marks, &project, &chosen_connectors, self.connector_hover, lit);
         // An annotation symbol selected: its grips, which the plan's clicks drag.
         if editable
             && annotation
@@ -2428,16 +2573,18 @@ impl FamilyEditor {
         let mut paste_at: Option<P2> = None;
         let mut clicked_any = false;
         // A double click on a form sketches it again, as Edit Extrusion or Edit Revolve does (F5).
-        let edit = (editable
-            && response.double_clicked()
-            && self.views.measuring.is_none()
-            && self.views.drawing.is_none()
-            && self.views.picking.is_none()
-            && self.views.modify.is_none()
-            && self.views.pasting.is_none())
-        .then(|| response.interact_pointer_pos())
-        .flatten()
-        .and_then(|p| scene.as_ref().and_then(|s| s.form_hit(at_view(p))));
+        let edit = interaction_at.filter(|_| response.double_clicked()).and_then(|at| {
+            if free_selection {
+                match interaction_hit {
+                    Some(Picked::Form(i)) => Some(i),
+                    _ => None,
+                }
+            } else if accepts_input && self.boxing() {
+                scene.as_ref()?.form_hit(at_view(at))
+            } else {
+                None
+            }
+        });
         // A double click on a text in one of the family's text types writes it where it is, as a note is (`writing.rs`).
         let write = (editable
             && annotation
@@ -2451,7 +2598,7 @@ impl FamilyEditor {
         .map(|(i, _)| i)
         .filter(|i| self.writable(*i) || self.is_label(*i));
         // A box let go where it began (a slow or a shaky click, which egui calls a drag) is the click there (FE-20).
-        let box_click = self.selection.box_click(ui, &response);
+        let box_click = box_at;
         // An adaptive family's views only show it: its tools are in {3D}.
         if editable
             && (response.clicked() || box_click.is_some())
@@ -2557,9 +2704,11 @@ impl FamilyEditor {
                         .to_string());
                     }
                 }
-            } else if on_handle(p) {
-                // A click on a handle, with no drag: the selection stays.
-            } else if let Some(hit) = dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, p, &on_screen) {
+            } else if on_handle(p) || (stepped && grips.iter().any(|(_, at)| at.distance(p) <= super::pivot::REACH)) {
+                // Leave a shape handle or grip ready to drag its selected element.
+            } else if let Some(hit) = dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, p, &on_screen)
+                .filter(|hit| !matches!(hit, Clicked::Select(_)) || !free_selection)
+            {
                 let lengths = match &hit {
                     Clicked::Lock(g, _) => marks
                         .iter()
@@ -2569,8 +2718,13 @@ impl FamilyEditor {
                     _ => Vec::new(),
                 };
                 on_dims = Some((hit, lengths));
-            } else if annotation && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
+            } else if annotation
+                && !stepped
+                && let Some((i, _)) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9))
+            {
                 select = Some(Some(Picked::Symbol(i)));
+            } else if free_selection && !self.views.chain_active {
+                select = Some(if box_click.is_some() { box_candidate } else { interaction_hit });
             } else if let Some(i) = super::connector_marks::pick(&connector_marks, &project, p) {
                 select = Some(Some(Picked::Connector(i)));
             } else if let Some(i) = scene.as_ref().and_then(|s| s.nested_face(q)) {
@@ -2597,7 +2751,8 @@ impl FamilyEditor {
         let chosen: Vec<Picked> = self.selection.items().to_vec();
         // What a press at `p` is on that a drag moves: a dimension's line, else what a click there selects (and the box
         // doesn't begin on, `Scene::under`), or a selected symbol's strokes; never a handle, a grip or a padlock.
-        let tools_free = editable
+        let tools_free = accepts_input
+            && editable
             && self.views.measuring.is_none()
             && self.views.drawing.is_none()
             && self.views.picking.is_none()
@@ -2640,13 +2795,20 @@ impl FamilyEditor {
                 return None;
             }
             match dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, p, &on_screen) {
-                Some(Clicked::Select(g)) => return Some(Picked::Dimension(g)),
+                Some(Clicked::Select(g)) if !free_selection => return Some(Picked::Dimension(g)),
+                Some(Clicked::Select(_)) => {}
                 Some(_) => return None,
                 None => {}
             }
             let s = scene.as_ref()?;
-            let hit = s.hit(p, pick_plane(p), &chosen)?;
-            (matches!(hit, Picked::Symbol(_)) || s.under(p, &chosen)).then_some(hit)
+            let hit = if free_selection && !self.views.chain_active {
+                (if Some(p) == press_at { press_candidate } else { candidate })
+                    .or_else(|| s.hit(p, pick_plane(p), &chosen).filter(|hit| chosen.contains(hit)))?
+            } else {
+                s.hit(p, pick_plane(p), &chosen)?
+            };
+            let takes_face = if Some(p) == press_at { press_stepped } else { stepped };
+            (takes_face || matches!(hit, Picked::Symbol(_) | Picked::Dimension(_)) || s.under(p, &chosen)).then_some(hit)
         };
         self.views.over_selected =
             !self.selection.is_empty() && response.hover_pos().and_then(press_hit).is_some_and(|h| self.selection.contains(h));
@@ -2670,7 +2832,8 @@ impl FamilyEditor {
         };
         // A drag from nothing a click would select, nor a handle, a grip or a padlock, with no tool in hand: a selection box,
         // a window left to right, a crossing right to left; Ctrl adds what it takes, Shift takes it away (FE-1).
-        let free = editable
+        let free = accepts_input
+            && editable
             && pressed.is_none()
             && self.views.measuring.is_none()
             && self.views.drawing.is_none()
@@ -2798,7 +2961,8 @@ impl FamilyEditor {
             {
                 // A plane its pivot holds turns by its grip, never slides.
                 let own = self.selected_plane().filter(|g| self.planes.iter().any(|q| q.guid == *g && !q.datum() && q.pivot.is_none()));
-                match own.filter(|g| pick_plane(p) == Some(*g)) {
+                let target = if free_selection { pressed } else { pick_plane(p).map(Picked::Plane) };
+                match own.filter(|g| target == Some(Picked::Plane(*g))) {
                     Some(_) => {
                         let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
                         self.views.drag = Some((base, view));

@@ -876,8 +876,8 @@ In a family that isn't adaptive, a click selects a form (`views::form_at`: the o
 Properties and contextual tab as T11's) or a plane (Properties: its name, read-only for a datum; "Modify | Reference Planes",
 whose Delete takes away a plane of the family's own unless something is drawn on it). Planes may lie on one another (F10c: a
 window's Sill on Ref. Level, as Revit's window template has it): each is drawn, and where the pointer is over several
-(`Views::under`, each once, nearest first) the one a click takes is lit and Tab steps to the next, as Revit's Tab does, for
-selecting, Aligned Dimension, Align, Pick Lines and the Work Plane dialog's Pick alike; Ref. Level is picked by its level. The
+(`Views::under`, each once, nearest first), Tab also steps through them during Aligned Dimension, Align, Pick Lines and
+the Work Plane dialog's Pick. Ref. Level is picked by its level. The
 app's Tab hook leaves Tab to the family document while it is open. The blank window (File > New > Family… > Window) has Sill: a
 plane on Ref. Level seen edge on in the elevations, Align-locked to it, so a Height dimensioned from it moves its head alone (a
 window's axes rise from its sill, so the sill's plane and Ref. Level are one; without the lock the least-change solve would
@@ -886,6 +886,14 @@ selected plane's trace drawn heavier. The outline is the form's own edges as the
 edge between a face toward the eye and one not, and each crease between two faces toward it, where no face of the form lies in
 front of it: an L's notch, a hole seen from above, a Blend's top, and an elevation's real silhouette; it is picked and boxed by
 them too, FE-20). A plane of the family's own, selected, moves square to itself by a drag; a datum doesn't.
+
+With the selection tool active, hover overlapping elements in a floor plan, ceiling plan, elevation or {3D} view.
+Tab advances through the candidates and Shift+Tab goes back, wrapping at either end. The status bar shows the highlighted
+candidate's name. Click to select it with the usual selection modifiers. In 2D, a drag after cycling moves the highlighted
+candidate, including a form selected through another form. A double-click opens a form's sketch when that form is highlighted.
+In 2D, Select Elements by Face controls whether a form's face enters the cycle. The active drawing and reference tools
+keep their own picking behavior.
+
 Reference Plane (RP, the Create tab's Datum) draws one by two clicks: in plan upright (`up` the vertical), in an elevation
 `up` the way it looks, so its normal lies in the elevation's plane (`views::new_plane`); it has no name, is Weak, and is a step
 of the document's history (`Draft` keeps the planes). Work Plane on the Create tab: each view has its own work plane for the

@@ -456,6 +456,25 @@ fn on_arc(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
     })
 }
 
+/// Whether a click selects this dimension by its line, offset text or angular arc.
+fn on_dimension(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
+    if m.alignment {
+        return false;
+    }
+    if m.kind == DimKind::Angular {
+        return on_arc(m, p, screen);
+    }
+    let (Some(&first), Some(&last)) = (m.points.first(), m.points.last()) else { return false };
+    let (a, b) = (screen(first), screen(last));
+    let up = -down(a, b);
+    off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR
+}
+
+/// Selectable dimensions under the pointer, in the same mark order as a click.
+pub(super) fn selectable_at(marks: &[DimMark], dims: &[FamilyDimension], p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> Vec<Guid> {
+    marks.iter().filter(|m| on_dimension(m, p, screen)).filter_map(|m| dims.get(m.index).map(|d| d.guid)).collect()
+}
+
 /// What a click at `p` on the dimensions does, before anything else in the view takes it: a padlock or the EQ toggle of the
 /// selected one, an Align lock's padlock, Align's padlock waiting, or a dimension (its line or its text).
 pub(super) fn clicked(
@@ -487,21 +506,7 @@ pub(super) fn clicked(
             return guid(m).map(Clicked::Unlock);
         }
     }
-    for m in marks.iter().filter(|m| !m.alignment) {
-        if m.kind == DimKind::Angular {
-            if on_arc(m, p, screen) {
-                return guid(m).map(Clicked::Select);
-            }
-            continue;
-        }
-        let pts: Vec<Pos2> = m.points.iter().map(|q| screen(*q)).collect();
-        let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else { continue };
-        let up = -down(a, b);
-        if off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR {
-            return guid(m).map(Clicked::Select);
-        }
-    }
-    None
+    marks.iter().find(|m| on_dimension(m, p, screen)).and_then(guid).map(Clicked::Select)
 }
 
 /// The references of `flexed` view `which` sees edge on besides its planes, each as the segment it is drawn as (the view's

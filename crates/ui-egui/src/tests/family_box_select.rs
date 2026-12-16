@@ -346,7 +346,7 @@ fn what_went_while_another_tab_was_in_front_goes_from_the_selection() {
 }
 
 /// Every line segment the last frame painted, with its colour.
-fn painted_lines(h: &Harness<BimApp>) -> Vec<(Pos2, Pos2, egui::Color32)> {
+pub(super) fn painted_lines(h: &Harness<BimApp>) -> Vec<(Pos2, Pos2, egui::Color32)> {
     fn walk(s: &egui::Shape, out: &mut Vec<(Pos2, Pos2, egui::Color32)>) {
         match s {
             egui::Shape::LineSegment { points, stroke } => out.push((points[0], points[1], stroke.color)),
@@ -372,7 +372,7 @@ fn painted_lines(h: &Harness<BimApp>) -> Vec<(Pos2, Pos2, egui::Color32)> {
 }
 
 /// How far `p` is from segment `a`-`b`, in points.
-fn near_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+pub(super) fn near_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
     (a + ab * t).distance(p)
