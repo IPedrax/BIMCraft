@@ -2618,6 +2618,7 @@ impl BimApp {
         // Views picked in the Project Browser, one or several, that aren't the view on screen: what they share or their
         // own parameters. The view on screen keeps its full Properties (Graphics, view type and all).
         if self.selection.is_empty()
+            && self.browser_focus
             && !self.browser_picked.is_empty()
             && !(self.browser_picked.len() == 1 && self.browser_picked_shows_active())
         {
