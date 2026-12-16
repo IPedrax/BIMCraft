@@ -827,9 +827,9 @@ impl BimApp {
     /// Opens the folder where the scripts are, so one can be added, renamed or removed by hand.
     fn open_scripts_folder(&mut self) {
         if let Some(dir) = self.pyaddins.store.as_ref().map(|s| s.dir.clone())
-            && let Err(e) = bimcraft_pyaddins::folder::show(&dir)
+            && let Err(e) = crate::platform::open_folder(&dir)
         {
-            self.status = Status { text: e, error: true, folders: Vec::new() };
+            self.status = Status { text: e, error: true, folders: Vec::new() }.with_folder(dir);
         }
     }
 
@@ -848,7 +848,13 @@ impl BimApp {
             };
             return;
         };
-        let shown = store.scripts_dir().display().to_string();
+        self.adopt_scripts_folder(store);
+    }
+
+    /// Makes `store` the window's PyAddins folder, forgets what belonged to the old one, and says where the scripts are kept.
+    pub(crate) fn adopt_scripts_folder(&mut self, store: Store) {
+        let folder = store.scripts_dir();
+        let shown = folder.display().to_string();
         // What was open, typed or read belongs to the old folder.
         self.pyaddins.open = None;
         self.pyaddins.forms.clear();
@@ -856,7 +862,7 @@ impl BimApp {
         self.pyaddins.selected_button = None;
         self.pyaddins.python = None;
         self.use_pyaddins(store);
-        self.status = Status { text: tf("Scripts are now kept in {}", &[&shown]), error: false, folders: Vec::new() };
+        self.status = Status { text: tf("Scripts are now kept in {}", &[&shown]), error: false, folders: Vec::new() }.with_folder(folder);
     }
 
     /// Takes the button `label` off the ribbon: the ribbon's own menu and a script's Delete Button do the same, and say so

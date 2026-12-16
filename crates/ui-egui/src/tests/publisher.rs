@@ -77,6 +77,7 @@ fn a_publishing_set_is_made_by_clicks_saved_and_published() {
     press(&mut h, "Publish");
     until(&mut h, |a| !a.exporting());
     assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(h.state().status.folders, vec![dir.clone()], "the root folder published to is a link");
     h.run();
     let time = h.state().session.model.publish_sets["Issue"].folders[0].entries[0].last_export.as_ref().unwrap();
     assert!(time.ended_ms >= time.started_ms);
@@ -84,6 +85,9 @@ fn a_publishing_set_is_made_by_clicks_saved_and_published() {
     assert!(dir.join("PDF").join("Level 1.pdf").is_file(), "{}", h.state().status.text);
     let written = std::fs::read_dir(dir.join("PDF")).unwrap().count();
     assert_eq!(written, 2, "the plan as PDF and as its other format");
+    crate::platform::clear_opened_folders();
+    click_status_text(&mut h, &dir.display().to_string());
+    assert_eq!(crate::platform::opened_folders(), vec![dir.clone()]);
     let _ = std::fs::remove_dir_all(dir);
 }
 
