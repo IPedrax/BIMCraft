@@ -170,7 +170,7 @@ impl BimApp {
             }
             Err(e) => {
                 self.temporary.remove(&self.sheet);
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 base
             }
         }
@@ -214,11 +214,11 @@ impl BimApp {
         let elements: BTreeSet<Id> =
             self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::draws(&m, e))).collect();
         if self.graphic_view().is_none() {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return None;
         }
         if elements.is_empty() {
-            self.status = Status { text: t("select what to hide or isolate first").into(), error: true };
+            self.status = Status { text: t("select what to hide or isolate first").into(), error: true, folders: Vec::new() };
             return None;
         }
         let categories = elements.iter().filter_map(|id| m.elements.get(id)).map(|e| graphics::category_of(&m, e)).collect();
@@ -318,7 +318,10 @@ impl BimApp {
                         Some(n) => {
                             self.run("scale", json!({"view": view, "scale": n}));
                         }
-                        None => self.status = Status { text: tf("`{}` is not a scale", &[self.scale_text.trim()]), error: true },
+                        None => {
+                            self.status =
+                                Status { text: tf("`{}` is not a scale", &[self.scale_text.trim()]), error: true, folders: Vec::new() }
+                        }
                     }
                     ui.close();
                 }
@@ -344,7 +347,11 @@ impl BimApp {
             let view = self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id));
             self.run("visual_style", json!({"view": view, "style": style.name()}));
         } else {
-            self.status = Status { text: t("visual styles are for the 3D view: open it from the Project Browser").into(), error: true };
+            self.status = Status {
+                text: t("visual styles are for the 3D view: open it from the Project Browser").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
     }
 

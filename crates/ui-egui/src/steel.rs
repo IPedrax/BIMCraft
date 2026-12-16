@@ -510,7 +510,8 @@ impl BimApp {
                         let mut p = p;
                         p["path"] = json!(path.to_string_lossy());
                         if app.run(cmd, p).is_some() {
-                            app.status = Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false };
+                            app.status =
+                                Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false, folders: Vec::new() };
                         }
                     });
                 }
@@ -527,7 +528,7 @@ impl BimApp {
                     if let Some(id) = made.first().and_then(|m| m["id"].as_u64()) {
                         self.open_sheet(Sheet::Table(id));
                     }
-                    self.status = Status { text: t("Made the Materials Summary.").into(), error: false };
+                    self.status = Status { text: t("Made the Materials Summary.").into(), error: false, folders: Vec::new() };
                     keep = false;
                 }
                 Err(e) => d.error = e,
@@ -550,7 +551,8 @@ impl BimApp {
                     if let Some(id) = made.first().and_then(|m| m["id"].as_u64()) {
                         self.open_sheet(Sheet::Table(id));
                     }
-                    self.status = Status { text: t("Made the Steel List and the Steel Summary.").into(), error: false };
+                    self.status =
+                        Status { text: t("Made the Steel List and the Steel Summary.").into(), error: false, folders: Vec::new() };
                     keep = false;
                 }
                 Err(e) => d.error = e,

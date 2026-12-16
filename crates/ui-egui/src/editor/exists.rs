@@ -313,7 +313,7 @@ impl BimApp {
         let name = match named {
             Ok(r) => r["name"].as_str().unwrap_or_default().to_string(),
             Err(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 return;
             }
         };
@@ -518,8 +518,11 @@ impl BimApp {
 
     /// A load whose family document was closed before it finished: said in the status bar, nothing loaded anywhere.
     pub(super) fn document_closed(&mut self) {
-        self.status =
-            Status { text: t("The family document was closed before the load finished: nothing was loaded.").to_string(), error: true };
+        self.status = Status {
+            text: t("The family document was closed before the load finished: nothing was loaded.").to_string(),
+            error: true,
+            folders: Vec::new(),
+        };
     }
 }
 

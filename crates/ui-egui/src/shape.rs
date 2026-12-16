@@ -262,7 +262,7 @@ impl BimApp {
         let (typed, what) = if self.shape_along { (&self.shape_offset, "an offset") } else { (&self.shape_z, "an elevation") };
         if !typed.trim().is_empty() {
             let Some(v) = m.units.parse(typed) else {
-                self.status = Status { text: tf("add point: `{}` is not {}", &[typed, what]), error: true };
+                self.status = Status { text: tf("add point: `{}` is not {}", &[typed, what]), error: true, folders: Vec::new() };
                 return;
             };
             if self.shape_along {
@@ -300,7 +300,7 @@ impl BimApp {
             } else {
                 tf("modify sub elements: `{}` is not an elevation", &[typed])
             };
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         };
         let picked = picked(&f);
@@ -433,7 +433,7 @@ impl BimApp {
     /// The Options Bar's Elevation typed, Enter: each point of the selection to it, an edge's both ends.
     pub(crate) fn shape_apply(&mut self) {
         if self.shape_picked.is_empty() {
-            self.status = Status { text: t("select a point, a corner or an edge first").into(), error: true };
+            self.status = Status { text: t("select a point, a corner or an edge first").into(), error: true, folders: Vec::new() };
             return;
         }
         let ends: Vec<P2> = self.shape_picked.iter().flat_map(|s| s.ends()).collect();

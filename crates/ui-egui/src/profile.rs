@@ -123,6 +123,7 @@ impl BimApp {
         self.status = crate::Status {
             text: t("Edit Profile: sketch the wall's outline, and any holes, on its face; then Finish Edit Mode").into(),
             error: false,
+            folders: Vec::new(),
         };
     }
 
@@ -156,7 +157,7 @@ impl BimApp {
             self.open_sheet(sheet);
             self.sketch_profile(d.wall);
             if self.sketch.is_none() {
-                self.status = crate::Status { text: tf("Couldn't sketch the profile in {}", &[&name]), error: true };
+                self.status = crate::Status { text: tf("Couldn't sketch the profile in {}", &[&name]), error: true, folders: Vec::new() };
             }
             return;
         }

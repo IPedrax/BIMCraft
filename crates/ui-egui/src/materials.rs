@@ -1091,7 +1091,7 @@ impl BimApp {
         }
         if let Some(text) = asked.wrong {
             d.error = Some(text.clone());
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
         }
         if let Some((name, on)) = asked.star {
             let p = self.favorite_params(if on { "save" } else { "delete" }, "material", &name);

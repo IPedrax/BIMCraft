@@ -211,7 +211,8 @@ impl BimApp {
     pub(super) fn edit_click(&mut self, point: Option<EditPoint>, hit: Option<(Id, P3)>) {
         let point = point.map(|e| (e.at, e.plane));
         let need = |app: &mut BimApp| {
-            app.status = Status { text: t("Point at the model, or at a level's plane, to take a point.").into(), error: true };
+            app.status =
+                Status { text: t("Point at the model, or at a level's plane, to take a point.").into(), error: true, folders: Vec::new() };
         };
         match self.tool.clone() {
             Tool::Level => match point {
@@ -219,8 +220,11 @@ impl BimApp {
                     if self.run("level", json!({"elevation": q[2]})).is_some() {
                         let made = self.session.model.levels().into_iter().find(|(_, l)| l.elevation == q[2]);
                         if let Some((_, l)) = made {
-                            self.status =
-                                Status { text: tf("{} made at {}", &[&l.name, &self.session.model.with_unit(q[2])]), error: false };
+                            self.status = Status {
+                                text: tf("{} made at {}", &[&l.name, &self.session.model.with_unit(q[2])]),
+                                error: false,
+                                folders: Vec::new(),
+                            };
                         }
                     }
                 }
@@ -230,14 +234,17 @@ impl BimApp {
                 let axis = hit.and_then(|(id, at)| crate::canvas::nearest_line(&self.session.model, id, P2(at[0], at[1])));
                 match axis {
                     Some(axis) => self.reflect(axis),
-                    None => self.status = Status { text: t("Pick a line, a wall or a grid to mirror about.").into(), error: true },
+                    None => {
+                        self.status =
+                            Status { text: t("Pick a line, a wall or a grid to mirror about.").into(), error: true, folders: Vec::new() }
+                    }
                 }
             }
             tool => {
                 let Some((q, plane)) = point else { return need(self) };
                 let at = P2(q[0], q[1]);
                 if self.selection.is_empty() {
-                    self.status = Status { text: t("Select what to change first.").into(), error: true };
+                    self.status = Status { text: t("Select what to change first.").into(), error: true, folders: Vec::new() };
                     return;
                 }
                 match tool {

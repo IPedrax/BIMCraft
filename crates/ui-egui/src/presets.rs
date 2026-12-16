@@ -198,6 +198,7 @@ impl BimApp {
                 self.status = crate::Status {
                     text: t("No preset is selected: choose one in Project scale to keep the layout").to_string(),
                     error: false,
+                    folders: Vec::new(),
                 };
             }
         }

@@ -403,8 +403,11 @@ impl BimApp {
     /// A click at `at` on screen while sketching in the 3D view, as the plan takes one at the point of the plane under it.
     fn sketch3d_click(&mut self, m: &Model, plane: &Plane, at: Pos2, under: Option<Id>, mods: egui::Modifiers) {
         let Some(raw) = plane.at(at) else {
-            self.status =
-                Status { text: crate::lang::t("The view is edge-on to the sketch's plane: turn it to pick on it.").into(), error: true };
+            self.status = Status {
+                text: crate::lang::t("The view is edge-on to the sketch's plane: turn it to pick on it.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         if self.outline_pending && (mods.ctrl || mods.command) {
@@ -453,7 +456,7 @@ impl BimApp {
                 self.sketch_modify(p, raw, reach);
             }
             Tool::Align(_) => {
-                self.status = Status { text: crate::lang::t(ALIGN).into(), error: true };
+                self.status = Status { text: crate::lang::t(ALIGN).into(), error: true, folders: Vec::new() };
             }
             _ => {}
         }

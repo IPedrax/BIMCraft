@@ -252,7 +252,7 @@ fn main() -> ExitCode {
         problem = Some(e);
     }
     if let Some(text) = problem {
-        app.status = Status { text, error: true };
+        app.status = Status { text, error: true, folders: Vec::new() };
     }
     // On Windows and Linux the window draws its own title bar (the app bar), unless the settings ask for the system's; macOS
     // keeps its own.

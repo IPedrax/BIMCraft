@@ -307,7 +307,7 @@ impl BimApp {
                         card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
-                        self.status = Status { text: error, error: true };
+                        self.status = Status { text: error, error: true, folders: Vec::new() };
                     }
                     ui.painter_at(rect).rect_filled(rect, 0.0, color(render::PAPER));
                     self.nav_bar(ui, rect, id);
@@ -493,7 +493,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -568,7 +568,7 @@ impl BimApp {
                 card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
-                self.status = Status { text: error, error: true };
+                self.status = Status { text: error, error: true, folders: Vec::new() };
             }
             if self.cut.ground != ground || self.cut.grid_background != grid_background {
                 self.cut.upload(ui.ctx(), ground, grid_background);
@@ -830,14 +830,17 @@ impl BimApp {
             (Some(q), Tool::Paste) => self.paste_at(id, at(q)),
             (Some(q), Tool::PickLevel) => match pick_level(&d, q) {
                 Some(l) => self.paste_on_level(l),
-                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true },
+                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true, folders: Vec::new() },
             },
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
             (Some(_), _) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             (None, _) => {}
         }

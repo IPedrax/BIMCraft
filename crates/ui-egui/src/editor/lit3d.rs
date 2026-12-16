@@ -381,13 +381,13 @@ impl BimApp {
         let parts: Vec<Part> = ed.selected_3d().into_iter().filter_map(|l| if let Lit::Part(p) = l { Some(p) } else { None }).collect();
         // Nothing selected: the box goes. Something selected that isn't a form or a nested instance (a reference plane, a
         // dimension): the box, if there is one, stays as it was.
-        let said = |text: &str| Status { text: format!("{text} {}", t("The box is unchanged.")), error: true };
+        let said = |text: &str| Status { text: format!("{text} {}", t("The box is unchanged.")), error: true, folders: Vec::new() };
         if parts.is_empty() {
             if chosen {
                 self.status = said(t("Selection Box boxes forms and nested instances:"));
             } else if ed.views.kept.section_box.take().is_none() {
                 let text = t("Selection Box: select the forms or nested instances to box first").to_string();
-                self.status = Status { text, error: false };
+                self.status = Status { text, error: false, folders: Vec::new() };
             }
             return;
         }

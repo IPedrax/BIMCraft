@@ -3042,7 +3042,7 @@ impl BimApp {
                 Some(view) => self.underlay_dialog = Some(view),
                 None => {
                     let text = t("Underlay Settings is for a plan, a section or an elevation").to_string();
-                    self.status = crate::Status { text, error: true };
+                    self.status = crate::Status { text, error: true, folders: Vec::new() };
                 }
             },
             "Project Units" => {

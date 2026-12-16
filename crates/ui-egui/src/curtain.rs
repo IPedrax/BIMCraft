@@ -750,7 +750,7 @@ impl BimApp {
     /// A click with Add/Remove Segments, where it's aiming: taken off if it's there, put back if it isn't.
     pub(crate) fn curtain_segment_click(&mut self) {
         let Some((wall, at)) = self.curtain_segment_hover else {
-            self.status = Status { text: t("click on a grid line of the curtain wall").into(), error: true };
+            self.status = Status { text: t("click on a grid line of the curtain wall").into(), error: true, folders: Vec::new() };
             return;
         };
         let m = &self.session.model;
@@ -820,7 +820,7 @@ impl BimApp {
             Some((wall, at, way)) => {
                 self.run("curtain_grid", json!({"wall": wall, "way": way_word(way), "at": at}));
             }
-            None => self.status = Status { text: t("click on the curtain wall").into(), error: true },
+            None => self.status = Status { text: t("click on the curtain wall").into(), error: true, folders: Vec::new() },
         }
     }
 
@@ -858,7 +858,11 @@ impl BimApp {
     pub(crate) fn move_grid_on_plan(&mut self, from: P2, to: P2) {
         let Some((id, at)) = self.curtain_grid_moving() else { return };
         if matches!(at, Address::HorizontalGrid { .. }) {
-            self.status = Status { text: t("a horizontal grid moves in a section, an elevation or the 3D view").into(), error: true };
+            self.status = Status {
+                text: t("a horizontal grid moves in a section, an elevation or the 3D view").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let Some(w) = self.session.model.wall(id) else { return };

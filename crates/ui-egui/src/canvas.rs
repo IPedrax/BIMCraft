@@ -2710,7 +2710,7 @@ impl BimApp {
             sk.chain_tab(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale, shift_tab);
             let n = sk.chain_length();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, sk.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, sk.chain_truncated()), error: false, folders: Vec::new() };
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -2783,9 +2783,10 @@ impl BimApp {
                 if let Some(candidate) = c.chain_candidates.get(c.chain_index) {
                     if candidate.is_chain() {
                         let n = candidate.members().len();
-                        self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false };
+                        self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false, folders: Vec::new() };
                     } else {
-                        self.status = Status { text: crate::chain::element_status(&model, candidate.seed()), error: false };
+                        self.status =
+                            Status { text: crate::chain::element_status(&model, candidate.seed()), error: false, folders: Vec::new() };
                     }
                 }
             } else {
@@ -3980,13 +3981,20 @@ impl BimApp {
             return;
         }
         if let Tool::CurtainSegment { .. } = self.tool {
-            self.status = Status { text: t("a segment is picked in a section, an elevation or the 3D view").into(), error: true };
+            self.status = Status {
+                text: t("a segment is picked in a section, an elevation or the 3D view").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         if let Tool::CurtainGrid { way, .. } = self.tool {
             if way == bimcraft_core::curtain::GridWay::Horizontal {
-                self.status =
-                    Status { text: t("a horizontal grid is placed in a section, an elevation or the 3D view").into(), error: true };
+                self.status = Status {
+                    text: t("a horizontal grid is placed in a section, an elevation or the 3D view").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
             } else {
                 self.curtain_grid_click();
             }
@@ -4068,6 +4076,7 @@ impl BimApp {
                     self.status = Status {
                         text: t("Click a straight wall, a line or a slab's edge for the elevation to look at.").into(),
                         error: false,
+                        folders: Vec::new(),
                     }
                 }
             },
@@ -4089,7 +4098,7 @@ impl BimApp {
                         }
                         self.run("wall_by_face", p);
                     }
-                    None => self.status = Status { text: t("Pick Faces: click a face of a mass").into(), error: true },
+                    None => self.status = Status { text: t("Pick Faces: click a face of a mass").into(), error: true, folders: Vec::new() },
                 }
             }
             Tool::Wall(_)
@@ -4228,7 +4237,10 @@ impl BimApp {
                         Some(d) => {
                             self.run("offset", json!({"id": id, "distance": d, "toward": point(v.mm(at)), "copy": self.offset_copy}));
                         }
-                        None => self.status = Status { text: tf("offset: `{}` is not a distance", &[&self.offset]), error: true },
+                        None => {
+                            self.status =
+                                Status { text: tf("offset: `{}` is not a distance", &[&self.offset]), error: true, folders: Vec::new() }
+                        }
                     }
                 } else if let Some(id) = hovered
                     && let Some(by) = self.offset_by(m, id, v.mm(at))
@@ -4357,7 +4369,8 @@ impl BimApp {
                 self.paste_at(key, p)
             }
             Tool::PickLevel => {
-                self.status = Status { text: t("click a level line in a section or an elevation").into(), error: true };
+                self.status =
+                    Status { text: t("click a level line in a section or an elevation").into(), error: true, folders: Vec::new() };
             }
             &Tool::RepeatingDetail(start) => {
                 let p = self.snap_point(m, level, v, at, start.as_slice(), mods.shift);
@@ -4477,7 +4490,7 @@ impl BimApp {
                         Vec::new()
                     }
                     (_, Err(e)) => {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                         pts.truncate(1);
                         pts
                     }
@@ -4562,7 +4575,7 @@ impl BimApp {
                         }
                     }
                     Err(e) => {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                         self.tool = Tool::ExtrusionRoof(Vec::new());
                     }
                 }
@@ -4587,6 +4600,7 @@ impl BimApp {
                         self.status = Status {
                             text: tf("dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers", &what),
                             error: true,
+                            folders: Vec::new(),
                         };
                     }
                 }
@@ -4604,7 +4618,7 @@ impl BimApp {
                             let gables: Vec<usize> = up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i).collect();
                             self.run("modify", json!({"id": id, "gables": gables, "gable": false}));
                         }
-                        Err(e) => self.status = Status { text: e, error: true },
+                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                     }
                 }
             }
@@ -4668,7 +4682,8 @@ impl BimApp {
                         }
                     }
                     (Some(_), _, None) => {
-                        self.status = Status { text: tf("slope arrow: `{}` is not a slope", &[&self.floor_slope]), error: true };
+                        self.status =
+                            Status { text: tf("slope arrow: `{}` is not a slope", &[&self.floor_slope]), error: true, folders: Vec::new() };
                     }
                     _ => {}
                 }
@@ -5018,7 +5033,7 @@ impl BimApp {
                 params["railings"] = json!(self.railings);
                 self.run("ramp", params);
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
         self.ramp_kinds.clear();
     }
@@ -5038,7 +5053,7 @@ impl BimApp {
                 params["railings"] = json!(self.railings);
                 self.run("stair", params);
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
         self.stair_kinds.clear();
     }
@@ -5054,7 +5069,7 @@ impl BimApp {
                 params["railings"] = json!(false);
                 self.run("stair", params);
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -5209,7 +5224,7 @@ impl BimApp {
                 q["level"] = json!(level);
                 self.run("mass", q);
             }
-            Err(e) => self.status = Status { text: tf("mass: {}", &[&e]), error: true },
+            Err(e) => self.status = Status { text: tf("mass: {}", &[&e]), error: true, folders: Vec::new() },
         }
         self.canvas.guides_reset();
     }
@@ -5222,7 +5237,8 @@ impl BimApp {
             Some((v, arrow)) if self.note_leader && v == view => Some(arrow),
             _ if self.note_leader => {
                 self.note_arrow = Some((view, at));
-                self.status = Status { text: t("Click where the note goes: its top left corner.").into(), error: false };
+                self.status =
+                    Status { text: t("Click where the note goes: its top left corner.").into(), error: false, folders: Vec::new() };
                 return;
             }
             _ => None,
@@ -5304,7 +5320,7 @@ impl BimApp {
                     self.drawing.align_reference = None;
                 }
             }
-            Err(e) => self.status = Status { text: t(&e).into(), error: true },
+            Err(e) => self.status = Status { text: t(&e).into(), error: true, folders: Vec::new() },
         }
     }
 
@@ -5313,11 +5329,11 @@ impl BimApp {
     fn offset_by(&mut self, m: &Model, id: Id, p: P2) -> Option<P2> {
         let w = m.wall(id)?;
         if w.arc != 0.0 {
-            self.status = Status { text: t("offset: it offsets straight walls").into(), error: true };
+            self.status = Status { text: t("offset: it offsets straight walls").into(), error: true, folders: Vec::new() };
             return None;
         }
         let Some(d) = m.units.parse(&self.offset).filter(|d| *d > 0.0) else {
-            self.status = Status { text: tf("offset: `{}` is not a distance", &[&self.offset]), error: true };
+            self.status = Status { text: tf("offset: `{}` is not a distance", &[&self.offset]), error: true, folders: Vec::new() };
             return None;
         };
         let n = (w.end - w.start).unit().perp();
@@ -5491,11 +5507,11 @@ impl BimApp {
         let end = self.typed_end(&points, at);
         self.clear_typed();
         if !len.is_empty() && self.session.model.units.parse(&len).is_none_or(|l| !(l.is_finite() && l > 0.0 && l <= MAX_COORD)) {
-            self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true };
+            self.status = Status { text: tf("`{}` is not a length", &[&len]), error: true, folders: Vec::new() };
             return;
         }
         if !ang.is_empty() && parse_angle(&ang).is_none() {
-            self.status = Status { text: tf("`{}` is not an angle", &[&ang]), error: true };
+            self.status = Status { text: tf("`{}` is not an angle", &[&ang]), error: true, folders: Vec::new() };
             return;
         }
         self.put(level, micron(end));
@@ -5633,7 +5649,7 @@ impl BimApp {
             Ok(Value::Object(top)) => p.as_object_mut().into_iter().for_each(|p| p.extend(top.clone())),
             Ok(_) => {}
             Err(e) => {
-                self.status = Status { text: tf("wall: {}", &[&e]), error: true };
+                self.status = Status { text: tf("wall: {}", &[&e]), error: true, folders: Vec::new() };
                 return None;
             }
         }
@@ -5969,7 +5985,7 @@ impl BimApp {
                         self.run("rotate", json!({"ids": [id], "about": point(about), "angle": by}));
                     }
                 }
-                None => self.status = Status { text: tf("`{}` is not an angle", &[typed.trim()]), error: true },
+                None => self.status = Status { text: tf("`{}` is not an angle", &[typed.trim()]), error: true, folders: Vec::new() },
             }
         }
     }
@@ -6100,7 +6116,7 @@ impl BimApp {
                     Some(value) => {
                         self.run("dimension_value", json!({"id": id, "segment": i, "value": value}));
                     }
-                    None => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                    None => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() },
                 }
             }
         }
@@ -6159,7 +6175,7 @@ impl BimApp {
                     continue;
                 };
                 let Some(value) = m.units.parse(&typed) else {
-                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true };
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() };
                     continue;
                 };
                 // The far reference stays: the clicked segment's other station, or an equal dimension's opposite end.
@@ -6318,7 +6334,11 @@ impl BimApp {
         let Some(edit) = self.dimension_refs_edit.take() else { return };
         self.dimension_reference_hover = None;
         if edit.refs.len() < 2 {
-            self.status = Status { text: bimcraft_i18n::msg!("A dimension has two references at least.").to_string(), error: true };
+            self.status = Status {
+                text: bimcraft_i18n::msg!("A dimension has two references at least.").to_string(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         // The line may have been dragged while its references were picked: commit where the dimension is now.
@@ -6530,7 +6550,9 @@ impl BimApp {
                 Some((Some(len), _)) if len > 0.0 => {
                     self.run("wall_length", json!({"id": id, "value": len}));
                 }
-                Some((_, typed)) => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                Some((_, typed)) => {
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
+                }
                 None => {}
             }
         }
@@ -6545,7 +6567,9 @@ impl BimApp {
                         self.run("move", json!({"ids": [id], "by": point(by)}));
                     }
                 }
-                Some((_, typed)) => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                Some((_, typed)) => {
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
+                }
                 None => {}
             }
         }
@@ -6657,8 +6681,12 @@ impl BimApp {
                         self.run("modify", json!({"id": id, "offset": offset}));
                     }
                 }
-                Some((Some(_), _)) => self.status = Status { text: t("the opening has to stay on its wall").into(), error: true },
-                Some((None, typed)) => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                Some((Some(_), _)) => {
+                    self.status = Status { text: t("the opening has to stay on its wall").into(), error: true, folders: Vec::new() }
+                }
+                Some((None, typed)) => {
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
+                }
                 None => {}
             }
         }
@@ -6678,7 +6706,9 @@ impl BimApp {
                         self.run("move", json!({"ids": [id], "by": point(by)}));
                     }
                 }
-                Some((_, typed)) => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                Some((_, typed)) => {
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
+                }
                 None => {}
             }
         }
@@ -7644,7 +7674,7 @@ impl BimApp {
             crate::guide_refs::Marked::Cleared => t("Snap reference cleared"),
             crate::guide_refs::Marked::Moved => t("Snap reference moved"),
         };
-        self.status = Status { text: text.to_string(), error: false };
+        self.status = Status { text: text.to_string(), error: false, folders: Vec::new() };
     }
 
     /// Under Modify Sub Elements, a drag from one of the selected floor's shape points moves it in plan, snapped, at its

@@ -1156,7 +1156,7 @@ impl BimApp {
         match self.run("custom_standard_import", p) {
             Some(v) => {
                 let name = v["name"].as_str().unwrap_or_default().to_string();
-                self.status = crate::Status { text: tf("Imported standard {}.", &[&name]), error: false };
+                self.status = crate::Status { text: tf("Imported standard {}.", &[&name]), error: false, folders: Vec::new() };
                 // The dialog is opened again on the imported standard.
                 self.standards_dialog = None;
                 true
@@ -1171,7 +1171,7 @@ impl BimApp {
         match self.run("custom_standard_export", p) {
             Some(v) => {
                 let written = v["path"].as_str().unwrap_or_default().to_string();
-                self.status = crate::Status { text: tf("Exported standard to {}.", &[&written]), error: false };
+                self.status = crate::Status { text: tf("Exported standard to {}.", &[&written]), error: false, folders: Vec::new() };
                 true
             }
             None => false,
