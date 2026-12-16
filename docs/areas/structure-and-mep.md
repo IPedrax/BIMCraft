@@ -180,8 +180,10 @@ The check (`reinforce/norm.rs`). `check` names a structural code's Concrete sect
 structural code's, with its amendments and changes, else one of the project's own codes', else BIMCraft's library's, read as `nbr6118:2014` is
 NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118 (`structural/nbr-6118.json`, what a project that chose nothing
 is held to) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
-file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes (a test makes one asking 12 mm column
-bars). The class for the cover is `aggressiveness` (the code's class by number, from 1) or `exposure` (by its name: NBR 6118's I to IV,
+file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes. The library has Romania's
+(`structural/ro-na.json`, SR EN 1992-1-1:2004/NB:2008 over EN 1992-1-1:2004: a column's least bar and steel and its stirrups' spacing, a
+slab's bar spacing), typed from a software maker's public summary of the annex and unchecked. The Eurocode's edition is pinned to 2004: the
+2023 edition changes the anchorage and lap formulas, so it would be a code of its own, not an amendment. The class for the cover is `aggressiveness` (the code's class by number, from 1) or `exposure` (by its name: NBR 6118's I to IV,
 EN 1992-1-1's X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), `fck` and `fyk` (MPa) are the strengths and `aggregate` the aggregate's largest
 size dg (mm). `reinforce` then returns `notes` where the bars made fall short of the code's usual limits for the kind of host: the cover by
 class, looked up in `covers` (`cover` `method: table`, the default, NBR 6118's) or computed for the bars (`method: computed`, EN
