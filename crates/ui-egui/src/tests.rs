@@ -123,7 +123,10 @@ fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
     h.hover_at(pos);
     h.run();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-    h.run();
+    // One frame to the press, without `run`'s settling: each extra frame moves egui's simulated time on by a step
+    // (0.25 s), and a press held past `max_click_duration` (0.8 s, three extra frames) is no click but a long press, so a
+    // repaint asked of a worker thread just then would lose the click.
+    h.step();
     h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run();
 }
