@@ -106,7 +106,7 @@ fn paper_centre(h: &Harness<BimApp>, id: Id) -> P2 {
 }
 
 /// A schedule dragged from its row in the Project Browser and let go at paper point `at`: the row
-/// is its Button; a selected viewport's name in Properties is a Label of the same text.
+/// is its Button; a selected viewport's name in Properties is a Link of the same text.
 fn drag_schedule(h: &mut Harness<BimApp>, label: &str, at: P2) {
     h.get_by_role_and_label(Role::Button, label).scroll_to_me();
     h.run();
@@ -120,6 +120,23 @@ fn viewport_size(h: &Harness<BimApp>, id: Id) -> P2 {
     let m = &h.state().session.model;
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { panic!("viewport {id}") };
     bimcraft_core::sheet::size(m, vp.view, vp.scale).expect("its view's size")
+}
+
+#[test]
+fn a_viewports_view_name_in_properties_switches_to_the_views_properties() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    let viewport = ids(&h, "viewport")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().selection = vec![viewport];
+    h.run();
+    h.get_by_role_and_label(Role::Link, "Level 1").click();
+    h.run();
+    assert!(h.state().selection.is_empty(), "the viewport selection is let go");
+    assert!(h.query_by_label("Floor Plans (1)").is_some(), "Properties shows the view's own parameters");
+    assert!(h.query_by_label("View Range").is_some());
+    assert_eq!(h.state().browser_picked, vec![crate::browser::Pick::View(Sheet::Plan(100000))]);
 }
 
 #[test]

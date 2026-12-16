@@ -409,7 +409,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "orientation", msg!("Orientation"), PaperOrientation),
         ],
         "viewport" => &[
-            ("Identity Data", "title", "View Name", Shown),
+            ("Identity Data", "view", "View Name", ViewName),
             ("Graphics", "scale", msg!("View Scale (1 : n)"), Number),
             ("Graphics", "follow_scale", msg!("Follow View Scale"), Flag),
             ("Graphics", "angle", msg!("Rotation"), Angle),
@@ -2780,7 +2780,14 @@ impl BimApp {
                         None => (msg!("Floor Plans"), Some(id), PLAN),
                     },
                 },
-                crate::browser::Pick::View(Sheet::Ceiling(id)) => (msg!("Ceiling Plans"), Some(id), &[]),
+                crate::browser::Pick::View(Sheet::Ceiling(id)) => match model.elements.get(id) {
+                    Some(Element::DetailView(_)) => (msg!("Callouts"), Some(id), rows("detail")),
+                    _ => match model.plan_view(id) {
+                        Some(v) if v.parent.is_some() && !v.primary => (msg!("Ceiling Plans"), Some(id), PLAN_DEPENDENT),
+                        Some(_) => (msg!("Ceiling Plans"), Some(id), PLAN_VIEW),
+                        None => (msg!("Ceiling Plans"), Some(id), PLAN),
+                    },
+                },
                 crate::browser::Pick::View(Sheet::Section(id)) => match model.elements.get(id).map(|e| e.category()) {
                     Some("elevation") => (msg!("Elevations"), Some(id), rows("elevation")),
                     Some("detail") => (msg!("Callouts"), Some(id), rows("detail")),
@@ -3394,6 +3401,8 @@ impl BimApp {
         let mut range = false;
         // An element a link was clicked for: the selection.
         let mut select = None;
+        // A view named in a view or a viewport's rows: its own properties replace this element's.
+        let mut view_properties = None;
         // A stair's sign clicked: the rules it is outside of, in a window of their own.
         let mut findings = false;
         // A framing type whose Type Properties were asked for.
@@ -3490,8 +3499,15 @@ impl BimApp {
                             ui.label(RichText::new(level_name(val)).color(pal().muted));
                         }
                         ViewName => {
-                            let name = id_of(val).and_then(|v| model.view_name(v)).unwrap_or_default();
-                            ui.label(RichText::new(name).color(pal().muted));
+                            let view = id_of(val).filter(|v| model.view_name(*v).is_some());
+                            let name = view.and_then(|v| model.view_name(v)).unwrap_or_default();
+                            if view.is_some() && !name.is_empty() {
+                                if ui.link(name).clicked() {
+                                    view_properties = view;
+                                }
+                            } else {
+                                ui.label(RichText::new(name).color(pal().muted));
+                            }
                         }
                         Range => {
                             // One plan's from its levels by name; plans picked together, each from its own level.
@@ -3850,6 +3866,9 @@ impl BimApp {
         }
         if let Some(other) = select {
             self.selection = vec![other];
+        }
+        if let Some(view) = view_properties {
+            self.show_view_properties(view);
         }
         if range {
             self.open_view_ranges(ids);

@@ -11,7 +11,7 @@ use egui::{
     Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
 };
 
-use bimcraft_core::model::{Element, Id, MAX_TEXT};
+use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
@@ -160,6 +160,19 @@ impl Pick {
         crate::printsets::element_of(&match self {
             Pick::View(s) => crate::find::Found::View(s),
             Pick::View3D(id) => crate::find::Found::View3D(id),
+        })
+    }
+
+    /// The view element `view` as its Project Browser row picks it, whichever group lists it.
+    pub(crate) fn of_view(m: &Model, view: Id) -> Option<Pick> {
+        Some(match m.elements.get(view)? {
+            Element::View3D(_) => Pick::View3D(Some(view)),
+            Element::PlanView(v) => Pick::View(if v.ceiling { Sheet::Ceiling(view) } else { Sheet::Plan(view) }),
+            Element::Level(_) => Pick::View(Sheet::Plan(view)),
+            Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
+            Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
+            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Pick::View(Sheet::Table(view)),
+            _ => return None,
         })
     }
 }
@@ -1056,6 +1069,17 @@ impl BimApp {
                 _ => None,
             })
             .collect();
+    }
+
+    /// Picks the view `view` in the Project Browser as its row's click does: the selection lets go, and Properties shows the
+    /// view's own parameters.
+    pub(crate) fn show_view_properties(&mut self, view: Id) {
+        let Some(pick) = Pick::of_view(&self.session.model, view) else { return };
+        self.selection.clear();
+        let picked = BrowserSel::View(pick);
+        self.browser_sel = vec![picked.clone()];
+        self.browser_anchor = Some(picked);
+        self.sync_browser_picked();
     }
 
     /// A deletion that took the view on screen opens the first plan, or the 3D view when the project has no level left.
