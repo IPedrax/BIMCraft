@@ -389,10 +389,10 @@ impl Norm {
         let main = bars.iter().filter(|b| !matches!(b.layer, "stirrup" | "tie")).map(|b| b.diameter).fold(0.0, f64::max);
         let named = self.class.and_then(|i| r.classes.get(i)).and_then(|k| Some((k, c.c_min_dur.get(k)?)));
         let mut s = c.structural_class;
-        if let Some((k, _)) = named {
-            if self.fck.zip(c.class_down_fck.get(k)).is_some_and(|(f, from)| f >= from - EPS) {
-                s -= 1;
-            }
+        if let Some((k, _)) = named
+            && self.fck.zip(c.class_down_fck.get(k)).is_some_and(|(f, from)| f >= from - EPS)
+        {
+            s = s.saturating_sub(1);
         }
         if kind == "floor" {
             s = s.saturating_sub(c.class_down_slab);
