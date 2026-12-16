@@ -142,7 +142,12 @@ fn preview_meshes(h: &Harness<BimApp>, texture: egui::TextureId) -> Vec<(egui::R
 }
 
 fn wait_for_preview(h: &mut Harness<BimApp>) {
-    until(h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));
+    let start = std::time::Instant::now();
+    while !h.state().export_dialog.as_ref().is_some_and(|d| d.preview_ready()) {
+        assert!(start.elapsed() < Duration::from_secs(120), "the preview never came: {}", h.state().status.text);
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
     h.run();
 }
 
@@ -170,6 +175,7 @@ fn the_export_preview_shows_a_standalone_3d_view_as_a_picture() {
     h.state_mut().open_sheet(Sheet::View3D);
     h.run();
     h.state_mut().open_export(Some("pdf"));
+    assert!(h.state().export_dialog.is_some(), "the standalone 3D view opens the export dialog");
     h.step();
     wait_for_preview(&mut h);
     let loaded = preview_pictures(&h, &pictures);
