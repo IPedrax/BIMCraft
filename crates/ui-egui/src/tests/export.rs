@@ -57,6 +57,7 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     // The project can be edited while it is written: the export is of the project as it was.
     h.state_mut().session.execute("level", &json!({"elevation": 9000})).unwrap();
     until(&mut h, |app| !app.exporting());
+    h.run();
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{e}: {}", h.state().status.text));
     assert!(bytes.starts_with(b"%PDF"), "a PDF, named as the dialog gave it, braces and all");
     assert!(!h.state().status.error && h.state().status.text.contains("plan {1}.pdf"), "{}", h.state().status.text);
@@ -94,6 +95,7 @@ fn a_cancelled_export_writes_nothing_more_and_says_so() {
     assert!(h.query_by_label("Cancelling…").is_some());
     open.send(()).unwrap();
     until(&mut h, |app| !app.exporting());
+    h.run();
     let status = &h.state().status.text;
     assert!(status.starts_with("Export cancelled"), "{status}");
     let folder = dir.path().to_path_buf();

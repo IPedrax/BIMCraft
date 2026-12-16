@@ -90,10 +90,10 @@ fn hovering_a_link_shows_a_pointing_hand_and_plain_text_does_not() {
 #[test]
 fn dragging_across_a_link_selects_text_without_opening_and_copy_and_ctrl_c_copy_plain_text() {
     let mut h = app(BOX);
-    let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().to_path_buf();
+    // Short enough to stay on one line on every platform, so a horizontal drag selects the whole note.
+    let folder = std::path::PathBuf::from("/tmp/out");
     let text = format!("Exported plan.pdf to {}.", folder.display());
-    h.state_mut().status = status_with_text(text.clone(), vec![folder.clone()], false);
+    h.state_mut().status = status_with_text(text.clone(), vec![folder], false);
     h.run();
     crate::platform::clear_opened_folders();
     let rect = h.get_by_label(&text).rect();

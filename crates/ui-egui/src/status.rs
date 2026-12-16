@@ -213,7 +213,8 @@ mod tests {
     #[test]
     fn link_at_finds_the_folder_under_a_glyph_and_none_elsewhere() {
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
         let text = "Exported plan.pdf to /tmp/out.";
         let spans = link_spans(text, &[folder("/tmp/out")]);
         let job = layout_job(text, &spans, FontId::monospace(14.0), Color32::WHITE, Color32::LIGHT_BLUE, 380.0);

@@ -85,6 +85,9 @@ fn a_publishing_set_is_made_by_clicks_saved_and_published() {
     assert!(dir.join("PDF").join("Level 1.pdf").is_file(), "{}", h.state().status.text);
     let written = std::fs::read_dir(dir.join("PDF")).unwrap().count();
     assert_eq!(written, 2, "the plan as PDF and as its other format");
+    // The Publisher window is above the status box: close it before clicking the link.
+    press(&mut h, "Close");
+    h.run();
     crate::platform::clear_opened_folders();
     click_status_text(&mut h, &dir.display().to_string());
     assert_eq!(crate::platform::opened_folders(), vec![dir.clone()]);
