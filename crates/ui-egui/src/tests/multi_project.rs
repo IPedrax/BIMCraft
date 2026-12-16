@@ -279,3 +279,62 @@ fn grouping_tabs_keeps_a_projects_tabs_next_to_each_other_and_ungrouped_new_tabs
     h.run();
     assert_eq!(h.state().tabs.last().map(|t| t.sheet), Some(new_sheet), "ungrouped new tabs open last");
 }
+
+/// Visual check of the one-row tabs, colors, grouping in floating and compact layouts, overflow menu and the Colorized
+/// Tabs dialog: run with `BIMCRAFT_TABS_UI_DUMP` a folder.
+#[test]
+fn multi_project_tabs_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_TABS_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app(&format!("{BOX}\n{FAMILIES}"));
+    h.set_size(vec2(1500.0, 950.0));
+    h.run();
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.state_mut().edit_family("Box");
+    h.run();
+    assert!(h.state_mut().open_path(&beta));
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.state_mut().tab_colors.enabled = true;
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-colored.png")).unwrap();
+    // The dialog.
+    h.state_mut().tab_colors_open = true;
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-color-dialog.png")).unwrap();
+    h.state_mut().tab_colors_open = false;
+    // Shuffle, then group: floating cards.
+    let len = h.state().tabs.len();
+    let p0 = h.state().open_project_list().iter().find(|(_, _, n, _)| n != "Beta").unwrap().0;
+    h.state_mut().reorder_tab(TabOwner::Project(p0), Sheet::Plan(100000), len);
+    h.state_mut().tab_groups = true;
+    h.state_mut().regroup_tabs();
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-grouped-floating.png")).unwrap();
+    // Compact layout: wider gaps between groups.
+    h.state_mut().compact = true;
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-grouped-compact.png")).unwrap();
+    // Overflow with the hidden-tabs menu open.
+    h.state_mut().compact = false;
+    h.set_size(vec2(720.0, 760.0));
+    h.run();
+    for (cat, _) in crate::SCHEDULES {
+        h.state_mut().open_sheet(Sheet::Schedule(cat));
+        h.run();
+    }
+    press(&mut h, "•••");
+    h.render().unwrap().save(std::path::Path::new(&folder).join("tabs-overflow.png")).unwrap();
+    // The Colorized Tabs button on the project's View tab and in the Family Editor's View tab, the same icon.
+    let mut h = app(&format!("{BOX}\n{FAMILIES}"));
+    h.set_size(vec2(1600.0, 950.0));
+    h.run();
+    press(&mut h, "View");
+    h.render().unwrap().save(std::path::Path::new(&folder).join("view-tab-project.png")).unwrap();
+    h.state_mut().edit_family("Box");
+    h.run();
+    press(&mut h, "View");
+    h.render().unwrap().save(std::path::Path::new(&folder).join("view-tab-family.png")).unwrap();
+}
