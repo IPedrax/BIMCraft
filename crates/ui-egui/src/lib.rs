@@ -6658,12 +6658,6 @@ impl BimApp {
             }
         });
         panel(ui, "Windows", |ui| {
-            let tip = msg!(
-                "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
-            );
-            if small_button(ui, Icon::Theme, "Colorized Tabs", self.tab_colors_open, tip).clicked() {
-                self.tab_colors_open = true;
-            }
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
                 let active = self.sheet;
                 self.views.retain(|v| *v == active);
@@ -6704,6 +6698,13 @@ impl BimApp {
                 .clicked()
             {
                 self.open_publisher();
+            }
+            // Last, so a narrow window hands it to the panel's list before the tools a user looks for by name.
+            let tip = msg!(
+                "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+            );
+            if small_button(ui, Icon::Theme, "Colorized Tabs", self.tab_colors_open, tip).clicked() {
+                self.tab_colors_open = true;
             }
         });
     }
