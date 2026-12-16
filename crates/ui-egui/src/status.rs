@@ -164,10 +164,10 @@ mod tests {
     #[test]
     fn link_spans_ignores_paths_that_are_only_part_of_a_longer_path() {
         let p = folder("/tmp/a");
-        assert!(link_spans("Exported to /tmp/a/plan.pdf.", &[p.clone()]).is_empty());
-        assert!(link_spans("Saved in /tmp/ab.", &[p.clone()]).is_empty());
-        assert!(link_spans("logs in /var/tmp/a.", &[p.clone()]).is_empty());
-        assert!(link_spans("See /tmp/a-x here.", &[p.clone()]).is_empty());
+        assert!(link_spans("Exported to /tmp/a/plan.pdf.", std::slice::from_ref(&p)).is_empty());
+        assert!(link_spans("Saved in /tmp/ab.", std::slice::from_ref(&p)).is_empty());
+        assert!(link_spans("logs in /var/tmp/a.", std::slice::from_ref(&p)).is_empty());
+        assert!(link_spans("See /tmp/a-x here.", std::slice::from_ref(&p)).is_empty());
         assert!(link_spans("Empty folders", &[folder("")]).is_empty());
         assert!(link_spans("Exported to /tmp/b.", &[p]).is_empty());
     }
