@@ -574,7 +574,7 @@ impl BimApp {
 
     /// Lets the 3D view be drawn on the card `state` is the window's, when the user asks (Settings > Performance).
     pub fn use_graphics_card(&mut self, state: &eframe::egui_wgpu::RenderState) {
-        self.card.state = Some(state.clone());
+        self.card.set_device(state);
     }
 
     /// The bindings and the presets as the settings file keeps them: the current set, the user's
