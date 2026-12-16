@@ -1413,7 +1413,7 @@ impl Orbit {
 
     /// The camera turned to look from `azimuth` and `elevation`, gliding there from `from`, and then fitted over the model.
     pub(crate) fn turn_to(&mut self, from: Camera, azimuth: f64, elevation: f64) {
-        let to = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), ..from };
+        let to = Camera { azimuth, elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST), ..from };
         self.cancel_fit();
         self.glide = Some(crate::view_house::Glide { from, to, done: 0.0, then_fit: true });
     }

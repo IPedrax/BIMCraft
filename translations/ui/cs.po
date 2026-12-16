@@ -164,7 +164,7 @@ msgstr "3D pohled: {3D}"
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/core/src/orient.rs:42
+#: crates/core/src/orient.rs:43
 #: crates/ui-egui/src/browser.rs:1507
 #: crates/ui-egui/src/editor/document.rs:1600
 #: crates/ui-egui/src/properties.rs:2791
@@ -3736,7 +3736,7 @@ msgstr ""
 msgid "Ceiling Plan: {}"
 msgstr "Půdorys podhledu: {}"
 
-#: crates/core/src/orient.rs:39
+#: crates/core/src/orient.rs:40
 #: crates/ui-egui/src/browser.rs:1506
 #: crates/ui-egui/src/editor/document.rs:1599
 #: crates/ui-egui/src/properties.rs:2783
@@ -8669,7 +8669,7 @@ msgstr ""
 msgid "Elevation: {}"
 msgstr "Nárys: {}"
 
-#: crates/core/src/orient.rs:40
+#: crates/core/src/orient.rs:41
 #: crates/ui-egui/src/editor/document.rs:1601
 #: crates/ui-egui/src/properties.rs:2785
 #: crates/ui-egui/src/sectiontypes.rs:338
@@ -10022,7 +10022,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr "Půdorys: {}"
 
-#: crates/core/src/orient.rs:38
+#: crates/core/src/orient.rs:39
 #: crates/ui-egui/src/browser.rs:1505
 #: crates/ui-egui/src/editor/document.rs:1598
 #: crates/ui-egui/src/properties.rs:2778
@@ -21205,7 +21205,7 @@ msgstr "Řez: {}"
 msgid "Sectional"
 msgstr ""
 
-#: crates/core/src/orient.rs:41
+#: crates/core/src/orient.rs:42
 #: crates/ui-egui/src/properties.rs:2787
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-rune/src/messages.rs:328
@@ -31752,32 +31752,32 @@ msgctxt "category-plural"
 msgid "Wires"
 msgstr "Vodiče"
 
-#: crates/core/src/triad.rs:114
+#: crates/core/src/triad.rs:113
 msgctxt "side"
 msgid "Back"
 msgstr "Zadní"
 
-#: crates/core/src/triad.rs:112
+#: crates/core/src/triad.rs:111
 msgctxt "side"
 msgid "Bottom"
 msgstr "Dolní"
 
-#: crates/core/src/triad.rs:113
+#: crates/core/src/triad.rs:112
 msgctxt "side"
 msgid "Front"
 msgstr "Přední"
 
-#: crates/core/src/triad.rs:115
+#: crates/core/src/triad.rs:114
 msgctxt "side"
 msgid "Left"
 msgstr "Levý"
 
-#: crates/core/src/triad.rs:116
+#: crates/core/src/triad.rs:115
 msgctxt "side"
 msgid "Right"
 msgstr "Pravý"
 
-#: crates/core/src/triad.rs:111
+#: crates/core/src/triad.rs:110
 msgctxt "side"
 msgid "Top"
 msgstr "Horní"

@@ -370,7 +370,7 @@ msgstr ""
 
 #: crates/core/src/family.rs:3999
 #: crates/core/src/model.rs:4948
-#: crates/core/src/view3d.rs:2532
+#: crates/core/src/view3d.rs:2535
 msgid "Glass"
 msgstr ""
 

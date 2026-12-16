@@ -14031,8 +14031,8 @@ impl Model {
                     return Err(format!("{who}: a view needs a name"));
                 }
                 coord(&format!("{who} azimuth"), v.azimuth)?;
-                if !(-89.0..=89.0).contains(&v.elevation) {
-                    return Err(format!("{who}: elevation {}° isn't between -89° and 89°", v.elevation));
+                if !(-crate::view3d::STEEPEST..=crate::view3d::STEEPEST).contains(&v.elevation) {
+                    return Err(format!("{who}: elevation {}° isn't between -90° and 90°", v.elevation));
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
                 if let Some(b) = &v.section_box {

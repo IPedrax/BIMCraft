@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use bimcraft_core::model::Id;
 use bimcraft_core::orient::Kind;
-use bimcraft_core::view3d::{Camera, P3};
+use bimcraft_core::view3d::{Camera, P3, STEEPEST};
 use bimcraft_i18n::msg;
 use egui::epaint::{Mesh, Vertex};
 use egui::{Color32, CursorIcon, Painter, Pos2, Rect, Sense, Stroke, TextureId, Ui, pos2, vec2};
@@ -49,8 +49,8 @@ pub(crate) type Zone = [i8; 3];
 /// The sides, as the ViewCube's faces: the direction each looks from (its outward normal), its name, and the camera's
 /// azimuth and elevation that look at the model from that side.
 pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
-    ([0, 0, 1], msg!("TOP"), -90., 89.),
-    ([0, 0, -1], msg!("BOTTOM"), -90., -89.),
+    ([0, 0, 1], msg!("TOP"), -90., STEEPEST),
+    ([0, 0, -1], msg!("BOTTOM"), -90., -STEEPEST),
     ([0, -1, 0], msg!("FRONT"), -90., 0.),
     ([0, 1, 0], msg!("BACK"), 90., 0.),
     ([1, 0, 0], msg!("RIGHT"), 0., 0.),
@@ -58,7 +58,7 @@ pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
 ];
 
 /// The camera's azimuth and elevation that look at the model from `zone`: a side's as [`SIDES`] has them (the top's and the
-/// bottom's a degree short of straight down and up, facing north), an edge's and a corner's from between their sides (45° up
+/// bottom's straight down and up, facing north), an edge's and a corner's from between their sides (45° up
 /// over an edge of the top, 35.26° over a corner).
 pub(crate) fn look(zone: Zone) -> (f64, f64) {
     if let Some((.., az, el)) = SIDES.iter().find(|(n, ..)| *n == zone) {
@@ -355,7 +355,7 @@ struct Seen {
 
 impl Seen {
     fn new(cam: &Camera, rect: Rect) -> Seen {
-        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-89.0, 89.0).to_radians());
+        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-STEEPEST, STEEPEST).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
         let up = cross(back, right);
@@ -806,8 +806,8 @@ pub(crate) fn family_views() -> Vec<(Kind, String, Target)> {
     Which::ALL
         .into_iter()
         .map(|w| match w {
-            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, 89.0)),
-            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -89.0)),
+            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, STEEPEST)),
+            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -STEEPEST)),
             Which::Elevation(side) => {
                 let azimuth = match side {
                     Side::Front => -90.0,

@@ -51,6 +51,9 @@ pub type P3 = [f64; 3];
 /// Revit's default 3D view looks from the south-east, from above.
 pub const AZIMUTH: f64 = -45.0;
 pub const ELEVATION: f64 = 30.0;
+/// The steepest the camera looks, degrees up or down: the top view straight down, the bottom view straight up. Its axes hold
+/// there, its right being level whatever its elevation.
+pub const STEEPEST: f64 = 90.0;
 /// The largest picture, in px a side.
 pub const MAX_SIDE: u32 = 4096;
 
@@ -4840,7 +4843,7 @@ impl Scene {
 
     fn fit_parallel(&self, cam: Camera, look: &Look) -> Camera {
         let (width, height) = (cam.width, cam.height);
-        let mut cam = Camera { elevation: cam.elevation.clamp(-89.0, 89.0), scale: 1.0, target: [0.0; 3], ..cam };
+        let mut cam = Camera { elevation: cam.elevation.clamp(-STEEPEST, STEEPEST), scale: 1.0, target: [0.0; 3], ..cam };
         let room = |px: u32| (f64::from(px) - 2.0 * MARGIN).max(1.0);
         // The points gone through as they come, never gathered: a big scene's would be gigabytes.
         let Some((target, w, h)) = extent_of(&cam, || self.fitting_points(look)) else {
@@ -6264,7 +6267,8 @@ pub fn camera(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64) ->
 
 /// [`camera`] for what `look` shows of the model.
 pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64, look: &Look) -> Camera {
-    let mut cam = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), scale, target: [0.0; 3], width: 1, height: 1, lens: None };
+    let mut cam =
+        Camera { azimuth, elevation: elevation.clamp(-STEEPEST, STEEPEST), scale, target: [0.0; 3], width: 1, height: 1, lens: None };
     let pts: Vec<P3> = solids(m).iter().filter(|s| look.shows(s.owner())).flat_map(Solid::corners).collect();
     if let Some((target, w, h)) = extent(&cam, &pts) {
         let side = |d: f64| (d * scale + 2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
@@ -6562,7 +6566,7 @@ pub(crate) fn weighed(p: &[P3; 3], w: &[P3; 3]) -> [P3; 3] {
 impl Camera {
     /// Toward the camera, and the picture's right and up, in the model.
     pub(crate) fn axes(&self) -> (P3, P3, P3) {
-        let (a, e) = (self.azimuth.to_radians(), self.elevation.clamp(-89.0, 89.0).to_radians());
+        let (a, e) = (self.azimuth.to_radians(), self.elevation.clamp(-STEEPEST, STEEPEST).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
         (back, right, cross(back, right))
@@ -6630,7 +6634,8 @@ impl Camera {
         let back = sub(eye, target);
         let d = dot(back, back).sqrt().max(1e-9);
         let back = mul(back, 1.0 / d);
-        // The angle of `back`, as axes() rebuilds it: up within ±89°, and round from east.
+        // The angle of `back`, as axes() rebuilds it: up within ±89°, short of straight up or down, where the azimuth the
+        // picture turns by would be lost; and round from east.
         let elevation = back[2].clamp(-1.0, 1.0).asin().to_degrees().clamp(-89.0, 89.0);
         let azimuth = back[1].atan2(back[0]).to_degrees();
         let f = f64::from(width.max(1)) * lens / FILM;
@@ -6737,7 +6742,7 @@ impl Camera {
     /// (-180, 180].
     pub fn orbit(self, around: f64, up: f64) -> Camera {
         let a = (self.azimuth + around).rem_euclid(360.0);
-        Camera { azimuth: if a > 180.0 { a - 360.0 } else { a }, elevation: (self.elevation + up).clamp(-89.0, 89.0), ..self }
+        Camera { azimuth: if a > 180.0 { a - 360.0 } else { a }, elevation: (self.elevation + up).clamp(-STEEPEST, STEEPEST), ..self }
     }
 
     /// Moved so the model point under pixel `from` comes under pixel `to`: in perspective, the point on the plane through
@@ -8428,7 +8433,16 @@ mod tests {
         }
         // Orbiting turns about the target, which stays in the middle of the image.
         let turned = cam.orbit(90.0, 100.0);
-        assert_eq!((turned.azimuth, turned.elevation), (45.0, 89.0), "never quite straight down");
+        assert_eq!((turned.azimuth, turned.elevation), (45.0, 90.0), "straight down, and no further");
+        // Straight down, a wall's top shows over its foot: none of its sides shows (#858).
+        for (x, y) in [(0.0, 0.0), (8000.0, 6000.0)] {
+            let ((x0, y0), (x1, y1)) = (at(&turned, [x, y, 0.0]), at(&turned, [x, y, 3000.0]));
+            assert!((x0 - x1).abs() < 1e-6 && (y0 - y1).abs() < 1e-6, "[{x}, {y}]: {x0}, {y0} below {x1}, {y1}");
+        }
+        let under = cam.orbit(0.0, -200.0);
+        assert_eq!(under.elevation, -90.0, "straight up");
+        let ((x0, y0), (x1, y1)) = (at(&under, [0.0, 0.0, 0.0]), at(&under, [0.0, 0.0, 3000.0]));
+        assert!((x0 - x1).abs() < 1e-6 && (y0 - y1).abs() < 1e-6, "{x0}, {y0} above {x1}, {y1}");
         let (x, y) = at(&turned, turned.target);
         assert!((x - 200.0).abs() < 1e-9 && (y - 150.0).abs() < 1e-9);
         // A pan carries the point under one pixel to another; a zoom keeps the point under the cursor.
