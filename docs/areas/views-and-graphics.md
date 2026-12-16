@@ -303,7 +303,9 @@ note.
 
 Text notes and text types (`text.rs`). A `Note` is drawn in one view, as a detail line is, and is of a text type
 (`Model::text_types`, library entries of `Kind::TextType`, so a file names a note's type by GUID and `rename_entry` follows a
-rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, underline, width factor, colour, and a border
+rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, underline, width factor, letter spacing
+(`letter_spacing`, mm on paper added after every character of a line except the last, spaces and tabs included; from -2 to 20,
+negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
@@ -328,14 +330,17 @@ slanting it. A character a face hasn't is lettered from Plex Sans, then Plex Mon
 lets its `runs` (character ranges, a line break one character) count, each setting any of the three either way, so a part
 stays bold, or not, whatever type the note gets. `modify` with new `text` alone keeps the runs on what didn't change
 (`text::remap`: the common start and end keep theirs, what came in takes the format before it). `text::layout` lays a note out
-in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), which notes and title blocks carry in
+in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), adding `letter_spacing` after every
+character of a line except the last (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
+stays the glyph's own width), and notes and title blocks carry it in
 `Prim::Text` with placement and exact fallback paint (letters as non-zero `Prim::Fill` rings, our lettering, Plex Mono's bold
 and underlines as lines; `Part::Text`). Existing painters draw that fallback. The desktop's editor reads the layout
-for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `index_at`;
+for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `index_at`; `boxes` stops at the selected glyph's
+end, not in the spacing before the next character, and a click in that spacing selects the next character;
 `Drawing::note_frame` turns layout mm into the drawing's pixels and back). The canvas fills a letter, holes and all, from
 `text::triangles` (strips between every corner's and crossing's height), kept by its points for the frames that draw it again.
-A file of format 7 has notes with a `size`: reading it gives each a type of that size (`Model::typed_notes`), and `Model::check`
-refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
+FORMAT 23 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
+gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
 
 Detail groups (`groups.rs`) are Revit's, and so are model groups: both are written up in [groups](groups.md). `create_group`
 (GP) makes the detail lines, filled regions, text notes and dimensions given, all of one view (a dimension only with what it
