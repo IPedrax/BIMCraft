@@ -885,9 +885,6 @@ impl BimApp {
                 if let Some(s) = sel.clone() {
                     self.browser_sel = vec![s.clone()];
                     self.browser_anchor = Some(s);
-                    if view_row {
-                        self.selection.clear();
-                    }
                     self.sync_browser_picked();
                 }
                 *act = Some(node.act.clone());

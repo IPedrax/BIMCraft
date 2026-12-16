@@ -2615,8 +2615,12 @@ impl BimApp {
             self.point_properties(ui, p);
             return;
         }
-        // Views picked in the Project Browser, one or several: its properties, or what several share.
-        if self.selection.is_empty() && !self.browser_picked.is_empty() {
+        // Views picked in the Project Browser, one or several, that aren't the view on screen: what they share or their
+        // own parameters. The view on screen keeps its full Properties (Graphics, view type and all).
+        if self.selection.is_empty()
+            && !self.browser_picked.is_empty()
+            && !(self.browser_picked.len() == 1 && self.browser_picked_shows_active())
+        {
             self.picked_views_properties(ui);
             return;
         }
@@ -2770,6 +2774,24 @@ impl BimApp {
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
+    }
+
+    /// Whether the single view picked in the Project Browser is the one the window shows now, so Properties shows its full
+    /// palette (Graphics, View Scale, Focal Length and the rest) as it does for the active view alone.
+    fn browser_picked_shows_active(&self) -> bool {
+        let [pick] = self.browser_picked.as_slice() else { return false };
+        match *pick {
+            crate::browser::Pick::View(Sheet::View3D) => self.sheet == Sheet::View3D,
+            crate::browser::Pick::View(sheet) => self.sheet == sheet,
+            crate::browser::Pick::View3D(id) => {
+                self.sheet == Sheet::View3D
+                    && match (id, self.active_3d()) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => a == b,
+                        _ => false,
+                    }
+            }
+        }
     }
 
     /// Views picked in the Project Browser: one view's parameters, or of several of one kind those they share filled in and
@@ -3511,7 +3533,9 @@ impl BimApp {
                             let view = id_of(val).filter(|v| model.view_name(*v).is_some());
                             let name = view.and_then(|v| model.view_name(v)).unwrap_or_default();
                             if view.is_some() && !name.is_empty() {
-                                if ui.link(name).clicked() {
+                                let r = ui.link(name);
+                                r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, name));
+                                if r.clicked() {
                                     view_properties = view;
                                 }
                             } else {
