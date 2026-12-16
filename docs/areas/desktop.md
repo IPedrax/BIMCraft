@@ -443,6 +443,9 @@ hidden one would click whatever it roamed over. The letters fly only with no Ctr
 turns the view. Esc, FY or the wing again end it, and so do leaving the 3D view, opening a family, a dialog that takes the keys
 (`keys_taken`) or the window losing focus (`BimApp::fly_frame`). A camera view writes where it flew to back to its camera once, as fly
 mode ends however it ends, so a flight is one step to undo. It is the 3D view's only: elsewhere FY says so.
+With the mouse still and no movement keys held, the camera stays exactly where it was. A stationary orbit drag
+also leaves the camera unchanged. A zero turn skips the coordinate conversion in `Camera::orbit_about` so rounding
+cannot move the target between frames.
 
 A wall or column selected alone in Modify has handles in the 3D view (core `handles.rs`, drawn by `orbit::draw_handle`): a wall's two
 ends at its base on its location line, which is drawn dashed along its base (`handles::location_line`), a column's place, and an arrow on the top and under the base of each, as a section box's faces have. A drag previews the element
