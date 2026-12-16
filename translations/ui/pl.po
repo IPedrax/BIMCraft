@@ -337,7 +337,7 @@ msgstr "Miasto, kraj, kod EPSG lub część nazwy: São Paulo, Germany, 31983, U
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Materiał przewodnika, izolacja i temperatura robocza oraz dopuszczalny prąd dla każdego odcinka w mm²."
 
-#: crates/ui-egui/src/editor/views.rs:2725
+#: crates/ui-egui/src/editor/views.rs:2755
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr "Łącznik bez własnego położenia pozostaje na miejscu: określ je we właściwościach, aby go przesunąć."
 
@@ -458,7 +458,7 @@ msgstr "Folder. Ścieżka względna wskazuje folder obok pliku projektu."
 msgid "A foreground and a background pattern"
 msgstr "Wzór pierwszoplanowy i tła"
 
-#: crates/ui-egui/src/editor/views.rs:2552
+#: crates/ui-egui/src/editor/views.rs:2582
 #: crates/ui-rune/src/app/family/dims.rs:130
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Forma z siatki nie ma ścian, które można wyrównać: wybierz płaszczyznę odniesienia, koniec wyciągnięcia lub linię formy."
@@ -1452,7 +1452,7 @@ msgstr "Nie można wyrównać do tego odniesienia: {}."
 msgid "Align lines up with what a plan shows: in the 3D view, drag a line's end or draw it again."
 msgstr "Linie wyrównują się zgodnie z tym, co pokazuje rzut: w widoku 3D przeciągnij koniec linii albo narysuj ją ponownie."
 
-#: crates/ui-egui/src/editor/views.rs:2554
+#: crates/ui-egui/src/editor/views.rs:2584
 #: crates/ui-rune/src/app/family/dims.rs:132
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Wyrównaj do prostej krawędzi formy, krawędzi widocznej w widoku z boku lub końca elementu: kliknij jego obrys."
@@ -1536,7 +1536,7 @@ msgstr "Wyrównaj do wybranych widoków"
 msgid "Aligned."
 msgstr "Wyrównano."
 
-#: crates/ui-egui/src/editor/views.rs:2875
+#: crates/ui-egui/src/editor/views.rs:2905
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Wyrównano: puść element, a następnie kliknij kłódkę, aby go zablokować."
 
@@ -4388,6 +4388,7 @@ msgstr "Kliknij płaszczyznę odniesienia, linię odniesienia lub krawędź form
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Kliknij spadek dachu w miejscu, gdzie ma stanąć przednia ściana dachu, w poprzek spadku."
 
+#: crates/ui-egui/src/editor/views.rs:2521
 #: crates/ui-egui/src/scale.rs:256
 msgid "Click a second point away from the first"
 msgstr "Kliknij drugi punkt z dala od pierwszego"
@@ -17398,7 +17399,7 @@ msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub krawędź formy
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Wskaż płaszczyznę odniesienia, linię odniesienia lub linię, a następnie linię szkicu."
 
-#: crates/ui-egui/src/editor/views.rs:2555
+#: crates/ui-egui/src/editor/views.rs:2585
 #: crates/ui-rune/src/app/family/dims.rs:133
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Wskaż płaszczyznę odniesienia, koniec wyciągnięcia lub linię formy."
@@ -17603,7 +17604,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Wskaż trzy punkty: po kliknięciu OK wybierz trzy punkty modelu; każdy przyciągnie się do narożnika w pobliżu kursora"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1516
-#: crates/ui-egui/src/editor/views.rs:2534
+#: crates/ui-egui/src/editor/views.rs:2564
 #: crates/ui-rune/src/family/dims/pick.rs:284
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Wskaż co najmniej dwa odniesienia, a następnie kliknij miejsce wymiaru."
@@ -23987,7 +23988,7 @@ msgid "That is no longer what is selected"
 msgstr "To nie jest już zaznaczone"
 
 #: crates/ui-egui/src/editor/modify.rs:1024
-#: crates/ui-egui/src/editor/views.rs:2545
+#: crates/ui-egui/src/editor/views.rs:2575
 #: crates/ui-rune/src/app/family/dims.rs:123
 msgid "That is the reference: pick what moves onto it."
 msgstr "To jest odniesienie: wybierz element, który ma zostać do niego dopasowany."
@@ -25107,7 +25108,7 @@ msgstr "Widok jest równoległy do wymiaru: obróć go, aby umieścić linię wy
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr "Widok jest skierowany na element od strony jego końca: przesuń go w widoku, który pokazuje jego ślad."
 
-#: crates/ui-egui/src/editor/views.rs:2498
+#: crates/ui-egui/src/editor/views.rs:2528
 #: crates/ui-rune/src/family/tools/create.rs:43
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr "Widok jest ustawiony krawędzią do płaszczyzny roboczej: ustaw taką płaszczyznę, którą widać na płasko (Płaszczyzna robocza > Ustaw)."

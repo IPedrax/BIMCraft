@@ -2096,8 +2096,12 @@ impl FamilyEditor {
             fv::form_at(f, &values, &c.staged, which, q)
                 .map(|_| Err(t("Offset takes reference planes and reference lines: edit a form's sketch to offset its lines.").to_string()))
         };
-        // What a Modify tool's points and Measure's snap to: planes and reference lines, and the forms' own edges.
+        // Drawing snaps to visible reference geometry. Modify and Measure also use the family's other snap targets.
         let (traces, segments): SnapTargets = match family.as_ref() {
+            Some(f) if self.views.drawing.is_some() => reference_snap_targets(f, &c.staged, which, |picked| match picked {
+                Picked::Plane(g) => !self.plane_hidden(g),
+                _ => true,
+            }),
             Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => snap_targets(f, &values, &c.staged, which, &[]),
             _ => (Vec::new(), Vec::new()),
         };
@@ -2109,18 +2113,36 @@ impl FamilyEditor {
                 Some(Tool::Move { from, .. }) | Some(Tool::Mirror { draw: true, start: from }) => from,
                 Some(Tool::Rotate { centre, start, placing: false }) => start.or(centre),
                 Some(Tool::Scale { origin, first }) => first.or(origin),
-                _ => self.views.measuring.as_ref().and_then(|m| m.first),
+                _ => self.views.drawing.flatten().or_else(|| self.views.measuring.as_ref().and_then(|m| m.first)),
             }
         } else {
             None
         };
         let snap_reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
-        let snapped = |p: egui::Pos2| {
-            let q = at_view(p);
+        let snapped_at = |q: P2| {
             let found = bimcraft_core::snap::among(&traces, &segments, &[], q, snap_reach, previous.as_slice(), false, &snaps);
             // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
             if found.kind == bimcraft_core::snap::Kind::Free { q } else { found.at }
+        };
+        let snapped = |p| snapped_at(at_view(p));
+        let shift = ui.input(|i| i.modifiers.shift);
+        let draw_point = |first: Option<P2>, p| {
+            let q = at_view(p);
+            let Some(from) = first.filter(|_| shift) else { return snapped_at(q) };
+            if snaps.intersection || snaps.nearest {
+                return bimcraft_core::snap::on_traces_square(from, q, traces.iter().chain(&segments).copied(), snap_reach.line, &snaps);
+            }
+            // An explicit point snap can still land on the square axis.
+            let (at, along_x) = bimcraft_core::snap::orthogonal_step(from, q);
+            let hit = snapped_at(at);
+            if along_x && (hit.1 - at.1).abs() < 1e-6 {
+                P2(hit.0, at.1)
+            } else if !along_x && (hit.0 - at.0).abs() < 1e-6 {
+                P2(at.0, hit.1)
+            } else {
+                at
+            }
         };
         if self.views.modify.is_some() {
             let pieces: Vec<[egui::Pos2; 2]> =
@@ -2249,13 +2271,17 @@ impl FamilyEditor {
                 }
             }
         }
-        // The plane being drawn, from its first click to the pointer.
-        if let Some(Some(first)) = self.views.drawing
-            && let Some(hover) = response.hover_pos()
-        {
-            let hover =
-                if ui.input(|i| i.modifiers.shift) { screen(bimcraft_core::snap::orthogonal_step(first, at_view(hover)).0) } else { hover };
-            painter.line_segment([screen(first), hover], Stroke::new(1.5, PICKED));
+        // The next point of a reference plane or line and the preview from its first point.
+        if let (Some(first), Some(hover)) = (self.views.drawing, response.hover_pos()) {
+            let at = screen(draw_point(first, hover));
+            if let Some(first) = first {
+                painter.line_segment([screen(first), at], Stroke::new(1.5, PICKED));
+            }
+            if at.distance(hover) > 1e-3 {
+                let r = 5.0;
+                painter.line_segment([at - vec2(r, r), at + vec2(r, r)], Stroke::new(1.5, PICKED));
+                painter.line_segment([at - vec2(r, -r), at + vec2(r, -r)], Stroke::new(1.5, PICKED));
+            }
         }
         // Measure's ruler: from its first click to the pointer, and the one laid in this view, read beside it.
         if let Some(m) = self.views.measuring.as_ref() {
@@ -2487,10 +2513,14 @@ impl FamilyEditor {
                 };
                 measure_at = Some(at);
             } else if let Some(first) = self.views.drawing {
+                let q = draw_point(first, p);
+                self.snap_once = None;
                 match first {
                     None => self.views.drawing = Some(Some(q)),
+                    Some(a) if a.dist(q) < 1.0 => {
+                        self.views.status = Some(t(msg!("Click a second point away from the first")).to_string());
+                    }
                     Some(a) => {
-                        let q = if ui.input(|i| i.modifiers.shift) { bimcraft_core::snap::orthogonal_step(a, q).0 } else { q };
                         if self.views.drawing_line {
                             // Reference Line (FE-11): on the view's work plane, where the view looks onto it.
                             let host = self.views.work_plane();
@@ -3074,6 +3104,29 @@ impl FamilyEditor {
     }
 }
 
+/// The reference planes and straight reference lines that a point can snap to.
+fn reference_snap_targets(f: &Family, st: &Staged, which: Which, include: impl Fn(Picked) -> bool) -> SnapTargets {
+    let mut traces = Vec::new();
+    let mut segments = Vec::new();
+    let planes =
+        f.planes.iter().cloned().chain(bimcraft_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
+    for p in planes {
+        if !include(Picked::Plane(p.guid)) {
+            continue;
+        }
+        if let Some(t) = plane_trace(st, which, &p.frame()) {
+            traces.push(t);
+        }
+    }
+    for l in &f.lines {
+        if !include(Picked::Line(l.guid)) {
+            continue;
+        }
+        segments.push((st.to_view(which, l.start), st.to_view(which, l.end)));
+    }
+    (traces, segments)
+}
+
 /// The planes' traces and the reference lines, symbols' lines and forms' edges a Modify tool's or a drag's points snap to,
 /// dropping what `avoid` names: what a drag moves must not attract its own point.
 fn snap_targets(
@@ -3083,24 +3136,7 @@ fn snap_targets(
     which: Which,
     avoid: &[Picked],
 ) -> SnapTargets {
-    let mut traces = Vec::new();
-    let mut segments = Vec::new();
-    let planes =
-        f.planes.iter().cloned().chain(bimcraft_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
-    for p in planes {
-        if avoid.contains(&Picked::Plane(p.guid)) {
-            continue;
-        }
-        if let Some(t) = plane_trace(st, which, &p.frame()) {
-            traces.push(t);
-        }
-    }
-    for l in &f.lines {
-        if avoid.contains(&Picked::Line(l.guid)) {
-            continue;
-        }
-        segments.push((st.to_view(which, l.start), st.to_view(which, l.end)));
-    }
+    let (traces, mut segments) = reference_snap_targets(f, st, which, |picked| !avoid.contains(&picked));
     if let Ok(marks) = f.marks(values) {
         for mark in marks {
             if let bimcraft_core::family::Mark::Line(pts) = mark {
