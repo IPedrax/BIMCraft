@@ -1560,17 +1560,17 @@ fn import_3d_model_brings_an_objs_objects_in_on_the_plans_level_selected_and_say
 }
 
 #[test]
-fn new_asks_before_dropping_unsaved_changes() {
+fn new_opens_another_project_beside_unsaved_work_without_dropping_it() {
     let mut h = app("");
+    let first = h.state().project_seq;
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     // Menu items read out their shortcut too: "New Ctrl+N".
     let new = |h: &mut Harness<BimApp>| new_project(h);
     new(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), 1);
-    new(&mut h);
-    press(&mut h, "Don't Save");
-    assert!(walls(&h).is_empty());
+    assert!(walls(&h).is_empty(), "the new project is in front");
+    assert_eq!(h.state().project_count(), 2, "the unsaved one stayed open");
+    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(walls(&h).len(), 1, "and its work is still there");
 }
 
 #[test]
@@ -3093,13 +3093,13 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Open(house.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 5, "unsaved changes: it asks first");
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), 7);
+    assert_eq!(walls(&h).len(), 7, "the opened project comes forward, the unsaved one stays open behind");
     assert_eq!(h.state().session.path.as_deref(), Some(house.as_path()));
+    assert_eq!(h.state().project_count(), 2);
     inbox.borrow_mut().push(OsEvent::Open(box_.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 4, "nothing unsaved, so straight away, the events still heard after the house opened");
+    assert_eq!(walls(&h).len(), 4, "another project tab again");
+    assert_eq!(h.state().project_count(), 3);
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Quit);
     h.run();
@@ -3160,23 +3160,20 @@ fn saved_and_opened_projects_are_listed_in_open_recent_newest_first_and_exports_
 }
 
 #[test]
-fn choosing_a_recent_file_opens_it_after_asking_about_unsaved_changes() {
+fn choosing_a_recent_file_opens_it_as_another_tab_beside_unsaved_work() {
     let (mut h, dir, _) = recent_rig("choose");
+    let first = h.state().project_seq;
     assert!(h.state_mut().save_to(&dir.join("sample.bimcraft")));
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let walls_now = walls(&h).len();
-    let choose = |h: &mut Harness<BimApp>| {
-        press(h, "File");
-        open_recent(h);
-        press(h, "sample.bimcraft");
-    };
-    choose(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), walls_now, "cancelled: nothing opened");
-    choose(&mut h);
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since");
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "sample.bimcraft");
+    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since, comes forward");
     assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.bimcraft").as_path()));
+    assert_eq!(h.state().project_count(), 2, "the unsaved project stayed open");
+    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(walls(&h).len(), walls_now, "with its unsaved wall");
     assert_eq!(h.state().recent.labels(), ["sample.bimcraft"], "the list survived starting the window over");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -8717,6 +8714,7 @@ mod family_zoom;
 mod fly;
 mod highlight3d;
 mod industrial_doors;
+mod multi_project;
 mod nested_families;
 mod preview_visibility;
 mod select_instances;

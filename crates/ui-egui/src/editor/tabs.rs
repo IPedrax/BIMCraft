@@ -34,6 +34,8 @@ pub(crate) struct FamilyDoc {
     pub(crate) back_to: Sheet,
     /// The file it was opened from, if it was.
     pub(crate) path: Option<PathBuf>,
+    /// When it was opened, in order with the projects: which colour tint its tabs.
+    pub(crate) seq: u64,
 }
 
 /// A document being closed: asked about first, while it has unsaved changes, and what follows once it is closed.
@@ -156,12 +158,14 @@ impl BimApp {
         ed.adopt_text_types(&self.session.model, &default);
         let id = DocId(self.next_doc);
         self.next_doc = self.next_doc.saturating_add(1);
+        let seq = self.next_open_seq;
+        self.next_open_seq = self.next_open_seq.saturating_add(1);
         let back_to = match self.sheet {
             Sheet::Family(d, _) => self.doc(d).map_or(self.front, |d| d.back_to),
             s => s,
         };
         let view = ed.views.shown;
-        self.families.push(FamilyDoc { id, ed: Some(ed), host: None, back_to, path });
+        self.families.push(FamilyDoc { id, ed: Some(ed), host: None, back_to, path, seq });
         self.open_sheet(Sheet::Family(id, view));
         id
     }

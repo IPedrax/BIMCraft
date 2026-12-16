@@ -59,6 +59,28 @@ impl Default for State {
     }
 }
 
+/// The parts of an autosave state that belong to the window rather than to one project: one background worker shared by
+/// whichever project is in front, the folder its recovery copies live in and the interval between them.
+pub(crate) struct Shared {
+    worker: Option<Worker>,
+    root: PathBuf,
+    interval_minutes: u32,
+}
+
+impl State {
+    /// Takes the window's share out, leaving this project's own tracking (its destination, timer, candidates and snapshot).
+    pub(crate) fn take_shared(&mut self) -> Shared {
+        Shared { worker: self.worker.take(), root: self.root.clone(), interval_minutes: self.interval_minutes }
+    }
+
+    /// Puts the window's share in, for this project to be the one in front.
+    pub(crate) fn put_shared(&mut self, shared: Shared) {
+        self.worker = shared.worker;
+        self.root = shared.root;
+        self.interval_minutes = shared.interval_minutes;
+    }
+}
+
 impl State {
     fn protected(&self, path: &Path) -> bool {
         self.candidates.iter().any(|b| b.path == path)

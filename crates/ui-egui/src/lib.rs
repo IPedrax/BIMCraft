@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! BIMCraft's desktop front end, in egui: a thin shell over the core's [`Session`]. Panels read
 //! the session's model and change it only through [`Session::execute`], so the desktop, the CLI,
 //! scripts and agents share one set of commands, rules and undo history. The layout is Revit's:
@@ -103,6 +105,7 @@ mod project_tab;
 pub mod project_templates;
 mod project_units;
 mod projectinfo;
+mod projects;
 mod properties;
 mod purge;
 mod pyaddins;
@@ -138,6 +141,7 @@ mod stream;
 mod structure;
 mod style;
 mod swap;
+mod tabcolors;
 mod table_edit;
 mod takeoff;
 mod templates;
@@ -485,6 +489,8 @@ enum Pending {
     /// A file the system asked to open ([`OsEvent::Open`]).
     OpenPath(PathBuf),
     Close,
+    /// Close one project tab (its unsaved changes already asked about, or to ask about): its uid.
+    CloseProject(u64),
     /// Close, so the installer can replace the program, and start it again updated.
     Update,
 }
@@ -839,6 +845,10 @@ pub struct BimApp {
     pub(crate) house_colours_open: bool,
     /// Which gizmo the project's 3D views and the families' show in their corner, the view house or the triad.
     pub(crate) gizmos: crate::view_house::Gizmos,
+    /// Colorized tabs: the switch and up-to-ten colours assigned in open order to the projects' and families' tabs, and whether
+    /// their dialog is open (the View tab's button). The user's, kept in the settings file.
+    pub(crate) tab_colors: tabcolors::TabColors,
+    pub(crate) tab_colors_open: bool,
     /// Select Elements by Face, in a family document's plans and elevations (`editor/selection.rs`): on, a
     /// face selects what it is of; off, only an edge does. The user's, kept in the settings file.
     pub(crate) select_by_face: bool,
@@ -1248,6 +1258,15 @@ pub struct BimApp {
     /// The family documents open, each a tab or more beside the project's (`editor/tabs.rs`), and the next one's id.
     families: Vec<editor::tabs::FamilyDoc>,
     next_doc: u32,
+    /// The projects open behind the active one, each its own session, tabs, undo and autosave (`projects.rs`); when the
+    /// active project and every family were opened (their order gives the colorized tabs' colours).
+    projects: Vec<projects::OpenProject>,
+    project_seq: u64,
+    next_open_seq: u64,
+    /// A family document's Load into Project waiting for the project picked when several are open.
+    pending_family_load: Option<projects::FamilyLoadPick>,
+    /// Projects the user said Don't Save to while quitting, so closing the window moves on to the next.
+    quit_discarded: std::collections::BTreeSet<u64>,
     /// A family document being closed, asked about first while it has unsaved changes.
     doc_closing: Option<editor::tabs::Closing>,
     /// File > New, Open, Close or quitting, its family documents closed: the project's question next.
@@ -1942,18 +1961,35 @@ fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Respo
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
 /// `room`: points kept clear left of the label (an icon's) and right of it (a close button's).
 fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32)) -> Response {
+    tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tab_button_tinted(
+    ui: &mut Ui,
+    label: &str,
+    active: bool,
+    contextual: bool,
+    sense: Sense,
+    (lead, room): (f32, f32),
+    tint: Option<[u8; 3]>,
+) -> Response {
     let label = t(label);
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
-    let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
-        (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
-        (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
-        (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
-        (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
-        (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
+    let (fill, stroke, ink) = if let Some((fill, stroke, ink)) = tabcolors::tint_choice(tint, active, r.hovered()) {
+        (fill, stroke, ink)
+    } else {
+        match (contextual, active, r.hovered()) {
+            (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
+            (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
+            (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
+            (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
+            (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
+        }
     };
     let p = ui.painter();
     let radius = CornerRadius::same(6);
@@ -2111,6 +2147,8 @@ impl BimApp {
             cut_fills_3d: true,
             house_colours: Default::default(),
             house_colours_open: false,
+            tab_colors: Default::default(),
+            tab_colors_open: false,
             gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
@@ -2340,6 +2378,11 @@ impl BimApp {
             favorites_dialog: None,
             families: Vec::new(),
             next_doc: 1,
+            projects: Vec::new(),
+            project_seq: 0,
+            next_open_seq: 1,
+            pending_family_load: None,
+            quit_discarded: std::collections::BTreeSet::new(),
             doc_closing: None,
             after_documents: None,
             new_family_dialog: None,
@@ -2898,19 +2941,25 @@ impl BimApp {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.cowork_quit = Some(false);
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.closing && !held && (self.installing() || self.dirty() || documents) {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.closing
+            && !held
+            && (self.installing() || self.any_project_dirty() || documents)
+        {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            // An update being put in place holds the window: it closes it when it's in. The family documents are asked about
-            // first.
+            // An update being put in place holds the window: it closes it when it's in. The family documents and every open
+            // project with unsaved changes are asked about first.
             if !self.installing() {
-                if documents {
-                    self.pending_after_documents(Pending::Close);
-                } else {
-                    self.pending = Some(Pending::Close);
-                }
+                self.guard(Pending::Close, &ctx);
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !held && !self.dirty() && !self.installing() && !documents {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !held
+            && !self.closing
+            && !self.any_project_dirty()
+            && !self.installing()
+            && !documents
+        {
             self.retire_autosave();
         }
         if self.home.shown {
@@ -5157,27 +5206,33 @@ impl BimApp {
         self.open_project_file(path, false)
     }
 
-    /// Open a project or an IFC file, or with `template` start a new project from one: its content with no file.
+    /// Open a project or an IFC file, or with `template` start a new project from one: its content with no file. Opening
+    /// another leaves the current project and the family documents open; the new one becomes the active tab.
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
         if opening::big(path) && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }
-        // The window has already asked about unsaved changes (Save, Don't Save or Cancel): an open from its menu or the system
-        // replaces what is left, so the command must not auto-save it first.
         let mut p = json!({"path": path.to_string_lossy(), "discard_current": true});
         if template {
             p["as_template"] = json!(true);
         }
-        // The window asked about the unsaved changes itself: Don't Save tells `open` to replace them, not auto-save them.
-        p["discard_current"] = json!(std::mem::take(&mut self.discard_open));
-        let Some(reply) = self.run("open", p) else {
-            self.open_failed(path);
-            return false;
-        };
-        self.opened(path, &reply);
-        true
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        match s.execute("open", &p) {
+            Ok(reply) => {
+                self.install_new_project(s);
+                self.opened_new_tab(path, &reply);
+                true
+            }
+            Err(e) => {
+                self.status = Status { text: e, error: true };
+                self.open_failed(path);
+                false
+            }
+        }
     }
 
     /// What a failed open leaves: the file forgotten from the recent ones if it's gone, and its recovery copy looked at.
@@ -5189,10 +5244,23 @@ impl BimApp {
         }
     }
 
-    /// The window on a project just opened from `path`, `reply` being what `open` said.
+    /// The window on a project just opened from `path`, `reply` being what `open` said (in place, for a project replaced
+    /// under the window by an agent or a script).
     pub(crate) fn opened(&mut self, path: &Path, reply: &Value) {
         self.retire_autosave();
         self.reopened();
+        self.autosave_document();
+        self.opened_status(path, reply);
+    }
+
+    /// The window on a project just opened as a new tab: its status, recent file and recovery copy, without closing the
+    /// project that was in front.
+    pub(crate) fn opened_new_tab(&mut self, path: &Path, reply: &Value) {
+        self.opened_status(path, reply);
+    }
+
+    /// The notes, recent list and warnings of a project just opened from `path`, `reply` being what `open` said.
+    fn opened_status(&mut self, path: &Path, reply: &Value) {
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         // A template is let go once read: it is listed among the templates, not the recent projects, and the project is new.
         if reply["template"] == json!(true) {
@@ -5201,7 +5269,6 @@ impl BimApp {
         } else {
             self.note_recent(path);
         }
-        self.autosave_document();
         // What the open had to mend: a line pattern a file names but doesn't hold (issue 566), or a formula saying a name
         // its family lacks.
         let warnings: Vec<&str> = reply["warnings"].as_array().map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
@@ -5220,14 +5287,16 @@ impl BimApp {
     }
 
     /// The sample house, the model `bimcraft --sample` builds, as a project with no file: Save asks where to put it. Built
-    /// all or nothing (a line that fails leaves the project as it was), and its steps are not undo steps, as with `--sample`.
+    /// all or nothing in a session of its own, and opened as a new project tab.
     fn open_sample(&mut self) {
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        self.install_new_project(s);
         match self.session.script_atomic(bimcraft_core::sample::SAMPLE) {
             Ok(_) => {
                 let model = (*self.session.model).clone();
                 self.session.reset(model, None);
-                self.retire_autosave();
-                self.reopened();
                 self.autosave_document();
             }
             Err(e) => self.status = Status { text: e, error: true },
@@ -5237,8 +5306,15 @@ impl BimApp {
     /// Start over on the model the session holds now (after New and Open), keeping how the
     /// window is set up.
     fn reopened(&mut self) {
-        self.coordination = None;
-        let mut fresh = BimApp::new(std::mem::take(&mut self.session));
+        let session = std::mem::take(&mut self.session);
+        let fresh = self.carried(session);
+        *self = fresh;
+    }
+
+    /// A fresh window state around `session`, carrying over everything that belongs to the window rather than to one project:
+    /// its settings, palettes, plugins, family documents, the other open projects, the updater, the assistant and the rest.
+    pub(crate) fn carried(&mut self, session: Session) -> BimApp {
+        let mut fresh = BimApp::new(session);
         fresh.status = std::mem::take(&mut self.status);
         fresh.os_events = self.os_events.take();
         (fresh.own_title_bar, fresh.system_title_bar) = (self.own_title_bar, self.system_title_bar);
@@ -5254,6 +5330,7 @@ impl BimApp {
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
         fresh.cut_fills_3d = self.cut_fills_3d;
+        (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
@@ -5299,7 +5376,24 @@ impl BimApp {
         fresh.plugin_tabs = fresh.plugins.tabs();
         // A new window starts with no plugin palettes, but this one keeps them: they are the user's folder, as the tabs are.
         crate::dock::set_plugin_palettes(&fresh.plugins.panels());
-        *self = fresh;
+        // The other open projects and the family documents are the window's, not one project's: they stay through a switch.
+        fresh.projects = std::mem::take(&mut self.projects);
+        fresh.project_seq = self.project_seq;
+        fresh.next_open_seq = self.next_open_seq;
+        fresh.pending_family_load = self.pending_family_load.take();
+        fresh.quit_discarded = std::mem::take(&mut self.quit_discarded);
+        fresh.families = std::mem::take(&mut self.families);
+        fresh.next_doc = self.next_doc;
+        fresh.doc_closing = self.doc_closing.take();
+        fresh.after_documents = self.after_documents.take();
+        fresh.new_family_dialog = self.new_family_dialog.take();
+        fresh.family_from_home = self.family_from_home;
+        fresh.family_loading = self.family_loading.take();
+        fresh.family_decided = self.family_decided.take();
+        fresh.favorites_path = self.favorites_path.take();
+        fresh.family_clip = self.family_clip.take();
+        fresh.paste_asked = self.paste_asked.take();
+        fresh
     }
 
     /// What the system asked for, as File > Open and closing the window do it: a file opened in turn
@@ -5336,25 +5430,78 @@ impl BimApp {
         }
     }
 
-    /// Do `p` now, or first ask about unsaved changes.
+    /// Do `p` now, or first ask about unsaved changes. Opening or starting another project leaves the one open (and the
+    /// family documents) as they are, so only quitting (and a Revit file replacing the active project) asks first.
     fn guard(&mut self, p: Pending, ctx: &Context) {
-        // The family documents first, each asked about while it has unsaved changes; then the project.
-        if !self.families.is_empty() {
-            self.pending_after_documents(p);
+        match &p {
+            Pending::Close => {
+                // The family documents first, each asked about while it has unsaved changes; then every open project.
+                if !self.families.is_empty() {
+                    self.pending_after_documents(Pending::Close);
+                    return;
+                }
+                self.proceed(Pending::Close, ctx);
+            }
+            Pending::OpenPath(path) if revit::is_revit(path) => {
+                if !self.families.is_empty() {
+                    self.pending_after_documents(p);
+                    return;
+                }
+                if self.dirty() { self.pending = Some(p) } else { self.proceed(p, ctx) }
+            }
+            Pending::Update => {
+                if !self.families.is_empty() {
+                    self.pending_after_documents(Pending::Update);
+                    return;
+                }
+                if self.dirty() && !self.quit_discarded.contains(&self.project_seq) {
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
+                if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
+                {
+                    self.switch_project_uid(uid);
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
+                self.proceed(Pending::Update, ctx);
+            }
+            _ => self.proceed(p, ctx),
+        }
+    }
+
+    /// Quitting: asks about each open project with unsaved changes in turn, then closes the window.
+    fn close_window_step(&mut self, ctx: &Context) {
+        if self.closing {
             return;
         }
-        if self.dirty() { self.pending = Some(p) } else { self.proceed(p, ctx) }
+        if self.dirty() && !self.quit_discarded.contains(&self.project_seq) {
+            self.pending = Some(Pending::Close);
+            return;
+        }
+        if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid) {
+            self.switch_project_uid(uid);
+            self.pending = Some(Pending::Close);
+            return;
+        }
+        self.retire_autosave();
+        self.closing = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
     fn proceed(&mut self, p: Pending, ctx: &Context) {
         match p {
             Pending::Recover(backup) => self.recover_backup(backup),
             Pending::New => {
-                // In the interface's language: its levels named in it.
-                if self.run("new", json!({"language": self.lang.project().code()})).is_some() {
-                    self.retire_autosave();
-                    self.reopened();
-                    self.autosave_document();
+                // In the interface's language: its levels named in it; opened as a new tab beside any project already open.
+                let mut s = Session::new();
+                s.dwg = self.session.dwg.clone();
+                s.index_dir = self.session.index_dir.clone();
+                match s.execute("new", &json!({"language": self.lang.project().code()})) {
+                    Ok(_) => {
+                        self.install_new_project(s);
+                    }
+                    Err(e) => self.status = Status { text: e, error: true },
                 }
             }
             Pending::Template(path) => {
@@ -5373,11 +5520,18 @@ impl BimApp {
                 });
             }
             Pending::Close => {
-                self.retire_autosave();
-                self.closing = true;
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                self.close_window_step(ctx);
+            }
+            Pending::CloseProject(uid) => {
+                self.close_project_uid(uid, ctx);
             }
             Pending::Update => {
+                if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
+                {
+                    self.switch_project_uid(uid);
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
                 self.retire_autosave();
                 self.install_update();
             }
@@ -5845,6 +5999,10 @@ impl BimApp {
                 self.open_family(ctx);
             }
         });
+        if item(ui, msg!("Close Project"), None) {
+            let uid = self.project_seq;
+            self.request_close_project(uid, ctx);
+        }
         self.recent_menu(ui, ctx);
         // On a family tab, Save and Save As are the family document's, and say so: the project is never saved from there.
         let save_as = Some(KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S));
@@ -6500,6 +6658,12 @@ impl BimApp {
             }
         });
         panel(ui, "Windows", |ui| {
+            let tip = msg!(
+                "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+            );
+            if small_button(ui, Icon::Theme, "Colorized Tabs", self.tab_colors_open, tip).clicked() {
+                self.tab_colors_open = true;
+            }
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
                 let active = self.sheet;
                 self.views.retain(|v| *v == active);
@@ -8442,10 +8606,132 @@ impl BimApp {
 
     // ---------- the middle: view tabs, schedules ----------
 
+    /// The open projects' and families' document tabs, when more than one document is open: a click switches to it, its ×
+    /// closes it. Tinted with the colorized-tab colour assigned to the document by opening order.
+    fn document_tabs(&mut self, ui: &mut Ui) {
+        if self.project_count() <= 1 {
+            return;
+        }
+        enum Entry {
+            Project { uid: u64, seq: u64, name: String, active: bool },
+            Family { id: editor::tabs::DocId, seq: u64, name: String, active: bool },
+        }
+        let active_family = self.active_doc();
+        let mut entries: Vec<Entry> = self
+            .open_project_list()
+            .into_iter()
+            .map(|(uid, seq, name, active)| Entry::Project { uid, seq, name, active: active && active_family.is_none() })
+            .collect();
+        for d in &self.families {
+            let name = d.ed.as_ref().map(|ed| ed.title().to_string()).unwrap_or_default();
+            entries.push(Entry::Family { id: d.id, seq: d.seq, name, active: active_family == Some(d.id) });
+        }
+        entries.sort_by_key(|e| match e {
+            Entry::Project { seq, .. } | Entry::Family { seq, .. } => *seq,
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for entry in entries {
+                match entry {
+                    Entry::Project { uid, name, active, .. } => {
+                        let tint = self.project_tint(uid);
+                        let r = tab_button_tinted(ui, &name, active, false, Sense::click(), (0.0, 18.0), tint);
+                        let x = Rect::from_center_size(pos2(r.rect.right() - 14.0, r.rect.center().y), vec2(14.0, 14.0));
+                        let c = ui.interact(x, ui.id().with(("close project tab", uid)), Sense::click());
+                        let label = tf("Close project {}", &[&name]);
+                        c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+                        if c.hovered() {
+                            ui.painter().rect_filled(x, 3.0, pal().hover_fill);
+                        }
+                        let ink = if c.hovered() { pal().text } else { pal().muted };
+                        let d = 3.0;
+                        for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
+                            ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
+                        }
+                        if r.clicked() {
+                            if uid != self.project_seq {
+                                if self.switch_project_uid(uid) && self.home.shown {
+                                    self.home.shown = false;
+                                }
+                            } else if self.active_family().is_some()
+                                && let Some(sheet) = self.project_home_sheet()
+                            {
+                                self.open_sheet(sheet);
+                            }
+                        }
+                        r.context_menu(|ui| {
+                            if ui.button(t("Close Project")).clicked() {
+                                let ctx = ui.ctx().clone();
+                                self.request_close_project(uid, &ctx);
+                            }
+                        });
+                        if c.clicked() {
+                            let ctx = ui.ctx().clone();
+                            self.request_close_project(uid, &ctx);
+                        }
+                    }
+                    Entry::Family { id, name, active, .. } => {
+                        let tint = self.family_tint(id);
+                        let r = tab_button_tinted(ui, &name, active, false, Sense::click(), (16.0, 18.0), tint);
+                        let icon = Rect::from_center_size(pos2(r.rect.left() + 13.0, r.rect.center().y), vec2(13.0, 13.0));
+                        icons::paint(ui.painter(), Icon::FamilyEditor, icon, if active { pal().accent_ink } else { pal().icon });
+                        let x = Rect::from_center_size(pos2(r.rect.right() - 14.0, r.rect.center().y), vec2(14.0, 14.0));
+                        let c = ui.interact(x, ui.id().with(("close family doc", id)), Sense::click());
+                        let label = tf("Close family document {}", &[&name]);
+                        c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+                        if c.hovered() {
+                            ui.painter().rect_filled(x, 3.0, pal().hover_fill);
+                        }
+                        let ink = if c.hovered() { pal().text } else { pal().muted };
+                        let d = 3.0;
+                        for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
+                            ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
+                        }
+                        if r.clicked() {
+                            self.activate_doc(id);
+                        }
+                        r.context_menu(|ui| {
+                            if ui.button(t("Close Family")).clicked() {
+                                self.ask_close_family(id, editor::tabs::Then::Nothing);
+                            }
+                        });
+                        if c.clicked() {
+                            self.ask_close_family(id, editor::tabs::Then::Nothing);
+                        }
+                    }
+                }
+                ui.add_space(2.0);
+            }
+        });
+    }
+
+    /// The project's view to come back to: its last project view tab (never a family document's).
+    fn project_home_sheet(&self) -> Option<Sheet> {
+        self.views.iter().rev().copied().find(|s| !matches!(s, Sheet::Family(..)))
+    }
+
+    /// Asks first when project `uid` has unsaved changes, then closes its tab.
+    pub(crate) fn request_close_project(&mut self, uid: u64, ctx: &Context) {
+        let dirty = if uid == self.project_seq {
+            self.dirty()
+        } else {
+            self.projects.iter().find(|p| p.uid == uid).is_some_and(|p| p.session.dirty())
+        };
+        if dirty {
+            if uid != self.project_seq {
+                self.switch_project_uid(uid);
+            }
+            self.pending = Some(Pending::CloseProject(uid));
+        } else {
+            self.close_project_uid(uid, ctx);
+        }
+    }
+
     /// The docked views' tabs: a click opens one, a drag moves it along the bar or, let go off it, floats it.
     fn view_tabs(&mut self, ui: &mut Ui) {
         self.tab_rects.clear();
         let mut closed = None;
+        self.document_tabs(ui);
         // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
         // is loaded into it.
         let alone = self.family_from_home && !self.families.is_empty() && !self.dirty();
@@ -8463,7 +8749,11 @@ impl BimApp {
                 let many = self.views.len() > 1;
                 let sense = if family.is_some() { Sense::click() } else { Sense::click_and_drag() };
                 let lead = if family.is_some() { 18.0 } else { 0.0 };
-                let r = tab_button_with(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }));
+                let tint = match sheet {
+                    Sheet::Family(id, _) => self.family_tint(id),
+                    _ => self.active_project_tint(),
+                };
+                let r = tab_button_tinted(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }), tint);
                 let r = match &family {
                     Some(doc) => {
                         let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
@@ -8700,6 +8990,7 @@ impl BimApp {
         }
         self.new_family_window(ctx);
         self.family_load_dialog(ctx);
+        self.family_load_pick_window(ctx);
         self.family_closed_from_home();
         self.snaps_window(ctx);
         self.parameters_window(ctx);
@@ -8804,6 +9095,7 @@ impl BimApp {
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);
+            crate::tabcolors::window(self, ctx);
         }
         let Some(pending) = self.pending.clone() else { return };
         #[derive(PartialEq)]
@@ -8835,6 +9127,9 @@ impl BimApp {
             Some(Choice::Save) => self.save(ctx, Some(pending)),
             Some(Choice::Discard) => {
                 self.discard_open = matches!(&pending, Pending::OpenPath(_) | Pending::Open);
+                if matches!(pending, Pending::Close | Pending::Update) {
+                    self.quit_discarded.insert(self.project_seq);
+                }
                 self.proceed(pending, ctx);
             }
             _ => {}

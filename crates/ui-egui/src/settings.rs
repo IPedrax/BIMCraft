@@ -147,6 +147,8 @@ pub struct Settings {
     pub drag_on_selection: bool,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
     pub guide_style: GuideStyle,
+    /// Colorized tabs: the switch and the colours assigned in order to open projects and families.
+    pub tab_colors: crate::tabcolors::TabColors,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
     /// The plans' old origin marker (now the Internal Origin, Site's in Visibility/Graphics: kept so a settings file reads
@@ -192,6 +194,7 @@ impl Settings {
             ThemePreference::Light => "light",
             ThemePreference::System => "system",
         };
+        let tab_colors = self.tab_colors.to_json();
         json!({
             "theme": theme,
             "light_canvas": self.light_canvas,
@@ -221,6 +224,7 @@ impl Settings {
             "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
             "grid_snapping": self.grid_snapping,
             "guide_style": self.guide_style.code(),
+            "tab_colors": tab_colors,
             "compressed_save": self.compressed_save,
             "select_by_face": self.select_by_face,
             "drag_on_selection": self.drag_on_selection,
@@ -291,6 +295,7 @@ impl Settings {
             },
             grid_snapping: v["grid_snapping"].as_bool().unwrap_or(base.grid_snapping),
             guide_style: v["guide_style"].as_str().and_then(GuideStyle::from_code).unwrap_or(base.guide_style),
+            tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
@@ -542,6 +547,7 @@ impl BimApp {
         self.session.index_dir = kept.cloud_index_dir.as_ref().map(std::path::PathBuf::from);
         self.grid_snapping = kept.grid_snapping;
         self.guide_style = kept.guide_style;
+        self.tab_colors = kept.tab_colors.clone();
         self.compressed_save = kept.compressed_save;
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
@@ -618,6 +624,7 @@ impl BimApp {
             cloud_index_dir: self.session.index_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
             grid_snapping: self.grid_snapping,
             guide_style: self.guide_style,
+            tab_colors: self.tab_colors.clone(),
             compressed_save: self.compressed_save,
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,

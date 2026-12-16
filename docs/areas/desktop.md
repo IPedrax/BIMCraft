@@ -866,7 +866,7 @@ Undo's list. The arrows beside Undo and Redo (`BimApp::steps_list`) list `Sessio
 undo snapshot: the command's label and the elements it made and took away, by category, which `step_name` turns into Create Walls
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
-Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
+Several projects and family documents can be open at once, in any order: `projects.rs` keeps each background project's session, view tabs, selection, undo history and autosave as an `OpenProject`, and the window's document bar switches or closes them (a new, opened or sample project becomes another tab rather than replacing the one in front, and family documents stay open across switches). A family's Load into Project asks which open project takes it when several are open. The View tab's Colorized Tabs button (`tabcolors.rs`) opens a small properties window with a switch and up to ten colours, each with its own switch; while on, the document and view tabs of open projects and families are tinted in opening order with the colours turned on, and the choice is kept in `settings.json`. Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
 when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row scrolls
 sideways with the wheel in a window too narrow for it.
 
