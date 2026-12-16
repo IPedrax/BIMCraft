@@ -174,8 +174,10 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   entry. Pages are all, a range, or Custom, a list typed. The preview draws every page, numbers each in light grey when
   there are several, greys those outside the range and draws the drawing on each with `canvas::paint`, in the colours
   and lines the setup asks for (`formats::styled`). The preview's drawing is made on a thread of its own and kept while
-  the source and the project stay the same. Under the form, the dialog says how many pages it makes, their size and the
-  scale.
+  the source and the project stay the same. Its pictures (`render::Prim::Image`, including a sheet's 3D viewport and
+  section/elevation pictures) are drawn from the same `Drawing` as the export through `canvas::load_pictures`, uploaded
+  once per display setup and kept until the source, model, region, colours or hairlines change or the dialog closes.
+  Under the form, the dialog says how many pages it makes, their size and the scale.
 - **Export…** asks for the file in the system's dialog, then writes it with `worker.rs`. The job runs on a thread of its
   own, on a snapshot of the project, so editing goes on. The status bar shows a progress bar with Cancel Export.
   `poll_export` puts what was written, what wasn't and why, and whether it was cancelled in the status box. The file's name
