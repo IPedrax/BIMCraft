@@ -1675,7 +1675,14 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         }
         if y.part == Part::Text && !label {
             ui.label(t("Text"));
-            field(ui, format!("{} {n}", t("Symbol Text")), &mut y.value, w);
+            let label = format!("{} {n}", t("Symbol Text"));
+            let id = ui.make_persistent_id(("family-symbol-text", i));
+            // The family label does not support underlining yet. Keep Ctrl+U from deleting the text before the cursor.
+            if ui.memory(|memory| memory.has_focus(id)) {
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::U));
+            }
+            let edit = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(&mut y.value).id(id));
+            edit.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
             ui.end_row();
             // A label naming a parameter the family hasn't would draw nothing and stop the view: say which, and what there is.
             let (missing, broken) = match bimcraft_core::family::label_parameters(&y.value) {

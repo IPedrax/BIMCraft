@@ -1420,7 +1420,7 @@ msgstr "接闪器"
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1069
 #: crates/ui-egui/src/editor/sketch.rs:2150
-#: crates/ui-egui/src/editor.rs:1706
+#: crates/ui-egui/src/editor.rs:1713
 #: crates/ui-egui/src/lib.rs:519
 #: crates/ui-egui/src/sketch.rs:1411
 msgid "Align"
@@ -2524,9 +2524,9 @@ msgstr ""
 msgid "BIMCraft couldn't start"
 msgstr "BIMCraft 无法启动"
 
-#: crates/ui-egui/src/editor.rs:1957
-#: crates/ui-egui/src/editor.rs:2149
-#: crates/ui-egui/src/editor.rs:2173
+#: crates/ui-egui/src/editor.rs:1964
+#: crates/ui-egui/src/editor.rs:2156
+#: crates/ui-egui/src/editor.rs:2180
 #: crates/ui-egui/src/select_title_block.rs:91
 #: crates/ui-egui/src/sketch.rs:1504
 #: crates/ui-rune/src/ui/family/tools.rs:25
@@ -2957,7 +2957,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor/view_graphics.rs:344
-#: crates/ui-egui/src/editor.rs:1723
+#: crates/ui-egui/src/editor.rs:1730
 #: crates/ui-egui/src/export/mod.rs:988
 #: crates/ui-egui/src/properties.rs:318
 #: crates/ui-egui/src/railingtype.rs:363
@@ -3437,7 +3437,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/editor/visibility.rs:108
 #: crates/ui-egui/src/editor/work_plane.rs:253
 #: crates/ui-egui/src/editor/work_plane.rs:313
-#: crates/ui-egui/src/editor.rs:2007
+#: crates/ui-egui/src/editor.rs:2014
 #: crates/ui-egui/src/export/mod.rs:375
 #: crates/ui-egui/src/filter.rs:125
 #: crates/ui-egui/src/finishes.rs:155
@@ -3697,7 +3697,7 @@ msgid "Category name search:"
 msgstr "类别名称搜索："
 
 #: crates/ui-egui/src/editor/types_dialog.rs:666
-#: crates/ui-egui/src/editor.rs:1993
+#: crates/ui-egui/src/editor.rs:2000
 #: crates/ui-egui/src/properties.rs:5989
 #: crates/ui-egui/src/table_edit.rs:329
 #: crates/ui-rune/src/family/dialogs/param.rs:207
@@ -3784,7 +3784,7 @@ msgstr "厘米"
 #: crates/core/src/lines.rs:183
 #: crates/ui-egui/src/curtain.rs:415
 #: crates/ui-egui/src/editor.rs:1631
-#: crates/ui-egui/src/editor.rs:1711
+#: crates/ui-egui/src/editor.rs:1718
 #: crates/ui-egui/src/export/mod.rs:985
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Centre"
@@ -5174,7 +5174,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1627
 #: crates/ui-egui/src/coordination.rs:266
 #: crates/ui-egui/src/cowork.rs:746
-#: crates/ui-egui/src/editor/find_replace.rs:93
+#: crates/ui-egui/src/editor/find_replace.rs:102
 #: crates/ui-egui/src/editor/selection.rs:320
 #: crates/ui-egui/src/editor.rs:994
 #: crates/ui-egui/src/favorites.rs:188
@@ -5410,8 +5410,8 @@ msgstr "颜色"
 msgid "Colors are RGB approximations of standard colors."
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1762
-#: crates/ui-egui/src/editor.rs:1777
+#: crates/ui-egui/src/editor.rs:1769
+#: crates/ui-egui/src/editor.rs:1784
 #: crates/ui-egui/src/export/mod.rs:748
 #: crates/ui-egui/src/export/mod.rs:750
 #: crates/ui-egui/src/linestyles.rs:186
@@ -7275,7 +7275,7 @@ msgid "Detail Level: the forms and symbols each view of the family draws, as the
 msgstr "详细程度：族的每个视图按可见性设置绘制的形状和符号"
 
 #: crates/ui-egui/src/editor/visibility.rs:96
-#: crates/ui-egui/src/editor.rs:1788
+#: crates/ui-egui/src/editor.rs:1795
 #: crates/ui-rune/src/family/dialogs/visibility.rs:82
 msgid "Detail Levels"
 msgstr "详细程度"
@@ -7724,7 +7724,7 @@ msgstr "老虎窗：在屋顶坡面上单击其前墙的位置；屋顶在其下
 #: crates/ui-egui/src/dimtypes.rs:132
 #: crates/ui-egui/src/editor/document.rs:881
 #: crates/ui-egui/src/editor/document.rs:931
-#: crates/ui-egui/src/editor.rs:1847
+#: crates/ui-egui/src/editor.rs:1854
 #: crates/ui-egui/src/standards.rs:447
 #: crates/ui-rune/src/family/props/symbol.rs:38
 msgid "Dot"
@@ -8528,7 +8528,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:230
 #: crates/ui-egui/src/editor.rs:1671
-#: crates/ui-egui/src/editor.rs:1789
+#: crates/ui-egui/src/editor.rs:1796
 #: crates/ui-egui/src/graphics.rs:707
 #: crates/ui-egui/src/graphics.rs:725
 #: crates/ui-egui/src/graphics.rs:747
@@ -9511,7 +9511,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:890
 #: crates/ui-egui/src/editor/document.rs:937
 #: crates/ui-egui/src/editor/sketch.rs:2255
-#: crates/ui-egui/src/editor.rs:1848
+#: crates/ui-egui/src/editor.rs:1855
 #: crates/ui-egui/src/sketch.rs:1851
 msgid "Filled Region"
 msgstr "填充区域"
@@ -9618,7 +9618,7 @@ msgstr "查找"
 msgid "Find Again"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:95
+#: crates/ui-egui/src/editor/find_replace.rs:104
 msgid "Find All"
 msgstr ""
 
@@ -9652,11 +9652,11 @@ msgid "Find guides from every wall and corner in the model, not only the drawing
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:926
-#: crates/ui-egui/src/editor/find_replace.rs:78
+#: crates/ui-egui/src/editor/find_replace.rs:87
 msgid "Find/Replace"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:141
+#: crates/ui-egui/src/editor/find_replace.rs:150
 msgid "Find/Replace: \"{}\" is in none of the family's text"
 msgstr ""
 
@@ -9664,19 +9664,19 @@ msgstr ""
 msgid "Find/Replace: find words in the family's text, and replace them"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:145
+#: crates/ui-egui/src/editor/find_replace.rs:154
 msgid "Find/Replace: found in {} texts, selected"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:103
+#: crates/ui-egui/src/editor/find_replace.rs:112
 msgid "Find/Replace: what replaces it can't hold { or }, which name a parameter."
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:143
+#: crates/ui-egui/src/editor/find_replace.rs:152
 msgid "Find/Replace: {} replaced"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:81
+#: crates/ui-egui/src/editor/find_replace.rs:90
 #: crates/ui-egui/src/parameters.rs:1800
 msgid "Find:"
 msgstr ""
@@ -10706,7 +10706,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:966
 #: crates/ui-egui/src/editor/extrusion.rs:225
 #: crates/ui-egui/src/editor/nested.rs:306
-#: crates/ui-egui/src/editor.rs:1733
+#: crates/ui-egui/src/editor.rs:1740
 #: crates/ui-egui/src/graphics.rs:611
 #: crates/ui-egui/src/properties.rs:2115
 #: crates/ui-egui/src/stairtype.rs:366
@@ -11779,7 +11779,7 @@ msgstr ""
 msgid "In it: {} and {}"
 msgstr "在会话中：{} 和 {}"
 
-#: crates/ui-egui/src/editor/find_replace.rs:89
+#: crates/ui-egui/src/editor/find_replace.rs:98
 msgid "In the family's text; what is in braces, a parameter, is left as it is."
 msgstr ""
 
@@ -12648,7 +12648,7 @@ msgid "Leave the file's parameter out."
 msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor.rs:1711
+#: crates/ui-egui/src/editor.rs:1718
 #: crates/ui-egui/src/export/mod.rs:984
 #: crates/ui-rune/src/family/props/symbol.rs:105
 msgid "Left"
@@ -13791,11 +13791,11 @@ msgstr "匹配属性"
 msgid "Match Properties: source type '{}' selected. Select target elements and press MA again."
 msgstr "匹配属性：已选择源类型“{}”。选择目标元素并再次按 MA。"
 
-#: crates/ui-egui/src/editor/find_replace.rs:87
+#: crates/ui-egui/src/editor/find_replace.rs:96
 msgid "Match case"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:88
+#: crates/ui-egui/src/editor/find_replace.rs:97
 msgid "Match whole word only"
 msgstr ""
 
@@ -14056,7 +14056,7 @@ msgstr "米"
 msgid "Metres per second"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1722
+#: crates/ui-egui/src/editor.rs:1729
 msgid "Middle"
 msgstr ""
 
@@ -14956,8 +14956,8 @@ msgid "New Distribution System"
 msgstr "新建配电系统"
 
 #: crates/ui-egui/src/editor.rs:1116
-#: crates/ui-egui/src/editor.rs:1927
-#: crates/ui-egui/src/editor.rs:1990
+#: crates/ui-egui/src/editor.rs:1934
+#: crates/ui-egui/src/editor.rs:1997
 #: crates/ui-egui/src/start.rs:410
 #: crates/ui-rune/src/finder.rs:87
 #: crates/ui-rune/src/ui/start.rs:66
@@ -15246,7 +15246,7 @@ msgstr ""
 msgid "No members yet: its Framing Rule lays them once its contour is drawn and generate runs."
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1698
+#: crates/ui-egui/src/editor.rs:1705
 msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
 msgstr ""
 
@@ -15384,8 +15384,8 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:654
 #: crates/ui-egui/src/dimtypes.rs:133
 #: crates/ui-egui/src/editor/pivot.rs:290
-#: crates/ui-egui/src/editor.rs:1749
-#: crates/ui-egui/src/editor.rs:1751
+#: crates/ui-egui/src/editor.rs:1756
+#: crates/ui-egui/src/editor.rs:1758
 #: crates/ui-egui/src/export/mod.rs:173
 #: crates/ui-egui/src/framing_ui.rs:792
 #: crates/ui-egui/src/framing_ui.rs:795
@@ -15858,7 +15858,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/view_graphics.rs:516
 #: crates/ui-egui/src/editor/visibility.rs:109
 #: crates/ui-egui/src/editor/work_plane.rs:254
-#: crates/ui-egui/src/editor.rs:2008
+#: crates/ui-egui/src/editor.rs:2015
 #: crates/ui-egui/src/export/mod.rs:384
 #: crates/ui-egui/src/filter.rs:126
 #: crates/ui-egui/src/framing_ui.rs:575
@@ -19818,7 +19818,7 @@ msgstr "重复详图：单击起点和终点；选项栏中的组沿其按间距
 msgid "Replace"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:94
+#: crates/ui-egui/src/editor/find_replace.rs:103
 msgid "Replace All"
 msgstr ""
 
@@ -19871,7 +19871,7 @@ msgstr ""
 msgid "Replace with the file's"
 msgstr ""
 
-#: crates/ui-egui/src/editor/find_replace.rs:81
+#: crates/ui-egui/src/editor/find_replace.rs:90
 msgid "Replace with:"
 msgstr ""
 
@@ -20202,7 +20202,7 @@ msgid "Ridge Board"
 msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:121
-#: crates/ui-egui/src/editor.rs:1711
+#: crates/ui-egui/src/editor.rs:1718
 #: crates/ui-egui/src/export/mod.rs:986
 #: crates/ui-egui/src/spots.rs:366
 #: crates/ui-rune/src/family/props/symbol.rs:105
@@ -20861,7 +20861,7 @@ msgstr ""
 msgid "Saved the template {}; New lists it."
 msgstr "已保存样板 {}；“新建”会列出它。"
 
-#: crates/ui-egui/src/editor.rs:2200
+#: crates/ui-egui/src/editor.rs:2207
 msgid "Saved {} to your Favorites"
 msgstr "已将 {} 保存到您的收藏夹"
 
@@ -22099,7 +22099,7 @@ msgid "Silhouettes"
 msgstr "轮廓线"
 
 #: crates/core/src/schedule.rs:331
-#: crates/ui-egui/src/editor.rs:2251
+#: crates/ui-egui/src/editor.rs:2258
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
 #: crates/ui-egui/src/framing_members.rs:95
@@ -23212,7 +23212,7 @@ msgstr "样式"
 msgid "Styles"
 msgstr "样式"
 
-#: crates/ui-egui/src/editor.rs:1748
+#: crates/ui-egui/src/editor.rs:1755
 #: crates/ui-rune/src/messages.rs:355
 msgid "Subcategory"
 msgstr ""
@@ -23443,7 +23443,7 @@ msgstr "开关"
 msgid "Symbol"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1709
+#: crates/ui-egui/src/editor.rs:1716
 msgid "Symbol Align"
 msgstr ""
 
@@ -23486,7 +23486,7 @@ msgstr ""
 msgid "Symbol Size"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1756
+#: crates/ui-egui/src/editor.rs:1763
 msgid "Symbol Subcategory"
 msgstr ""
 
@@ -23498,29 +23498,29 @@ msgstr "符号文字"
 msgid "Symbol To"
 msgstr "符号终止角"
 
-#: crates/ui-egui/src/editor.rs:1718
+#: crates/ui-egui/src/editor.rs:1725
 msgid "Symbol Vertical Align"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1790
+#: crates/ui-egui/src/editor.rs:1797
 msgid "Symbol Visibility Settings"
 msgstr "符号可见性设置"
 
-#: crates/ui-egui/src/editor.rs:1735
+#: crates/ui-egui/src/editor.rs:1742
 msgid "Symbol Visible"
 msgstr "符号可见"
 
-#: crates/ui-egui/src/editor.rs:1729
+#: crates/ui-egui/src/editor.rs:1736
 msgid "Symbol Wrap Width"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1845
+#: crates/ui-egui/src/editor.rs:1852
 #: crates/ui-rune/src/family/props/symbol.rs:36
 msgid "Symbolic Arc"
 msgstr "符号弧"
 
 #: crates/ui-egui/src/editor/document.rs:909
-#: crates/ui-egui/src/editor.rs:1849
+#: crates/ui-egui/src/editor.rs:1856
 #: crates/ui-rune/src/family/props/symbol.rs:39
 msgid "Symbolic Line"
 msgstr "符号线"
@@ -23825,7 +23825,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/text_types.rs:149
 #: crates/ui-egui/src/editor.rs:327
 #: crates/ui-egui/src/editor.rs:1677
-#: crates/ui-egui/src/editor.rs:1846
+#: crates/ui-egui/src/editor.rs:1853
 #: crates/ui-egui/src/materials.rs:832
 #: crates/ui-egui/src/notes.rs:601
 #: crates/ui-egui/src/parameters.rs:28
@@ -25812,7 +25812,7 @@ msgstr "工具"
 
 #: crates/ui-egui/src/editor/options.rs:121
 #: crates/ui-egui/src/editor/view_graphics.rs:344
-#: crates/ui-egui/src/editor.rs:1721
+#: crates/ui-egui/src/editor.rs:1728
 #: crates/ui-egui/src/export/mod.rs:982
 #: crates/ui-egui/src/lib.rs:7754
 #: crates/ui-egui/src/properties.rs:319
@@ -26892,7 +26892,7 @@ msgstr ""
 msgid "Vertical"
 msgstr "垂直线"
 
-#: crates/ui-egui/src/editor.rs:1715
+#: crates/ui-egui/src/editor.rs:1722
 msgid "Vertical Align"
 msgstr ""
 
@@ -27105,7 +27105,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/extrusion.rs:298
 #: crates/ui-egui/src/editor/nested.rs:307
 #: crates/ui-egui/src/editor.rs:1466
-#: crates/ui-egui/src/editor.rs:1741
+#: crates/ui-egui/src/editor.rs:1748
 #: crates/ui-egui/src/properties.rs:576
 #: crates/ui-rune/src/messages.rs:385
 msgid "Visible"
@@ -27969,7 +27969,7 @@ msgstr ""
 msgid "Would save to {}."
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:1728
+#: crates/ui-egui/src/editor.rs:1735
 msgid "Wrap Width"
 msgstr ""
 
