@@ -1578,3 +1578,38 @@ fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
     assert!(text.contains("no `spacing` rules") && text.contains("no `bond` and `anchorage` rules"), "{text}");
     assert_eq!(findings(&r), json!([]), "{r}");
 }
+
+/// The library pins EN 1992-1-1:2004, and Romania's National Annex is an amendment over it that holds only what it changes:
+/// a column's least bar and steel and its stirrups' spacing, and a slab's bar spacing.
+#[test]
+fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
+    use crate::codes::Discipline;
+    let structural = Discipline::Structural;
+    let eurocode = crate::codes::find(structural, "eurocode").unwrap();
+    assert!(eurocode.edition.contains("EN 1992-1-1:2004"), "{}", eurocode.edition);
+    let ro = crate::codes::find(structural, "ro-na").expect("Romania's annex");
+    assert_eq!(ro.amends, "eurocode");
+    let concrete = ro.section("concrete").expect("its concrete changes");
+    let mut held: Vec<&String> = concrete.keys().collect();
+    held.sort();
+    assert_eq!(held, ["column", "floor"], "only what the annex changes");
+
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let col = en(
+        &json!({"host": host, "cover": 25, "bars": {"diameter": 10, "x": 3, "y": 3}, "stirrup": {"diameter": 6, "spacing": 180}}),
+        json!({"exposure": "XC1", "fck": 25, "fyk": 500}),
+    );
+    let fl = slab(&mut s, json!({}));
+    let floor = en(&json!({"host": fl, "cover": 30, "bottom": {"x": {"diameter": 10, "spacing": 300}}}), json!({"exposure": "XC1"}));
+    // The recommended values: 10 mm bars are over 8, 0.7 % over 0.2 %, 180 under min(20 x 10, 300, 400), 300 under min(3 h, 400).
+    assert_eq!(findings(&run(&mut s, "reinforce", col.clone())), json!([]));
+    assert_eq!(findings(&run(&mut s, "reinforce", floor.clone())), json!([]));
+    // Held to Romania's: 12 mm least, stirrups min(15 x 10, 300) = 150 apart at most, slab bars min(2 h, 250).
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let text = run(&mut s, "reinforce", col)["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.5.2") && text.contains("under the 12 mm"), "{text}");
+    assert!(text.contains("9.5.3") && text.contains("= 150 mm"), "{text}");
+    let text = run(&mut s, "reinforce", floor)["notes"].to_string();
+    assert!(text.contains("9.3.1.1") && text.contains("250 mm"), "{text}");
+}

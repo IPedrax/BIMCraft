@@ -2,14 +2,14 @@
  "code": "eurocode",
  "discipline": "structural",
  "name": "Eurocodes (recommended values)",
- "edition": "EN 1990:2002, EN 1991-1-1:2002",
+ "edition": "EN 1990:2002, EN 1991-1-1:2002, EN 1992-1-1:2004",
  "region": "Europe",
  "references": [
   "EN 1990:2002 Basis of structural design, Annex A1",
   "EN 1991-1-1:2002 Actions on structures, densities, self-weight, imposed loads",
   "EN 1992-1-1:2004 Design of concrete structures, General rules and rules for buildings, clauses 4.4.1, 9.2, 9.3 and 9.5"
  ],
- "note": "The values the Eurocodes recommend, which each country's National Annex may change: pick your country's and change what it sets. The loads are a reference: nothing checks them yet. The concrete limits are what `reinforce {check}` notes. Typed from public summaries and unchecked.",
+ "note": "The values the Eurocodes recommend, which each country's National Annex may change: pick your country's and change what it sets. The loads are a reference: nothing checks them yet. The concrete limits are EN 1992-1-1:2004's (the 2023 edition changes anchorage and laps, and would be a code of its own), and what `reinforce {check}` notes; Romania's National Annex is `ro-na`, an amendment over them. Typed from public summaries and unchecked.",
  "sections": {
   "loads": {
    "gamma_g": 1.35,
