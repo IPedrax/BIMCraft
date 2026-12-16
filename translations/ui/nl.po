@@ -5491,7 +5491,7 @@ msgstr "Algemeen"
 msgid "Compact"
 msgstr "Compact"
 
-#: crates/core/src/phasing.rs:133
+#: crates/core/src/phasing.rs:135
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Vergelijkend"
@@ -6671,8 +6671,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "DN"
 msgstr "DN"
 
@@ -8963,7 +8963,7 @@ msgstr "Uitgesloten"
 msgid "Excluded Members"
 msgstr "Uitgesloten leden"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "Existing"
 msgstr "Bestaand"
 
@@ -14778,7 +14778,7 @@ msgstr "Mijn voorinstellingen"
 msgid "N/S"
 msgstr "N/Z"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -14942,7 +14942,7 @@ msgstr "Nooit"
 msgid "New"
 msgstr "Nieuw"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "New Construction"
 msgstr "Nieuwbouw"
 
@@ -18885,7 +18885,7 @@ msgstr "Opvragen"
 msgid "Query used"
 msgstr "Gebruikte query"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -21878,7 +21878,7 @@ msgstr "Tonen"
 msgid "Show + for positive values"
 msgstr "+ tonen bij positieve waarden"
 
-#: crates/core/src/phasing.rs:140
+#: crates/core/src/phasing.rs:142
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Alles tonen"
@@ -21899,7 +21899,7 @@ msgstr "Hart tonen"
 msgid "Show Comparative"
 msgstr "Vergelijking tonen"
 
-#: crates/core/src/phasing.rs:141
+#: crates/core/src/phasing.rs:143
 msgid "Show Complete"
 msgstr "Voltooid tonen"
 
@@ -21932,7 +21932,7 @@ msgstr "Massa tonen"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Massa tonen (MH): verbergt de massa's in deze weergave, of toont ze weer"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Nieuw tonen"
@@ -21941,11 +21941,11 @@ msgstr "Nieuw tonen"
 msgid "Show Placement Number"
 msgstr "Plaatsingsnummer tonen"
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:145
 msgid "Show Previous + Demolished"
 msgstr "Vorige + gesloopt tonen"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:146
 msgid "Show Previous + New"
 msgstr "Vorige + nieuw tonen"
 
@@ -26371,8 +26371,8 @@ msgstr "Type:"
 msgid "Types, separated by commas (blank: all):"
 msgstr "Types, gescheiden door komma's (leeg: alle):"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "UP"
 msgstr "OMHOOG"
 

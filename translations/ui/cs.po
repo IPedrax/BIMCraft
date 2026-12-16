@@ -5490,7 +5490,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Kompaktní"
 
-#: crates/core/src/phasing.rs:133
+#: crates/core/src/phasing.rs:135
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr ""
@@ -6670,8 +6670,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -8962,7 +8962,7 @@ msgstr ""
 msgid "Excluded Members"
 msgstr ""
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "Existing"
 msgstr "Stávající"
 
@@ -14777,7 +14777,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -14941,7 +14941,7 @@ msgstr "Nikdy"
 msgid "New"
 msgstr "Nový"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "New Construction"
 msgstr "Nová výstavba"
 
@@ -18884,7 +18884,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -21877,7 +21877,7 @@ msgstr ""
 msgid "Show + for positive values"
 msgstr ""
 
-#: crates/core/src/phasing.rs:140
+#: crates/core/src/phasing.rs:142
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Zobrazit vše"
@@ -21898,7 +21898,7 @@ msgstr "Zobrazit střed"
 msgid "Show Comparative"
 msgstr ""
 
-#: crates/core/src/phasing.rs:141
+#: crates/core/src/phasing.rs:143
 msgid "Show Complete"
 msgstr "Zobrazit dokončené"
 
@@ -21931,7 +21931,7 @@ msgstr "Zobrazit objem"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Zobrazit objem (MH): skryje objemy v tomto pohledu nebo je znovu zobrazí"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Zobrazit nové"
@@ -21940,11 +21940,11 @@ msgstr "Zobrazit nové"
 msgid "Show Placement Number"
 msgstr ""
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:145
 msgid "Show Previous + Demolished"
 msgstr "Zobrazit předchozí + bourané"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:146
 msgid "Show Previous + New"
 msgstr "Zobrazit předchozí + nové"
 
@@ -26370,8 +26370,8 @@ msgstr "Typ:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "UP"
 msgstr "NAHORU"
 
