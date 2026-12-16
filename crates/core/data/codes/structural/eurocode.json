@@ -85,59 +85,123 @@
     "XD3",
     "XS3"
    ],
-   "covers": {
-    "beam": [
-     20.0,
-     25.0,
-     35.0,
-     35.0,
-     40.0,
-     45.0,
-     45.0,
-     50.0,
-     50.0,
-     50.0,
-     50.0
-    ],
-    "column": [
-     20.0,
-     25.0,
-     35.0,
-     35.0,
-     40.0,
-     45.0,
-     45.0,
-     50.0,
-     50.0,
-     50.0,
-     50.0
-    ],
-    "floor": [
-     20.0,
-     20.0,
-     30.0,
-     30.0,
-     35.0,
-     40.0,
-     40.0,
-     45.0,
-     45.0,
-     45.0,
-     45.0
-    ],
-    "ground": [
-     20.0,
-     25.0,
-     35.0,
-     35.0,
-     40.0,
-     45.0,
-     45.0,
-     50.0,
-     50.0,
-     50.0,
-     50.0
-    ]
+   "cover": {
+    "method": "computed",
+    "structural_class": 4,
+    "c_min_dur": {
+     "X0": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0
+     ],
+     "XC1": [
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0
+     ],
+     "XC2": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC3": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC4": [
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0
+     ],
+     "XD1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XS1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XD2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XS2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XD3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ],
+     "XS3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ]
+    },
+    "class_down_fck": {
+     "X0": 30.0,
+     "XC1": 30.0,
+     "XC2": 35.0,
+     "XC3": 35.0,
+     "XC4": 40.0,
+     "XD1": 40.0,
+     "XS1": 40.0,
+     "XD2": 40.0,
+     "XS2": 45.0,
+     "XD3": 45.0,
+     "XS3": 45.0
+    },
+    "class_down_slab": 1,
+    "c_min_b": 1.0,
+    "large_aggregate": {
+     "over": 32.0,
+     "add": 5.0
+    },
+    "c_min": 10.0,
+    "dc_dur_gamma": 0.0,
+    "dc_dur_st": 0.0,
+    "dc_dur_add": 0.0,
+    "dc_dev": 10.0
    },
    "ground_least": 40.0,
    "beam": {
@@ -165,6 +229,80 @@
     "spacing_thickness": 3.0,
     "spacing_max": 400.0
    },
+   "bond": {
+    "surface": {
+     "ribbed": 2.25
+    },
+    "poor": 0.7,
+    "good_depth": 250.0,
+    "good_bottom": 250.0,
+    "deep": 600.0,
+    "good_top": 300.0,
+    "large": {
+     "over": 32.0,
+     "of": 132.0,
+     "per": 100.0
+    },
+    "gamma_c": 1.5,
+    "gamma_s": 1.15,
+    "alpha_ct": 1.0,
+    "fck_max": 60.0
+   },
+   "anchorage": {
+    "tension_min": {
+     "lb": 0.3,
+     "bars": 10.0,
+     "mm": 100.0
+    },
+    "compression_min": {
+     "lb": 0.6,
+     "bars": 10.0,
+     "mm": 100.0
+    },
+    "bent": 0.7,
+    "bent_cover": 3.0
+   },
+   "lap": {
+    "share": [
+     [
+      25.0,
+      1.0
+     ],
+     [
+      33.0,
+      1.15
+     ],
+     [
+      50.0,
+      1.4
+     ]
+    ],
+    "over": 1.5,
+    "least": {
+     "lb": 0.3,
+     "bars": 15.0,
+     "mm": 200.0
+    },
+    "same_section": {
+     "of_l0": 0.65,
+     "between": "centres"
+    },
+    "bar_max": 32.0
+   },
+   "spacing": {
+    "horizontal": {
+     "mm": 20.0,
+     "bars": 1.0,
+     "aggregate": 1.0,
+     "plus": 5.0
+    },
+    "vertical": {
+     "mm": 20.0,
+     "bars": 1.0,
+     "aggregate": 1.0,
+     "plus": 5.0
+    }
+   },
    "items": {
     "cover": "4.4.1.2",
     "cover_ground": "4.4.1.3",
@@ -173,15 +311,19 @@
     "column_bars": "9.5.2",
     "column_ratio": "9.5.2",
     "column_stirrup": "9.5.3",
-    "floor": "9.3.1.1"
+    "floor": "9.3.1.1",
+    "spacing": "8.2",
+    "anchorage": "8.4.4",
+    "lap": "8.7.3",
+    "lap_bar_max": "8.8"
    }
   }
  },
  "sources": {
   "loads": "EN 1990 Table A1.1 and A1.2(B), EN 1991-1-1 Tables 6.2 and A.1, recommended values (unchecked)",
-  "concrete.covers": {
+  "concrete.cover": {
    "doc": "en1992",
-   "item": "4.4.1.2, Table 4.4N, structural class S4 (S3 for a floor), plus 10 mm for deviation (4.4.1.3); XD3 and XS3 kept at the XD2 and XS2 values"
+   "item": "4.4.1.2 (2) to (13) and 4.4.1.3 (1): c_nom = c_min + Δc_dev, c_min = max(c_min,b, c_min,dur + Δc_dur,γ − Δc_dur,st − Δc_dur,add, 10 mm); Table 4.2 (c_min,b = φ, 5 mm more for an aggregate over 32 mm), Table 4.3N (structural class S4 for 50 years, one down from the strength given and for a slab), Table 4.4N (c_min,dur), Δc_dur = 0 and Δc_dev = 10 mm (recommended)"
   },
   "concrete.classes": {
    "doc": "en1992",
@@ -203,7 +345,23 @@
    "doc": "en1992",
    "item": "9.3.1.1"
   },
-  "concrete.items": "The clause each check cites in its notes"
+  "concrete.items": "The clause each check cites in its notes",
+  "concrete.bond": {
+   "doc": "en1992",
+   "item": "8.4.2 (fbd = 2.25 η1 η2 fctd; η1 = 0.7 out of the good conditions of Figure 8.2; η2 = (132 − φ)/100 over 32 mm; fctk,0.05 at most C60/75's), 3.1.6 (2) (fctd, αct = 1, recommended), 2.4.2.4 Table 2.1N (γc = 1.5, γs = 1.15, recommended), 8.4.3 (2) (lb,rqd)"
+  },
+  "concrete.anchorage": {
+   "doc": "en1992",
+   "item": "8.4.4 (1) and (2): lb,min = max(0.3 lb,rqd, 10 φ, 100 mm) in tension and max(0.6 lb,rqd, 10 φ, 100 mm) in compression; Table 8.2: α1 = 0.7 for a bend or a hook in tension with cd > 3 φ"
+  },
+  "concrete.lap": {
+   "doc": "en1992",
+   "item": "8.7.3 (1): l0 = α6 lb,rqd ≥ max(0.3 α6 lb,rqd, 15 φ, 200 mm), Table 8.3 (α6 by the share lapped, read in between), laps within 0.65 l0 of each other's centres at one section; 8.8 (1) and (3): bars over φlarge = 32 mm (recommended) lapped only in a section 1 m wide or under 80 % of the design strength"
+  },
+  "concrete.spacing": {
+   "doc": "en1992",
+   "item": "8.2 (2): max(k1 φ, dg + k2, 20 mm), k1 = 1 and k2 = 5 mm recommended"
+  }
  },
  "documents": {
   "en1992": {

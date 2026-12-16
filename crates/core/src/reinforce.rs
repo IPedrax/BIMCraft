@@ -14,6 +14,7 @@ use crate::rebar::{DIAMETERS, GRADE, MAX_BARS};
 use crate::view3d::{P3, add, mul, sub, unit};
 use crate::walls::Plane;
 
+pub mod detailing;
 pub mod norm;
 use norm::{ConcreteRules, Norm};
 
@@ -538,13 +539,17 @@ fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     let fck = a.take::<f64>("fck")?;
     let exposure = a.take::<String>("exposure")?;
     let fyk = a.take::<f64>("fyk")?;
+    let aggregate = a.take::<f64>("aggregate")?;
     let quoted = |known: &[String]| known.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" or ");
     let Some(name) = check else {
-        if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() {
+        if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() && aggregate.is_none() {
             return Ok(None);
         }
         let (_, known) = concrete(m, "");
-        return Err(format!("reinforce: `aggressiveness`, `exposure`, `fck` and `fyk` go with `check`: give `check` {}", quoted(&known)));
+        return Err(format!(
+            "reinforce: `aggressiveness`, `exposure`, `fck`, `fyk` and `aggregate` go with `check`: give `check` {}",
+            quoted(&known)
+        ));
     };
     let (rules, known) = concrete(m, &name);
     let Some(rules) = rules else {
@@ -555,6 +560,9 @@ fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     }
     if fyk.is_some_and(|y| !(200.0..=1000.0).contains(&y)) {
         return Err("reinforce: `fyk` is the steel's yield strength in MPa, 200 to 1000".into());
+    }
+    if aggregate.is_some_and(|g| !(1.0..=125.0).contains(&g)) {
+        return Err("reinforce: `aggregate` is the largest size of the aggregate (dg), 1 to 125 mm".into());
     }
     let classes = rules.classes.join(", ");
     let class = match (class, exposure) {
@@ -573,7 +581,7 @@ fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
         },
         (None, None) => None,
     };
-    Ok(Some(Norm { class, fck, fyk, rules }))
+    Ok(Some(Norm { class, fck, fyk, aggregate, rules }))
 }
 
 pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
@@ -598,7 +606,7 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 return Err("reinforce: a round beam isn't reinforced yet; a rectangular one is".into());
             }
             let bars = beam(&b.frame, b.length, (b.width, b.depth), &x, a)?;
-            let notes = check.map(|n| n.beam((b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
+            let notes = check.map(|n| n.beam((b.length, b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
             (bars, notes)
         }
         Element::Column(col) | Element::StructuralColumn(col) => {
@@ -606,7 +614,7 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             let (bottom, top) = m.column_span(host);
             let f = column_frame(m, col, bottom);
             let bars = column(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let notes = check.map(|n| n.column((t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
+            let notes = check.map(|n| n.column((top - bottom, t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
             (bars, notes)
         }
         Element::Footing(col) => {
@@ -614,7 +622,8 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             let (bottom, top) = m.column_span(host);
             let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
+            let notes = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
+            (bars, notes)
         }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the

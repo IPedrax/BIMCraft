@@ -6,7 +6,8 @@
 //! one against your copy before relying on it. Where two codes differ in a formula and not only in a number, the section says
 //! which (`ratio_min_fctm`, `ratio_max_each_face`, `stirrup_spacing_thinnest`): the method is here, the numbers never are.
 //! Each note cites the code's standard and the item its rule names. A limit that needs what a bar list doesn't hold (shear, the
-//! load, the aggregate) is not here.
+//! load) is not here. The detailing rules (the computed cover, bond, anchorage, laps and the clear distance between bars) are
+//! in [`detailing`](super::detailing), read from the same section.
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::detailing::{self, AnchorageRules, BondRules, CoverMethod, CoverRules, LapRules, Row, SpacingRules};
 use super::{Bar, Cover, Frame, along};
 use crate::model::TOL;
 use crate::view3d::P3;
@@ -27,16 +29,31 @@ pub struct ConcreteRules {
     /// The exposure classes, by the names the code gives them (NBR 6118's I to IV, EN 1992-1-1's X0 to XS3), in order:
     /// `aggressiveness` 1 is the first, and `exposure` names one.
     pub classes: Vec<String>,
-    /// The nominal cover (mm) by member (`beam`, `column`, `floor`, `ground`: in contact with the ground), one for each class.
+    /// The nominal cover (mm) by member (`beam`, `column`, `floor`, `ground`: in contact with the ground), one for each class:
+    /// the table `cover`'s method reads, the default.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub covers: BTreeMap<String, Vec<f64>>,
+    /// How the cover is found: from `covers` (`table`, when left out) or computed (`computed`, and what it reads).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<CoverRules>,
     /// The least nominal cover of a member cast on the ground, mm, whatever the class (EN 1992-1-1 4.4.1.3: on blinding).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ground_least: Option<f64>,
     pub beam: BeamRules,
     pub column: ColumnRules,
     pub floor: FloorRules,
+    /// The detailing rules: each optional, and a check a code hasn't the rules of is skipped with a note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bond: Option<BondRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchorage: Option<AnchorageRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lap: Option<LapRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<SpacingRules>,
     /// The item of the code each check cites, by the check: `cover`, `cover_ground`, `beam_ratio`, `beam_skin`,
-    /// `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`, `column_stirrup`, `floor`.
+    /// `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`, `column_stirrup`, `floor`, `spacing`, `anchorage`,
+    /// `lap`, `lap_bar_max`.
     pub items: BTreeMap<String, String>,
 }
 
@@ -124,7 +141,7 @@ pub struct FloorRules {
     pub spacing_max: f64,
 }
 
-fn is_false(b: &bool) -> bool {
+pub(super) fn is_false(b: &bool) -> bool {
     !*b
 }
 
@@ -200,6 +217,14 @@ impl crate::codes::Section for ConcreteRules {
         {
             return Err("concrete: a steel ratio is a fraction of the section, the least no more than the most".into());
         }
+        detailing::check(
+            &self.classes,
+            self.cover.as_ref(),
+            self.bond.as_ref(),
+            self.anchorage.as_ref(),
+            self.lap.as_ref(),
+            self.spacing.as_ref(),
+        )?;
         if self.items.len() > 50 || self.items.iter().any(|(k, v)| k.chars().count() > 64 || v.chars().count() > 64) {
             return Err("concrete: 50 items at most, of 64 characters".into());
         }
@@ -208,11 +233,12 @@ impl crate::codes::Section for ConcreteRules {
 }
 
 /// What the check is told besides the bars: the exposure class (0 for the code's first), the concrete's `fck` and the
-/// steel's `fyk` in MPa, and the code's limits.
+/// steel's `fyk` in MPa, the aggregate's largest size `aggregate` (dg, mm), and the code's limits.
 pub(super) struct Norm {
     pub class: Option<usize>,
     pub fck: Option<f64>,
     pub fyk: Option<f64>,
+    pub aggregate: Option<f64>,
     pub rules: Arc<ConcreteRules>,
 }
 
@@ -255,13 +281,13 @@ fn pc(x: f64) -> f64 {
 
 /// The concrete's mean tensile strength, MPa, from its characteristic strength (EN 1992-1-1 Table 3.1; NBR 6118 8.2.5 has
 /// the same below C50): the material's physics, which a code's ratio of it reads.
-fn fctm(fck: f64) -> f64 {
+pub(super) fn fctm(fck: f64) -> f64 {
     if fck <= 50.0 { 0.30 * fck.powf(2.0 / 3.0) } else { 2.12 * (1.0 + (fck + 8.0) / 10.0).ln() }
 }
 
 impl Norm {
     /// What a note of check `which` cites: the standard and the item.
-    fn cite(&self, which: &str) -> String {
+    pub(super) fn cite(&self, which: &str) -> String {
         match self.rules.items.get(which) {
             Some(item) => format!("{} {item}", self.rules.standard),
             None => self.rules.standard.clone(),
@@ -269,14 +295,17 @@ impl Norm {
     }
 
     /// The concrete's and the steel's strengths, where both were told.
-    fn strengths(&self) -> Option<(f64, f64)> {
+    pub(super) fn strengths(&self) -> Option<(f64, f64)> {
         self.fck.zip(self.fyk)
     }
 
     /// The nominal cover, mm, for the class and the kind of member: the code's for the class, if one was told, and its
-    /// least on the ground for a member cast there.
-    fn cover(&self, kind: &str, ground: bool, cv: &Cover, notes: &mut Vec<String>) {
+    /// least on the ground for a member cast there; looked up in its table or computed for the bars, as the code says.
+    fn cover(&self, kind: &str, ground: bool, cv: &Cover, bars: &[Bar], notes: &mut Vec<String>) {
         let r = &self.rules;
+        if r.cover.as_ref().is_some_and(|c| c.method == CoverMethod::Computed) {
+            return self.cover_computed(kind, ground, cv, bars, notes);
+        }
         let member = if r.covers.contains_key(kind) { kind } else { "ground" };
         let table = self.class.and_then(|i| Some((*r.covers.get(member)?.get(i)?, r.classes.get(i)?)));
         let on_ground = if ground { r.ground_least } else { None };
@@ -303,11 +332,11 @@ impl Norm {
         }
     }
 
-    /// A beam `w` wide and `h` deep, its bars `bars` in the frame `f`.
-    pub(super) fn beam(&self, (w, h): (f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
+    /// A beam `len` long, `w` wide and `h` deep, its bars `bars` in the frame `f`.
+    pub(super) fn beam(&self, (len, w, h): (f64, f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
         let r = &self.rules.beam;
         let mut notes = Vec::new();
-        self.cover("beam", false, cv, &mut notes);
+        self.cover("beam", false, cv, bars, &mut notes);
         let ac = w * h;
         let (all, tension) = (steel(bars, &["bottom", "bent", "top", "skin"]), steel(bars, &["bottom", "bent"]));
         let ratio = self.cite("beam_ratio");
@@ -418,15 +447,22 @@ impl Norm {
                 }
             }
         }
+        // Side by side across the beam, at mid-length: the bottom row (the bent-up bars there too) and the top one.
+        let row = |layers: &[&str]| -> Row {
+            on(bars, layers).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| (along(f, f.b, *p), b.diameter))).collect()
+        };
+        self.spacing(vec![("bottom", row(&["bottom", "bent"])), ("top", row(&["top"]))], Vec::new(), &mut notes);
+        let side = cv.sides + thickest(bars, &["stirrup"]);
+        self.ends("beam", (f, len, h), bars, &["bottom", "top", "bent"], side, false, &mut notes);
         notes.truncate(MAX_NOTES);
         notes
     }
 
-    /// A column `w` by `d` (`w` across when `round`), its bars `bars` in the frame `f`.
-    pub(super) fn column(&self, (w, d): (f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
+    /// A column `len` long and `w` by `d` (`w` across when `round`), its bars `bars` in the frame `f`.
+    pub(super) fn column(&self, (len, w, d): (f64, f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
         let r = &self.rules.column;
         let mut notes = Vec::new();
-        self.cover("column", false, cv, &mut notes);
+        self.cover("column", false, cv, bars, &mut notes);
         let least = if round { w } else { w.min(d) };
         let (dl, thin, n) = (thickest(bars, &["bars"]), thinnest(bars, &["bars"]), on(bars, &["bars"]).count());
         if n > 0 {
@@ -494,6 +530,18 @@ impl Norm {
                 ));
             }
         }
+        // Where each bar stands in the section, at its base: its outermost point there, before a jog.
+        let spots = on(bars, &["bars"])
+            .filter_map(|b| {
+                let low = b.path.iter().map(|p| along(f, f.a, *p)).fold(f64::INFINITY, f64::min);
+                let base = b.path.iter().filter(|p| along(f, f.a, **p) <= low.max(0.0) + TOL);
+                let at = |p: &P3| (along(f, f.b, *p), along(f, f.c, *p));
+                base.map(at).max_by(|p, q| (p.0 * p.0 + p.1 * p.1).total_cmp(&(q.0 * q.0 + q.1 * q.1))).map(|s| (s, b.diameter))
+            })
+            .collect();
+        self.spacing(Vec::new(), spots, &mut notes);
+        let side = cv.sides + thickest(bars, &["stirrup"]);
+        self.ends("column", (f, len, 0.0), bars, &["bars"], side, true, &mut notes);
         notes.truncate(MAX_NOTES);
         notes
     }
@@ -503,7 +551,7 @@ impl Norm {
         let r = &self.rules.floor;
         let cite = self.cite("floor");
         let mut notes = Vec::new();
-        self.cover("floor", false, cv, &mut notes);
+        self.cover("floor", false, cv, bars, &mut notes);
         let dl = bars.iter().map(|b| b.diameter).fold(0.0, f64::max);
         if let Some(k) = r.bar_thickness_ratio
             && dl > thick / k + EPS
@@ -511,8 +559,10 @@ impl Norm {
             notes.push(format!("{cite}: bars of {dl} mm are over 1/{k} of the slab's thickness ({:.1} mm)", thick / k));
         }
         let limit = (r.spacing_thickness * thick).min(r.spacing_max);
+        let mut rows = Vec::new();
         for name in ["bottom x", "bottom y", "top x", "top y"] {
             let across = |b: &Bar| b.path.get(b.path.len() / 2).map(|p| if name.ends_with('x') { p[1] } else { p[0] });
+            rows.push((name, bars.iter().filter(|b| b.layer == name).filter_map(|b| Some((across(b)?, b.diameter))).collect()));
             let gap = widest(bars.iter().filter(|b| b.layer == name).filter_map(across).collect());
             if gap > limit + EPS {
                 notes.push(format!(
@@ -521,14 +571,20 @@ impl Norm {
                 ));
             }
         }
+        self.spacing(rows, Vec::new(), &mut notes);
         notes.truncate(MAX_NOTES);
         notes
     }
 
-    /// A footing: its cover only, cast on the ground.
-    pub(super) fn footing(&self, cv: &Cover) -> Vec<String> {
+    /// A footing, cast on the ground: its cover and the clear distance between its bars, its frame `f`.
+    pub(super) fn footing(&self, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
         let mut notes = Vec::new();
-        self.cover("footing", true, cv, &mut notes);
+        self.cover("footing", true, cv, bars, &mut notes);
+        let row = |layer: &str, axis| -> Row {
+            on(bars, &[layer]).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| (along(f, axis, *p), b.diameter))).collect()
+        };
+        self.spacing(vec![("mesh x", row("mesh x", f.b)), ("mesh y", row("mesh y", f.a))], Vec::new(), &mut notes);
+        notes.truncate(MAX_NOTES);
         notes
     }
 }
