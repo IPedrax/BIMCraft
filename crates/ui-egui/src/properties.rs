@@ -2606,8 +2606,8 @@ impl BimApp {
             self.point_properties(ui, p);
             return;
         }
-        // Views picked in the Project Browser, several of them: what they share.
-        if self.selection.is_empty() && self.browser_picked.len() > 1 {
+        // Views picked in the Project Browser, one or several: its properties, or what several share.
+        if self.selection.is_empty() && !self.browser_picked.is_empty() {
             self.picked_views_properties(ui);
             return;
         }
@@ -2763,8 +2763,8 @@ impl BimApp {
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
     }
 
-    /// Several views picked in the Project Browser: of one kind, its parameters, those they share filled in and a change
-    /// made to all of them; of several, how many of each.
+    /// Views picked in the Project Browser: one view's parameters, or of several of one kind those they share filled in and
+    /// a change made to all of them; of several kinds, how many of each.
     fn picked_views_properties(&mut self, ui: &mut Ui) {
         let model = Arc::clone(&self.session.model);
         // Each one's kind, as the palette names it, its element and its rows.

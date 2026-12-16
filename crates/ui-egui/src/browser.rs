@@ -872,6 +872,9 @@ impl BimApp {
                 if let Some(s) = sel.clone() {
                     self.browser_sel = vec![s.clone()];
                     self.browser_anchor = Some(s);
+                    if view_row {
+                        self.selection.clear();
+                    }
                     self.sync_browser_picked();
                 }
                 *act = Some(node.act.clone());
@@ -881,11 +884,17 @@ impl BimApp {
                 self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
                 if let Some(s) = sel.clone().filter(|_| mods.command || mods.shift) {
+                    if matches!(s, BrowserSel::View(_)) {
+                        self.selection.clear();
+                    }
                     *act = Some(Act::Choose(s, mods.shift, mods.command));
                 } else {
                     if let Some(s) = sel.clone() {
                         self.browser_sel = vec![s.clone()];
                         self.browser_anchor = Some(s);
+                        if view_row {
+                            self.selection.clear();
+                        }
                         self.sync_browser_picked();
                     }
                     // A view or a sheet is picked by a click and opened by a double click.
