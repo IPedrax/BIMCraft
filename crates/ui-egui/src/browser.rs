@@ -255,6 +255,8 @@ enum Act {
     Choose(BrowserSel, bool, bool),
     /// Create Print Set…, of these.
     NewSet(Vec<Pick>),
+    /// Make Starting View: the view the project opens on, framed as it was last shown.
+    StartingView(Pick),
     /// Open the Publisher from the browser's right-click menu.
     Publisher,
     /// Expand All, or Collapse All.
@@ -687,6 +689,7 @@ impl BimApp {
                 }
             }
             Some(Act::Fold(open)) => self.browser_fold = Some(open),
+            Some(Act::StartingView(pick)) => self.make_starting_view(pick),
             Some(Act::Publisher) => self.open_publisher(),
             Some(Act::Place(family, ty)) => {
                 self.component = Some((family, ty));
@@ -759,6 +762,14 @@ impl BimApp {
                 }
                 if response.clicked() {
                     *act = Some(Act::Rename(ren.clone()));
+                    ui.close();
+                }
+                ui.separator();
+            }
+            // A view of the project's (not a family document's) can be the one it opens on.
+            if let Some(pick) = node.pick().filter(|p| !matches!(p, Pick::View(Sheet::Family(..)))) {
+                if ui.button(t("Make Starting View")).clicked() {
+                    *act = Some(Act::StartingView(pick));
                     ui.close();
                 }
                 ui.separator();

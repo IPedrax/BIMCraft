@@ -360,6 +360,9 @@ mod spot_coordinate_tests;
 pub mod spots;
 pub mod stairs;
 pub mod standards;
+pub mod starting_view;
+#[cfg(test)]
+mod starting_view_tests;
 pub mod step;
 pub mod storm;
 pub mod styles;

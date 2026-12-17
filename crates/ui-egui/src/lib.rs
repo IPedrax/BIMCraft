@@ -133,6 +133,7 @@ pub mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starting_view;
 mod steel;
 mod stream;
 mod structure;
@@ -2050,7 +2051,7 @@ impl BimApp {
     pub fn new(session: Session) -> BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
         let units = session.model.units;
-        let app = BimApp {
+        let mut app = BimApp {
             project: session.model.uid,
             autosave: autosave::State::default(),
             session,
@@ -2487,6 +2488,8 @@ impl BimApp {
         // A new window has no plugin palettes until its plugins are read: the registry is the thread's, and a test may
         // have left one there.
         crate::dock::set_plugin_palettes(&[]);
+        // A project opens on its starting view, framed as it was made one (`starting_view.rs`).
+        app.apply_starting_view();
         app
     }
 

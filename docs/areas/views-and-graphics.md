@@ -1449,3 +1449,18 @@ and take both, with the finished `heading_text`.
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
 offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
 Heading group with the same label and text-offset fields; their families are reserved for the same family work.
+
+## Starting view
+
+As Revit's Starting View, a project names the view it opens on (`Model::starting_view`, `starting_view.rs`). There is no
+button for it: the Project Browser's right-click menu has Make Starting View on every view of the project (a plan, a
+ceiling plan, a section, an elevation, a callout or a drafting view, a 3D view, a sheet, a schedule), and it runs the
+`starting_view` command with that view and where it was last shown. A drawn view keeps its middle and its zoom (`at`:
+model mm, paper mm on a sheet, and pixels per mm), the 3D view its camera (`camera`: azimuth, elevation, the zoom at the
+target and the target); a view never shown keeps neither and is fitted as it opens. It is an edit of the project's, an
+undo step saved with it.
+
+When a project opens (`BimApp::new`, so a file opened from the menu, the start page or the command line), the window opens
+the starting view as its one tab and sets its framing or camera. The view is held by GUID; a deleted view leaves the
+starting view pointing at nothing (`StartingView::resolve` finds none), and the project opens on its lowest plan as one
+with no starting view does. `starting_view {}` says what it is, `{clear: true}` forgets it.
