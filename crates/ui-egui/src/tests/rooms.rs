@@ -53,7 +53,7 @@ fn a_room_is_frozen_from_its_properties_and_keeps_its_size() {
     let room = find(&h, |e| matches!(e, Element::Room(_)));
     click(&mut h, P2(2000.0, 3000.0));
     assert_eq!(h.state().selection, [room]);
-    for label in ["Upper Limit", "Limit Offset", "Unbounded Height", "Volume (m³)"] {
+    for label in ["Upper Limit", "Limit Offset", "Unbounded Height", "Volume"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
     assert_eq!(field(&h, room, "volume_m3"), json!(129.6), "48 m² by 2700 mm, up to 300 mm under Level 2");
@@ -100,6 +100,28 @@ fn visibility_graphics_folds_a_categorys_subcategories_under_it_indented() {
     // A search finds a subcategory, its category unfolded round it.
     type_into(&mut h, "Category name search:", "refer");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Reference").is_some());
+}
+
+#[test]
+fn a_walls_room_area_row_is_grey_until_the_project_measures_by_wall() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000]}}"));
+    click(&mut h, P2(4000.0, 4500.0));
+    let wall = h.state().selection[0];
+    h.get_by_role_and_label(Role::ComboBox, "Area Measured At").scroll_to_me();
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "the project measures every wall one way");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall centre line");
+    h.state_mut().run("room_area", json!({"at": "finish"}));
+    h.run();
+    assert!(is_disabled(&h, Role::ComboBox, "Area Measured At"), "still the project's");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish");
+    // By Wall: the row takes the wall's own measurement, and is editable.
+    h.state_mut().run("room_area", json!({"at": "wall"}));
+    h.run();
+    assert!(!is_disabled(&h, Role::ComboBox, "Area Measured At"), "each wall may say");
+    assert_eq!(combo_value(&h, "Area Measured At"), "At wall finish", "the last setting, now the wall's own");
+    choose(&mut h, "Area Measured At", "At wall centre line");
+    assert_eq!(field(&h, wall, "room_area"), json!("centre"));
 }
 
 #[test]

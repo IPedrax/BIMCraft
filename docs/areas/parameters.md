@@ -18,13 +18,25 @@ A parameter's `scope` says whose value it is. An instance parameter's value is e
 parameter's is each type's, read by every element of the type: `ProjectParameter::type_values`, keyed by the GUID of the type's library
 entry, so a rename can't lose it, and set with `type_parameter`. `parameters::value_of` is the one read: schedules, tags, view filters
 and IFC go through it (IFC writes a type's value on each element, in `Project Parameters`). A `sync_library` drops the values of a type
-that's gone. `modify` refuses a value on an element for a type parameter. Rooms, stairs, ramps and masses have no types (`TYPELESS`), so
-a parameter for them can't be a type's.
+that's gone. `modify` refuses a value on an element for a type parameter. A room's type is its room type, so a type parameter for rooms is set
+in the room type's Type Properties. Stairs, ramps and masses have no types (`TYPELESS`), so a parameter for them can't be a type's.
 
 Switching: instance to type wipes the elements' values; type to instance copies each type's value onto its elements (the owner's
 decision, 2026-11-03). The window says which before Apply, and undo brings them back. Values are edited in the Type Properties of a type
 (`type_value_rows`, for the types with such a dialog); Properties shows only instance parameters. A type duplicated in that dialog keeps
 its values (`copy_to`).
+
+## In groups
+
+As Revit's Values are aligned per group type and Values can vary by group instance: `vary_by_group` on an instance parameter
+(`ProjectParameter::vary_by_group`, off unless said) makes a grouped element's value its own in each group. `groups::keep_own`
+keeps it when a group is placed again from its type and `groups::conflicts` doesn't see it, so `modify` sets it on a member
+without Edit Group; a copy of a group takes its original's (`groups::commands::copy_own`). Aligned, a member's value is its group
+type's: set alone it is a change from inside (a conflict), and it changes in Edit Group, every group of the type with it. Turned
+back to aligned, each group's members take their type's value (`groups::align`, the reply's `aligned`). A rename, a delete, a
+category taken off and a change of scope reach the types' members too (`groups::member_elements_mut`), so no group breaks. The
+window's Group Values column sets it (greyed for a type parameter); in Properties, a member Tab-selected outside Edit Group of its
+group (`groups::held`) sets only those that vary, the rest greyed under a note that says so.
 
 ## Dictionaries
 
@@ -32,16 +44,20 @@ A dictionary is a plain JSON file (`.bimparams`: `format`, `guid`, `name`, `vers
 reads it from a local path and never fetches one (the network rule in the root `CLAUDE.md`), so a team keeps it on a shared drive
 or in a Git repository, whose history and review are the governance a parameter list needs. A project embeds the definitions it
 uses and records where each dictionary was and at which version (`Model::dictionaries`), so it opens without the file, and a newer
-file changes nothing until it's imported: Dictionaries > Check shows what it would change, as a dry run. The `dictionary` command
+file changes nothing until it's imported: Add Checked to Project shows what it would change, as a dry run. The `dictionary` command
 edits a file; the project isn't touched. `revision` counts up with each real change to the file and `changed` dates it; a project keeps the
 revision it took (`DictionaryRef::revision`), which is how it can say it's behind. `version` is only a label of the team's own: nothing
-compares it, and what would change is always worked out from the definitions. A definition holds a default `scope`. A file of a newer `format` is refused.
+compares it, and what would change is always worked out from the definitions. A definition holds a default `scope`, and
+`vary_by_group`, its Group Values: where a file doesn't say, a parameter here keeps its own and a new one is aligned per group
+type; an import that aligns one is a `modify` whose note says each group's elements take their type's values. The open
+dictionary's table picks it in its Group Values column, greyed for a type parameter. An older BIMCraft passes it over, so the
+file's `format` stays 1. A file of a newer `format` is refused.
 
 A project keeps the dictionaries it has loaded (`dictionary_mount`, `Model::dictionaries`), any number, in its own file: they are there when the
 window opens again and when the project does. Loading takes nothing in. A moved file is the same dictionary by its GUID and takes the new path, a
-different one of a loaded name is refused, and one is taken off only when no parameter comes from it. A file that has gone says so, and Open
-Dictionary finds it again. The window's dropdown says which is in use; the rest of the tab and the Families tab's Add Parameter read the files
-(`ParameterManager::loaded`) when the tab opens.
+different one of a loaded name is refused, and one is taken off only when no parameter comes from it. A file that has gone says so, and Load
+Dictionary finds it again. A radio button in the tab's top card says which is active; the rest of the tab and the Families tab's New Parameter
+read the files (`ParameterManager::loaded`) when the tab opens.
 
 ## Import and export
 
@@ -113,29 +129,50 @@ change and taking the category off reach its values as they reach an element's; 
 `Model::name`, which `project_info` sets too. It can't be deleted or copied (`deletable`, and `Model::check` refuses a second); emptied, it
 says nothing. Revit's `OST_ProjectInformation` is ours by name (`NAMED_CATEGORIES`).
 
-A sheet's title box letters the client, then the number, status and issue date, right of the project's name (`sheet::title_block`). IFC
+A sheet's title block letters them through its labels, by the built-in names (Client Name, Project Number, Project Status,
+Project Issue Date, …: `title_block::BUILT_IN`), and the project parameters for `project` the family holds too. IFC
 writes the status as `IfcProject.Phase`, the building's name and an `IfcPostalAddress` (its lines) on `IfcBuilding`, every field as typed in
 `BIMCraft_ProjectInformation` on the project, and the project parameters in `Project Parameters` on the project, as any element's; the
 import reads them back, and from another program's file the phase, the building's name and its address (lines, postal code and town,
 region, country). Manage > Project Information (`crates/ui-egui/src/projectinfo.rs`) is the dialog: OK sends what changed in one
 `project_info`.
 
+## Sheets and title blocks
+
+As Revit's Sheets and Title Blocks categories: a project parameter for `sheet` has a value on each sheet (`modify {ids: [sheet],
+params}`, the sheet's Properties), and one for `titleblock` on each title block placed on a sheet (`Model::parameter_category` says
+`titleblock` for an annotation of a title block family, `annotation` for any other). A title block family that holds a parameter of
+the same name letters it in a label: the sheet's value for one for sheets, its own for one for title blocks, the project's
+information for one for `project` (`title_block::values_on`). A placed title block can't be given a value of one for sheets or the
+project (`title_block::read_from`), and its Properties leave those out.
+
 ## The window
 
-Edits are staged in `ParameterManager::rows` and go in one `parameter_batch` on Apply; the footer counts them. Import is a dry
-run shown as a table with the mapping, instance or type, and decisions, run again after each choice. A dictionary's table is staged too, and
-Save Dictionary writes it as one revision; Update Project is an import of the definitions the project has, with `replace_categories` on, so a
-category taken off the dictionary comes off the project after the preview says so. The Families tab's table is staged until its Apply.
-Text in a table's narrow column goes through `wrapped`, which knows its height first: a cell that grew later would run over the next row.
+Edits are staged in `ParameterManager::rows` and go in one `parameter_batch` on Apply; the footer counts them. Every tab is
+`TAB_HEIGHT` tall and the message under it has a line of its own, so the window keeps one size from tab to tab and on the import page.
+Add Checked to Dictionary, on the Parameters tab, writes the checked parameters into a loaded dictionary (`dictionary` with `names`).
+
+The Dictionaries tab is in two parts, as the Location window is: a card at the top lists the dictionaries the project has loaded, with
+New, Load and Remove, and a radio button for the active one; the white part under it is the active dictionary's parameters, staged until
+Save Dictionary writes them as one revision. Its Edit menu only edits the dictionary (New Parameter, Merge File, Delete Checked, Categories
+of Checked). Add Checked to Project opens the import page for those parameters.
+
+Import is a dry run shown as a comparison (`review_view`): what the project has on the left, what the file has on the right, and a mark
+between them, a blue arrow for what comes in (new or updated), a green tick for what the project has already, a red exclamation mark for a
+decision, which is made in the row; the file's categories are mapped and instance or type is picked there too, and it runs again after each
+choice. Remove categories the file doesn't list is `replace_categories`. The Families tab's table is staged until its Apply. Text in a
+table's narrow column goes through `wrapped`, which knows its height first: a cell that grew later would run over the next row.
 
 ## Not yet
 
 - A value for each type in the tools that have no Type Properties yet; the Families tab's Modify (existing parameters are changed in the Family
   Editor) and Discipline, which has no meaning here yet.
+- Group Values in a table's columns (`.xlsx`, `.csv`, Revit's shared parameter files): a parameter that comes in from one
+  keeps its own, or is aligned per group type when it's new. `parameter_merge` doesn't reach group types' members yet, so a
+  merge that changes grouped elements' values is refused as a group conflict.
 - Renaming a project parameter a family is tied to.
 - Nested family parameters: they wait for family nesting ([ROADMAP](../../ROADMAP.md)).
 - Dragging categories between parameters: Copy Categories From does that job.
 - The definition's GUID through IFC: a project parameter's name goes out in its property set, its GUID doesn't, so one that has
   been through IFC is a new parameter. Requirements from IDS and URIs to bSDD build on that.
 - Schedules that span linked models by GUID.
-- Sheet parameters (Revit's Sheets category) and title-block labels a user places: the title box's layout is fixed.

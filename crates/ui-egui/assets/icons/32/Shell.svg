@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Shell</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 15 16 5l12 10Z" fill="#b3b3b1"/>
+<path d="M7 15h18v12H7Z" fill="#f4f4f2"/>
+<path d="M7 21h18"/>
+</g>
+</svg>

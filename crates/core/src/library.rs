@@ -20,7 +20,7 @@ use crate::ids::{Guid, Id};
 
 /// Where the library's ids start, counting down.
 pub const LAST_ID: Id = 999_999;
-use crate::model::{Element, Model};
+use crate::model::{Element, Model, Wall};
 use serde_json::Value;
 
 /// What a library entry is.
@@ -52,12 +52,23 @@ pub enum Kind {
     FillPattern,
     FilledRegionType,
     DetailGroup,
+    ModelGroup,
     TextType,
     /// A named set of parameters for `reinforce`, for one kind of host.
     ReinforcementPreset,
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A spot elevation type: how a spot elevation's label reads and draws.
+    SpotElevationType,
+    /// A level type: how a level's label reads and draws.
+    LevelType,
+    /// A section type: the marks, heading and numbering of sections.
+    SectionType,
+    /// An elevation type: the mark, heading and numbering of elevations.
+    ElevationType,
+    /// A grid type, which says how a grid draws and letters its name.
+    GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
     Voltage,
     /// A distribution system, which names the voltages it supplies.
@@ -66,6 +77,8 @@ pub enum Kind {
     WireType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
+    /// A technical standard of the project's own.
+    Standard,
     /// A dictionary project parameters came from.
     Dictionary,
     /// A location: one position of the building in the shared coordinates.
@@ -76,6 +89,8 @@ pub enum Kind {
     PrintSet,
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
+    /// A classification table loaded into the project.
+    Classification,
 }
 
 impl Kind {
@@ -102,19 +117,27 @@ impl Kind {
             Kind::FillPattern => "fill pattern".into(),
             Kind::FilledRegionType => "filled region type".into(),
             Kind::DetailGroup => "detail group".into(),
+            Kind::ModelGroup => "model group".into(),
             Kind::TextType => "text type".into(),
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::SpotElevationType => "spot elevation type".into(),
+            Kind::LevelType => "level type".into(),
+            Kind::SectionType => "section type".into(),
+            Kind::ElevationType => "elevation type".into(),
+            Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
             Kind::TitleBlock => "title block".into(),
+            Kind::Standard => "technical standard".into(),
             Kind::Dictionary => "parameter dictionary".into(),
             Kind::Location => ui_msg!("location").into(),
             Kind::CoordinatePoint => "coordinate point".into(),
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
+            Kind::Classification => "classification table".into(),
         }
     }
 
@@ -127,6 +150,7 @@ impl Kind {
             "family" => Kind::Family,
             "parameter" => Kind::Parameter,
             "dictionary" => Kind::Dictionary,
+            "classification" => Kind::Classification,
             "view-filter" => Kind::ViewFilter,
             "view-template" => Kind::ViewTemplate,
             "phase" => Kind::Phase,
@@ -140,14 +164,21 @@ impl Kind {
             "fill-pattern" => Kind::FillPattern,
             "filled-region-type" => Kind::FilledRegionType,
             "detail-group" => Kind::DetailGroup,
+            "model-group" => Kind::ModelGroup,
             "text-type" => Kind::TextType,
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "spot-elevation-type" => Kind::SpotElevationType,
+            "level-type" => Kind::LevelType,
+            "section-type" => Kind::SectionType,
+            "elevation-type" => Kind::ElevationType,
+            "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
             "title-block" => Kind::TitleBlock,
+            "standard" => Kind::Standard,
             "location" => Kind::Location,
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
@@ -180,19 +211,27 @@ impl fmt::Display for Kind {
             Kind::FillPattern => f.write_str("fill-pattern"),
             Kind::FilledRegionType => f.write_str("filled-region-type"),
             Kind::DetailGroup => f.write_str("detail-group"),
+            Kind::ModelGroup => f.write_str("model-group"),
             Kind::TextType => f.write_str("text-type"),
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::SpotElevationType => f.write_str("spot-elevation-type"),
+            Kind::LevelType => f.write_str("level-type"),
+            Kind::SectionType => f.write_str("section-type"),
+            Kind::ElevationType => f.write_str("elevation-type"),
+            Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
             Kind::TitleBlock => f.write_str("title-block"),
+            Kind::Standard => f.write_str("standard"),
             Kind::Dictionary => f.write_str("dictionary"),
             Kind::Location => f.write_str("location"),
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
+            Kind::Classification => f.write_str("classification"),
         }
     }
 }
@@ -611,6 +650,32 @@ impl Library {
         }
     }
 
+    /// Move the entries together so two shared parameters may exchange names on reload.
+    pub(crate) fn rename_family_parameters(&mut self, family: &str, names: &crate::family::reload::ReloadNames) {
+        let kind = Kind::FamilyParameter;
+        let mut moved = Vec::new();
+        for old in &names.replaced {
+            if let Some(id) = self.id(&kind, &format!("{family}: {old}")) {
+                self.remove(id);
+            }
+        }
+        for (from, to) in &names.renamed {
+            if let Some(id) = self.by_name.remove(&(kind.clone(), format!("{family}: {from}"))) {
+                moved.push((id, format!("{family}: {to}")));
+            }
+        }
+        for (id, name) in moved {
+            // A parameter removed in this reload may have held the destination name.
+            if let Some(displaced) = self.id(&kind, &name) {
+                self.remove(displaced);
+            }
+            if let Some(e) = self.by_id.get_mut(&id) {
+                e.name.clone_from(&name);
+                self.by_name.insert((kind.clone(), name), id);
+            }
+        }
+    }
+
     /// The design options of set `old` are of set `new` now.
     pub fn set_renamed(&mut self, old: &str, new: &str) {
         self.owner_renamed(&Kind::DesignOption, old, new);
@@ -657,8 +722,8 @@ impl<'de> Deserialize<'de> for Library {
 }
 
 /// What Purge Unused may take out, as a command names it: `type` (every kind of type, and a family's types), `family`, `material`,
-/// `picture`, `filter` and `template`.
-pub const PURGE_KINDS: [&str; 7] = ["type", "family", "material", "picture", "filter", "template", "titleblock"];
+/// `picture`, `filter` and `template`. A title block is a family, purged as one.
+pub const PURGE_KINDS: [&str; 6] = ["type", "family", "material", "picture", "filter", "template"];
 
 impl Model {
     /// How many times something names each library entry: an element its type or family, a type's layer its material, a material
@@ -685,8 +750,16 @@ impl Model {
                 "ceiling" => self.types.ceiling.remove(name).is_some(),
                 "railing" => self.types.railing.remove(name).is_some(),
                 "room" => self.types.room.remove(name).is_some(),
+                "stair" => self.types.stair.remove(name).is_some(),
+                "ramp" => self.types.ramp.remove(name).is_some(),
+                "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
+                "mullion" => self.types.mullion.remove(name).is_some(),
+                "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
+                "framing" => self.types.framing.remove(name).is_some(),
+                "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
+                "toposolid" => self.types.toposolid.remove(name).is_some(),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| t.remove(name).is_some()),
                 _ => false,
             },
@@ -695,10 +768,14 @@ impl Model {
                 name.split_once(": ").is_some_and(|(f, t)| self.families.get_mut(f).is_some_and(|fam| fam.types.remove(t).is_some()))
             }
             Kind::Material => self.materials.remove(name).is_some(),
-            Kind::Picture => self.images.remove(name).is_some(),
+            Kind::Picture => {
+                self.pdfs.remove(name);
+                self.images.remove(name).is_some()
+            }
             Kind::ViewFilter => self.view_filters.remove(name).is_some(),
             Kind::ViewTemplate => self.view_templates.remove(name).is_some(),
             Kind::TitleBlock => self.title_blocks.remove(name).is_some(),
+            Kind::GridType => self.grid_types.remove(name).is_some(),
             _ => false,
         }
     }
@@ -727,8 +804,16 @@ impl Model {
                 "ceiling" => mv(&mut self.types.ceiling, from, to),
                 "railing" => mv(&mut self.types.railing, from, to),
                 "room" => mv(&mut self.types.room, from, to),
+                "stair" => mv(&mut self.types.stair, from, to),
+                "ramp" => mv(&mut self.types.ramp, from, to),
+                "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
+                "mullion" => mv(&mut self.types.mullion, from, to),
+                "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
+                "framing" => mv(&mut self.types.framing, from, to),
+                "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
+                "toposolid" => mv(&mut self.types.toposolid, from, to),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| mv(t, from, to)),
                 _ => false,
             },
@@ -736,6 +821,7 @@ impl Model {
                 (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new)),
                 _ => false,
             },
+            Kind::GridType => mv(&mut self.grid_types, from, to),
             _ => false,
         }
     }
@@ -820,6 +906,13 @@ impl Model {
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
+        add(Kind::Type("stair".into()), &mut t.stair.keys());
+        add(Kind::Type("ramp".into()), &mut t.ramp.keys());
+        add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
+        add(Kind::Type("mullion".into()), &mut t.mullion.keys());
+        add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
+        add(Kind::Type("framing".into()), &mut t.framing.keys());
+        add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -832,6 +925,7 @@ impl Model {
         add(Kind::Family, &mut self.families.keys());
         add(Kind::Parameter, &mut self.parameters.keys());
         add(Kind::Dictionary, &mut self.dictionaries.keys());
+        add(Kind::Classification, &mut self.classification.tables.keys());
         add(Kind::ViewFilter, &mut self.view_filters.keys());
         add(Kind::ViewTemplate, &mut self.view_templates.keys());
         add(Kind::Phase, &mut self.phases.iter());
@@ -850,14 +944,21 @@ impl Model {
         add(Kind::FillPattern, &mut self.fill_patterns.keys());
         add(Kind::FilledRegionType, &mut self.region_types.keys());
         add(Kind::DetailGroup, &mut self.detail_groups.keys());
+        add(Kind::ModelGroup, &mut self.model_groups.keys());
         add(Kind::TextType, &mut self.text_types.keys());
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
+        add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::SectionType, &mut self.section_types.keys());
+        add(Kind::ElevationType, &mut self.elevation_types.keys());
+        add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
+        add(Kind::Standard, &mut self.standards.keys());
         add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
         let points = crate::coordinates::Point::ALL.map(|p| p.name().to_string());
         add(Kind::CoordinatePoint, &mut points.iter());
@@ -949,41 +1050,60 @@ impl Model {
 
     /// Each part of the library, with the id and GUID it holds, in order.
     pub fn parts_now(&self) -> Vec<(Id, Part)> {
-        let mut out = Vec::new();
-        let mut add = |what: &'static str, of: &str, owner: &str, list: Vec<(Id, Guid)>| {
+        self.collect_parts(|_, _| {})
+    }
+
+    /// The end of each owner's contiguous run lets the sync compare its assigned identities before taking mutable access.
+    fn collect_parts(&self, mut owner_end: impl FnMut(PartOwner, usize)) -> Vec<(Id, Part)> {
+        fn add(out: &mut Vec<(Id, Part)>, what: &'static str, of: &str, owner: &str, parts: impl Iterator<Item = (Id, Guid)>) {
             out.extend(
-                list.into_iter()
+                parts
                     .enumerate()
                     .map(|(index, (id, guid))| (id, Part { what, of: format!("{of} {owner}"), owner: owner.to_string(), index, guid })),
             );
-        };
+        }
+        let mut out = Vec::new();
         let t = &self.types;
         for (n, x) in &t.wall {
-            add("layer", "wall type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "wall type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Wall, out.len());
         }
         for (n, x) in &t.floor {
-            add("layer", "floor type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "floor type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Floor, out.len());
+        }
+        for (n, x) in &t.toposolid {
+            add(&mut out, "layer", "toposolid type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Toposolid, out.len());
         }
         for (n, x) in &t.roof {
-            add("layer", "roof type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "roof type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Roof, out.len());
         }
         for (n, x) in &t.ceiling {
-            add("layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+            add(&mut out, "layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Ceiling, out.len());
         }
         for (n, f) in &self.families {
-            add("form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)).collect());
-            add("sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))).collect());
-            add("symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)).collect());
-            add("connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
+            add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
-            add("plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)).collect());
-            add("line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)).collect());
-            add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
-            add("nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
-            add("nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
+            add(&mut out, "line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::Family, out.len());
         }
         for (n, g) in &self.detail_groups {
-            add("member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)).collect());
+            add(&mut out, "member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::DetailGroup, out.len());
+        }
+        for (n, g) in &self.model_groups {
+            add(&mut out, "member", "model group", n, g.members.iter().map(|x| (x.id, x.guid)));
+            owner_end(PartOwner::ModelGroup, out.len());
         }
         // An element's sketch lines, then a floor's or a roof's shape's points and split lines, the element named by its GUID,
         // which never changes.
@@ -997,6 +1117,7 @@ impl Model {
             out.extend(
                 parts.into_iter().map(|(what, index, id, guid)| (id, Part { what, of: of.clone(), owner: owner.clone(), index, guid })),
             );
+            owner_end(PartOwner::Element(*id), out.len());
         }
         out
     }
@@ -1023,7 +1144,14 @@ impl Model {
     /// Each part given an id and a GUID where it has none, or has another's (a copy, a part brought in); then listed. Of
     /// two holding one, the one that held it before (at the same place in the same list) keeps it, else the first.
     fn sync_parts(&mut self, make: &mut dyn FnMut(&Model, Option<&Kind>, &str) -> Guid) {
-        let now = self.parts_now();
+        let mut owners = Vec::new();
+        let mut start = 0;
+        let now = self.collect_parts(|owner, end| {
+            if end > start {
+                owners.push((owner, start..end));
+                start = end;
+            }
+        });
         let mut ids: std::collections::BTreeSet<Id> =
             self.elements.keys().copied().chain(self.library.entries().map(|(id, _)| id)).collect();
         let mut guids: std::collections::HashSet<Guid> =
@@ -1088,60 +1216,28 @@ impl Model {
                 (id, guid)
             })
             .collect();
-        // Put back in the same order `parts_now` walks them.
-        let mut given = given.into_iter();
-        let mut give = |id: &mut Id, guid: &mut Guid| {
-            if let Some((i, g)) = given.next() {
-                (*id, *guid) = (i, g);
-            }
-        };
-        let t = &mut *self.types;
-        for x in t.wall.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.floor.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.roof.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for x in t.ceiling.values_mut() {
-            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
-        }
-        for f in self.families.values_mut() {
-            let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
-            let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
-            f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
-            f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
-            let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
-            f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
-            f.lines.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.nested_instances.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            let moved = |old: &[Guid], new: Vec<Guid>| -> Vec<(Guid, Guid)> {
-                old.iter().zip(new).filter(|(a, b)| !a.is_nil() && **a != *b).map(|(a, b)| (*a, b)).collect()
-            };
-            let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
-            let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
-            f.rehost(&planes, &lines);
-            // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
-            let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-            parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
-            if !parts.is_empty() {
-                f.resolve_dimension_refs(&parts);
+        for (owner, range) in owners {
+            let previous = &now[range.clone()];
+            let assigned = &given[range];
+            if previous.iter().map(|(id, p)| (*id, p.guid)).ne(assigned.iter().copied()) {
+                let found = owner.assign(self, &previous[0].1.owner, assigned).is_some();
+                debug_assert!(found, "the owner just enumerated must still exist");
             }
         }
-        for g in self.detail_groups.values_mut() {
-            g.members.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+        drop(now);
+        drop(given);
+        // Use the physical parts after assignment. A plane restored to a datum GUID leaves the registry,
+        // and a part can change position or owner without receiving new numbers.
+        let mut removed: std::collections::HashSet<Id> = self.library.parts.iter().map(|(id, _)| id).collect();
+        for (id, part) in self.parts_now() {
+            removed.remove(&id);
+            if self.library.part(id) != Some(&part) {
+                self.library.parts.insert(id, part);
+            }
         }
-        for e in self.elements.values_mut() {
-            element_parts_mut(e, &mut give);
+        for id in removed {
+            self.library.parts.remove(id);
         }
-        self.library.parts = self.parts_now().into_iter().collect();
         self.library.lowest = self.library.lowest_id().unwrap_or(0);
     }
 
@@ -1338,7 +1434,8 @@ impl Model {
             .flat_map(|x| x.layers.iter_mut())
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers {
             (l.id, l.guid) = (0, Guid::default());
         }
@@ -1354,10 +1451,20 @@ impl Model {
             f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.nested_instances.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
-        for g in self.detail_groups.values_mut() {
+        for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
         for e in self.elements.values_mut() {
+            if let crate::model::Element::Wall(w) = e {
+                if let Some(c) = &mut w.curtain {
+                    c.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                    c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                }
+                w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
+            if let crate::model::Element::Railing(rl) = e {
+                rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
             if let Some(lines) = e.sketch_mut() {
                 lines.iter_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             }
@@ -1397,7 +1504,7 @@ impl Model {
 
 /// Each name `g` holds of a library entry, given to `f` with what it names, which may put another in its place: a view's
 /// template, filters, phase, phase filter, design options, its linework's line styles and the CAD drawings whose layers it hides.
-fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
     for o in g.categories.values_mut().chain(g.elements.values_mut()).chain(g.filters.iter_mut().map(|a| &mut a.over)) {
         for name in o.patterns_mut() {
             f(&Kind::FillPattern, name);
@@ -1488,18 +1595,47 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
-    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare. (A family's types
+    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare, and the materials its imported
+    /// shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         use crate::model::{Element, run_arm};
         let category = self.category().to_string();
+        // The materials its imported shape is drawn in.
+        for p in self.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| !p.material.is_empty()) {
+            f(&Kind::Material, &mut p.material);
+        }
         match self {
-            Element::Wall(w) => f(&Kind::Type(category), &mut w.type_name),
-            Element::Floor(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Wall(w) => {
+                f(&Kind::Type(category), &mut w.type_name);
+                if let Some(c) = &mut w.curtain {
+                    c.names_mut(f);
+                }
+            }
+            Element::Floor(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
             Element::Ceiling(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Roof(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Railing(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Roof(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
+            Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Railing(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
+                    f(&Kind::Material, material);
+                }
+            }
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
+            // A stair of no type names none.
+            Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
+            Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => f(&Kind::Type(category), &mut c.type_name),
             run_arm!(r) => f(&Kind::Type(category), &mut r.type_name),
             Element::Door(o) | Element::Window(o) => match &mut o.family {
@@ -1522,7 +1658,11 @@ impl crate::model::Element {
                     f(&Kind::DistributionSystem, d);
                 }
             }
+            Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
+            Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
+            // A framing member's material is the library's, as a run's type's is.
+            Element::FramingMember(mb) if !mb.material.trim().is_empty() => f(&Kind::Material, &mut mb.material),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
@@ -1530,6 +1670,7 @@ impl crate::model::Element {
             }
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
+            Element::ModelGroup(g) => f(&Kind::ModelGroup, &mut g.type_name),
             Element::RepeatingDetail(r) => f(&Kind::DetailGroup, &mut r.type_name),
             Element::FilledRegion(r) => {
                 f(&Kind::FilledRegionType, &mut r.type_name);
@@ -1541,14 +1682,36 @@ impl crate::model::Element {
                 }
             }
             Element::CadImport(ci) => f(&Kind::Cad, &mut ci.cad),
+            Element::Image(im) => f(&Kind::Picture, &mut im.picture),
+            Element::View3D(v) => {
+                if let crate::view3d::background::Fill::Image { picture, .. } = &mut v.background.fill {
+                    f(&Kind::Picture, picture);
+                }
+            }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
+            Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
+            Element::Section(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::SectionType, t);
+                }
+            }
+            Element::Elevation(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::ElevationType, t);
+                }
+            }
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
-                    f(&Kind::SpotCoordinateType, t);
+                    f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
+                }
+            }
+            Element::Level(l) => {
+                if let Some(t) = &mut l.type_name {
+                    f(&Kind::LevelType, t);
                 }
             }
             Element::Schedule(sc) => {
@@ -1582,6 +1745,24 @@ impl crate::model::Element {
     }
 }
 
+/// Each key of `map` is a name of a library entry of `kind`: each is given to `f`, which may put another in its place.
+fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
+    let keys: Vec<String> = map.keys().cloned().collect();
+    let mut moved = Vec::new();
+    for key in keys {
+        let mut name = key.clone();
+        f(kind, &mut name);
+        if name != key
+            && let Some(value) = map.remove(&key)
+        {
+            moved.push((name, value));
+        }
+    }
+    for (name, value) in moved {
+        map.insert(name, value);
+    }
+}
+
 impl Model {
     /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
     /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
@@ -1594,6 +1775,7 @@ impl Model {
         for d in self.parameters.values_mut().filter_map(|p| p.dictionary.as_mut()) {
             f(&Kind::Dictionary, d);
         }
+        self.classification.lib_refs_mut(f);
         let t = &mut *self.types;
         let layers = t
             .wall
@@ -1601,12 +1783,30 @@ impl Model {
             .flat_map(|x| x.layers.iter_mut())
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers.filter(|l| !l.material.is_empty()) {
             f(&Kind::Material, &mut l.material);
         }
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
+        }
+        for framing in t.framing.values_mut() {
+            if let Some(m) = framing.material.as_mut() {
+                f(&Kind::Material, m);
+            }
+            for section in framing.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
+        }
+        // A Framing System type follows a Framing Rule, and each role's section may name a material.
+        for s in t.framing_system.values_mut() {
+            if let Some(rule) = s.framing_type.as_mut().filter(|r| !r.is_empty()) {
+                f(&Kind::Type("framing".into()), rule);
+            }
+            for section in s.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
         }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
@@ -1617,10 +1817,68 @@ impl Model {
                 f(&Kind::Type("ceiling".into()), ceiling);
             }
         }
+        for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
+            l.names_mut(f);
+        }
+        // A wall type's framing type, and a floor's or a roof's.
+        for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
+        {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
+        for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
+            if !material.is_empty() {
+                f(&Kind::Material, material);
+            }
+        }
+        // A railing type's parts' materials.
+        for r in t.railing.values_mut() {
+            let rails = r.rails.iter_mut().map(|x| &mut x.material);
+            let posts = r.posts.iter_mut().map(|x| &mut x.material);
+            for material in rails.chain(posts).chain(r.panel.iter_mut().map(|x| &mut x.material)) {
+                if !material.is_empty() {
+                    f(&Kind::Material, material);
+                }
+            }
+        }
+        for t in self.section_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+            for family in [&mut t.start_family, &mut t.end_family].into_iter().flatten() {
+                f(&Kind::Family, &mut family.family);
+            }
+        }
+        for t in self.elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.level_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.spot_elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.grid_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
         for m in self.materials.values_mut() {
-            if let Some(tx) = m.texture.as_mut().filter(|tx| !tx.image.is_empty()) {
+            for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
             }
+        }
+        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
+            f(&Kind::Picture, &mut l.image);
         }
         for vf in self.view_filters.values_mut() {
             rules_refs(&mut [], &mut vf.rules, f);
@@ -1647,11 +1905,14 @@ impl Model {
         for p in self.line_styles.values_mut().filter_map(|s| s.pattern.as_mut()) {
             f(&Kind::LinePattern, p);
         }
-        for m in self.detail_groups.values_mut().flat_map(|g| g.members.iter_mut()) {
+        for p in self.grid_types.values_mut().filter_map(|t| t.line_pattern.as_mut()) {
+            f(&Kind::LinePattern, p);
+        }
+        for m in self.detail_groups.values_mut().chain(self.model_groups.values_mut()).flat_map(|g| g.members.iter_mut()) {
             m.element.lib_refs_mut(f);
         }
         for x in self.materials.values_mut() {
-            for p in [&mut x.cut_pattern, &mut x.surface_pattern].into_iter().flatten() {
+            for p in x.fills_mut() {
                 f(&Kind::FillPattern, p);
             }
         }
@@ -1662,6 +1923,37 @@ impl Model {
         for d in self.distribution_systems.values_mut() {
             for v in d.voltages_mut() {
                 f(&Kind::Voltage, v);
+            }
+        }
+        if let Some(crate::standards::StandardRef::Custom(name)) = &mut self.standard {
+            f(&Kind::Standard, name);
+        }
+        for definition in self.standards.values_mut() {
+            if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
+                f(&Kind::Standard, custom);
+            }
+            rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
+            rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
+            rekey_names(&mut definition.section_types, &Kind::SectionType, f);
+            rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
+            rekey_names(&mut definition.text_types, &Kind::TextType, f);
+            rekey_names(&mut definition.annotation_families, &Kind::Family, f);
+            for heading in definition
+                .section_types
+                .values_mut()
+                .map(|t| &mut t.heading)
+                .chain(definition.elevation_types.values_mut().map(|t| &mut t.heading))
+                .chain(definition.level_heads.values_mut().map(|t| &mut t.heading))
+                .chain(definition.spot_elevations.values_mut().map(|t| &mut t.heading))
+            {
+                if let Some(family) = &mut heading.family {
+                    f(&Kind::Family, &mut family.family);
+                }
+            }
+            if let Some(block) = &mut definition.title_block {
+                for logo in &mut block.logos {
+                    f(&Kind::Picture, &mut logo.image);
+                }
             }
         }
     }
@@ -1746,11 +2038,86 @@ impl Model {
     }
 }
 
+/// A named definition or a project element whose parts occupy one run in `parts_now`.
+enum PartOwner {
+    Wall,
+    Floor,
+    Toposolid,
+    Roof,
+    Ceiling,
+    Family,
+    DetailGroup,
+    ModelGroup,
+    Element(Id),
+}
+
+impl PartOwner {
+    fn assign(self, m: &mut Model, name: &str, assigned: &[(Id, Guid)]) -> Option<()> {
+        let mut index = 0;
+        let mut give = |id: &mut Id, guid: &mut Guid| {
+            if let Some(&identity) = assigned.get(index) {
+                (*id, *guid) = identity;
+            }
+            index += 1;
+        };
+        let mut layers = |layers: &mut [crate::model::Layer]| {
+            layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+        };
+        match self {
+            Self::Wall => layers(&mut m.types.wall.get_mut(name)?.layers),
+            Self::Floor => layers(&mut m.types.floor.get_mut(name)?.layers),
+            Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name)?.layers),
+            Self::Roof => layers(&mut m.types.roof.get_mut(name)?.layers),
+            Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name)?.layers),
+            Self::Family => assign_family_parts(m.families.get_mut(name)?, &mut give),
+            Self::DetailGroup | Self::ModelGroup => {
+                let groups = if matches!(self, Self::DetailGroup) { &mut m.detail_groups } else { &mut m.model_groups };
+                for member in &mut groups.get_mut(name)?.members {
+                    give(&mut member.id, &mut member.guid);
+                }
+            }
+            Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
+        }
+        debug_assert_eq!(index, assigned.len());
+        Some(())
+    }
+}
+
+fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
+    let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+    let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
+    f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
+    f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
+    let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
+    f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
+    f.lines.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    f.nested_instances.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    let moved = |old: &[Guid], new: Vec<Guid>| -> Vec<(Guid, Guid)> {
+        old.iter().zip(new).filter(|(a, b)| !a.is_nil() && **a != *b).map(|(a, b)| (*a, b)).collect()
+    };
+    let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
+    let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
+    f.rehost(&planes, &lines);
+    // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+    let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    if !parts.is_empty() {
+        f.resolve_dimension_refs(&parts);
+    }
+}
+
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 3] = ["sketch line", "shape point", "split line"];
+const ELEMENT_PARTS: [&str; 7] =
+    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "railing part"];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, each with what it is, its place in its list, its id and its GUID.
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits, then a railing's
+/// parts, each with what it is, its place in its list, its id and its GUID.
 fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -1759,6 +2126,16 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     if let Some(sh) = e.shape().filter(|sh| !sh.is_empty()) {
         out.extend(sh.points.iter().enumerate().map(|(k, x)| ("shape point", k, x.id, x.guid)));
         out.extend(sh.lines.iter().enumerate().map(|(k, x)| ("split line", k, x.id, x.guid)));
+    }
+    if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
+        out.extend(c.parts.iter().enumerate().map(|(k, x)| ("curtain part", k, x.id, x.guid)));
+        out.extend(c.grids.iter().enumerate().map(|(k, x)| ("curtain grid", k, x.id, x.guid)));
+    }
+    if let Element::Wall(w) = e {
+        out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
+    }
+    if let Element::Railing(rl) = e {
+        out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
     }
     out
 }
@@ -1771,6 +2148,16 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     if let Some(sh) = e.shape_mut().filter(|sh| !sh.is_empty()) {
         sh.points.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
         sh.lines.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
+        c.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        c.grids.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Wall(w) = e {
+        w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Railing(rl) = e {
+        rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
 }
 
@@ -1813,6 +2200,103 @@ mod tests {
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+    }
+
+    #[test]
+    fn parts_registry_omits_a_plane_that_recovers_its_datum_guid() {
+        let mut s = Session::new();
+        let m = s.model_mut();
+        let family = m.families.values_mut().find(|f| f.planes.iter().any(|p| p.guid == crate::family::REF_LEVEL)).unwrap();
+        family.planes.iter_mut().find(|p| p.guid == crate::family::REF_LEVEL).unwrap().guid = Guid::default();
+        m.sync_library_with(&mut |_, kind, _| {
+            assert!(kind.is_none());
+            crate::family::REF_LEVEL
+        });
+        assert!(m.library.part_by_guid(crate::family::REF_LEVEL).is_none());
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn parts_registry_follows_swapped_guids_and_a_removed_layer() {
+        let mut m = Model::new("Layers");
+        let name = "Exterior - 300mm";
+        let layers = &mut m.types.wall.get_mut(name).unwrap().layers;
+        let (first, second) = (layers[0].clone(), layers[1].clone());
+        layers[0].guid = second.guid;
+        layers[1].guid = first.guid;
+        m.sync_library();
+        assert_eq!(m.library.part_by_guid(second.guid).unwrap().0, first.id);
+        assert_eq!(m.library.part_by_guid(first.guid).unwrap().0, second.id);
+        assert!(m.library_in_step());
+
+        m.types.wall.get_mut(name).unwrap().layers.remove(0);
+        m.sync_library();
+        assert!(m.library.part(first.id).is_none());
+        assert!(m.library.part_by_guid(second.guid).is_none());
+        let (id, part) = m.library.part_by_guid(first.guid).unwrap();
+        assert_eq!((id, part.index), (second.id, 0));
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn parts_sync_for_an_added_family_form_preserves_wall_revision_and_type_storage() {
+        fn gstr(n: u32) -> String {
+            format!("9e01c000-0000-4000-8000-{n:012}")
+        }
+        fn guid(n: u32) -> Guid {
+            Guid::parse(&gstr(n)).unwrap()
+        }
+        // A rectangle's four lines, GUIDs `n` to `n + 3`.
+        fn rect(n: u32, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Value> {
+            let line = |n: u32, a: [f64; 2], b: [f64; 2]| json!({"guid": gstr(n), "start": a, "end": b});
+            vec![
+                line(n, [x0, y0], [x1, y0]),
+                line(n + 1, [x1, y0], [x1, y1]),
+                line(n + 2, [x1, y1], [x0, y1]),
+                line(n + 3, [x0, y1], [x0, y0]),
+            ]
+        }
+        fn boxed() -> Value {
+            json!({"guid": gstr(100), "sketch": rect(1, 0.0, 0.0, 1000.0, 500.0), "from": 0, "to": 300, "material": "Concrete"})
+        }
+
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "family", json!({"name": "Box", "category": "generic", "types": {"A": {}}, "forms": [boxed()]}));
+        let before = Arc::clone(&s.model);
+        let revision = before.elements.revision(wall).unwrap();
+        let second = json!({"guid": gstr(500), "sketch": rect(501, 2000.0, 0.0, 2500.0, 500.0), "from": 0, "to": 300});
+        run(&mut s, "family", json!({"name": "Box", "forms": [&before.families["Box"].forms[0], second]}));
+
+        for (id, part) in before.library.parts() {
+            assert_eq!(s.model.library.part_by_guid(part.guid), Some((id, part)), "existing {}", part.name());
+        }
+        let form = &s.model.families["Box"].forms[1];
+        assert_eq!(form.guid, guid(500));
+        let registered = s.model.library.part(form.id).unwrap();
+        assert_eq!((registered.what, registered.owner.as_str(), registered.index, registered.guid), ("form", "Box", 1, form.guid));
+        let lines: Vec<_> = form.all_lines().map(|line| (line.id, line.guid)).collect();
+        assert_eq!(lines.len(), 4);
+        for (i, (id, line_guid)) in lines.into_iter().enumerate() {
+            assert_eq!(line_guid, guid(501 + i as u32));
+            let registered = s.model.library.part(id).unwrap();
+            assert_eq!(
+                (registered.what, registered.owner.as_str(), registered.index, registered.guid),
+                ("sketch line", "Box", 4 + i, line_guid)
+            );
+        }
+        assert!(s.model.library_in_step());
+        let locality = (s.model.types.same_allocation(&before.types), s.model.elements.revision(wall), s.model.elements.touched());
+        eprintln!(
+            "family edit: wall {wall}, revision {revision:?} -> {:?}, types shared {}, touched {:?}",
+            locality.1, locality.0, locality.2
+        );
+        let after = s.model.to_json().unwrap();
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+        run(&mut s, "redo", json!({}));
+        assert_eq!(s.model.to_json().unwrap(), after);
+        assert_eq!(locality, (true, Some(revision), Some(Default::default())), "a family-only edit leaves every project element alone");
     }
 
     fn temp(name: &str) -> String {

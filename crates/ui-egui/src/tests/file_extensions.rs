@@ -28,13 +28,18 @@ fn save_as_names_a_project_bimc_and_keeps_the_extension_typed_when_it_is_one_off
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(BOX);
     let ctx = h.ctx.clone();
-    for (typed, saved) in [("plan", "plan.bimc"), ("kept.bimc", "kept.bimc"), ("shell.bimt", "shell.bimt"), ("Up.BIMC", "Up.BIMC")] {
+    for (typed, saved) in [("plan", "plan.bimc"), ("kept.bimc", "kept.bimc"), ("Up.BIMC", "Up.BIMC")] {
         h.state_mut().save_as(&ctx, None);
         answer(&mut h, &dir.path().join(typed));
         assert_eq!(h.state().session.path.as_deref(), Some(dir.path().join(saved).as_path()), "{typed}");
         assert!(dir.path().join(saved).exists(), "{saved}");
         assert!(!h.state().dirty(), "{saved} is the project's file now");
     }
+    // A `.bimt` typed is a template: written, and the project still saves to its own file.
+    h.state_mut().save_as(&ctx, None);
+    answer(&mut h, &dir.path().join("shell.bimt"));
+    assert!(dir.path().join("shell.bimt").exists());
+    assert_eq!(h.state().session.path.as_deref(), Some(dir.path().join("Up.BIMC").as_path()));
 }
 
 #[test]
@@ -55,7 +60,9 @@ fn a_project_from_before_the_new_names_opens_every_way_a_file_opens_and_is_not_r
         let path = dir.path().join(name);
         assert!(h.state_mut().open_path(&path), "{name}: {}", h.state().status.text);
         assert_eq!(walls(&h).len(), 4, "{name}");
-        assert_eq!(h.state().session.path.as_deref(), Some(path.as_path()), "the project keeps the file's own name");
+        // A template is let go once read: its content is a new project.
+        let kept = (!name.ends_with(".bimt")).then_some(path.as_path());
+        assert_eq!(h.state().session.path.as_deref(), kept, "the project keeps the file's own name");
     }
     // The system's open event, and a file dropped on the window, are the same as File > Open.
     let inbox: Rc<RefCell<Vec<OsEvent>>> = Rc::default();
@@ -69,7 +76,9 @@ fn a_project_from_before_the_new_names_opens_every_way_a_file_opens_and_is_not_r
     assert_eq!(h.state().session.path.as_deref(), Some(old.as_path()));
     let recent: Vec<String> = h.state().recent.labels();
     for name in names {
-        assert!(recent.iter().any(|r| r == name), "Open Recent lists {name}: {recent:?}");
+        // A template is listed among the templates New offers, not the recent projects.
+        let listed = if name.ends_with(".bimt") { h.state().templates().labels() } else { recent.clone() };
+        assert!(listed.iter().any(|r| r == name), "{name} is listed: {listed:?}");
     }
     assert_eq!(recent[0], "house.bimcraft", "opened last, so first");
     assert_eq!(std::fs::read(&old).unwrap(), bytes);
@@ -172,6 +181,31 @@ fn a_project_is_saved_plain_unless_compressed_save_is_on_and_opens_either_way_an
 
 fn files_zipped(path: &Path) -> bool {
     bimcraft_core::bimc::is_zip(&std::fs::read(path).unwrap())
+}
+
+/// Issue 566: a file naming a line pattern it doesn't hold opens (the reference draws solid), the note says what was
+/// replaced, and the note can be copied, so a bug report can quote it.
+#[test]
+fn a_file_missing_a_line_pattern_opens_and_its_note_says_what_was_replaced_and_can_be_copied() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::new();
+    s.script(BOX).unwrap();
+    s.execute("line_pattern", &json!({"name": "Chain", "segments": [{"dash": 4}, {"space": 1}]})).unwrap();
+    s.execute("grid_type", &json!({"name": "Zig", "like": "Grid - ISO 128", "line_pattern": "Chain"})).unwrap();
+    let path = dir.path().join("house.bimc");
+    s.execute("save", &json!({"path": path})).unwrap();
+    let mut file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    file["line_patterns"].as_object_mut().unwrap().remove("Chain");
+    std::fs::write(&path, file.to_string()).unwrap();
+    let mut h = app(BOX);
+    assert!(h.state_mut().open_path(&path), "the file opens: {}", h.state().status.text);
+    let said = h.state().status.text.clone();
+    assert!(said.contains("line pattern `Chain` was replaced with Solid"), "{said}");
+    h.run();
+    press(&mut h, "Copy");
+    assert!(h.query_by_label("Copied").is_some() && h.query_by_label("Copy").is_none(), "the button says it was pressed");
+    press(&mut h, "Dismiss");
+    assert!(h.state().status.text.is_empty());
 }
 
 /// Settings > Files with Compressed save, for a person to look at: `BIMCRAFT_SETTINGS_DUMP=<folder>` writes it light and dark.

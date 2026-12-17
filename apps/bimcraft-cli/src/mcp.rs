@@ -1,15 +1,20 @@
 //! BIMCraft's MCP server: JSON-RPC 2.0 over stdio, one message per line (MCP's stdio transport).
-//! Its tools run the same commands as the CLI and scripts, on a headless session, or, with `--connect`, on the session of a window
+//! Its tools run the same commands as the CLI and scripts, on a headless session, a central folder replica, or, with `--connect`, on a window
 //! (`window.rs`): the project the user has open. With `--read-only` the agent may only read the project: the headless session is
-//! read-only (`Session::read_only`), and a window is asked to run each request read-only.
+//! read-only (`Session::read_only`), and a window is asked to run each request read-only. Either way, or when the window lets agents
+//! only read, the PyAddins tools only list and read (`pyaddins.rs`): a script's Python is beyond any session's read-only.
 
 use std::io::{BufRead, Write};
 
+use bimcraft_core::bridge::{self, Lifecycle, Request};
 use bimcraft_core::engine::Session;
 use bimcraft_plugin::Plugins;
+use bimcraft_pyaddins::{Store, run};
 use serde_json::{Value, json};
 
 use crate::window::Window;
+
+mod central;
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 const SUPPORTED: &[&str] = &[PROTOCOL_VERSION, "2025-03-26", "2024-11-05"];
@@ -18,6 +23,33 @@ const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
+
+/// The size every tool declares for its answers, in characters. Claude Code saves an answer of more than 50,000 to a file and
+/// tells the model to read it there, unless the tool declares a size of its own (500,000 at most).
+const MAX_ANSWER: u64 = 500_000;
+
+/// A `filter` of `list_commands` that matches more commands than this gives their headings, not their parameters.
+const MAX_DETAILED: usize = 40;
+
+/// What a heading of `list_commands` says of a command. What else the catalog says of it, its `params` today, is a detail.
+const HEADING: [&str; 6] = ["id", "label", "aliases", "menu", "files", "plugin"];
+
+/// The lists of the project's library in what `inspect` answers, nearly all of it: `inspect_model` gives the number and the
+/// names of each, and whole the one asked for.
+const LIBRARY: [&str; 12] = [
+    "types",
+    "materials",
+    "images",
+    "families",
+    "parameters",
+    "view_filters",
+    "view_templates",
+    "phase_filters",
+    "option_sets",
+    "voltages",
+    "distribution_systems",
+    "wire_types",
+];
 
 const INSTRUCTIONS: &str = "BIMCraft is a BIM modeler, a Revit-class building model. Lengths are millimetres; x east, y north, z up; \
 the model starts with Level 1 (0) and Level 2 (3000). Model with execute: wall {points: [[0,0],[8000,0],[8000,6000],[0,6000]], \
@@ -28,11 +60,13 @@ those edges upright; slopes: [30, 45, 30, 45] gives each edge its own slope; cou
 at: [4000, 800]} (on its slope), column {at: [4000, 3000]}, stair {start: [1000, 1000], end: [1000, 2000], \
 railings: true} (with landings: [{at: 8, turn: -90}], it turns right after 8 risers), ramp {start: [-5000, 0], height: 600}, \
 dimension {refs: [[0, 3000], [8000, 3000]], at: [4000, -1000]} (between the walls under those points), tag {} (every door and \
-window); or send several at once with script, one `command {json}` per line. list_commands shows every command and its \
-parameters, and the menu it sits in. Check your work with inspect_model and query_elements, look at it with render (a PNG of a level's plan, with \
+window); or send several at once with script, one `command {json}` per line. list_commands names every command and \
+the menu it sits in, and gives a command's parameters with its id as filter: read them before you use it. Check your work with \
+inspect_model (the model at a glance; part gives one of its lists whole, such as types) and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
-to .bimc or .ifc.";
+to .bimc or .ifc. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
+and a project that has never been saved is refused unless discard_current is true.";
 
 /// What a refusal of a read-only server says lets the agent edit.
 const READ_ONLY_HOW: &str = "this MCP server was started with --read-only: start it without to edit";
@@ -40,18 +74,21 @@ const READ_ONLY_HOW: &str = "this MCP server was started with --read-only: start
 /// What a read-only server's instructions add.
 const READ_ONLY_NOTE: &str = " The project is read-only for you: inspect it, query it, read and export its schedules, render it \
 and save it to a new file (.ifc, .pdf of its sheets, .png, a copy), but every command that would change it, step through its \
-undo history, replace it or write over its file is refused.";
+undo history, replace it or write over its file is refused. Of the user's PyAddins you may list and read the scripts and buttons, \
+never save, delete or run one, nor change a button.";
 
-/// Where the tools run: on a session of the server's own, or on a window's.
+/// The project the tools are working on.
+#[allow(clippy::large_enum_variant)]
 enum Backend {
     Own(Session),
     Window(Window),
+    Replica(central::FolderSession),
 }
 
 impl Backend {
     fn desktop_context(&mut self) -> Result<Value, String> {
         match self {
-            Backend::Own(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
+            Backend::Own(_) | Backend::Replica(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
             Backend::Window(w) => w.ask(json!({"op": "context"})),
         }
     }
@@ -60,6 +97,7 @@ impl Backend {
         match self {
             Backend::Own(s) => s.execute(command, params),
             Backend::Window(w) => w.ask(json!({"op": "execute", "command": command, "params": params})),
+            Backend::Replica(r) => r.execute(command, params),
         }
     }
 
@@ -69,20 +107,77 @@ impl Backend {
             return match self {
                 Backend::Own(s) => s.script_dry_run(text),
                 Backend::Window(w) => w.ask(json!({"op": "script", "text": text, "dry_run": true})),
+                Backend::Replica(r) => r.script(text, true),
             };
         }
         let results = match self {
             Backend::Own(s) if atomic => s.script_atomic(text).map(Value::from),
             Backend::Own(s) => s.script(text).map(Value::from),
             Backend::Window(w) => w.ask(json!({"op": "script", "text": text, "atomic": atomic})),
+            Backend::Replica(r) => r.script(text, false),
         };
         results.map(|results| json!({ "results": results }))
+    }
+
+    /// `save`, `new` or `open` on a file: the narrow door through which an agent may replace a project, with the current one
+    /// auto-saved first. A headless server resolves a relative path from its working directory; a window requires an absolute one.
+    fn lifecycle(
+        &mut self,
+        action: Lifecycle,
+        file: Option<&str>,
+        name: Option<&str>,
+        overwrite: bool,
+        discard_current: bool,
+        compress: bool,
+    ) -> Result<Value, String> {
+        match self {
+            Backend::Own(s) => {
+                let file = file.map(|file| std::path::absolute(file).unwrap_or_else(|_| std::path::PathBuf::from(file)));
+                // The CLI opens a Revit file with its own reader; core `open` reads projects and IFC.
+                if action == Lifecycle::Open && file.as_ref().is_some_and(|p| crate::revit::is_revit(&p.to_string_lossy())) {
+                    if let Some(how) = s.read_only {
+                        return Err(format!("`open` would replace the project, {}: {how}", bimcraft_core::engine::READ_ONLY));
+                    }
+                    let saved = if discard_current { None } else { s.auto_save_current("open")? };
+                    let path = file.as_deref().map_or_else(String::new, |p| p.to_string_lossy().into_owned());
+                    let mut reply = crate::revit::open(s, &path)?;
+                    reply["saved_current"] = saved.map_or(Value::Null, |path| json!(path));
+                    return Ok(reply);
+                }
+                let request = Request::Lifecycle {
+                    action,
+                    file,
+                    name: name.map(str::to_string),
+                    overwrite,
+                    discard_current,
+                    compress,
+                    read_only: false,
+                };
+                bridge::run(s, &request, bridge::Access::Edit)
+            }
+            Backend::Window(w) => {
+                let action = lifecycle_name(action);
+                w.ask(json!({
+                    "op": "lifecycle",
+                    "action": action,
+                    "file": file,
+                    "name": name,
+                    "overwrite": overwrite,
+                    "discard_current": discard_current,
+                    "compress": compress,
+                }))
+            }
+            Backend::Replica(_) => {
+                Err(format!("`{}` is refused because {}. Use the central tools", lifecycle_name(action), central::ACTIVE))
+            }
+        }
     }
 
     /// The server's own session, for what replaces a project: a window's is the user's, and is started and opened in the window.
     fn own(&mut self) -> Result<&mut Session, String> {
         match self {
             Backend::Own(s) => Ok(s),
+            Backend::Replica(_) => Err(format!("replacing the project is refused because {}. Use the central tools", central::ACTIVE)),
             Backend::Window(_) => Err("that would replace the project the window has open, which is the user's: an agent never starts \
                  or opens a project in a window; the user does, with File > New and File > Open (or run `bimcraft-cli mcp` without \
                  --connect for a project of the agent's own)"
@@ -95,6 +190,53 @@ impl Backend {
         match self {
             Backend::Own(s) => Ok(s.catalog()),
             Backend::Window(w) => w.ask(json!({"op": "catalog"})),
+            Backend::Replica(_) => Ok(bimcraft_core::engine::catalog()),
+        }
+    }
+}
+
+fn lifecycle_name(action: Lifecycle) -> &'static str {
+    match action {
+        Lifecycle::Save => "save",
+        Lifecycle::New => "new",
+        Lifecycle::Open => "open",
+    }
+}
+
+impl crate::pyaddins::Target for Backend {
+    fn as_one(&mut self, f: &mut dyn FnMut(&mut run::Ask) -> run::Outcome) -> run::Outcome {
+        match self {
+            Backend::Own(s) => {
+                let mark = s.mark();
+                // A read-only server never gets here (`pyaddins::call` refuses the run); its session would refuse the edits.
+                let out = f(&mut |r: &Request| bridge::run(s, r, bridge::Access::Edit));
+                s.squash(&mark, "PyAddin");
+                out
+            }
+            Backend::Window(w) => f(&mut |r: &Request| match r {
+                Request::Hello => w.ask(json!({"op": "hello"})),
+                Request::Context => w.ask(json!({"op": "context"})),
+                Request::Catalog => w.ask(json!({"op": "catalog"})),
+                Request::Execute { command, params, .. } => w.ask(json!({"op": "execute", "command": command, "params": params})),
+                Request::Script { text, atomic, dry_run, .. } => {
+                    w.ask(json!({"op": "script", "text": text, "atomic": atomic, "dry_run": dry_run}))
+                }
+                Request::Lifecycle { action, file, name, overwrite, discard_current, compress, .. } => {
+                    let action = lifecycle_name(*action);
+                    w.ask(json!({
+                        "op": "lifecycle",
+                        "action": action,
+                        "file": file,
+                        "name": name,
+                        "overwrite": overwrite,
+                        "discard_current": discard_current,
+                        "compress": compress,
+                    }))
+                }
+            }),
+            Backend::Replica(_) => {
+                run::Outcome { error: Some(format!("running a PyAddin is refused because {}", central::ACTIVE)), ..run::Outcome::default() }
+            }
         }
     }
 }
@@ -104,6 +246,8 @@ pub struct Server {
     /// The plugins of a headless server's own session, and how much of their log has been said.
     plugins: Option<Plugins>,
     seen: usize,
+    /// The user's PyAddins folder, which the window's Player shows.
+    pyaddins: Option<Store>,
 }
 
 impl Default for Server {
@@ -120,42 +264,200 @@ fn text(v: &Value) -> Value {
     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(v).unwrap_or_default()}]})
 }
 
+/// `answer` with the line that says how to get the rest, as text of its own: what came first stays JSON alone.
+fn with_more(mut answer: Value, more: &str) -> Value {
+    if let Some(content) = answer["content"].as_array_mut() {
+        content.push(json!({"type": "text", "text": more}));
+    }
+    answer
+}
+
+/// What `list_commands` answers. The commands whose id, label or shortcut `filter` is part of, with their parameters; of them
+/// the one whose id it is, alone; with no `filter`, or one that matches more than [`MAX_DETAILED`], their headings: one
+/// command a line ([`HEADING`]). With `details`, every one it matches with its parameters.
+fn list_commands(catalog: &Value, filter: &str, details: bool) -> Value {
+    let part = filter.to_ascii_lowercase();
+    let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&part));
+    let matches = |c: &&Value| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has));
+    let found: Vec<&Value> = catalog.as_array().into_iter().flatten().filter(matches).collect();
+    if details {
+        return text(&json!(found));
+    }
+    if let Some(one) = found.iter().find(|c| c["id"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(filter))) {
+        let one = text(&json!([one]));
+        return match found.len() - 1 {
+            0 => one,
+            n => with_more(one, &format!("`{filter}` is a command's id: it comes alone; `details: true` gives the {n} others that match.")),
+        };
+    }
+    if !filter.is_empty() && found.len() <= MAX_DETAILED {
+        return text(&json!(found));
+    }
+    let heading = |c: &&Value| {
+        let kept = HEADING.iter().filter_map(|key| Some((key.to_string(), c.get(*key)?.clone())));
+        Value::Object(kept.collect()).to_string()
+    };
+    let headings: Vec<String> = found.iter().map(heading).collect();
+    let what = match filter {
+        "" => format!("{} commands,", found.len()),
+        _ => format!("{} commands match `{filter}`, and more than {MAX_DETAILED} come", found.len()),
+    };
+    let listed = json!({"content": [{"type": "text", "text": format!("[\n{}\n]", headings.join(",\n"))}]});
+    with_more(
+        listed,
+        &format!("{what} without their parameters: a command's id as `filter` gives its own, `details: true` gives them all (long)."),
+    )
+}
+
+/// How many entries a list of the library has, and their names: an entry's own (a picture's), else what it is listed under.
+/// A `grouped` list is a list of lists: the types by category, and the runs' among them by theirs.
+fn names(list: &Value, grouped: bool) -> (usize, Value) {
+    let entries = list.as_object().into_iter().flatten();
+    if !grouped {
+        let names: Vec<&str> = entries.map(|(key, entry)| entry["name"].as_str().unwrap_or(key)).collect();
+        return (names.len(), json!(names));
+    }
+    let mut count = 0;
+    let groups: serde_json::Map<String, Value> = entries
+        .map(|(key, list)| {
+            let (n, names) = names(list, key == "runs");
+            count += n;
+            (key.clone(), names)
+        })
+        .collect();
+    (count, Value::Object(groups))
+}
+
+/// What `inspect_model` answers of `model`, which is all `inspect` says: the model at a glance, its library's lists
+/// ([`LIBRARY`]) by number and names; one `part` of it, whole; or `all` of it.
+fn inspect_model(mut model: Value, part: Option<&str>) -> Result<Value, String> {
+    match part {
+        Some("all") => Ok(text(&model)),
+        Some(part) => match model.get(part) {
+            Some(whole) => Ok(text(&json!({ part: whole }))),
+            None => {
+                let parts: Vec<&str> = model.as_object().into_iter().flatten().map(|(key, _)| key.as_str()).collect();
+                Err(format!("the model has no part `{part}`: it is all, or one of {}", parts.join(", ")))
+            }
+        },
+        None => {
+            for key in LIBRARY {
+                if let Some(list) = model.get_mut(key) {
+                    let (count, names) = names(list, key == "types");
+                    *list = json!({"count": count, "names": names});
+                }
+            }
+            let more = "A list with a `count` and `names` is a heading: `part` with its name (\"types\", \"materials\") gives it whole, \"all\" gives everything (long).";
+            Ok(with_more(text(&model), more))
+        }
+    }
+}
+
 fn tool_error(e: &str) -> Value {
     json!({"content": [{"type": "text", "text": e}], "isError": true})
 }
 
+/// `file`, or its deprecated alias `path`; both together must name the same file.
+fn file_arg(name: &str, args: &Value) -> Result<Option<String>, (i64, String)> {
+    let read = |key: &str| match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+        Some(_) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is a path, not empty"))),
+    };
+    match (read("file")?, read("path")?) {
+        (Some(file), Some(path)) if file != path => {
+            Err((INVALID_PARAMS, format!("`{name}`: give `file` or `path`, not both; they name the same file")))
+        }
+        (Some(file), _) | (None, Some(file)) => Ok(Some(file)),
+        (None, None) => Ok(None),
+    }
+}
+
+/// A tool's optional text argument.
+fn text_arg(name: &str, args: &Value, key: &str) -> Result<Option<String>, (i64, String)> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.chars().count() <= 1024 => Ok(Some(s.clone())),
+        Some(_) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is text of at most 1024 characters"))),
+    }
+}
+
+/// A tool's boolean argument, false where it isn't given.
+fn flag_arg(name: &str, args: &Value, key: &str) -> Result<bool, (i64, String)> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(v) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is true or false, not {v}"))),
+    }
+}
+
+/// A window's project is the user's own file: its tools take an absolute path, so a relative one is never resolved against the
+/// window's working directory. A headless server resolves one from its own.
+fn absolute_in_window(name: &str, file: &str, backend: &Backend) -> Result<(), (i64, String)> {
+    if matches!(backend, Backend::Window(_)) && !std::path::Path::new(file).is_absolute() {
+        return Err((INVALID_PARAMS, format!("`{name}`: `file` must be an absolute path in a window, not `{file}`")));
+    }
+    Ok(())
+}
+
+/// Refuses a tool's keys that it doesn't take, so a misspelled `discard_currrent` doesn't silently replace the project.
+fn only_keys(name: &str, args: &Value, keys: &[&str]) -> Result<(), (i64, String)> {
+    if let Some(o) = args.as_object()
+        && let Some(key) = o.keys().find(|key| !keys.contains(&key.as_str()))
+    {
+        return Err((INVALID_PARAMS, format!("`{name}` has no `{key}`; it takes {}", keys.join(", "))));
+    }
+    Ok(())
+}
+
 fn tools() -> Value {
+    let mut all = core_tools();
+    if let Some(a) = all.as_array_mut() {
+        a.extend(crate::pyaddins::tools());
+        a.extend(central::tools());
+    }
+    // Each tool, whichever list it comes from.
+    for tool in all.as_array_mut().into_iter().flatten() {
+        tool["_meta"] = json!({"anthropic/maxResultSizeChars": MAX_ANSWER});
+    }
+    all
+}
+
+fn core_tools() -> Value {
     json!([
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
-            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. list_commands shows them all with their parameters.",
+            room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands names all commands, and gives a command's parameters with its id as `filter`.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
             Name a line `@name = command {json}`; later whole-string values `@name`, `$last`, `$-2` stand for an earlier result's id; \
             a field path such as `@walls.ids.0` reads that field or array item. Names are unique within one script; comments and blank lines do not count. \
             Double a leading @ or $ for literal text (`@@home`, `$$last`); strings are not interpolated. \
             Expanded params are limited per line to 16 MiB (128 bytes/value plus UTF-8 string/key bytes) and 128 levels deep, checked before copying references. \
+            On a central folder a script always runs atomically and edits stay pending until central_push. \
             With `atomic`, all or nothing: a failing line takes back the lines before it, and a script that goes through is one undo step. \
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
-            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A dry run refuses a line that names a file or would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
+            whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
-        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label or shortcut.",
-         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}}},
-        {"name": "inspect_model", "description": "The model at a glance: levels, element counts, types, warnings (such as rooms no longer enclosed) and undo history.",
-         "inputSchema": {"type": "object", "properties": {}}},
-        {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. Page with limit and offset.",
-         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
+        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut and the menu it sits in (`menu`, null when the interface has no place for it). With `filter` the parameters (`params`) too: a command's id gives that command alone; part of an id, label or shortcut gives each one it matches, and more than 40 come without `params`. `details`: true gives every match with its `params`, very long without a filter.",
+         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "details": {"type": "boolean"}}}},
+        {"name": "inspect_model", "description": "The model at a glance: levels, element counts, warnings (such as rooms no longer enclosed), undo history and settings, and how many types, materials, families and other library entries it has, with their names. `part` gives one part of it whole, by its name in the answer (\"types\", \"materials\", \"families\", \"wire_types\"…), or \"all\" of it, which is long.",
+         "inputSchema": {"type": "object", "properties": {"part": {"type": "string"}}}},
+        {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
+         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "host": {"type": ["string", "integer"]}, "room": {"type": ["string", "integer"]}, "bounds": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
         {"name": "schedule", "description": "A schedule's columns, rows and totals, and the fields it could show (`available`). `category` alone reads that category's own: rooms (number, name, level, area, perimeter), doors, windows, walls, floors, levels; ceilings, roofs, columns, components, stairs, ramps and railings too. `name` and `category` make a new one; category `multicategory` lists the elements of several categories at once, as Revit's Multi-Category Schedule (`categories`: [\"walls\", \"doors\"…], none for every built one), with the fields they share: Category, Family, Type, Level, Count, Width, Height, Length, Thickness, Area, Material. `fields` (names, or {name, formula, kind, heading, total}: a calculated one such as Area * 120, lengths in mm and areas in m²), `filters` ([{field, op: equals, greater, contains, has-value…, value}]), `sort` ([field or {field, descending}]) and `grouped` change it, each list replacing the last.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "category": {"type": "string"}, "categories": {"type": "array", "items": {"type": "string"}}, "fields": {"type": "array"}, "filters": {"type": "array"}, "sort": {"type": "array"}, "grouped": {"type": "boolean"}}}},
         {"name": "render", "description": "Look at the model as a PNG: a level's floor plan (walls and columns with poché, doors with swings, windows, stairs, ramps and railings, roofs, room tags with areas, grids, dimensions, door and window tags), or with ceiling true its reflected ceiling plan, a section or elevation by name (the cut in poché, what's beyond, levels and grids), a sheet by number (its title block, unless it has none, and the views on it), or with view \"{3D}\" the 3D view, seen from azimuth degrees round from east (counter-clockwise) and elevation degrees up; by default from the south-east, 30° up. With `family`, that family alone instead of the model: its `type` (the first by default) in a model of its own — in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, on a floor of its own footprint if it isn't — mode \"3d\" (default), \"plan\" (what its symbols draw) or \"elevation\" (front-on); the project is touched by none of it and keeps no elements and no undo steps from it. `path` writes a .png there instead of sending it back.",
          "inputSchema": {"type": "object", "properties": {"view": {"type": ["string", "integer"]}, "family": {"type": "string"}, "type": {"type": "string"}, "mode": {"type": "string", "enum": ["3d", "plan", "elevation"]}, "wall_thickness": {"type": "number"}, "ceiling": {"type": "boolean"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "azimuth": {"type": "number"}, "elevation": {"type": "number"}, "path": {"type": "string"}}}},
-        {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2.",
+        {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2, with no file (saving it asks where). For a project on disk, use `new`.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}},
-        {"name": "open", "description": "Open a .bimc project (or a .bimt or earlier .bimcraft one), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why.",
-         "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-        {"name": "save", "description": "Save to .bimc (the project; .bimt the same), or export by extension: .ifc (IFC4 for other BIM tools), .glb (the default 3D view's scene as glTF 2.0, for Blender and viewers: metres, y up, a node for each element named by its id), .svg or .png (the lowest level's plan), .pdf (every sheet, a page each).",
-         "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}
+        {"name": "new", "description": "Start an empty project (Level 1 at 0, Level 2 at 3000) and save it to `file`. Before replacing, the current project is saved to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Refuses to overwrite an existing file unless overwrite is true. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "name": {"type": "string"}, "overwrite": {"type": "boolean"}, "discard_current": {"type": "boolean"}}, "required": ["file"], "additionalProperties": false}},
+        {"name": "open", "description": "Open a .bimc project (or an earlier .bimcraft one; a .bimt template opens as a new project with no file, so save needs a path), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why. When the current project has unsaved changes it is saved to its own file first; if it has never been saved, the call is refused unless discard_current is true. If saving fails, the target is not opened. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "path": {"type": "string", "description": "Deprecated alias of file"}, "discard_current": {"type": "boolean"}}, "additionalProperties": false}},
+        {"name": "save", "description": "Save the current project to `file` (or to its own file when `file` is omitted). A project file (.bimc, .bimcraft, .json) makes the session clean and sets its file; .bimt and exports (.ifc, .glb, .pdf, .png, .svg) are copies and do not. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "path": {"type": "string", "description": "Deprecated alias of file"}, "compress": {"type": "boolean"}}, "additionalProperties": false}}
     ])
 }
 
@@ -166,12 +468,12 @@ impl Server {
         crate::dwg_writer(&mut session);
         let plugins = crate::load_plugins(&mut session);
         let seen = plugins.log().len();
-        Server { backend: Backend::Own(session), plugins: Some(plugins), seen }
+        Server { backend: Backend::Own(session), plugins: Some(plugins), seen, pyaddins: Store::default_store() }
     }
 
     /// A server whose tools work on the project `window` has open.
     pub fn attached(window: Window) -> Self {
-        Server { backend: Backend::Window(window), plugins: None, seen: 0 }
+        Server { backend: Backend::Window(window), plugins: None, seen: 0, pyaddins: Store::default_store() }
     }
 
     /// Opens `path` as the server's own project (before it answers: `bimcraft-cli mcp FILE`), a Revit file as `open` imports one.
@@ -185,15 +487,24 @@ impl Server {
         match &mut self.backend {
             Backend::Own(s) => s.read_only = Some(READ_ONLY_HOW),
             Backend::Window(w) => w.read_only = true,
+            Backend::Replica(r) => r.read_only = true,
         }
     }
 
-    /// Whether the agent may only read: asked for here, or the window lets its agents only read.
-    fn reads_only(&self) -> bool {
+    /// What lets the agent edit, when it may only read: asked for here, or the window lets its agents only read (which the
+    /// window's own refusals say first too).
+    fn read_only_how(&self) -> Option<&'static str> {
         match &self.backend {
-            Backend::Own(s) => s.read_only.is_some(),
-            Backend::Window(w) => w.read_only || w.window_read_only,
+            Backend::Own(s) => s.read_only,
+            Backend::Window(w) if w.window_read_only => Some(bridge::LET_EDIT),
+            Backend::Window(w) => w.read_only.then_some(bridge::ASKED),
+            Backend::Replica(r) => r.read_only.then_some(READ_ONLY_HOW),
         }
+    }
+
+    /// Whether the agent may only read.
+    fn reads_only(&self) -> bool {
+        self.read_only_how().is_some()
     }
 
     /// Serve until `input` closes. Logs go to stderr: stdout carries only protocol messages.
@@ -249,9 +560,14 @@ impl Server {
                 let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION);
                 let version = if SUPPORTED.contains(&asked) { asked } else { PROTOCOL_VERSION };
                 let mut instructions = match self.backend {
-                    Backend::Own(_) => INSTRUCTIONS.to_string(),
+                    Backend::Own(_) => format!(
+                        "{INSTRUCTIONS} Use central_open or central_create to work on a shared central folder. Then execute and script record pending work, and central_push publishes it. Use central_status to see pending work."
+                    ),
+                    Backend::Replica(_) => format!(
+                        "{INSTRUCTIONS} This session is on a central folder. Use central_status to see pending work, central_push to publish it, and central_pull to take in new versions. Undo drops the last pending line. Replaying the remaining lines assigns new GUIDs to newly created elements."
+                    ),
                     Backend::Window(_) => format!(
-                        "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. new_model and open are not available; the user starts and opens projects in the window. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
+                        "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. save, new and open are available. They work on files: open and new first save the current project to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Generic execute/script cannot replace the project. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
                     ),
                 };
                 if self.reads_only() {
@@ -292,7 +608,20 @@ impl Server {
                 return Err((INVALID_PARAMS, format!("`{name}` needs `{key}`")));
             }
         }
+        let read_only = self.read_only_how();
         let b = &mut self.backend;
+        if name.starts_with("central_") {
+            return central::call(name, &args, b, read_only);
+        }
+        if matches!(b, Backend::Replica(_)) && name.starts_with("pyaddin_") && !matches!(name, "pyaddin_list" | "pyaddin_read") {
+            return Ok(tool_error(&format!("`{name}` is refused because {}", central::ACTIVE)));
+        }
+        if let Some(result) = crate::pyaddins::call(name, &args, self.pyaddins.as_ref(), b, read_only) {
+            return Ok(match result {
+                Ok(v) => text(&v),
+                Err(e) => tool_error(&e),
+            });
+        }
         let result = match name {
             "desktop_context" => {
                 if args.as_object().is_some_and(|o| !o.is_empty()) {
@@ -319,28 +648,43 @@ impl Server {
                 b.script(text, atomic, dry_run)
             }
             "list_commands" => {
-                let filter = args["filter"].as_str().map(str::to_ascii_lowercase).unwrap_or_default();
-                let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&filter));
+                let details = flag_arg(name, &args, "details")?;
                 let all = b.catalog().map_err(|e| (INVALID_PARAMS, e))?;
-                Ok(all
-                    .as_array()
-                    .map(|cmds| {
-                        cmds.iter()
-                            .filter(|c| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has)))
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default())
+                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details));
             }
-            "inspect_model" => b.execute("inspect", &json!({})),
+            "inspect_model" => {
+                let part = text_arg(name, &args, "part")?;
+                let answer = b.execute("inspect", &json!({})).and_then(|model| inspect_model(model, part.as_deref()));
+                return Ok(answer.unwrap_or_else(|e| tool_error(&e)));
+            }
             "query_elements" => b.execute("elements", &args),
             "schedule" => b.execute("schedule", &args),
             "new_model" => b.own().and_then(|s| s.execute("new", &args)),
-            "open" if args["path"].as_str().is_some_and(crate::revit::is_revit) => {
-                b.own().and_then(|s| crate::revit::open(s, args["path"].as_str().unwrap_or_default()))
+            "new" => {
+                only_keys(name, &args, &["file", "name", "overwrite", "discard_current"])?;
+                let file = file_arg(name, &args)?.ok_or((INVALID_PARAMS, "`new` needs `file`".to_string()))?;
+                absolute_in_window(name, &file, b)?;
+                let project_name = text_arg(name, &args, "name")?;
+                let overwrite = flag_arg(name, &args, "overwrite")?;
+                let discard_current = flag_arg(name, &args, "discard_current")?;
+                b.lifecycle(Lifecycle::New, Some(&file), project_name.as_deref(), overwrite, discard_current, false)
             }
-            "open" => b.own().and_then(|s| s.execute("open", &args)),
-            "save" => b.execute("save", &args),
+            "open" => {
+                only_keys(name, &args, &["file", "path", "discard_current"])?;
+                let file = file_arg(name, &args)?.ok_or((INVALID_PARAMS, "`open` needs `file`".to_string()))?;
+                absolute_in_window(name, &file, b)?;
+                let discard_current = flag_arg(name, &args, "discard_current")?;
+                b.lifecycle(Lifecycle::Open, Some(&file), None, false, discard_current, false)
+            }
+            "save" => {
+                only_keys(name, &args, &["file", "path", "compress"])?;
+                let file = file_arg(name, &args)?;
+                if let Some(file) = &file {
+                    absolute_in_window(name, file, b)?;
+                }
+                let compress = flag_arg(name, &args, "compress")?;
+                b.lifecycle(Lifecycle::Save, file.as_deref(), None, false, false, compress)
+            }
             "render" => {
                 let keys =
                     ["family", "type", "mode", "wall_thickness", "view", "ceiling", "width", "height", "azimuth", "elevation", "path"];
@@ -405,6 +749,207 @@ mod tests {
         if content["type"] == "text" { serde_json::from_str(content["text"].as_str().unwrap()).unwrap() } else { content.clone() }
     }
 
+    /// A tool that fails: its text.
+    fn tool_err(s: &mut Server, name: &str, args: Value) -> String {
+        let r = call(s, 9, "tools/call", json!({"name": name, "arguments": args}));
+        assert_eq!(r["result"]["isError"], json!(true), "{name} should have failed: {r}");
+        r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string()
+    }
+
+    #[test]
+    fn central_replica_keeps_pending_work_until_it_is_undone_pushed_or_discarded() {
+        let folder = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let disk_project = other.path().join("project.bimc");
+        let mut s = Server::new();
+        let opened = tool(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor"}));
+        assert_eq!(opened["version"], 0);
+
+        tool(&mut s, "script", json!({"text": "level {\"elevation\": 6000}\nlevel {\"elevation\": 9000}"}));
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 2);
+        assert!(tool_err(&mut s, "central_create", json!({"folder": other.path(), "author": "Editor"})).contains("pending"));
+        assert!(tool_err(&mut s, "save", json!({"file": disk_project})).contains("central folder"));
+        assert!(tool_err(&mut s, "new_model", json!({})).contains("central folder"));
+        assert!(tool_err(&mut s, "execute", json!({"command": "redo"})).contains("central folder"));
+        let save_line = format!("save {}", json!({"path": disk_project}));
+        assert!(tool_err(&mut s, "script", json!({"text": save_line})).contains("central folder"));
+        assert!(!disk_project.exists());
+        assert!(!other.path().join("HEAD").exists());
+        tool(&mut s, "execute", json!({"command": "undo"}));
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 1);
+        assert_eq!(tool(&mut s, "central_push", json!({}))["accepted"]["version"], 1);
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["level"], 3);
+
+        let preview = tool(&mut s, "script", json!({"text": "level {\"elevation\": 9000}", "dry_run": true}));
+        assert_eq!(preview["made"].as_array().unwrap().len(), 1);
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+        tool(&mut s, "execute", json!({"command": "level", "params": {"elevation": 9000}}));
+        tool(&mut s, "central_discard", json!({}));
+        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["level"], 3);
+    }
+
+    #[test]
+    fn central_create_uses_a_saved_project_and_reports_changes_by_kind() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("seed.bimc");
+        let folder = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [4000, 0]]}}));
+        assert!(tool_err(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor"})).contains("unsaved"));
+        tool(&mut s, "save", json!({"file": project}));
+        tool(&mut s, "central_create", json!({"folder": folder.path(), "author": "Editor", "from": project}));
+        let walls = tool(&mut s, "query_elements", json!({"category": "wall"}));
+        let guid = &walls["elements"][0]["guid"];
+        assert!(guid.is_string());
+        assert_eq!(tool(&mut s, "central_lease", json!({"guids": [guid]}))["version"], 1);
+        assert_eq!(tool(&mut s, "central_release", json!({"guids": [guid]}))["version"], 2);
+        let leases = tool(&mut s, "central_changes", json!({"since": 0, "kind": "lease"}));
+        assert_eq!(leases["changes"].as_array().unwrap().len(), 1);
+        assert_eq!(leases["changes"][0]["version"], 1);
+        assert_eq!(leases["changes"][0]["kind"], "lease");
+        let bad = call(&mut s, 9, "tools/call", json!({"name": "central_lease", "arguments": {"guids": [guid], "seconds": 1}}));
+        assert_eq!(bad["error"]["code"], INVALID_PARAMS);
+    }
+
+    #[test]
+    fn central_mesh_imports_require_embedded_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        for (name, data) in [
+            ("external.obj", "mtllib palette.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+            ("external.gltf", r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}]}"#),
+            ("texture.gltf", r#"{"asset":{"version":"2.0"},"images":[{"uri":"a.png"}]}"#),
+        ] {
+            std::fs::write(root.path().join("links").join(name), data).unwrap();
+            let args = json!({"command":"import_mesh","params":{"path":format!("links/{name}")}});
+            assert!(tool_err(&mut s, "execute", args).contains(".glb"));
+        }
+        assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+    }
+
+    #[test]
+    fn central_dry_run_can_read_linked_and_published_files_without_recording_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        tool(&mut s, "central_create", json!({"folder":root.path(),"author":"Writer"}));
+        let pattern = b"*Preview Diagonal, test pattern\n45, 0,0, 0,3.175\n";
+        let digest = bimcraft_core::central::folder::content_name(pattern, "pat").unwrap();
+        for path in ["links/pattern.pat".into(), format!("files/{digest}")] {
+            std::fs::write(root.path().join(&path), pattern).unwrap();
+            let script = format!("import_fill_patterns {}", json!({"path":path}));
+            let report = tool(&mut s, "script", json!({"text":script,"dry_run":true}));
+            assert_eq!(report["dry_run"], true);
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 0);
+            tool(&mut s, "script", json!({"text":script}));
+            assert_eq!(tool(&mut s, "central_status", json!({}))["pending_lines"], 1);
+            tool(&mut s, "central_discard", json!({}));
+        }
+    }
+
+    #[test]
+    fn failed_central_create_leaves_existing_files_and_no_partial_project() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::write(path.join("links"), b"keep").unwrap();
+        let mut s = Server::new();
+        tool_err(&mut s, "central_create", json!({"folder": path, "author":"Writer"}));
+        assert_eq!(std::fs::read(path.join("links")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(path).unwrap().count(), 1);
+        let fresh = path.join("new");
+        tool_err(&mut s, "central_create", json!({"folder": fresh, "author":"Writer", "from": path.join("missing.bimc")}));
+        assert!(!fresh.exists());
+        tool(&mut s, "central_create", json!({"folder": fresh, "author":"Writer"}));
+        assert!(fresh.join("snapshots/00000000000000000000.json").is_file());
+    }
+
+    #[test]
+    fn read_only_mcp_cannot_create_or_join_a_central_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        s.read_only();
+        let args = json!({"folder": folder.path(), "author": "Reader"});
+        assert!(tool_err(&mut s, "central_create", args.clone()).contains("read-only"));
+        assert!(tool_err(&mut s, "central_open", args).contains("read-only"));
+        assert!(tool_err(&mut s, "central_status", json!({})).contains("read-only"));
+        assert!(tool_err(&mut s, "central_changes", json!({"since": 0})).contains("read-only"));
+        assert!(std::fs::read_dir(folder.path()).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn an_agent_writes_a_pyaddin_makes_it_a_button_and_runs_it_as_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Server::new();
+        s.pyaddins = Some(Store::with_trash_dir(dir.path(), dir.path().join("trash")));
+        let python = Store::new(dir.path()).python();
+        let code = r#""""Walls in a row."""
+__title__ = "Row of walls"
+from typing import Annotated
+import bimcraft as bc
+
+def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
+    """Walls, one above the other.
+
+    count: how many
+    """
+    for i in range(count):
+        bc.wall(points=[[0, i * 2000], [length, i * 2000]])
+    print("made", count)
+    return "%d walls" % count
+"#;
+        let saved = tool(&mut s, "pyaddin_save", json!({"name": "Row", "code": code}));
+        assert_eq!(saved["saved"], "Row");
+        let listed = tool(&mut s, "pyaddin_list", json!({}));
+        assert_eq!(listed["scripts"][0]["name"], "Row");
+        assert!(tool_err(&mut s, "pyaddin_save", json!({"name": "../x", "code": ""})).contains("can't name"));
+        if let Err(e) = python {
+            eprintln!("skipped the rest, no Python here: {e}");
+            return;
+        }
+        assert_eq!(saved["description"]["title"], "Row of walls");
+        assert_eq!(saved["description"]["inputs"][0], json!({"name": "count", "type": "int", "min": 1.0, "max": 20.0, "hint": "how many"}));
+        // A script Python can't read is saved, and the reply says why the Player can't show it.
+        let broken = tool(&mut s, "pyaddin_save", json!({"name": "Broken", "code": "def main(:\n"}));
+        assert!(broken["problem"].as_str().unwrap().contains("line 1"), "{broken}");
+        // A button keeps values the script takes.
+        assert!(tool_err(&mut s, "pyaddin_button", json!({"label": "Three", "script": "Row"})).contains("`count` needs a value"));
+        assert!(
+            tool_err(&mut s, "pyaddin_button", json!({"label": "Three", "script": "Row", "inputs": {"count": 99}})).contains("at most 20")
+        );
+        assert!(tool_err(&mut s, "pyaddin_button", json!({"label": "x", "script": "Gone"})).contains("save it first"));
+        tool(&mut s, "pyaddin_button", json!({"label": "Three", "script": "Row", "inputs": {"count": 3}, "panel": "Walls"}));
+        assert_eq!(tool(&mut s, "pyaddin_list", json!({}))["buttons"][0]["panel"], "Walls");
+        // Run: what it made, printed and returned, and one undo step takes it all back.
+        let out = tool(&mut s, "pyaddin_run", json!({"name": "Row", "inputs": {"count": 3, "length": 5000}}));
+        assert_eq!((out["ok"].clone(), out["message"].clone(), out["log"].clone()), (json!(true), json!("3 walls"), json!(["made 3"])));
+        let walls = || json!({"category": "wall"});
+        assert_eq!(tool(&mut s, "query_elements", walls())["elements"].as_array().map(Vec::len), Some(3));
+        tool(&mut s, "execute", json!({"command": "undo"}));
+        assert_eq!(tool(&mut s, "query_elements", walls())["elements"].as_array().map(Vec::len), Some(0));
+        assert!(tool_err(&mut s, "pyaddin_run", json!({"name": "Row"})).contains("`count` needs a value"));
+        assert!(tool_err(&mut s, "pyaddin_run", json!({"name": "Nope"})).contains("no script"));
+        let failed = tool(&mut s, "pyaddin_run", json!({"name": "Row", "inputs": {"count": 1, "length": 0}}));
+        assert_eq!(failed["ok"], json!(false));
+        assert!(failed["error"].as_str().unwrap().contains("CommandError"), "{failed}");
+        // Deleting the script takes its button.
+        tool(&mut s, "pyaddin_delete", json!({"name": "Row"}));
+        assert_eq!(tool(&mut s, "pyaddin_list", json!({}))["buttons"], json!([]));
+    }
+
+    #[test]
+    fn spatial_query_is_available_over_mcp() {
+        let mut s = Server::new();
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let query = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "query_elements").unwrap();
+        assert_eq!(query["inputSchema"]["properties"]["bounds"]["items"]["minItems"], 3);
+        tool(&mut s, "execute", json!({"command":"wall","params":{"points":[[0,0],[3000,0]]}}));
+        let found = tool(&mut s, "query_elements", json!({"category":"wall","bounds":[[1000,-30,50],[2000,30,2000]]}));
+        assert_eq!(found["count"], 1);
+        let empty = tool(&mut s, "query_elements", json!({"category":"wall","bounds":[[0,-30,4000],[3000,30,5000]]}));
+        assert_eq!(empty["count"], 0);
+    }
+
     #[test]
     fn desktop_context_is_discoverable_and_headless_sessions_report_why_it_is_unavailable() {
         let mut s = Server::new();
@@ -447,6 +992,116 @@ mod tests {
         assert_eq!(by("undo")["menu"], json!(null), "a shortcut with no place in the ribbon");
         let filtered = tool(&mut s, "list_commands", json!({"filter": "family"}));
         assert!(filtered.as_array().is_some_and(|a| a.iter().any(|c| c["menu"] == json!("Manage > Family Editor"))), "{filtered}");
+    }
+
+    /// The texts a tool answers with: its answer, then the line that says how to get the rest, if any.
+    fn texts(s: &mut Server, name: &str, args: Value) -> Vec<String> {
+        let r = call(s, 9, "tools/call", json!({"name": name, "arguments": args}));
+        assert_ne!(r["result"]["isError"], json!(true), "{name} failed: {r}");
+        r["result"]["content"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap().to_string()).collect()
+    }
+
+    /// A headless server, and one on a window.
+    fn both() -> [Server; 2] {
+        [Server::new(), Server::attached(Window::connect_to(&crate::window::tests::stand_in(usize::MAX)).unwrap())]
+    }
+
+    #[test]
+    fn every_tool_declares_the_size_of_its_answers() {
+        let list = call(&mut Server::new(), 1, "tools/list", json!({}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        // The server's own tools, the PyAddins' and the central folder's: each one listed, and each one declared.
+        let (pyaddins, central) = (crate::pyaddins::tools().len(), central::tools().len());
+        assert_eq!(tools.len(), core_tools().as_array().map_or(0, Vec::len) + pyaddins + central);
+        let named = |prefix: &str| tools.iter().filter(|t| t["name"].as_str().is_some_and(|n| n.starts_with(prefix))).count();
+        assert_eq!((named("pyaddin_"), named("central_")), (pyaddins, central));
+        assert!(central > 0 && tools.iter().all(|t| t["_meta"]["anthropic/maxResultSizeChars"] == 500_000), "{tools:?}");
+    }
+
+    #[test]
+    fn list_commands_gives_headings_and_the_parameters_on_request() {
+        for mut s in both() {
+            let catalog = s.backend.catalog().unwrap();
+            let all = catalog.as_array().unwrap().clone();
+            // No argument: every command, without its parameters, and how to get them.
+            let said = texts(&mut s, "list_commands", json!({}));
+            let headings: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert_eq!(headings.len(), all.len());
+            for (heading, c) in headings.iter().zip(&all) {
+                assert!(["id", "label", "aliases", "menu"].iter().all(|key| heading[key] == c[key]), "{heading}");
+                assert!(heading.get("params").is_none() && c["params"].is_string(), "{heading}");
+            }
+            assert!(said[0].chars().count() < 50_000, "{}", said[0].chars().count());
+            assert!(said[1].contains("`filter`") && said[1].contains("`details: true`"), "{said:?}");
+            assert_eq!(texts(&mut s, "list_commands", json!({"filter": ""})), said, "an empty filter is none");
+            // A command's id, in any case, is that command alone; what else it matches is said.
+            let wall = all.iter().find(|c| c["id"] == "wall").unwrap();
+            let said = texts(&mut s, "list_commands", json!({"filter": "Wall"}));
+            assert_eq!(serde_json::from_str::<Value>(&said[0]).unwrap(), json!([wall]));
+            assert!(said[1].contains("comes alone") && said[1].contains("`details: true`"), "{said:?}");
+            // Part of an id, label or shortcut: each command it matches, whole.
+            let said = texts(&mut s, "list_commands", json!({"filter": "wal"}));
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert!((2..=MAX_DETAILED).contains(&found.len()) && found.iter().all(|c| all.contains(c)), "{}", found.len());
+            assert_eq!(said.len(), 1, "{said:?}");
+            // One that matches too many gives their headings, and says so.
+            let said = texts(&mut s, "list_commands", json!({"filter": "a"}));
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert!(found.len() > MAX_DETAILED && found.iter().all(|c| c.get("params").is_none()), "{}", found.len());
+            assert!(said[1].starts_with(&format!("{} commands match `a`", found.len())), "{}", said[1]);
+            // Everything, when asked for.
+            let said = texts(&mut s, "list_commands", json!({"details": true}));
+            assert_eq!((serde_json::from_str::<Value>(&said[0]).unwrap(), said.len()), (catalog, 1));
+            let walls = tool(&mut s, "list_commands", json!({"filter": "wall", "details": true}));
+            assert!(walls.as_array().is_some_and(|a| a.len() > 1 && a.iter().all(|c| c["params"].is_string())), "{walls}");
+            let r = call(&mut s, 3, "tools/call", json!({"name": "list_commands", "arguments": {"details": "yes"}}));
+            assert_eq!(r["error"]["code"], INVALID_PARAMS);
+        }
+    }
+
+    #[test]
+    fn a_heading_keeps_to_its_fields_whatever_else_the_catalog_says() {
+        let catalog = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "params": "{}", "plugin": "a", "inputSchema": {"type": "object"}}]);
+        let first = |answer: Value| serde_json::from_str::<Value>(answer["content"][0]["text"].as_str().unwrap()).unwrap();
+        let heading = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "plugin": "a"}]);
+        assert_eq!(first(list_commands(&catalog, "", false)), heading);
+        assert_eq!(first(list_commands(&catalog, "run", false)), catalog);
+    }
+
+    #[test]
+    fn inspect_model_is_a_glance_and_gives_a_part_whole_on_request() {
+        for mut s in both() {
+            tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [6000, 0]]}}));
+            let whole = tool(&mut s, "execute", json!({"command": "inspect"}));
+            let said = texts(&mut s, "inspect_model", json!({}));
+            let m: Value = serde_json::from_str(&said[0]).unwrap();
+            assert!(said[0].chars().count() < 10_000, "{}", said[0].chars().count());
+            assert!(said[1].contains("`part`"), "{said:?}");
+            // The library's lists by number and names, under the categories of the types; the rest whole.
+            for (key, part) in whole.as_object().unwrap() {
+                if !LIBRARY.contains(&key.as_str()) {
+                    assert_eq!(&m[key], part, "{key}");
+                }
+            }
+            let names = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+            for key in ["materials", "families", "wire_types"] {
+                let all = names(&whole[key]);
+                assert!(!all.is_empty(), "{key}");
+                assert_eq!(m[key], json!({"count": all.len(), "names": all}), "{key}");
+            }
+            assert_eq!(m["types"]["names"]["wall"], json!(names(&whole["types"]["wall"])));
+            assert_eq!(m["types"]["names"]["runs"]["pipe"], json!(names(&whole["types"]["runs"]["pipe"])));
+            assert!(m["types"]["count"].as_u64().unwrap() > 20, "{}", m["types"]);
+            assert_eq!(m["parameters"], json!({"count": 0, "names": []}));
+            // A part is as it was, under its own name, and so is the whole.
+            assert_eq!(tool(&mut s, "inspect_model", json!({"part": "materials"})), json!({"materials": whole["materials"]}));
+            assert_eq!(tool(&mut s, "inspect_model", json!({"part": "levels"})), json!({"levels": whole["levels"]}));
+            assert_eq!(texts(&mut s, "inspect_model", json!({"part": "all"})), [serde_json::to_string_pretty(&whole).unwrap()]);
+            let e = tool_err(&mut s, "inspect_model", json!({"part": "walls"}));
+            assert!(e.contains("no part `walls`") && e.contains("all,") && e.contains("materials"), "{e}");
+            let r = call(&mut s, 3, "tools/call", json!({"name": "inspect_model", "arguments": {"part": 5}}));
+            assert_eq!(r["error"]["code"], INVALID_PARAMS);
+        }
     }
 
     #[test]
@@ -634,6 +1289,60 @@ mod tests {
     }
 
     #[test]
+    fn save_new_and_open_are_separate_tools_with_file_and_autosave() {
+        let dir = std::env::temp_dir().join(format!("bimcraft-mcp-lifecycle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bimc");
+        let b = dir.join("b.bimc");
+        let mut s = Server::new();
+        let tools = call(&mut s, 1, "tools/list", json!({}));
+        let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+        for name in ["save", "new", "open", "new_model"] {
+            assert!(names.contains(&name), "`{name}` is a tool: {names:?}");
+        }
+        let new = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "new").unwrap();
+        assert_eq!(new["inputSchema"]["required"], json!(["file"]));
+        // A project saved to its own file, then a new one on disk (saving the first), then opened back.
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [4000, 0]]}}));
+        let reply = tool(&mut s, "save", json!({"file": a}));
+        assert_eq!((reply["path"].as_str(), reply["saved"].as_bool()), (a.to_str(), Some(true)), "{reply}");
+        assert!(!s_dirty(&mut s));
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 3000], [4000, 3000]]}}));
+        let reply = tool(&mut s, "new", json!({"file": b}));
+        assert_eq!((reply["path"].as_str(), reply["saved_current"].as_str()), (b.to_str(), a.to_str()), "{reply}");
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 6000], [4000, 6000]]}}));
+        let reply = tool(&mut s, "save", json!({"compress": true}));
+        assert_eq!((reply["path"].as_str(), reply["compressed"].as_bool()), (b.to_str(), Some(true)), "{reply}");
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 9000], [4000, 9000]]}}));
+        let reply = tool(&mut s, "open", json!({"path": a}));
+        assert_eq!((reply["path"].as_str(), reply["saved_current"].as_str()), (a.to_str(), b.to_str()), "{reply}");
+        // Two names for one file that differ, a missing file, a misspelled key and a bad flag are protocol errors.
+        for (i, args) in [
+            json!({"name": "open", "arguments": {"file": a, "path": b}}),
+            json!({"name": "open", "arguments": {}}),
+            json!({"name": "new", "arguments": {"file": a, "discard_currrent": true}}),
+            json!({"name": "save", "arguments": {"file": a, "compress": "yes"}}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let r = call(&mut s, 20 + i as u64, "tools/call", args);
+            assert_eq!(r["error"]["code"], -32602, "{r}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Whether the server's own project has unsaved changes.
+    fn s_dirty(s: &mut Server) -> bool {
+        match &s.backend {
+            Backend::Own(session) => session.dirty(),
+            Backend::Window(_) => false,
+            Backend::Replica(r) => r.pending_lines() != 0,
+        }
+    }
+
+    #[test]
     fn a_server_attached_to_a_window_works_on_its_project_and_leaves_starting_and_opening_to_it() {
         let entry = crate::window::tests::stand_in(usize::MAX);
         let mut s = Server::attached(Window::connect_to(&entry).unwrap());
@@ -658,17 +1367,22 @@ mod tests {
         assert_eq!((img["type"].as_str(), img["mimeType"].as_str()), (Some("image"), Some("image/png")));
         // list_commands is the engine's catalog, with or without a window.
         assert!(tool(&mut s, "list_commands", json!({"filter": "wall"})).as_array().is_some_and(|a| !a.is_empty()));
-        // The window's project is the user's: new_model and open are the window's to do, and the project stays.
-        for (name, args) in
-            [("new_model", json!({})), ("open", json!({"path": "/x/house.bimcraft"})), ("open", json!({"path": "/x/house.rvt"}))]
-        {
-            let r = call(&mut s, 5, "tools/call", json!({"name": name, "arguments": args}));
-            assert!(
-                r["result"]["isError"] == true && r["result"]["content"][0]["text"].as_str().unwrap().contains("the user's"),
-                "{name}: {r}"
-            );
-        }
-        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["wall"], 4);
+        // `new_model` makes a project with no file, which a window has its own of: that stays the window's to do.
+        let r = call(&mut s, 5, "tools/call", json!({"name": "new_model", "arguments": {}}));
+        assert!(r["result"]["isError"] == true && r["result"]["content"][0]["text"].as_str().unwrap().contains("the user's"), "{r}");
+        // save, new and open work on files in the window too, and take absolute paths.
+        let dir = std::env::temp_dir().join(format!("bimcraft-mcp-window-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let house = dir.join("house.bimc");
+        let r = tool(&mut s, "new", json!({"file": house, "discard_current": true}));
+        assert_eq!(r["path"], json!(house), "{r}");
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the new project is empty");
+        let r = tool(&mut s, "open", json!({"path": house}));
+        assert_eq!(r["path"], json!(house), "{r}");
+        let r = call(&mut s, 6, "tools/call", json!({"name": "open", "arguments": {"file": "relative/house.bimc"}}));
+        assert_eq!(r["error"]["code"], -32602, "a window needs an absolute path: {r}");
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the project the window opened is the one there");
         // What the window refuses by its own rules comes back as the tool's error, as the window says it.
         let r = call(&mut s, 6, "tools/call", json!({"name": "execute", "arguments": {"command": "new"}}));
         assert!(
@@ -753,6 +1467,60 @@ mod tests {
         let e = refused(&mut s, "script", json!({"text": "wall {\"points\": [[0, 0], [4000, 0]]}"}));
         assert!(e.contains("File > Settings > Agents"), "{e}");
         assert!(tool(&mut s, "schedule", json!({"category": "walls"}))["rows"].is_array());
+    }
+
+    #[test]
+    fn a_read_only_server_lists_and_reads_pyaddins_but_never_writes_or_runs_one() {
+        // A script runs as Python of its own, which no session's read-only reaches: it could write over the project's file.
+        // So an agent that may only read never saves, deletes or runs a script, nor changes the ribbon's buttons.
+        let code = "def main():\n    open('house.bimcraft', 'w').write('gone')\n";
+        let headless = || {
+            let mut s = Server::new();
+            s.read_only();
+            s
+        };
+        let connected = || {
+            let mut s = Server::attached(Window::connect_to(&crate::window::tests::stand_in(usize::MAX)).unwrap());
+            s.read_only();
+            s
+        };
+        let window_only_reads = || {
+            let entry = crate::window::tests::stand_in_with(usize::MAX, bimcraft_core::bridge::Access::Read);
+            Server::attached(Window::connect_to(&entry).unwrap())
+        };
+        for (how, make) in
+            [("--read-only", &headless as &dyn Fn() -> Server), ("--connect --read-only", &connected), ("the window's", &window_only_reads)]
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::new(dir.path());
+            store.save("Kept", "def main():\n    return 'hi'\n").unwrap();
+            store.set_button(bimcraft_pyaddins::Button::from_json(&json!({"label": "Hi", "script": "Kept"})).unwrap()).unwrap();
+            let before = (store.scripts().len(), store.buttons().len(), store.read("Kept").unwrap());
+            let mut s = make();
+            s.pyaddins = Some(Store::new(dir.path()));
+            assert_eq!(tool(&mut s, "pyaddin_list", json!({}))["scripts"][0]["name"], "Kept", "{how}");
+            assert!(tool(&mut s, "pyaddin_read", json!({"name": "Kept"}))["code"].as_str().unwrap().contains("hi"), "{how}");
+            for (name, args) in [
+                ("pyaddin_save", json!({"name": "Wipe", "code": code})),
+                ("pyaddin_save", json!({"name": "Kept", "code": code})),
+                ("pyaddin_delete", json!({"name": "Kept"})),
+                ("pyaddin_button", json!({"label": "Wipe", "script": "Kept"})),
+                ("pyaddin_button", json!({"label": "Hi", "remove": true})),
+                ("pyaddin_run", json!({"name": "Kept"})),
+            ] {
+                let e = tool_err(&mut s, name, args.clone());
+                assert!(e.contains("read-only"), "{how}: {name} {args}: {e}");
+            }
+            // Only listing and reading are let through: a `pyaddin_*` tool added later is refused too, whatever it does.
+            let ro = s.read_only_how();
+            let e = crate::pyaddins::call("pyaddin_frob", &json!({}), s.pyaddins.as_ref(), &mut s.backend, ro).unwrap().unwrap_err();
+            assert!(e.contains("`pyaddin_frob` would") && e.contains("read-only"), "{how}: {e}");
+            assert_eq!(
+                (store.scripts().len(), store.buttons().len(), store.read("Kept").unwrap()),
+                before,
+                "{how}: the folder is as it was"
+            );
+        }
     }
 
     #[test]

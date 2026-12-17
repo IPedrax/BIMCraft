@@ -143,7 +143,7 @@ fn places_are_known_by_a_name() {
 #[test]
 fn every_rule_of_every_standard_names_its_source() {
     let sets = rule_sets();
-    assert!(!sets.is_empty(), "data/dr-check.json did not load");
+    assert!(!sets.is_empty(), "NBR 5410's `rcd` section did not load");
     for set in sets {
         let n = &set.standard;
         assert!(!n.trim().is_empty() && !set.source.trim().is_empty(), "{n}: no source");
@@ -278,4 +278,23 @@ mod command {
             assert!(s.execute("dr_check", &p).is_err(), "{p}");
         }
     }
+}
+
+#[test]
+fn an_outdoor_rule_is_for_outlets_whatever_kinds_it_lists() {
+    // `outdoor` says "an internal outlet that may feed equipment outdoors": a code that leaves its kinds open still asks it of
+    // outlets only, never of a light or a fixed load marked outdoor.
+    let rule: Rule = serde_json::from_value(serde_json::json!({
+        "reason": "outdoor", "says": "an outlet that may feed equipment outdoors", "outdoor": true, "source": "test"
+    }))
+    .unwrap();
+    for kind in [Kind::Lighting, Kind::Fixed] {
+        let mut p = point(Place::Dry, kind);
+        p.outdoor = true;
+        assert!(!rule.holds(&p, true), "{kind:?}");
+    }
+    let mut p = point(Place::Dry, Kind::Outlet);
+    assert!(!rule.holds(&p, true));
+    p.outdoor = true;
+    assert!(rule.holds(&p, true));
 }

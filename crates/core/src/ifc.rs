@@ -14,7 +14,7 @@ use bimcraft_i18n::ui_msg;
 pub mod classes;
 mod v2x3;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::family::ConnectorKind;
@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::model::{Element, Function, Guid, Id, Layer, Model, Operation, ParameterKind, Railing, RoomArea, heading, mix};
 use crate::phasing;
+use crate::quantities;
 use crate::stairs;
 use crate::view3d::P3;
 use crate::walls::{self, Axis};
@@ -101,6 +102,24 @@ const MAP: u64 = 86;
 const MAP_DEFINES: u64 = 87;
 const CRS: u64 = 88;
 const CRS_DEFINES: u64 = 89;
+const STAIR_COVERS: u64 = 90;
+const STAIR_MEMBERS: u64 = 91;
+const FLIGHT_PSET: u64 = 94;
+const FLIGHT_PSET_DEFINES: u64 = 95;
+const STAIR_OWN: u64 = 96;
+const STAIR_OWN_DEFINES: u64 = 97;
+const STAIR_MATERIALS: u64 = 98;
+const CURTAIN_PART: u64 = 99;
+const CURTAIN_MATERIALS: u64 = 100;
+/// The project's classification tables' codes (`classify`).
+const CODES_CLASSIFIED: u64 = 101;
+/// A framed wall's, floor's or roof's members, and their material.
+const FRAMING_MEMBER: u64 = 102;
+const FRAMING_MATERIALS: u64 = 103;
+/// A railing's parts, each a product of its own; the railing made of them; and each one's material.
+const RAILING_PART: u64 = 104;
+const RAILING_PARTS: u64 = 105;
+const RAILING_PART_MATERIALS: u64 = 106;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -124,6 +143,26 @@ pub fn own_property(set: &str, name: &str) -> bool {
     let common = set.starts_with("Pset_") && set.ends_with("Common");
     (common && matches!(name, "LoadBearing" | "Status"))
         || (set == DEVICE_SET && matches!(name, "NumberOfPoles" | "PowerFactor" | "RatedVoltage"))
+        || stair_property(set, name)
+}
+
+/// Whether property `name` of set `set` is one the export works out of a stair itself, in its common set and its flights':
+/// what the stair is (its risers, its going, its headroom), never a parameter of it, so an import leaves it out.
+pub fn stair_property(set: &str, name: &str) -> bool {
+    matches!(set, "Pset_StairCommon" | "Pset_StairFlightCommon")
+        && matches!(
+            name,
+            "NumberOfRiser"
+                | "NumberOfTreads"
+                | "RiserHeight"
+                | "TreadLength"
+                | "NosingLength"
+                | "WalkingLineOffset"
+                | "RequiredHeadroom"
+                | "Headroom"
+                | "WaistThickness"
+                | "IsExternal"
+        )
 }
 
 /// A number for `text`, the same each time: what keys a GlobalId made for a name.
@@ -133,6 +172,9 @@ fn key_of(text: &str) -> u64 {
 
 /// The property set a run's justification and category go in (its system is an IfcSystem it is assigned to).
 pub const RUN: &str = "BIMCraft_Run";
+/// BIMCraft's own property set on a stair: the stair as BIMCraft holds it (its path, spiral, sketch, winders, landings),
+/// and its type, so an import makes it a stair again rather than measuring its solids.
+pub const STAIR: &str = "BIMCraft_Stair";
 
 /// The property set a distribution board's data goes in: `Mains` (amperes), `Slots`, `DistributionSystem` (its name) and `SupplyFrom`
 /// (the GlobalId of the board that supplies it). The system is also an IfcDistributionSystem the board is assigned to, which is
@@ -171,10 +213,88 @@ pub const PROJECT_INFO: &str = "BIMCraft_ProjectInformation";
 /// The property set an element's phase and design option go in; on the project, its phases and design option sets.
 pub const PHASING: &str = "BIMCraft_Phasing";
 
+/// The GlobalIds an IFC file gave its project, its site and its building, so a model read from one writes them back as they
+/// were; what a project of BIMCraft's own never has, and the export makes from the model's `uid`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpatialGuids {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building: Option<Guid>,
+}
+
+impl SpatialGuids {
+    pub fn is_empty(&self) -> bool {
+        *self == SpatialGuids::default()
+    }
+}
+
 /// What a `Phase Created` says of itself when the element holds none: it was made in the first phase.
 pub const IMPLIED: &str = "Implied: no phase is set for it, so it was made in the first phase";
 
 /// What a stair's or a ramp's IFC type is, by its landings: `kind` is STAIR or RAMP.
+/// A stair's predefined type, as IFC4 names the shapes: from its landings, its path's turns, or its spiral.
+fn stair_shape(st: &crate::model::Stair) -> String {
+    if st.spiral.is_some() {
+        return ".SPIRAL_STAIR.".into();
+    }
+    if !st.path.is_empty() {
+        if st.path.iter().any(|p| p.arc != 0.0) {
+            return ".CURVED_RUN_STAIR.".into();
+        }
+        // The turns between its flights: those at both ends of a landing are one turn.
+        let mut turns: Vec<f64> = Vec::new();
+        let mut from = st.start;
+        let mut way: Option<f64> = None;
+        let mut pending = 0.0;
+        for p in &st.path {
+            let d = p.to - from;
+            if d.length() < 1e-6 {
+                continue;
+            }
+            let a = d.1.atan2(d.0).to_degrees();
+            if let Some(w) = way {
+                pending += (a - w + 540.0).rem_euclid(360.0) - 180.0;
+            }
+            if !p.landing {
+                if pending.abs() > 1.0 {
+                    turns.push(pending);
+                }
+                pending = 0.0;
+            }
+            way = Some(a);
+            from = p.to;
+        }
+        if st.path.iter().any(|p| p.winders > 0) {
+            return match turns.len() {
+                1 => ".QUARTER_WINDING_STAIR.".into(),
+                2 if turns.windows(2).all(|p| p.first().map(|t| t.signum()) == p.get(1).map(|t| t.signum())) => {
+                    ".HALF_WINDING_STAIR.".into()
+                }
+                _ => ".NOTDEFINED.".into(),
+            };
+        }
+        let turned: Vec<crate::model::Landing> =
+            turns.iter().map(|t| crate::model::Landing { turn: (t / 90.0).round() * 90.0, ..Default::default() }).collect();
+        let landings = st.path.iter().filter(|p| p.landing).count();
+        if turned.is_empty() && landings > 0 {
+            return ".TWO_STRAIGHT_RUN_STAIR.".into();
+        }
+        return shape_of(&turned, "STAIR");
+    }
+    if st.landings.iter().any(|l| l.winders > 0) {
+        return match st.landings.len() {
+            1 => ".QUARTER_WINDING_STAIR.".into(),
+            2 => ".HALF_WINDING_STAIR.".into(),
+            _ => ".NOTDEFINED.".into(),
+        };
+    }
+    shape_of(&st.landings, "STAIR")
+}
+
 fn shape_of(landings: &[crate::model::Landing], kind: &str) -> String {
     let turns: Vec<f64> = landings.iter().map(|l| l.turn).collect();
     let shape = match turns.as_slice() {
@@ -186,6 +306,61 @@ fn shape_of(landings: &[crate::model::Landing], kind: &str) -> String {
         _ => return ".NOTDEFINED.".into(),
     };
     format!(".{shape}_{kind}.")
+}
+
+/// The codes elements and their types hold from the project's classification tables, as ISO 16739's classification resource
+/// has them: an `IfcClassification` for each system (its publisher, edition and name), an `IfcClassificationReference` for
+/// each code held (its code, title and system), and an `IfcRelAssociatesClassification` from each code to the elements
+/// that hold it, theirs or their type's. What it wrote, each product's parameters (the code's and its title's), which the
+/// export then writes neither as properties nor as references of the parameter's own classification.
+fn classify<'m>(w: &mut Step, m: &'m Model, products: &BTreeMap<Id, u64>) -> BTreeSet<(&'m str, u64)> {
+    use crate::classification::{self as cls, Target};
+    let mut codes: BTreeMap<(String, String), (u64, Vec<u64>)> = BTreeMap::new();
+    let mut written = BTreeSet::new();
+    for b in &m.classification.bindings {
+        let (Some(table), Some(q)) = (m.classification.tables.get(&b.table), m.parameters.get(&b.parameter)) else { continue };
+        let def = cls::system(&table.system);
+        // One classification a system: Uniclass's Ss and Pr are both Uniclass 2015.
+        let name = def.map_or_else(|| b.table.clone(), |d| d.name.to_string());
+        for (&id, &ent) in products {
+            let Some(e) = m.elements.get(id) else { continue };
+            if !q.categories.iter().any(|c| c == e.category()) {
+                continue;
+            }
+            let Some(item) = cls::current(m, b, &Target::Element(id)).and_then(|c| table.find(c)) else { continue };
+            // One for each system, shared with a family's OmniClass and a parameter's own classification; one edition for
+            // it, or none when its tables disagree: NBR 15965's parts came out years apart.
+            let mut editions = m
+                .classification
+                .tables
+                .values()
+                .filter(|t| if def.is_some() { t.system == table.system } else { std::ptr::eq(*t, table) })
+                .map(|t| t.edition.as_str());
+            let first = editions.next().unwrap_or_default();
+            let edition = (!first.is_empty() && editions.all(|e| e == first)).then_some(first);
+            let system = w.classification_by(&name, def.map(|d| d.publisher), edition);
+            let entry = codes.entry((name.clone(), item.code.clone())).or_insert_with(|| {
+                let r = w.add(format!("IFCCLASSIFICATIONREFERENCE($,{},{},#{system},$,$)", s(&item.code), s(&item.title)));
+                (r, Vec::new())
+            });
+            if !entry.1.contains(&ent) {
+                entry.1.push(ent);
+            }
+            written.insert((b.parameter.as_str(), ent));
+            if let Some(title) = &b.title {
+                written.insert((title.as_str(), ent));
+            }
+        }
+    }
+    for ((name, code), (r, ents)) in codes {
+        let key = name
+            .bytes()
+            .chain([0])
+            .chain(code.bytes())
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+        w.add(format!("IFCRELASSOCIATESCLASSIFICATION({},$,$,$,({}),#{r})", w.guid(CODES_CLASSIFIED, key), refs(&ents)));
+    }
+    written
 }
 
 /// A STEP string literal: `'` doubled, `\` doubled, anything outside printable ASCII as `\X2\…\X0\`
@@ -223,6 +398,113 @@ pub(crate) fn ratio(x: f64) -> String {
 
 /// The digits of an IFC GlobalId, in order.
 const DIGITS: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+
+/// A curtain wall: no body of its own, the sum of its mullions (`IfcMember`) and panels (`IfcPlate`), placed from it. Parts of
+/// the same shape share one `IfcProductDefinitionShape`, so identical parts are written once. A part's GlobalId is made from
+/// the wall's GUID and its address on the pattern, so it stays through every export while the wall does. Returns the wall.
+fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey: u64) -> u64 {
+    use crate::curtain::{self, PartKind};
+    let u = Axis::of(wl).tangent(0.0);
+    let at = w.place(Some(storey), (wl.start.0, wl.start.1, wl.base_offset), Some(u));
+    let ent =
+        w.add(format!("IFCCURTAINWALL({},$,{},$,{},#{at},$,'{id}',.NOTDEFINED.)", w.guid(ELEMENT, id), s(&wl.type_name), s(&wl.type_name)));
+    w.typed("IFCCURTAINWALLTYPE", ".NOTDEFINED.", &wl.type_name, ent);
+    let l = curtain::layout(m, wl);
+    let plane = curtain::grid_plane(m, wl);
+    let mut shapes: Vec<Option<u64>> = vec![None; l.shapes.len()];
+    let mut parts = Vec::with_capacity(l.parts.len());
+    let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    let guid_of_wall = w.own.get(&id).map_or(u128::from(id), |g| g.as_u128());
+    // A place a shaped wall's region cuts in two has a part for each piece, each its own GlobalId.
+    let mut seen: HashMap<crate::curtain::Address, u32> = HashMap::new();
+    for p in &l.parts {
+        let Some(shape) = l.shapes.get(p.shape as usize) else { continue };
+        let material = shape.material_in(m).unwrap_or_default().to_string();
+        let body = match shapes.get(p.shape as usize).copied().flatten() {
+            Some(body) => body,
+            None => {
+                let [da, dz, dc] = shape.size.map(|x| x / 2.0);
+                let style = (!material.is_empty()).then(|| w.material_style(m, &material).1).flatten();
+                let body = if shape.is_cut() {
+                    let set = w.faceset(&shape.tris());
+                    if let Some(style) = style {
+                        w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                    }
+                    w.tessellated(&[set])
+                } else {
+                    let profile = w.profile(&[P2(-da, -dc), P2(da, -dc), P2(da, dc), P2(-da, dc)], &[]);
+                    w.bodies(&[(profile, -dz, shape.size[1])], &[], style)
+                };
+                if let Some(x) = shapes.get_mut(p.shape as usize) {
+                    *x = Some(body);
+                }
+                body
+            }
+        };
+        let [along, up, across] = p.centre;
+        let f = &l.surface;
+        let place = if f.leans() || f.faceted() {
+            // On a curved wall's chord, or tilted up a slanted wall's face: its axes in the wall's own frame.
+            let (o, ax) = (f.at(along, up, across), f.axes(along, p.turn));
+            let local = |v: [f64; 3]| [v[0] * u.0 + v[1] * u.1, -v[0] * u.1 + v[1] * u.0, v[2]];
+            let d = local([o[0] - wl.start.0, o[1] - wl.start.1, o[2] - m.own_base(wl)]);
+            w.place_tilted(at, (d[0], d[1], d[2]), local(ax[2]), local(ax[0]))
+        } else {
+            let turned = (p.turn != 0.0).then(|| P2(p.turn.cos(), p.turn.sin()));
+            w.place(Some(at), (along, plane + across, up), turned)
+        };
+        let piece = seen.entry(p.address).and_modify(|n| *n += 1).or_insert(0);
+        let global = s(&part_global(w.uid, guid_of_wall, p.address, *piece));
+        let name = s(&shape.type_name);
+        let part = match shape.kind {
+            PartKind::Panel => {
+                let part = w.add(format!("IFCPLATE({global},$,{name},$,{name},#{place},#{body},$,.CURTAIN_PANEL.)"));
+                w.typed("IFCPLATETYPE", ".CURTAIN_PANEL.", &shape.type_name, part);
+                part
+            }
+            PartKind::Mullion => {
+                let part = w.add(format!("IFCMEMBER({global},$,{name},$,{name},#{place},#{body},$,.MULLION.)"));
+                w.typed("IFCMEMBERTYPE", ".MULLION.", &shape.type_name, part);
+                part
+            }
+        };
+        parts.push(part);
+        if !material.is_empty() {
+            by_material.entry(material).or_default().push(part);
+        }
+    }
+    for (i, (name, parts)) in by_material.iter().enumerate() {
+        let material = w.material(m, name);
+        w.add(format!(
+            "IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})",
+            s(&guid(w.uid, CURTAIN_MATERIALS, w.part(id, i))),
+            refs(parts)
+        ));
+    }
+    if !parts.is_empty() {
+        w.add(format!("IFCRELAGGREGATES({},$,$,$,#{ent},({}))", w.guid(PARTS, id), refs(&parts)));
+    }
+    ent
+}
+
+/// A curtain wall part's GlobalId, from a hash of the wall's GUID and the part's address (its kind, column and row), so it
+/// lasts while both do. Each is hashed whole: two addresses share one only by a 64-bit hash's chance, never as numbers packed
+/// into one's bits did.
+fn part_global(uid: u64, wall: u128, address: crate::curtain::Address, piece: u32) -> String {
+    use crate::curtain::Address;
+    let (kind, column, row) = match address {
+        Address::Cell { column, row } => (0, column, row),
+        Address::Vertical { column, row } => (1, column, row),
+        Address::Horizontal { column, row } => (2, column, row),
+        Address::Corner { column, row } => (3, column, row),
+        Address::VerticalGrid { column, row } => (4, column, row),
+        Address::HorizontalGrid { column, row } => (5, column, row),
+        Address::Edge { column, row } => (6, column, row),
+    };
+    // The first piece's is what a part whole always had.
+    let more = if piece == 0 { String::new() } else { format!("/{piece}") };
+    guid(uid, CURTAIN_PART, key_of(&format!("{wall:032x}/{kind}/{column}/{row}{more}")))
+}
 
 /// A 22-character IFC GlobalId, the same for the same model, role and element on every export.
 fn guid(uid: u64, role: u64, id: u64) -> String {
@@ -315,7 +597,7 @@ struct Step {
 /// The IFC schema a file is written in: IFC4 (ISO 16739-1:2018); IFC4.3 (ISO 16739-1:2024, `IFC4X3_ADD2`), which IFC4's
 /// entities are written in as they are, but for the attributes 4.3 added (a point list's tags, a virtual element's type); or
 /// IFC2x3 (ISO/PAS 16739:2005, TC1), for the programs that read nothing newer, which each entity is turned into as it is
-/// written (`v2x3`).
+/// written (`v2x3`). IFC4.3 also names a board's class anew (`Step::add`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Schema {
     #[default]
@@ -334,6 +616,15 @@ impl Schema {
             Schema::Ifc4 => "IFC4",
             Schema::Ifc4x3 => "IFC4X3_ADD2",
             Schema::Ifc2x3 => "IFC2X3",
+        }
+    }
+
+    /// What `Pset_ElectricalDeviceCommon` names a device's current and voltage: `RatedCurrent` and `RatedVoltage`, which IFC2x3
+    /// names `NominalCurrent` and `NominalVoltage`.
+    fn device_ratings(self) -> [&'static str; 2] {
+        match self {
+            Schema::Ifc2x3 => ["NominalCurrent", "NominalVoltage"],
+            Schema::Ifc4 | Schema::Ifc4x3 => ["RatedCurrent", "RatedVoltage"],
         }
     }
 
@@ -421,6 +712,10 @@ impl Step {
     /// a styled item's styles in the assignment they go in there.
     fn add(&mut self, entity: impl AsRef<str>) -> u64 {
         let entity = entity.as_ref();
+        // IFC4.3 deprecates IFC4's `IfcElectricDistributionBoard` and its type for `IfcDistributionBoard`, of the same attributes.
+        if let Some(rest) = entity.strip_prefix("IFCELECTRICDISTRIBUTIONBOARD").filter(|_| self.schema == Schema::Ifc4x3) {
+            return self.write(&format!("IFCDISTRIBUTIONBOARD{rest}"));
+        }
         if self.schema != Schema::Ifc2x3 {
             return self.write(entity);
         }
@@ -512,9 +807,19 @@ impl Step {
         }
     }
 
+    /// The GlobalId of the project, the site or the building (`role`): the one the file it was read from gave it, else its own.
+    fn spatial(&self, role: u64, kept: Option<Guid>) -> String {
+        kept.map_or_else(|| self.guid(role, 0), |g| s(&compress(g.as_u128())))
+    }
+
     /// Part `i` of element `id`, for its GlobalId.
     fn part(&self, id: Id, i: usize) -> u64 {
         mix(self.own.get(&id).map_or(id, |g| fold(*g))).wrapping_add(i as u64)
+    }
+
+    /// A property of `kind` (an IFC measure or value type) whose value is `value` as STEP writes it.
+    fn typed_property(&mut self, name: &str, kind: &str, value: &str) -> u64 {
+        self.add(format!("IFCPROPERTYSINGLEVALUE({},$,{kind}({value}),$)", s(name)))
     }
 
     /// A text property, `note` describing it.
@@ -645,11 +950,17 @@ impl Step {
 
     /// The `IfcClassification` named `system`, one for each name whichever writer asks first; `edition` is the first asker's.
     fn classification(&mut self, system: &str, edition: Option<&str>) -> u64 {
+        self.classification_by(system, None, edition)
+    }
+
+    /// [`Step::classification`], with its publisher (`Source`) where the first asker knows it.
+    fn classification_by(&mut self, system: &str, source: Option<&str>, edition: Option<&str>) -> u64 {
         if let Some(&written) = self.systems.get(system) {
             return written;
         }
+        let source = source.map_or_else(|| "$".to_string(), s);
         let edition = edition.map_or_else(|| "$".to_string(), s);
-        let written = self.add(format!("IFCCLASSIFICATION($,{edition},$,{},$,$,$)", s(system)));
+        let written = self.add(format!("IFCCLASSIFICATION({source},{edition},$,{},$,$,$)", s(system)));
         self.systems.insert(system.to_string(), written);
         written
     }
@@ -933,8 +1244,72 @@ impl Step {
         self.shell(&b, &t)
     }
 
-    /// Landings: each a slab from `base` up to its top, placed in `at`.
-    fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id) -> Vec<u64> {
+    /// Framing `f`'s members, wall, floor or roof `id`'s, each placed in the placement `at` of the framing's frame (its origin,
+    /// its `s` axis, at `base`), or a member's own frame in that: a box swept up, or a bevelled or sloped one's closed shell. A
+    /// wall's are each an `IfcMember`, a stud, a king, a jack or a cripple a STUD, a plate or a sill a PLATE, a header or
+    /// blocking a MEMBER; a floor's joists, rims, trimmers and headers each an `IfcBeam`, a JOIST, and its blocking an
+    /// `IfcMember`, a MEMBER; a roof's rafters and trimmers each an `IfcMember`, a RAFTER, and its ridge boards, rims, headers
+    /// and blocking `IfcMember`s, MEMBERs (IFC4 has no kind of member for them). Each
+    /// has its role for its name and object type and its key for its tag; its GlobalId comes from the host's GUID and its key,
+    /// so it stays while the member does. All in the framing's material.
+    fn members(&mut self, m: &Model, id: Id, f: &crate::framing::Framing, at: u64, base: f64) -> Vec<u64> {
+        use crate::framing::Role;
+        let host = self.own.get(&id).map_or(id, |g| fold(*g));
+        let floor = matches!(m.elements.get(id), Some(Element::Floor(_)));
+        let roof = matches!(m.elements.get(id), Some(Element::Roof(_)));
+        let mut out = Vec::new();
+        for member in &f.members {
+            let ([s0, s1], [a0, a1], [b0, b1], [t0, t1]) = (member.s, member.across, member.bottom, member.top);
+            let shape = if b0 == b1 && t0 == t1 {
+                let profile = self.rectangle(P2((s0 + s1) / 2.0, (a0 + a1) / 2.0), P2(s1 - s0, a1 - a0));
+                self.body(profile, b0 - base, t0 - b0, &[])
+            } else {
+                let plane = |z0: f64, z1: f64| {
+                    let k = (z1 - z0) / (s1 - s0).max(1e-9);
+                    walls::Plane { z: z0 - k * s0, g: P2(k, 0.0) }
+                };
+                let ring = [P2(s0, a0), P2(s1, a0), P2(s1, a1), P2(s0, a1)];
+                let brep = self.prism(&ring, &plane(b0, b1), &plane(t0, t1), base);
+                self.solid(&[brep], &[])
+            };
+            let (class, kind) = match member.role {
+                Role::Joist | Role::Rim | Role::Trimmer | Role::Header if floor => ("IFCBEAM", "JOIST"),
+                Role::Rafter | Role::Trimmer if roof => ("IFCMEMBER", "RAFTER"),
+                Role::Rafter => ("IFCMEMBER", "RAFTER"),
+                Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", "STUD"),
+                Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", "PLATE"),
+                Role::Header | Role::Blocking | Role::Joist | Role::Rim | Role::Trimmer | Role::Ridge => ("IFCMEMBER", "MEMBER"),
+            };
+            // A wall's in its wall's placement, which is the framing's frame. A floor's or a roof's in its own placement,
+            // which is in plan: the member's own frame, or the framing's, placed there directly, since IFC2x3 lets a
+            // placement place one product and no more, so no placement of the framing's frame alone.
+            let place = match (member.frame, floor || roof) {
+                (Some([o, x]), true) => self.place(Some(at), (o.0, o.1, 0.0), Some(x)),
+                (None, true) => self.place(Some(at), (f.origin.0, f.origin.1, 0.0), Some(f.x_axis)),
+                (Some([o, x]), false) => {
+                    let (d, y) = (o - f.origin, f.x_axis.perp());
+                    self.place(Some(at), (d.dot(f.x_axis), d.dot(y), 0.0), Some(P2(x.dot(f.x_axis), x.dot(y))))
+                }
+                (None, false) => self.place(Some(at), (0.0, 0.0, 0.0), None),
+            };
+            let key = member.key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+            let role = s(member.role.name());
+            out.push(self.add(format!(
+                "{class}({},$,{role},$,{role},#{place},#{shape},{},.{kind}.)",
+                self.guid(FRAMING_MEMBER, mix(host ^ key)),
+                s(&member.key)
+            )));
+        }
+        if !out.is_empty() && !f.material.is_empty() {
+            let material = self.material(m, &f.material);
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})", self.guid(FRAMING_MATERIALS, id), refs(&out)));
+        }
+        out
+    }
+
+    /// Landings: each a slab from `base` up to its top, placed in `at`; and the treads that are no run's (a curved
+    /// flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of the kind `treads` says.
+    fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id, treads: &str) -> Vec<u64> {
         l.pads
             .iter()
             .enumerate()
@@ -942,27 +1317,70 @@ impl Step {
                 let pat = self.place(Some(at), (0.0, 0.0, 0.0), None);
                 let profile = self.profile(&p.ring, &[]);
                 let shape = self.body(profile, 0.0, p.z - base, &[]);
+                if p.tread {
+                    let guid = self.guid(FLIGHT, self.part(id, 10_000 + i));
+                    return self.add(format!("IFCSTAIRFLIGHT({guid},$,'Tread',$,$,#{pat},#{shape},$,1,1,$,$,.{treads}.)"));
+                }
                 self.add(format!("IFCSLAB({},$,'Landing',$,$,#{pat},#{shape},$,.LANDING.)", self.guid(LANDING, self.part(id, i))))
             })
             .collect()
     }
 
-    /// A railing, placed in `at`: its rail and balusters as closed shells, its rail's top line
-    /// as its axis (in the `axis` context); heights from `base`.
+    /// A railing, placed in `at`: made of its parts, each a product of its own as IFC has it (a rail an `IfcRailing` of kind
+    /// HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL), its
+    /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
+    /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
-        let parts = stairs::railing_parts(m, rl);
-        let breps: Vec<u64> = parts.iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
         let pts: Vec<u64> = stairs::railing(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
         let line = self.add(format!("IFCPOLYLINE(({}))", refs(&pts)));
         let axis_rep = self.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve3D',(#{line}))"));
-        let shape = self.solid(&breps, &[axis_rep]);
+        let shape = self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{axis_rep}))"));
         let rat = self.place(Some(at), (0.0, 0.0, 0.0), None);
         let name = s(&rl.type_name);
-        self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)))
+        let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
+        // Its parts, the pieces of one part (a panel's along a bend) one product.
+        let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>)> = Vec::new();
+        for part in crate::railings::parts(m, rl) {
+            let breps: Vec<u64> = part.piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect();
+            match parts.iter_mut().find(|(a, ..)| *a == part.at) {
+                Some((_, _, all)) => all.extend(breps),
+                None => parts.push((part.at, part.material, breps)),
+            }
+        }
+        let mut made = Vec::new();
+        let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for (k, (part, material, breps)) in parts.into_iter().enumerate() {
+            let shape = self.solid(&breps, &[]);
+            let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
+            let (class, kind, user) = crate::railings::ifc_class(part.kind);
+            let label = s(&crate::railings::named(&part));
+            let object = user.map_or_else(|| "$".to_string(), s);
+            let tag = s(&format!("{id}/{k}"));
+            let ent = self.add(format!(
+                "{class}({},$,{label},$,{object},#{place},#{shape},{tag},.{kind}.)",
+                self.guid(RAILING_PART, mix(id ^ ((k as u64 + 1) << 40)))
+            ));
+            if !material.is_empty() {
+                by_material.entry(material).or_default().push(ent);
+            }
+            made.push(ent);
+        }
+        for (k, (material, ents)) in by_material.into_iter().enumerate() {
+            let mat = self.material(m, &material);
+            self.add(format!(
+                "IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{mat})",
+                self.guid(RAILING_PART_MATERIALS, mix(id ^ ((k as u64 + 1) << 40))),
+                refs(&ents)
+            ));
+        }
+        if !made.is_empty() {
+            self.add(format!("IFCRELAGGREGATES({},$,$,$,#{whole},({}))", self.guid(RAILING_PARTS, id), refs(&made)));
+        }
+        whole
     }
 
     /// A closed shell around the flat counter-clockwise `face` and its copy `rise` above, its
@@ -1024,7 +1442,7 @@ impl Step {
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
-        Element::Floor(_) => "Pset_SlabCommon",
+        Element::Floor(_) | Element::Toposolid(_) => "Pset_SlabCommon",
         Element::Roof(_) => "Pset_RoofCommon",
         Element::Ceiling(_) => "Pset_CoveringCommon",
         Element::Door(_) => "Pset_DoorCommon",
@@ -1061,13 +1479,15 @@ fn perimeter(ring: &[P2]) -> f64 {
 /// height), the area of its section (m²), its outer surface (m²) and its volume (m³). The outer surface is the sides only,
 /// perimeter by length, without the two ends, as IFC 4.3 defines it for these sets. IFC gives the gross surface (with the
 /// ends) only when the outer surface and the section can't be given apart, so it isn't written: a reader adds two sections.
-/// Nothing is subtracted from it, so it has no net values: nothing is taken off where a beam meets a column or a slab yet.
+/// The gross volume is the section by the length. `net` is what `quantities::take` makes of it, which has the member counted between the
+/// faces of its columns and the floor over its sides taken off a beam; it is written where there is one (a steel section has none).
 fn member_quantities(
     width: f64,
     depth: f64,
     round: bool,
     length: f64,
     profile: Option<&crate::model::Profile>,
+    net: Option<f64>,
 ) -> Vec<(&'static str, &'static str, f64)> {
     let (area, perimeter) = if let Some(p) = profile {
         (p.area(width, depth), p.perimeter(width, depth))
@@ -1076,42 +1496,33 @@ fn member_quantities(
     } else {
         (width * depth, 2.0 * (width + depth))
     };
-    vec![
+    let mut values = vec![
         ("Length", "LENGTH", length),
         ("CrossSectionArea", "AREA", area / 1e6),
         ("OuterSurfaceArea", "AREA", perimeter * length / 1e6),
         ("GrossVolume", "VOLUME", area * length / 1e9),
-    ]
+    ];
+    values.extend(net.map(|v| ("NetVolume", "VOLUME", v)));
+    values
 }
 
 /// What a wall measures, for its `Qto_WallBaseQuantities`: its length along its axis, its thickness and height, its side
-/// (length by height, m²) and that less the doors and windows in it (`holes`, as (width, height, sill), each cut to the
-/// wall's height), and both through its thickness (m³), its joins aside. An attached wall has no single height; its
-/// volumes follow its clipped prisms, its side areas those volumes over its thickness.
-fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall, holes: &[(f64, f64, f64)]) -> Vec<(&'static str, &'static str, f64)> {
+/// (length by height, m²) and that less its doors, windows and the voids their families cut (`Model::quantities`), and
+/// both through its thickness (m³), its joins aside. An attached wall has no single height; its volumes follow its
+/// clipped prisms, its side areas those volumes over its thickness.
+fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static str, &'static str, f64)> {
     let (length, width) = (Axis::of(wl).length(), m.thickness(wl));
     let mut values = vec![("Length", "LENGTH", length), ("Width", "LENGTH", width)];
     if wl.attach_top.is_none() && wl.attach_base.is_none() {
-        let height = m.top_z(wl) - m.base_z(wl);
-        let gross = length * height;
-        let cut: f64 = holes.iter().map(|&(wd, h, sill)| wd.min(length) * h.min(height - sill).max(0.0)).sum();
-        let net = (gross - cut).max(0.0);
-        values.extend([
-            ("Height", "LENGTH", height),
-            ("GrossSideArea", "AREA", gross / 1e6),
-            ("NetSideArea", "AREA", net / 1e6),
-            ("GrossVolume", "VOLUME", gross * width / 1e9),
-            ("NetVolume", "VOLUME", net * width / 1e9),
-        ]);
-    } else {
-        let volume = |openings| walls::prisms(m, id, openings).iter().map(|p| prism_volume(&p.ring, &p.bottom, &p.top)).sum::<f64>();
-        let (gross, net) = (volume(false), volume(true));
-        // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
-        if width > 0.0 {
-            values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
-        }
-        values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
+        values.push(("Height", "LENGTH", m.top_z(wl) - m.base_z(wl)));
     }
+    let volume = |openings| walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum::<f64>();
+    let (gross, net) = (volume(false), volume(true));
+    // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
+    if width > 0.0 {
+        values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
+    }
+    values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
     values
 }
 
@@ -1150,13 +1561,6 @@ fn grids(w: &mut Step, m: &Model, building: u64, building_at: u64, context: u64)
         w.add(format!("IFCGRID({},$,'Grid',$,$,#{at},#{shape},({}),({}),$,.IRREGULAR.)", w.guid(GRID, 0), refs(&u), refs(&v)))
     };
     w.add(format!("IFCRELCONTAINEDINSPATIALSTRUCTURE({},$,$,$,(#{ent}),#{building})", w.guid(GRID_CONTAINS, 0)));
-}
-
-/// A prism's volume, mm³: signed triangles of its plan ring times their mean height between the planes.
-fn prism_volume(ring: &[P2], bottom: &walls::Plane, top: &walls::Plane) -> f64 {
-    let Some(&o) = ring.first() else { return 0.0 };
-    let rise = |p| top.at(p) - bottom.at(p);
-    ring.windows(2).skip(1).map(|w| (w[0] - o).cross(w[1] - o) / 2.0 * (rise(o) + rise(w[0]) + rise(w[1])) / 3.0).sum::<f64>().abs()
 }
 
 /// Where an IFC file's coordinates have their origin: the internal origin (geometry as the model holds it), the Project Base
@@ -1319,7 +1723,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let info = m.project_info();
     let said = |t: &str| if t.is_empty() { "$".to_string() } else { s(t) };
     let phase = said(info.map_or("", |(_, i)| i.status.as_str()));
-    let project = w.add(format!("IFCPROJECT({},$,{},$,$,$,{phase},(#{ctx}),#{units})", w.guid(PROJECT, 0), s(&m.name)));
+    let project =
+        w.add(format!("IFCPROJECT({},$,{},$,$,$,{phase},(#{ctx}),#{units})", w.spatial(PROJECT, m.spatial_guids.project), s(&m.name)));
     w.map_sets(project);
     let site_at = match from {
         Some(o) => w.place(None, (-o[0], -o[1], -o[2]), None),
@@ -1362,7 +1767,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         (Some(w), None) => (compound(w[1]), compound(w[0]), real(0.0)),
         (None, _) => ("$".into(), "$".into(), "$".into()),
     };
-    let site = w.add(format!("IFCSITE({},$,'Site',$,$,#{site_at},{footprint},$,.ELEMENT.,{lat},{lon},{elevation},$,$)", w.guid(SITE, 0)));
+    let site = w.add(format!(
+        "IFCSITE({},$,'Site',$,$,#{site_at},{footprint},$,.ELEMENT.,{lat},{lon},{elevation},$,$)",
+        w.spatial(SITE, m.spatial_guids.site)
+    ));
     if !plots.is_empty() {
         let total = plots.iter().map(|(_, pl)| geom::area(&pl.points).abs()).sum::<f64>() / 1e6;
         let area = w.add(format!("IFCPROPERTYSINGLEVALUE('TotalArea',$,IFCAREAMEASURE({}),$)", real(total)));
@@ -1394,8 +1802,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         }
         None => "$".to_string(),
     };
-    let building =
-        w.add(format!("IFCBUILDING({},$,{},$,$,#{building_at},$,$,.ELEMENT.,$,$,{address})", w.guid(BUILDING, 0), s(building_name)));
+    let building = w.add(format!(
+        "IFCBUILDING({},$,{},$,$,#{building_at},$,$,.ELEMENT.,$,$,{address})",
+        w.spatial(BUILDING, m.spatial_guids.building),
+        s(building_name)
+    ));
     if let Some((_, i)) = info {
         let props: Vec<u64> = crate::project_info::FIELDS
             .iter()
@@ -1440,21 +1851,22 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut wholes: BTreeMap<Id, (u64, u64, f64, Vec<u64>)> = BTreeMap::new();
     // Reinforcing bars as (level, host, entity): aggregated to their host, else in their level.
     let mut bars: Vec<(Guid, Option<Id>, u64)> = Vec::new();
+    // Framed walls' and floors' members, by their host: its parts.
+    let mut framed: Vec<(Id, Vec<u64>)> = Vec::new();
     // The runs in each system, by its name, for the IfcSystem they are assigned to.
     let mut systems: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     // The boards on each distribution system, by its name, for the IfcDistributionSystem they are assigned to.
     let mut distribution: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
-    // The doors and windows in each wall as (width, height, sill), for what its sides measure less them.
-    let mut holes: BTreeMap<Id, Vec<(f64, f64, f64)>> = BTreeMap::new();
-    for e in m.elements.values() {
-        if let Element::Door(o) | Element::Window(o) = e
-            && let (Some(t), Some(host)) = (m.opening_type(e), m.elements.id(o.host))
-        {
-            holes.entry(host).or_default().push((t.width, t.height, o.sill));
-        }
-    }
+    // A member's net volume by the rules of `quantities`, which the schedule's Volume follows too.
+    let net_of = |id, e: &Element| quantities::take(m, rooms.quantities(), rooms.takeoff(), id, e).map(|t| t.volume_m3);
     for (&id, e) in &m.elements {
         match e {
+            Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some() => {
+                let Some(&(_, storey)) = storeys.get(&wl.level) else { continue };
+                let ent = curtain_wall(&mut w, m, id, wl, storey);
+                contained.entry(wl.level).or_default().push(ent);
+                products.insert(id, ent);
+            }
             Element::Wall(wl) => {
                 let Some(&(_, storey)) = storeys.get(&wl.level) else { continue };
                 let (path, base) = (Axis::of(wl), m.own_base(wl));
@@ -1465,9 +1877,32 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let pts: Vec<u64> = path.points(0.0, path.length(), 0.0).into_iter().map(|p| w.point(local(p))).collect();
                 let line = w.add(format!("IFCPOLYLINE(({}))", refs(&pts)));
                 let axis_rep = w.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve2D',(#{line}))"));
-                // Its outline swept up, mitred where it joins others as the plan's is; attached to a
-                // roof or a floor, a closed shell for each piece under (or over) a plane of it.
-                let shape = if wl.attach_top.is_none() && wl.attach_base.is_none() {
+                // Its outline swept up, mitred where it joins others as the plan's is; attached to a roof or a floor, with an
+                // edited profile, or taller than what it joins, a closed shell for each of its prisms.
+                let shape = if walls::slant::lofted(m, id, None) {
+                    // Slanted, or joined to a slanted wall: the pieces it is lofted from, each a closed face set in its frame.
+                    let sets: Vec<u64> = walls::slant::pieces(m, id, false, None)
+                        .iter()
+                        .map(|piece| {
+                            let tris: Vec<[P3; 3]> = piece
+                                .iter()
+                                .map(|t| {
+                                    t.map(|p| {
+                                        let l = local(P2(p[0], p[1]));
+                                        [l.0, l.1, p[2] - base]
+                                    })
+                                })
+                                .collect();
+                            w.faceset(&tris)
+                        })
+                        .collect();
+                    let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&sets)));
+                    w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep},#{axis_rep}))"))
+                } else if wl.attach_top.is_none()
+                    && wl.attach_base.is_none()
+                    && wl.profile.is_empty()
+                    && walls::cap_heights(m, id, None).is_empty()
+                {
                     let outline: Vec<P2> = walls::outline(m, id).into_iter().map(local).collect();
                     let profile = w.profile(&outline, &[]);
                     w.body(profile, 0.0, m.own_top(wl) - base, &[axis_rep])
@@ -1508,8 +1943,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 placed.insert(id, (ent, at));
                 w.typed("IFCWALLTYPE", ".STANDARD.", &wl.type_name, ent);
-                let values = wall_quantities(m, id, wl, holes.get(&id).map_or(&[][..], |h| h.as_slice()));
+                let values = wall_quantities(m, id, wl);
                 w.quantities(ent, "Qto_WallBaseQuantities", &values, id);
+                // Framed, its members are its parts; it keeps its own body, the whole wall, as an assembly's does.
+                if m.wall_framing(wl).is_some()
+                    && let Ok(Some(f)) = crate::framing::wall(m, id)
+                {
+                    framed.push((id, w.members(m, id, &f, at, base)));
+                }
             }
             Element::Floor(f) => {
                 let Some(&(_, storey)) = storeys.get(&f.level) else { continue };
@@ -1542,30 +1983,75 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if f.structural {
                     w.load_bearing(ent, "Pset_SlabCommon", id);
                 }
-                // A level slab measures as its outline less its openings, through its depth; a sloped or shaped one has no
-                // one plan area to give, so its depth, and its volumes: its plan through its depth plumb, as its underside
-                // follows its top.
+                // A level slab measures as its outline less its openings and the shafts through it, through its depth; a
+                // sloped or shaped one has no one plan area to give, so its depth, and its volumes: its plan through its
+                // depth plumb, as its underside follows its top.
                 let gross = geom::area(&f.boundary).abs();
-                let net = gross - f.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>();
+                let net = m.plan_area(id).unwrap_or(gross);
+                let net_volume = m.volume(id).unwrap_or(net * depth);
                 let values = if level {
                     vec![
                         ("Width", "LENGTH", depth),
                         ("Perimeter", "LENGTH", perimeter(&f.boundary)),
-                        ("GrossArea", "AREA", geom::area(&f.boundary).abs() / 1e6),
+                        ("GrossArea", "AREA", gross / 1e6),
                         ("NetArea", "AREA", net / 1e6),
-                        ("GrossVolume", "VOLUME", geom::area(&f.boundary).abs() * depth / 1e9),
-                        ("NetVolume", "VOLUME", net * depth / 1e9),
+                        ("GrossVolume", "VOLUME", gross * depth / 1e9),
+                        ("NetVolume", "VOLUME", net_volume / 1e9),
                     ]
                 } else {
                     // A shaped one's, its solid's: under a variable layer its underside is level, so its depth isn't one.
-                    let (gross, net) = match &solid {
-                        Some(solid) => {
-                            (m.shape_solid_over(f, &[]).map_or(gross * depth, |s| crate::model::volume(&s)), crate::model::volume(solid))
-                        }
-                        None => (gross * depth, net * depth),
+                    let gross_volume = match &solid {
+                        Some(_) => m.shape_solid_over(f, &[]).map_or(gross * depth, |s| crate::model::volume(&s)),
+                        None => gross * depth,
                     };
-                    vec![("Width", "LENGTH", depth), ("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]
+                    vec![
+                        ("Width", "LENGTH", depth),
+                        ("GrossVolume", "VOLUME", gross_volume / 1e9),
+                        ("NetVolume", "VOLUME", net_volume / 1e9),
+                    ]
                 };
+                w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
+                // Framed, its members are its parts, placed in its own placement; it keeps its own body, the whole slab.
+                if m.floor_framing(f).is_some()
+                    && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
+                {
+                    framed.push((id, w.members(m, id, &framing, at, m.elevation(f.level))));
+                }
+            }
+            Element::Toposolid(t) => {
+                let Some(&(_, storey)) = storeys.get(&t.level) else { continue };
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let thickness = m.toposolid_thickness(t);
+                // Its top's planes and the solid under them: a closed Brep, as Revit writes a terrain slab.
+                let shape = match m.toposolid_solid(t) {
+                    Some(solid) => {
+                        let brep = w.polyhedron(&solid, m.elevation(t.level));
+                        w.solid(&[brep], &[])
+                    }
+                    None => {
+                        let faces: Vec<Vec<P3>> = m.toposolid_slabs(t).into_iter().map(|(face, _)| face).collect();
+                        w.breps(&faces, m.elevation(t.level), thickness)
+                    }
+                };
+                let ent = w.add(format!(
+                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.BASESLAB.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.name),
+                    s("Toposolid")
+                ));
+                contained.entry(t.level).or_default().push(ent);
+                products.insert(id, ent);
+                hosts.insert(id, (ent, at, m.elevation(t.level)));
+                let gross = geom::area(&t.boundary).abs();
+                let volume = m.toposolid_volume(t);
+                let values = [
+                    ("Width", "LENGTH", thickness),
+                    ("Perimeter", "LENGTH", perimeter(&t.boundary)),
+                    ("GrossArea", "AREA", gross / 1e6),
+                    ("NetArea", "AREA", gross / 1e6),
+                    ("GrossVolume", "VOLUME", volume / 1e9),
+                    ("NetVolume", "VOLUME", volume / 1e9),
+                ];
                 w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
             }
             Element::Ceiling(c) => {
@@ -1691,13 +2177,71 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         ("Width", "LENGTH", if t.round { t.width } else { t.depth }),
                         ("Height", "LENGTH", top - bottom),
                         ("GrossVolume", "VOLUME", volume),
-                        ("NetVolume", "VOLUME", volume),
+                        ("NetVolume", "VOLUME", net_of(id, e).unwrap_or(volume)),
                     ];
                     w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                 } else {
                     w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
-                    let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref());
+                    let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
+                }
+            }
+            // A framing member: its box swept from its start along its axis, its section's x along its width and y along its
+            // depth. A stud is an IfcMember, a joist an IfcBeam, a rafter or a ridge an IfcBeam whose object type says which.
+            Element::FramingMember(mb) => {
+                use crate::framing::Role;
+                let (Some(level), Some((axis, _))) = (m.level_of(e), crate::commands::unit3(mb.axis())) else { continue };
+                let Some(&(_, storey)) = storeys.get(&level) else { continue };
+                let elevation = m.elevation(level);
+                let at = w.place(Some(storey), (mb.start[0], mb.start[1], mb.start[2] - elevation), None);
+                let (wide, deep) = (mb.full_width(), mb.full_depth());
+                let profile = w.rectangle(P2(-wide / 2.0, -deep / 2.0), P2(wide, deep));
+                let along = w.aim(axis, mb.width_axis);
+                let shape = w.body_along(profile, along, mb.length());
+                let (class, kind, object) = match mb.role {
+                    Role::Joist | Role::Rim | Role::Trimmer => ("IFCBEAM", ".JOIST.", None),
+                    Role::Rafter => ("IFCBEAM", ".BEAM.", Some("Rafter")),
+                    Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
+                    Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
+                    Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
+                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                };
+                let role = s(mb.role.name());
+                let object = s(object.unwrap_or(mb.role.name()));
+                // Its GlobalId comes from its host's or its system's GUID and its key, so it stays while the member does.
+                let owner = mb
+                    .host
+                    .or_else(|| {
+                        mb.system.and_then(|g| m.elements.get(g)).and_then(|e| match e {
+                            Element::FramingSystem(sys) => sys.host,
+                            _ => None,
+                        })
+                    })
+                    .or(mb.system);
+                let key = mb.key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+                let base =
+                    owner.and_then(|g| m.elements.id(g)).map_or_else(|| fold(m.guid(id)), |hid| w.own.get(&hid).map_or(hid, |g| fold(*g)));
+                let ent = w.add(format!(
+                    "{class}({},$,{role},$,{object},#{at},#{shape},{},{kind})",
+                    w.guid(FRAMING_MEMBER, mix(base ^ key)),
+                    s(&mb.key)
+                ));
+                contained.entry(level).or_default().push(ent);
+                products.insert(id, ent);
+                let mut values = vec![
+                    ("Length", "LENGTH", mb.length()),
+                    ("Width", "LENGTH", wide),
+                    ("Depth", "LENGTH", deep),
+                    ("Volume", "VOLUME", mb.volume() / 1e9),
+                ];
+                if let Some(mass) = mb.mass() {
+                    values.push(("GrossWeight", "WEIGHT", mass));
+                }
+                let quantities = if matches!(class, "IFCBEAM") { "Qto_BeamBaseQuantities" } else { "Qto_MemberBaseQuantities" };
+                w.quantities(ent, quantities, &values, id);
+                if !mb.material.trim().is_empty() {
+                    let material = w.material(m, &mb.material);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(FRAMING_MATERIALS, id)));
                 }
             }
             // A run: its section swept along its axis, in its material, a member of the system it is in.
@@ -1740,7 +2284,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         // Placed by the line its heights are on, the top, the middle or the bottom of its section.
                         let cardinal = cardinal_point(r.justify, g.vertical());
                         w.typed_member("IFCBEAMTYPE", ".BEAM.", &r.type_name, (section, t.material.clone()), cardinal, ent);
-                        let values = member_quantities(g.width, g.depth, g.round, g.length(), t.profile.as_ref());
+                        let values = member_quantities(g.width, g.depth, g.round, g.length(), t.profile.as_ref(), net_of(id, e));
                         w.quantities(ent, "Qto_BeamBaseQuantities", &values, id);
                     }
                     Element::StripFooting(_) => {
@@ -1753,7 +2297,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             ("Height", "LENGTH", g.depth),
                             ("CrossSectionArea", "AREA", area / 1e6),
                             ("GrossVolume", "VOLUME", volume),
-                            ("NetVolume", "VOLUME", volume),
+                            ("NetVolume", "VOLUME", net_of(id, e).unwrap_or(volume)),
                         ];
                         w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                     }
@@ -1780,12 +2324,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if pieces.is_empty() {
                     continue;
                 }
-                // Upright, turned about z; tilted with its work plane, its own axes.
+                // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
+                // is placed where their zero is ([`Model::component_placement`]): its insertion point less its family's origin.
                 let placed = m.component_placement(cp);
+                let zero: [f64; 3] = std::array::from_fn(|i| placed.origin[i] - placed.insertion[i]);
+                let xyz = (cp.at.0 + zero[0], cp.at.1 + zero[1], cp.offset + zero[2]);
                 let at = if placed.upright {
-                    w.place(Some(storey), (cp.at.0, cp.at.1, cp.offset), Some(heading(cp.angle)))
+                    w.place(Some(storey), xyz, Some(heading(cp.angle)))
                 } else {
-                    w.place_tilted(storey, (cp.at.0, cp.at.1, cp.offset), placed.axes[2], placed.axes[0])
+                    w.place_tilted(storey, xyz, placed.axes[2], placed.axes[0])
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
@@ -1872,34 +2419,204 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             }
             Element::Stair(st) => {
                 let Some(&(_, storey)) = storeys.get(&st.level) else { continue };
-                let (_, each, _) = m.flight(st);
                 let (base, l) = (m.elevation(st.level), stairs::stair(m, st));
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                let ent =
-                    w.add(format!("IFCSTAIR({},$,'Stair',$,$,#{at},$,'{id}',{})", w.guid(ELEMENT, id), shape_of(&st.landings, "STAIR")));
+                let ent = w.add(format!("IFCSTAIR({},$,'Stair',$,$,#{at},$,'{id}',{})", w.guid(ELEMENT, id), stair_shape(st)));
                 contained.entry(st.level).or_default().push(ent);
                 products.insert(id, ent);
-                // Its flights, each tread a block from the floor up to it, as in 3D; its landings.
+                let (risers, riser, _) = m.flight(st);
+                let kind = m.types.stair.get(&st.type_name);
+                let nosing = kind.map_or(0.0, stairs::reach);
+                let waist = kind.map_or(0.0, |t| t.slab());
+                let held = crate::codes::limits(m, st).rules;
+                let treads = if st.spiral.is_some() {
+                    "SPIRAL"
+                } else if st.path.iter().any(|s| s.arc != 0.0) {
+                    "CURVED"
+                } else {
+                    "WINDER"
+                };
                 let mut parts = Vec::new();
-                for (i, run) in l.runs.iter().enumerate() {
-                    let fat = w.place(Some(at), (run.start.0, run.start.1, run.z.0 - base), Some(run.u));
-                    let steps: Vec<(u64, f64, f64)> = (1..run.risers)
-                        .map(|k| {
-                            let k = f64::from(k);
-                            (w.rectangle(P2((k - 0.5) * st.tread, 0.0), P2(st.tread, st.width)), base - run.z.0, run.z.0 - base + k * each)
-                        })
-                        .collect();
-                    let shape = w.bodies(&steps, &[], None);
-                    parts.push(w.add(format!(
-                        "IFCSTAIRFLIGHT({},$,'Flight',$,$,#{fat},#{shape},$,{},{},{},{},.STRAIGHT.)",
-                        w.guid(FLIGHT, w.part(id, i)),
-                        run.risers,
-                        run.risers.saturating_sub(1),
-                        real(each),
-                        real(st.tread)
-                    )));
+                let mut flights = Vec::new();
+                match stairs::parts_tagged(m, st) {
+                    // Built as its type builds it: each solid in the flight, the landing or the stringers it is part of.
+                    Some(solids) => {
+                        use stairs::PartKind as K;
+                        let inside = |ring: &[P2], q: P2| geom::contains(ring, q);
+                        let mut of_run: Vec<Vec<u64>> = vec![Vec::new(); l.runs.len()];
+                        let mut of_pad: Vec<Vec<u64>> = vec![Vec::new(); l.pads.len()];
+                        let mut members = Vec::new();
+                        for (k, ring, bottom, top) in &solids {
+                            let c = geom::centroid(ring);
+                            let brep = w.prism(ring, bottom, top, base);
+                            if *k == K::Supports {
+                                members.push(brep);
+                                continue;
+                            }
+                            // Its flight: the run it lies over (a nosing reaches a little past it), else the landing or tread under it.
+                            let run = l.runs.iter().position(|r| {
+                                let along = (c - r.start).dot(r.u);
+                                let across = (c - r.start).dot(r.u.perp()).abs();
+                                (-r.going() * 0.5..=r.length + 1.0).contains(&along) && across <= r.width / 2.0 + 1.0 && *k != K::Landings
+                            });
+                            let pad = l.pads.iter().position(|p| inside(&p.ring, c));
+                            match (run, pad) {
+                                (Some(i), _) => of_run.get_mut(i).map(|v| v.push(brep)),
+                                (None, Some(j)) => of_pad.get_mut(j).map(|v| v.push(brep)),
+                                (None, None) => of_run.first_mut().or(of_pad.first_mut()).map(|v| v.push(brep)),
+                            };
+                        }
+                        for (i, (run, breps)) in l.runs.iter().zip(of_run).enumerate() {
+                            if breps.is_empty() {
+                                continue;
+                            }
+                            let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
+                            let going = if run.risers > 1 { run.going() } else { st.tread };
+                            let shape = w.solid(&breps, &[]);
+                            let fat = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                            let f = w.add(format!(
+                                "IFCSTAIRFLIGHT({},$,{},$,$,#{fat},#{shape},$,{},{},{},{},.STRAIGHT.)",
+                                w.guid(FLIGHT, w.part(id, i)),
+                                s(&format!("Flight {}", i + 1)),
+                                run.risers,
+                                run.risers.saturating_sub(1),
+                                real(each),
+                                real(going)
+                            ));
+                            flights.push((f, run.risers, each, going, run.length, w.part(id, i)));
+                            parts.push(f);
+                        }
+                        for (j, (pad, breps)) in l.pads.iter().zip(of_pad).enumerate() {
+                            if breps.is_empty() {
+                                continue;
+                            }
+                            let shape = w.solid(&breps, &[]);
+                            let pat = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                            parts.push(if pad.tread {
+                                let guid = w.guid(FLIGHT, w.part(id, 10_000 + j));
+                                w.add(format!("IFCSTAIRFLIGHT({guid},$,'Tread',$,$,#{pat},#{shape},$,1,1,{},$,.{treads}.)", real(riser)))
+                            } else {
+                                w.add(format!("IFCSLAB({},$,'Landing',$,$,#{pat},#{shape},$,.LANDING.)", w.guid(LANDING, w.part(id, j))))
+                            });
+                        }
+                        if !members.is_empty() {
+                            let shape = w.solid(&members, &[]);
+                            let mat = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                            parts.push(
+                                w.add(format!("IFCMEMBER({},$,'Stringer',$,$,#{mat},#{shape},$,.STRINGER.)", w.guid(STAIR_MEMBERS, id))),
+                            );
+                        }
+                    }
+                    // A stair of no type: each tread a block from the floor up to it, as in 3D; its landings.
+                    None => {
+                        for (i, run) in l.runs.iter().enumerate() {
+                            let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
+                            let fat = w.place(Some(at), (run.start.0, run.start.1, run.z.0 - base), Some(run.u));
+                            let steps: Vec<(u64, f64, f64)> = (1..run.risers)
+                                .map(|k| {
+                                    let k = f64::from(k);
+                                    (
+                                        w.rectangle(P2((k - 0.5) * run.going(), 0.0), P2(run.going(), run.width)),
+                                        base - run.z.0,
+                                        run.z.0 - base + k * each,
+                                    )
+                                })
+                                .collect();
+                            let shape = w.bodies(&steps, &[], None);
+                            let going = if run.risers > 1 { run.going() } else { st.tread };
+                            let f = w.add(format!(
+                                "IFCSTAIRFLIGHT({},$,{},$,$,#{fat},#{shape},$,{},{},{},{},.STRAIGHT.)",
+                                w.guid(FLIGHT, w.part(id, i)),
+                                s(&format!("Flight {}", i + 1)),
+                                run.risers,
+                                run.risers.saturating_sub(1),
+                                real(each),
+                                real(going)
+                            ));
+                            flights.push((f, run.risers, each, going, run.length, w.part(id, i)));
+                            parts.push(f);
+                        }
+                        parts.extend(w.landings(&l, at, base, id, treads));
+                    }
                 }
-                parts.extend(w.landings(&l, at, base, id));
+                // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
+                let covers = stairs::covers(m, st);
+                if !covers.is_empty() {
+                    let breps: Vec<u64> = covers.iter().map(|(ring, bottom, top)| w.prism(ring, bottom, top, base)).collect();
+                    let shape = w.solid(&breps, &[]);
+                    let cat = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                    parts.push(
+                        w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
+                    );
+                }
+                // What every IFC reader looks for on a stair (Pset_StairCommon) and on each flight (Pset_StairFlightCommon),
+                // and its flights' lengths.
+                let len = |w: &mut Step, n: &str, v: f64| w.typed_property(n, "IFCPOSITIVELENGTHMEASURE", &real(v.max(0.001)));
+                let count = |w: &mut Step, n: &str, v: u32| w.typed_property(n, "IFCCOUNTMEASURE", &v.to_string());
+                let walk = match held.walk_line {
+                    crate::codes::WalkLine::Centre => st.width / 2.0,
+                    crate::codes::WalkLine::NarrowSide => held.walk_line_offset.min(st.width),
+                };
+                let mut common = vec![
+                    count(&mut w, "NumberOfRiser", risers),
+                    count(&mut w, "NumberOfTreads", risers.saturating_sub(1)),
+                    len(&mut w, "RiserHeight", riser),
+                    len(&mut w, "TreadLength", st.tread),
+                    w.typed_property("NosingLength", "IFCLENGTHMEASURE", &real(nosing)),
+                    len(&mut w, "WalkingLineOffset", walk),
+                    len(&mut w, "RequiredHeadroom", held.headroom),
+                    w.typed_property("IsExternal", "IFCBOOLEAN", ".F."),
+                ];
+                if waist > 0.0 {
+                    common.push(len(&mut w, "WaistThickness", waist));
+                }
+                if !st.type_name.is_empty() {
+                    common.push(w.add(format!("IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER({}),$)", s(&st.type_name))));
+                }
+                // Written once with the rest of its `Pset_StairCommon` (its phase's `Status`), as every element's common set is.
+                w.common.entry(id).or_insert((ent, "Pset_StairCommon", Vec::new())).2.extend(common);
+                for (f, n, each, going, length, key) in flights {
+                    let mut props = vec![
+                        count(&mut w, "NumberOfRiser", n),
+                        count(&mut w, "NumberOfTreads", n.saturating_sub(1)),
+                        len(&mut w, "RiserHeight", each),
+                        len(&mut w, "TreadLength", going),
+                        w.typed_property("NosingLength", "IFCLENGTHMEASURE", &real(nosing)),
+                        len(&mut w, "WalkingLineOffset", walk),
+                        len(&mut w, "Headroom", held.headroom),
+                    ];
+                    if waist > 0.0 {
+                        props.push(len(&mut w, "WaistThickness", waist));
+                    }
+                    w.define(f, "Pset_StairFlightCommon", &props, (FLIGHT_PSET, FLIGHT_PSET_DEFINES), key);
+                    w.quantities(f, "Qto_StairFlightBaseQuantities", &[("Length", "LENGTH", length)], key);
+                }
+                // Its own: the stair as BIMCraft holds it and its type, for an import to make it again.
+                let mut own = serde_json::to_value(st).unwrap_or_default();
+                if let Some(o) = own.as_object_mut() {
+                    o.remove("level");
+                    o.remove("top_level");
+                }
+                let mut props = vec![
+                    w.text_property("Definition", Some("The stair as BIMCraft holds it, as JSON"), &own.to_string()),
+                    w.typed_property("Level Elevation", "IFCLENGTHMEASURE", &real(base)),
+                ];
+                if let Some(top) = st.top_level {
+                    props.push(w.typed_property("Top Level Elevation", "IFCLENGTHMEASURE", &real(m.elevation(top))));
+                }
+                if let Some(t) = kind {
+                    props.push(w.text_property(
+                        "Type",
+                        Some("Its stair type as BIMCraft holds it, as JSON"),
+                        &serde_json::to_string(t).unwrap_or_default(),
+                    ));
+                }
+                w.define(ent, STAIR, &props, (STAIR_OWN, STAIR_OWN_DEFINES), id);
+                // Its structure's material.
+                if let Some(name) = kind.map(|t| t.material.clone()).filter(|n| !n.is_empty()) {
+                    let mat = w.material(m, &name);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{mat})", w.guid(STAIR_MATERIALS, id)));
+                }
                 wholes.insert(id, (ent, at, base, parts));
             }
             Element::Ramp(r) => {
@@ -1914,14 +2631,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 for (i, run) in l.runs.iter().enumerate() {
                     let g = run.u * ((run.z.1 - run.z.0) / run.length.max(1e-9));
                     let top = walls::Plane { z: run.z.0 - g.dot(run.start), g };
-                    let brep = w.prism(&run.ring(r.width), &walls::Plane::flat(base), &top, base);
+                    let brep = w.prism(&run.ring(), &walls::Plane::flat(base), &top, base);
                     let shape = w.solid(&[brep], &[]);
                     let fat = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     parts.push(
                         w.add(format!("IFCRAMPFLIGHT({},$,'Flight',$,$,#{fat},#{shape},$,.STRAIGHT.)", w.guid(FLIGHT, w.part(id, i)))),
                     );
                 }
-                parts.extend(w.landings(&l, at, base, id));
+                parts.extend(w.landings(&l, at, base, id, "STRAIGHT"));
                 wholes.insert(id, (ent, at, base, parts));
             }
             // On a stair or a ramp, it's one of its parts; see below.
@@ -2010,32 +2727,42 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let flat = r.extrusion.is_none() && r.slope == 0.0;
                 w.typed("IFCROOFTYPE", if flat { ".FLAT_ROOF." } else { ".NOTDEFINED." }, &r.type_name, ent);
                 hosts.insert(id, (ent, at, m.elevation(r.level)));
+                // Framed, its members are its parts, each placed in its slope's frame in the roof's own placement (at the plan's
+                // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it
+                // keeps its own body, the whole roof. IFC2x3's IfcRoof may be decomposed only when it has no body of its own,
+                // so there they stand in its storey instead.
+                if m.roof_framing(r).is_some()
+                    && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
+                {
+                    let members = w.members(m, id, &framing, at, m.elevation(r.level));
+                    if w.schema == Schema::Ifc2x3 {
+                        contained.entry(r.level).or_default().extend(members);
+                    } else {
+                        framed.push((id, members));
+                    }
+                }
                 // Gross follows the actual planes with authored openings filled; courtyards and joins remain.
                 // Net follows the same roof geometry used for export, less its openings and intersecting shafts.
                 // A roof whose faces can't be found (a gable edge its footprint doesn't have) has no area to say: none is written.
-                let mut gross_roof = r.clone();
-                gross_roof.openings.clear();
-                if let Ok(faces) = m.roof_faces(&gross_roof) {
-                    let mut gross = 0.0;
-                    let mut projected = 0.0;
-                    for (loops, plane) in faces {
-                        if let Some((outer, holes)) = loops.split_first() {
-                            let area = geom::area(outer).abs() - holes.iter().map(|h| geom::area(h).abs()).sum::<f64>();
-                            projected += area;
-                            gross += area * (1.0 + plane.g.dot(plane.g)).sqrt();
-                        }
-                    }
-                    let net: f64 = m
-                        .roof_prisms(r)
-                        .iter()
-                        .map(|(ring, bottom, top)| {
-                            let rise = ring.iter().map(|p| top.at(*p) - bottom.at(*p)).fold(0.0, f64::max);
-                            let area: f64 = m.less_shafts(&bottom.lift(ring), rise).0.iter().map(|p| geom::area(p).abs()).sum();
-                            area * (1.0 + top.g.dot(top.g)).sqrt()
-                        })
-                        .sum();
-                    let values =
-                        [("GrossArea", "AREA", gross / 1e6), ("NetArea", "AREA", net / 1e6), ("ProjectedArea", "AREA", projected / 1e6)];
+                if let Some(q) = m.quantities(id) {
+                    // ProjectedArea stays the gross plan of the schema: its openings are filled, as GrossArea fills them.
+                    let mut gross_roof = r.clone();
+                    gross_roof.openings.clear();
+                    let projected: f64 = m.roof_faces(&gross_roof).map_or(0.0, |faces| {
+                        faces
+                            .iter()
+                            .map(|(loops, _)| {
+                                let Some((outer, holes)) = loops.split_first() else { return 0.0 };
+                                geom::area(outer).abs() - holes.iter().map(|h| geom::area(h).abs()).sum::<f64>()
+                            })
+                            .sum()
+                    });
+                    let gross = q.areas.net + q.areas.openings;
+                    let values = [
+                        ("GrossArea", "AREA", gross / 1e6),
+                        ("NetArea", "AREA", q.areas.net / 1e6),
+                        ("ProjectedArea", "AREA", projected / 1e6),
+                    ];
                     w.quantities(ent, "Qto_RoofBaseQuantities", &values, id);
                 }
             }
@@ -2057,8 +2784,17 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     for (id, (ent, _, _, parts)) in &wholes {
         w.add(format!("IFCRELAGGREGATES({},$,$,$,#{ent},({}))", w.guid(PARTS, *id), refs(parts)));
     }
-    // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level.
-    let mut reinforced: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
+    // wall's, floor's or roof's members are its parts with them.
+    let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    // A materialized framing member is part of what it frames, where that host is written.
+    for (id, e) in &m.elements {
+        let Element::FramingMember(mb) = e else { continue };
+        let (Some(host), Some(&ent)) = (mb.host.and_then(|h| m.elements.id(h)), products.get(id)) else { continue };
+        if products.contains_key(&host) {
+            reinforced.entry(host).or_default().push(ent);
+        }
+    }
     for (level, host, ent) in bars {
         match host.filter(|h| products.contains_key(h)) {
             Some(h) => reinforced.entry(h).or_default().push(ent),
@@ -2130,10 +2866,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             continue;
         };
         // From its jamb toward the wall's start, square to the wall at its middle, in the wall's frame.
+        // Its opening's middle and bottom are its family's datums' (`Model::opening_middle`), its forms drawn about them; across
+        // the wall they stand off its middle as its family's origin says.
         let axis = Axis::of(wl);
-        let (u, way) = (axis.tangent(0.0), axis.tangent(o.offset));
-        let jamb = axis.at(o.offset, walls::centre(m, wl)) - way * (t.width / 2.0) - wl.start;
-        let at = w.place(Some(wall_at), (jamb.dot(u), jamb.dot(u.perp()), o.sill), Some(P2(way.dot(u), way.dot(u.perp()))));
+        let ((middle, sill), across) = (m.opening_middle(o), -m.opening_origin(o)[1] + 0.0);
+        let (u, way) = (axis.tangent(0.0), axis.tangent(middle));
+        let jamb = axis.at(middle, walls::centre(m, wl)) - way * (t.width / 2.0) - wl.start;
+        let at = w.place(Some(wall_at), (jamb.dot(u), jamb.dot(u.perp()), sill), Some(P2(way.dot(u), way.dot(u.perp()))));
         // The hole reaches 10 mm past both faces so it cuts cleanly; through a curved wall, past its bow too.
         let bow = axis.radius().map_or(0.0, |r| {
             let inner = r - m.thickness(wl) / 2.0 - walls::centre(m, wl).abs();
@@ -2141,25 +2880,41 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         });
         // Of a family whose voids cut the wall, those voids, closed face sets standing at the middle of the opening as its
         // forms do; else the rectangle of its width and height.
-        let voids = m.opening_voids_local(e);
+        // In a slanted wall they lean with it from its base, where `at` stands, so they cut it whichever way the opening stands.
+        let rate = m.host_lean(o);
+        let voids: Vec<Vec<[P3; 3]>> = m
+            .opening_voids_local(e)
+            .into_iter()
+            .map(|v| v.iter().map(|t| t.map(|p| [p[0], p[1] + rate * (sill + p[2]), p[2]])).collect())
+            .collect();
+        // Through a slanted wall, as deep again as it leans over the opening's height, either way, so it cuts all of it.
+        let lean = rate.abs() * (2.0 * (o.sill.abs() + t.height));
+        let (thick, _) = walls::faces_at(m, wl, Some(m.own_base(wl)));
+        let thick = (thick - walls::faces_at(m, wl, Some(m.own_base(wl))).1).max(m.thickness(wl));
         let (opening_at, shape) = if voids.is_empty() {
-            let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, m.thickness(wl) + 20.0 + 2.0 * bow));
+            let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, thick + 20.0 + 2.0 * bow + 2.0 * lean));
             (at, w.body(profile, 0.0, t.height, &[]))
         } else {
             let items: Vec<u64> = voids.iter().map(|v| w.faceset(v)).collect();
             let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',({}))", w.body, refs(&items)));
-            (w.place(Some(at), (t.width / 2.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
         };
         let opening = w.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,$,#{opening_at},#{shape},$,.OPENING.)", w.guid(OPENING, id)));
         w.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{wall},#{opening})", w.guid(VOIDS, id)));
         // The door or window itself: a 50 mm panel centred in the wall; of a family, its forms as a component's are,
         // closed face sets in their materials' colours, standing at the middle of the opening.
+        // In a slanted wall, across it where the wall has leant to: a slanted one at each height, a vertical one halfway up.
+        let leaning = |p: P3| {
+            let up = if o.slanted { p[2] } else { t.height / 2.0 };
+            [p[0], p[1] + rate * (sill + up), p[2]]
+        };
+        let leant = |tris: &[[P3; 3]]| -> Vec<[P3; 3]> { tris.iter().map(|t| t.map(leaning)).collect() };
         let mut made_of: Vec<u64> = Vec::new();
         let (fill_at, shape) = match m.opening_local(e) {
             Some((pieces, _)) => {
                 let mut items = Vec::new();
                 for piece in &pieces {
-                    let set = w.faceset(&piece.tris);
+                    let set = w.faceset(&leant(&piece.tris));
                     if !piece.material.trim().is_empty() {
                         let (material, style) = w.material_style(m, piece.material.trim());
                         if let Some(style) = style {
@@ -2172,7 +2927,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     items.push(set);
                 }
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&items)));
-                (w.place(Some(at), (t.width / 2.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+                (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            }
+            None if rate != 0.0 => {
+                let ring =
+                    |z: f64| [[0.0, -25.0], [t.width, -25.0], [t.width, 25.0], [0.0, 25.0]].map(|[x, y]| leaning([x, y, z])).to_vec();
+                let set = w.faceset(&walls::slant::closed(ring(0.0), ring(t.height)));
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',(#{set}))", w.body));
+                (w.place(Some(at), (0.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
             }
             None => {
                 let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, 50.0));
@@ -2254,7 +3016,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         w.add(format!("IFCMATERIALLAYERSET(({}),{},$)", refs(&ids), s(name)))
     };
     let mut sets: BTreeMap<&str, u64> = BTreeMap::new();
-    let used: std::collections::BTreeSet<&str> = placed.keys().filter_map(|id| m.wall(*id)).map(|wl| wl.type_name.as_str()).collect();
+    let used: BTreeSet<&str> = placed.keys().filter_map(|id| m.wall(*id)).map(|wl| wl.type_name.as_str()).collect();
     for (name, t) in m.types.wall.iter().filter(|(name, t)| !t.layers.is_empty() && used.contains(name.as_str())) {
         sets.insert(name, layer_set(&mut w, name, &t.layers));
     }
@@ -2329,7 +3091,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         ));
         let device = [
             w.add(format!("IFCPROPERTYSINGLEVALUE('NumberOfPoles',$,IFCINTEGER({}),$)", c.poles)),
-            w.add(format!("IFCPROPERTYSINGLEVALUE('RatedCurrent',$,IFCELECTRICCURRENTMEASURE({}),$)", real(c.rating_a))),
+            w.add(format!(
+                "IFCPROPERTYSINGLEVALUE('{}',$,IFCELECTRICCURRENTMEASURE({}),$)",
+                w.schema.device_ratings()[0],
+                real(c.rating_a)
+            )),
         ];
         w.define(breaker, "Pset_ElectricalDeviceCommon", &device, (BREAKER_PROPERTIES, BREAKER_DEFINES), id);
         let mut members: Vec<u64> = c.devices.iter().filter_map(|g| products.get(&m.elements.id(*g)?).copied()).collect();
@@ -2379,7 +3145,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         }
     }
     // Each element's values of the project's parameters: in the set its parameter names for its category, else a property set
-    // of its own, `Project Parameters`; lengths in the file's millimetres. A classification's codes go as references, below.
+    // of its own, `Project Parameters`; lengths in the file's millimetres. A classification's codes go as references: a table's
+    // first (`classify`), then those of a parameter's own classification that no table wrote.
+    let by_tables = classify(&mut w, m, &products);
     let mut classified: BTreeMap<(&str, &str), Vec<u64>> = BTreeMap::new();
     for (&id, &ent) in &products {
         let Some(e) = m.elements.get(id) else { continue };
@@ -2393,6 +3161,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         for (name, v) in params.iter().chain(of_type) {
             // The project's parameters for its category: a component's family's values are its family's.
             let Some(p) = m.parameters.get(name).filter(|p| p.categories.iter().any(|c| c == e.category())) else { continue };
+            if by_tables.contains(&(name.as_str(), ent)) {
+                continue;
+            }
             if p.classification.is_some() {
                 if let Some(code) = v.as_str().filter(|c| !c.trim().is_empty()) {
                     classified.entry((name.as_str(), code)).or_default().push(ent);
@@ -2400,7 +3171,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 continue;
             }
             let set = p.sets.get(e.category()).map_or(PARAMETERS, String::as_str);
-            if own_property(set, name) {
+            // A typed stair's `Reference` is its type's, written with it.
+            let typed = matches!(e, Element::Stair(st) if !st.type_name.is_empty());
+            if own_property(set, name) || (typed && set == "Pset_StairCommon" && name == "Reference") {
                 continue;
             }
             let value = match (p.kind, v, v.as_f64()) {
@@ -2451,7 +3224,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let mut device = vec![w.add(format!("IFCPROPERTYSINGLEVALUE('NumberOfPoles',$,IFCINTEGER({}),$)", c.poles))];
         if power {
             device.push(w.add(format!("IFCPROPERTYSINGLEVALUE('PowerFactor',$,IFCNORMALISEDRATIOMEASURE({}),$)", real(c.power_factor))));
-            device.push(w.add(format!("IFCPROPERTYBOUNDEDVALUE('RatedVoltage',$,$,$,$,IFCELECTRICVOLTAGEMEASURE({}))", real(c.voltage))));
+            let voltage = w.schema.device_ratings()[1];
+            device.push(w.add(format!("IFCPROPERTYBOUNDEDVALUE('{voltage}',$,$,$,$,IFCELECTRICVOLTAGEMEASURE({}))", real(c.voltage))));
         }
         w.define(ent, DEVICE_SET, &device, (DEVICE, DEVICE_DEFINES), id);
         let system = serde_json::to_value(c.system).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
@@ -2474,6 +3248,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         for (&id, &ent) in &products {
             let Some(e) = m.elements.get(id) else { continue };
             let Some(pset) = common_pset(e) else { continue };
+            let curtain = matches!(e, Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some());
+            let pset = if curtain { "Pset_CurtainWallCommon" } else { pset };
             let Some(status) = ifc_status(m, e) else { continue };
             let p = w.add(format!("IFCPROPERTYENUMERATEDVALUE('Status',$,(IFCLABEL('{status}')),$)"));
             w.common.entry(id).or_insert((ent, pset, Vec::new())).2.push(p);
@@ -2580,6 +3356,22 @@ mod tests {
     #[test]
     fn reals_always_carry_a_decimal_point() {
         assert_eq!([real(1500.0), real(0.00001), real(-0.0), real(-200.5), real(f64::NAN)], ["1500.", "0.00001", "0.", "-200.5", "0."]);
+    }
+
+    #[test]
+    fn curtain_parts_at_two_addresses_never_share_a_global_id() {
+        use crate::curtain::Address::{Cell, HorizontalGrid, Vertical, VerticalGrid};
+        let wall: u128 = 0x1234_5678_9abc_def0_0fed_cba9_8765_4321;
+        let g = |a| part_global(7, wall, a, 0);
+        // Packed into one number, a column ran into the row's bits: these two shared a GlobalId.
+        assert_ne!(g(Cell { column: 0, row: 1 << 30 }), g(Cell { column: 1, row: 0 }));
+        // And a row past 32 bits lost its top ones.
+        assert_ne!(g(Cell { column: 0, row: 1 << 32 }), g(Cell { column: 0, row: 0 }));
+        assert_ne!(g(Cell { column: 2, row: 3 }), g(Vertical { column: 2, row: 3 }));
+        assert_ne!(g(VerticalGrid { column: 2, row: 0 }), g(HorizontalGrid { column: 2, row: 0 }));
+        // The same place on the same wall keeps its GlobalId; another wall's is another.
+        assert_eq!(g(Cell { column: 2, row: 3 }), g(Cell { column: 2, row: 3 }));
+        assert_ne!(g(Cell { column: 2, row: 3 }), part_global(7, wall + 1, Cell { column: 2, row: 3 }, 0));
     }
 
     #[test]
@@ -2896,6 +3688,49 @@ mod tests {
         dangling(&f);
     }
 
+    /// The net volume a member's quantity set holds is the Volume its schedule row shows: the IFC and the schedule follow one rule.
+    #[test]
+    fn the_ifc_quantities_equal_the_schedule() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "beam", "name": "B 300x600", "width": 300, "depth": 600, "material": "Concrete"}));
+        for x in [0, 5000] {
+            run(&mut s, "structural_column", json!({"at": [x, 0]}));
+        }
+        run(&mut s, "beam", json!({"points": [[0, 0], [5000, 0]], "type": "B 300x600", "offset": 3000}));
+        run(&mut s, "level", json!({"name": "L2", "elevation": 3000}));
+        let boundary = json!([[-1000, -2000], [6000, -2000], [6000, 2000], [-1000, 2000]]);
+        run(&mut s, "floor", json!({"boundary": boundary, "level": "L2", "structural": true}));
+        run(&mut s, "footing", json!({"at": [9000, 0], "thickness": 500}));
+        run(&mut s, "strip_footing", json!({"points": [[0, 8000], [5000, 8000]]}));
+        let f = export(&s.model);
+        let in_ifc = |class: &str, set: &str| -> Vec<f64> {
+            let mut v: Vec<f64> = of_kind(&f, class).iter().map(|e| quantities_of(&f, *e, set)["NetVolume"]).collect();
+            v.sort_by(f64::total_cmp);
+            v
+        };
+        let mut in_schedule = |categories: &[&str]| -> Vec<f64> {
+            let mut v = Vec::new();
+            for category in categories {
+                let r =
+                    run(&mut s, "schedule", json!({"name": format!("Volumes of {category}"), "category": category, "fields": ["Volume"]}));
+                v.extend(r["rows"].as_array().unwrap().iter().filter_map(|row| row[0].as_f64()));
+            }
+            v.sort_by(f64::total_cmp);
+            v
+        };
+        for (class, set, categories) in [
+            ("IFCBEAM", "Qto_BeamBaseQuantities", &["beam"][..]),
+            ("IFCCOLUMN", "Qto_ColumnBaseQuantities", &["column", "structuralcolumn"][..]),
+            ("IFCFOOTING", "Qto_FootingBaseQuantities", &["footing", "stripfooting"][..]),
+            ("IFCSLAB", "Qto_SlabBaseQuantities", &["floor"][..]),
+        ] {
+            let (a, b) = (in_ifc(class, set), in_schedule(categories));
+            assert!(!a.is_empty() && a.len() == b.len(), "{class}: {a:?} {b:?}");
+            assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 2e-3), "{class}: the file has {a:?} and the schedule {b:?}");
+        }
+    }
+
     /// The occurrences an `IfcRelDefinesByType` of the type object `#kind` lists.
     fn occurrences_of(f: &str, kind: u64) -> Vec<u64> {
         let rel =
@@ -2924,7 +3759,9 @@ mod tests {
         assert!(f.contains("IFCBEAMTYPE(") && f.contains("'B 150x600',$,$,$,$,$,$,.BEAM.)"));
         assert_eq!(occurrences_of(&f, kinds[0]), beams);
         let q = quantities_of(&f, beams[0], "Qto_BeamBaseQuantities");
-        assert!(near(q["Length"], 5000.0) && near(q["CrossSectionArea"], 0.09) && !q.contains_key("NetVolume"), "{q:?}");
+        assert!(near(q["Length"], 5000.0) && near(q["CrossSectionArea"], 0.09), "{q:?}");
+        // The net volume has the beam counted to its column's face where one stands at its end, so it is the gross or less.
+        assert!(q["NetVolume"] > 0.0 && q["NetVolume"] <= q["GrossVolume"] + 1e-9, "{q:?}");
         assert!(near(q["GrossVolume"], 0.45) && near(q["OuterSurfaceArea"], 2.0 * (0.15 + 0.6) * 5.0), "the sides only: {q:?}");
         assert!(!q.contains_key("GrossSurfaceArea"), "outer surface and section are given apart: {q:?}");
         let columns = of_kind(&f, "IFCCOLUMN");
@@ -3587,7 +4424,7 @@ mod tests {
         wl.type_name = "No Such Type".into();
         let wl = wl.clone();
         assert_eq!(m.thickness(&wl), 0.0);
-        let q = wall_quantities(&m, walls[0], &wl, &[]);
+        let q = wall_quantities(&m, walls[0], &wl);
         assert!(q.iter().all(|(_, _, v)| v.is_finite()), "{q:?}");
         let names: Vec<&str> = q.iter().map(|(n, _, _)| *n).collect();
         assert!(!names.contains(&"GrossSideArea") && !names.contains(&"NetSideArea"), "{names:?}");
@@ -3699,5 +4536,80 @@ mod tests {
         assert!((q["NetVolume"] - want).abs() < 1e-6 && (q["GrossVolume"] - want).abs() < 1e-6, "{q:?}");
         // Every corner of its underside is at -270 mm.
         assert!(text.contains("IFCCARTESIANPOINT((0.,0.,-270.))") && !text.contains("IFCCARTESIANPOINT((4000.,3000.,-300.))"));
+    }
+
+    /// A board with a circuit of two luminaires, as `schema` writes it.
+    fn board_in(schema: Schema) -> String {
+        use crate::circuit_tests::{board, lamps, make};
+        let mut s = Session::new();
+        let (b, d) = (board(&mut s), lamps(&mut s, 2));
+        make(&mut s, json!({"devices": d, "panel": b, "name": "Lighting", "rating": 10}));
+        export_as(&s.model, Origin::Internal, schema)
+    }
+
+    /// The entities of class `class` in `file`: their numbers and their attributes as written.
+    fn attributes_of(file: &str, class: &str) -> Vec<(u64, Vec<String>)> {
+        let found = file.lines().filter_map(|line| {
+            let (number, rest) = line.strip_prefix('#')?.split_once('=')?;
+            let (name, args) = v2x3::split(rest.trim_end_matches(';'))?;
+            (name == class).then(|| (number.parse().unwrap(), args.into_iter().map(str::to_string).collect()))
+        });
+        found.collect()
+    }
+
+    #[test]
+    fn a_board_is_ifc4x3_s_distribution_board_and_ifc4_s_electric_one() {
+        // IFC4.3 deprecates IfcElectricDistributionBoard for IfcDistributionBoard, of the same attributes.
+        let file = board_in(Schema::Ifc4x3);
+        let boards = attributes_of(&file, "IFCDISTRIBUTIONBOARD");
+        assert_eq!(boards.len(), 1, "one board");
+        assert_eq!((boards[0].1.len(), boards[0].1[8].as_str()), (9, ".DISTRIBUTIONBOARD."));
+        let types = attributes_of(&file, "IFCDISTRIBUTIONBOARDTYPE");
+        assert_eq!(types.len(), 1, "its type object");
+        assert_eq!(types[0].1.len(), 10, "{:?}", types[0].1);
+        assert!(!file.contains("IFCELECTRICDISTRIBUTIONBOARD"), "the class IFC4.3 has deprecated is not written");
+        // IFC4 has no other class for a board; but for the class, the two versions write a board and its type alike.
+        let file = board_in(Schema::Ifc4);
+        let (older, older_types) =
+            (attributes_of(&file, "IFCELECTRICDISTRIBUTIONBOARD"), attributes_of(&file, "IFCELECTRICDISTRIBUTIONBOARDTYPE"));
+        assert_eq!((older.len(), older_types.len()), (1, 1));
+        assert_eq!((&older[0].1[2..], &older_types[0].1[2..]), (&boards[0].1[2..], &types[0].1[2..]));
+        assert!(!file.contains("IFCDISTRIBUTIONBOARD("));
+    }
+
+    #[test]
+    fn a_board_is_ifc2x3_s_distribution_point_with_a_type_object() {
+        let file = board_in(Schema::Ifc2x3);
+        let boards = attributes_of(&file, "IFCELECTRICDISTRIBUTIONPOINT");
+        assert_eq!(boards.len(), 1, "one board");
+        let (number, board) = &boards[0];
+        assert_eq!(board.len(), 10, "{board:?}");
+        assert!(board[1].starts_with('#'), "its owner history: {board:?}");
+        assert_eq!((board[8].as_str(), board[9].as_str()), (".DISTRIBUTIONBOARD.", "$"), "its function");
+        // IFC2x3 has no board type: its type object is a distribution element type, and the board is typed by it.
+        let types = attributes_of(&file, "IFCDISTRIBUTIONELEMENTTYPE");
+        assert_eq!(types.len(), 1, "one type object");
+        assert_eq!(types[0].1.len(), 9, "{:?}", types[0].1);
+        assert!(types[0].1[1].starts_with('#') && types[0].1[2].contains("Distribution Board"), "{:?}", types[0].1);
+        let typed = attributes_of(&file, "IFCRELDEFINESBYTYPE");
+        let defines = typed.iter().find(|(_, args)| args[5] == format!("#{}", types[0].0)).expect("a type relation");
+        assert_eq!(defines.1[4], format!("(#{number})"));
+        assert!(!file.contains("IFCELECTRICDISTRIBUTIONBOARD"), "no IFC4 class in an IFC2x3 file");
+        // The breaker is still a flow controller there; the board is not.
+        let controllers = attributes_of(&file, "IFCFLOWCONTROLLER");
+        assert!(controllers.iter().all(|(_, args)| !args[2].contains("Distribution Board")), "{controllers:?}");
+    }
+
+    #[test]
+    fn the_device_set_s_current_and_voltage_have_ifc2x3_s_names_there() {
+        let old = board_in(Schema::Ifc2x3);
+        assert!(old.contains("IFCPROPERTYSINGLEVALUE('NominalCurrent',$,IFCELECTRICCURRENTMEASURE(10.),$)"), "the breaker's");
+        assert!(old.contains("IFCPROPERTYSINGLEVALUE('NominalVoltage',$,IFCELECTRICVOLTAGEMEASURE("), "a luminaire's");
+        assert!(!old.contains("'RatedCurrent'") && !old.contains("'RatedVoltage'"));
+        for schema in [Schema::Ifc4, Schema::Ifc4x3] {
+            let new = board_in(schema);
+            assert!(new.contains("'RatedCurrent'") && new.contains("'RatedVoltage'"), "{schema:?}");
+            assert!(!new.contains("'NominalCurrent'") && !new.contains("'NominalVoltage'"), "{schema:?}");
+        }
     }
 }

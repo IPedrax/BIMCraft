@@ -316,13 +316,14 @@ fn an_extrusions_end_drags_by_its_handle_unless_it_is_tied() {
         e => panic!("{e:?}"),
     };
     assert!((now - (to + 200.0)).abs() < 15.0, "{to} to {now}");
-    // The box's End is `Height`: its handle is greyed, and a drag on it is refused, saying why.
+    // The box's End is `Height`: its drag changes Height for the type, the End still `Height`.
     view(&mut h, Some(Which::Elevation(Side::Front)));
     editor_mut(&mut h).select_form(0);
     h.run();
     let (a, b) = (screen(&h, [200.0, 0.0, 600.0]), screen(&h, [200.0, 0.0, 900.0]));
     drag_screen(&mut h, a, b, PointerButton::Primary);
-    assert!(h.state().status.text.contains("tied"), "{}", h.state().status.text);
+    let height = editor(&h).draft_family().unwrap().types["T"].get("Height").and_then(|v| v.as_f64());
+    assert!(height.is_some_and(|x| (x - 900.0).abs() < 15.0), "{height:?} {}", h.state().status.text);
     assert_eq!(editor(&h).draft_family().unwrap().forms[0].to, Expr::Formula("Height".into()));
 }
 
@@ -509,4 +510,84 @@ fn set_in_sketch_mode_puts_the_sketch_on_another_plane_through_the_work_plane_di
     assert_eq!((s.host, editor(&h).views.shown), (PlaneRef::Plane(back), Some(Which::Elevation(Side::Left))));
     assert_eq!(s.sketch.lines, lines, "its lines, in the plane's own axes, go with it");
     assert_eq!(editor(&h).views.work_plane(), PlaneRef::Plane(back));
+}
+
+/// Annotate > Filled Region: sketch mode on Ref. Level in the plan; Finish makes a region symbol of the loops, selected, and
+/// refuses lines that don't close, saying so.
+#[test]
+fn annotates_filled_region_sketches_a_region_symbol_of_closed_loops() {
+    let mut h = open();
+    view(&mut h, Some(Which::Ceiling));
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Filled Region");
+    assert!(editor(&h).sketching());
+    assert_eq!(editor(&h).views.shown, Some(Which::Ceiling), "a plan already shown stays");
+    assert!(h.query_all_by_label("Create Filled Region Boundary").count() > 0, "its contextual tab");
+    assert!(h.query_by_label("Depth").is_none(), "no depth for a region");
+    // An open line is refused, the draft as it was.
+    click_plane(&mut h, P2(-900.0, -700.0));
+    click_plane(&mut h, P2(-600.0, -700.0));
+    button(&mut h, "Finish Edit Mode");
+    assert!(editor(&h).sketching(), "still sketching");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert!(editor(&h).draft_family().unwrap().symbols.is_empty());
+    // A rectangle with a hole in it.
+    editor_mut(&mut h).sketch.as_mut().unwrap().sketch.lines.clear();
+    rectangle(&mut h, P2(-1000.0, -800.0), P2(-400.0, -200.0));
+    rectangle(&mut h, P2(-800.0, -600.0), P2(-600.0, -400.0));
+    button(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.symbols.len(), 1);
+    let r = f.symbols[0].fill.as_ref().expect("a fill");
+    assert_eq!(r.rings.len(), 2, "the outline and its hole");
+    assert!(r.rings.iter().all(|l| l.len() == 4));
+    assert_eq!(r.pattern, None, "solid");
+    let xs: Vec<f64> = r.rings[0].iter().map(|[x, _]| if let Expr::Number(x) = x { *x } else { f64::NAN }).collect();
+    assert!(xs.iter().all(|x| (x + 1000.0).abs() < 15.0 || (x + 400.0).abs() < 15.0), "{xs:?}");
+    assert_eq!(editor(&h).selected_symbol(), Some(0), "made selected");
+    assert!(h.query_all_by_label("Modify | Symbols").count() > 0);
+    // Edit Boundary sketches its loops again; Cancel leaves it as it was, selected.
+    button(&mut h, "Edit Boundary");
+    assert!(editor(&h).sketching());
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().sketch.lines.len(), 8);
+    button(&mut h, "Cancel Edit Mode");
+    assert_eq!(editor(&h).draft_family().unwrap(), f);
+    assert_eq!(editor(&h).selected_symbol(), Some(0));
+}
+
+/// A selected symbol's Properties: a region's Pattern, and any symbol's Colour, By Category (the element's) until unticked.
+#[test]
+fn a_symbols_properties_pick_a_regions_pattern_and_set_a_colour() {
+    let mut h = open();
+    view(&mut h, Some(Which::Plan));
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Filled Region");
+    rectangle(&mut h, P2(-1000.0, -800.0), P2(-400.0, -200.0));
+    button(&mut h, "Finish Edit Mode");
+    assert_eq!(editor(&h).selected_symbol(), Some(0));
+    // The pattern, from the project's.
+    h.get_by_label("Pattern 1").click();
+    h.run();
+    h.get_all_by_label("Diagonal Up").last().expect("the project's pattern").click();
+    h.run();
+    let symbol = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().symbols[0].clone();
+    assert_eq!(symbol(&h).fill.unwrap().pattern.as_deref(), Some("Diagonal Up"));
+    // Its colour: By Category, until unticked; then the picker's.
+    assert_eq!(symbol(&h).color, None);
+    h.get_by_label("By Category 1").click();
+    h.run();
+    assert_eq!(symbol(&h).color, Some([0, 0, 0]));
+    h.get_by_label("By Category 1").click();
+    h.run();
+    assert_eq!(symbol(&h).color, None, "By Category again");
+    // A line's too.
+    topmost(&mut h, "Annotate");
+    topmost(&mut h, "Symbolic Line");
+    h.get_all_by_label("Line").last().expect("the drop-down's Line").click();
+    h.run();
+    assert_eq!(editor(&h).selected_symbol(), Some(1));
+    h.get_by_label("By Category 2").click();
+    h.run();
+    assert_eq!(editor(&h).draft_family().unwrap().symbols[1].color, Some([0, 0, 0]));
 }

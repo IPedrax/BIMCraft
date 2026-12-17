@@ -1,12 +1,14 @@
 //! Manage > Run Script: a script of commands, one a line as the command line and agents write them (`id {json params}`, `#`
-//! a comment), tried first and then run on the open project. Try is the core's dry run (`Session::script_dry_run`): what it
-//! would make, change and take away, and the warnings it would leave, with the project untouched. Run is all or nothing and
-//! one undo step, `Script` (`Session::script_atomic`), and only after the same dry run passes, so a script never opens,
-//! saves or replaces the project behind the window's back: a line that would touch a file or the history is refused before
-//! anything runs.
+//! a comment), tried first and then run on the open project. Try is the plan's dry run (`Session::script_plan`,
+//! `Session::script_run_plan` with `ScriptMode::Try`): what it would make, change and take away, and the paths it would use,
+//! with the project untouched and the lines after an `open`/`new` left untried. Run does it in parts: each part is one undo
+//! step, `Script` (`Session::script_atomic`), and a `save`, `open` or `new` between parts is a barrier that is never taken
+//! back. `open` and `new` save the changed project to its own file first, as the core's file lifecycle does.
 
 use egui::{Align, Button, Context, Id as UiId, Layout, RichText, ScrollArea, TextEdit};
 use serde_json::Value;
+
+use bimcraft_core::engine::{FileStep, PlanStep, ScriptMode, ScriptPlan, ScriptReport};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -39,6 +41,46 @@ pub(crate) fn summary(dry: &Value) -> String {
     s
 }
 
+/// What Try says of a plan: the parts it checked, and every file command with where it would save the current project first.
+fn try_said(plan: &ScriptPlan, dry: &Value) -> String {
+    let mut said = summary(dry);
+    for step in &plan.steps {
+        let PlanStep::File(check) = step else { continue };
+        said.push(' ');
+        said.push_str(&match &check.step {
+            FileStep::Save { path } => tf("Would save to {}.", &[&path.display().to_string()]),
+            FileStep::Open { path, .. } => tf("Would open {}.", &[&path.display().to_string()]),
+            FileStep::New { path: Some(path), .. } => tf("Would create {}.", &[&path.display().to_string()]),
+            FileStep::New { path: None, .. } => t("Would replace the project with an empty one.").to_string(),
+        });
+        if let Some(saved) = &check.saved_current {
+            said.push(' ');
+            said.push_str(&tf("The current project would be saved to {}.", &[&saved.display().to_string()]));
+        }
+        if check.step.replaces_project() {
+            break;
+        }
+    }
+    if plan.untried > 0 {
+        said.push(' ');
+        said.push_str(t("Lines after it run on the opened project and are not tried here."));
+    }
+    said
+}
+
+/// What a Run says of its report: the files it wrote, opened and created, or the one undo step a script without them made.
+fn run_said(report: &ScriptReport) -> String {
+    let mut files = Vec::new();
+    files.extend(report.saved.iter().map(|path| tf("saved {}", &[&path.display().to_string()])));
+    files.extend(report.opened.iter().map(|path| tf("opened {}", &[&path.display().to_string()])));
+    files.extend(report.made.iter().map(|path| tf("created {}", &[&path.display().to_string()])));
+    if files.is_empty() {
+        tf("Ran {} lines as one undo step. {}", &[&report.lines.to_string(), &summary(&report.dry)])
+    } else {
+        tf("Ran {} lines in {} parts: {}.", &[&report.lines.to_string(), &report.parts.to_string(), &files.join("; ")])
+    }
+}
+
 impl RunScript {
     /// What the last Try or Run said, and whether it refused.
     #[cfg(test)]
@@ -53,14 +95,28 @@ impl BimApp {
         self.run_script = Some(RunScript { focus: true, ..RunScript::default() });
     }
 
-    /// Run `text` on the project as one undo step, once a dry run of it passes. What it did, or why not, in the status box;
-    /// whether it ran.
-    pub(crate) fn run_script_text(&mut self, text: &str) -> Result<String, String> {
-        let dry = self.session.script_dry_run(text)?;
-        let lines = self.exec_script(text)?.len();
-        let done = tf("Ran {} lines as one undo step. {}", &[&lines.to_string(), &summary(&dry)]);
+    /// Run `text` in parts, each one undo step, once its dry run passes; a `save`, `open` or `new` between parts is a file
+    /// command done in order and never taken back. What it did, or why not, in the status box; whether it replaced the project,
+    /// so the window starts its views and autosave over on the new one.
+    pub(crate) fn run_script_text(&mut self, text: &str) -> Result<(String, bool), String> {
+        // A guest's script runs on the host and may not touch its files: the old path says so before anything runs.
+        if matches!(self.cowork, Some(crate::cowork::Live::Guest(_))) {
+            let dry = self.session.script_dry_run(text)?;
+            let lines = self.exec_script(text)?.len();
+            let done = tf("Ran {} lines as one undo step. {}", &[&lines.to_string(), &summary(&dry)]);
+            self.status = Status { text: done.clone(), error: false };
+            return Ok((done, false));
+        }
+        self.made_in();
+        let plan = self.session.script_plan(text, true)?;
+        let report = self.session.script_run_plan(&plan, ScriptMode::Run)?;
+        self.active_option = self.session.option.clone();
+        for path in &report.recent {
+            self.note_recent(path);
+        }
+        let done = run_said(&report);
         self.status = Status { text: done.clone(), error: false };
-        Ok(done)
+        Ok((done, report.replaced))
     }
 
     pub(crate) fn run_script_window(&mut self, ctx: &Context) {
@@ -91,7 +147,14 @@ impl BimApp {
                     d.said = None;
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new(t("Try shows what it would do and changes nothing. Run does it as one undo step.")).weak());
+                ui.label(
+                    RichText::new(t(
+                        "Try checks paths and the parts up to open/new and changes nothing. Run does it in parts: one undo step \
+                         for each part before a file command. open and new save the current project to its own file first, when \
+                         it changed.",
+                    ))
+                    .weak(),
+                );
                 if let Some((said, error)) = &d.said {
                     ui.add_space(4.0);
                     let text = RichText::new(said.as_str());
@@ -108,9 +171,21 @@ impl BimApp {
         });
         if try_it {
             let text = d.text.clone();
-            let said = match self.session.script_dry_run(&text) {
-                Ok(dry) => (summary(&dry), false),
-                Err(e) => (e, true),
+            let guest = matches!(self.cowork, Some(crate::cowork::Live::Guest(_)));
+            let said = if guest {
+                match self.session.script_dry_run(&text) {
+                    Ok(dry) => (summary(&dry), false),
+                    Err(e) => (e, true),
+                }
+            } else {
+                match self
+                    .session
+                    .script_plan(&text, true)
+                    .and_then(|plan| self.session.script_run_plan(&plan, ScriptMode::Try).map(|report| (plan, report)))
+                {
+                    Ok((plan, report)) => (try_said(&plan, &report.dry), false),
+                    Err(e) => (e, true),
+                }
             };
             if let Some(d) = self.run_script.as_mut() {
                 d.said = Some(said);
@@ -118,8 +193,16 @@ impl BimApp {
         } else if run {
             let text = d.text.clone();
             match self.run_script_text(&text) {
-                // Done: the dialog closes, and the status box says what it did.
-                Ok(_) => self.run_script = None,
+                // Done: the dialog closes, and the status box says what it did. A project opened or created starts the views
+                // and autosave over, as File > Open and File > New do.
+                Ok((_, replaced)) => {
+                    self.run_script = None;
+                    if replaced {
+                        self.retire_autosave();
+                        self.reopened();
+                        self.autosave_document();
+                    }
+                }
                 Err(e) => {
                     if let Some(d) = self.run_script.as_mut() {
                         d.said = Some((e, true));
@@ -129,5 +212,22 @@ impl BimApp {
         } else if close || r.should_close() {
             self.run_script = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::summary;
+    use crate::lang::tf;
+    use serde_json::json;
+
+    #[test]
+    fn a_single_warning_is_said() {
+        // One warning is said as any number of them is; none, not at all.
+        let said = |n: usize| tf("The project would then have {} warnings.", &[&n.to_string()]);
+        let one = summary(&json!({"made": [], "changed": [], "removed": [], "warnings": ["a wall overlaps another"]}));
+        assert!(one.contains(&said(1)), "{one}");
+        let none = summary(&json!({"made": [], "changed": [], "removed": [], "warnings": []}));
+        assert!(!none.contains(&said(0)), "{none}");
     }
 }

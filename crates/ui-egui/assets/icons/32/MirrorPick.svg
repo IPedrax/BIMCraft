@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>MirrorPick</title>
+<g transform="translate(-0.08 0.05) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.8 17.6 8.4 8v9.6Z" fill="#dededc"/>
+<path d="M15.6 17.6V8l5.6 9.6Z" fill="#f4f4f2"/>
+<path d="M12 2.8v4 M12 10v4 M12 17v4" fill="none"/>
+</g>
+</g>
+</svg>

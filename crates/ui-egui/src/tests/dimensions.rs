@@ -543,6 +543,16 @@ fn tab_picks_a_dimension_segment_and_delete_takes_it_out() {
     assert_eq!(field(&h, id, "values"), json!([3000.0]), "the neighbour keeps its own references");
 }
 
+/// Shift+Tab is a wall line's step only while a chain is drawn; in Modify it is Tab, as it was.
+#[test]
+fn shift_tab_picks_a_dimension_segment_as_tab_does() {
+    let mut h = app(THREE_WALLS);
+    h.hover_at(h.state().screen(P2(1000.0, -1000.0)));
+    h.run();
+    shift_key(&mut h, Key::Tab);
+    assert!(h.state().dimension_segment_hover.is_some(), "Shift+Tab picked the segment under the cursor");
+}
+
 #[test]
 fn an_equal_chain_prints_eq_and_shows_its_eq_control_over_it() {
     let mut h = app(THREE_WALLS);
@@ -692,4 +702,28 @@ wall {"points": [[4000, 1000], [4000, 5000]]}"#;
         "the dimension measures to the wall's own ends"
     );
     assert_eq!(refs.len(), 2);
+}
+
+#[test]
+fn the_aligned_dimension_takes_a_components_centre_lines_where_it_is_clicked() {
+    // Issue 537: a component is dimensioned by its family's reference planes, as Revit dimensions a family instance.
+    let family = r#"family {"name": "Box", "types": {"A": {}}, "forms": [{"profile": [[-100, -100], [100, -100], [100, 100], [-100, 100]], "to": 100}]}"#;
+    let script = format!(
+        "{BOX}\n{family}\ncomponent {{\"family\": \"Box\", \"type\": \"A\", \"at\": [1000, 1000]}}\ncomponent {{\"family\": \"Box\", \"type\": \"A\", \"at\": [3000, 1500]}}"
+    );
+    let mut h = app(&script);
+    let boxes = ids(&h, "component");
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    // On each box, by its line across it: Center (Left/Right), through its middle.
+    click(&mut h, P2(1000.0, 1050.0));
+    click(&mut h, P2(3000.0, 1550.0));
+    click(&mut h, P2(2000.0, 3000.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(dims.len(), 1);
+    let d = dimension(&h, dims[0]);
+    let model = &h.state().session.model;
+    assert_eq!(d.refs.iter().filter_map(|r| model.elements.id(r.id)).collect::<Vec<_>>(), boxes);
+    assert!(d.refs.iter().all(|r| r.face == bimcraft_core::model::Face::Across), "{:?}", d.refs);
+    assert_eq!(field(&h, dims[0], "values"), json!([2000.0]));
 }

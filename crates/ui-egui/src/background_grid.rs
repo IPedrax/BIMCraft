@@ -176,7 +176,7 @@ fn grid_fields(ui: &mut Ui, units: Units, grid: &mut BackgroundGrid) {
 fn style(ui: &mut Ui, style: &mut GridStyle, colour: &str, pen: &str) {
     ui.horizontal(|ui| {
         let l = ui.label(t(colour));
-        ui.color_edit_button_srgb(&mut style.color).labelled_by(l.id);
+        crate::colour::srgb(ui, &mut style.color).labelled_by(l.id);
         let l = ui.label(t(pen));
         ui.add(DragValue::new(&mut style.pen.0).range(0..=MAX_PEN)).labelled_by(l.id);
     });

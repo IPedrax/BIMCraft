@@ -7,23 +7,52 @@ pub mod align;
 #[cfg(test)]
 mod align_tests;
 pub mod alignment;
+pub mod assets;
+#[cfg(test)]
+mod assets_tests;
 pub mod autosave;
 #[cfg(test)]
 mod autosave_tests;
 pub mod background_grid;
+#[cfg(test)]
+mod background_tests;
 pub mod bath;
+mod bcf;
+pub mod bima;
 pub mod bimc;
 pub mod bounds;
 pub mod bridge;
+pub mod building_demand;
 pub mod cad;
 #[cfg(test)]
 mod cad_tests;
 #[cfg(test)]
+mod camera_view_tests;
+mod carrier_fill;
+#[cfg(test)]
+mod ceiling_plan_tests;
+pub mod central;
+#[cfg(test)]
+mod central_tests;
+pub mod chain;
+#[cfg(test)]
 mod circuit_tests;
+mod clash;
+#[cfg(test)]
+mod clash_tests;
+pub mod classification;
+#[cfg(test)]
+mod classification_tests;
+pub mod clipboard;
+#[cfg(test)]
+mod clipboard_tests;
 pub mod cloud;
 #[cfg(test)]
 mod cloud_tests;
+pub mod codes;
 mod commands;
+#[cfg(test)]
+mod component_dims_tests;
 mod component_geometry;
 pub mod conduit;
 mod constraints;
@@ -38,6 +67,13 @@ mod cowork_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;
+pub mod curtain;
+#[cfg(test)]
+mod curtain_grid_tests;
+#[cfg(test)]
+mod curtain_shape_tests;
+#[cfg(test)]
+mod curtain_tests;
 pub mod curves;
 pub mod demand;
 pub mod derived;
@@ -48,6 +84,7 @@ pub mod dps;
 pub mod dr;
 pub mod drainage;
 pub mod draw;
+pub mod drawing_plane;
 #[cfg(test)]
 mod dry_run_tests;
 pub mod dxf;
@@ -57,7 +94,9 @@ pub mod electrical;
 #[cfg(test)]
 mod electrical_tests;
 pub mod elevation;
+pub mod elevation_types;
 pub mod engine;
+pub mod entrance;
 pub mod export;
 #[cfg(test)]
 mod export_tests;
@@ -72,7 +111,11 @@ mod family_angle_tests;
 #[cfg(test)]
 mod family_blend_tests;
 #[cfg(test)]
+mod family_clipboard_tests;
+#[cfg(test)]
 mod family_constraint_tests;
+#[cfg(test)]
+mod family_label_tests;
 #[cfg(test)]
 mod family_nested_tests;
 #[cfg(test)]
@@ -84,11 +127,19 @@ mod family_pivot_tests;
 #[cfg(test)]
 mod family_plane_tests;
 #[cfg(test)]
+mod family_purge_tests;
+#[cfg(test)]
 mod family_section_tests;
 #[cfg(test)]
 mod family_sketch_lock_tests;
 #[cfg(test)]
 mod family_sketch_tests;
+#[cfg(test)]
+mod family_style_tests;
+#[cfg(test)]
+mod family_text_type_tests;
+#[cfg(test)]
+mod family_transform_tests;
 #[cfg(test)]
 mod family_visibility_tests;
 pub mod favorites;
@@ -99,9 +150,37 @@ mod file_tests;
 pub mod files;
 pub mod fills;
 mod fixtures;
+#[cfg(test)]
+mod flip_tests;
 mod font;
 #[cfg(test)]
 mod formula_visibility_tests;
+pub mod framing;
+#[cfg(test)]
+mod framing_edit_tests;
+#[cfg(test)]
+mod framing_floor_hunt_tests;
+#[cfg(test)]
+mod framing_floor_output_tests;
+#[cfg(test)]
+mod framing_floor_tests;
+#[cfg(test)]
+mod framing_output_tests;
+#[cfg(test)]
+mod framing_roof_hunt2_tests;
+#[cfg(test)]
+mod framing_roof_hunt_tests;
+#[cfg(test)]
+mod framing_roof_output_tests;
+#[cfg(test)]
+mod framing_roof_tests;
+#[cfg(test)]
+mod framing_tests;
+pub mod geo;
+#[cfg(test)]
+mod geo_site_tests;
+#[cfg(test)]
+mod geo_tests;
 pub mod geom;
 #[cfg(test)]
 mod georef_tests;
@@ -110,8 +189,10 @@ pub mod glue;
 #[cfg(test)]
 mod glue_tests;
 pub mod graphics;
+pub mod grids;
 pub mod groups;
 pub mod handles;
+pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
@@ -121,21 +202,40 @@ pub mod ifc;
 #[cfg(test)]
 mod ifc_colour_tests;
 #[cfg(test)]
+mod ifc_exact_tests;
+#[cfg(test)]
 mod ifc_generic_tests;
 #[cfg(test)]
 mod ifc_geometry_tests;
 #[cfg(test)]
 mod ifc_member_tests;
+#[cfg(test)]
+mod image_tests;
 pub mod import;
+pub mod imported;
+#[cfg(test)]
+mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
 pub mod language;
 pub mod lenient;
 pub mod library;
+#[cfg(test)]
+mod lifecycle_tests;
 pub mod lines;
 pub mod link;
+#[cfg(test)]
+mod link_dims_tests;
+#[cfg(test)]
+mod links_tests;
 pub mod loads;
+#[cfg(test)]
+mod macro_files_tests;
+pub mod map;
 pub mod massing;
+#[cfg(test)]
+mod material_tests;
+pub mod materials;
 pub mod memory;
 pub mod mesh_in;
 #[cfg(test)]
@@ -150,6 +250,12 @@ mod opening_subcategory_tests;
 mod openings_past_top_tests;
 #[cfg(test)]
 mod oracle_tests;
+pub mod orient;
+#[cfg(test)]
+mod origin_tests;
+pub mod osm;
+#[cfg(test)]
+mod osm_import_tests;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
@@ -157,6 +263,7 @@ mod parameter_tests;
 pub mod parameters;
 pub mod pat;
 pub mod pdf;
+pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
@@ -171,17 +278,34 @@ mod pset_tests;
 pub mod publish;
 #[cfg(test)]
 mod publish_tests;
+pub mod quantities;
+#[cfg(test)]
+mod quantities_tests;
+pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
+pub mod ral;
+pub mod ramps;
 #[cfg(test)]
 mod read_only_tests;
 pub mod rebar;
+pub mod rebar_detail;
+#[cfg(test)]
+mod rebar_detail_tests;
 #[cfg(test)]
 mod rebar_tests;
+pub mod rehost;
+#[cfg(test)]
+mod rehost_tests;
 pub mod reinforce;
 #[cfg(test)]
 mod reinforce_tests;
+pub mod relevel;
+#[cfg(test)]
+mod relevel_tests;
 pub mod render;
+#[cfg(test)]
+mod renovation_tests;
 pub mod reservoir;
 #[cfg(test)]
 mod roof_slopes_tests;
@@ -202,9 +326,19 @@ pub mod rooms;
 mod run_join_tests;
 pub mod runs;
 pub mod sample;
+pub mod scale;
+#[cfg(test)]
+mod scale_tests;
+#[cfg(test)]
+mod scene_memory_tests;
 pub mod schedule;
+pub mod scope_box;
+#[cfg(test)]
+mod scope_box_tests;
 #[cfg(test)]
 mod section_box_tests;
+#[cfg(test)]
+mod section_dimension_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
@@ -213,6 +347,10 @@ pub mod shared;
 mod shared_parameter_tests;
 pub mod shared_parameters;
 pub mod sheet;
+pub mod shell;
+#[cfg(test)]
+mod shell_tests;
+pub mod shortcuts;
 pub mod site;
 pub mod skeleton;
 pub mod sketch;
@@ -224,20 +362,39 @@ pub mod stairs;
 pub mod standards;
 pub mod step;
 pub mod storm;
-#[cfg(test)]
-mod stream_tests;
 pub mod styles;
+#[cfg(test)]
+mod symbol_region_tests;
 pub mod symbol_set;
+pub mod table;
+#[cfg(test)]
+mod table_tests;
+pub mod takeoff;
 pub mod text;
 pub mod texture;
 mod timber;
-pub mod titleblock;
 #[cfg(test)]
-mod titleblock_tests;
+mod title_block_family_tests;
+#[cfg(test)]
+mod title_block_sheet_tests;
+pub mod title_starters;
+pub mod titleblock;
 pub mod triad;
 pub mod triangulation;
+pub mod underlay;
+#[cfg(test)]
+mod underlay_tests;
 pub mod units;
+#[cfg(test)]
+mod units_tests;
+#[cfg(test)]
+mod vertical_tools_tests;
 pub mod view3d;
+pub mod view_range;
+#[cfg(test)]
+mod view_range_tests;
+#[cfg(test)]
+mod wall_mitre_tests;
 #[cfg(test)]
 mod wall_top_offset_tests;
 pub mod walls;
@@ -253,7 +410,8 @@ pub mod world;
 pub mod xlsx;
 
 pub use commands::{
-    command_of, element_json, element_json_with, floor_outline, opening_of, roof_footprint, run_category_of, runs_of, stood_of,
+    command_of, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only,
+    opening_of, roof_footprint, run_category_of, runs_of, stood_of,
 };
 
 #[cfg(test)]
@@ -278,8 +436,16 @@ mod panel_tests;
 mod plan_view_tests;
 #[cfg(test)]
 mod purge_tests;
+pub mod steel;
+#[cfg(test)]
+mod steel_tests;
 #[cfg(test)]
 mod structure_tests;
+pub mod survey;
+#[cfg(test)]
+mod survey_tests;
+#[cfg(test)]
+mod takeoff_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -288,3 +454,11 @@ mod text_tests;
 #[cfg(test)]
 mod profile_tests;
 pub mod profiles;
+
+#[cfg(test)]
+mod ods_catalogue_tests;
+mod odt;
+#[cfg(test)]
+mod odt_tests;
+pub mod standard_colors;
+mod sun;

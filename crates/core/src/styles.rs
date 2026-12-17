@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::graphics::{COMPONENT, COMPONENTS, MODEL};
+use crate::graphics::{COMPONENT, COMPONENTS, CURTAIN_PARTS, MODEL};
 use crate::model::{Element, Model};
 use crate::pen::{MAX_PEN, Pen};
 
@@ -34,6 +34,8 @@ pub fn default_of(category: &str) -> ObjectStyle {
         "mass" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "door" | "window" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::MEDIUM },
         "railing" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::CUT },
+        // Glass cut is drawn thin: it's what a mullion stands out from.
+        "curtainpanel" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         _ => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT },
     }
 }
@@ -53,7 +55,7 @@ impl ObjectStyle {
 /// An error saying what to fix, unless `category` is one Object Styles has: a model category views draw, or `component`, which
 /// stands for every family category that has none of its own.
 pub fn known(category: &str) -> Result<(), String> {
-    if MODEL.contains(&category) || category == COMPONENT || model_sub(category).is_some() {
+    if MODEL.contains(&category) || CURTAIN_PARTS.contains(&category) || category == COMPONENT || model_sub(category).is_some() {
         Ok(())
     } else {
         Err(format!(
@@ -63,6 +65,12 @@ pub fn known(category: &str) -> Result<(), String> {
             model_subs().collect::<Vec<_>>().join(", ")
         ))
     }
+}
+
+/// Whether `category` is one a technical standard may own: a model category Object Styles has, or an annotation category a
+/// standard's title block and heads draw. The Object Styles command still takes model categories only.
+pub fn known_standard(category: &str) -> Result<(), String> {
+    if crate::graphics::ANNOTATION.contains(&category) { Ok(()) } else { known(category) }
 }
 
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all
@@ -79,8 +87,8 @@ pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> Obje
 }
 
 /// The categories whose subcategories Object Styles has rows for, each drawing in its category's pens until it has its own:
-/// a door's and a window's (Doors > Opening). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
-const STYLED_SUBS: [&str; 2] = ["door", "window"];
+/// a door's and a window's (Doors > Opening), a railing's parts (Railings > Posts). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
+const STYLED_SUBS: [&str; 3] = ["door", "window", "railing"];
 
 /// The subcategory `key` is, when Object Styles has a row for it ([`STYLED_SUBS`]).
 pub fn model_sub(key: &str) -> Option<&'static crate::graphics::Sub> {
@@ -126,7 +134,7 @@ mod tests {
         let mut s = Session::new();
         // Asking says each model category's, and changes nothing.
         let r = s.execute("object_styles", &json!({})).unwrap();
-        assert_eq!(r["categories"].as_array().map(Vec::len), Some(MODEL.len() + model_subs().count()));
+        assert_eq!(r["categories"].as_array().map(Vec::len), Some(MODEL.len() + model_subs().count() + CURTAIN_PARTS.len()));
         assert_eq!(r["categories"][0], json!({"category": "wall", "projection": 4, "cut": 10, "own": false}));
         assert!(s.history().is_empty());
         // Given, by category, a pen or both, in one undo step.

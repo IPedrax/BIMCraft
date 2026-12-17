@@ -8,7 +8,7 @@
 use crate::popup::Modal;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model, Note};
+use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
 use bimcraft_core::render::{self, Drawing};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
 use bimcraft_i18n::msg;
@@ -46,24 +46,50 @@ pub(crate) struct NoteEdit {
     pub caret: usize,
     pub anchor: usize,
     /// A drag selecting is on.
-    drag: bool,
+    pub(crate) drag: bool,
 }
 
 impl NoteEdit {
     /// A new note of type `type_name` in view `view` at `at`, empty.
     pub(crate) fn new(m: &Model, view: Id, at: P2, type_name: String) -> NoteEdit {
+        // In a ceiling plan the command it makes says so (`BimApp::in_ceiling`).
         let note = Note {
             view: m.guid(view),
+            ceiling: false,
             at,
             text: String::new(),
             type_name,
             size: None,
             angle: 0.0,
             leader: None,
+            leader_kind: LeaderKind::Straight,
             override_format: false,
             runs: Vec::new(),
         };
         NoteEdit { id: None, view, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false }
+    }
+
+    /// Text `text` to write over, its whole selected, as Revit opens a note: no note of a project's, but what a family's text
+    /// is written with on the Family Editor's canvas (`editor/writing.rs`).
+    pub(crate) fn plain(text: &str) -> NoteEdit {
+        let note = Note {
+            view: bimcraft_core::ids::Guid::default(),
+            ceiling: false,
+            at: P2(0.0, 0.0),
+            text: String::new(),
+            type_name: String::new(),
+            size: None,
+            angle: 0.0,
+            leader: None,
+            leader_kind: LeaderKind::Straight,
+            override_format: false,
+            runs: Vec::new(),
+        };
+        let mut e = NoteEdit { id: None, view: 0, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false };
+        e.chars = text.chars().collect();
+        e.formats = vec![Format::default(); e.chars.len()];
+        e.select_all();
+        e
     }
 
     /// Note `id` of `m`, its whole text selected, as Revit opens one.
@@ -125,7 +151,7 @@ impl NoteEdit {
     }
 
     /// The caret put at `to`; with `extend`, the selection's other end stays.
-    fn put(&mut self, to: usize, extend: bool) {
+    pub(crate) fn put(&mut self, to: usize, extend: bool) {
         self.caret = to.min(self.chars.len());
         if !extend {
             self.anchor = self.caret;
@@ -168,7 +194,7 @@ impl NoteEdit {
     }
 
     /// The word at place `i` selected.
-    fn select_word(&mut self, i: usize) {
+    pub(crate) fn select_word(&mut self, i: usize) {
         let word = |c: &char| c.is_alphanumeric() || *c == '_';
         let start = self.chars[..i.min(self.chars.len())].iter().rposition(|c| !word(c)).map_or(0, |p| p + 1);
         let end = self.chars[i.min(self.chars.len())..].iter().position(|c| !word(c)).map_or(self.chars.len(), |p| i + p);
@@ -219,19 +245,24 @@ impl NoteEdit {
             return None;
         }
         let runs = serde_json::to_value(&n.runs).unwrap_or_default();
+        let mut p = json!({"text": n.text, "at": [n.at.0, n.at.1], "type": n.type_name,
+                           "override_format": n.override_format, "runs": runs, "leader_kind": n.leader_kind.name()});
+        if let Some(l) = n.leader {
+            p["leader"] = json!([l.0, l.1]);
+        }
         match self.id {
-            None => Some((
-                "text",
-                json!({"text": n.text, "at": [n.at.0, n.at.1], "view": self.view, "type": n.type_name,
-                       "override_format": n.override_format, "runs": runs}),
-            )),
+            None => {
+                p["view"] = json!(self.view);
+                Some(("text", p))
+            }
             Some(id) => {
                 let was = match m.elements.get(id) {
                     Some(Element::Text(was)) => was,
                     _ => return None,
                 };
                 (*was != n).then(|| {
-                    ("modify", json!({"id": id, "text": n.text, "type": n.type_name, "override_format": n.override_format, "runs": runs}))
+                    p["id"] = json!(id);
+                    ("modify", p)
                 })
             }
         }
@@ -251,7 +282,12 @@ impl BimApp {
     /// A new note opened for writing in view `view` at `at`.
     pub(crate) fn start_note(&mut self, view: Id, at: P2) {
         self.finish_note();
-        self.note_edit = Some(NoteEdit::new(&self.session.model, view, at, self.note_type()));
+        let mut e = NoteEdit::new(&self.session.model, view, at, self.note_type());
+        // A note placed with a leader keeps the kind the Options Bar showed; one without says nothing about a leader.
+        if self.note_leader {
+            e.note.leader_kind = self.note_leader_kind;
+        }
+        self.note_edit = Some(e);
         self.status =
             Status { text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(), error: false };
     }
@@ -430,6 +466,10 @@ impl BimApp {
             .response
             .labelled_by(l.id);
         ui.checkbox(&mut e.note.override_format, t("Override Formatting"));
+        // A note that has a leader may have it run a different way, as Revit's Properties does.
+        if e.note.leader.is_some() {
+            leader_type(ui, &mut e.note.leader_kind);
+        }
         let fmt = e.note.override_format;
         for (which, label, tip) in [
             (Which::Bold, "B", msg!("Bold (Ctrl+B)")),
@@ -456,13 +496,29 @@ impl BimApp {
     }
 }
 
+/// The Options Bar's Leader Type, for a note's leader: Straight, Two Segment or Curved.
+pub(crate) fn leader_type(ui: &mut Ui, kind: &mut LeaderKind) {
+    ui.label(t("Leader Type:"));
+    for (k, label) in
+        [(LeaderKind::Straight, msg!("Straight")), (LeaderKind::TwoSegment, msg!("Two Segment")), (LeaderKind::Curved, msg!("Curved"))]
+    {
+        if ui.selectable_label(*kind == k, t(label)).clicked() {
+            *kind = k;
+        }
+    }
+}
+
 /// Text Type Properties: one text type's font, size, lettering and border, Duplicate, and OK, Cancel and Apply. OK puts
-/// the notes it opened for on the type shown.
+/// the notes it opened for on the type shown. Opened from a family document (`family`), it is the same dialog on that
+/// family's own text types: what it changes is the document's draft, and OK puts the texts and labels it opened for on the
+/// type shown.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextTypeDialog {
     name: String,
     t: TextType,
     elements: Vec<Id>,
+    /// The family document it edits the text types of, and the symbols it opened for, by their place; none, the project's.
+    family: Option<(crate::editor::tabs::DocId, Vec<usize>)>,
     naming: Naming,
     error: Option<String>,
     /// What the font list is narrowed to, typed: a system has hundreds.
@@ -472,7 +528,32 @@ pub(crate) struct TextTypeDialog {
 impl TextTypeDialog {
     pub(crate) fn new(m: &Model, name: String, elements: Vec<Id>) -> TextTypeDialog {
         let t = m.text_types.get(&name).cloned().unwrap_or_default();
-        TextTypeDialog { name, t, elements, naming: Naming::None, error: None, find: String::new() }
+        TextTypeDialog { name, t, elements, family: None, naming: Naming::None, error: None, find: String::new() }
+    }
+
+    /// The dialog on a family document's own text type `name` (of `types`, its draft's), for its symbols `symbols`.
+    pub(crate) fn family(
+        doc: crate::editor::tabs::DocId,
+        types: &std::collections::BTreeMap<String, TextType>,
+        name: String,
+        symbols: Vec<usize>,
+    ) -> TextTypeDialog {
+        let t = types.get(&name).cloned().unwrap_or_default();
+        TextTypeDialog {
+            name,
+            t,
+            elements: Vec::new(),
+            family: Some((doc, symbols)),
+            naming: Naming::None,
+            error: None,
+            find: String::new(),
+        }
+    }
+
+    /// The family document it edits the text types of, if it does.
+    #[cfg(test)]
+    pub(crate) fn family_doc(&self) -> Option<crate::editor::tabs::DocId> {
+        self.family.as_ref().map(|(doc, _)| *doc)
     }
 
     /// What stopped OK, Apply, Duplicate or Rename, if anything did.
@@ -495,60 +576,109 @@ impl BimApp {
     pub(crate) fn text_type_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.text_type_dialog.take() else { return };
         let model = std::sync::Arc::clone(&self.session.model);
-        let names: Vec<String> = model.text_types.keys().cloned().collect();
+        // A family document's own text types; it closes with the document.
+        let family = d.family.clone();
+        let names: Vec<String> = match &family {
+            Some((doc, _)) => match self.family_of(*doc) {
+                Some(ed) => ed.text_types.keys().cloned().collect(),
+                None => return,
+            },
+            None => model.text_types.keys().cloned().collect(),
+        };
         let fonts = text::families();
+        let locked = family.is_none() && model.standard_locked();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let mut duplicate = false;
         let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "text-type", &tf("System Family: {}", &[t("Text")]), &names, &d.name, &mut d.naming, true);
+                if locked {
+                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                }
+                asked = typeprops::head(
+                    ui,
+                    "text-type",
+                    &tf("System Family: {}", &[t("Text")]),
+                    &names,
+                    &d.name,
+                    &mut d.naming,
+                    !locked,
+                    !locked,
+                );
                 let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "text-type", below, |tb| {
-                    // As Revit's: how it's drawn, then its lettering.
-                    tb.group("Graphics");
-                    tb.color(t("Color"), &mut d.t.color);
-                    tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
-                    tb.check(t("Show Border"), &mut d.t.border);
-                    tb.drag(
-                        t("Leader/Border Offset"),
-                        DragValue::new(&mut d.t.border_offset).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
-                    );
-                    tb.group("Text");
-                    let font = &mut d.t.font;
-                    let find = &mut d.find;
-                    tb.row(t("Text Font"), |ui, l| {
-                        ComboBox::from_id_salt("text-type-font")
-                            .selected_text(font.as_str())
-                            .width(ui.available_width())
-                            .height(320.0)
-                            .show_ui(ui, |ui| {
-                                ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
-                                let find = find.trim().to_lowercase();
-                                for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
-                                    ui.selectable_value(font, f.clone(), f);
-                                }
-                            })
-                            .response
-                            .labelled_by(l)
+                ui.add_enabled_ui(!locked, |ui| {
+                    typeprops::table(ui, "text-type", below, |tb| {
+                        // As Revit's: how it's drawn, then its lettering.
+                        tb.group("Graphics");
+                        tb.color(t("Color"), &mut d.t.color);
+                        tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                        tb.check(t("Show Border"), &mut d.t.border);
+                        tb.drag(
+                            t("Leader/Border Offset"),
+                            DragValue::new(&mut d.t.border_offset).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
+                        );
+                        tb.group("Text");
+                        let font = &mut d.t.font;
+                        let find = &mut d.find;
+                        tb.row(t("Text Font"), |ui, l| {
+                            ComboBox::from_id_salt("text-type-font")
+                                .selected_text(font.as_str())
+                                .width(ui.available_width())
+                                .height(320.0)
+                                .show_ui(ui, |ui| {
+                                    ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
+                                    let find = find.trim().to_lowercase();
+                                    for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
+                                        ui.selectable_value(font, f.clone(), f);
+                                    }
+                                })
+                                .response
+                                .labelled_by(l)
+                        });
+                        // What letters it on this system, where that is another font.
+                        let drawn = text::resolve(&d.t.font, false, false);
+                        if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
+                            tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
+                        }
+                        tb.drag(t("Text Size"), DragValue::new(&mut d.t.size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"));
+                        tb.check(t("Bold"), &mut d.t.bold);
+                        tb.check(t("Italic"), &mut d.t.italic);
+                        tb.check(t("Underline"), &mut d.t.underline);
+                        tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
                     });
-                    // What letters it on this system, where that is another font.
-                    let drawn = text::resolve(&d.t.font, false, false);
-                    if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
-                        tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
-                    }
-                    tb.drag(t("Text Size"), DragValue::new(&mut d.t.size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"));
-                    tb.check(t("Bold"), &mut d.t.bold);
-                    tb.check(t("Italic"), &mut d.t.italic);
-                    tb.check(t("Underline"), &mut d.t.underline);
-                    tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
             crate::popup::footer(ui, |ui| {
+                if locked {
+                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                }
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
+        if let Some((doc, symbols)) = family {
+            if !(cancel || r.should_close()) {
+                self.family_text_type(&mut d, doc, &symbols, asked, ok, apply);
+            }
+            let open = !(cancel || r.should_close() || (ok && d.error.is_none()));
+            if let Some(ed) = self.family_of_mut(doc) {
+                ed.text_type_open = open;
+            }
+            if open {
+                self.text_type_dialog = Some(d);
+            }
+            return;
+        }
         if cancel || r.should_close() {
             return;
+        }
+        if duplicate {
+            let p = crate::standards::duplicate_params(&self.session.model);
+            if self.exec("custom_standard", &p).is_ok() {
+                d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&self.session.model, d.name.clone(), Vec::new()) };
+            } else {
+                d.error = Some(self.status.text.clone());
+            }
         }
         match asked {
             Some(Head::Switch(name)) => d = TextTypeDialog { elements: d.elements, ..TextTypeDialog::new(&model, name, Vec::new()) },
@@ -589,6 +719,71 @@ impl BimApp {
             }
         }
         self.text_type_dialog = Some(d);
+    }
+}
+
+impl BimApp {
+    /// What Text Type Properties asked of family document `doc`'s own text types: shown, duplicated or renamed (`asked`),
+    /// applied (`apply`), or applied and its `symbols` put on the type shown (`ok`). A change is the draft's, made a step
+    /// of its history when the document's next frame sees it.
+    fn family_text_type(
+        &mut self,
+        d: &mut TextTypeDialog,
+        doc: crate::editor::tabs::DocId,
+        symbols: &[usize],
+        asked: Option<Head>,
+        ok: bool,
+        apply: bool,
+    ) {
+        let Some(ed) = self.family_of_mut(doc) else { return };
+        let free = |ed: &crate::editor::FamilyEditor, name: &str| -> Result<String, String> {
+            let name = name.trim();
+            if name.is_empty() || name.chars().count() > bimcraft_core::model::MAX_TEXT {
+                return Err(t("A text type needs a name").to_string());
+            }
+            if ed.text_types.contains_key(name) {
+                return Err(tf("There is a text type `{}` already", &[name]));
+            }
+            Ok(name.to_string())
+        };
+        match asked {
+            Some(Head::Switch(name)) => {
+                let typed = ed.text_types.get(&name).cloned().unwrap_or_default();
+                (d.name, d.t, d.error) = (name, typed, None);
+            }
+            // The copy takes what is typed; the one it was copied from stays as it was.
+            Some(Head::Duplicate(name)) => match free(ed, &name) {
+                Ok(name) => {
+                    ed.text_types.insert(name.clone(), d.t.clone());
+                    (d.name, d.error) = (name, None);
+                }
+                Err(e) => d.error = Some(e),
+            },
+            Some(Head::Rename(to)) => match free(ed, &to) {
+                Ok(to) => {
+                    let was = std::mem::replace(&mut d.name, to.clone());
+                    if let Some(typed) = ed.text_types.remove(&was) {
+                        ed.text_types.insert(to.clone(), typed);
+                    }
+                    ed.rename_text_type(&was, &to);
+                    d.error = None;
+                }
+                Err(e) => d.error = Some(e),
+            },
+            None => {}
+        }
+        if ok || apply {
+            if let Err(e) = d.t.check_who(&tf("Text type `{}`", &[&d.name])) {
+                d.error = Some(e);
+                return;
+            }
+            ed.text_types.insert(d.name.clone(), d.t.clone());
+            if ok {
+                ed.put_on_text_type(symbols, &d.name);
+            }
+            ed.sized_by_text_types();
+            d.error = None;
+        }
     }
 }
 

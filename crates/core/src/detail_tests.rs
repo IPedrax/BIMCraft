@@ -33,6 +33,7 @@ fn with_group(members: usize) -> Session {
         guid: Guid::default(),
         element: Element::DetailLine(DetailLine {
             view: Guid::default(),
+            ceiling: false,
             curve: Curve::line(P2(i as f64, 0.0), P2(i as f64, 5.0)),
             style: "Thin Lines".into(),
             insulation: None,
@@ -41,7 +42,7 @@ fn with_group(members: usize) -> Session {
             revision: None,
         }),
     };
-    s.model_mut().detail_groups.insert("G".into(), GroupType { members: (0..members).map(line).collect() });
+    s.model_mut().detail_groups.insert("G".into(), GroupType { members: (0..members).map(line).collect(), ..Default::default() });
     s.model_mut().sync_library();
     s
 }
@@ -293,7 +294,8 @@ fn a_line_style_a_group_member_or_a_region_uses_is_kept_and_the_error_says_which
     let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0], "style": "Thick"})));
     run(&mut s, "create_group", json!({"ids": [a], "name": "Section Mark"}));
     let e = err(&mut s, "line_style", json!({"name": "Thick", "delete": true}));
-    assert!(e.contains("detail group `Section Mark` has a member drawn in `Thick`"), "{e}");
+    // The group's member is an element of its own now, and named as one.
+    assert!(e.contains(&format!("detail line {a} is drawn in `Thick`")), "{e}");
     // A region of the project, bounded in a style.
     let sq = json!([[[0, 0], [1000, 0]], [[1000, 0], [1000, 1000]], [[1000, 1000], [0, 1000]], [[0, 1000], [0, 0]]]);
     let r = id_of(&run(&mut s, "filled_region", json!({"sketch": sq, "line_style": "Edge"})));
@@ -302,7 +304,7 @@ fn a_line_style_a_group_member_or_a_region_uses_is_kept_and_the_error_says_which
     // In a group, the region's style is named with the group too.
     run(&mut s, "create_group", json!({"ids": [r], "name": "Boxes"}));
     let e = err(&mut s, "line_style", json!({"name": "Edge", "delete": true}));
-    assert!(e.contains("detail group `Boxes` has a member drawn in `Edge`"), "{e}");
+    assert!(e.contains(&format!("filled region {r} is bounded in `Edge`")), "{e}");
     // A style nothing uses is deleted as ever.
     run(&mut s, "line_style", json!({"name": "Overhead Lines", "delete": true}));
 }
@@ -314,9 +316,8 @@ fn a_mirrored_group_turns_its_notes_with_it_and_keeps_them_readable() {
     let note = id_of(&run(&mut s, "text", json!({"text": "Fix", "at": [0, 0], "angle": 30})));
     run(&mut s, "create_group", json!({"ids": [note], "name": "Note"}));
     let angle = |s: &Session, turn: f64, mirrored: bool| {
-        let g =
-            crate::groups::DetailGroup { view: s.model.guid(100000), type_name: "Note".into(), at: P2(0.0, 0.0), angle: turn, mirrored };
-        match crate::groups::placed(&s.model, &g).first() {
+        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored };
+        match crate::groups::placed_type(&s.model, "Note", s.model.guid(100000), p).first() {
             Some(Element::Text(n)) => n.angle,
             e => panic!("{e:?}"),
         }
@@ -452,6 +453,16 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     // Aligned again from there it stays; a floor takes it the same way; and what can't be aligned says why.
     assert_eq!(s.model.align_pattern(region, reference, after), Ok(to));
     assert_eq!(s.model.align_pattern(floor, reference, line), Ok(P2(50.0, 0.0)));
+    // A toposolid takes it the same way, and its pattern frame goes with it when it moves and turns.
+    let topo = id_of(&run(&mut s, "toposolid", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]})));
+    assert_eq!(s.model.align_pattern(topo, reference, line), Ok(P2(50.0, 0.0)));
+    run(&mut s, "modify", json!({"id": topo, "pattern_origin": [50, 0], "pattern_angle": 45}));
+    run(&mut s, "move", json!({"ids": [topo], "by": [1000, 500]}));
+    let e = crate::element_json(&s.model, topo);
+    assert_eq!((e["pattern_origin"].clone(), e["pattern_angle"].clone()), (json!([1050.0, 500.0]), json!(45.0)), "{e}");
+    run(&mut s, "rotate", json!({"ids": [topo], "about": [0, 0], "angle": 90}));
+    let e = crate::element_json(&s.model, topo);
+    assert_eq!((e["pattern_origin"].clone(), e["pattern_angle"].clone()), (json!([-500.0, 1050.0]), json!(135.0)), "{e}");
     let e = s.model.align_pattern(region, (P2(0.0, 0.0), P2(1000.0, 0.0)), line).unwrap_err();
     assert!(e.contains("parallel"), "{e}");
     let e = s.model.align_pattern(region, (P2(5.0, 5.0), P2(5.0, 5.0)), line).unwrap_err();
@@ -723,4 +734,73 @@ fn the_sweeps_detailing_payloads_use_real_keys_and_the_base_holds_something_for_
     ];
     let missing: Vec<&str> = added.into_iter().filter(|c| !accepted.contains(c)).collect();
     assert!(missing.is_empty(), "no payload is accepted by {missing:?}");
+}
+
+#[test]
+fn a_detail_view_is_a_fragment_of_its_parent() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+    let level = s.model.levels()[0].0;
+    let made = run(
+        &mut s,
+        "detail_view",
+        json!({"parent": "Level 1", "region": [[0, 0], [2000, 1500]], "scale": 5, "name": "Corner", "number": "У-01"}),
+    );
+    let id = id_of(&made);
+    let Some(Element::DetailView(v)) = s.model.elements.get(id) else { panic!("no detail view {id}") };
+    assert_eq!(v.scale, 5.0);
+    assert_eq!(v.parent, s.model.guid(level));
+    assert_eq!(v.name, "У-01 Corner");
+    // It shows its fragment: the crop of a detail of a plan is its region.
+    assert_eq!(s.model.shown_crop(id), Some([P2(0.0, 0.0), P2(2000.0, 1500.0)]));
+    let listing = run(&mut s, "elements", json!({"category": "detail"}));
+    assert_eq!(listing["elements"][0]["kind"], "detail");
+    assert_eq!(listing["elements"][0]["parent_id"], json!(level));
+    assert_eq!(listing["elements"][0]["scale"], json!(5.0));
+}
+
+#[test]
+fn a_detail_marker_appears_on_its_parent_and_annotation_stays_in_the_model() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+    let level = s.model.levels()[0].0;
+    let made = run(
+        &mut s,
+        "detail_view",
+        json!({"parent": "Level 1", "region": [[0, 0], [2000, 1500]], "scale": 5, "name": "Corner", "number": "У-01"}),
+    );
+    let detail = id_of(&made);
+    let note = run(&mut s, "text", json!({"view": "У-01 Corner", "at": [1000, 800], "text": "Corner board"}));
+    let note = id_of(&note);
+    // The callout is drawn on the parent, owned by the detail so a click picks the detail.
+    let plan = crate::render::plan(&s.model, level, 800, 600);
+    assert!(plan.owners.contains(&Some(detail)), "the parent draws no callout for its detail");
+    // Moving the fragment moves the marker; the note is in the parent's coordinates and stays where it was.
+    run(&mut s, "modify", json!({"id": detail, "region": [[500, 500], [2500, 2000]]}));
+    let Some(Element::DetailView(v)) = s.model.elements.get(detail) else { panic!("no detail view {detail}") };
+    assert_eq!(v.region, [P2(500.0, 500.0), P2(2500.0, 2000.0)]);
+    let Some(Element::Text(n)) = s.model.elements.get(note) else { panic!("no note {note}") };
+    assert_eq!(n.at, P2(1000.0, 800.0));
+    let moved = crate::render::plan(&s.model, level, 800, 600);
+    assert!(moved.owners.contains(&Some(detail)), "the callout goes with the fragment");
+}
+
+#[test]
+fn a_detail_of_a_section_is_cut_from_the_parent_line() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+    let cut = run(&mut s, "section", json!({"start": [0, 3000], "end": [8000, 3000], "name": "Cut A"}));
+    let cut = id_of(&cut);
+    let made = run(
+        &mut s,
+        "detail_view",
+        json!({"parent": "Cut A", "region": [[1000, 0], [3000, 2500]], "scale": 10, "name": "Footing", "number": "У-02"}),
+    );
+    let detail = id_of(&made);
+    let geometry = s.model.section_geometry(detail).unwrap_or_else(|| panic!("no section for detail {detail}"));
+    assert_eq!(geometry.start, P2(1000.0, 3000.0));
+    assert_eq!(geometry.end, P2(3000.0, 3000.0));
+    assert_eq!(geometry.crop, Some([0.0, 2500.0]));
+    assert!(s.model.section(cut).is_some());
+    assert!(s.model.section(detail).is_none());
 }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Parameters</title>
+<g transform="translate(-0.25 -0.25) scale(1.3542)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.9" y="3.8" width="18.2" height="16.4" rx="1.3" fill="#f4f4f2"/>
+<g transform="translate(2 2) scale(.83)">
+<path d="M4 6h16 M4 12h16 M4 18h16" fill="none"/>
+<rect x="6" y="4" width="3.7" height="4" rx="0.9" fill="#f4f4f2"/>
+<rect x="14" y="10" width="3.7" height="4" rx="0.9" fill="#f4f4f2"/>
+<rect x="8" y="16" width="3.7" height="4" rx="0.9" fill="#f4f4f2"/>
+</g>
+</g>
+</g>
+</svg>
