@@ -244,6 +244,34 @@ pub(super) struct Norm {
 
 /// The most notes one host gets.
 pub(super) const MAX_NOTES: usize = 24;
+
+/// What a check says of one host: its notes, on what it found off, and apart from them what it couldn't check and why
+/// ("spacing's dg term (no aggregate)"), which a dialog shows without staying open for it.
+#[derive(Debug, Default)]
+pub struct Said {
+    pub notes: Vec<String>,
+    pub not_checked: Vec<String>,
+}
+
+impl Said {
+    /// A note on what the check found.
+    pub(super) fn push(&mut self, note: String) {
+        self.notes.push(note);
+    }
+
+    /// What wasn't checked, as `what (why)`, said once.
+    pub(super) fn skip(&mut self, what: String) {
+        if !self.not_checked.contains(&what) {
+            self.not_checked.push(what);
+        }
+    }
+
+    fn done(mut self) -> Self {
+        self.notes.truncate(MAX_NOTES);
+        self.not_checked.truncate(MAX_NOTES);
+        self
+    }
+}
 /// Slack for comparing a figure with a limit: the limits are exact, so a bar of 4 mm is under 5.
 pub(super) const EPS: f64 = 1e-6;
 
@@ -301,7 +329,7 @@ impl Norm {
 
     /// The nominal cover, mm, for the class and the kind of member: the code's for the class, if one was told, and its
     /// least on the ground for a member cast there; looked up in its table or computed for the bars, as the code says.
-    fn cover(&self, kind: &str, ground: bool, cv: &Cover, bars: &[Bar], notes: &mut Vec<String>) {
+    fn cover(&self, kind: &str, ground: bool, cv: &Cover, bars: &[Bar], notes: &mut Said) {
         let r = &self.rules;
         if r.cover.as_ref().is_some_and(|c| c.method == CoverMethod::Computed) {
             return self.cover_computed(kind, ground, cv, bars, notes);
@@ -333,9 +361,9 @@ impl Norm {
     }
 
     /// A beam `len` long, `w` wide and `h` deep, its bars `bars` in the frame `f`.
-    pub(super) fn beam(&self, (len, w, h): (f64, f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
+    pub(super) fn beam(&self, (len, w, h): (f64, f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
         let r = &self.rules.beam;
-        let mut notes = Vec::new();
+        let mut notes = Said::default();
         self.cover("beam", false, cv, bars, &mut notes);
         let ac = w * h;
         let (all, tension) = (steel(bars, &["bottom", "bent", "top", "skin"]), steel(bars, &["bottom", "bent"]));
@@ -362,11 +390,11 @@ impl Norm {
         let d = h - cv.bottom - dst - dl / 2.0;
         let needs = (r.ratio_min_fctm.is_some() && tension > 0.0) || (r.stirrup_ratio_sqrt_fck.is_some() && dst > 0.0);
         if needs && self.strengths().is_none() {
-            notes.push(format!("{ratio}: the least steel, and the stirrups' least ratio, need `fck` and `fyk`, and weren't checked"));
+            notes.skip("least steel and stirrup ratio (no fck, fyk)".into());
         }
         match (r.ratio_min_fck_max, self.fck) {
             (Some(top), Some(c)) if c > top && tension > 0.0 => {
-                notes.push(format!("{ratio}: the minimum steel for C{c} isn't in the code's rules here: only up to C{top} is"));
+                notes.skip(format!("least steel for C{c} (the code's rules go up to C{top})"));
             }
             _ if tension > 0.0 => match (r.ratio_min_fctm, self.strengths()) {
                 (Some(k), Some((c, y))) => {
@@ -454,14 +482,13 @@ impl Norm {
         self.spacing(vec![("bottom", row(&["bottom", "bent"])), ("top", row(&["top"]))], Vec::new(), &mut notes);
         let side = cv.sides + thickest(bars, &["stirrup"]);
         self.ends("beam", (f, len, h), bars, &["bottom", "top", "bent"], side, false, &mut notes);
-        notes.truncate(MAX_NOTES);
-        notes
+        notes.done()
     }
 
     /// A column `len` long and `w` by `d` (`w` across when `round`), its bars `bars` in the frame `f`.
-    pub(super) fn column(&self, (len, w, d): (f64, f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
+    pub(super) fn column(&self, (len, w, d): (f64, f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
         let r = &self.rules.column;
-        let mut notes = Vec::new();
+        let mut notes = Said::default();
         self.cover("column", false, cv, bars, &mut notes);
         let least = if round { w } else { w.min(d) };
         let (dl, thin, n) = (thickest(bars, &["bars"]), thinnest(bars, &["bars"]), on(bars, &["bars"]).count());
@@ -542,15 +569,14 @@ impl Norm {
         self.spacing(Vec::new(), spots, &mut notes);
         let side = cv.sides + thickest(bars, &["stirrup"]);
         self.ends("column", (f, len, 0.0), bars, &["bars"], side, true, &mut notes);
-        notes.truncate(MAX_NOTES);
-        notes
+        notes.done()
     }
 
     /// A floor `thick` mm thick.
-    pub(super) fn floor(&self, thick: f64, cv: &Cover, bars: &[Bar]) -> Vec<String> {
+    pub(super) fn floor(&self, thick: f64, cv: &Cover, bars: &[Bar]) -> Said {
         let r = &self.rules.floor;
         let cite = self.cite("floor");
-        let mut notes = Vec::new();
+        let mut notes = Said::default();
         self.cover("floor", false, cv, bars, &mut notes);
         let dl = bars.iter().map(|b| b.diameter).fold(0.0, f64::max);
         if let Some(k) = r.bar_thickness_ratio
@@ -572,19 +598,17 @@ impl Norm {
             }
         }
         self.spacing(rows, Vec::new(), &mut notes);
-        notes.truncate(MAX_NOTES);
-        notes
+        notes.done()
     }
 
     /// A footing, cast on the ground: its cover and the clear distance between its bars, its frame `f`.
-    pub(super) fn footing(&self, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
-        let mut notes = Vec::new();
+    pub(super) fn footing(&self, cv: &Cover, f: &Frame, bars: &[Bar]) -> Said {
+        let mut notes = Said::default();
         self.cover("footing", true, cv, bars, &mut notes);
         let row = |layer: &str, axis| -> Row {
             on(bars, &[layer]).filter_map(|b| b.path.get(b.path.len() / 2).map(|p| (along(f, axis, *p), b.diameter))).collect()
         };
         self.spacing(vec![("mesh x", row("mesh x", f.b)), ("mesh y", row("mesh y", f.a))], Vec::new(), &mut notes);
-        notes.truncate(MAX_NOTES);
-        notes
+        notes.done()
     }
 }

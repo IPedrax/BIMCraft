@@ -16,7 +16,7 @@ use crate::walls::Plane;
 
 pub mod detailing;
 pub mod norm;
-use norm::{ConcreteRules, Norm};
+use norm::{ConcreteRules, Norm, Said};
 
 /// A bar to make: on `layer` of its host's, `diameter` mm thick, of steel `grade`, along `path` (mm, over the host's level).
 pub struct Bar {
@@ -487,10 +487,12 @@ impl Out {
     }
 }
 
-/// What a command makes for `host`: the bars, in the host's level, and the notes of the standard it was told to check against.
+/// What a command makes for `host`: the bars, in the host's level, the notes of the standard it was told to check against,
+/// and what that check couldn't check, and why.
 pub struct Made {
     pub bars: Vec<Bar>,
     pub notes: Vec<String>,
+    pub not_checked: Vec<String>,
 }
 
 /// A standard's name as `check` compares it: its letters and digits, in lower case, so `nbr6118:2014` is NBR 6118's.
@@ -599,31 +601,31 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
     let check = norm(&mut a, m)?;
     let cv = cover(a.take("cover")?, own)?;
     let x = Common { cover: cv, grade, grade_stirrup, clearance };
-    let (bars, notes) = match host {
+    let (bars, said): (_, Said) = match host {
         Element::Beam(_) => {
             let b = beam_frame(m, host).ok_or("reinforce: the beam has no type")?;
             if b.round {
                 return Err("reinforce: a round beam isn't reinforced yet; a rectangular one is".into());
             }
             let bars = beam(&b.frame, b.length, (b.width, b.depth), &x, a)?;
-            let notes = check.map(|n| n.beam((b.length, b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.beam((b.length, b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Column(col) | Element::StructuralColumn(col) => {
             let t = m.column_type(host).ok_or("reinforce: the column has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = column_frame(m, col, bottom);
             let bars = column(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let notes = check.map(|n| n.column((top - bottom, t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.column((top - bottom, t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Footing(col) => {
             let t = m.column_type(host).ok_or("reinforce: the footing has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let notes = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
@@ -640,8 +642,8 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 };
                 let top = Plane { z: under.z + v.below, ..under };
                 let bars = slab(fl, &top, m.elevation(fl.level), v.below, &x, a)?;
-                let notes = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
-                return Ok(Made { bars, notes });
+                let said = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
+                return Ok(Made { bars, notes: said.notes, not_checked: said.not_checked });
             }
             // Its thickness is square to its top, which may slope; the cover and the bars are measured from it.
             let thick = m.types.floor.get(&fl.type_name).map_or(0.0, |t| t.thickness);
@@ -649,12 +651,12 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 return Err("reinforce: the floor's type has no thickness".into());
             }
             let bars = slab(fl, &m.floor_top(fl), m.elevation(fl.level), thick, &x, a)?;
-            let notes = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
+            (bars, said)
         }
         other => return Err(format!("reinforce: a {} can't be armed: a beam, a column, a footing or a floor can", other.category())),
     };
-    Ok(Made { bars, notes })
+    Ok(Made { bars, notes: said.notes, not_checked: said.not_checked })
 }
 
 fn beam(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {

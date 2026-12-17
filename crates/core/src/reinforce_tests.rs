@@ -39,9 +39,9 @@ fn on(s: &Session, host: u64, layer: &str) -> Vec<Value> {
         .collect()
 }
 
-/// What a check found, without its notes on the rules the code hasn't (NBR 6118's has no detailing rules yet).
+/// What a check found: its notes, what it couldn't check being apart (`not_checked`).
 fn findings(r: &Value) -> Value {
-    r["notes"].as_array().unwrap().iter().filter(|n| !n.as_str().unwrap().contains("the code here has no")).cloned().collect()
+    r["notes"].clone()
 }
 
 fn near(a: &Value, b: f64) -> bool {
@@ -1314,10 +1314,13 @@ fn an_eurocode_check_of_a_beam_names_clauses_of_en_1992_1_1_and_changes_nothing_
     // One bar of 8 mm below is under the least steel, 0.26 fctm / fyk of b d (123 mm2, for C25 and a d of 462).
     let text = notes(&mut s, json!({"exposure": "XC1", "fck": 25, "fyk": 500, "bottom": {"count": 1, "diameter": 8}})).to_string();
     assert!(text.contains("9.2.1.1") && text.contains("least"), "{text}");
-    // Without `fck` and `fyk` the two limits that need them are named as not checked, once.
-    let text = notes(&mut s, json!({"exposure": "XC1"})).to_string();
-    assert_eq!(text.matches("9.2.1.1").count(), 1, "{text}");
-    assert!(text.contains("fck") && text.contains("fyk"), "{text}");
+    // Without `fck` and `fyk` the two limits that need them are named as not checked, once, apart from the notes.
+    let r = run(&mut s, "reinforce", en(&arm, json!({"exposure": "XC1"})));
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["least steel and stirrup ratio (no fck, fyk)"]), "{r}");
+    // With them there is nothing it couldn't check.
+    let r = run(&mut s, "reinforce", en(&arm, json!({"exposure": "XC1", "fck": 25, "fyk": 500})));
+    assert_eq!(r["not_checked"], json!([]), "{r}");
     // Without `exposure` the cover is not asked about.
     let text = notes(&mut s, json!({"fck": 25, "fyk": 500})).to_string();
     assert!(!text.contains("4.4.1.2"), "{text}");
@@ -1484,20 +1487,22 @@ fn the_clear_distance_between_bars_is_checked_against_the_bar_and_the_aggregate(
         "host": host, "cover": 25, "bottom": {"count": 4, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150},
         "exposure": "XC1", "fck": 25, "fyk": 500
     });
-    let notes = |s: &mut Session, g: Option<f64>| {
+    let reply = |s: &mut Session, g: Option<f64>| {
         let mut p = en(&arm, json!({}));
         match g {
             Some(g) => p["aggregate"] = json!(g),
             None => _ = p.as_object_mut().unwrap().remove("aggregate"),
         }
-        run(s, "reinforce", p)["notes"].to_string()
+        run(s, "reinforce", p)
     };
+    let notes = |s: &mut Session, g: Option<f64>| reply(s, g)["notes"].to_string();
     assert_eq!(notes(&mut s, Some(16.0)), "[]");
     let text = notes(&mut s, Some(22.0));
     assert!(text.contains("EN 1992-1-1 8.2") && text.contains("25.3 mm clear") && text.contains("27.0 mm least"), "{text}");
-    // Without the aggregate the rest is checked, and the note says what wasn't.
-    let text = notes(&mut s, None);
-    assert!(text.contains("give `aggregate`") && !text.contains("25.3 mm clear"), "{text}");
+    // Without the aggregate the rest is checked, and the reply names what wasn't, apart from the notes.
+    let r = reply(&mut s, None);
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["spacing's dg term (no aggregate)"]), "{r}");
     assert!(fails(&mut s, "reinforce", en(&arm, json!({"aggregate": 0}))).contains("aggregate"));
 }
 
@@ -1538,8 +1543,9 @@ fn bars_run_past_a_beams_end_are_checked_for_their_anchorage() {
         p.as_object_mut().unwrap().remove("fck");
         p
     };
-    let text = run(&mut s, "reinforce", p)["notes"].to_string();
-    assert_eq!(text.matches("needs `fck` and `fyk`").count(), 1, "{text}");
+    let r = run(&mut s, "reinforce", p);
+    assert!(!r["notes"].to_string().contains("fck"), "{r}");
+    assert_eq!(r["not_checked"].to_string().matches("anchorage (no fck, fyk)").count(), 1, "{r}");
 }
 
 /// A column's bars run past its top lap there with the bars above, all at one section: l0 = α6 lb,rqd, α6 = 1.5 (EN 1992-1-1
@@ -1564,7 +1570,8 @@ fn a_columns_bars_past_its_top_are_checked_as_a_lap_and_past_its_base_as_an_anch
     assert!(text.contains("EN 1992-1-1 8.8") && text.contains("over the 32 mm"), "{text}");
 }
 
-/// A code without a section of the detailing rules skips its check and says so: NBR 6118's has none yet.
+/// A code without a section of the detailing rules skips its check and says so in `not_checked`, not in the notes, which
+/// hold a dialog open: NBR 6118's has none yet.
 #[test]
 fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
     let mut s = Session::new();
@@ -1573,10 +1580,17 @@ fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
         "host": host, "cover": 30, "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500,
         "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300, "end": 300}
     });
-    let r = run(&mut s, "reinforce", arm);
-    let text = r["notes"].to_string();
-    assert!(text.contains("no `spacing` rules") && text.contains("no `bond` and `anchorage` rules"), "{text}");
+    let r = run(&mut s, "reinforce", arm.clone());
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["spacing (no `spacing` rules)", "anchorage (no `bond` and `anchorage` rules)"]), "{r}");
     assert_eq!(findings(&r), json!([]), "{r}");
+    // Two hosts alike name what they skip once.
+    let other = beam(&mut s);
+    let mut both = arm;
+    both.as_object_mut().unwrap().remove("host");
+    both["hosts"] = json!([host, other]);
+    let r = run(&mut s, "reinforce", both);
+    assert_eq!(r["not_checked"].as_array().map(Vec::len), Some(2), "{r}");
 }
 
 /// The library pins EN 1992-1-1:2004, and Romania's National Annex is an amendment over it that holds only what it changes:
