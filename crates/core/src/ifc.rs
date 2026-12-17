@@ -2028,9 +2028,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         let brep = w.polyhedron(&solid, m.elevation(t.level));
                         w.solid(&[brep], &[])
                     }
+                    // With sub-divisions, its slabs: each its own rise, a host's thinner under a sub-division.
                     None => {
-                        let faces: Vec<Vec<P3>> = m.toposolid_slabs(t).into_iter().map(|(face, _)| face).collect();
-                        w.breps(&faces, m.elevation(t.level), thickness)
+                        let base = m.elevation(t.level);
+                        let breps: Vec<u64> = m.toposolid_slabs(t).iter().map(|(face, rise)| w.brep(face, base, *rise)).collect();
+                        w.solid(&breps, &[])
                     }
                 };
                 let ent = w.add(format!(
