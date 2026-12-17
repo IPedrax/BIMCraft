@@ -1495,7 +1495,7 @@ impl BimApp {
                 true
             }
             Err(e) => {
-                self.status = Status { text: e.clone(), error: true };
+                self.status = Status { text: e.clone(), error: true, folders: Vec::new() };
                 *error = Some(e);
                 false
             }
@@ -2620,6 +2620,13 @@ impl BimApp {
             Subject::Element(id) => matches!(model.elements.get(id), Some(Element::View3D(v)) if v.camera.is_some()),
             _ => false,
         };
+        // A shared nested instance (T6b): what it is and what it is part of, read only, as it is worked out from its host.
+        if let Subject::Element(id) = subject
+            && let Some(Element::Nested(n)) = model.elements.get(id)
+        {
+            nested_instance(ui, &model, n);
+            return;
+        }
         let active_3d = self.active_3d();
         // A group's member, Tab-selected outside Edit Group of it, is its group type's: only its values of the parameters that
         // vary by group instance change here, the rest greyed.
@@ -3039,7 +3046,7 @@ impl BimApp {
                     }
                     self.status = Status::default();
                 }
-                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true },
+                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true, folders: Vec::new() },
             }
         }
     }
@@ -3106,6 +3113,7 @@ impl BimApp {
                 self.status = Status {
                     text: tf("Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits.", &[&max.to_string()]),
                     error: true,
+                    folders: Vec::new(),
                 };
             }
         }
@@ -3139,7 +3147,8 @@ impl BimApp {
         });
         let face_changed = core != p.face.is_core();
         if face_changed && core && bimcraft_core::walls::core_faces(&m, w).is_none() {
-            self.status = Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true };
+            self.status =
+                Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true, folders: Vec::new() };
             return;
         }
         let offset = match typed {
@@ -3148,7 +3157,7 @@ impl BimApp {
             None => Some(p.offset),
         };
         let Some(offset) = offset else {
-            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true };
+            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
             return;
         };
         if !face_changed && (offset - p.offset).abs() <= f64::EPSILON {
@@ -3766,6 +3775,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3783,6 +3793,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3896,7 +3907,7 @@ impl BimApp {
                 }
                 self.run("modify", p);
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -3904,7 +3915,11 @@ impl BimApp {
     pub(crate) fn roof_slope_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.roof_slope_dialog.take() else { return };
         if !Arc::ptr_eq(&d.before, &self.session.model) {
-            self.status = Status { text: t("The project changed; enter the roof slope again to review its effect.").into(), error: true };
+            self.status = Status {
+                text: t("The project changed; enter the roof slope again to review its effect.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
@@ -4109,7 +4124,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some(p) = change {
             self.run("modify", p);
         }
@@ -4183,7 +4198,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "path": path}));
         }
@@ -4362,7 +4377,7 @@ impl BimApp {
             ui.end_row();
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "landings": landings}));
         }
@@ -4480,8 +4495,12 @@ impl BimApp {
                 _ if p.formula.is_some() || p.reporting => {
                     ui.label(RichText::new(shown(kind, &val, fmt)).color(pal().muted));
                 }
+                // A family and a type it nests, read only: `Family : Type`.
                 Holds::FamilyType => {
-                    ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
+                    let said = serde_json::from_value::<bimcraft_core::family::Val>(val.clone())
+                        .map(|v| bimcraft_core::family::said_choice(&v))
+                        .unwrap_or_default();
+                    ui.label(RichText::new(said).color(pal().muted));
                 }
                 Holds::Text | Holds::Url => {
                     if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "") {
@@ -4518,7 +4537,7 @@ impl BimApp {
             Some((key, Ok(val))) => {
                 self.run("modify", json!({"ids": ids, "params": {key: val}}));
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -4569,7 +4588,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("mains", json!(""))),
                         Ok(a) => change = Some(("mains", json!(a))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4581,8 +4604,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("slots", json!(""))),
                         Ok(n) => change = Some(("slots", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4641,7 +4667,11 @@ impl BimApp {
                     match typed.trim().parse::<u32>() {
                         Ok(n) => change = Some(("number", json!(n))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4656,7 +4686,11 @@ impl BimApp {
                     match number(&typed.replace(',', ".")) {
                         Some(a) => change = Some(("rating", json!(a))),
                         None => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4666,8 +4700,11 @@ impl BimApp {
                     match typed.trim().parse::<u8>() {
                         Ok(n) => change = Some(("poles", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4687,7 +4724,13 @@ impl BimApp {
                 if let Some(typed) = self.field(ui, id, "demand_factor", text(&json!(c.demand_factor)), label.id, "") {
                     match number(&typed.replace(',', ".")) {
                         Some(f) => change = Some(("demand_factor", json!(f))),
-                        None => self.status = Status { text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]), error: true },
+                        None => {
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();
@@ -4804,7 +4847,7 @@ impl BimApp {
                 Some((name, Ok(v))) => {
                     self.run("modify", json!({"ids": ids, "params": {name: v}}));
                 }
-                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true },
+                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true, folders: Vec::new() },
                 None => {}
             }
         }
@@ -5540,6 +5583,7 @@ impl FamilyDialog {
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
                     Some(Val::Number(x)) => format!("{}", (x * 1e6).round() / 1e6),
                     Some(Val::Text(t)) => t.clone(),
+                    Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
                     None => String::new(),
                 };
                 f.parameters
@@ -5882,7 +5926,7 @@ impl BimApp {
                                     f.value = v;
                                     edited = true;
                                 }
-                                Err(e) => self.status = Status { text: e, error: true },
+                                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                             }
                         }
                     }
@@ -6372,4 +6416,33 @@ mod roof_angle_tests {
         }
         assert_eq!(roof_pitch("0°"), Some(0.0));
     }
+}
+
+/// A shared nested instance's Properties (T6b): its family, its type and the component it is part of, which it goes with.
+fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraft_core::nested_elements::NestedElement) {
+    ui.label(egui::RichText::new(t("Shared Nested Instance")).strong());
+    ui.add_space(4.0);
+    let host = match model.elements.get(n.host) {
+        Some(Element::Component(c)) => format!("{} : {}", c.family, c.type_name),
+        _ => String::new(),
+    };
+    // Three levels down and deeper: the shared instance it is part of (a knob, of its handle), by family and type.
+    let within = match model.nested_parent(n).and_then(|id| model.elements.get(id)) {
+        Some(Element::Nested(p)) => Some(format!("{} : {}", p.family, p.type_name)),
+        _ => None,
+    };
+    egui::Grid::new("nested-instance").num_columns(2).striped(true).show(ui, |ui| {
+        for (name, value) in [(t("Family"), n.family.as_str()), (t("Type"), n.type_name.as_str()), (t("Host"), host.as_str())] {
+            ui.label(name);
+            ui.label(value);
+            ui.end_row();
+        }
+        if let Some(within) = &within {
+            let l = ui.label(t("Nested in"));
+            ui.label(within).labelled_by(l.id);
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(t("It goes with its host: move the host, or change the instance in its family.")).weak());
 }

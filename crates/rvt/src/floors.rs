@@ -366,6 +366,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         framing_angle: None,
                         pattern_origin: Default::default(),
                         pattern_angle: 0.0,
+                        joined_by: Vec::new(),
+                        void_cuts: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Floor(floor));
                     cx.from.insert(id, format!("Floor {}", r.id));
@@ -404,6 +406,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         offset: s.offset,
                         params: Default::default(),
                         sketch: Vec::new(),
+                        joined_by: Vec::new(),
+                        void_cuts: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Ceiling(ceiling));
                     cx.from.insert(id, format!("Ceiling {}", r.id));

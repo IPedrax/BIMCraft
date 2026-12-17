@@ -306,6 +306,12 @@ impl HasPart for crate::family::RefLine {
     }
 }
 
+impl HasPart for crate::family::ModelLine {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
 impl HasPart for crate::family::FamilyDimension {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -1094,6 +1100,7 @@ impl Model {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
             add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
@@ -1450,7 +1457,8 @@ impl Model {
             f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
+            // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
+            f.model_lines.iter_mut().for_each(|x| x.id = 0);
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
             f.lines.iter_mut().for_each(|x| x.id = 0);
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1663,6 +1671,9 @@ impl crate::model::Element {
             }
             Element::Component(c) => {
                 family_and_type(&mut c.family, &mut c.type_name, f);
+                for p in &mut c.face_paint {
+                    f(&Kind::Material, &mut p.material);
+                }
                 if let Some(d) = c.panel.as_mut().and_then(|p| p.distribution.as_mut()) {
                     f(&Kind::DistributionSystem, d);
                 }
@@ -2008,6 +2019,16 @@ impl Model {
     /// The project as a file holds it: every name of a library entry its GUID, and the values of project parameters
     /// keyed by theirs.
     pub fn to_json(&self) -> Result<String, String> {
+        self.to_json_as(false)
+    }
+
+    /// [`Model::to_json`] with the shared nested instances' elements written too, by the ids and GUIDs they have here: what a
+    /// Co-Work host sends a guest whole, so the guest's copy gives them the host's ids rather than ids of its own.
+    pub fn to_json_with_derived(&self) -> Result<String, String> {
+        self.to_json_as(true)
+    }
+
+    fn to_json_as(&self, derived: bool) -> Result<String, String> {
         let mut m = self.clone();
         m.sync_library();
         let lib = m.library.clone();
@@ -2023,7 +2044,7 @@ impl Model {
         m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
         // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
         let elements = std::mem::take(&mut m.elements);
-        crate::bimc::json(&m, &elements)
+        crate::bimc::json(&m, &elements, derived)
     }
 
     /// What a file's GUIDs name, named again, and what has no id and GUID given them: what [`Model::to_json`] did, undone.
@@ -2098,6 +2119,8 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
+    f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
     let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
@@ -2112,9 +2135,31 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
-    // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
-    let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+    let sketch_lines = moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect());
+    if !forms.is_empty() || !sketch_lines.is_empty() {
+        let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
+        // These relationships name only forms of this definition.
+        if !renamed.is_empty() {
+            for form in &mut f.forms {
+                for cutter in form.cut_by.iter_mut().chain(&mut form.uncut_by).chain(&mut form.joined_by) {
+                    if let Some(guid) = renamed.get(cutter) {
+                        *cutter = *guid;
+                    }
+                }
+            }
+        }
+        // Paint follows its form and sketch lines when a copied definition gets its own GUIDs.
+        renamed.extend(sketch_lines.iter().copied());
+        let guid = |g| renamed.get(&g).copied().unwrap_or(g);
+        for paint in f.forms.iter_mut().flat_map(|form| &mut form.paint) {
+            paint.face = paint.face.renamed(&guid);
+        }
+    }
+    // A dimension follows its form, sketch line or model line when a copy gets another GUID.
+    let mut parts = forms;
+    parts.extend(sketch_lines);
+    parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);
     }

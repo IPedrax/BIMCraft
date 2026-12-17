@@ -86,7 +86,10 @@ impl BimApp {
             if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
                 match self.plan_level() {
                     Some(level) => self.start_sketch(Of::PropertyLine(level), Vec::new()),
-                    None => self.status = Status { text: t("Open a plan to sketch a property line in.").into(), error: true },
+                    None => {
+                        self.status =
+                            Status { text: t("Open a plan to sketch a property line in.").into(), error: true, folders: Vec::new() }
+                    }
                 }
             }
             let why = msg!("Select one toposolid first");
@@ -133,7 +136,7 @@ impl BimApp {
                 self.selection.clear();
                 self.start_sketch(Of::Toposolid(level), Vec::new());
             }
-            None => self.status = Status { text: t("Open a plan to sketch a toposolid in.").into(), error: true },
+            None => self.status = Status { text: t("Open a plan to sketch a toposolid in.").into(), error: true, folders: Vec::new() },
         }
     }
 
@@ -344,7 +347,11 @@ impl BimApp {
                 Some(v) => {
                     self.site.simplify = None;
                     let (before, kept) = (v["points"].as_u64().unwrap_or(0), v["kept"].as_u64().unwrap_or(0));
-                    self.status = Status { text: tf("Kept {} of {} points.", &[&kept.to_string(), &before.to_string()]), error: false };
+                    self.status = Status {
+                        text: tf("Kept {} of {} points.", &[&kept.to_string(), &before.to_string()]),
+                        error: false,
+                        folders: Vec::new(),
+                    };
                 }
                 None => {
                     let e = std::mem::take(&mut self.status).text;

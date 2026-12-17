@@ -527,7 +527,11 @@ impl BimApp {
                         d.error = Some(error);
                     }
                 } else {
-                    app.status = crate::Status { text: tf("Publishing sets saved to {}", &[&path.display().to_string()]), error: false };
+                    app.status = crate::Status {
+                        text: tf("Publishing sets saved to {}", &[&path.display().to_string()]),
+                        error: false,
+                        folders: Vec::new(),
+                    };
                 }
             });
         }
@@ -544,7 +548,7 @@ impl BimApp {
                     } else {
                         tf("Publishing sets imported; {} views were not found in this project", &[&missing.to_string()])
                     };
-                    app.status = crate::Status { text, error: missing > 0 };
+                    app.status = crate::Status { text, error: missing > 0, folders: Vec::new() };
                 }
                 Err(error) => {
                     if let Some(d) = &mut app.publisher {

@@ -183,6 +183,7 @@ impl Types {
         match self.values.get(name) {
             Some(Val::Number(x)) => format!("{x}"),
             Some(Val::Text(s)) => s.clone(),
+            Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
             None => String::new(),
         }
     }

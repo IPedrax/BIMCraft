@@ -41,7 +41,7 @@ impl BimApp {
         match self.sheet {
             Sheet::Paper(id) => self.open_select_title_block(Some(id)),
             _ => {
-                self.status = crate::Status { text: t("Open a sheet to put a title block on it").into(), error: true };
+                self.status = crate::Status { text: t("Open a sheet to put a title block on it").into(), error: true, folders: Vec::new() };
             }
         }
     }

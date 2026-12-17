@@ -1,5 +1,6 @@
-//! Preselection of overlapping owners in the project's 3D views, sections and elevations.
+//! Preselection of overlapping owners and their shared nested instances in the project's 3D views, sections and elevations.
 use std::collections::BTreeSet;
+use std::iter::once;
 use std::sync::{Arc, Weak};
 
 use bimcraft_core::geom::P2;
@@ -15,6 +16,24 @@ use crate::style::canvas_pal;
 pub(crate) enum Frame {
     Orbit(Option<Id>, Camera, u64, Option<(P3, P3)>, bool),
     Section(Id, View, View, View),
+}
+
+/// Keep the front owner first, then overlays and geometry in view order. Each host's shared nested instances follow it.
+pub(crate) fn candidates(
+    front: Id,
+    overlay: Vec<Id>,
+    geometry: Vec<PickCandidate>,
+    mut nested: impl FnMut(Id) -> Vec<Id>,
+) -> (Vec<Id>, Vec<PickCandidate>) {
+    let mut owners = Vec::new();
+    let mut seen = BTreeSet::new();
+    for id in once(front).chain(overlay).chain(geometry.iter().map(|hit| hit.id)) {
+        if seen.insert(id) {
+            owners.push(id);
+            owners.extend(nested(id).into_iter().filter(|id| seen.insert(*id)));
+        }
+    }
+    (owners, geometry)
 }
 
 #[derive(Default)]
@@ -61,21 +80,18 @@ impl Cycle {
     }
 
     /// Whether an existing chain can hand Tab to another owner when it wraps.
-    pub(crate) fn has_alternates(&mut self, candidates: impl FnOnce() -> (Vec<Id>, Vec<PickCandidate>)) -> bool {
-        if self.front.is_none() {
-            return false;
-        }
+    pub(crate) fn has_alternates(&mut self, candidates: impl FnOnce(Id) -> (Vec<Id>, Vec<PickCandidate>)) -> bool {
         self.expand(candidates);
         self.owners.len() > 1
     }
 
     /// Give an existing subpart cycle a step on its whole host before passing it on.
-    pub(crate) fn finish_parts(&mut self, candidates: impl FnOnce() -> (Vec<Id>, Vec<PickCandidate>)) {
+    pub(crate) fn finish_parts(&mut self, candidates: impl FnOnce(Id) -> (Vec<Id>, Vec<PickCandidate>)) {
         self.expand(candidates);
         self.parts_finished = self.owners.len() > 1;
     }
 
-    pub(crate) fn advance(&mut self, reverse: bool, candidates: impl FnOnce() -> (Vec<Id>, Vec<PickCandidate>)) {
+    pub(crate) fn advance(&mut self, reverse: bool, candidates: impl FnOnce(Id) -> (Vec<Id>, Vec<PickCandidate>)) {
         if self.pointer.is_none() || self.front.is_none() {
             return;
         }
@@ -85,14 +101,9 @@ impl Cycle {
         self.parts_finished = false;
     }
 
-    fn expand(&mut self, candidates: impl FnOnce() -> (Vec<Id>, Vec<PickCandidate>)) {
-        if self.expanded {
-            return;
-        }
-        let (overlay, geometry) = candidates();
-        let mut seen: BTreeSet<_> = self.owners.iter().copied().collect();
-        self.owners.extend(overlay.into_iter().chain(geometry.iter().map(|hit| hit.id)).filter(|id| seen.insert(*id)));
-        self.geometry = geometry;
+    fn expand(&mut self, candidates: impl FnOnce(Id) -> (Vec<Id>, Vec<PickCandidate>)) {
+        let Some(front) = self.front.filter(|_| !self.expanded) else { return };
+        (self.owners, self.geometry) = candidates(front);
         self.expanded = true;
     }
 
@@ -102,6 +113,7 @@ impl Cycle {
         let owner = format!("{} {id}", crate::lang::category(e.category(), false));
         Some(match e {
             Element::Component(c) => format!("{owner} · {} / {}", c.family, c.type_name),
+            Element::Nested(n) => format!("{owner} · {} / {}", n.family, n.type_name),
             Element::Level(l) => format!("{owner} · {}", l.name),
             Element::Grid(g) => format!("{owner} · {}", g.name),
             _ => owner,

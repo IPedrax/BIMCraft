@@ -37,7 +37,7 @@ impl BimApp {
             text.push(' ');
             text.push_str(&tf("Left out: {}.", &[&left.join(", ")]));
         }
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
     }
 }
 
@@ -94,7 +94,7 @@ impl BimApp {
         let names: Vec<&str> = v["missing_fonts"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
         if !names.is_empty() {
             let text = crate::lang::tf("Fonts the PDF doesn't hold, drawn in a stand-in: {}", &[&names.join(", ")]);
-            self.status = crate::Status { text, error: true };
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
         }
     }
 }

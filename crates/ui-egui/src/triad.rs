@@ -219,7 +219,7 @@ impl BimApp {
         let current = m.work_plane(m.default_3d()).resolve(m).ok();
         let surface = triad::plane(current.as_ref(), target, end);
         if self.run("work_plane", json!({"surface": surface})).is_some() {
-            self.status = Status { text: tf("Work plane square to the {} axis", &[end.axis_name()]), error: false };
+            self.status = Status { text: tf("Work plane square to the {} axis", &[end.axis_name()]), error: false, folders: Vec::new() };
         }
     }
 
@@ -231,9 +231,9 @@ impl BimApp {
             .default_3d()
             .is_some_and(|v| matches!(m.elements.get(v), Some(bimcraft_core::model::Element::View3D(v3)) if v3.work_plane.is_some()));
         if !own {
-            self.status = Status { text: t("The work plane is on the level already").into(), error: false };
+            self.status = Status { text: t("The work plane is on the level already").into(), error: false, folders: Vec::new() };
         } else if self.run("work_plane", json!({})).is_some() {
-            self.status = Status { text: t("Work plane back to the level").into(), error: false };
+            self.status = Status { text: t("Work plane back to the level").into(), error: false, folders: Vec::new() };
         }
     }
 
