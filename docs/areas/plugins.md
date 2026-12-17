@@ -668,6 +668,9 @@ answer), otherwise the plugin fails to load with that reason. A button takes par
 has at most 8 of them. The buttons are drawn above the fields; pressing one first saves the values the form holds (as
 Save does, with the same path check) and then runs the function through the ordinary plugin call, so its report opens
 in its own window. A button is never a value: nothing about it is written to `state.json`.
+The plugin's `link` from `describe` (or the manifest, ABI ≤ 3) is drawn in the window's header, between the
+description and the buttons, as a link that opens the address in the browser; only an `http`/`https` address is
+clickable, anything else stays plain text. It is not a field and is never sent or saved.
 The values are the user's and live in `state.json` under
 `"plugin_settings": {"<id>": {"folder": "…", "mode": "debug"}}`; the project and `settings.json` are untouched.
 With `settings` present, the host adds one **Settings** button with a gear to the plugin's ribbon (no plugin function

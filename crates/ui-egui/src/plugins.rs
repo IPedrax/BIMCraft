@@ -204,6 +204,8 @@ pub(crate) struct PluginSettingsDialog {
     plugin: String,
     title: String,
     description: String,
+    /// The plugin's site, from `describe`'s `link`: drawn in the header above the buttons, https or http only.
+    link: Option<String>,
     form: PluginForm,
     /// The `type: button` fields: drawn above the form, run after the form's values are saved.
     buttons: Vec<SettingsButton>,
@@ -249,6 +251,16 @@ impl PluginSettingsDialog {
             })
             .collect();
         let scripts = settings.scripts.is_some();
+        // The plugin's site from `describe`: the header shows it as a link above the buttons, so the licence
+        // button's page is one click away.
+        let link = plugins
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == id)
+            .and_then(|p| p.manifest.link.as_deref())
+            .map(str::trim)
+            .filter(|link| !link.is_empty())
+            .map(str::to_string);
         // A `visible_when` that names a field the window doesn't have leaves that field visible, the safe choice; say so
         // in the plugin's log, so a manifest's typo can be found.
         let ids: Vec<&str> = settings.fields.iter().filter_map(|field| field.get("id").and_then(serde_json::Value::as_str)).collect();
@@ -269,6 +281,7 @@ impl PluginSettingsDialog {
             plugin: id.to_string(),
             title: settings.title,
             description: settings.description,
+            link,
             form,
             buttons,
             saved,
@@ -1108,6 +1121,16 @@ impl BimApp {
                 if !dialog.description.is_empty() {
                     ui.label(RichText::new(&dialog.description).color(pal().muted));
                     ui.add_space(4.0);
+                }
+                // The plugin's site, from its `describe` answer: a link in the header above the buttons. Only an
+                // http(s) address is clickable; anything else stays plain text the user can read.
+                if let Some(link) = dialog.link.as_deref() {
+                    if crate::markdown::active_link(link) {
+                        ui.hyperlink_to(link, link);
+                    } else {
+                        ui.label(RichText::new(link).color(pal().muted));
+                    }
+                    ui.add_space(6.0);
                 }
                 // The settings' buttons, above the fields: each runs a function of the plugin, so it is not part of the form.
                 for button in &dialog.buttons {

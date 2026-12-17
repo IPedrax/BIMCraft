@@ -119,7 +119,7 @@ msgstr "1 çakışma"
 msgid "1 element"
 msgstr "1 eleman"
 
-#: crates/ui-egui/src/plugins.rs:1467
+#: crates/ui-egui/src/plugins.rs:1490
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "1 function"
 msgstr "1 işlev"
@@ -612,7 +612,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "Gösterilen tipin bir kopyası olan yeni bir tip"
 
-#: crates/ui-egui/src/plugins.rs:1650
+#: crates/ui-egui/src/plugins.rs:1673
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Yeni bir sürüm hazır: Şimdi güncelle düğmesini etkinleştirmek için Güncellemeyi denetle düğmesine basın."
 
@@ -650,16 +650,16 @@ msgstr "Seçili detay çizgilerinden yapılmış, kaydedilmeden önce ayarlanaca
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Bir evre filtresi, Geçersiz Kılınmış yazan yerde bir durumu bu şekilde çizer."
 
-#: crates/ui-egui/src/plugins.rs:1668
+#: crates/ui-egui/src/plugins.rs:1691
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr "Güncellenmesine izin verilen bir eklenti, başka soru sormadan kendi kodunu değiştirebilir. Buna yalnızca güvendiğiniz bir yayıncı için izin verin."
 
 #: crates/ui-egui/src/plugin_panels.rs:578
-#: crates/ui-egui/src/plugins.rs:1084
+#: crates/ui-egui/src/plugins.rs:1097
 msgid "A plugin call is already running."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1260
+#: crates/ui-egui/src/plugins.rs:1283
 #: crates/ui-rune/src/discipline/plugins.rs:87
 msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
 msgstr "Eklenti, plugin.json dosyasını ve modülünü içeren bir klasördür; BIMCraft işlevlerini bir korumalı alanda, komutlar aracılığıyla çalıştırır."
@@ -759,7 +759,7 @@ msgstr ""
 msgid "A sheet's number changes in Properties."
 msgstr "Bir paftanın numarası Özellikler'de değişir."
 
-#: crates/ui-egui/src/plugins.rs:1284
+#: crates/ui-egui/src/plugins.rs:1307
 msgid "A signed feed and the archive's SHA-256 are checked even when these are on."
 msgstr "İmzalı bir akış ve arşivin SHA-256 değeri bunlar açıkken bile denetlenir."
 
@@ -1605,25 +1605,25 @@ msgstr "Birleşime İzin Ver"
 msgid "Allow agents to edit this project"
 msgstr "Ajanların bu projeyi düzenlemesine izin ver"
 
-#: crates/ui-egui/src/plugins.rs:1541
+#: crates/ui-egui/src/plugins.rs:1564
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Allow file access"
 msgstr "Dosya erişimine izin ver"
 
-#: crates/ui-egui/src/plugins.rs:1273
+#: crates/ui-egui/src/plugins.rs:1296
 msgid "Allow local update channels (development only; after restart)"
 msgstr "Yerel güncelleme kanallarına izin ver (yalnızca geliştirme için; yeniden başlattıktan sonra)"
 
-#: crates/ui-egui/src/plugins.rs:1570
+#: crates/ui-egui/src/plugins.rs:1593
 msgid "Allow network access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1270
+#: crates/ui-egui/src/plugins.rs:1293
 msgid "Allow unsigned plugin updates"
 msgstr "İmzasız eklenti güncellemelerine izin ver"
 
-#: crates/ui-egui/src/plugins.rs:1551
-#: crates/ui-egui/src/plugins.rs:1577
+#: crates/ui-egui/src/plugins.rs:1574
+#: crates/ui-egui/src/plugins.rs:1600
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Allowed"
 msgstr "İzinli"
@@ -2263,7 +2263,7 @@ msgstr "İskelet tipinin Derinliği kadar kalın"
 msgid "Ascending"
 msgstr "Artan"
 
-#: crates/ui-egui/src/plugins.rs:1267
+#: crates/ui-egui/src/plugins.rs:1290
 msgid "Ask before every plugin update"
 msgstr "Her eklenti güncellemesinden önce sor"
 
@@ -2478,11 +2478,11 @@ msgstr "Otomatik"
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Otomatik, ekran kartıyla monitörü izler; ekran kartı yoksa işlemcinin yarısını diğer uygulamalara bırakır. Daha düşük bir sınır onlara daha fazlasını bırakır"
 
-#: crates/ui-egui/src/plugins.rs:1621
+#: crates/ui-egui/src/plugins.rs:1644
 msgid "Automatic updates: off"
 msgstr "Otomatik güncellemeler: kapalı"
 
-#: crates/ui-egui/src/plugins.rs:1621
+#: crates/ui-egui/src/plugins.rs:1644
 msgid "Automatic updates: on"
 msgstr "Otomatik güncellemeler: açık"
 
@@ -2699,7 +2699,7 @@ msgstr "Destek Dikmeleri"
 msgid "Backups kept"
 msgstr "Saklanan yedekler"
 
-#: crates/ui-egui/src/plugins.rs:1278
+#: crates/ui-egui/src/plugins.rs:1301
 msgid "Backups kept for a plugin"
 msgstr "Bir eklenti için saklanan yedekler"
 
@@ -3474,9 +3474,9 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-egui/src/parameters.rs:901
 #: crates/ui-egui/src/plugin_form.rs:569
 #: crates/ui-egui/src/plugin_panels.rs:510
-#: crates/ui-egui/src/plugins.rs:589
-#: crates/ui-egui/src/plugins.rs:617
-#: crates/ui-egui/src/plugins.rs:1146
+#: crates/ui-egui/src/plugins.rs:602
+#: crates/ui-egui/src/plugins.rs:630
+#: crates/ui-egui/src/plugins.rs:1169
 #: crates/ui-egui/src/presets.rs:422
 #: crates/ui-egui/src/printsets.rs:156
 #: crates/ui-egui/src/printsets.rs:244
@@ -3901,11 +3901,11 @@ msgstr "Bir tipte yapılan değişiklikler o tipteki her dolgulu bölgeyi etkile
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Gruplardaki değişiklikler Grubu Düzenle'de yapılır. Bu değişiklik bir grubu, tipindeki diğerlerinden farklı yapardı."
 
-#: crates/ui-egui/src/plugins.rs:1627
+#: crates/ui-egui/src/plugins.rs:1650
 msgid "Channel: {}"
 msgstr "Kanal: {}"
 
-#: crates/ui-egui/src/plugins.rs:569
+#: crates/ui-egui/src/plugins.rs:582
 msgid "Channel: {} · key {}"
 msgstr "Kanal: {} · anahtar {}"
 
@@ -3988,7 +3988,7 @@ msgstr "{} ailesini işaretle"
 msgid "Check for Updates Now"
 msgstr "Güncellemeleri Şimdi Denetle"
 
-#: crates/ui-egui/src/plugins.rs:520
+#: crates/ui-egui/src/plugins.rs:533
 msgid "Check for an update first."
 msgstr "Önce güncelleme olup olmadığını denetleyin."
 
@@ -3996,7 +3996,7 @@ msgstr "Önce güncelleme olup olmadığını denetleyin."
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "Çakışmaları denetleyin veya bir BCF dosyasından bakış noktalarını açın"
 
-#: crates/ui-egui/src/plugins.rs:1635
+#: crates/ui-egui/src/plugins.rs:1658
 msgid "Check for update"
 msgstr "Güncellemeyi denetle"
 
@@ -4110,7 +4110,7 @@ msgstr "Tema seçin; tuvali açık renkli koyu bir arayüz de var"
 msgid "Choose folder"
 msgstr "Klasör seç"
 
-#: crates/ui-egui/src/plugins.rs:1131
+#: crates/ui-egui/src/plugins.rs:1154
 msgid "Choose folder…"
 msgstr ""
 
@@ -4232,7 +4232,7 @@ msgstr "Claude Code ve Codex, BIMCraft'ın becerisiyle sizin için PyAddins yaza
 
 #: crates/ui-egui/src/coordinates.rs:985
 #: crates/ui-egui/src/parameters.rs:913
-#: crates/ui-egui/src/plugins.rs:616
+#: crates/ui-egui/src/plugins.rs:629
 #: crates/ui-egui/src/publisher.rs:887
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
@@ -4246,12 +4246,12 @@ msgstr "Geçersiz Kılmaları Temizle"
 msgid "Clear Recent Files"
 msgstr "Son Dosyaları Temizle"
 
-#: crates/ui-egui/src/plugins.rs:1600
+#: crates/ui-egui/src/plugins.rs:1623
 msgid "Clear plugin data"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:1236
-#: crates/ui-egui/src/plugins.rs:932
+#: crates/ui-egui/src/plugins.rs:945
 msgid "Clear search"
 msgstr ""
 
@@ -4259,7 +4259,7 @@ msgstr ""
 msgid "Clear the Search"
 msgstr "Aramayı Temizle"
 
-#: crates/ui-egui/src/plugins.rs:607
+#: crates/ui-egui/src/plugins.rs:620
 msgid "Clear the plugin's data?"
 msgstr ""
 
@@ -5223,9 +5223,9 @@ msgstr "Saat yönünde"
 #: crates/ui-egui/src/parameters.rs:927
 #: crates/ui-egui/src/phasing.rs:419
 #: crates/ui-egui/src/phasing.rs:541
-#: crates/ui-egui/src/plugins.rs:867
-#: crates/ui-egui/src/plugins.rs:1064
-#: crates/ui-egui/src/plugins.rs:1320
+#: crates/ui-egui/src/plugins.rs:880
+#: crates/ui-egui/src/plugins.rs:1077
+#: crates/ui-egui/src/plugins.rs:1343
 #: crates/ui-egui/src/popup.rs:153
 #: crates/ui-egui/src/properties.rs:5777
 #: crates/ui-egui/src/properties.rs:6286
@@ -5878,7 +5878,7 @@ msgstr "Koordinasyon"
 msgid "Coordination check stopped."
 msgstr "Koordinasyon denetimi durduruldu."
 
-#: crates/ui-egui/src/plugins.rs:868
+#: crates/ui-egui/src/plugins.rs:881
 #: crates/ui-egui/src/revit.rs:262
 #: crates/ui-rune/src/messages.rs:90
 msgid "Copied"
@@ -5947,7 +5947,7 @@ msgstr "Bakır"
 #: crates/ui-egui/src/lib.rs:7909
 #: crates/ui-egui/src/lib.rs:7949
 #: crates/ui-egui/src/parameters.rs:1592
-#: crates/ui-egui/src/plugins.rs:868
+#: crates/ui-egui/src/plugins.rs:881
 #: crates/ui-egui/src/site/mod.rs:87
 #: crates/ui-rune/src/discipline/framing_members.rs:259
 #: crates/ui-rune/src/ui/cowork.rs:64
@@ -6105,7 +6105,7 @@ msgstr "Dosya açılamadı: {}"
 msgid "Could not write the file: {}"
 msgstr "Dosya yazılamadı: {}"
 
-#: crates/ui-egui/src/plugins.rs:1300
+#: crates/ui-egui/src/plugins.rs:1323
 #: crates/ui-rune/src/discipline/plugins.rs:132
 msgid "Couldn't be read: {}"
 msgstr "Okunamadı: {}"
@@ -6802,7 +6802,7 @@ msgstr "Referans"
 msgid "Days of water stored, refill time, compartments and pumps."
 msgstr "Depolanan suyun gün sayısı, yeniden dolma süresi, bölmeler ve pompalar."
 
-#: crates/ui-egui/src/plugins.rs:1137
+#: crates/ui-egui/src/plugins.rs:1160
 msgid "Debug scripts run as code; the folder is read-only."
 msgstr ""
 
@@ -7554,16 +7554,16 @@ msgstr "Ölçüler: {}"
 msgid "Direction"
 msgstr "Yön"
 
-#: crates/ui-egui/src/plugins.rs:1488
+#: crates/ui-egui/src/plugins.rs:1511
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Disable"
 msgstr "Devre Dışı Bırak"
 
-#: crates/ui-egui/src/plugins.rs:1613
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Disable automatic updates"
 msgstr "Otomatik güncellemeleri devre dışı bırak"
 
-#: crates/ui-egui/src/plugins.rs:1497
+#: crates/ui-egui/src/plugins.rs:1520
 #: crates/ui-rune/src/discipline/plugins.rs:98
 msgid "Disabled"
 msgstr "Devre dışı"
@@ -8747,8 +8747,8 @@ msgstr "Elips: merkezine, bir ekseninin ucuna, sonra diğerinin ne kadar uzandı
 msgid "Empty Project"
 msgstr "Boş Proje"
 
-#: crates/ui-egui/src/plugins.rs:1494
-#: crates/ui-egui/src/plugins.rs:1500
+#: crates/ui-egui/src/plugins.rs:1517
+#: crates/ui-egui/src/plugins.rs:1523
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Enable"
 msgstr "Etkinleştir"
@@ -8758,7 +8758,7 @@ msgstr "Etkinleştir"
 msgid "Enable Cutting in Views"
 msgstr "Görünümlerde Kesmeyi Etkinleştir"
 
-#: crates/ui-egui/src/plugins.rs:1613
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Enable automatic updates"
 msgstr "Otomatik güncellemeleri etkinleştir"
 
@@ -8918,7 +8918,7 @@ msgid "Equipment Working Space"
 msgstr "Ekipman Çalışma Alanı"
 
 #: crates/ui-egui/src/lib.rs:8406
-#: crates/ui-egui/src/plugins.rs:1503
+#: crates/ui-egui/src/plugins.rs:1526
 #: crates/ui-rune/src/discipline/plugins.rs:99
 msgid "Error"
 msgstr "Hata"
@@ -9483,7 +9483,7 @@ msgstr "Dosya Adları"
 msgid "File Names…"
 msgstr "Dosya Adları…"
 
-#: crates/ui-egui/src/plugins.rs:1534
+#: crates/ui-egui/src/plugins.rs:1557
 #: crates/ui-rune/src/discipline/plugins.rs:114
 msgid "File access"
 msgstr "Dosya erişimi"
@@ -10174,7 +10174,7 @@ msgstr "Odak Uzaklığı"
 msgid "Fold"
 msgstr "Katla"
 
-#: crates/ui-egui/src/plugins.rs:1255
+#: crates/ui-egui/src/plugins.rs:1278
 #: crates/ui-egui/src/publisher.rs:693
 #: crates/ui-rune/src/discipline/plugins.rs:88
 msgid "Folder"
@@ -11329,7 +11329,7 @@ msgstr "Taşıyıcı ve Kontur Sistemi (xyz)"
 msgid "Host this project"
 msgstr "Bu projenin oturumunu aç"
 
-#: crates/ui-egui/src/plugins.rs:1582
+#: crates/ui-egui/src/plugins.rs:1605
 msgid "Hosts: {}"
 msgstr ""
 
@@ -11962,7 +11962,7 @@ msgstr "Muayene Kutuları"
 msgid "Inspector"
 msgstr "Denetçi"
 
-#: crates/ui-egui/src/plugins.rs:588
+#: crates/ui-egui/src/plugins.rs:601
 msgid "Install"
 msgstr "Kur"
 
@@ -11971,7 +11971,7 @@ msgstr "Kur"
 msgid "Install Skill"
 msgstr "Beceriyi Kur"
 
-#: crates/ui-egui/src/plugins.rs:564
+#: crates/ui-egui/src/plugins.rs:577
 msgid "Install the update?"
 msgstr "Güncelleme kurulsun mu?"
 
@@ -11980,7 +11980,7 @@ msgstr "Güncelleme kurulsun mu?"
 msgid "Installing BIMCraft {}…"
 msgstr "BIMCraft {} kuruluyor…"
 
-#: crates/ui-egui/src/plugins.rs:573
+#: crates/ui-egui/src/plugins.rs:586
 msgid "Installing agrees to this:"
 msgstr "Kurmak şunu kabul etmek demektir:"
 
@@ -12588,7 +12588,7 @@ msgstr "Son Izgara Esnek"
 msgid "Last specified at the internal point {}"
 msgstr "Son olarak {} iç noktasında belirtildi"
 
-#: crates/ui-egui/src/plugins.rs:1480
+#: crates/ui-egui/src/plugins.rs:1503
 msgid "Last update: {} → {} · {}"
 msgstr "Son güncelleme: {} → {} · {}"
 
@@ -13311,7 +13311,7 @@ msgstr "Projeye Yükle: proje aileyi buradaki hâliyle alır ve aile açık kal�
 
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/manage_links.rs:61
-#: crates/ui-egui/src/plugins.rs:1491
+#: crates/ui-egui/src/plugins.rs:1514
 #: crates/ui-egui/src/properties.rs:613
 #: crates/ui-rune/src/discipline/linkset.rs:29
 #: crates/ui-rune/src/discipline/plugins.rs:97
@@ -13479,7 +13479,7 @@ msgstr "Kilitle: bu parametrenin etiketlediği ölçüler, düzlemler sürüklen
 msgid "Locked segment {}"
 msgstr "Kilitli parça {}"
 
-#: crates/ui-egui/src/plugins.rs:1305
+#: crates/ui-egui/src/plugins.rs:1328
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Log"
 msgstr "Günlük"
@@ -14979,7 +14979,7 @@ msgstr "İç İçe Örnekler"
 msgid "Nested instance {} is placed on what would be {}: move it off first."
 msgstr "İç içe örnek {}, {} olacak şeyin üzerine yerleştirilmiş: önce onu oradan taşıyın."
 
-#: crates/ui-egui/src/plugins.rs:1565
+#: crates/ui-egui/src/plugins.rs:1588
 msgid "Network access"
 msgstr ""
 
@@ -15229,7 +15229,7 @@ msgstr "Alan yok: noktaları tek bir düzlemde değil"
 msgid "No category has that name."
 msgstr "Bu adda bir kategori yok."
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "No channel declared"
 msgstr "Kanal bildirilmemiş"
 
@@ -15283,7 +15283,7 @@ msgid "No host on this network has that code: type the host's address too"
 msgstr "Bu ağda bu kodu taşıyan bir oturum sahibi yok: oturum sahibinin adresini de yazın"
 
 #: crates/ui-egui/src/plugin_panels.rs:1394
-#: crates/ui-egui/src/plugins.rs:952
+#: crates/ui-egui/src/plugins.rs:965
 msgid "No items"
 msgstr ""
 
@@ -15324,7 +15324,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr "Hiçbir yer ve EPSG'nin hiçbir projeksiyonlu sistemi eşleşmiyor."
 
-#: crates/ui-egui/src/plugins.rs:1292
+#: crates/ui-egui/src/plugins.rs:1315
 #: crates/ui-rune/src/discipline/plugins.rs:91
 msgid "No plugins in the folder."
 msgstr "Klasörde eklenti yok."
@@ -15477,7 +15477,7 @@ msgstr "Normalleştirilmemiş Eğri Parametresi"
 #: crates/ui-egui/src/leveltypes.rs:357
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
-#: crates/ui-egui/src/plugins.rs:1220
+#: crates/ui-egui/src/plugins.rs:1243
 #: crates/ui-egui/src/properties.rs:1594
 #: crates/ui-egui/src/properties.rs:1960
 #: crates/ui-egui/src/properties.rs:2012
@@ -15632,8 +15632,8 @@ msgstr "Tuş değil: \"{}\""
 msgid "Not a shortcuts file"
 msgstr "Kısayol dosyası değil"
 
-#: crates/ui-egui/src/plugins.rs:1551
-#: crates/ui-egui/src/plugins.rs:1577
+#: crates/ui-egui/src/plugins.rs:1574
+#: crates/ui-egui/src/plugins.rs:1600
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Not allowed"
 msgstr "İzin yok"
@@ -15854,7 +15854,7 @@ msgstr "Çizilecek bir şey yok: elemanda donatı çubuğu yok."
 msgid "Nothing was left out."
 msgstr "Dışarıda bırakılan bir şey yok."
 
-#: crates/ui-egui/src/plugins.rs:1310
+#: crates/ui-egui/src/plugins.rs:1333
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Nothing yet."
 msgstr "Henüz bir şey yok."
@@ -16818,7 +16818,7 @@ msgstr "Panel rengi"
 msgid "Panels"
 msgstr "Paneller"
 
-#: crates/ui-egui/src/plugins.rs:1527
+#: crates/ui-egui/src/plugins.rs:1550
 #: crates/ui-rune/src/discipline/plugins.rs:107
 msgid "Panels: {}"
 msgstr "Paneller: {}"
@@ -18173,7 +18173,7 @@ msgstr "Katman Ekseni"
 msgid "Plies:"
 msgstr "Katlar:"
 
-#: crates/ui-egui/src/plugins.rs:1599
+#: crates/ui-egui/src/plugins.rs:1622
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18181,7 +18181,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr "Eklenti paneli: {}"
 
-#: crates/ui-egui/src/plugins.rs:1608
+#: crates/ui-egui/src/plugins.rs:1631
 msgid "Plugin updates"
 msgstr "Eklenti güncellemeleri"
 
@@ -18190,8 +18190,8 @@ msgid "Plugin: {}: {}"
 msgstr "Eklenti: {}: {}"
 
 #: crates/ui-egui/src/lib.rs:6671
-#: crates/ui-egui/src/plugins.rs:644
-#: crates/ui-egui/src/plugins.rs:1252
+#: crates/ui-egui/src/plugins.rs:657
+#: crates/ui-egui/src/plugins.rs:1275
 #: crates/ui-rune/src/discipline/plugins.rs:74
 #: crates/ui-rune/src/ui/ribbon.rs:55
 msgid "Plugins"
@@ -18859,7 +18859,7 @@ msgstr "Şuraya yayınla"
 msgid "Publisher"
 msgstr "Yayıncı"
 
-#: crates/ui-egui/src/plugins.rs:1629
+#: crates/ui-egui/src/plugins.rs:1652
 msgid "Publisher key: {}"
 msgstr "Yayıncı anahtarı: {}"
 
@@ -19484,7 +19484,7 @@ msgstr "Rafine, düz erik rengi kılavuzlar ve hap biçimli rozet çizer; Klasik
 
 #: crates/ui-egui/src/assistant.rs:585
 #: crates/ui-egui/src/plugin_panels.rs:448
-#: crates/ui-egui/src/plugins.rs:1321
+#: crates/ui-egui/src/plugins.rs:1344
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
 msgid "Refresh"
@@ -20241,12 +20241,12 @@ msgstr "Revit içe aktarma raporu"
 msgid "Revit shared parameters"
 msgstr "Revit paylaşılan parametreleri"
 
-#: crates/ui-egui/src/plugins.rs:1541
+#: crates/ui-egui/src/plugins.rs:1564
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Revoke file access"
 msgstr "Dosya erişimini geri al"
 
-#: crates/ui-egui/src/plugins.rs:1570
+#: crates/ui-egui/src/plugins.rs:1593
 msgid "Revoke network access"
 msgstr ""
 
@@ -20366,7 +20366,7 @@ msgstr ""
 msgid "Role:"
 msgstr "Rol:"
 
-#: crates/ui-egui/src/plugins.rs:1642
+#: crates/ui-egui/src/plugins.rs:1665
 msgid "Roll back"
 msgstr "Geri dön"
 
@@ -20752,7 +20752,7 @@ msgid "Runs"
 msgstr "Kollar"
 
 #: crates/ui-egui/src/plugin_panels.rs:1212
-#: crates/ui-egui/src/plugins.rs:656
+#: crates/ui-egui/src/plugins.rs:669
 msgid "Runs the plugin's command"
 msgstr "Eklentinin komutunu çalıştırır"
 
@@ -20809,7 +20809,7 @@ msgstr "Pis Su Gideri ve Havalandırma"
 
 #: crates/core/src/commands.rs:310
 #: crates/ui-egui/src/lib.rs:5427
-#: crates/ui-egui/src/plugins.rs:1147
+#: crates/ui-egui/src/plugins.rs:1170
 #: crates/ui-egui/src/publisher.rs:475
 #: crates/ui-egui/src/standards.rs:918
 #: crates/ui-rune/src/discipline/codecheck.rs:508
@@ -21158,12 +21158,12 @@ msgstr "Betikler şurada tutulur: {}"
 msgid "Scripts are now kept in {}"
 msgstr "Betikler artık şurada saklanıyor: {}"
 
-#: crates/ui-egui/src/plugins.rs:1152
+#: crates/ui-egui/src/plugins.rs:1175
 #: crates/ui-egui/src/pyaddins.rs:491
 msgid "Scripts folder"
 msgstr "Betikler klasörü"
 
-#: crates/ui-egui/src/plugins.rs:1515
+#: crates/ui-egui/src/plugins.rs:1538
 msgid "Scripts folder: not chosen"
 msgstr ""
 
@@ -21175,7 +21175,7 @@ msgstr "Betikler kendi Python'unuzda (3.9 veya daha yeni) çalışır: BIMCraft'
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-egui/src/plugin_panels.rs:1226
-#: crates/ui-egui/src/plugins.rs:921
+#: crates/ui-egui/src/plugins.rs:934
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr "Ara"
@@ -21758,8 +21758,8 @@ msgstr "Ayarla: çalışma düzlemi, görünümde seçilen bir düzlem (bir nokt
 
 #: crates/ui-egui/src/editor/document.rs:998
 #: crates/ui-egui/src/lib.rs:5468
-#: crates/ui-egui/src/plugins.rs:669
-#: crates/ui-egui/src/plugins.rs:1512
+#: crates/ui-egui/src/plugins.rs:682
+#: crates/ui-egui/src/plugins.rs:1535
 #: crates/ui-egui/src/pyaddins.rs:623
 #: crates/ui-egui/src/settings.rs:661
 #: crates/ui-rune/src/finder.rs:153
@@ -22287,7 +22287,7 @@ msgstr "Boyut {} etiketi"
 msgid "Size {} section"
 msgstr "Boyut {} kesit alanı"
 
-#: crates/ui-egui/src/plugins.rs:570
+#: crates/ui-egui/src/plugins.rs:583
 msgid "Size: {} KB · released {}"
 msgstr "Boyut: {} KB · yayın {}"
 
@@ -24670,7 +24670,7 @@ msgstr "Kat planının veya tavan planının sol alt köşesindeki adı. Yalnız
 msgid "The nearest point of a symbolic line"
 msgstr "Simgesel bir çizginin en yakın noktası"
 
-#: crates/ui-egui/src/plugins.rs:584
+#: crates/ui-egui/src/plugins.rs:597
 msgid "The new version starts at once. The old folder is kept as a backup."
 msgstr ""
 
@@ -24719,46 +24719,46 @@ msgstr "Her kategorinin her planda ve kesitte, görünen ve kesilen çizgilerini
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr "Her kategorinin görünen ve kesilen çizgilerini çizdiği kalem. Standardın adını vermediği kategoriler projeninki olarak kalır."
 
-#: crates/ui-egui/src/plugins.rs:1588
+#: crates/ui-egui/src/plugins.rs:1611
 msgid "The plugin can send requests to these hosts while you allow it. It cannot reach other addresses."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:470
+#: crates/ui-egui/src/plugins.rs:483
 #: crates/ui-rune/src/discipline/plugins.rs:172
 msgid "The plugin folder was read again."
 msgstr "Eklenti klasörü yeniden okundu."
 
-#: crates/ui-egui/src/plugins.rs:491
+#: crates/ui-egui/src/plugins.rs:504
 msgid "The plugin may no longer reach its hosts."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:489
+#: crates/ui-egui/src/plugins.rs:502
 msgid "The plugin may no longer update itself."
 msgstr "Eklenti artık kendini güncelleyemez."
 
-#: crates/ui-egui/src/plugins.rs:493
+#: crates/ui-egui/src/plugins.rs:506
 #: crates/ui-rune/src/messages.rs:363
 msgid "The plugin may no longer use files."
 msgstr "Eklenti artık dosya kullanamaz."
 
-#: crates/ui-egui/src/plugins.rs:490
+#: crates/ui-egui/src/plugins.rs:503
 msgid "The plugin may now reach its hosts."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:488
+#: crates/ui-egui/src/plugins.rs:501
 msgid "The plugin may now update itself."
 msgstr "Eklenti artık kendini güncelleyebilir."
 
-#: crates/ui-egui/src/plugins.rs:492
+#: crates/ui-egui/src/plugins.rs:505
 #: crates/ui-rune/src/messages.rs:364
 msgid "The plugin may now use files."
 msgstr "Eklenti artık dosya kullanabilir."
 
-#: crates/ui-egui/src/plugins.rs:624
+#: crates/ui-egui/src/plugins.rs:637
 msgid "The plugin's data was cleared."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:611
+#: crates/ui-egui/src/plugins.rs:624
 msgid "The plugin's own data is deleted: its storage and this installation's id. The plugin stays installed; its next run starts with empty data and a new id."
 msgstr ""
 
@@ -24772,11 +24772,11 @@ msgstr "Eklentinin paneli gösterilemedi"
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr "Eklentinin paneli gösterilemedi: {}"
 
-#: crates/ui-egui/src/plugins.rs:1199
+#: crates/ui-egui/src/plugins.rs:1222
 msgid "The plugin's settings were saved."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:668
+#: crates/ui-egui/src/plugins.rs:681
 msgid "The plugin's settings: the scripts folder, its mode and the rest of its fields"
 msgstr ""
 
@@ -25611,7 +25611,7 @@ msgstr "Bu modelin 3B görünümü yaklaşık {} gerektiriyor; bu, makinenin aç
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr "Bu dış hat zaten taslakta: aynı dış hat iki kez çizilmez."
 
-#: crates/ui-egui/src/plugins.rs:1535
+#: crates/ui-egui/src/plugins.rs:1558
 #: crates/ui-rune/src/discipline/plugins.rs:119
 msgid "This plugin asks to read and write files on your computer. Its commands reach the disk only while you allow it."
 msgstr "Bu eklenti bilgisayarınızda dosya okuma ve yazma izni istiyor. Komutları diske yalnızca siz izin verdiğiniz sürece erişir."
@@ -26813,13 +26813,13 @@ msgstr "Yukarı, sonra Sağ"
 msgid "Update from Current Layout"
 msgstr "Geçerli Düzenden Güncelle"
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1662
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"
 msgstr "Şimdi güncelle"
 
-#: crates/ui-egui/src/plugins.rs:1265
+#: crates/ui-egui/src/plugins.rs:1288
 msgid "Update settings"
 msgstr "Güncelleme ayarları"
 
@@ -26995,7 +26995,7 @@ msgstr "Sürüm {}"
 msgid "Version {} is not supported"
 msgstr "{} sürümü desteklenmiyor"
 
-#: crates/ui-egui/src/plugins.rs:568
+#: crates/ui-egui/src/plugins.rs:581
 msgid "Version {} → {}"
 msgstr "Sürüm {} → {}"
 
@@ -27682,7 +27682,7 @@ msgstr "Aile açıldığından beri oluşturulanların henüz kimliği yok: aile
 msgid "What would be left are points alone, which face no way to measure along."
 msgstr "Geriye yalnızca noktalar kalırdı; bunlar boyunca ölçülecek bir yöne bakmaz."
 
-#: crates/ui-egui/src/plugins.rs:580
+#: crates/ui-egui/src/plugins.rs:593
 #: crates/ui-egui/src/updates.rs:109
 #: crates/ui-rune/src/ui/updater.rs:49
 msgid "What's new"
@@ -29898,7 +29898,7 @@ msgstr "{} iskelet elemanı düzenlendi"
 msgid "{} ft/s"
 msgstr "{} ft/s"
 
-#: crates/ui-egui/src/plugins.rs:1467
+#: crates/ui-egui/src/plugins.rs:1490
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "{} functions"
 msgstr "{} işlev"
@@ -29974,7 +29974,7 @@ msgstr "{} bir raporlama parametresidir: bir ölçüyü okur, asla yönetmez."
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
 msgstr "{} bir süpürmedir: profili ters yöne bakacağı için aynalanmaz ya da ters çevrilmez."
 
-#: crates/ui-egui/src/plugins.rs:1473
+#: crates/ui-egui/src/plugins.rs:1496
 msgid "{} is available from {}"
 msgstr "{}, {} kaynağından edinilebilir"
 
@@ -30247,7 +30247,7 @@ msgstr "{} desen içe aktarıldı; dışarıda bırakılanlar: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr "{} görünümden seçim yapar; {3D} bunu henüz yapamıyor: onu bir planda veya görünüşte kullanın."
 
-#: crates/ui-egui/src/plugins.rs:378
+#: crates/ui-egui/src/plugins.rs:391
 msgid "{} plugin update(s) installed."
 msgstr ""
 
@@ -30537,7 +30537,7 @@ msgstr "{}: Desenleri Düzenle"
 msgid "{}: End"
 msgstr "{}: Bitiş"
 
-#: crates/ui-egui/src/plugins.rs:303
+#: crates/ui-egui/src/plugins.rs:316
 msgid "{}: It isn't a folder"
 msgstr ""
 
@@ -30569,8 +30569,8 @@ msgstr "{}: Yeniden Tanımla"
 msgid "{}: Start"
 msgstr "{}: Başlangıç"
 
-#: crates/ui-egui/src/plugins.rs:301
-#: crates/ui-egui/src/plugins.rs:305
+#: crates/ui-egui/src/plugins.rs:314
+#: crates/ui-egui/src/plugins.rs:318
 msgid "{}: The folder can't be read: {}"
 msgstr ""
 
