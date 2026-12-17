@@ -111,7 +111,7 @@ pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
     }
     let mut colors = app.tab_colors.clone();
     let mut close = false;
-    let r = Modal::new(UiId::new("colorized-tabs"), t("Colorized Tabs Properties")).width(390.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::unique("colorized-tabs"), t("Colorized Tabs Properties")).width(390.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.label(RichText::new(t("Colors are assigned in order to the open projects and families, up to 10.")).color(pal().muted));
             ui.add_space(8.0);
@@ -126,7 +126,7 @@ pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
                         let mut rgb = slot.rgb;
                         let swatch = crate::colour::srgb(ui, &mut rgb);
                         let swatch_label = format!("{} {}", label, t("value"));
-                        swatch.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, swatch_label.as_str()));
+                        swatch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColorWell, true, swatch_label.as_str()));
                         slot.rgb = rgb;
                     });
                 });

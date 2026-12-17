@@ -189,7 +189,7 @@ impl BimApp {
         let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("section-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("section-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
                     ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
@@ -323,7 +323,7 @@ impl BimApp {
         let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
                     ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
