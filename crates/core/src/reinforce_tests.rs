@@ -1716,3 +1716,66 @@ fn a_strip_footing_refuses_bars_that_do_not_fit_it_and_another_hosts_parameters(
         assert!(e.contains(says), "{extra}: {e}");
     }
 }
+
+/// A strip footing 600 x 300 from `a` to `b`, its top at the level.
+fn strip_from(s: &mut Session, a: [f64; 2], b: [f64; 2]) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [a, b]})))[0]
+}
+
+fn arm_strip(s: &mut Session, host: u64) {
+    run(
+        s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}}),
+    );
+}
+
+/// The least and the most of coordinate `axis` over every point of `bars`.
+fn reach_of(bars: &[Value], axis: usize) -> (f64, f64) {
+    let all = bars.iter().flat_map(|b| b["path"].as_array().unwrap().iter().map(|p| p[axis].as_f64().unwrap()));
+    all.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+}
+
+/// At a corner the bars along each strip run on across the other to its far face, a cover short, and its bars across stop
+/// at the other's face: the corner is meshed by the two strips' bars along them, never twice by bars across.
+#[test]
+fn at_a_corner_the_bars_along_each_strip_footing_run_across_the_other_and_the_bars_across_stop_at_its_face() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+    let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+    arm_strip(&mut s, a);
+    arm_strip(&mut s, b);
+    // A's bars along it: from a cover short of its free end to 50 short of B's far face, 4300 - 50.
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(reach_of(&along, 0), (50.0, 4250.0), "{along:?}");
+    assert!(along.iter().all(|b| near(&b["length"], 4200.0)), "{along:?}");
+    // Its bars across stop at B's face, x 3700: the last one's centre a half bar inside.
+    let across = on(&s, a, "transverse");
+    let (lo, hi) = reach_of(&across, 0);
+    assert!((lo - 56.0).abs() < 1e-6 && hi <= 3700.0 - 6.0 + 1e-6 && hi > 3500.0, "{lo} {hi}");
+    // B alike, from its start: its bars along it from y -250, A's far face a cover in; its bars across from A's face.
+    let along = on(&s, b, "longitudinal");
+    assert_eq!(reach_of(&along, 1), (-250.0, 2950.0), "{along:?}");
+    let (lo, _) = reach_of(&on(&s, b, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+}
+
+/// Where a strip footing ends on another (a T), its bars along it run on across the other to its far face, and its bars across
+/// stop at the other's face; the other's bars run on through as if nothing met it.
+#[test]
+fn at_a_t_the_bars_of_the_strip_that_ends_run_across_the_one_it_ends_on_which_is_armed_as_it_was() {
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    arm_strip(&mut s, through);
+    arm_strip(&mut s, stem);
+    assert_eq!(reach_of(&on(&s, stem, "longitudinal"), 1), (-250.0, 2950.0));
+    let (lo, _) = reach_of(&on(&s, stem, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+    assert_eq!(reach_of(&on(&s, through, "longitudinal"), 0), (50.0, 5950.0));
+    assert_eq!(reach_of(&on(&s, through, "transverse"), 0).0, 56.0);
+    // A strip that meets nothing keeps its square ends.
+    let alone = strip_from(&mut s, [3000.0, 10000.0], [3000.0, 13000.0]);
+    arm_strip(&mut s, alone);
+    assert_eq!(reach_of(&on(&s, alone, "longitudinal"), 1), (10050.0, 12950.0));
+}
