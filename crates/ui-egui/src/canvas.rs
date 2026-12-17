@@ -3995,6 +3995,9 @@ impl BimApp {
         // Walls' Outline's panel is open: its clicks pick walls before this (`canvas.rs`), so nothing reaches the tool.
         match &self.tool {
             Tool::Table | Tool::Legend | Tool::NoteBlock => {}
+            Tool::WallSweep => {
+                self.status = Status { text: t("Wall: Sweep places in a 3D view: open one and click a wall.").into(), error: true };
+            }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {
                 let p = self.snap(m, level, v, at, &[], false).at;

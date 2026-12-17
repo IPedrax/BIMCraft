@@ -54,7 +54,7 @@ msgstr "Cihla"
 msgid "Brick 225 x 75"
 msgstr "Cihla 225 x 75"
 
-#: crates/core/src/commands.rs:8538
+#: crates/core/src/commands.rs:8552
 msgid "Camera"
 msgstr "Kamera"
 
@@ -134,11 +134,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Měď"
 
-#: crates/core/src/commands.rs:2876
+#: crates/core/src/commands.rs:2890
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:2885
+#: crates/core/src/commands.rs:2899
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -154,7 +154,7 @@ msgstr ""
 msgid "Crosshatch"
 msgstr "Křížové šrafování"
 
-#: crates/core/src/commands.rs:2895
+#: crates/core/src/commands.rs:2909
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21372
+#: crates/core/src/commands.rs:21386
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21165
+#: crates/core/src/commands.rs:21179
 msgid "Detail"
 msgstr ""
 
@@ -285,9 +285,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:21004
-#: crates/core/src/commands.rs:21032
-#: crates/core/src/commands.rs:26878
+#: crates/core/src/commands.rs:21018
+#: crates/core/src/commands.rs:21046
+#: crates/core/src/commands.rs:26892
 msgid "Elevation"
 msgstr "Pohled"
 
@@ -518,7 +518,7 @@ msgstr "Šířka nohy"
 msgid "Length"
 msgstr "Délka"
 
-#: crates/core/src/commands.rs:11652
+#: crates/core/src/commands.rs:11666
 #: crates/core/src/model.rs:6865
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -568,7 +568,7 @@ msgstr "Označení"
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:15115
+#: crates/core/src/commands.rs:15129
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Objem"
@@ -598,14 +598,18 @@ msgstr "Střední čáry"
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
-#: crates/core/src/commands.rs:5616
-#: crates/core/src/commands.rs:25117
+#: crates/core/src/commands.rs:5630
+#: crates/core/src/commands.rs:25131
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4018
 #: crates/core/src/model.rs:8909
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Kov"
+
+#: crates/core/src/commands.rs:2871
+msgid "Modify Returns"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:287
 msgid "Mounting Height"
@@ -687,7 +691,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:2903
+#: crates/core/src/commands.rs:2917
 msgid "Paste"
 msgstr ""
 
@@ -745,8 +749,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6064
-#: crates/core/src/commands.rs:6099
+#: crates/core/src/commands.rs:6078
+#: crates/core/src/commands.rs:6113
 #: crates/core/src/engine.rs:1471
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -758,7 +762,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:13080
+#: crates/core/src/commands.rs:13094
 msgid "Property Line"
 msgstr ""
 
@@ -782,7 +786,7 @@ msgstr ""
 msgid "Recessed Luminaire"
 msgstr "Zápustné svítidlo"
 
-#: crates/core/src/commands.rs:2868
+#: crates/core/src/commands.rs:2882
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -813,7 +817,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
-#: crates/core/src/commands.rs:16525
+#: crates/core/src/commands.rs:16539
 msgid "Room"
 msgstr "Místnost"
 
@@ -851,8 +855,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:20892
-#: crates/core/src/commands.rs:26877
+#: crates/core/src/commands.rs:20906
+#: crates/core/src/commands.rs:26891
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1052,7 +1056,7 @@ msgstr "Dřevo"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:13122
+#: crates/core/src/commands.rs:13136
 msgid "Toposolid"
 msgstr ""
 
@@ -1092,7 +1096,7 @@ msgstr "Neohraničená výška"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:21745
+#: crates/core/src/commands.rs:21759
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 

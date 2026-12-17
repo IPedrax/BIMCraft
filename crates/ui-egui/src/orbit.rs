@@ -24,6 +24,7 @@
 
 mod openings;
 mod placement;
+mod sweeps;
 mod tools3d;
 use placement::PlacementDrag;
 
@@ -572,6 +573,8 @@ pub struct Orbit {
     placement_drag: Option<PlacementDrag>,
     /// The door or window the Door or Window tool would place where the cursor is (`openings.rs`).
     opening: Option<openings::OpeningAim>,
+    /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
+    sweep: Option<sweeps::SweepAim>,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -672,6 +675,7 @@ impl Default for Orbit {
             dim3: Vec::new(),
             placement_drag: None,
             opening: None,
+            sweep: None,
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -1991,6 +1995,7 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.opening_hover(&model, on_view);
+            self.sweep_hover(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -3181,6 +3186,7 @@ impl BimApp {
             Some(_) if trimming => {}
             Some(_) if attaching => {}
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
+            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_3d(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
                 self.status =
@@ -3245,6 +3251,7 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
+        self.paint_sweep(&p, &screen);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);
