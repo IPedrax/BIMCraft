@@ -261,3 +261,78 @@ fn walls_name_on_the_ribbon_drops_down_wall_curtain_wall_and_wall_sweep() {
     click_at(&mut h, egui::pos2(wall.center().x, wall.top() + 10.0));
     assert!(matches!(h.state().tool, Tool::Wall(_)), "the icon starts Wall: {:?}", h.state().tool);
 }
+
+/// The sweep tools in both profiles and the three looks, drawn on the processor: `BIMCRAFT_SWEEP_LOOKS=<folder>`.
+#[test]
+#[ignore]
+fn sweep_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SWEEP_LOOKS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!("{SWEPT}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000], \"name\": \"South\"}}");
+    for profile in crate::style::Profile::ALL {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+            let name = |scene: &str| format!("{}-{look}-{scene}.png", profile.code());
+            let save = |h: &mut Harness<BimApp>, scene: &str| {
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(name(scene))).unwrap();
+            };
+            let fresh = || {
+                let mut h = super::software::drawn(&script, profile, dark, light_canvas);
+                let walls = ids(&h, "wall");
+                let r = h.state_mut().session.execute(
+                    "wall_sweep",
+                    &json!({"walls": [walls[0]], "profile": "Band", "type": "Small", "height": 1000, "face": "interior"}),
+                );
+                assert!(r.is_ok(), "{r:?}");
+                h.state_mut().open_sheet(Sheet::View3D);
+                h.run();
+                (h, walls[0])
+            };
+            // Place Wall Sweep in the 3D view, its shadow at the cursor.
+            let (mut h, _) = fresh();
+            h.state_mut().set_tool(Tool::WallSweep);
+            h.run();
+            hover(&mut h, [4000.0, -100.0, 2300.0]);
+            save(&mut h, "1-place-3d");
+            // Modify | Wall Sweeps, Modify Returns over the band's end.
+            let (mut h, front) = fresh();
+            pick_band(&mut h, front);
+            save(&mut h, "2-modify-wall-sweeps");
+            if h.query_by_label("Modify Returns").is_some() {
+                press(&mut h, "Modify Returns");
+                let q = on_band(&h, front, 150.0);
+                hover(&mut h, q);
+                save(&mut h, "3-modify-returns");
+            }
+            // Place Wall Sweep in a section.
+            let (mut h, _) = fresh();
+            let view = {
+                let m = &h.state().session.model;
+                m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap()
+            };
+            h.state_mut().open_sheet(Sheet::Section(view));
+            h.state_mut().set_tool(Tool::WallSweep);
+            h.run();
+            let at = {
+                let m = &h.state().session.model;
+                let shown = h.state().canvas.view(view).unwrap();
+                let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+                let (x, y, _) = cam.project([5000.0, -100.0, 2200.0]);
+                h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
+            };
+            for _ in 0..3 {
+                h.hover_at(at);
+                h.run();
+            }
+            save(&mut h, "4-place-section");
+            // Where the tool is found: the ribbon's Wall drop-down (Rev), or the Build list (BIMCraft's palette).
+            let (mut h, _) = fresh();
+            if profile == crate::style::Profile::Rev {
+                press(&mut h, "Architecture");
+                let wall = h.get_all_by_label("Wall").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+                click_at(&mut h, egui::pos2(wall.center().x, wall.bottom() - 4.0));
+            }
+            save(&mut h, "5-finding-it");
+        }
+    }
+}

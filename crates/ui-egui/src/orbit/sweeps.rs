@@ -137,7 +137,7 @@ impl BimApp {
         let now = self.sweep_profile();
         let l = ui.label(t("Profile:"));
         let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f}: {ty}"));
-        let c = ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(220.0).show_ui(ui, |ui| {
+        let c = ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(160.0).show_ui(ui, |ui| {
             for (f, types) in &all {
                 for ty in types {
                     let on = now.as_ref().is_some_and(|(a, b)| a == f && b == ty);
