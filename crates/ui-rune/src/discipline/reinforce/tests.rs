@@ -230,3 +230,30 @@ fn what_a_check_could_not_check_is_said_after_the_bars_and_holds_no_dialog_open(
     let last = notes.last().cloned().unwrap_or_default();
     assert!(last.starts_with("Not checked: ") && last.contains("spacing (no `spacing` rules)"), "{notes:?}");
 }
+
+#[test]
+fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    let made = app.session.execute("strip_footing", &json!({"points": [[-30000.0, -30000.0], [-26000.0, -30000.0]], "level": level}));
+    assert!(made.is_ok(), "{made:?}");
+    let id =
+        app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::StripFooting(_))).map(|(id, _)| *id).max().expect("a strip");
+    let mut d = Reinforce::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    for want in ["Bars across: Diameter", "Bars across: Spacing", "Bars along: Diameter", "Bars along: Spacing", "Ends turned up: Hook"] {
+        assert!(names(&d).iter().any(|n| n == want), "a box named {want}: {:?}", names(&d));
+    }
+    for (key, text) in [
+        ("cover", "50"),
+        ("transverse.diameter", "12"),
+        ("transverse.spacing", "200"),
+        ("longitudinal.diameter", "10"),
+        ("longitudinal.spacing", "150"),
+        ("hook", "100"),
+    ] {
+        put(&mut d, key, text);
+    }
+    assert_eq!(d.press("ok", 0, &mut app), Outcome::Close, "{:?}", d.error());
+    let made = app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Rebar(_))).count();
+    assert_eq!(made, 26, "21 bars across its 4 m and 5 along it");
+}
