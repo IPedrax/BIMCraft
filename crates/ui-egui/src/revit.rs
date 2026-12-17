@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
+use bimcraft_core::engine::Session;
 use bimcraft_core::import::Imported;
 use egui::{Align, Context, Id, Label, Layout, RichText, ScrollArea};
 
@@ -158,7 +159,8 @@ impl BimApp {
         true
     }
 
-    /// Takes the answer of the import, when it has come: the project replaces this one, or the status box says why not.
+    /// Takes the answer of the import, when it has come: the project comes in beside the ones open, or the status box says why
+    /// not.
     pub(crate) fn poll_revit(&mut self, ctx: &Context) {
         let Some(job) = &self.revit_job else { return };
         let answer = match job.answer.try_recv() {
@@ -176,7 +178,8 @@ impl BimApp {
         }
     }
 
-    /// A Revit project that came in is the project now: new, unsaved (saving asks for a `.bimc` name) and in no list of recent files.
+    /// A Revit project that came in is a new project tab, in front: new, unsaved (saving asks for a `.bimc` name) and in no
+    /// list of recent files. The projects and family documents that were open stay as they were.
     fn install_revit(&mut self, file: &str, imported: Imported) {
         let elements = imported.model.elements.len();
         let left = imported.skipped.iter().filter_map(|n| count_left_out(n)).sum::<usize>();
@@ -196,18 +199,18 @@ impl BimApp {
             notes: imported.skipped,
             copied: false,
         };
-        self.session.reset(imported.model, None);
-        // Its own recovery copy, as for any new project, and none left for the one it replaces.
-        self.retire_autosave();
-        self.reopened();
-        self.autosave_document();
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        s.reset(imported.model, None);
+        // With a recovery copy of its own, as for any new project.
+        self.install_new_project(s);
         self.revit_report = Some(report);
         let count = if elements == 1 { t("1 element").to_string() } else { tf("{} elements", &[&elements.to_string()]) };
         self.status = Status { text: tf("Opened from {}: {}, {} left out.", &[&schema, &count, &left.to_string()]), error: false };
     }
 
-    /// The box over the window while a Revit file is read: nothing under it can be touched, because the project that comes in
-    /// replaces this one.
+    /// The box over the window while a Revit file is read: nothing under it can be touched while the read is under way.
     pub(crate) fn importing_box(&self, ctx: &Context) {
         let Some(job) = &self.revit_job else { return };
         Modal::new(Id::new("revit-import"), t("Opening")).width(580.0).closable(false).show(ctx, |ui| {

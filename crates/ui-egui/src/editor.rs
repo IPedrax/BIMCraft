@@ -2279,6 +2279,12 @@ impl BimApp {
             return;
         }
         if !cancel && (apply || ok || place_adaptive || apply_placement) {
+            // Several projects open: the family loads into the one the user picks (Load into Project asks which).
+            if self.project_count() > 1 && !ed.into_host {
+                self.put_family_of(doc, ed);
+                self.pending_family_load = Some(crate::projects::FamilyLoadPick { doc, close: ok, place: place_adaptive, apply_placement });
+                return;
+            }
             self.load_draft(&mut ed, exists::After::Document { doc, close: ok, place: place_adaptive, apply_placement });
         }
         // Loaded and closed: its tabs go, and the one it was opened from comes back (a nested family's, the family under it).

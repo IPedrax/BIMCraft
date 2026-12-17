@@ -1939,19 +1939,18 @@ impl BimApp {
         // Zoom In Region's drag, over the view (`zoom.rs`).
         ed.zoom_region_drag(ui, active_pane);
         // The window's tabs, the project's and each family document's, over the view's top left corner.
-        let card = crate::style::card([true, false, true, false]).inner_margin(Margin::same(2));
         let mut over = ui.new_child(UiBuilder::new().id_salt("family-view-tabs").max_rect(pane));
         // While the bar is drawn the document is in its place, so its tabs are named.
         self.put_family(ed);
         if let Some(sheet) = activate {
             self.open_sheet(sheet);
         }
-        let foot = card.show(&mut over, |ui| self.view_tabs(ui));
+        let foot = self.view_tabs(&mut over, !crate::style::compact());
         let Some(mut ed) = self.take_family() else {
-            self.tabs_foot = foot.response.rect.bottom();
+            self.tabs_foot = foot.bottom();
             return;
         };
-        self.tabs_foot = foot.response.rect.bottom();
+        self.tabs_foot = foot.bottom();
         // The view control bar, at the view's bottom left.
         let mut bar = ui.new_child(UiBuilder::new().id_salt("family-view-bar").max_rect(pane).layout(Layout::bottom_up(Align::Min)));
         let bar_card = crate::style::card([true, true, true, true]).inner_margin(Margin::symmetric(6, 2)).show(&mut bar, |ui| {

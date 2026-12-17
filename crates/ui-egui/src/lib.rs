@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! BIMCraft's desktop front end, in egui: a thin shell over the core's [`Session`]. Panels read
 //! the session's model and change it only through [`Session::execute`], so the desktop, the CLI,
 //! scripts and agents share one set of commands, rules and undo history. The layout is Revit's:
@@ -104,6 +106,7 @@ mod project_tab;
 pub mod project_templates;
 mod project_units;
 mod projectinfo;
+mod projects;
 mod properties;
 mod purge;
 mod pyaddins;
@@ -139,6 +142,7 @@ mod stream;
 mod structure;
 mod style;
 mod swap;
+mod tabcolors;
 mod table_edit;
 mod takeoff;
 mod templates;
@@ -518,6 +522,8 @@ enum Pending {
     /// A file the system asked to open ([`OsEvent::Open`]).
     OpenPath(PathBuf),
     Close,
+    /// Close one project tab (its unsaved changes already asked about, or to ask about): its uid.
+    CloseProject(u64),
     /// Close, so the installer can replace the program, and start it again updated.
     Update,
 }
@@ -872,6 +878,10 @@ pub struct BimApp {
     pub(crate) house_colours_open: bool,
     /// Which gizmo the project's 3D views and the families' show in their corner, the view house or the triad.
     pub(crate) gizmos: crate::view_house::Gizmos,
+    /// Colorized tabs: the switch and up-to-ten colours assigned in open order to the projects' and families' tabs, and whether
+    /// their dialog is open (the View tab's button). The user's, kept in the settings file.
+    pub(crate) tab_colors: tabcolors::TabColors,
+    pub(crate) tab_colors_open: bool,
     /// Select Elements by Face, in a family document's plans and elevations (`editor/selection.rs`): on, a
     /// face selects what it is of; off, only an edge does. The user's, kept in the settings file.
     pub(crate) select_by_face: bool,
@@ -1281,6 +1291,24 @@ pub struct BimApp {
     /// The family documents open, each a tab or more beside the project's (`editor/tabs.rs`), and the next one's id.
     families: Vec<editor::tabs::FamilyDoc>,
     next_doc: u32,
+    /// The projects open behind the active one, each its own session, tabs, undo and autosave (`projects.rs`); when the
+    /// active project and every family were opened (their order gives the colorized tabs' colours).
+    projects: Vec<projects::OpenProject>,
+    project_seq: u64,
+    /// Whether the active project is the window's own blank one (the startup's, or the one made when the last project
+    /// closed), which the next project opened or started replaces ([`BimApp::active_gives_way`]).
+    own_blank: bool,
+    next_open_seq: u64,
+    /// The window's one row of view tabs, of every open project and family document in order; each remembers its owner.
+    tabs: Vec<projects::OpenTab>,
+    /// Whether tabs of the same project are kept next to each other (right-click a tab's checkbox), and the owner of a tab
+    /// being dragged along the row.
+    pub(crate) tab_groups: bool,
+    tab_drag_owner: Option<projects::TabOwner>,
+    /// A family document's Load into Project waiting for the project picked when several are open.
+    pending_family_load: Option<projects::FamilyLoadPick>,
+    /// Projects the user said Don't Save to while quitting, so closing the window moves on to the next.
+    quit_discarded: std::collections::BTreeSet<u64>,
     /// A family document being closed, asked about first while it has unsaved changes.
     doc_closing: Option<editor::tabs::Closing>,
     /// File > New, Open, Close or quitting, its family documents closed: the project's question next.
@@ -1975,18 +2003,35 @@ fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Respo
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
 /// `room`: points kept clear left of the label (an icon's) and right of it (a close button's).
 fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32)) -> Response {
+    tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tab_button_tinted(
+    ui: &mut Ui,
+    label: &str,
+    active: bool,
+    contextual: bool,
+    sense: Sense,
+    (lead, room): (f32, f32),
+    tint: Option<[u8; 3]>,
+) -> Response {
     let label = t(label);
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
-    let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
-        (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
-        (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
-        (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
-        (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
-        (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
+    let (fill, stroke, ink) = if let Some((fill, stroke, ink)) = tabcolors::tint_choice(tint, active, r.hovered()) {
+        (fill, stroke, ink)
+    } else {
+        match (contextual, active, r.hovered()) {
+            (true, true, _) => (pal().context, Stroke::NONE, pal().on_context),
+            (true, false, _) => (pal().context_fill, Stroke::new(1.0, pal().context.gamma_multiply(0.5)), pal().context),
+            (false, true, _) => (pal().select_fill, Stroke::NONE, pal().accent_ink),
+            (false, false, true) => (pal().hover_fill, Stroke::NONE, pal().text),
+            (false, false, false) => (Color32::TRANSPARENT, Stroke::NONE, pal().text),
+        }
     };
     let p = ui.painter();
     let radius = CornerRadius::same(6);
@@ -1996,6 +2041,101 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
     }
     p.text(rect.center() + vec2((lead - room) / 2.0, 0.0), Align2::CENTER_CENTER, label, font, ink);
     r
+}
+
+/// One tab as the row draws it: its owner and sheet, shown name, width, tint and close label.
+struct TabVis {
+    tab: projects::OpenTab,
+    name: String,
+    width: f32,
+    active: bool,
+    family: Option<String>,
+    close_label: String,
+    has_close: bool,
+    tint: Option<[u8; 3]>,
+}
+
+/// What the user did to the tab row this frame, applied by `view_tabs` after the row is drawn.
+#[derive(Default)]
+struct TabEvents {
+    clicked: Option<projects::OpenTab>,
+    closed: Option<projects::OpenTab>,
+    float: Option<projects::OpenTab>,
+    drag: Option<projects::OpenTab>,
+    group_toggle: Option<bool>,
+    hidden: Option<projects::OpenTab>,
+}
+
+/// Draws one view tab: its tinted pill, family icon, close button and right-click menu (with the Group Tabs checkbox).
+fn draw_view_tab(ui: &mut Ui, v: &TabVis, grouped_now: bool, events: &mut TabEvents) -> Rect {
+    let family = v.family.is_some();
+    let sense = if family { Sense::click() } else { Sense::click_and_drag() };
+    let lead = if family { 18.0 } else { 0.0 };
+    let room = if v.has_close { 18.0 } else { 0.0 };
+    let r = tab_button_tinted(ui, &v.name, v.active, false, sense, (lead, room), v.tint);
+    let r = if let Some(doc) = &v.family {
+        let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
+        icons::paint(ui.painter(), Icon::FamilyEditor, icon, if v.active { pal().accent_ink } else { pal().icon });
+        r.on_hover_text(tf("Family document: {}", &[doc]))
+    } else {
+        r
+    };
+    self_close(ui, v, &r, events);
+    if r.clicked() {
+        events.clicked = Some(v.tab);
+    }
+    if r.drag_started() {
+        events.drag = Some(v.tab);
+    }
+    r.context_menu(|ui| {
+        let mut grouped = grouped_now;
+        if ui.checkbox(&mut grouped, t("Group Tabs")).changed() {
+            events.group_toggle = Some(grouped);
+        }
+        ui.separator();
+        if ui.add_enabled(v.has_close && v.family.is_none(), egui::Button::new(t("Float"))).clicked() {
+            events.float = Some(v.tab);
+        }
+        if ui.add_enabled(v.has_close, egui::Button::new(t("Close"))).clicked() {
+            events.closed = Some(v.tab);
+        }
+    });
+    r.rect
+}
+
+/// The × at a tab's right end, when more than one tab is open.
+fn self_close(ui: &mut Ui, v: &TabVis, r: &Response, events: &mut TabEvents) {
+    if !v.has_close {
+        return;
+    }
+    let x = Rect::from_center_size(pos2(r.rect.right() - 16.0, r.rect.center().y), vec2(16.0, 16.0));
+    let c = ui.interact(x, ui.id().with(("close view", v.tab.owner, v.tab.sheet)), Sense::click());
+    c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, v.close_label.as_str()));
+    if c.hovered() {
+        ui.painter().rect_filled(x, 3.0, pal().hover_fill);
+    }
+    let ink = if c.hovered() || v.active { pal().text } else { pal().muted };
+    let d = 3.5;
+    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
+        ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
+    }
+    if c.clicked() {
+        events.closed = Some(v.tab);
+    }
+}
+
+/// The fake `•••` tab at the row's end: its menu lists the hidden tabs by name; a click brings one forward.
+fn draw_fake_tab(ui: &mut Ui, hidden: &[(projects::OpenTab, String)], events: &mut TabEvents) {
+    let r = tab_button_tinted(ui, "•••", false, false, Sense::click(), (0.0, 0.0), None);
+    let r = r.on_hover_text(t("Hidden tabs"));
+    egui::Popup::menu(&r).show(|ui| {
+        for (tab, name) in hidden {
+            if ui.button(name.as_str()).clicked() {
+                events.hidden = Some(*tab);
+                ui.close();
+            }
+        }
+    });
 }
 
 /// How tall a card floating over a view is (its tabs, its view control bar), points.
@@ -2144,6 +2284,8 @@ impl BimApp {
             cut_fills_3d: true,
             house_colours: Default::default(),
             house_colours_open: false,
+            tab_colors: Default::default(),
+            tab_colors_open: false,
             gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
@@ -2373,6 +2515,15 @@ impl BimApp {
             favorites_dialog: None,
             families: Vec::new(),
             next_doc: 1,
+            projects: Vec::new(),
+            project_seq: 0,
+            own_blank: true,
+            next_open_seq: 1,
+            tabs: vec![projects::OpenTab { owner: projects::TabOwner::Project(0), sheet: first }],
+            tab_groups: false,
+            tab_drag_owner: None,
+            pending_family_load: None,
+            quit_discarded: std::collections::BTreeSet::new(),
             doc_closing: None,
             after_documents: None,
             new_family_dialog: None,
@@ -2933,19 +3084,25 @@ impl BimApp {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.cowork_quit = Some(false);
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.closing && !held && (self.installing() || self.dirty() || documents) {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.closing
+            && !held
+            && (self.installing() || self.any_project_dirty() || documents)
+        {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            // An update being put in place holds the window: it closes it when it's in. The family documents are asked about
-            // first.
+            // An update being put in place holds the window: it closes it when it's in. The family documents and every open
+            // project with unsaved changes are asked about first.
             if !self.installing() {
-                if documents {
-                    self.pending_after_documents(Pending::Close);
-                } else {
-                    self.pending = Some(Pending::Close);
-                }
+                self.guard(Pending::Close, &ctx);
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !held && !self.dirty() && !self.installing() && !documents {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !held
+            && !self.closing
+            && !self.any_project_dirty()
+            && !self.installing()
+            && !documents
+        {
             self.retire_autosave();
         }
         if self.home.shown {
@@ -3016,11 +3173,12 @@ impl BimApp {
                 self.views_rect = ui.available_rect_before_wrap();
                 self.arrange_views();
             } else if style::compact() || table {
+                let floating = !style::compact();
                 Panel::top("view-tabs")
                     .frame(Frame::new().inner_margin(Margin { left: g, right: g, top: g, bottom: 4 }))
                     .show_separator_line(false)
                     .show(ui, |ui| {
-                        self.view_tabs(ui);
+                        self.view_tabs(ui, floating);
                     });
                 self.tabs_foot = f32::NEG_INFINITY;
                 // The views' area is what the tab bar leaves; columns and cells are counted inside it.
@@ -3033,10 +3191,9 @@ impl BimApp {
                 let pane = ui.available_rect_before_wrap();
                 self.views_rect = pane;
                 ui.scope_builder(UiBuilder::new().max_rect(pane), |ui| self.view_pane(ui, front));
-                let card = style::card([true, false, true, false]).inner_margin(Margin::same(2));
-                // A child that takes no room of the pane's: over the view, not after it.
+                // A child that takes no room of the pane's: over the view, not after it. Each group of tabs is its own card.
                 let mut over = ui.new_child(UiBuilder::new().id_salt("view-tabs").max_rect(pane));
-                self.tabs_foot = card.show(&mut over, |ui| self.view_tabs(ui)).response.rect.bottom();
+                self.tabs_foot = self.view_tabs(&mut over, true).bottom();
                 self.arrange_views();
             }
             // The palettes dock round the active view: its cell, column or row, or the pane its tab shows.
@@ -4922,6 +5079,7 @@ impl BimApp {
                 let at = self.views.iter().position(|s| matches!(s, Sheet::Family(d, _) if *d > id)).unwrap_or(self.views.len());
                 self.views.insert(at, sheet);
             }
+            self.insert_open_tab(projects::TabOwner::Family(id), sheet);
             (self.sheet, self.front) = (sheet, sheet);
             if let Some(ed) = self.family_of_mut(id) {
                 ed.views.shown = view;
@@ -4947,6 +5105,7 @@ impl BimApp {
         }
         if !self.views.contains(&sheet) && !self.floats(sheet) {
             self.views.push(sheet);
+            self.insert_open_tab(projects::TabOwner::Project(self.project_seq), sheet);
         }
         self.sheet = sheet;
         if !self.floats(sheet) {
@@ -5086,6 +5245,7 @@ impl BimApp {
             return;
         }
         self.views.retain(|v| *v != sheet);
+        self.remove_tab(projects::TabOwner::Project(self.project_seq), sheet);
         if self.sheet == sheet
             && let Some(&last) = self.views.last()
         {
@@ -5196,27 +5356,39 @@ impl BimApp {
         self.open_project_file(path, false)
     }
 
-    /// Open a project or an IFC file, or with `template` start a new project from one: its content with no file.
+    /// Open a project or an IFC file, or with `template` start a new project from one: its content with no file. Opening
+    /// another leaves the current project and the family documents open; the new one becomes the active tab.
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
+        // A project file that is open already comes forward, with whatever changes it has: two projects on one file would
+        // save over each other.
+        if !template && let Some(uid) = self.project_of_path(path) {
+            self.note_recent(path);
+            return self.switch_project_uid(uid);
+        }
         if opening::big(path) && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }
-        // The window has already asked about unsaved changes (Save, Don't Save or Cancel): an open from its menu or the system
-        // replaces what is left, so the command must not auto-save it first.
         let mut p = json!({"path": path.to_string_lossy(), "discard_current": true});
         if template {
             p["as_template"] = json!(true);
         }
-        // The window asked about the unsaved changes itself: Don't Save tells `open` to replace them, not auto-save them.
-        p["discard_current"] = json!(std::mem::take(&mut self.discard_open));
-        let Some(reply) = self.run("open", p) else {
-            self.open_failed(path);
-            return false;
-        };
-        self.opened(path, &reply);
-        true
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        match s.execute("open", &p) {
+            Ok(reply) => {
+                self.install_new_project(s);
+                self.opened_new_tab(path, &reply);
+                true
+            }
+            Err(e) => {
+                self.status = Status { text: e, error: true };
+                self.open_failed(path);
+                false
+            }
+        }
     }
 
     /// What a failed open leaves: the file forgotten from the recent ones if it's gone, and its recovery copy looked at.
@@ -5228,10 +5400,23 @@ impl BimApp {
         }
     }
 
-    /// The window on a project just opened from `path`, `reply` being what `open` said.
+    /// The window on a project just opened from `path`, `reply` being what `open` said (in place, for a project replaced
+    /// under the window by an agent or a script).
     pub(crate) fn opened(&mut self, path: &Path, reply: &Value) {
         self.retire_autosave();
         self.reopened();
+        self.autosave_document();
+        self.opened_status(path, reply);
+    }
+
+    /// The window on a project just opened as a new tab: its status, recent file and recovery copy, without closing the
+    /// project that was in front.
+    pub(crate) fn opened_new_tab(&mut self, path: &Path, reply: &Value) {
+        self.opened_status(path, reply);
+    }
+
+    /// The notes, recent list and warnings of a project just opened from `path`, `reply` being what `open` said.
+    fn opened_status(&mut self, path: &Path, reply: &Value) {
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         // A template is let go once read: it is listed among the templates, not the recent projects, and the project is new.
         if reply["template"] == json!(true) {
@@ -5240,7 +5425,6 @@ impl BimApp {
         } else {
             self.note_recent(path);
         }
-        self.autosave_document();
         // What the open had to mend: a line pattern a file names but doesn't hold (issue 566), or a formula saying a name
         // its family lacks.
         let warnings: Vec<&str> = reply["warnings"].as_array().map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
@@ -5259,15 +5443,16 @@ impl BimApp {
     }
 
     /// The sample house, the model `bimcraft --sample` builds, as a project with no file: Save asks where to put it. Built
-    /// all or nothing (a line that fails leaves the project as it was), and its steps are not undo steps, as with `--sample`.
+    /// all or nothing in a session of its own, with nothing to undo, and opened as a new project tab.
     fn open_sample(&mut self) {
-        match self.session.script_atomic(bimcraft_core::sample::SAMPLE) {
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        match s.script_atomic(bimcraft_core::sample::SAMPLE) {
             Ok(_) => {
-                let model = (*self.session.model).clone();
-                self.session.reset(model, None);
-                self.retire_autosave();
-                self.reopened();
-                self.autosave_document();
+                let model = (*s.model).clone();
+                s.reset(model, None);
+                self.install_new_project(s);
             }
             Err(e) => self.status = Status { text: e, error: true },
         }
@@ -5276,8 +5461,15 @@ impl BimApp {
     /// Start over on the model the session holds now (after New and Open), keeping how the
     /// window is set up.
     fn reopened(&mut self) {
-        self.coordination = None;
-        let mut fresh = BimApp::new(std::mem::take(&mut self.session));
+        let session = std::mem::take(&mut self.session);
+        let fresh = self.carried(session);
+        *self = fresh;
+    }
+
+    /// A fresh window state around `session`, carrying over everything that belongs to the window rather than to one project:
+    /// its settings, palettes, plugins, family documents, the other open projects, the updater, the assistant and the rest.
+    pub(crate) fn carried(&mut self, session: Session) -> BimApp {
+        let mut fresh = BimApp::new(session);
         fresh.status = std::mem::take(&mut self.status);
         fresh.os_events = self.os_events.take();
         (fresh.own_title_bar, fresh.system_title_bar) = (self.own_title_bar, self.system_title_bar);
@@ -5293,6 +5485,7 @@ impl BimApp {
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
         fresh.cut_fills_3d = self.cut_fills_3d;
+        (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
@@ -5338,7 +5531,28 @@ impl BimApp {
         fresh.plugin_tabs = fresh.plugins.tabs();
         // A new window starts with no plugin palettes, but this one keeps them: they are the user's folder, as the tabs are.
         crate::dock::set_plugin_palettes(&fresh.plugins.panels());
-        *self = fresh;
+        // The other open projects and the family documents are the window's, not one project's: they stay through a switch.
+        fresh.projects = std::mem::take(&mut self.projects);
+        fresh.project_seq = self.project_seq;
+        fresh.own_blank = false;
+        fresh.tabs = std::mem::take(&mut self.tabs);
+        fresh.tab_groups = self.tab_groups;
+        fresh.tab_drag_owner = self.tab_drag_owner;
+        fresh.next_open_seq = self.next_open_seq;
+        fresh.pending_family_load = self.pending_family_load.take();
+        fresh.quit_discarded = std::mem::take(&mut self.quit_discarded);
+        fresh.families = std::mem::take(&mut self.families);
+        fresh.next_doc = self.next_doc;
+        fresh.doc_closing = self.doc_closing.take();
+        fresh.after_documents = self.after_documents.take();
+        fresh.new_family_dialog = self.new_family_dialog.take();
+        fresh.family_from_home = self.family_from_home;
+        fresh.family_loading = self.family_loading.take();
+        fresh.family_decided = self.family_decided.take();
+        fresh.favorites_path = self.favorites_path.take();
+        fresh.family_clip = self.family_clip.take();
+        fresh.paste_asked = self.paste_asked.take();
+        fresh
     }
 
     /// What the system asked for, as File > Open and closing the window do it: a file opened in turn
@@ -5375,25 +5589,71 @@ impl BimApp {
         }
     }
 
-    /// Do `p` now, or first ask about unsaved changes.
+    /// Do `p` now, or first ask about unsaved changes. Opening or starting another project (a Revit file too) leaves the
+    /// ones open and the family documents as they are, so only quitting and updating ask first.
     fn guard(&mut self, p: Pending, ctx: &Context) {
-        // The family documents first, each asked about while it has unsaved changes; then the project.
-        if !self.families.is_empty() {
-            self.pending_after_documents(p);
+        match &p {
+            Pending::Close => {
+                // The family documents first, each asked about while it has unsaved changes; then every open project.
+                if !self.families.is_empty() {
+                    self.pending_after_documents(Pending::Close);
+                    return;
+                }
+                self.proceed(Pending::Close, ctx);
+            }
+            Pending::Update => {
+                if !self.families.is_empty() {
+                    self.pending_after_documents(Pending::Update);
+                    return;
+                }
+                if self.dirty() && !self.quit_discarded.contains(&self.project_seq) {
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
+                if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
+                {
+                    self.switch_project_uid(uid);
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
+                self.proceed(Pending::Update, ctx);
+            }
+            _ => self.proceed(p, ctx),
+        }
+    }
+
+    /// Quitting: asks about each open project with unsaved changes in turn, then closes the window.
+    fn close_window_step(&mut self, ctx: &Context) {
+        if self.closing {
             return;
         }
-        if self.dirty() { self.pending = Some(p) } else { self.proceed(p, ctx) }
+        if self.dirty() && !self.quit_discarded.contains(&self.project_seq) {
+            self.pending = Some(Pending::Close);
+            return;
+        }
+        if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid) {
+            self.switch_project_uid(uid);
+            self.pending = Some(Pending::Close);
+            return;
+        }
+        self.retire_every_autosave();
+        self.closing = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
     fn proceed(&mut self, p: Pending, ctx: &Context) {
         match p {
             Pending::Recover(backup) => self.recover_backup(backup),
             Pending::New => {
-                // In the interface's language: its levels named in it.
-                if self.run("new", json!({"language": self.lang.project().code()})).is_some() {
-                    self.retire_autosave();
-                    self.reopened();
-                    self.autosave_document();
+                // In the interface's language: its levels named in it; opened as a new tab beside any project already open.
+                let mut s = Session::new();
+                s.dwg = self.session.dwg.clone();
+                s.index_dir = self.session.index_dir.clone();
+                match s.execute("new", &json!({"language": self.lang.project().code()})) {
+                    Ok(_) => {
+                        self.install_new_project(s);
+                    }
+                    Err(e) => self.status = Status { text: e, error: true },
                 }
             }
             Pending::Template(path) => {
@@ -5412,12 +5672,19 @@ impl BimApp {
                 });
             }
             Pending::Close => {
-                self.retire_autosave();
-                self.closing = true;
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                self.close_window_step(ctx);
+            }
+            Pending::CloseProject(uid) => {
+                self.close_project_uid(uid, ctx);
             }
             Pending::Update => {
-                self.retire_autosave();
+                if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
+                {
+                    self.switch_project_uid(uid);
+                    self.pending = Some(Pending::Update);
+                    return;
+                }
+                self.retire_every_autosave();
                 self.install_update();
             }
         }
@@ -5884,6 +6151,10 @@ impl BimApp {
                 self.open_family(ctx);
             }
         });
+        if item(ui, msg!("Close Project"), None) {
+            let uid = self.project_seq;
+            self.request_close_project(uid, ctx);
+        }
         self.recent_menu(ui, ctx);
         // On a family tab, Save and Save As are the family document's, and say so: the project is never saved from there.
         let save_as = Some(KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S));
@@ -6543,6 +6814,13 @@ impl BimApp {
                 let active = self.sheet;
                 self.views.retain(|v| *v == active);
                 self.floating.retain(|f| f.sheet == active);
+                let active_owner = self.project_seq;
+                let views = self.views.clone();
+                self.tabs.retain(|t| match t.owner {
+                    projects::TabOwner::Project(id) if id == active_owner => t.sheet == active,
+                    projects::TabOwner::Family(_) => views.contains(&t.sheet),
+                    _ => true,
+                });
                 self.arrange = dock::Arrange::Tabs;
             }
             let tiled = self.arrange == dock::Arrange::Tile;
@@ -8550,84 +8828,258 @@ impl BimApp {
 
     // ---------- the middle: view tabs, schedules ----------
 
-    /// The docked views' tabs: a click opens one, a drag moves it along the bar or, let go off it, floats it.
-    fn view_tabs(&mut self, ui: &mut Ui) {
+    /// The window's one row of view tabs: every open project's views and every family document's, in order, tinted by the
+    /// colorized tabs; a drag along the row shuffles them (or moves the tab before index `i` when dropped there).
+    /// Grouped, each project's tabs are next to each other: floating, each group in its own little card; compact, separated
+    /// by a wider gap. What doesn't fit is behind one `•••` tab whose menu lists the hidden tabs' names.
+    fn view_tabs(&mut self, ui: &mut Ui, floating: bool) -> Rect {
+        self.reconcile_tabs();
         self.tab_rects.clear();
-        let mut closed = None;
-        // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
-        // is loaded into it.
         let alone = self.family_from_home && !self.families.is_empty() && !self.dirty();
-        let bar = ui.horizontal(|ui| {
+        let tabs: Vec<projects::OpenTab> =
+            self.tabs.iter().copied().filter(|t| !alone || matches!(t.owner, projects::TabOwner::Family(_))).collect();
+        if tabs.is_empty() {
+            self.tab_bar = Rect::NOTHING;
+            return Rect::NOTHING;
+        }
+        let many = self.tabs.len() > 1;
+        let active_doc = self.active_doc();
+        let mut vis: Vec<TabVis> = Vec::with_capacity(tabs.len());
+        for tab in &tabs {
+            let name = self.tab_caption(tab);
+            let active = tab.sheet == self.front
+                && match tab.owner {
+                    projects::TabOwner::Project(id) => id == self.project_seq && !matches!(self.sheet, Sheet::Family(..)),
+                    projects::TabOwner::Family(id) => active_doc == Some(id),
+                };
+            let family = match tab.owner {
+                projects::TabOwner::Family(id) => Some(self.family_of(id).map(|ed| ed.title().to_string()).unwrap_or_default()),
+                projects::TabOwner::Project(_) => None,
+            };
+            let last_family = matches!(tab.sheet, Sheet::Family(id, _) if self.doc_tabs(id).len() == 1);
+            let owner_tabs = self.tabs.iter().filter(|t| t.owner == tab.owner).count();
+            let only_project_tab = matches!(tab.owner, projects::TabOwner::Project(_)) && owner_tabs <= 1;
+            let has_close = matches!(tab.owner, projects::TabOwner::Project(_)) || many;
+            let close_label = if last_family {
+                t("Close Family").to_string()
+            } else if only_project_tab {
+                t("Close Project").to_string()
+            } else {
+                tf("Close {}", &[&name])
+            };
+            let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
+            let shown = t(&name).to_string();
+            let text_w = ui.painter().layout_no_wrap(shown, font, pal().text).size().x;
+            let lead = if family.is_some() { 18.0 } else { 0.0 };
+            let room = if has_close { 18.0 } else { 0.0 };
+            vis.push(TabVis {
+                tab: *tab,
+                name,
+                width: text_w + 24.0 + lead + room,
+                active,
+                family,
+                close_label,
+                has_close,
+                tint: self.tab_tint(tab.owner),
+            });
+        }
+        let grouped = self.tab_groups;
+        let fake_label = "•••";
+        let fake_w = ui.painter().layout_no_wrap(fake_label.to_string(), FontId::proportional(13.0), pal().text).size().x + 24.0;
+        let card_pad = f32::from(crate::style::gap()) + 4.0;
+        let card_gap = 0.0f32;
+        let group_gap = 10.0f32;
+        let cost = |n: usize, with_fake: bool| -> f32 {
+            let mut used = 0.0;
+            let mut prev: Option<projects::TabOwner> = None;
+            let mut started = false;
+            for v in vis.iter().take(n) {
+                let owner = v.tab.owner;
+                if grouped {
+                    let new_group = prev != Some(owner);
+                    if !started {
+                        used += if floating { card_pad } else { 0.0 };
+                        started = true;
+                    } else if new_group {
+                        used += if floating { card_gap + card_pad } else { group_gap };
+                    } else {
+                        used += 2.0;
+                    }
+                    prev = Some(owner);
+                } else {
+                    if !started {
+                        used += if floating { card_pad } else { 0.0 };
+                        started = true;
+                    } else {
+                        used += 2.0;
+                    }
+                }
+                used += v.width;
+            }
+            if with_fake {
+                if started {
+                    if grouped {
+                        used += if floating { card_gap + card_pad } else { group_gap };
+                    } else {
+                        used += 2.0;
+                    }
+                } else if floating {
+                    used += card_pad;
+                }
+                used += fake_w;
+            }
+            used
+        };
+        let avail = ui.available_width().max(0.0) - 1.0;
+        let all = vis.len();
+        let visible_count = if cost(all, false) <= avail { all } else { (0..=all).rev().find(|&n| cost(n, true) <= avail).unwrap_or(0) };
+        let show_fake = visible_count < all;
+        let hidden: Vec<(projects::OpenTab, String)> = vis[visible_count..].iter().map(|v| (v.tab, t(&v.name).to_string())).collect();
+        let mut events = TabEvents::default();
+        let mut rects: Vec<(Sheet, Rect)> = Vec::new();
+        let mut bar = Rect::NOTHING;
+        let union = |bar: Rect, r: Rect| if bar == Rect::NOTHING { r } else { bar.union(r) };
+        let row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for sheet in self.views.clone().into_iter().filter(|s| !alone || matches!(s, Sheet::Family(..))) {
-                // A ceiling plan's tab says so: its level's plan has the level's name too.
-                let name = if matches!(sheet, Sheet::Ceiling(_)) { self.view_title(sheet) } else { self.view_name(sheet) };
-                // A family document's tabs: the family's icon, the document named over it; they neither float nor tile, and the
-                // last of a document closes it.
-                let family = match sheet {
-                    Sheet::Family(id, _) => Some(self.family_of(id).map(|ed| ed.title().to_string()).unwrap_or_default()),
-                    _ => None,
-                };
-                let many = self.views.len() > 1;
-                let sense = if family.is_some() { Sense::click() } else { Sense::click_and_drag() };
-                let lead = if family.is_some() { 18.0 } else { 0.0 };
-                let r = tab_button_with(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }));
-                let r = match &family {
-                    Some(doc) => {
-                        let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
-                        icons::paint(
-                            ui.painter(),
-                            Icon::FamilyEditor,
-                            icon,
-                            if sheet == self.front { pal().accent_ink } else { pal().icon },
-                        );
-                        r.on_hover_text(tf("Family document: {}", &[doc]))
-                    }
-                    None => r,
-                };
-                self.tab_rects.push((sheet, r.rect));
-                // The × is part of the tab, at its right end.
-                if many {
-                    let x = Rect::from_center_size(pos2(r.rect.right() - 16.0, r.rect.center().y), vec2(16.0, 16.0));
-                    // A family document's last tab closes the document: Close Family, as its × said before it had tabs.
-                    let last = matches!(sheet, Sheet::Family(id, _) if self.doc_tabs(id).len() == 1);
-                    let label = if last { t(msg!("Close Family")).to_string() } else { tf("Close {}", &[&name]) };
-                    let c = ui.interact(x, ui.id().with(("close view", sheet)), Sense::click());
-                    c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
-                    if c.hovered() {
-                        ui.painter().rect_filled(x, 3.0, pal().hover_fill);
-                    }
-                    let ink = if c.hovered() || sheet == self.front { pal().text } else { pal().muted };
-                    let d = 3.5;
-                    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
-                        ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
-                    }
-                    if c.clicked() {
-                        closed = Some(sheet);
-                    }
-                }
-                if r.clicked() {
-                    self.open_sheet(sheet);
-                }
-                if r.drag_started() {
-                    self.dragging = Some(dock::Drag::View(sheet));
-                }
-                r.context_menu(|ui| {
-                    if ui.add_enabled(many && family.is_none(), egui::Button::new(t("Float"))).clicked() {
-                        let at = self.view_rect.left_top() + vec2(60.0, 60.0);
-                        self.float_view(sheet, at);
-                    }
-                    if ui.add_enabled(many, egui::Button::new(t("Close"))).clicked() {
-                        self.close_view(sheet);
-                    }
+            if floating && !grouped {
+                let card = style::card([true, false, true, false]).inner_margin(Margin::same(2)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        for (i, v) in vis.iter().take(visible_count).enumerate() {
+                            if i > 0 {
+                                ui.add_space(2.0);
+                            }
+                            let r = draw_view_tab(ui, v, grouped, &mut events);
+                            rects.push((v.tab.sheet, r));
+                        }
+                        if show_fake {
+                            if visible_count > 0 {
+                                ui.add_space(2.0);
+                            }
+                            draw_fake_tab(ui, &hidden, &mut events);
+                        }
+                    });
                 });
-                ui.add_space(2.0);
+                bar = union(bar, card.response.rect);
+            } else if grouped {
+                let mut i = 0;
+                while i < visible_count {
+                    let owner = vis[i].tab.owner;
+                    let start = i;
+                    while i < visible_count && vis[i].tab.owner == owner {
+                        i += 1;
+                    }
+                    let end = i;
+                    if floating {
+                        if start > 0 {
+                            ui.add_space(card_gap);
+                        }
+                        let card = style::card([true, false, true, false]).inner_margin(Margin::same(2)).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                for (k, idx) in (start..end).enumerate() {
+                                    if k > 0 {
+                                        ui.add_space(2.0);
+                                    }
+                                    let r = draw_view_tab(ui, &vis[idx], grouped, &mut events);
+                                    rects.push((vis[idx].tab.sheet, r));
+                                }
+                            });
+                        });
+                        bar = union(bar, card.response.rect);
+                    } else {
+                        if start > 0 {
+                            ui.add_space(group_gap);
+                        }
+                        for (k, idx) in (start..end).enumerate() {
+                            if k > 0 {
+                                ui.add_space(2.0);
+                            }
+                            let r = draw_view_tab(ui, &vis[idx], grouped, &mut events);
+                            rects.push((vis[idx].tab.sheet, r));
+                            bar = union(bar, r);
+                        }
+                    }
+                }
+                if show_fake {
+                    if floating {
+                        if visible_count > 0 {
+                            ui.add_space(card_gap);
+                        }
+                        let card = style::card([true, false, true, false]).inner_margin(Margin::same(2)).show(ui, |ui| {
+                            draw_fake_tab(ui, &hidden, &mut events);
+                        });
+                        bar = union(bar, card.response.rect);
+                    } else {
+                        if visible_count > 0 {
+                            ui.add_space(group_gap);
+                        }
+                        draw_fake_tab(ui, &hidden, &mut events);
+                    }
+                }
+            } else {
+                for (i, v) in vis.iter().take(visible_count).enumerate() {
+                    if i > 0 {
+                        ui.add_space(2.0);
+                    }
+                    let r = draw_view_tab(ui, v, grouped, &mut events);
+                    rects.push((v.tab.sheet, r));
+                    bar = union(bar, r);
+                }
+                if show_fake {
+                    if visible_count > 0 {
+                        ui.add_space(2.0);
+                    }
+                    draw_fake_tab(ui, &hidden, &mut events);
+                }
             }
         });
-        if let Some(sheet) = closed {
-            self.close_view(sheet);
+        let _ = row;
+        self.tab_rects = rects;
+        self.tab_bar = bar.with_max_x(ui.max_rect().right());
+        if let Some(g) = events.group_toggle {
+            self.tab_groups = g;
+            if g {
+                self.regroup_tabs();
+            }
         }
-        self.tab_bar = bar.response.rect.with_max_x(ui.max_rect().right());
+        if let Some(tab) = events.hidden {
+            self.activate_tab(tab.owner, tab.sheet);
+        }
+        if let Some(tab) = events.clicked {
+            self.activate_tab(tab.owner, tab.sheet);
+        }
+        if let Some(tab) = events.closed {
+            let owner_tabs = self.tabs.iter().filter(|t| t.owner == tab.owner).count();
+            if owner_tabs <= 1
+                && let projects::TabOwner::Project(id) = tab.owner
+            {
+                let ctx = ui.ctx().clone();
+                // Its last tab in the row, with another of its views in a floating window: that view needs the project, and
+                // the row keeps a way back to it.
+                let floats = if id == self.project_seq {
+                    self.floating.iter().any(|f| !matches!(f.sheet, Sheet::Family(..)))
+                } else {
+                    self.projects.iter().find(|p| p.uid == id).is_some_and(|p| !p.floating.is_empty())
+                };
+                if !floats {
+                    self.request_close_project(id, &ctx);
+                }
+            } else {
+                self.close_tab(tab.owner, tab.sheet);
+            }
+        }
+        if let Some(tab) = events.float {
+            let at = self.view_rect.left_top() + vec2(60.0, 60.0);
+            if self.bring_owner_forward(tab.owner, tab.sheet) {
+                self.float_view(tab.sheet, at);
+            }
+        }
+        if let Some(tab) = events.drag {
+            self.tab_drag_owner = Some(tab.owner);
+            self.dragging = Some(dock::Drag::View(tab.sheet));
+        }
+        bar
     }
 
     /// The schedule on screen: the project's, by id, and as it is (one every project has may be
@@ -8808,6 +9260,7 @@ impl BimApp {
         }
         self.new_family_window(ctx);
         self.family_load_dialog(ctx);
+        self.family_load_pick_window(ctx);
         self.family_closed_from_home();
         self.snaps_window(ctx);
         self.parameters_window(ctx);
@@ -8912,6 +9365,7 @@ impl BimApp {
         self.name_set_window(ctx);
         if self.pending.is_none() {
             self.recovery_window(ctx);
+            crate::tabcolors::window(self, ctx);
         }
         let Some(pending) = self.pending.clone() else { return };
         #[derive(PartialEq)]
@@ -8943,6 +9397,9 @@ impl BimApp {
             Some(Choice::Save) => self.save(ctx, Some(pending)),
             Some(Choice::Discard) => {
                 self.discard_open = matches!(&pending, Pending::OpenPath(_) | Pending::Open);
+                if matches!(pending, Pending::Close | Pending::Update) {
+                    self.quit_discarded.insert(self.project_seq);
+                }
                 self.proceed(pending, ctx);
             }
             _ => {}

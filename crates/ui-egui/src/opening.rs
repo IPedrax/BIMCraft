@@ -140,9 +140,14 @@ impl BimApp {
         let Some(Opening { then, path, file, .. }) = self.opening.take() else { return };
         match (answer, then) {
             (Ok((model, at, reply)), Then::Open { .. }) => {
-                self.session.reset_shared(model, at);
+                // A new project tab beside the one open, with its own session.
+                let mut s = Session::new();
+                s.dwg = self.session.dwg.clone();
+                s.index_dir = self.session.index_dir.clone();
+                s.reset_shared(model, at);
                 self.status = Status::default();
-                self.opened(&path, &reply);
+                self.install_new_project(s);
+                self.opened_new_tab(&path, &reply);
             }
             // The command takes the model read; what it didn't take is let go.
             (Ok((model, _, _)), Then::Link { by, location }) => {

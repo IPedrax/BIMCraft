@@ -32072,6 +32072,68 @@ msgctxt "side"
 msgid "Top"
 msgstr "上"
 
+#: crates/ui-egui/src/orbit.rs:478
+msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6115
+#: crates/ui-egui/src/lib.rs:8758
+msgid "Close Project"
+msgstr ""
+
+#: crates/ui-egui/src/tabcolors.rs:114
+msgid "Colorized Tabs Properties"
+msgstr ""
+
+#: crates/ui-egui/src/tabcolors.rs:116
+msgid "Colors are assigned in order to the open projects and families, up to 10."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:882
+msgid "Enable colored tabs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2059
+#: crates/ui-egui/src/settings.rs:897
+msgid "Group Tabs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2097
+msgid "Hidden tabs"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:898
+msgid "Keep the tabs of the same project next to each other; new tabs open within their project's group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/exists.rs:393
+msgid "Load {} into which project?"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:890
+msgid "Pick the colours assigned in order to the open projects' and families' tabs"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:889
+msgid "Tab Colors…"
+msgstr ""
+
+#: crates/ui-egui/src/tabcolors.rs:120
+msgid "Tab {} Color"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:879
+msgid "Tabs"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:883
+msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+msgstr ""
+
+#: crates/ui-egui/src/tabcolors.rs:128
+msgid "value"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"
@@ -32811,7 +32873,20 @@ msgstr "上"
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr ""
-
-#: crates/ui-egui/src/orbit.rs:478
-msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
-msgstr ""
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""

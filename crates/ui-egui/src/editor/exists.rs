@@ -379,6 +379,55 @@ impl BimApp {
         }
     }
 
+    /// Several projects open: Load into Project asks which project takes the family, then loads it there. Cancel, the
+    /// corner's × or Escape leave the family open and load nothing.
+    pub(crate) fn family_load_pick_window(&mut self, ctx: &Context) {
+        let Some(pick) = self.pending_family_load.take() else { return };
+        let Some(ed) = self.family_of(pick.doc) else { return };
+        let family = ed.title().to_string();
+        let projects = self.open_project_list();
+        let mut chosen: Option<u64> = None;
+        let mut cancel = false;
+        let r = Modal::new(UiId::new("family-load-project"), t("Load into Project")).width(440.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.label(tf("Load {} into which project?", &[&family]));
+                ui.add_space(10.0);
+                for (uid, _, label, _active) in &projects {
+                    let size = vec2(ui.available_width(), 30.0);
+                    if ui.add_sized(size, egui::Button::new(RichText::new(label.clone()).strong())).clicked() {
+                        chosen = Some(*uid);
+                    }
+                    ui.add_space(4.0);
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                });
+            });
+        });
+        if let Some(uid) = chosen {
+            let family_sheet = self.sheet;
+            if uid != self.project {
+                self.switch_project_uid(uid);
+            }
+            if active_family_sheet(&family_sheet) && self.doc(pick.doc).is_some() {
+                if !self.views.contains(&family_sheet) {
+                    self.views.push(family_sheet);
+                }
+                self.open_sheet(family_sheet);
+            }
+            let Some(mut ed) = self.take_family_of(pick.doc) else { return };
+            self.load_draft(
+                &mut ed,
+                After::Document { doc: pick.doc, close: pick.close, place: pick.place, apply_placement: pick.apply_placement },
+            );
+            self.put_family_of(pick.doc, ed);
+        } else if !cancel && !r.should_close() {
+            self.pending_family_load = Some(pick);
+        }
+    }
+
     /// The question a waiting load asks, as Revit's dialogs ask it; answered, the next, and once none is left the load.
     /// Cancel, the corner's × or Escape drop the load: the project keeps what it has, and the document stays open.
     pub(crate) fn family_load_dialog(&mut self, ctx: &Context) {
@@ -533,3 +582,7 @@ const KEEP_HOST: &str = msg!("Use this family's version");
 const TAKE_FAMILY: &str = msg!("Overwrite it with the version in this family");
 const INVALID: &str = msg!("Invalid Dimensions");
 const DELETE_DIMENSIONS: &str = msg!("Delete Dimension(s)");
+
+fn active_family_sheet(sheet: &crate::Sheet) -> bool {
+    matches!(sheet, crate::Sheet::Family(..))
+}
