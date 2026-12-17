@@ -175,6 +175,11 @@ impl BimApp {
         // dimensions change it, not a field here.
         let held = held_forms(ed, &values).get(i).is_some_and(Option::is_some);
         let type_name = ed.types.get(ed.picked).map(|(n, _)| n.clone()).unwrap_or_default();
+        // The subcategories a solid form may be drawn in, as a symbol may: its category's built-in ones, then its own.
+        let subs: Vec<String> = bimcraft_core::graphics::subcategories(ed.category.graphics_category())
+            .map(|s| s.name.to_string())
+            .chain(ed.subcategories.iter().map(|s| s.name.clone()))
+            .collect();
         let Some(f) = ed.forms.get_mut(i) else { return };
         if held {
             let edit = t(edit_label(f.original.kind()));
@@ -257,6 +262,24 @@ impl BimApp {
             ui.end_row();
         });
         group(ui, msg!("Identity Data"), |ui| {
+            // Drawn in a subcategory a view hides or restyles apart, or the category; a void is never drawn, and has none.
+            let sub = f.original.subcategory.clone().unwrap_or_default();
+            if !f.void && (!subs.is_empty() || !sub.is_empty()) {
+                let l = ui.label(t("Subcategory"));
+                let shown = if sub.is_empty() { t("None").to_string() } else { t(&sub).to_string() };
+                let mut picked = sub.clone();
+                let c = ComboBox::from_id_salt(("form-sub", i)).selected_text(shown).width(width(ui)).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut picked, String::new(), t("None"));
+                    for name in &subs {
+                        ui.selectable_value(&mut picked, name.clone(), t(name));
+                    }
+                });
+                c.response.labelled_by(l.id);
+                if picked != sub {
+                    f.original.subcategory = (!picked.is_empty()).then_some(picked);
+                }
+                ui.end_row();
+            }
             let l = ui.label(t("Solid/Void"));
             let name = |v: bool| if v { t("Void") } else { t("Solid") };
             let c =
@@ -306,7 +329,14 @@ impl BimApp {
         if let Some(v) = void {
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
-                ed.through(&base, i, "family", |name, guid| json!({"name": name, "form": {"guid": guid, "void": v, "cuts": null}}))
+                // A void has no subcategory: made one, it leaves the one it had.
+                ed.through(&base, i, "family", |name, guid| {
+                    let mut form = json!({"guid": guid, "void": v, "cuts": null});
+                    if v {
+                        form["subcategory"] = serde_json::Value::Null;
+                    }
+                    json!({"name": name, "form": form})
+                })
             {
                 self.status = Status { text: e, error: true };
             }

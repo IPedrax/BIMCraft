@@ -244,7 +244,18 @@ impl Family {
                 (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new())
             };
             let vis = super::Visibility::both(piece.vis, self.nested_instances[i].visibility);
-            out.push(Piece { tris, caps: piece.caps, outline, holes, bottom, top, material: piece.material, round: piece.round, vis });
+            out.push(Piece {
+                tris,
+                caps: piece.caps,
+                outline,
+                holes,
+                bottom,
+                top,
+                material: piece.material,
+                round: piece.round,
+                vis,
+                sub: piece.sub,
+            });
         }
         Ok(out)
     }

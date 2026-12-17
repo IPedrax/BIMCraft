@@ -16,13 +16,35 @@ use crate::pen::{MAX_PEN, Pen};
 /// The pen a drawing draws a line in that is its category's, cut or in projection as the line's part is: not a pen a file
 /// or a command can give (past [`MAX_PEN`]), only a mark for [`Model::object_style`] to replace.
 pub(crate) const BY_CATEGORY: Pen = Pen(u8::MAX);
+/// [`BY_CATEGORY`] for a line with a colour of its own (a family symbol given one, a faint line below the cut): its pen and
+/// its line pattern are its category's, its colour stays whatever it is, ink too. The mark is carried on the line, so a
+/// colour is never told apart from the ink by its value.
+pub(crate) const BY_CATEGORY_OWN_COLOUR: Pen = Pen(u8::MAX - 1);
 
-/// A category's pens: its lines in projection, and where a view cuts it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Whether `pen` is one of the marks [`Model::object_style`] replaces: [`BY_CATEGORY`] or [`BY_CATEGORY_OWN_COLOUR`].
+pub(crate) fn by_category(pen: Pen) -> bool {
+    pen == BY_CATEGORY || pen == BY_CATEGORY_OWN_COLOUR
+}
+
+/// A category's pens: its lines in projection, and where a view cuts it; and the colour and the line pattern its lines are
+/// drawn in (none: ink, and solid). A line given a colour of its own (a family symbol's) keeps it. The pattern is one of the
+/// project's line patterns by name ([`Model::line_patterns`]), as a line style's is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObjectStyle {
     pub projection: Pen,
     pub cut: Pen,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+impl ObjectStyle {
+    /// Pens `projection` and `cut`, in ink and solid.
+    pub const fn pens(projection: Pen, cut: Pen) -> ObjectStyle {
+        ObjectStyle { projection, cut, color: None, pattern: None }
+    }
 }
 
 /// What a project's categories start with, ours: what's cut, [`Pen::CUT`], and what's seen, [`Pen::PROJECTION`]; a door's
@@ -30,23 +52,34 @@ pub struct ObjectStyle {
 /// as where it's seen, [`Pen::PROJECTION`] both.
 pub fn default_of(category: &str) -> ObjectStyle {
     match category {
-        "propertyline" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::MEDIUM },
-        "mass" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
-        "door" | "window" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::MEDIUM },
-        "railing" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::CUT },
+        "propertyline" => ObjectStyle::pens(Pen::MEDIUM, Pen::MEDIUM),
+        "mass" => ObjectStyle::pens(Pen::PROJECTION, Pen::PROJECTION),
+        "door" | "window" => ObjectStyle::pens(Pen::PROJECTION, Pen::MEDIUM),
+        "railing" => ObjectStyle::pens(Pen::MEDIUM, Pen::CUT),
         // Glass cut is drawn thin: it's what a mullion stands out from.
-        "curtainpanel" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
-        _ => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT },
+        "curtainpanel" => ObjectStyle::pens(Pen::PROJECTION, Pen::PROJECTION),
+        _ => ObjectStyle::pens(Pen::PROJECTION, Pen::CUT),
     }
 }
 
 impl ObjectStyle {
-    /// An error saying what to fix, unless both are pens.
-    pub fn check(&self, category: &str) -> Result<(), String> {
+    /// An error saying what to fix, unless both are pens and its line pattern, if any, is one of `patterns`.
+    pub fn check(&self, category: &str, patterns: &BTreeMap<String, crate::lines::LinePattern>) -> Result<(), String> {
         for (what, p) in [("projection", self.projection), ("cut", self.cut)] {
             if !p.is_valid() {
                 return Err(format!("object style `{category}` {what}: a line weight is a pen, 0 (a hairline) to {MAX_PEN}, not {}", p.0));
             }
+        }
+        if let Some(p) = &self.pattern
+            && !patterns.contains_key(p)
+        {
+            let shown: String = p.chars().take(40).collect();
+            let there: Vec<&str> = patterns.keys().map(String::as_str).take(12).collect();
+            return Err(format!(
+                "object style `{category}` pattern: there's no line pattern `{shown}`; there are {} and {}",
+                crate::lines::SOLID,
+                there.join(", ")
+            ));
         }
         Ok(())
     }
@@ -76,12 +109,12 @@ pub fn known_standard(category: &str) -> Result<(), String> {
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all
 /// (a project from before the rows were split holds only that), else what a category starts with.
 pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> ObjectStyle {
-    // A subcategory draws in its category's pens until it has its own.
-    if let Some(sub) = model_sub(category) {
-        return styles.get(sub.parent).copied().unwrap_or_else(|| inherited(styles, sub.parent));
+    // A subcategory draws in its category's pens until it has its own: a built-in one, or a family's.
+    if let Some(parent) = model_sub(category).map(|s| s.parent).or_else(|| crate::subcategory::parent(category)) {
+        return styles.get(parent).cloned().unwrap_or_else(|| inherited(styles, parent));
     }
     match styles.get(COMPONENT) {
-        Some(all) if COMPONENTS.contains(&category) => *all,
+        Some(all) if COMPONENTS.contains(&category) => all.clone(),
         _ => default_of(category),
     }
 }
@@ -100,10 +133,16 @@ pub fn model_subs() -> impl Iterator<Item = &'static str> {
     crate::graphics::SUBCATEGORIES.iter().filter(|s| STYLED_SUBS.contains(&s.parent)).map(|s| s.key)
 }
 
+/// An error saying what to fix, unless `category` is one of `m`'s Object Styles rows: [`known`], or a subcategory one of
+/// its families brought ([`crate::subcategory`]).
+pub fn known_in(m: &Model, category: &str) -> Result<(), String> {
+    if m.subcategory(category).is_some() { Ok(()) } else { known(category) }
+}
+
 impl Model {
     /// The pens `category` draws in: the project's own, or what it starts with (a family category: what `component` says).
     pub fn object_style(&self, category: &str) -> ObjectStyle {
-        self.object_styles.get(category).copied().unwrap_or_else(|| inherited(&self.object_styles, category))
+        self.object_styles.get(category).cloned().unwrap_or_else(|| inherited(&self.object_styles, category))
     }
 
     /// The pens element `e` draws in: those of its category, a component's those of its family's.
@@ -140,8 +179,8 @@ mod tests {
         // Given, by category, a pen or both, in one undo step.
         s.execute("object_styles", &json!({"categories": {"wall": {"cut": 12}, "door": {"projection": 2, "cut": 5}}})).unwrap();
         assert_eq!(s.history(), ["Object Styles"]);
-        assert_eq!(s.model.object_style("wall"), ObjectStyle { projection: Pen(4), cut: Pen(12) });
-        assert_eq!(s.model.object_style("door"), ObjectStyle { projection: Pen(2), cut: Pen(5) });
+        assert_eq!(s.model.object_style("wall"), ObjectStyle::pens(Pen(4), Pen(12)));
+        assert_eq!(s.model.object_style("door"), ObjectStyle::pens(Pen(2), Pen(5)));
         // Saved with the project and read back.
         let (m, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
         assert_eq!(m.object_styles, s.model.object_styles);
