@@ -172,6 +172,29 @@ fn a_footing_and_a_floor_have_their_own_forms() {
 }
 
 #[test]
+fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
+    let mut h = app(&format!("{BOX}\nstrip_footing {{\"points\": [[0, 0], [4000, 0]]}}"));
+    let strip = ids(&h, "stripfooting")[0];
+    select(&mut h, strip);
+    shortcut(&mut h, "RF");
+    fill(
+        &mut h,
+        &[
+            ("Cover", "50"),
+            ("Bars across: Diameter", "12"),
+            ("Bars across: Spacing", "200"),
+            ("Bars along: Diameter", "10"),
+            ("Bars along: Spacing", "150"),
+            ("Ends turned up: Hook", "100"),
+        ],
+    );
+    press(&mut h, "OK");
+    assert!(h.state().reinforce_dialog.is_none(), "{:?}", h.state().reinforce_dialog.as_ref().map(|d| &d.error));
+    // 21 bars across the 4 m, at no more than 200, and 5 along its 600 mm width, at no more than 150.
+    assert_eq!(bars(&h).len(), 26);
+}
+
+#[test]
 fn several_beams_selected_are_armed_alike_and_a_mixed_selection_is_refused() {
     let mut h = app(&format!(
         "{BOX}\n{BEAM}\nbeam {{\"points\": [[1000, 2000], [4000, 2000]], \"offset\": 2800}}\nstructural_column {{\"at\": [6000, 2000], \"height\": 3000}}"
