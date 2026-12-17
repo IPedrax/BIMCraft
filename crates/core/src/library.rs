@@ -1662,6 +1662,9 @@ impl crate::model::Element {
             }
             Element::Component(c) => {
                 family_and_type(&mut c.family, &mut c.type_name, f);
+                for p in &mut c.face_paint {
+                    f(&Kind::Material, &mut p.material);
+                }
                 if let Some(d) = c.panel.as_mut().and_then(|p| p.distribution.as_mut()) {
                     f(&Kind::DistributionSystem, d);
                 }
@@ -2123,9 +2126,20 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
+    let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+    let sketch_lines = moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect());
+    if !forms.is_empty() || !sketch_lines.is_empty() {
+        // Paint follows its form and sketch lines when a copied definition gets its own GUIDs.
+        let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
+        renamed.extend(sketch_lines.iter().copied());
+        let guid = |g| renamed.get(&g).copied().unwrap_or(g);
+        for paint in f.forms.iter_mut().flat_map(|form| &mut form.paint) {
+            paint.face = paint.face.renamed(&guid);
+        }
+    }
     // A dimension follows its form, sketch line or model line when a copy gets another GUID.
-    let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    let mut parts = forms;
+    parts.extend(sketch_lines);
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);

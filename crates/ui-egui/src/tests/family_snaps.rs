@@ -205,3 +205,25 @@ fn perpendicular_override_uses_the_drag_base_for_the_drop_point() {
     assert!((moved[0] - 700.0).abs() < 1.0 && moved[1].abs() < 1.0, "{moved:?}");
     assert_eq!(h.state().snap_once, None);
 }
+
+#[test]
+fn changing_geometry_tools_clears_the_override() {
+    let mut h = plan();
+    for action in ["Paint", "Remove Paint"] {
+        shortcut(&mut h, "SE");
+        assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Endpoint)), "{action}");
+        assert!(h.state_mut().family_find_action(action));
+        h.run();
+        assert_eq!(h.state().snap_once, None, "{action}");
+    }
+}
+
+#[test]
+fn a_reassigned_snap_sequence_keeps_priority_over_geometry_shortcuts() {
+    let mut h = plan();
+    let action = canonical_action("legacy.snap_to_quadrants");
+    h.state_mut().shortcuts.add_binding(action, parse_binding("PT").unwrap(), true).unwrap();
+    shortcut(&mut h, "PT");
+    assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Quadrant)));
+    assert!(editor(&h).views.painting.is_none());
+}

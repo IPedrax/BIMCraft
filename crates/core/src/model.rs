@@ -291,6 +291,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 refuse a family type parameter
 /// with a non-null value or a formula. A labelled instance supplies a value. Families without choices or
 /// labels need no migration for this feature. Shared nested elements are derived on opening the project.
+/// 22 also: family forms may store `paint` by face key and material. A placed component's `face_paint`
+/// names the form, a path through nested instances when needed, the face key and the material. Empty
+/// lists are omitted. Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list the
+/// paint fields as left out, draw the unpainted geometry and lose the paint on save.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2490,6 +2494,10 @@ pub struct Component {
     /// A distribution board's electrical data: its distribution system, its mains and slots and the board that supplies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<crate::electrical::Panel>,
+    /// Its single faces painted in the project, each by its form, the nested instances down to it and its face key
+    /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub face_paint: Vec<crate::paint::FacePaint>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -6960,6 +6968,11 @@ impl Model {
         if let Some((id, e)) = self.elements.iter().find(|(_, e)| shape_materials(e).any(|m| m == name)) {
             return Some(format!("the imported shape of {} {id}", e.category()));
         }
+        // A face of a component painted it.
+        let on_a_face = |e: &Element| matches!(e, Element::Component(c) if c.face_paint.iter().any(|p| p.material == name));
+        if let Some((id, _)) = self.elements.iter().find(|(_, e)| on_a_face(e)) {
+            return Some(format!("the paint of a face of component {id}"));
+        }
         self.elements.iter().find(|(_, e)| self.component_materials(e).contains(&name)).map(|(id, _)| format!("component {id}"))
     }
 
@@ -7041,6 +7054,11 @@ impl Model {
             // The parts of its imported shape drawn in it.
             for p in e.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| p.material == from) {
                 p.material = to.to_string();
+            }
+            if let Element::Component(c) = e {
+                for p in c.face_paint.iter_mut().filter(|p| p.material == from) {
+                    p.material = to.into();
+                }
             }
             if let Some(f) = e.family().and_then(|(f, _)| families.get(f))
                 && let Some(params) = e.params_mut()
@@ -7412,6 +7430,8 @@ impl Model {
                 Some(g) => Some(Guid::deserialize(g).ok()?),
                 None => None,
             };
+            // A component's face paint this version can't read is left out on its own, by `after_read`.
+            crate::paint::unread_face_paint(&mut v);
             if let Ok(e) = Element::deserialize(&v) {
                 return Some((id, guid, e, Vec::new()));
             }
@@ -7490,6 +7510,7 @@ impl Model {
         if let Value::Object(es) = &mut elements {
             for (id, e) in es.iter_mut() {
                 budget.check()?;
+                crate::paint::unread_face_paint(e);
                 let mut bare = e.clone();
                 let category = bare.as_object_mut().and_then(|o| {
                     o.remove("guid");
@@ -7525,6 +7546,7 @@ impl Model {
                 let Some(Value::Array(members)) = group.get_mut("members") else { continue };
                 for (i, member) in members.iter_mut().enumerate() {
                     let Some(e) = member.get_mut("element") else { continue };
+                    crate::paint::unread_face_paint(e);
                     let mut bare = e.clone();
                     let category = bare.as_object_mut().and_then(|o| o.remove("category"));
                     for p in lenient::element(category.as_ref().and_then(Value::as_str).unwrap_or(""), &bare) {
@@ -7533,6 +7555,11 @@ impl Model {
                     }
                 }
             }
+        }
+        // A family form's paint: an entry this version can't read (a face key or a field of a newer build's) is
+        // left out on its own, by `after_read`, so it never keeps the project from opening.
+        if let Some(Value::Object(families)) = v.get_mut("families") {
+            families.values_mut().for_each(crate::family::unread_paint);
         }
         if v.is_object() {
             let elements = v.get_mut("elements").map_or(Value::Null, Value::take);
@@ -7592,7 +7619,14 @@ impl Model {
         }
         // A family's dimension measuring to something it hasn't is left out, as what this version can't read is: a file is
         // read kindly, and a command that would leave one is refused.
+        let materials: std::collections::BTreeSet<String> = m.materials.keys().cloned().collect();
         for (name, f) in m.families.iter_mut() {
+            // Paint naming a face its form no longer has, or a material the library hasn't: left out, as a command
+            // would have dropped it.
+            if f.painted() {
+                let gone = f.drop_paint(&|n| materials.contains(n));
+                left_out.extend(gone.into_iter().map(|p| format!("/families/{}{p}", crate::lenient::escaped(name))));
+            }
             let gone = f.dangling_dimensions();
             for i in gone.iter().rev() {
                 f.dimensions.remove(*i);
@@ -7616,6 +7650,9 @@ impl Model {
         for f in m.families.values_mut() {
             f.give_inner_guids();
         }
+        // A component's face paint naming a face its family hasn't, a material the file doesn't hold, or that this version
+        // couldn't read: left out, each by its place in the list as the file had it.
+        left_out.extend(m.drop_dead_face_paint_read());
         m.pinned.retain(|g| m.elements.id(*g).is_some());
         // A family's instances placed against an origin that isn't its own (a file of a build that placed every family by its
         // datums, whose family had a plane marked as defining the origin) stay where they were drawn (O1).
@@ -14278,6 +14315,7 @@ impl Model {
                     format!("{who}: family `{}` doesn't exist (there are: {})", c.family, names.join(", "))
                 })?;
                 crate::electrical::check_panel(self, id, c)?;
+                crate::paint::check_faces(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",

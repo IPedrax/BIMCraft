@@ -24,6 +24,7 @@ pub(crate) struct SnapTool {
     adaptive: (std::mem::Discriminant<Draw>, bool, bool),
     sketch: Option<SketchSnapTool>,
     drawing: Option<bool>,
+    painting: Option<bool>,
     symbol: Option<super::views::SymbolKind>,
     modify: Option<&'static str>,
     dimension: Option<bimcraft_core::family::DimKind>,
@@ -237,6 +238,7 @@ impl FamilyEditor {
                 modify: s.edit.map(|t| t.label()),
             }),
             drawing: v.drawing.map(|_| v.drawing_line),
+            painting: v.painting,
             symbol: v.symbol.as_ref().map(|s| s.kind),
             modify: v.modify.as_ref().map(|m| m.tool.label()),
             dimension: v.dimensioning.as_ref().map(|_| v.dim_kind),
@@ -266,6 +268,11 @@ impl FamilyEditor {
         };
         if let Some(tool) = super::modify::found(action) {
             return self.modify_tool_on(tool);
+        }
+        // Paint and Remove Paint, which show {3D} themselves.
+        if let Some(remove) = [("Paint", false), ("Remove Paint", true)].iter().find(|(name, _)| *name == action).map(|(_, r)| *r) {
+            self.paint_tool(remove);
+            return Ok(());
         }
         // The tools that draw or pick in a plan or an elevation (Align in {3D} too) say so elsewhere, as their buttons do.
         let in_2d = self.editing_2d() || (action == "Align" && self.aligns_in_3d());
@@ -517,6 +524,10 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
     if ed.adaptive.is_none() {
         if let Some(title) = ed.sketch_title() {
             return Some(title);
+        }
+        // Paint and Remove Paint, named as the project names the tool.
+        if let Some(remove) = ed.views.painting {
+            return Some(if remove { msg!("Remove Paint") } else { msg!("Paint") });
         }
         if ed.editing_2d() && ed.views.drawing.is_some() && ed.views.drawing_line {
             return Some(msg!("Modify | Place Reference Line"));
@@ -1167,6 +1178,28 @@ impl BimApp {
                             .on_disabled_hover_text(t("Measure works in a plan or an elevation, not while a form is sketched."));
                     }
                 });
+                // Geometry's Paint and Remove Paint, on the forms' faces in {3D}: one button dropping both down, so the contextual
+                // tabs beside the panel keep their room.
+                let mut painting: Option<bool> = None;
+                if !adaptive {
+                    ribbon::panel(ui, msg!("Geometry"), |ui| {
+                        let ready = ed.paint_ready();
+                        let icon = if ed.views.painting == Some(true) { Icon::Unpaint } else { Icon::Paint };
+                        let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+                        let button = ui.add_enabled_ui(ready, |ui| big_button(ui, icon, "Paint", ed.views.painting.is_some(), tip)).inner;
+                        ribbon::choices(ui, &button, false, |ui| {
+                            for (remove, name) in [(false, msg!("Paint")), (true, msg!("Remove Paint"))] {
+                                if ui.button(t(name)).clicked() {
+                                    painting = Some(remove);
+                                }
+                            }
+                        });
+                    });
+                }
+                if let Some(remove) = painting {
+                    ed.paint_tool(remove);
+                    self.status = Status::default();
+                }
                 if tab == DocTab::Context {
                     if let Some(i) = ed.selected_nested() {
                         self.nested_mode_panel(ui, ed, i);
@@ -1969,6 +2002,7 @@ impl BimApp {
     /// depth Create Form gives a solid or a void.
     pub(crate) fn family_options(&mut self, ui: &mut Ui) -> bool {
         let units = self.session.model.units;
+        let materials: Vec<String> = self.session.model.materials.keys().cloned().collect();
         let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet) else { return false };
         let Some(name) = context(ed) else { return false };
         if ed.sketching() {
@@ -1994,6 +2028,16 @@ impl BimApp {
         ui.horizontal(|ui| {
             ui.set_min_height(24.0);
             ui.label(t(name));
+            // Paint's material, as the project's Options Bar gives it.
+            if ed.views.painting == Some(false) {
+                ui.separator();
+                let label = ui.label(t("Material:"));
+                let now = ed.paint_material(&materials).unwrap_or_default();
+                if let Some(n) = crate::properties::combo(ui, (0, "family-paint-material"), label.id, &now, &materials) {
+                    ed.views.paint_material = n;
+                }
+                return;
+            }
             // A Modify tool's options.
             let views = &mut ed.views;
             if let Some(m) = views.modify.as_mut() {
@@ -2090,6 +2134,14 @@ impl BimApp {
                 ));
             }
             return Some(super::sketch::prompt(s, &ed.views.modify_options));
+        }
+        // Paint or Remove Paint in hand, as the project's prompt.
+        if let (None, Some(remove)) = (ed.adaptive.as_ref(), ed.views.painting) {
+            return Some(if remove {
+                msg!("Click a painted face to take its paint off.")
+            } else {
+                msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever.")
+            });
         }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.
         if let (None, Some(m)) = (ed.adaptive.as_ref(), ed.views.modify.as_ref()) {
@@ -2211,6 +2263,10 @@ impl BimApp {
             }
             out.push("Create Similar");
         }
+        // Paint and Remove Paint, on a family that isn't adaptive, outside a sketch.
+        if ed.paint_ready() {
+            out.extend(["Paint", "Remove Paint"]);
+        }
         // Manage's (FE-19), outside a sketch.
         if !ed.sketching() {
             out.extend(["Object Styles", "Materials", "Project Units", "Purge Unused"]);
@@ -2313,6 +2369,10 @@ impl BimApp {
                 } else if let Err(text) = ed.create_similar() {
                     self.status = Status { text, error: true };
                 }
+            }
+            "Paint" | "Remove Paint" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                ed.paint_tool(action == "Remove Paint");
             }
             "Filter Selection" | "Select Previous" | "Select by ID" => {
                 let Some(ed) = self.active_family_mut() else { return false };
@@ -2544,6 +2604,7 @@ impl BimApp {
                 || ed.views.pivoting.take().is_some()
                 || ed.modify_escape()
                 || ed.measure_escape()
+                || ed.views.painting.take().is_some()
                 || ed.views.witnessing.take().is_some()
             {
             } else if let Some(refs) = ed.views.dimensioning.as_mut() {
@@ -3163,6 +3224,29 @@ impl BimApp {
         if ed.sketching() {
             ed.views.hover3d = None;
             ed.connector_hover = None;
+        } else if ed.views.painting.is_some() {
+            // Paint and Remove Paint: the face clicked of a form, by its key in the family.
+            ed.views.hover3d = None;
+            ed.connector_hover = None;
+            let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+            if let Some(p) = click.filter(off_gizmo)
+                && let Some(shown) = ed.orbit.pick_camera(&model, input.size)
+            {
+                let family = ed.family().ok();
+                let face = ed.orbit.surface_at(&input, &shown, p, Some(&scene)).and_then(|under| {
+                    let staged = ed.scene3d.as_ref()?;
+                    let bimcraft_core::family::views::Part::Form(i) = *staged.part.get(&under.id)? else { return None };
+                    let key = staged.model.component_face(under.id, under.at, under.normal)?.face;
+                    let Some(bimcraft_core::model::Element::Component(c)) = staged.model.elements.get(under.id) else { return None };
+                    Some((i, super::paint::key_back(key, staged.model.families.get(&c.family)?, family.as_ref()?)))
+                });
+                let names: Vec<String> = self.session.model.materials.keys().cloned().collect();
+                let material = ed.paint_material(&names);
+                match ed.paint_click(face, material) {
+                    Ok(()) => self.status = Status::default(),
+                    Err(e) => self.status = Status { text: e, error: true },
+                }
+            }
         } else if ed.views.modify.is_some() || ed.views.aligning.is_some() {
             ed.views.hover3d = None;
             ed.connector_hover = None;

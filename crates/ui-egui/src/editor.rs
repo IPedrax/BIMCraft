@@ -21,6 +21,7 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod paint;
 mod pivot;
 mod purge;
 pub(crate) mod select_box;
