@@ -150,6 +150,10 @@ pub(crate) fn leased(s: &Session, before: &Model) -> Result<(), String> {
         if now == was && s.model.elements.guid(id) == before.elements.guid(id) {
             continue;
         }
+        // A shared nested instance's element follows its host and its family, which are held on their own.
+        if matches!(now.or(was), Some(Element::Nested(_))) {
+            continue;
+        }
         let Some(guid) = s.model.elements.guid(id).or_else(|| before.elements.guid(id)) else { continue };
         if let Some(who) = s.held.get(&guid).filter(|who| !mine(who)) {
             let what = now.or(was).map_or("element", |e| e.category());
@@ -194,8 +198,10 @@ pub fn place(command: &str, params: &Value) -> Place {
 
 /// The whole of `m`, for a guest that joins or has lost step.
 pub fn whole(m: &Model) -> Result<Delta, String> {
-    let links = m.loaded.iter().map(|(path, l)| Ok((path.clone(), l.to_json()?))).collect::<Result<_, String>>()?;
-    Ok(Delta::Whole { model: m.to_json()?, links })
+    let links = m.loaded.iter().map(|(path, l)| Ok((path.clone(), l.to_json_with_derived()?))).collect::<Result<_, String>>()?;
+    // With its shared nested instances' elements, by the host's ids: worked out on the guest's side, they would take ids of its
+    // own, and the next delta wouldn't fit.
+    Ok(Delta::Whole { model: m.to_json_with_derived()?, links })
 }
 
 /// An element as it is now, with the id and GUID it has.
@@ -222,7 +228,7 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
     let mut links = BTreeMap::new();
     for (path, l) in &after.loaded {
         if before.loaded.get(path).is_none_or(|b| !Arc::ptr_eq(b, l) && b != l) {
-            links.insert(path.clone(), Some(l.to_json()?));
+            links.insert(path.clone(), Some(l.to_json_with_derived()?));
         }
     }
     links.extend(before.loaded.keys().filter(|p| !after.loaded.contains_key(*p)).map(|p| (p.clone(), None)));
@@ -281,6 +287,7 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             let mut m = copy.clone();
             put_settings(&mut m, settings, links, entries, dropped)?;
             let mut m = put_elements(m, *next_id, put, gone)?;
+            derived_again(&mut m, copy);
             // A library read holds its entries, not the index of the parts the model's settings and elements hold (a group's
             // members, a type's layers), which a setting's change moves without changing an entry: it is made again from them, as
             // a file's read makes it. The entries and the parts' ids are the host's, so none is given anew.
@@ -290,7 +297,8 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             return Ok(m);
         }
     };
-    let m = put_elements(copy.clone(), next_id, put, gone)?;
+    let mut m = put_elements(copy.clone(), next_id, put, gone)?;
+    derived_again(&mut m, copy);
     m.check_changed(copy)?;
     Ok(m)
 }
@@ -348,6 +356,15 @@ fn put_settings(
         }
     }
     Ok(())
+}
+
+/// What the host's shared nested instances' elements (`crate::nested_elements`) leave out when they travel, their plan marks,
+/// worked out again on `m` for those the delta put: in place, by the ids the host gave them. None is made or taken away here;
+/// the host's deltas do that.
+fn derived_again(m: &mut Model, copy: &Model) {
+    if let Some(c) = m.nested_changes_since(Some(copy)) {
+        m.apply_nested(c.changed_only());
+    }
 }
 
 /// `m` with the elements of a delta put in and taken out, and the next id it gives.

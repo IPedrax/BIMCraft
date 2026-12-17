@@ -440,6 +440,11 @@ const TOOL_COMMANDS: &[&str] = &[
     "north_arrow",
     "dimension",
     "paint",
+    "cut_geometry",
+    "uncut_geometry",
+    "join_geometry",
+    "switch_join_order",
+    "unjoin_geometry",
     "linework",
     "detail_line",
     "detail_group",
@@ -784,7 +789,9 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "mirror" | "align" | "offset" | "corner" | "split" | "trim_extend"
         | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode" | "vertex" | "convert_spline"
         | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip" | "select_by_id" | "ids_of"
-        | "filter_selection" => Category::Edit,
+        | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order" | "unjoin_geometry" => {
+            Category::Edit
+        }
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
         | "dormer" | "sketch" => Category::Architecture,
@@ -918,6 +925,11 @@ pub const ACTIONS: &[&str] = &[
     "Align",
     "Trim/Extend to Corner",
     "Split",
+    msg!("Cut Geometry"),
+    msg!("Uncut Geometry"),
+    msg!("Join Geometry"),
+    msg!("Switch Join Order"),
+    msg!("Unjoin Geometry"),
     "Offset",
     "Demolish",
     "Match Properties",
@@ -2922,6 +2934,11 @@ impl BimApp {
             "Align" => self.set_tool(Tool::Align(None)),
             "Trim/Extend to Corner" => self.set_tool(Tool::Trim(None)),
             "Split" => self.set_tool(Tool::Split),
+            "Cut Geometry" => self.set_tool(Tool::CutGeometry { uncut: false, target: None }),
+            "Uncut Geometry" => self.set_tool(Tool::CutGeometry { uncut: true, target: None }),
+            "Join Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Join, first: None }),
+            "Switch Join Order" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Switch, first: None }),
+            "Unjoin Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Unjoin, first: None }),
             "Offset" => self.set_tool(Tool::Offset),
             "Demolish" => self.set_tool(Tool::Demolish),
             "Paint" => self.set_tool(Tool::Paint),
@@ -2955,7 +2972,8 @@ impl BimApp {
             "Reset Temporary Hide/Isolate" => self.temp_reset(),
             "Reveal Hidden Elements" => self.temp_reveal(),
             "Unhide Elements" => {
-                if self.hidden_selection().0.is_empty() {
+                let (elements, groups, _) = self.hidden_selection();
+                if elements.is_empty() && groups.is_empty() {
                     self.open_graphics(graphics::ELEMENTS_TAB);
                 } else {
                     self.unhide_selection(false);
@@ -3042,7 +3060,7 @@ impl BimApp {
                 Some(view) => self.underlay_dialog = Some(view),
                 None => {
                     let text = t("Underlay Settings is for a plan, a section or an elevation").to_string();
-                    self.status = crate::Status { text, error: true };
+                    self.status = crate::Status { text, error: true, folders: Vec::new() };
                 }
             },
             "Project Units" => {

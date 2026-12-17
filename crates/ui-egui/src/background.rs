@@ -217,7 +217,11 @@ impl BimApp {
         if self.sheet == Sheet::View3D {
             self.background_dialog = Some(BackgroundDialog::of(&self.background_now()));
         } else {
-            self.status = Status { text: t("a background is a 3D view's: open one from the Project Browser").into(), error: true };
+            self.status = Status {
+                text: t("a background is a 3D view's: open one from the Project Browser").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
     }
 

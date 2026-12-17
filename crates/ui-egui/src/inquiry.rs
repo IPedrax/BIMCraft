@@ -80,7 +80,11 @@ impl BimApp {
             .map(|n| format!("{} {} ({})", t(&n.category), n.name, n.id))
             .collect();
         if found.ids.is_empty() && !library.is_empty() {
-            self.status = Status { text: tf("In the library, not elements to select: {}", &[&library.join(", ")]), error: false };
+            self.status = Status {
+                text: tf("In the library, not elements to select: {}", &[&library.join(", ")]),
+                error: false,
+                folders: Vec::new(),
+            };
             return;
         }
         if found.ids.is_empty() {
@@ -89,7 +93,7 @@ impl BimApp {
             } else {
                 tf("Nothing has that ID or GUID: {}", &[&found.missing.join(", ")])
             };
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         if !add {
@@ -106,8 +110,12 @@ impl BimApp {
         }
         let n = found.ids.len().to_string();
         self.status = match found.missing.is_empty() {
-            true => Status { text: tf("Selected {}.", &[&n]), error: false },
-            false => Status { text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]), error: false },
+            true => Status { text: tf("Selected {}.", &[&n]), error: false, folders: Vec::new() },
+            false => Status {
+                text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]),
+                error: false,
+                folders: Vec::new(),
+            },
         };
     }
 

@@ -421,6 +421,12 @@ Instances and the framing of sections and 3D views take what `Look` shows too. A
 transparency shows in 3D only. A surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
 plain views too) and the view's override for its element (not in a plain view); both painters take it from `Tri::alpha`.
 
+`graphics` hides individual elements with `hide_elements`/`show_elements` and whole groups with `hide_groups`/`show_groups`
+(group instance ids, expanded into the non-excluded drawable members' `Graphics.elements[guid].hidden` overrides; other member
+overrides stay). A detail group is accepted only in its own view, while a model group is hidden independently in each view. The
+reply's `hidden_groups` lists groups whose drawable members in that view are all hidden by element override (not by category).
+These are view-own settings: `hide_groups`/`show_groups` are refused for view templates, like `hide_elements`/`show_elements`.
+
 A 3D view sketches on its work plane (`workplane.rs`), as Revit's Work Plane > Set and more: `View3D::work_plane`, a `WorkPlane` on a
 `level` (a GUID, in `visit_refs!`), through three `points`, on a `surface` picked on the model (a point and a normal), or on a
 reference plane of the project (`ref_plane`, a GUID in `visit_refs!` too; T12), each moved `offset` mm along its normal; with none, the
@@ -668,6 +674,11 @@ the processor shades, draws an edge or marks a level goes in the shader too: `th
 The card is made the first time it is wanted (`Card::ready`: compiling its shaders is not a start's cost), and one that can't be made says why on the Performance page.
 A device error is caught
 in the card's own error scopes, never left to wgpu's handler (which ends the program), and hands the view to the processor for good.
+
+A graphics driver reset can leave draws and uploads returning success with blank output. The window and its section workers
+share one device-loss callback. It requests a repaint so even a stationary 3D view switches to CPU rendering and picking.
+BIMCraft retires the lost renderer for the session and keeps the reason on the Performance page. The window itself draws
+through the same device, so the status bar asks the user to restart BIMCraft to restore the 3D view.
 
 A 3D view's **Graphic Display Options** (Revit's GD) are `View3D::display`, a `view3d::DisplayOptions`: `edges` (on unless turned
 off; only Shaded leaves them out, as Hidden Line and Wireframe always draw them), `silhouette` (an outline that many px wide, 0 to

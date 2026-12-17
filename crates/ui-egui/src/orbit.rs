@@ -42,8 +42,8 @@ use bimcraft_core::view3d;
 use bimcraft_core::view3d::background::Background;
 use bimcraft_core::view3d::gpu::{CapPicker, Hit, Mesh};
 use bimcraft_core::view3d::{
-    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, Scene, Surface, box_grips, move_box_face,
-    on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
+    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, STEEPEST, Scene, Surface, box_grips,
+    move_box_face, on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
 };
 use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
@@ -169,7 +169,7 @@ fn view_fit_camera(scene: &Scene, model: &Model, view: Option<Id>, width: u32, h
         if let Some(oblique) = view3d::ObliqueView::from_view(v) {
             let base = Camera {
                 azimuth: v.azimuth,
-                elevation: v.elevation.clamp(-89.0, 89.0),
+                elevation: v.elevation.clamp(-STEEPEST, STEEPEST),
                 scale: 1.0,
                 target: [0.0; 3],
                 width,
@@ -541,8 +541,13 @@ pub(crate) struct Shown<'a> {
     pub(crate) scale: PictureScale,
 }
 
-/// The card's failure to draw the 3D view, as the status bar says it.
-fn card_failed(e: &str) -> Status {
+/// The window shares the device, so the CPU-rendered picture may reach the screen only after restart.
+pub(crate) fn card_failed(e: &str) -> Status {
+    if e.starts_with(crate::gpu::LOST) {
+        return crate::updates::failed(
+            crate::lang::t("The graphics card stopped responding: restart BIMCraft to draw the 3D view again").to_string(),
+        );
+    }
     crate::updates::failed(crate::lang::tf("The graphics card couldn't draw the 3D view ({}): it is drawn on the processor", &[e]))
 }
 
@@ -1026,7 +1031,7 @@ fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
                 return false;
             }
             let Some(o) = orient(model, id, ceiling) else { return false };
-            if (azimuth - o.azimuth).abs() >= 1e-6 || (elevation - o.elevation.clamp(-89.0, 89.0)).abs() >= 1e-6 {
+            if (azimuth - o.azimuth).abs() >= 1e-6 || (elevation - o.elevation.clamp(-STEEPEST, STEEPEST)).abs() >= 1e-6 {
                 return false;
             }
             match o.section_box {
@@ -1145,9 +1150,21 @@ impl Orbit {
         self.picker.as_ref()?.at(cam, x, y)
     }
 
+    /// The surface the picture shows at `at` through `cam`, and the point on it there; `scene` the one it was drawn from, which
+    /// the processor's picture needs.
+    pub(crate) fn surface_at(&self, input: &Input, cam: &Camera, at: Pos2, scene: Option<&Scene>) -> Option<Surface> {
+        self.picker.as_ref()?.surface(scene, cam, input.px(at))
+    }
+
     /// Whether the hand is turning or panning the view.
     pub(crate) fn turning(&self) -> bool {
         self.drag.is_some()
+    }
+
+    /// A face click belongs to the last picture, even while the view house moves the camera.
+    pub(crate) fn pick_camera(&self, model: &Arc<Model>, size: (u32, u32)) -> Option<Camera> {
+        let shot = self.shown.as_ref()?;
+        (Arc::ptr_eq(&shot.0, model) && (shot.1.width, shot.1.height) == size).then_some(shot.1)
     }
 
     /// Whether the picture on screen is of `model`.
@@ -1536,7 +1553,7 @@ impl Orbit {
 
     /// The camera turned to look from `azimuth` and `elevation`, gliding there from `from`, and then fitted over the model.
     pub(crate) fn turn_to(&mut self, from: Camera, azimuth: f64, elevation: f64) {
-        let to = Camera { azimuth, elevation: elevation.clamp(-89.0, 89.0), oblique: None, ..from };
+        let to = Camera { azimuth, elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST), oblique: None, ..from };
         self.cancel_fit();
         self.glide = Some(crate::view_house::Glide { from, to, done: 0.0, then_fit: true });
     }
@@ -1676,20 +1693,19 @@ impl Orbit {
     }
 
     /// The mesh the card draws the picture from, where the card is `ready` and the mesh is made: put on the card off the
-    /// interface's thread first (meanwhile [`OnCard::Loading`]). One the card can't take gives the card up. The card's note says
-    /// why a card wanted draws nothing, as the mesh says.
+    /// interface's thread first (meanwhile [`OnCard::Loading`]). Check for device loss even when the picture is unchanged.
     pub(crate) fn card_mesh(&mut self, ctx: &egui::Context, card: &mut crate::gpu::Card, ready: bool) -> OnCard {
+        let mut failed = card.take_loss().map(card_failed);
         // Another view's mesh on the card is set aside, and this one's brought back: the picture on the card is not this view's.
         if let Some(gpu) = card.gpu.as_mut()
             && gpu.hold_for(self.slot)
         {
             self.shown = None;
         }
-        let mut mesh = match ready.then(|| self.mesh.as_ref().map(|(_, m)| m)).flatten() {
+        let mut mesh = match (ready && card.gpu.is_some()).then(|| self.mesh.as_ref().map(|(_, m)| m)).flatten() {
             Some(Ok(mesh)) => Some(Arc::clone(mesh)),
             _ => None,
         };
-        let mut failed = None;
         if let (Some(mesh_to_upload), Some(gpu)) = (mesh.as_ref(), card.gpu.as_mut())
             && !cfg!(test)
         {
@@ -1697,8 +1713,7 @@ impl Orbit {
                 Ok(true) => {}
                 Ok(false) => return OnCard::Loading,
                 Err(e) => {
-                    failed = Some(card_failed(&e));
-                    (card.gpu, card.note) = (None, Some(e));
+                    failed = Some(card_failed(card.give_up(e)));
                     mesh = None;
                 }
             }
@@ -1812,8 +1827,7 @@ impl Orbit {
                         (drawn, exact) = (true, whole);
                     }
                     Err(e) => {
-                        failed = Some(card_failed(&e));
-                        (card.gpu, card.note) = (None, Some(e));
+                        failed = Some(card_failed(card.give_up(e)));
                     }
                 }
             }
@@ -1872,8 +1886,7 @@ impl Orbit {
                 if let (Some(mesh), Some(gpu)) = (mesh, card.gpu.as_mut()) {
                     plane_marks.clone_into(&mut gpu.marks);
                     if let Err(e) = gpu.draw_capped(mesh, &cam, tints, rgb(color(render::PAPER)), reboxed.or(boxed), caps.as_ref()) {
-                        failed = Some(card_failed(&e));
-                        (card.gpu, card.note) = (None, Some(e));
+                        failed = Some(card_failed(card.give_up(e)));
                         self.shown = None;
                         ctx.request_repaint();
                     }
@@ -1946,7 +1959,7 @@ impl BimApp {
     /// Paint (PT): the face clicked of element `id` takes the material in the Options Bar, or with `remove` loses its paint.
     pub(crate) fn paint_face(&mut self, id: bimcraft_core::model::Id, face: Option<&'static str>, remove: bool) {
         let Some(face) = face else {
-            self.status = Status { text: crate::lang::t("there's no face to paint there").into(), error: true };
+            self.status = Status { text: crate::lang::t("there's no face to paint there").into(), error: true, folders: Vec::new() };
             return;
         };
         let material = match (remove, self.painting()) {
@@ -1955,6 +1968,38 @@ impl BimApp {
             (false, None) => return,
         };
         self.run("paint", json!({"id": id, "face": face, "material": material}));
+    }
+
+    /// Paint (PT) on component `id`: the face `at` of it clicked takes the material in the Options Bar, painted on the shared
+    /// nested instance it is part of where it is one's; with `remove`, that face's paint comes off, or, where it has
+    /// none of its own, the whole component's, as Remove Paint took off before.
+    pub(crate) fn paint_component_face(&mut self, id: bimcraft_core::model::Id, at: bimcraft_core::paint::FaceAt, remove: bool) {
+        let model = Arc::clone(&self.session.model);
+        // An imported object's material parts can have form GUIDs after a library sync. They still
+        // belong to one imported object, so a click paints the whole component as before.
+        if let Some(bimcraft_core::model::Element::Component(c)) = model.elements.get(id)
+            && model.families.get(&c.family).and_then(|f| f.family_at(&at.nested)).is_some_and(|f| f.source.is_some())
+        {
+            self.paint_face(id, Some("all"), remove);
+            return;
+        }
+        let Some((target, rest)) = model.face_owner(id, &at.nested) else { return };
+        let own = matches!(model.elements.get(id), Some(bimcraft_core::model::Element::Component(c))
+            if c.face_paint.iter().any(|p| p.form == at.form && p.nested == at.nested && p.face == at.face));
+        if remove && !own {
+            self.paint_face(id, Some("all"), true);
+            return;
+        }
+        let material = match (remove, self.painting()) {
+            (true, _) => serde_json::Value::Null,
+            (false, Some(n)) => json!(n),
+            (false, None) => return,
+        };
+        let mut params = json!({"id": target, "form": at.form, "face": at.face, "material": material});
+        if !rest.is_empty() {
+            params["nested"] = json!(rest);
+        }
+        self.run("paint", params);
     }
 
     /// A drawing tool's click in the 3D view, its point `q` on work plane `plane`: the Wall tool's next point, its walls going
@@ -1983,6 +2028,7 @@ impl BimApp {
                     self.status = Status {
                         text: t("Annotation symbols go on a sheet or a flat view: open one from the Project Browser.").into(),
                         error: true,
+                        folders: Vec::new(),
                     };
                 } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
@@ -2003,7 +2049,11 @@ impl BimApp {
             (&[a, b], _) => {
                 let (p, q) = bimcraft_core::dims3d::ends([a, b]);
                 let Some(on) = bimcraft_core::dims3d::line_through(cam, p, q, at) else {
-                    self.status = Status { text: t("The view runs along the dimension: turn it to place its line.").into(), error: true };
+                    self.status = Status {
+                        text: t("The view runs along the dimension: turn it to place its line.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                     self.orbit.dim3 = picks;
                     return;
                 };
@@ -2013,11 +2063,15 @@ impl BimApp {
                 }
                 if let Some(made) = self.run("dimension_3d", params) {
                     let long = self.session.model.with_unit(made["length"].as_f64().unwrap_or(0.0));
-                    self.status = Status { text: tf("Aligned dimension: {}", &[&long]), error: false };
+                    self.status = Status { text: tf("Aligned dimension: {}", &[&long]), error: false, folders: Vec::new() };
                 }
             }
             (_, None) => {
-                self.status = Status { text: t("Pick a corner, an edge or a face of the model to dimension.").into(), error: true };
+                self.status = Status {
+                    text: t("Pick a corner, an edge or a face of the model to dimension.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
                 self.orbit.dim3 = picks;
             }
             (_, Some(r)) => {
@@ -2093,7 +2147,7 @@ impl BimApp {
             // and mouse changes are grouped into one frame.
             drag.update(&camera, px(now), click_modifiers(ui).shift);
             self.status = match drag.model() {
-                Err(reason) => Status { text: reason.clone(), error: true },
+                Err(reason) => Status { text: reason.clone(), error: true, folders: Vec::new() },
                 Ok(_) => Status::default(),
             };
             if ui.input(|i| i.pointer.primary_released()) {
@@ -2252,7 +2306,7 @@ impl BimApp {
             return;
         }
         if let Some(error) = o.prepare_fit(ui.ctx(), &model) {
-            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true };
+            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
         }
         // A model needing more memory than the machine has free is shown whole all the same: the view says so, plainly.
         if let Some(heavy) = o.heavy {
@@ -2726,14 +2780,20 @@ impl BimApp {
                 self.selection = vec![id];
             }
         }
-        let candidates = || {
-            let Some(at) = hover else { return (Vec::new(), Vec::new()) };
+        let project_nested = |p: [f64; 3]| {
+            let (x, y, _) = cam.project(p);
+            (x.is_finite() && y.is_finite()).then_some((x as f32 / ppp, y as f32 / ppp))
+        };
+        let candidates = |front| {
+            let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
             let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();
-            (overlay, scene.pick_all(&cam, pixel, &look3, caps, tints, reach, &detail))
+            let geometry = scene.pick_all(&cam, pixel, &look3, caps, tints, reach, &detail);
+            let local = (at.x - rect.min.x, at.y - rect.min.y);
+            project_tab::candidates(front, overlay, geometry, |host| crate::nested_tab::at(&model, host, local, PICK, &project_nested))
         };
         // Finish the tangent chains before reaching other projected owners.
         if tabbed && chaining && self.curtain_part.is_none() && !curtain_tabbed && !railing_tabbed && !member_tabbed {
@@ -2752,7 +2812,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             }
         }
         if cycling && tabbed && !self.canvas.chain_active && (finished_parts || !curtain_tabbed && !railing_tabbed && !member_tabbed) {
@@ -2815,6 +2875,7 @@ impl BimApp {
         if cycling && let Some(at) = hover {
             self.project_tab.draw(&p, at, |q| on_view((q.0 as f32, q.1 as f32)));
         }
+        crate::nested_tab::outline(&p, &model, hovered, &selection, &project_nested, |(x, y)| rect.min + vec2(x, y));
         draw_marks(&marks, &|owner, c| {
             if selection.contains(&owner) {
                 canvas_pal().accent
@@ -3274,6 +3335,11 @@ impl BimApp {
         let paste_click = click.filter(|_| pasting).map(paste_point);
         // The face of what's clicked, as paint names the faces of an element.
         let face = click.and_then(|at| pick(&o.picker, at).map(|h| h.face).filter(|f| !f.is_empty()));
+        // A component's face under the click, as its family names it: what Paint paints of it.
+        let component_face = click.filter(|_| paint || unpaint).and_then(|at| {
+            let under = surface(&o.picker, &cam, at)?;
+            Some((under.id, model.component_face(under.id, under.at, under.normal)?))
+        });
         // Place on Face: the face under the click, of what hosts components, by its role.
         let on_face = drawing && placing_on_face;
         let face_target = click.filter(|_| on_face).map(|at| {
@@ -3303,19 +3369,26 @@ impl BimApp {
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
-            Some(Some(id)) if paint || unpaint => self.paint_face(id, face, unpaint),
+            // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
+            Some(Some(id)) if paint || unpaint => match component_face.filter(|(on, at)| *on == id && !at.form.is_nil()) {
+                Some((_, at)) => self.paint_component_face(id, at, unpaint),
+                None => self.paint_face(id, face, unpaint),
+            },
             // Nothing under the cursor: nothing to take down, or to paint.
             Some(None) if demolish || paint || unpaint => {}
             Some(_) if on_face => match face_target.flatten() {
                 Some((id, face, at)) => self.place_component_on_face(id, face, at),
                 None => {
-                    self.status =
-                        Status { text: t("Pick a face of a wall, a floor, a ceiling or a roof to place it on.").into(), error: true }
+                    self.status = Status {
+                        text: t("Pick a face of a wall, a floor, a ceiling or a roof to place it on.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    }
                 }
             },
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
-                None => self.status = Status { text: self.needs_face(), error: true },
+                None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
             },
             Some(_) if dimming || measuring || specifying || pasting => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
@@ -3328,8 +3401,11 @@ impl BimApp {
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             None => {}
         }
@@ -3339,7 +3415,11 @@ impl BimApp {
         match paste_click {
             Some(Some(q)) => self.paste_at3(q),
             Some(None) => {
-                self.status = Status { text: t("click on the work plane, where the view doesn't run along it").into(), error: true }
+                self.status = Status {
+                    text: t("click on the work plane, where the view doesn't run along it").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             None => {}
         }
@@ -3362,7 +3442,10 @@ impl BimApp {
                     o.chain.push(r.at);
                 }
             }
-            Some(None) => self.status = Status { text: t("Pick a corner, an edge or a face of the model to measure.").into(), error: true },
+            Some(None) => {
+                self.status =
+                    Status { text: t("Pick a corner, an edge or a face of the model to measure.").into(), error: true, folders: Vec::new() }
+            }
             None => {}
         }
         // The selection box being dragged, and what one let go picks.
@@ -3457,7 +3540,7 @@ impl BimApp {
                 }
                 (Tool::AddPoint, Some(q)) => self.shape_add_point(q),
                 (Tool::AddSplitLine(_), Some(q)) => self.shape_split(q),
-                _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true },
+                _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true, folders: Vec::new() },
             }
         }
         if let (Some(drag), Some(cam)) = (&self.orbit.placement_drag, self.orbit.camera) {

@@ -254,7 +254,7 @@ impl BimApp {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
                 }
                 if family {
-                    edits.push(Item::new(Action::EditFamily, true));
+                    edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
                 edits.extend([
                     Item::new(Action::EditType, self.type_subject().is_some()),

@@ -253,7 +253,7 @@ impl BimApp {
             Tool::Scale(Step::Base(k)) => self.apply_scale(at, k),
             Tool::Scale(Step::First) => self.tool = Tool::Scale(Step::Second(at)),
             Tool::Scale(Step::Second(a)) if a.dist(at) <= bimcraft_core::model::TOL => {
-                self.status = Status { text: t(msg!("Click a second point away from the first")).into(), error: true };
+                self.status = Status { text: t(msg!("Click a second point away from the first")).into(), error: true, folders: Vec::new() };
             }
             Tool::Scale(Step::Second(a)) => {
                 self.scaling.length = self.session.model.field(a.dist(at));
@@ -296,6 +296,7 @@ impl BimApp {
                     &[&r["scaled"].as_array().map_or(0, Vec::len).to_string(), &names.join(", "), &more, why],
                 ),
                 error: true,
+                folders: Vec::new(),
             };
         }
     }

@@ -34,7 +34,7 @@ impl BimApp {
             .filter(|id| matches!(self.session.model.elements.get(id), Some(bimcraft_core::model::Element::Mass(_))))
             .collect();
         if masses.is_empty() {
-            self.status = crate::Status { text: t("Select the buildings (masses) first.").to_string(), error: true };
+            self.status = crate::Status { text: t("Select the buildings (masses) first.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         self.site.shell =

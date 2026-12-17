@@ -178,7 +178,9 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   scale.
 - **Export…** asks for the file in the system's dialog, then writes it with `worker.rs`. The job runs on a thread of its
   own, on a snapshot of the project, so editing goes on. The status bar shows a progress bar with Cancel Export.
-  `poll_export` puts what was written, what wasn't and why, and whether it was cancelled in the status box. The file's name
+  `poll_export` puts what was written, what wasn't and why, and whether it was cancelled in the status box. The folder the
+  files went to (`Status.folders`, the job's folder or the publishing set's root) is a link there: a click opens it in the
+  system's file manager; a printed job's note drops the link because its temporary folder is removed after printing. The file's name
   is the one given, its braces doubled so they aren't tokens. A picture of several pages writes a file a page beside it.
   Each format's settings are kept for the next export while the window is open.
 - **Print Sets** (`printsets.rs`; File > Export > Print Set…, the Export dialog's button, or the Publisher) is Revit's View/Sheet Set window: Name

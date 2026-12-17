@@ -909,3 +909,217 @@ fn a_parameter_that_varies_by_group_instance_is_each_groups_own_and_one_aligned_
     // Only true or false.
     assert!(err(&mut s, "parameter", json!({"name": "Notes", "vary_by_group": "yes"})).contains("vary_by_group"));
 }
+
+/// A detail group in Level 1 of two detail lines and a note.
+fn detail_grouped() -> (Session, Id, Vec<Id>) {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [1000, 1000], "end": [3000, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [1000, 2000], "end": [3000, 2000]})));
+    let c = id_of(&run(&mut s, "text", json!({"text": "Note", "at": [1000, 3000]})));
+    let g = run(&mut s, "create_group", json!({"ids": [a, b, c], "name": "Details"}));
+    (s, id_of(&g), vec![a, b, c])
+}
+
+#[test]
+fn hide_groups_hides_every_member_in_its_view_and_shows_them_again() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [1000, 1000], "end": [3000, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [1000, 2000], "end": [3000, 2000]})));
+    let c = id_of(&run(
+        &mut s,
+        "filled_region",
+        json!({"sketch": [
+            [[1000, 3000], [3000, 3000]], [[3000, 3000], [3000, 4500]], [[3000, 4500], [1000, 4500]], [[1000, 4500], [1000, 3000]]
+        ]}),
+    ));
+    let t = id_of(&run(&mut s, "text", json!({"text": "Detail", "at": [1000, 5000]})));
+    let members = vec![a, b, c, t];
+    let g = id_of(&run(&mut s, "create_group", json!({"ids": members, "name": "Detail"})));
+    let before = crate::render::plan(&s.model, 100000, 1600, 1000);
+    assert!(members.iter().any(|m| before.owners.contains(&Some(*m))));
+    assert!(!crate::graphics::testing::owned(&before, a).is_empty());
+    assert!(!crate::graphics::testing::owned(&before, c).is_empty());
+
+    let steps = s.history().len();
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [g]}));
+    assert_eq!(r["hidden_groups"], json!([g]));
+    let mut hidden = ids_of(&r, "hidden_elements");
+    hidden.sort_unstable();
+    let mut want = members.clone();
+    want.sort_unstable();
+    assert_eq!(hidden, want, "{r}");
+    assert_eq!(s.history().len(), steps + 1, "one undo step");
+    let during = crate::render::plan(&s.model, 100000, 1600, 1000);
+    assert!(members.iter().all(|m| !during.owners.contains(&Some(*m))), "nothing of the group is drawn");
+
+    let r = run(&mut s, "graphics", json!({"view": 100000, "show_groups": [g]}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    assert_eq!(r["hidden_elements"], json!([]));
+    let after = crate::render::plan(&s.model, 100000, 1600, 1000);
+    assert!(members.iter().any(|m| after.owners.contains(&Some(*m))));
+    assert!(!crate::graphics::testing::owned(&after, a).is_empty());
+    assert!(!crate::graphics::testing::owned(&after, c).is_empty());
+}
+
+#[test]
+fn model_group_hidden_in_one_level_plan_is_shown_in_another() {
+    let (mut s, gid, ids) = grouped();
+    run(&mut s, "level", json!({"name": "Level 3", "elevation": 6000}));
+    let other = id_of(&run(&mut s, "model_group", json!({"type": "Model Group 1", "at": [20000, 0], "levels": ["Level 2"]})));
+    let other_members = crate::groups::members(&s.model, other);
+    assert_eq!(other_members.len(), ids.len());
+    let section = id_of(&run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]})));
+
+    let r = run(&mut s, "graphics", json!({"view": "Level 1", "hide_groups": [gid]}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    let mut hidden = ids_of(&r, "hidden_elements");
+    hidden.sort_unstable();
+    let mut want = ids.clone();
+    want.sort_unstable();
+    assert_eq!(hidden, want);
+    let plan1 = crate::render::plan(&s.model, 100000, 1600, 1000);
+    assert!(ids.iter().all(|m| !plan1.owners.contains(&Some(*m))));
+
+    for view in [json!("Level 2"), json!(section), json!("{3D}")] {
+        let r = run(&mut s, "graphics", json!({"view": view}));
+        assert_eq!(r["hidden_groups"], json!([]), "{view}: {r}");
+        assert_eq!(r["hidden_elements"], json!([]), "{view}: {r}");
+    }
+    let plan2 = crate::render::plan(&s.model, 100001, 1600, 1000);
+    assert!(other_members.iter().any(|m| plan2.owners.contains(&Some(*m))), "the group on Level 2 is still drawn");
+
+    let r = run(&mut s, "graphics", json!({"view": "Level 2", "hide_groups": [other]}));
+    assert_eq!(r["hidden_groups"], json!([other]));
+    assert_eq!(
+        run(&mut s, "graphics", json!({"view": "Level 1"}))["hidden_groups"],
+        json!([gid]),
+        "hiding on Level 2 didn't touch Level 1"
+    );
+}
+
+#[test]
+fn show_groups_keeps_other_overrides() {
+    let (mut s, gid, ids) = detail_grouped();
+    let a = ids[0];
+    run(&mut s, "graphics", json!({"view": 100000, "elements": {a.to_string(): {"projection": {"color": [10, 20, 30]}}}}));
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [gid]}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    let r = run(&mut s, "graphics", json!({"view": 100000, "show_groups": [gid]}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    assert_eq!(r["hidden_elements"], json!([]));
+    let g = crate::graphics::graphics_of(&s.model, 100000).cloned().unwrap_or_default();
+    let o = g.elements.get(&s.model.guid(a)).cloned().unwrap_or_default();
+    assert_eq!(o.projection.color, Some([10, 20, 30]));
+    assert!(!o.hidden);
+}
+
+#[test]
+fn hide_groups_refuses_detail_group_in_another_view_and_accepts_only_group_ids() {
+    let (mut s, gid, ids) = detail_grouped();
+    let a = ids[0];
+    let before = s.model.clone();
+    let e = err(&mut s, "graphics", json!({"view": "Level 2", "hide_groups": [gid]}));
+    assert!(e.contains(&format!("detail group {gid} is placed in view Level 1; hide it there")), "{e}");
+    assert_eq!(s.model, before);
+    let e = err(&mut s, "graphics", json!({"view": "Level 2", "show_groups": [gid]}));
+    assert!(e.contains("detail group") && e.contains("Level 1") && e.contains("hide it there"), "{e}");
+    assert_eq!(s.model, before);
+    let e = err(&mut s, "graphics", json!({"view": 100000, "hide_groups": [a]}));
+    assert!(e.contains(&format!("element {a} is a")) && e.contains("not a group"), "{e}");
+    assert_eq!(s.model, before);
+    let e = err(&mut s, "graphics", json!({"view": 100000, "hide_groups": 5}));
+    assert!(e.contains("`hide_groups` is a list of group ids"), "{e}");
+    let e = err(&mut s, "graphics", json!({"view": 100000, "hide_elements": [gid]}));
+    assert!(e.contains(&format!("element {gid} is a detailgroup")) && e.contains("hide it with `hide_groups`"), "{e}");
+    let e = err(&mut s, "graphics", json!({"view": 100000, "hide_elements": [a, gid]}));
+    assert!(e.contains("hide_groups"), "{e}");
+    assert_eq!(s.model, before, "an error changes nothing");
+}
+
+#[test]
+fn graphics_hidden_groups_lists_only_fully_hidden_groups() {
+    let (mut s, gid, ids) = detail_grouped();
+    // One member hidden by hand: not the whole group.
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_elements": [ids[0]]}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    // All members hidden by hand: the group is listed.
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_elements": [ids[1], ids[2]]}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    // A category hidden doesn't count as an element override.
+    run(&mut s, "graphics", json!({"view": 100000, "show_groups": [gid]}));
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide": ["line"]}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    // A group with no members left isn't listed either.
+    let line = id_of(&run(&mut s, "detail_line", json!({"start": [4000, 1000], "end": [5000, 1000]})));
+    let empty = id_of(&run(&mut s, "create_group", json!({"ids": [line], "name": "One"})));
+    run(&mut s, "exclude_member", json!({"ids": [line]}));
+    let r = run(&mut s, "graphics", json!({"view": 100000}));
+    assert_eq!(r["hidden_groups"], json!([]), "empty group excluded: {r}");
+    assert!(!ids_of(&r, "hidden_groups").contains(&empty));
+}
+
+#[test]
+fn hide_groups_is_a_view_setting_not_a_template_one() {
+    let (mut s, gid, _) = detail_grouped();
+    let before = s.model.view_templates.clone();
+    for key in ["hide_groups", "show_groups"] {
+        let e = err(&mut s, "template", json!({"name": "T", "from": 100000, key: [gid]}));
+        assert!(e.contains(&format!("`{key}` is a view's own")), "{e}");
+        assert_eq!(s.model.view_templates, before, "template {key} changed nothing");
+    }
+}
+
+#[test]
+fn hide_groups_survives_save_and_undo() {
+    let (mut s, gid, ids) = detail_grouped();
+    let steps = s.history().len();
+    run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [gid]}));
+    assert_eq!(s.history().len(), steps + 1);
+    let text = s.model.to_json().unwrap_or_default();
+    let (back, left_out) = crate::model::Model::read(&text).unwrap_or_else(|e| panic!("{e}"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let g = crate::graphics::graphics_of(&back, 100000).cloned().unwrap_or_default();
+    assert!(ids.iter().all(|m| g.elements.get(&back.guid(*m)).is_some_and(|o| o.hidden)));
+    assert_eq!(crate::model::FORMAT, 24);
+    // One undo puts every member back; redo hides them again.
+    run(&mut s, "undo", json!({}));
+    let r = run(&mut s, "graphics", json!({"view": 100000}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    assert_eq!(r["hidden_elements"], json!([]));
+    run(&mut s, "redo", json!({}));
+    let r = run(&mut s, "graphics", json!({"view": 100000}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    let mut hidden = ids_of(&r, "hidden_elements");
+    hidden.sort_unstable();
+    let mut want = ids.clone();
+    want.sort_unstable();
+    assert_eq!(hidden, want);
+}
+
+#[test]
+fn hide_groups_skips_excluded_members_and_handles_empty_group() {
+    let (mut s, gid, ids) = detail_grouped();
+    run(&mut s, "exclude_member", json!({"ids": [ids[0]]}));
+    let present = crate::groups::members(&s.model, gid);
+    assert_eq!(present, [ids[1], ids[2]]);
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [gid]}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    let mut hidden = ids_of(&r, "hidden_elements");
+    hidden.sort_unstable();
+    assert_eq!(hidden, [ids[1], ids[2]], "the excluded member isn't hidden: {r}");
+    // Restored, the new member is visible although the group had been hidden; hiding again takes it too.
+    run(&mut s, "restore_excluded", json!({"id": gid}));
+    assert_eq!(crate::groups::members(&s.model, gid).len(), 3);
+    let r = run(&mut s, "graphics", json!({"view": 100000}));
+    assert_eq!(r["hidden_groups"], json!([]));
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [gid]}));
+    assert_eq!(r["hidden_groups"], json!([gid]));
+    assert_eq!(ids_of(&r, "hidden_elements").len(), 3);
+    // A group with every member excluded is accepted and changes nothing.
+    let line = id_of(&run(&mut s, "detail_line", json!({"start": [4000, 1000], "end": [5000, 1000]})));
+    let empty = id_of(&run(&mut s, "create_group", json!({"ids": [line], "name": "Empty"})));
+    run(&mut s, "exclude_member", json!({"ids": [line]}));
+    assert!(crate::groups::members(&s.model, empty).is_empty());
+    let r = run(&mut s, "graphics", json!({"view": 100000, "hide_groups": [empty]}));
+    assert!(!ids_of(&r, "hidden_groups").contains(&empty));
+}

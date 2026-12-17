@@ -65,6 +65,9 @@ fn a_title_blocks_paper_is_checked() {
     // It is two-dimensional.
     let e = refused(&mut s, title_block(json!({"A3": {}}), json!({"forms": [{"profile": [[0, 0], [1, 0], [1, 1]], "from": 0, "to": 1}]})));
     assert!(e.contains("two-dimensional"), "{e}");
+    let line = json!({"start": [0, 0, 0], "end": [200, 0, 0]});
+    let e = refused(&mut s, title_block(json!({"A3": {}}), json!({"model_lines": [line]})));
+    assert!(e.contains("title block") && e.contains("model_lines"), "{e}");
     assert!(!s.model.families.contains_key("Sheet"));
 }
 

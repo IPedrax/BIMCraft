@@ -8,9 +8,8 @@ use bimcraft_i18n::ui_msg;
 use crate::view3d::{Camera, P3, dot};
 use crate::workplane::{Frame, Surface};
 
-/// How far the camera turns up or down: it never looks straight along z (`Camera::orbit`), so the top and bottom views stand one
-/// degree short of it.
-const POLE: f64 = 89.0;
+/// How far the camera turns up or down (`Camera::orbit`): the top and bottom views look straight along z.
+const POLE: f64 = crate::view3d::STEEPEST;
 
 /// How near, in degrees, the camera must look from an end's side for it to be there already.
 const HERE: f64 = 1.5;
@@ -245,8 +244,8 @@ mod tests {
         let home = cam(AZIMUTH, ELEVATION);
         let looking = |c: Camera| (c.azimuth, c.elevation);
         for (end, side, angles) in [
-            (End::PlusZ, Side::Top, (-90.0, 89.0)),
-            (End::MinusZ, Side::Bottom, (-90.0, -89.0)),
+            (End::PlusZ, Side::Top, (-90.0, 90.0)),
+            (End::MinusZ, Side::Bottom, (-90.0, -90.0)),
             (End::MinusY, Side::Front, (-90.0, 0.0)),
             (End::PlusY, Side::Back, (90.0, 0.0)),
             (End::MinusX, Side::Left, (180.0, 0.0)),
@@ -274,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_camera_a_degree_or_so_short_of_an_end_is_there_but_two_degrees_away_is_not() {
-        // The camera never turns straight down: the top view stands one degree short.
+        assert!(looks_from(&cam(-90.0, 90.0), End::PlusZ), "straight down");
         assert!(looks_from(&cam(-90.0, 89.0), End::PlusZ));
         assert!(looks_from(&cam(37.0, 89.0), End::PlusZ), "turned about, still above");
         assert!(!looks_from(&cam(-90.0, 87.0), End::PlusZ));

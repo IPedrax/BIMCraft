@@ -307,7 +307,7 @@ impl BimApp {
         if ok && !n.name.trim().is_empty() {
             let name = n.name.trim().to_string();
             if self.run("print_set", json!({"name": name, "views": n.views})).is_some() {
-                self.status = crate::Status { text: tf("Print set {} saved.", &[&name]), error: false };
+                self.status = crate::Status { text: tf("Print set {} saved.", &[&name]), error: false, folders: Vec::new() };
                 return;
             }
             n.error = Some(std::mem::take(&mut self.status).text);
