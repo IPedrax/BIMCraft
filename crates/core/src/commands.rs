@@ -1095,7 +1095,8 @@ pub static ALL: &[Command] = &[
          across a rectangular section between bars that are not at a corner (`hook`, a tail in mm at each end), `anchor` {below?, above?}. \
          Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). \
          Strip footing: `transverse` {diameter, spacing} across it on the bottom cover, spaced along it, with `hook` mm turned up at their ends, and \
-         `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends. Floor: `bottom` and \
+         `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends; where another strip footing \
+         meets an end (a corner, or a T where it ends on one), its bars along it run on across the other to a cover short of its far face and its bars across stop at its near face. Floor: `bottom` and \
          `top` {x?, y?: {diameter, spacing}, hook?} (bars along east and north; `hook`, a leg turned up from a bottom mesh and down from a top one), \
          stopping a cover short of its outline and its openings; a sloped floor's bars follow its top, the cover square to it. \
          The bars are `rebar` elements of the host, each on a `layer`; reinforcing again replaces the ones it made and leaves \
@@ -13426,7 +13427,7 @@ fn reinforce_host(s: &mut Session, p: &Value) -> R {
         if let Some((name, kind)) = kind.filter(|(_, k)| crate::reinforce::kind_of(element) != Some(*k)) {
             return Err(bad(c, format!("preset `{name}` is for a {kind}, and {id} is a {}", element.category())));
         }
-        let crate::reinforce::Made { bars, notes: its, not_checked: skipped } = crate::reinforce::bars(m, element, p)
+        let crate::reinforce::Made { bars, notes: its, not_checked: skipped } = crate::reinforce::bars(m, *id, element, p)
             .map_err(|e| if several { format!("{e} (for the {} {id})", element.category()) } else { e })?;
         notes.extend(its.into_iter().map(|n| if several { format!("{n} (for the {} {id})", element.category()) } else { n }));
         // What wasn't checked is said once for all the hosts: the reason is the code's or the fields', not a host's.

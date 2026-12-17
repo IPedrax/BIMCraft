@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::geom::P2;
-use crate::model::{Column, Element, MAX_COORD, MAX_TEXT, Model, TOL, heading};
+use crate::model::{Column, Element, Id, MAX_COORD, MAX_TEXT, Model, TOL, heading};
 use crate::rebar::{DIAMETERS, GRADE, MAX_BARS};
 use crate::view3d::{P3, add, mul, sub, unit};
 use crate::walls::Plane;
@@ -586,7 +586,7 @@ fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     Ok(Some(Norm { class, fck, fyk, aggregate, rules }))
 }
 
-pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
+pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String> {
     let mut a = Args::new(p)?;
     let own = host.params().and_then(|v| ["Cobrimento", "ConcreteCover"].iter().find_map(|k| v.get(*k))).and_then(Value::as_f64);
     let grade = a.take::<String>("grade")?.unwrap_or_else(|| GRADE.into());
@@ -632,7 +632,15 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             if g.round {
                 return Err("reinforce: a round strip footing isn't reinforced; a rectangular one is".into());
             }
-            let bars = strip(&g.frame, g.length, (g.width, g.depth), &x, a)?;
+            let geom = m.run_geom(host).ok_or("reinforce: the strip footing has no type")?;
+            let reach = |at_end| {
+                crate::runs::meeting(m, id, at_end, &geom).into_iter().fold(0.0, |most: f64, (w, way)| {
+                    // How far along this strip the other's body reaches from their meeting: its half width, slanted.
+                    let sine = g.frame.a[0] * way.1 - g.frame.a[1] * way.0;
+                    if sine.abs() < MIN_SINE { most } else { most.max(w / 2.0 / sine.abs()) }
+                })
+            };
+            let bars = strip(&g.frame, g.length, (g.width, g.depth), [reach(false), reach(true)], &x, a)?;
             (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
         }
         Element::Floor(fl) => {
@@ -1076,8 +1084,11 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
 
 /// A strip footing `len` long, `w` wide and `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up, the
 /// section centred on it): `transverse` bars across it on the bottom cover, spaced along it, their ends turned `hook` mm up, and
-/// `longitudinal` bars along it over them, spaced across it. The side cover holds at its ends too.
-fn strip(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+/// `longitudinal` bars along it over them, spaced across it. The side cover holds at its ends too, but where another strip
+/// footing meets an end, `meet` mm of it along this one (at its start, at its end): there the bars along it run on across the
+/// other to a cover short of its far face, and the bars across it stop at its near face, so the two strips' bars along them
+/// mesh where they cross, and no bars across are laid there twice.
+fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
     let across = a.take::<Pitch>("transverse")?;
     let along = a.take::<Pitch>("longitudinal")?;
     let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
@@ -1100,7 +1111,9 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Re
     // The layers one on the other from the bottom cover up.
     let mut level = -h / 2.0 + cv.bottom;
     if let Some(p) = across {
-        let (dia, places) = layer_at(cv.sides + p.diameter / 2.0, len - cv.sides - p.diameter / 2.0, &p, x.clearance, "transverse")?;
+        let from = |m: f64| if m > 0.0 { m } else { cv.sides };
+        let (lo, hi) = (from(meet[0]) + p.diameter / 2.0, len - from(meet[1]) - p.diameter / 2.0);
+        let (dia, places) = layer_at(lo, hi, &p, x.clearance, "transverse")?;
         let c = level + dia / 2.0;
         level += dia;
         if c + hook + dia / 2.0 > top + TOL {
@@ -1124,7 +1137,8 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Re
             return Err(format!("reinforce: the longitudinal bars don't fit under the top cover of a strip footing {h} mm thick"));
         }
         for q in places {
-            out.push("longitudinal", dia, &x.grade, vec![f.at(cv.sides, q, c), f.at(len - cv.sides, q, c)])?;
+            let past = |m: f64| if m > 0.0 { m - cv.sides } else { -cv.sides };
+            out.push("longitudinal", dia, &x.grade, vec![f.at(-past(meet[0]), q, c), f.at(len + past(meet[1]), q, c)])?;
         }
     }
     Ok(out.bars)
@@ -1302,6 +1316,10 @@ fn slab(fl: &crate::model::Floor, plane: &Plane, base: f64, thick: f64, x: &Comm
 fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
     xs.fold(None, |s: Option<(f64, f64)>, x| Some(s.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x)))))
 }
+
+/// Under this sine of the angle between two strip footings that meet, they run on nearly in line: the bars of one lap with the
+/// other's rather than cross it, and its end is left square.
+const MIN_SINE: f64 = 0.1;
 
 /// The kinds of host a preset is for.
 pub const KINDS: [&str; 5] = ["beam", "column", "footing", "strip_footing", "floor"];
