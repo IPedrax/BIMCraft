@@ -7256,7 +7256,7 @@ impl Camera {
     /// With no rotation, keep an in-range camera unchanged. Reprojecting the target each frame would introduce
     /// rounding drift in idle fly mode and when an orbit drag stops moving.
     pub fn orbit_about(self, around: f64, up: f64, pivot: P3) -> Camera {
-        let in_range = self.azimuth > -180.0 && self.azimuth <= 180.0 && self.elevation.abs() <= 89.0;
+        let in_range = self.azimuth > -180.0 && self.azimuth <= 180.0 && self.elevation.abs() <= STEEPEST;
         if around == 0.0 && up == 0.0 && in_range {
             return self;
         }
@@ -8175,7 +8175,7 @@ mod tests {
         // Angles out of the ordinary range are still brought into it, as `orbit` brings them.
         let wide = Camera { azimuth: 270.0, elevation: 91.0, ..oblique };
         let still = wide.orbit_about(0.0, 0.0, oblique.target);
-        assert_eq!((still.azimuth, still.elevation, still.target), (-90.0, 89.0, oblique.target));
+        assert_eq!((still.azimuth, still.elevation, still.target), (-90.0, STEEPEST, oblique.target));
     }
 
     #[test]
