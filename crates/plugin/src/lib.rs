@@ -825,6 +825,7 @@ impl Plugins {
                 let plugins = Arc::clone(&plugins);
                 let run = move |session: &mut Session, params: &Value| {
                     let progress = session.progress.clone();
+                    let selection = session.selection.clone();
                     let call = runtime::Call {
                         files,
                         update: update.clone(),
@@ -837,6 +838,7 @@ impl Plugins {
                         net: net.clone(),
                         data: data.clone(),
                         instance: Arc::clone(&instance),
+                        selection,
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };

@@ -579,6 +579,7 @@ fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
         net: None,
         data: None,
         instance: std::sync::Arc::new(std::sync::Mutex::new(None)),
+        selection: Vec::new(),
     }
 }
 
@@ -601,6 +602,27 @@ fn info_names_the_default_budget_and_its_limits() {
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));
     assert!(reply["limits"].get("seconds").is_none(), "no wall clock is part of the budget: {reply}");
+    assert_eq!(reply["selection"], json!([]));
+    assert_eq!(reply["selection_guids"], json!([]));
+}
+
+#[test]
+fn info_reports_the_selection_snapshot_in_order_without_duplicates_or_removed_elements() {
+    let rt = runtime("info.wat");
+    let mut s = Session::new();
+    let levels: Vec<u64> = s.model.levels().iter().map(|(id, _)| *id).collect();
+    assert!(levels.len() >= 2, "a new project has two levels");
+    let (first, second) = (levels[0], levels[1]);
+    let params = json!({});
+    let log = Arc::new(Log::new());
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.selection = vec![first, first, 9_999_999_999, second];
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply["selection"], json!([first, second]));
+    assert_eq!(
+        reply["selection_guids"],
+        json!([s.model.elements.guid(first).unwrap().to_string(), s.model.elements.guid(second).unwrap().to_string()])
+    );
 }
 
 #[test]
@@ -692,6 +714,7 @@ fn a_granted_plugin_reaches_its_host_and_an_ungranted_one_is_refused_before_the_
             net,
             data: None,
             instance: Arc::new(std::sync::Mutex::new(None)),
+            selection: Vec::new(),
         };
         rt.invoke_call(&mut s, "test", "run", call)
     };
@@ -732,6 +755,7 @@ fn a_call_makes_three_requests_and_the_fourth_is_refused_before_the_network() {
         net: Some(grant),
         data: None,
         instance: Arc::new(std::sync::Mutex::new(None)),
+        selection: Vec::new(),
     };
     let reply = rt.invoke_call(&mut s, "test", "run", call).unwrap();
     assert_eq!(reply["error"]["code"], json!("net_budget"), "{reply}");

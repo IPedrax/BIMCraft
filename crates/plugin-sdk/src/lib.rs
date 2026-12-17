@@ -237,6 +237,9 @@ pub fn error(text: &str) {
 /// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only. `markdown_reports`
 /// is `true` when a report object can ask for Markdown, and `plugin_dialogs` is `true` when the host draws a function's
 /// `dialog` answer as a modal list; an older host leaves either out, so check it before answering with that form.
+/// `selection` and `selection_guids` hold the window's selected element ids and GUIDs when the call started (empty
+/// without a selection or session, and absent on an older host); `selection` may be passed directly as a command's
+/// `[id | GUID, …]` parameter.
 #[cfg(target_arch = "wasm32")]
 pub fn host_info() -> Result<Value, String> {
     let packed = unsafe { host_info_raw() };

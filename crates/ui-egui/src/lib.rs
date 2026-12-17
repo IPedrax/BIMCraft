@@ -2583,6 +2583,10 @@ impl BimApp {
 
     pub(crate) fn exec(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.made_in();
+        // A plugin call reads the window's selection through `host_info`: a snapshot taken when the call starts.
+        if id.starts_with("plugin:") {
+            self.session.selection = self.selection.clone();
+        }
         let params = &self.in_ceiling(id, params);
         let result = match &mut self.cowork {
             Some(cowork::Live::Guest(joined)) => joined.exec(&mut self.session, id, params),

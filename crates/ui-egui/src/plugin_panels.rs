@@ -144,6 +144,8 @@ pub(crate) struct PanelJob {
     phase: Option<String>,
     option: Option<String>,
     demolish: Option<String>,
+    /// The window's selection when this run started: the same snapshot for every batch of the run.
+    selection: Vec<bimcraft_core::model::Id>,
     plugins: Plugins,
     /// The reports of the batches so far, opened once when the run ends; `@progress` never gets here.
     report: String,
@@ -174,6 +176,7 @@ impl PanelJob {
         phase: Option<String>,
         option: Option<String>,
         demolish: Option<String>,
+        selection: Vec<bimcraft_core::model::Id>,
         plugins: Plugins,
         params: Map<String, Value>,
         row: Option<String>,
@@ -189,6 +192,7 @@ impl PanelJob {
             phase.clone(),
             option.clone(),
             demolish.clone(),
+            selection.clone(),
             plugins.clone(),
             params.clone(),
             Arc::clone(&progress),
@@ -209,6 +213,7 @@ impl PanelJob {
             phase,
             option,
             demolish,
+            selection,
             plugins,
             report: String::new(),
             report_markdown: false,
@@ -237,6 +242,7 @@ impl PanelJob {
                 self.phase.clone(),
                 self.option.clone(),
                 self.demolish.clone(),
+                self.selection.clone(),
                 self.plugins.clone(),
                 params.clone(),
                 Arc::clone(&self.progress),
@@ -252,6 +258,7 @@ impl PanelJob {
             self.phase.clone(),
             self.option.clone(),
             self.demolish.clone(),
+            self.selection.clone(),
             self.plugins.clone(),
             params.clone(),
             Arc::clone(&self.progress),
@@ -272,6 +279,7 @@ impl PanelJob {
             phase: self.phase.clone(),
             option: self.option.clone(),
             demolish: self.demolish.clone(),
+            selection: self.selection.clone(),
             plugins: self.plugins.clone(),
             report: self.report.clone(),
             report_markdown: self.report_markdown,
@@ -297,6 +305,7 @@ fn spawn_job(
     phase: Option<String>,
     option: Option<String>,
     demolish: Option<String>,
+    selection: Vec<bimcraft_core::model::Id>,
     plugins: Plugins,
     params: Map<String, Value>,
     progress: Arc<Progress>,
@@ -307,6 +316,7 @@ fn spawn_job(
         let mut session = Session::new();
         session.reset_shared(model, path);
         (session.phase, session.option, session.demolish) = (phase, option, demolish);
+        session.selection = selection;
         session.progress = Some(Arc::clone(&progress));
         plugins.register(&mut session);
         let answer = session.execute(&id, &Value::Object(params));
@@ -360,6 +370,7 @@ impl BimApp {
             phase: self.session.phase.clone(),
             option: self.session.option.clone(),
             demolish: self.session.demolish.clone(),
+            selection: self.selection.clone(),
             plugins: self.plugins.clone(),
             report: String::new(),
             report_markdown: false,
@@ -593,6 +604,7 @@ impl BimApp {
             self.session.phase.clone(),
             self.session.option.clone(),
             self.session.demolish.clone(),
+            self.selection.clone(),
             self.plugins.clone(),
             params,
             row,

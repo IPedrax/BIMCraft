@@ -121,17 +121,29 @@ or random numbers fail with "the module imports ..."). A module of ABI 1 or 2 ma
 `Session::execute`: rollback on error, a whole-model check and a refusal on panic come for free. A plugin may call
 BIMCraft commands, but not the commands of other plugins.
 
-`info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…","markdown_reports":true,
-"plugin_dialogs":true,"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
+`info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…",
+"selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
+"markdown_reports":true,"plugin_dialogs":true,
+"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
 field understands only a string `report`, so a plugin may keep plain text for it. `plugin_dialogs` is another
 extension: when it is `true`, a function may answer with a `dialog` modal list (see "Dialog answers" below). A plugin
-checks it and keeps its panel list fallback on an older host that leaves the field out. `now` is a further extension:
-the guest has no clock, so a plugin that times its run reads local time here as `text` and the same moment as `unix`
-seconds since 1970, which two calls can subtract.
+checks it and keeps its panel list fallback on an older host that leaves the field out. `selection` and
+`selection_guids` are the window's selection when the plugin call started: element ids and their GUIDs in the same
+order, with duplicates removed (keeping the first), and an element missing from the model left out of both arrays.
+They are `[]` without a selection, without a session (`describe`, CLI, MCP) and on an older host that leaves the keys
+out; a plugin reads `host_info().get("selection", [])` and keeps its manual/view fallback when the key is absent.
+The `selection` list can be passed to commands that take `[id | GUID, …]`, such as `component_boundary`:
+`selection = host_info().get("selection", []); execute("component_boundary", {"selection": selection})` (Rust:
+`host_info()?.get("selection").cloned().unwrap_or_default()`). `selection_guids` is the stable form to keep across
+saves. The snapshot is fixed for the whole call, including every `next` batch of one panel run, even if the user
+changes the selection meanwhile; a new call takes the then-current selection. The panel `selection` widget and a form
+field with `x-bimcraft: {"kind": "selection"}` stay read-only displays and are still not sent in `params`: plugins get
+the selection from `host_info()`. `now` is a further extension: the guest has no clock, so a plugin that times its
+run reads local time here as `text` and the same moment as `unix` seconds since 1970, which two calls can subtract.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.

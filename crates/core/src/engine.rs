@@ -192,6 +192,9 @@ pub struct Session {
     /// The phase what a command makes is taken down in (its `Phase Demolished`), a renovation palette's "to be demolished";
     /// none: it stands on. Set with `renovation`; `phase {now}` clears it.
     pub demolish: Option<String>,
+    /// The front end's current selection, a snapshot the plugin calls read through `host_info`: element ids, empty
+    /// without a front end selection. Not saved, not undoable and unused by commands.
+    pub selection: Vec<crate::ids::Id>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -459,6 +462,7 @@ impl Session {
             phase: None,
             option: None,
             demolish: None,
+            selection: Vec::new(),
             undo: Vec::new(),
             redo: Vec::new(),
             #[cfg(test)]

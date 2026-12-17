@@ -183,6 +183,8 @@ pub struct Call<'a> {
     pub data: Option<Arc<DataStore>>,
     /// The id one session falls back to when the data folder can't be written.
     pub instance: Arc<std::sync::Mutex<Option<String>>>,
+    /// The front end's selection when this call started: element ids, read only through `host_info`.
+    pub selection: Vec<bimcraft_core::model::Id>,
 }
 
 /// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
@@ -206,6 +208,8 @@ struct HostState {
     /// The session the call works on: in the store while the interpreter runs, and back in the caller's slot after
     /// it, whatever way the call ends ([`Runtime::invoke`]).
     session: Option<Session>,
+    /// The front end's selection snapshot for this call, read by `host_info`: never changed by the plugin.
+    selection: Vec<bimcraft_core::model::Id>,
     plugin: String,
     files: bool,
     /// The plugin's update channel, when the user let it update itself: the host does the network and the disk.
@@ -369,6 +373,7 @@ impl Runtime {
                 net: None,
                 data: None,
                 instance: Arc::new(std::sync::Mutex::new(None)),
+                selection: Vec::new(),
             },
         )
     }
@@ -387,6 +392,7 @@ impl Runtime {
             .build();
         let state = HostState {
             session: None,
+            selection: Vec::new(),
             plugin: plugin.to_string(),
             files: false,
             update: None,
@@ -439,7 +445,7 @@ impl Runtime {
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
     /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
     pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance } = call;
+        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance, selection } = call;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -450,6 +456,7 @@ impl Runtime {
             .build();
         let state = HostState {
             session: None,
+            selection,
             plugin: plugin.to_string(),
             files,
             update,
@@ -777,12 +784,33 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
     remember(caller.data_mut(), "info".to_string(), fuel);
     let info = {
         let state = caller.data();
+        let (selection, selection_guids) = match &state.session {
+            Some(session) => {
+                let mut seen = std::collections::BTreeSet::new();
+                let mut ids = Vec::new();
+                let mut guids = Vec::new();
+                for &id in &state.selection {
+                    if !seen.insert(id) || session.model.elements.get(id).is_none() {
+                        continue;
+                    }
+                    if let Some(guid) = session.model.elements.guid(id) {
+                        ids.push(id);
+                        guids.push(guid.to_string());
+                    }
+                }
+                (ids, guids)
+            }
+            None => (Vec::new(), Vec::new()),
+        };
         json!({
             "app": "bimcraft",
             "version": env!("CARGO_PKG_VERSION"),
             "abi": ABI,
             "units": "mm",
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
+            // What the front end had selected when this call started: a snapshot, filtered to existing elements.
+            "selection": selection,
+            "selection_guids": selection_guids,
             // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
             "markdown_reports": true,
             // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions.
