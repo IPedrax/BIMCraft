@@ -5990,7 +5990,13 @@ impl BimApp {
                     self.types.get("wall").is_some_and(|n| self.session.model.types.wall.get(n).is_some_and(|t| t.curtain.is_some()));
                 let wall = matches!(tool, Tool::Wall(_));
                 let active = structure::same_tool(&self.tool, tool) && (!wall || curtain_type == (*label == CURTAIN_TOOL));
-                if big_button(ui, *icon, label, active, tip).clicked() {
+                let r = big_button(ui, *icon, label, active, tip);
+                // On the ribbon, Wall drops down its kinds from its name, as Revit's Wall button does: Wall, Curtain Wall and
+                // Wall: Sweep; its icon draws a wall.
+                if wall && *label == "Wall" && !ribbon::listing() && self.wall_drop_down(ui, &r) {
+                    continue;
+                }
+                if r.clicked() {
                     if wall && curtain_type != (*label == CURTAIN_TOOL) {
                         let m = &self.session.model;
                         let name = if *label == CURTAIN_TOOL {
@@ -6006,6 +6012,58 @@ impl BimApp {
                 }
             }
         });
+    }
+
+    /// Wall's drop-down on the ribbon: a caret by its name, which a click on the name opens. Its rows are Wall, Curtain Wall and
+    /// Wall: Sweep, each the tool. True when the click was the drop-down's, not the tool's.
+    fn wall_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
+        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+        let ink = if r.hovered() { pal().accent } else { pal().muted };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
+            ink,
+            Stroke::NONE,
+        ));
+        // The name's half of the button, the lower, is the drop-down's; the icon's starts the tool.
+        let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
+        if on_name {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+        }
+        let mut picked: Option<&'static str> = None;
+        egui::Popup::menu(r).open_memory(None).show(|ui| {
+            ui.set_min_width(170.0);
+            for (icon, label, tip) in [
+                (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
+                (Icon::Wall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
+                (
+                    Icon::WallSweep,
+                    SWEEP_TOOL,
+                    msg!("Wall: Sweep: in a 3D view, click a wall to run a profile along it at the cursor's height"),
+                ),
+            ] {
+                if list_row(ui, icon, label, false, tip).clicked() {
+                    picked = Some(label);
+                }
+            }
+        });
+        match picked {
+            Some(SWEEP_TOOL) => self.set_tool(Tool::WallSweep),
+            Some(label) => {
+                let m = &self.session.model;
+                let curtain = label == CURTAIN_TOOL;
+                let name = if curtain {
+                    m.types.wall.iter().find(|(_, t)| t.curtain.is_some()).map(|(n, _)| n.clone())
+                } else {
+                    m.default_type("wall").map(String::from)
+                };
+                if let Some(name) = name {
+                    self.types.insert("wall", name);
+                }
+                self.set_tool(Tool::Wall(Vec::new()));
+            }
+            None => {}
+        }
+        on_name
     }
 
     fn massing_tab(&mut self, ui: &mut Ui) {
@@ -6099,7 +6157,7 @@ impl BimApp {
                     Tool::Wall(Vec::new()),
                 ),
                 (
-                    Icon::Wall,
+                    Icon::WallSweep,
                     SWEEP_TOOL,
                     msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                     Tool::WallSweep,

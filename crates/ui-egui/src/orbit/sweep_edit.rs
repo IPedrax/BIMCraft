@@ -383,18 +383,18 @@ impl BimApp {
         if self.tool == Tool::WallSweep {
             crate::ribbon::panel(ui, msg!("Placement"), |ui| {
                 let tip = msg!("Horizontal: the sweep runs along the wall at the cursor's height");
-                if crate::big_button(ui, Icon::CurtainGridHorizontal, msg!("Horizontal"), !self.sweep_vertical, tip).clicked() {
+                if crate::big_button(ui, Icon::SweepHorizontal, msg!("Horizontal"), !self.sweep_vertical, tip).clicked() {
                     self.sweep_vertical = false;
                 }
                 let tip = msg!("Vertical: the sweep runs up the wall from its base to its top where the cursor is");
-                if crate::big_button(ui, Icon::CurtainGridVertical, msg!("Vertical"), self.sweep_vertical, tip).clicked() {
+                if crate::big_button(ui, Icon::SweepVertical, msg!("Vertical"), self.sweep_vertical, tip).clicked() {
                     self.sweep_vertical = true;
                     self.sweep_lock = None;
                 }
                 let tip = msg!(
                     "Restart Wall Sweep: the next click starts a new sweep at the cursor's height, rather than going on at the last one's"
                 );
-                if crate::big_button(ui, Icon::Reload, msg!("Restart Wall Sweep"), false, tip).clicked() {
+                if crate::big_button(ui, Icon::SweepRestart, msg!("Restart Wall Sweep"), false, tip).clicked() {
                     self.sweep_lock = None;
                 }
             });
@@ -405,13 +405,13 @@ impl BimApp {
             let tip =
                 msg!("Add/Remove Walls: click a wall to run this sweep along it at the same height, or one that has it to take it off");
             let on = matches!(self.tool, Tool::SweepWalls { .. });
-            if crate::big_button(ui, Icon::AddToGroup, msg!("Add/Remove Walls"), on, tip).clicked() {
+            if crate::big_button(ui, Icon::SweepAddRemove, msg!("Add/Remove Walls"), on, tip).clicked() {
                 self.set_tool(Tool::SweepWalls { wall, sweep });
                 self.sweep_sel = Some((wall, sweep));
             }
             let tip = msg!("Modify Returns: click an end of the sweep to turn it back into the wall, or to cut it straight");
             let on = matches!(self.tool, Tool::SweepReturns { .. });
-            if crate::big_button(ui, Icon::TrimSingle, msg!("Modify Returns"), on, tip).clicked() {
+            if crate::big_button(ui, Icon::SweepReturns, msg!("Modify Returns"), on, tip).clicked() {
                 self.set_tool(Tool::SweepReturns { wall, sweep });
                 self.sweep_sel = Some((wall, sweep));
             }

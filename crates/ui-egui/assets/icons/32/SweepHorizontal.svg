@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SweepHorizontal</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4 L21 4 L21 20 L3 20 Z" fill="#f4f4f2"/>
+<path d="M3 10.5 L21 10.5 L21 13.5 L3 13.5 Z" fill="#c9d6e6"/>
+</g>
+</g>
+</svg>
