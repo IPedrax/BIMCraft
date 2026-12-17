@@ -1388,7 +1388,7 @@ msgstr "Ajanlar: {} bağlı"
 msgid "Agents: {} connected, read-only"
 msgstr "Ajanlar: {} bağlı, salt okunur"
 
-#: crates/ui-egui/src/reinforce.rs:539
+#: crates/ui-egui/src/reinforce.rs:543
 #: crates/ui-rune/src/messages.rs:18
 msgid "Aggressiveness class"
 msgstr "Çevre etkisi sınıfı"
@@ -3478,7 +3478,7 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-egui/src/purge.rs:100
 #: crates/ui-egui/src/pyaddins.rs:1090
 #: crates/ui-egui/src/pyaddins.rs:1124
-#: crates/ui-egui/src/reinforce.rs:565
+#: crates/ui-egui/src/reinforce.rs:573
 #: crates/ui-egui/src/scale.rs:148
 #: crates/ui-egui/src/scale.rs:209
 #: crates/ui-egui/src/select_title_block.rs:83
@@ -3512,7 +3512,7 @@ msgstr "Kamera: gözün duracağı yere, sonra baktığı yere tıklayın; orada
 #: crates/ui-rune/src/discipline/pyaddins.rs:625
 #: crates/ui-rune/src/discipline/pyaddins.rs:635
 #: crates/ui-rune/src/discipline/ramptype.rs:215
-#: crates/ui-rune/src/discipline/reinforce.rs:659
+#: crates/ui-rune/src/discipline/reinforce.rs:677
 #: crates/ui-rune/src/discipline/stairtype.rs:502
 #: crates/ui-rune/src/discipline/subset.rs:134
 #: crates/ui-rune/src/discipline/viewrange.rs:270
@@ -3894,10 +3894,10 @@ msgstr "Kanal: {}"
 msgid "Channel: {} · key {}"
 msgstr "Kanal: {} · anahtar {}"
 
-#: crates/ui-egui/src/reinforce.rs:521
+#: crates/ui-egui/src/reinforce.rs:525
 #: crates/ui-rune/src/discipline/codecheck.rs:447
 #: crates/ui-rune/src/discipline/codecheck.rs:613
-#: crates/ui-rune/src/discipline/reinforce.rs:568
+#: crates/ui-rune/src/discipline/reinforce.rs:585
 msgid "Check"
 msgstr "Denetle"
 
@@ -4023,23 +4023,28 @@ msgstr "Seçili kalacakları işaretleyin; Tamam yalnızca onları bırakır."
 msgid "Check {}"
 msgstr "{} Denetle"
 
-#: crates/ui-egui/src/reinforce.rs:539
-#: crates/ui-rune/src/discipline/reinforce.rs:573
+#: crates/ui-egui/src/reinforce.rs:543
+#: crates/ui-rune/src/discipline/reinforce.rs:590
 msgid "Check: Aggressiveness class"
 msgstr "Denetim: Çevre etkisi sınıfı"
 
-#: crates/ui-egui/src/reinforce.rs:537
-#: crates/ui-rune/src/discipline/reinforce.rs:570
+#: crates/ui-egui/src/reinforce.rs:541
+#: crates/ui-rune/src/discipline/reinforce.rs:587
 msgid "Check: Exposure class"
 msgstr "Denetim: Çevresel etki sınıfı"
 
-#: crates/ui-egui/src/reinforce.rs:541
-#: crates/ui-rune/src/discipline/reinforce.rs:575
+#: crates/ui-egui/src/reinforce.rs:549
+#: crates/ui-rune/src/discipline/reinforce.rs:596
+msgid "Check: dg"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:545
+#: crates/ui-rune/src/discipline/reinforce.rs:592
 msgid "Check: fck"
 msgstr "Denetim: fck"
 
-#: crates/ui-egui/src/reinforce.rs:543
-#: crates/ui-rune/src/discipline/reinforce.rs:577
+#: crates/ui-egui/src/reinforce.rs:547
+#: crates/ui-rune/src/discipline/reinforce.rs:594
 msgid "Check: fyk"
 msgstr "Denetim: fyk"
 
@@ -4230,7 +4235,7 @@ msgstr "Son Dosyaları Temizle"
 msgid "Clear the Search"
 msgstr "Aramayı Temizle"
 
-#: crates/ui-egui/src/reinforce.rs:517
+#: crates/ui-egui/src/reinforce.rs:521
 #: crates/ui-rune/src/messages.rs:65
 msgid "Clearance"
 msgstr "Boşluk payı"
@@ -6197,12 +6202,12 @@ msgid "Country"
 msgstr "Ülke"
 
 #: crates/ui-egui/src/reinforce.rs:186
-#: crates/ui-egui/src/reinforce.rs:343
 #: crates/ui-egui/src/reinforce.rs:345
-#: crates/ui-egui/src/reinforce.rs:497
-#: crates/ui-rune/src/discipline/reinforce.rs:387
-#: crates/ui-rune/src/discipline/reinforce.rs:389
-#: crates/ui-rune/src/discipline/reinforce.rs:537
+#: crates/ui-egui/src/reinforce.rs:347
+#: crates/ui-egui/src/reinforce.rs:501
+#: crates/ui-rune/src/discipline/reinforce.rs:391
+#: crates/ui-rune/src/discipline/reinforce.rs:393
+#: crates/ui-rune/src/discipline/reinforce.rs:554
 msgid "Cover"
 msgstr "Pas payı"
 
@@ -7019,9 +7024,9 @@ msgstr "Seçeneği Sil"
 msgid "Delete Parameter"
 msgstr "Parametreyi Sil"
 
-#: crates/ui-egui/src/reinforce.rs:489
+#: crates/ui-egui/src/reinforce.rs:493
 #: crates/ui-egui/src/shortcuts.rs:3197
-#: crates/ui-rune/src/discipline/reinforce.rs:528
+#: crates/ui-rune/src/discipline/reinforce.rs:545
 msgid "Delete Preset"
 msgstr "Ön Ayarı Sil"
 
@@ -7182,7 +7187,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:21508
+#: crates/core/src/commands.rs:21517
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -7288,7 +7293,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:21301
+#: crates/core/src/commands.rs:21310
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:882
 #: crates/ui-egui/src/editor/document.rs:927
@@ -9173,7 +9178,7 @@ msgstr "Dışa aktarılıyor…"
 msgid "Export…"
 msgstr "Dışa Aktar…"
 
-#: crates/ui-egui/src/reinforce.rs:537
+#: crates/ui-egui/src/reinforce.rs:541
 #: crates/ui-rune/src/messages.rs:137
 msgid "Exposure class"
 msgstr "Çevresel etki sınıfı"
@@ -10743,7 +10748,7 @@ msgstr "Kaz Boynu (yatay, sonra yukarı)"
 msgid "Governing Body:"
 msgstr "Yetkili Kurum:"
 
-#: crates/ui-egui/src/reinforce.rs:515
+#: crates/ui-egui/src/reinforce.rs:519
 #: crates/ui-egui/src/steel.rs:190
 #: crates/ui-egui/src/steel.rs:221
 #: crates/ui-egui/src/steel.rs:254
@@ -11441,8 +11446,8 @@ msgstr "Bir kablo borusunun ne kadar dolu olabileceği, üreticilerin sattığı
 msgid "How it shows what is, in the view's phase:"
 msgstr "Görünümün evresinde var olanı nasıl gösterdiği:"
 
-#: crates/ui-egui/src/reinforce.rs:473
-#: crates/ui-rune/src/discipline/reinforce.rs:508
+#: crates/ui-egui/src/reinforce.rs:477
+#: crates/ui-rune/src/discipline/reinforce.rs:525
 msgid "How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."
 msgstr "Kaç çubuk, ne kalınlıkta ve ne aralıkta olacağına siz karar verirsiniz; boş bırakılan alan kullanılmaz. Aralık, çubuklar arasındaki en büyük değerdir."
 
@@ -15563,8 +15568,8 @@ msgstr "Normalleştirilmemiş Eğri Parametresi"
 #: crates/ui-egui/src/railingtype.rs:250
 #: crates/ui-egui/src/railingtype.rs:285
 #: crates/ui-egui/src/railingtype.rs:1027
-#: crates/ui-egui/src/reinforce.rs:524
-#: crates/ui-egui/src/reinforce.rs:526
+#: crates/ui-egui/src/reinforce.rs:528
+#: crates/ui-egui/src/reinforce.rs:530
 #: crates/ui-egui/src/sectiontypes.rs:146
 #: crates/ui-egui/src/sectiontypes.rs:167
 #: crates/ui-egui/src/sectiontypes.rs:217
@@ -15587,7 +15592,7 @@ msgstr "Normalleştirilmemiş Eğri Parametresi"
 #: crates/ui-rune/src/discipline/plugins.rs:65
 #: crates/ui-rune/src/discipline/quantities.rs:505
 #: crates/ui-rune/src/discipline/ramptype.rs:178
-#: crates/ui-rune/src/discipline/reinforce.rs:600
+#: crates/ui-rune/src/discipline/reinforce.rs:618
 #: crates/ui-rune/src/discipline/stairtype.rs:460
 #: crates/ui-rune/src/family/props/symbol.rs:120
 #: crates/ui-rune/src/props/panel.rs:451
@@ -15713,6 +15718,11 @@ msgstr "İzin yok"
 msgid "Not checked yet"
 msgstr "Henüz denetlenmedi"
 
+#: crates/ui-egui/src/reinforce.rs:559
+#: crates/ui-rune/src/discipline/reinforce.rs:685
+msgid "Not checked: {}."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3860
 #: crates/ui-rune/src/props/panel.rs:252
 msgid "Not enclosed: the walls around it don't close."
@@ -15799,7 +15809,7 @@ msgstr "Not edildi"
 msgid "Notes"
 msgstr "Notlar"
 
-#: crates/ui-egui/src/reinforce.rs:549
+#: crates/ui-egui/src/reinforce.rs:554
 msgid "Notes of the check, the bars are made:"
 msgstr "Denetimin notları, çubuklar yapıldı:"
 
@@ -16023,7 +16033,7 @@ msgstr "Sayısal"
 #: crates/ui-egui/src/publisher.rs:925
 #: crates/ui-egui/src/publisher.rs:972
 #: crates/ui-egui/src/pyaddins.rs:1088
-#: crates/ui-egui/src/reinforce.rs:566
+#: crates/ui-egui/src/reinforce.rs:574
 #: crates/ui-egui/src/scale.rs:149
 #: crates/ui-egui/src/scale.rs:208
 #: crates/ui-egui/src/select_title_block.rs:82
@@ -16042,7 +16052,7 @@ msgstr "Sayısal"
 #: crates/ui-rune/src/discipline/framing_system.rs:393
 #: crates/ui-rune/src/discipline/pyaddins.rs:636
 #: crates/ui-rune/src/discipline/ramptype.rs:215
-#: crates/ui-rune/src/discipline/reinforce.rs:660
+#: crates/ui-rune/src/discipline/reinforce.rs:678
 #: crates/ui-rune/src/discipline/stairtype.rs:502
 #: crates/ui-rune/src/discipline/subset.rs:134
 #: crates/ui-rune/src/discipline/viewrange.rs:270
@@ -18592,14 +18602,14 @@ msgstr "“{}” ön ayarı yeniden adlandırıldı."
 msgid "Preset “{}” saved."
 msgstr "“{}” ön ayarı kaydedildi."
 
-#: crates/ui-egui/src/reinforce.rs:476
-#: crates/ui-rune/src/discipline/reinforce.rs:523
-#: crates/ui-rune/src/discipline/reinforce.rs:594
+#: crates/ui-egui/src/reinforce.rs:480
+#: crates/ui-rune/src/discipline/reinforce.rs:540
+#: crates/ui-rune/src/discipline/reinforce.rs:612
 msgid "Preset:"
 msgstr "Ön ayar:"
 
-#: crates/ui-egui/src/reinforce.rs:486
-#: crates/ui-rune/src/discipline/reinforce.rs:526
+#: crates/ui-egui/src/reinforce.rs:490
+#: crates/ui-rune/src/discipline/reinforce.rs:543
 msgid "Preset: Name"
 msgstr "Ön ayar: Ad"
 
@@ -19663,17 +19673,22 @@ msgstr "Donatı Yerleştir"
 msgid "Reinforce (RF): bars by rules for the selected beam, column, footing or floor"
 msgstr "Donatı (RF): seçili kiriş, kolon, temel veya döşeme için kurallara göre çubuklar"
 
-#: crates/ui-egui/src/reinforce.rs:467
-#: crates/ui-egui/src/reinforce.rs:468
-#: crates/ui-rune/src/discipline/reinforce.rs:502
-#: crates/ui-rune/src/discipline/reinforce.rs:503
+#: crates/ui-egui/src/reinforce.rs:471
+#: crates/ui-egui/src/reinforce.rs:472
+#: crates/ui-rune/src/discipline/reinforce.rs:519
+#: crates/ui-rune/src/discipline/reinforce.rs:520
 msgid "Reinforce {} {}"
 msgstr "Donatı Yerleştir: {} {}"
 
-#: crates/ui-egui/src/reinforce.rs:614
-#: crates/ui-rune/src/discipline/reinforce.rs:445
+#: crates/ui-egui/src/reinforce.rs:627
+#: crates/ui-rune/src/discipline/reinforce.rs:456
 msgid "Reinforced: {} bars, {} kg of steel."
 msgstr "Donatı yerleştirildi: {} çubuk, {} kg çelik."
+
+#: crates/ui-egui/src/reinforce.rs:630
+#: crates/ui-rune/src/discipline/reinforce.rs:459
+msgid "Reinforced: {} bars, {} kg of steel; not checked: {}."
+msgstr ""
 
 #: crates/ui-egui/src/structure.rs:108
 #: crates/ui-rune/src/messages.rs:301
@@ -19795,8 +19810,8 @@ msgstr "Kaldır"
 msgid "Remove All"
 msgstr "Hepsini Kaldır"
 
-#: crates/ui-egui/src/reinforce.rs:562
-#: crates/ui-rune/src/discipline/reinforce.rs:657
+#: crates/ui-egui/src/reinforce.rs:570
+#: crates/ui-rune/src/discipline/reinforce.rs:675
 msgid "Remove Bars"
 msgstr "Çubukları Kaldır"
 
@@ -19918,8 +19933,8 @@ msgstr "Kaldır: korkuluktan çıkarmak için vurgulanan bir taşıyıcıya tık
 msgid "Remove: click members to take them out of the group, staying as they are; click Remove again to stop. Members selected leave at once"
 msgstr "Kaldır: gruptan çıkarmak için üyelere tıklayın, oldukları gibi kalırlar; durdurmak için yeniden Kaldır'a tıklayın. Seçili üyeler hemen ayrılır"
 
-#: crates/ui-egui/src/reinforce.rs:635
-#: crates/ui-rune/src/discipline/reinforce.rs:642
+#: crates/ui-egui/src/reinforce.rs:652
+#: crates/ui-rune/src/discipline/reinforce.rs:660
 msgid "Removed {} bars."
 msgstr "{} çubuk kaldırıldı."
 
@@ -20979,9 +20994,9 @@ msgid "Save Pattern"
 msgstr "Deseni Kaydet"
 
 #: crates/ui-egui/src/presets.rs:350
-#: crates/ui-egui/src/reinforce.rs:487
+#: crates/ui-egui/src/reinforce.rs:491
 #: crates/ui-egui/src/shortcuts.rs:3230
-#: crates/ui-rune/src/discipline/reinforce.rs:527
+#: crates/ui-rune/src/discipline/reinforce.rs:544
 msgid "Save Preset"
 msgstr "Ön Ayarı Kaydet"
 
@@ -21008,8 +21023,8 @@ msgid "Save as my standard"
 msgstr "Standardım olarak kaydet"
 
 #: crates/ui-egui/src/codes.rs:1053
-#: crates/ui-egui/src/reinforce.rs:485
-#: crates/ui-rune/src/discipline/reinforce.rs:525
+#: crates/ui-egui/src/reinforce.rs:489
+#: crates/ui-rune/src/discipline/reinforce.rs:542
 msgid "Save as:"
 msgstr "Farklı kaydet:"
 
@@ -21538,8 +21553,8 @@ msgstr "Öncekini Seç"
 msgid "Select Title Block…"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:421
-#: crates/ui-rune/src/discipline/reinforce.rs:248
+#: crates/ui-egui/src/reinforce.rs:424
+#: crates/ui-rune/src/discipline/reinforce.rs:251
 msgid "Select a beam, a column, a footing or a floor to reinforce first."
 msgstr "Önce donatı yerleştirilecek bir kiriş, kolon, temel veya döşeme seçin."
 
@@ -21603,8 +21618,8 @@ msgstr "Kimliğe Göre Seç: yapıştırdığınız kadar elemanı, kimlikleri, 
 msgid "Select by ID: select what the family holds by its IDs or GUIDs, as many as you paste"
 msgstr "Kimliğe Göre Seç: ailenin tuttuklarını, yapıştırdığınız kadar kimlik veya GUID ile seçin"
 
-#: crates/ui-egui/src/reinforce.rs:429
-#: crates/ui-rune/src/discipline/reinforce.rs:251
+#: crates/ui-egui/src/reinforce.rs:432
+#: crates/ui-rune/src/discipline/reinforce.rs:254
 msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
 msgstr "Tek türden elemanlar seçin: yalnızca kirişler, kolonlar, temeller veya döşemeler."
 
@@ -23055,8 +23070,8 @@ msgstr "Üst Kattaki Merdivenler"
 msgid "Stairs on the Level Below"
 msgstr "Alt Kattaki Merdivenler"
 
-#: crates/ui-egui/src/reinforce.rs:522
-#: crates/ui-rune/src/discipline/reinforce.rs:602
+#: crates/ui-egui/src/reinforce.rs:526
+#: crates/ui-rune/src/discipline/reinforce.rs:620
 #: crates/ui-rune/src/discipline/standards.rs:55
 #: crates/ui-rune/src/discipline/standards.rs:84
 msgid "Standard"
@@ -23201,8 +23216,8 @@ msgstr "İstasyonlar, bir kiriş veya kolon boyunca kesitlerin alındığı yerl
 msgid "Status"
 msgstr "Durum"
 
-#: crates/ui-egui/src/reinforce.rs:514
-#: crates/ui-rune/src/discipline/reinforce.rs:558
+#: crates/ui-egui/src/reinforce.rs:518
+#: crates/ui-rune/src/discipline/reinforce.rs:575
 msgid "Steel"
 msgstr "Çelik"
 
@@ -23221,20 +23236,20 @@ msgstr "Çelik Listesi (BL): her çubuğun işareti, biçimi, adedi, uzunluğu v
 msgid "Steel Summary"
 msgstr "Çelik Özeti"
 
-#: crates/ui-egui/src/reinforce.rs:366
-#: crates/ui-egui/src/reinforce.rs:517
-#: crates/ui-rune/src/discipline/reinforce.rs:410
-#: crates/ui-rune/src/discipline/reinforce.rs:564
+#: crates/ui-egui/src/reinforce.rs:368
+#: crates/ui-egui/src/reinforce.rs:521
+#: crates/ui-rune/src/discipline/reinforce.rs:414
+#: crates/ui-rune/src/discipline/reinforce.rs:581
 msgid "Steel: Clearance"
 msgstr "Çelik: Boşluk payı"
 
-#: crates/ui-egui/src/reinforce.rs:515
-#: crates/ui-rune/src/discipline/reinforce.rs:560
+#: crates/ui-egui/src/reinforce.rs:519
+#: crates/ui-rune/src/discipline/reinforce.rs:577
 msgid "Steel: Grade"
 msgstr "Çelik: Sınıf"
 
-#: crates/ui-egui/src/reinforce.rs:516
-#: crates/ui-rune/src/discipline/reinforce.rs:562
+#: crates/ui-egui/src/reinforce.rs:520
+#: crates/ui-rune/src/discipline/reinforce.rs:579
 msgid "Steel: Stirrup grade"
 msgstr "Çelik: Etriye sınıfı"
 
@@ -23270,7 +23285,7 @@ msgstr "Basamaklar: sonraki çizeceğiniz parça bir basamak koludur"
 msgid "Still breaks: {}"
 msgstr "Hâlâ ihlal ediyor: {}"
 
-#: crates/ui-egui/src/reinforce.rs:516
+#: crates/ui-egui/src/reinforce.rs:520
 #: crates/ui-rune/src/messages.rs:348
 msgid "Stirrup grade"
 msgstr "Etriye sınıfı"
@@ -23912,7 +23927,7 @@ msgstr "Bu görünümde etiketi olmayan her kapı ve pencereyi etiketleyin"
 msgid "Tagged Element"
 msgstr "Etiketli Eleman"
 
-#: crates/ui-egui/src/reinforce.rs:562
+#: crates/ui-egui/src/reinforce.rs:570
 msgid "Take away the bars this command made for the element: bars drawn by hand stay"
 msgstr "Bu komutun eleman için yaptığı çubukları kaldırın: elle çizilen çubuklar kalır"
 
@@ -26558,8 +26573,8 @@ msgstr "Tip Seçici"
 msgid "Type a length: no pointer is over the plan to measure to"
 msgstr "Bir uzunluk yazın: planın üzerinde ölçülecek bir imleç yok"
 
-#: crates/ui-egui/src/reinforce.rs:583
-#: crates/ui-rune/src/discipline/reinforce.rs:475
+#: crates/ui-egui/src/reinforce.rs:591
+#: crates/ui-rune/src/discipline/reinforce.rs:492
 msgid "Type a name for the preset first."
 msgstr "Önce ön ayar için bir ad yazın."
 
@@ -26955,7 +26970,7 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:21881
+#: crates/core/src/commands.rs:21890
 msgid "Unnamed"
 msgstr "Adsız"
 
@@ -28763,18 +28778,18 @@ msgid "a horizontal grid moves in a section, an elevation or the 3D view"
 msgstr "yatay ızgara bir kesitte, görünüşte veya 3B görünümde taşınır"
 
 #: crates/ui-egui/src/rebar_detail.rs:55
-#: crates/ui-egui/src/reinforce.rs:282
+#: crates/ui-egui/src/reinforce.rs:284
 #: crates/ui-egui/src/steel.rs:67
 #: crates/ui-rune/src/discipline/pyaddins.rs:241
 #: crates/ui-rune/src/discipline/quantities.rs:91
 #: crates/ui-rune/src/discipline/rebardetail.rs:77
-#: crates/ui-rune/src/discipline/reinforce.rs:323
+#: crates/ui-rune/src/discipline/reinforce.rs:327
 msgid "a length"
 msgstr "bir uzunluk"
 
-#: crates/ui-egui/src/reinforce.rs:281
+#: crates/ui-egui/src/reinforce.rs:283
 #: crates/ui-rune/src/discipline/pyaddins.rs:239
-#: crates/ui-rune/src/discipline/reinforce.rs:322
+#: crates/ui-rune/src/discipline/reinforce.rs:326
 msgid "a number"
 msgstr "bir sayı"
 
@@ -28796,10 +28811,10 @@ msgstr "50 gibi bir ölçek"
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr "parça bir kesitte, görünüşte veya 3B görünümde seçilir"
 
-#: crates/ui-egui/src/reinforce.rs:281
+#: crates/ui-egui/src/reinforce.rs:283
 #: crates/ui-egui/src/steel.rs:89
 #: crates/ui-rune/src/discipline/quantities.rs:335
-#: crates/ui-rune/src/discipline/reinforce.rs:322
+#: crates/ui-rune/src/discipline/reinforce.rs:326
 msgid "a size in mm"
 msgstr "mm cinsinden bir ölçü"
 
@@ -28807,9 +28822,9 @@ msgstr "mm cinsinden bir ölçü"
 msgid "a view range is the floor plan's: open Floor Plans > Ref. Level"
 msgstr "görünüm aralığı kat planına aittir: Kat Planları > Ref. Kat'ı açın"
 
-#: crates/ui-egui/src/reinforce.rs:274
+#: crates/ui-egui/src/reinforce.rs:276
 #: crates/ui-rune/src/discipline/pyaddins.rs:237
-#: crates/ui-rune/src/discipline/reinforce.rs:315
+#: crates/ui-rune/src/discipline/reinforce.rs:319
 msgid "a whole number"
 msgstr "bir tam sayı"
 
@@ -28998,6 +29013,10 @@ msgstr "tasarım seçeneği"
 msgid "design option set"
 msgstr "tasarım seçeneği kümesi"
 
+#: crates/ui-egui/src/reinforce.rs:549
+msgid "dg (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/electrical.rs:188
 #: crates/ui-rune/src/messages.rs:410
 msgid "distribution system"
@@ -29083,7 +29102,7 @@ msgstr "aile"
 msgid "family {}"
 msgstr "aile {}"
 
-#: crates/ui-egui/src/reinforce.rs:541
+#: crates/ui-egui/src/reinforce.rs:545
 #: crates/ui-rune/src/messages.rs:414
 msgid "fck (MPa)"
 msgstr "fck (MPa)"
@@ -29117,7 +29136,7 @@ msgstr "toleranslı"
 msgid "from {}"
 msgstr "kaynak: {}"
 
-#: crates/ui-egui/src/reinforce.rs:543
+#: crates/ui-egui/src/reinforce.rs:547
 #: crates/ui-rune/src/messages.rs:415
 msgid "fyk (MPa)"
 msgstr "fyk (MPa)"
@@ -30239,14 +30258,14 @@ msgstr "{} bu pencerede henüz yok"
 
 #: crates/ui-egui/src/rebar_detail.rs:55
 #: crates/ui-egui/src/rebar_detail.rs:62
-#: crates/ui-egui/src/reinforce.rs:272
+#: crates/ui-egui/src/reinforce.rs:274
 #: crates/ui-egui/src/steel.rs:67
 #: crates/ui-egui/src/steel.rs:89
 #: crates/ui-rune/src/discipline/quantities.rs:91
 #: crates/ui-rune/src/discipline/quantities.rs:335
 #: crates/ui-rune/src/discipline/rebardetail.rs:77
 #: crates/ui-rune/src/discipline/rebardetail.rs:86
-#: crates/ui-rune/src/discipline/reinforce.rs:313
+#: crates/ui-rune/src/discipline/reinforce.rs:317
 msgid "{} is not {}: `{}`"
 msgstr "{} {} değil: `{}`"
 
@@ -30725,7 +30744,7 @@ msgstr "{} kullanıcısının penceresinde asistan için ağ yok"
 
 #: crates/ui-egui/src/rebar_detail.rs:148
 #: crates/ui-egui/src/rebar_detail.rs:149
-#: crates/ui-egui/src/reinforce.rs:498
+#: crates/ui-egui/src/reinforce.rs:502
 #: crates/ui-egui/src/steel.rs:436
 #: crates/ui-rune/src/discipline/quantities.rs:468
 #: crates/ui-rune/src/discipline/quantities.rs:470
@@ -30733,7 +30752,7 @@ msgstr "{} kullanıcısının penceresinde asistan için ağ yok"
 #: crates/ui-rune/src/discipline/quantities.rs:477
 #: crates/ui-rune/src/discipline/rebardetail.rs:151
 #: crates/ui-rune/src/discipline/rebardetail.rs:153
-#: crates/ui-rune/src/discipline/reinforce.rs:535
+#: crates/ui-rune/src/discipline/reinforce.rs:552
 msgid "{}:"
 msgstr "{}:"
 
