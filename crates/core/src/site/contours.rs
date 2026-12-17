@@ -2,11 +2,17 @@
 //! lines where its top crosses each, and the elevations Label Contours writes across them
 //! ([the site](../../../../docs/areas/site.md#contours)).
 
+use std::f64::consts::PI;
+
 use serde_json::{Value, json};
 
+use crate::commands::{absent, bad, flag, id_opt, only, point_opt};
 use crate::engine::Session;
-use crate::geom::P2;
-use crate::model::{ContourRange, ContourSub, MAX_COORD, MIN_CONTOUR_INTERVAL, Model, Toposolid};
+use crate::geom::{self, P2};
+use crate::model::{
+    ContourLabel, ContourRange, ContourSub, Element, MAX_CONTOUR_SEGMENTS, MAX_CONTOURS, MAX_COORD, MIN_CONTOUR_INTERVAL, Model, TOL,
+    Toposolid,
+};
 
 /// The most contour labels a toposolid holds, and the most rows a type's Contour Display has.
 pub const MAX_LABELS: usize = 200;
@@ -61,26 +67,305 @@ pub fn check_rows(who: &str, rows: &[ContourRange]) -> Result<(), String> {
 
 /// The heights a toposolid whose top runs from `lo` to `hi` draws contour lines at, lowest first, each with its
 /// subcategory: its type's `rows`, or with none, every multiple of `interval` in Primary Contours.
-#[allow(clippy::todo)]
 pub fn levels(rows: &[ContourRange], interval: f64, lo: f64, hi: f64) -> Vec<(f64, ContourSub)> {
-    todo!("{} {interval} {lo} {hi}", rows.len())
+    if !(lo.is_finite() && hi.is_finite()) || !(lo < hi) {
+        return Vec::new();
+    }
+    let mut out: Vec<(f64, ContourSub)> = Vec::new();
+    if !rows.iter().any(|r| r.on) {
+        if !(interval.is_finite() && interval > 0.0) {
+            return Vec::new();
+        }
+        let k0 = (lo / interval).ceil();
+        if !k0.is_finite() {
+            return Vec::new();
+        }
+        let attempts = MAX_CONTOURS.saturating_add(8);
+        for i in 0..attempts {
+            let k = k0 + i as f64;
+            let z = k * interval;
+            if !z.is_finite() || !(z < hi) {
+                break;
+            }
+            if z > lo {
+                out.push((z, ContourSub::Primary));
+                if out.len() >= MAX_CONTOURS {
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+    let attempts = MAX_CONTOURS.saturating_mul(3).saturating_add(16);
+    for r in rows {
+        if out.len() >= MAX_CONTOURS {
+            break;
+        }
+        if !r.on || !(r.start.is_finite() && r.stop.is_finite()) {
+            continue;
+        }
+        if r.single {
+            let z = r.start;
+            if z > lo && z < hi && !out.iter().any(|(y, _)| (y - z).abs() <= 1e-6) {
+                out.push((z, r.sub));
+            }
+            continue;
+        }
+        if !(r.interval.is_finite() && r.interval > 0.0) {
+            continue;
+        }
+        let ratio = (lo - r.start) / r.interval;
+        if !ratio.is_finite() {
+            if ratio > 0.0 {
+                continue;
+            }
+        }
+        let k0 = if ratio.is_finite() { ratio.floor().max(0.0) } else { 0.0 };
+        for i in 0..attempts {
+            if out.len() >= MAX_CONTOURS {
+                break;
+            }
+            let k = k0 + i as f64;
+            let z = r.start + k * r.interval;
+            if !z.is_finite() || z > r.stop {
+                break;
+            }
+            if !(z > lo) || !(z < hi) {
+                continue;
+            }
+            if !out.iter().any(|(y, _)| (y - z).abs() <= 1e-6) {
+                out.push((z, r.sub));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
 }
 
 /// Toposolid `t`'s contour lines, lowest first: where its own top ([`crate::site::topo::top`]) crosses each of its
 /// [`levels`].
-#[allow(clippy::todo)]
 pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
-    todo!("{} {}", m.name, t.name)
+    let top = crate::site::topo::top(m, t);
+    if top.is_empty() {
+        return Vec::new();
+    }
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for (ring, plane) in &top {
+        for q in ring {
+            let z = plane.at(*q);
+            if z < lo {
+                lo = z;
+            }
+            if z > hi {
+                hi = z;
+            }
+        }
+    }
+    if !(lo.is_finite() && hi.is_finite()) {
+        return Vec::new();
+    }
+    let rows = m.types.toposolid.get(&t.type_name).map(|x| x.contours.as_slice()).unwrap_or(&[]);
+    let mut out: Vec<Contour> = Vec::new();
+    let mut drawn = 0usize;
+    for (z, sub) in levels(rows, t.interval, lo, hi) {
+        if drawn >= MAX_CONTOUR_SEGMENTS {
+            break;
+        }
+        let mut segs: Vec<(P2, P2)> = Vec::new();
+        for (ring, plane) in &top {
+            let n = ring.len();
+            if n < 2 {
+                continue;
+            }
+            let mut hits: Vec<P2> = Vec::new();
+            for i in 0..n {
+                let (Some(a), Some(b)) = (ring.get(i), ring.get((i + 1) % n)) else {
+                    continue;
+                };
+                let za = plane.at(*a) - z;
+                let zb = plane.at(*b) - z;
+                if (za < 0.0) != (zb < 0.0) {
+                    let den = za - zb;
+                    if den != 0.0 {
+                        let s = za / den;
+                        hits.push(P2(a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s));
+                    }
+                }
+            }
+            if let [p, q] = hits.as_slice()
+                && p.dist(*q) > TOL
+            {
+                segs.push((*p, *q));
+                drawn += 1;
+                if drawn >= MAX_CONTOUR_SEGMENTS {
+                    break;
+                }
+            }
+        }
+        if !segs.is_empty() {
+            out.push(Contour { z, sub, lines: segs });
+        }
+    }
+    out
 }
 
 /// The elevations toposolid `t`'s labels write: one where each label line crosses one of its contour lines.
-#[allow(clippy::todo)]
 pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
-    todo!("{} {}", m.name, t.name)
+    let contours = lines(m, t);
+    if contours.is_empty() || t.labels.is_empty() {
+        return Vec::new();
+    }
+    let top = crate::site::topo::top(m, t);
+    let cap = MAX_LABELS.saturating_mul(64);
+    let mut out: Vec<LabelAt> = Vec::new();
+    for (i, label) in t.labels.iter().enumerate() {
+        if out.len() >= cap {
+            break;
+        }
+        for contour in &contours {
+            for &(p, q) in &contour.lines {
+                if out.len() >= cap {
+                    break;
+                }
+                let Some(at) = segment_crossing(label.a, label.b, p, q) else {
+                    continue;
+                };
+                let d = q - p;
+                let base = d.1.atan2(d.0);
+                let mut angle = if label.right_reading {
+                    half_turn(base)
+                } else {
+                    match gradient_at(&top, at) {
+                        Some(g) if g.length() > 1e-12 => {
+                            let up = P2(-base.sin(), base.cos());
+                            let dot = up.dot(g);
+                            if dot > 0.0 {
+                                base
+                            } else if dot < 0.0 {
+                                base + PI
+                            } else {
+                                half_turn(base)
+                            }
+                        }
+                        _ => half_turn(base),
+                    }
+                };
+                angle = full_turn(angle);
+                out.push(LabelAt { at, angle, z: contour.z, label: i, sub: contour.sub });
+            }
+        }
+    }
+    out
 }
 
 /// `label_contours`: a label line across a toposolid's contours, or its labels taken away.
-#[allow(clippy::todo)]
 pub fn label_contours(s: &mut Session, p: &Value) -> Result<Value, String> {
-    todo!("{} {}", s.model.name, json!(p))
+    let c = "label_contours";
+    only(c, p, &["id", "from", "to", "right_reading", "remove", "clear"])?;
+    let key = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, the toposolid, is required"))?;
+    let id = s.model.elements.id(key).ok_or_else(|| bad(c, format!("no element {key}")))?;
+    let mut new = match s.model.elements.get(id) {
+        Some(Element::Toposolid(t)) => t.clone(),
+        _ => return Err(bad(c, format!("{id} is not a toposolid"))),
+    };
+    let from_given = !absent(p.get("from"));
+    let to_given = !absent(p.get("to"));
+    let remove_given = !absent(p.get("remove"));
+    let clear = flag(c, p, "clear")?;
+    if clear {
+        if from_given || to_given || remove_given {
+            return Err(bad(c, "give `from` and `to`, `remove` or `clear`, not more than one"));
+        }
+        new.labels.clear();
+        s.model_mut().elements.insert(id, Element::Toposolid(new));
+        return Ok(json!({"id": id, "labels": 0}));
+    }
+    if remove_given {
+        if from_given || to_given {
+            return Err(bad(c, "give `from` and `to`, `remove` or `clear`, not more than one"));
+        }
+        let n = match p.get("remove") {
+            Some(v) => v
+                .as_u64()
+                .and_then(|x| usize::try_from(x).ok())
+                .ok_or_else(|| bad(c, format!("`remove` must be a label line's whole number 0 or more, got {v}")))?,
+            None => return Err(bad(c, "`remove` needs a label line's number")),
+        };
+        if n >= new.labels.len() {
+            return Err(bad(c, format!("there is no label line {n} to remove; the toposolid has {}", new.labels.len())));
+        }
+        new.labels.remove(n);
+        let count = new.labels.len();
+        s.model_mut().elements.insert(id, Element::Toposolid(new));
+        return Ok(json!({"id": id, "labels": count}));
+    }
+    let (Some(from), Some(to)) = (point_opt(c, p, "from")?, point_opt(c, p, "to")?) else {
+        return Err(bad(c, "give `from` and `to`, `remove` or `clear`"));
+    };
+    if from.dist(to) <= TOL {
+        return Err(bad(c, "the label line's `from` and `to` are the same place; make it longer"));
+    }
+    let right_reading = flag(c, p, "right_reading")?;
+    new.labels.push(ContourLabel { a: from, b: to, right_reading, ..Default::default() });
+    let i = new.labels.len().saturating_sub(1);
+    s.model_mut().elements.insert(id, Element::Toposolid(new.clone()));
+    let written = labels(&s.model, &new).into_iter().filter(|l| l.label == i).count();
+    Ok(json!({"id": id, "labels": new.labels.len(), "written": written}))
+}
+
+/// Where segments `a`–`b` and `c`–`d` cross, ends included within 1e-9 of their parameter ranges; none when parallel.
+fn segment_crossing(a: P2, b: P2, c: P2, d: P2) -> Option<P2> {
+    let r = b - a;
+    let s = d - c;
+    let den = r.cross(s);
+    let scale = r.length() * s.length();
+    if !(scale > 0.0) || den.abs() <= 1e-12 * scale {
+        return None;
+    }
+    let ca = c - a;
+    let t = ca.cross(s) / den;
+    let u = ca.cross(r) / den;
+    if !(-1e-9..=1.0 + 1e-9).contains(&t) || !(-1e-9..=1.0 + 1e-9).contains(&u) {
+        return None;
+    }
+    Some(a + r * t.clamp(0.0, 1.0))
+}
+
+/// The gradient of the top piece at `x`, or over one within 1e-6 of its edge.
+fn gradient_at(top: &[crate::site::topo::Piece], x: P2) -> Option<P2> {
+    for (ring, plane) in top {
+        if geom::contains(ring, x) || near_ring(ring, x) {
+            return Some(plane.g);
+        }
+    }
+    None
+}
+
+fn near_ring(ring: &[P2], x: P2) -> bool {
+    let n = ring.len();
+    if n < 2 {
+        return false;
+    }
+    for i in 0..n {
+        let (Some(a), Some(b)) = (ring.get(i), ring.get((i + 1) % n)) else {
+            continue;
+        };
+        if geom::dist_to_segment(x, *a, *b) <= 1e-6 {
+            return true;
+        }
+    }
+    false
+}
+
+/// An angle normalised into (-π/2, π/2].
+fn half_turn(a: f64) -> f64 {
+    let r = a.rem_euclid(PI);
+    if r > PI / 2.0 { r - PI } else { r }
+}
+
+/// An angle normalised into (-π, π].
+fn full_turn(a: f64) -> f64 {
+    let r = a.rem_euclid(2.0 * PI);
+    if r > PI { r - 2.0 * PI } else { r }
 }
