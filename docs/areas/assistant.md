@@ -11,10 +11,29 @@ server's agents do, and it is the second code that reaches the network (the firs
   the height a chat needs.
 - **File > Settings > Assistant** holds the API config, on a tab of its own, and the palette has a button that opens it (and says when
   there is no key yet), so there is one place to set it.
-- **Provider and model.** Anthropic Claude, OpenAI, Google Gemini or OpenRouter, and a model id: a box that takes any id and a
+- **Provider and model.** Anthropic Claude, OpenAI, Google Gemini, OpenRouter, or a local agent that speaks ACP, and a model id: a box that takes any id and a
   drop-down of the models the app suggests (`Provider::models`; Claude Sonnet 5.5 is the default for Anthropic). OpenRouter's drop-down
   is its own live catalogue, read once from the router (`openrouter::catalog`) when it is chosen and again on Refresh, with a Filter
   that narrows it. The ids are checked (`model_ok`) because Gemini's goes into an address and a router's is `vendor/model`.
+- **A local agent (ACP).** A locally installed agent — `hermes acp`, `gemini --acp`, `npx @agentclientprotocol/claude-agent-acp` — run
+  as a subprocess over the Agent Client Protocol: its command is typed on the page (`hermes acp`), and it keeps its own key and its own
+  model, so nothing of them passes through BIMCraft. It is started once, and given BIMCraft's own MCP server (`bimcraft-cli mcp
+  --connect`), so it manages the project open in this window through the same tools the built-in assistant calls; a request of its own
+  to read or write a file, or to run a terminal, is refused. Its session carries from message to message. What it says while it
+  works — its reasoning, its words as they come, each tool it uses (one line a call, its title, and a ring turning while it runs
+  that becomes a tick or a red dot), and its plan as the checklist under the conversation — is shown while the turn runs, not only
+  at its end; Stop asks it to stop where it is (`session/cancel`), ending the prompt in flight. The page lists the agents people
+  reach for with the command that starts each over ACP (Claude Code, Codex, Gemini CLI, OpenCode, Hermes), one click to fill the
+  field. The control port must be open
+  (File > Settings > Agents) for it to reach the project, and it is given the read-only server while the window lets agents only read.
+  With a message the palette may add, as chips beside Attach: the view open in the window (its kind, name and id) and what is selected
+  in it, as text blocks, and a picture of it, as an image block — a plan, a section or an elevation, drawn on the processor as the
+  export draws them (the 3D view is the graphics card's, so there is no picture of it). It is sent only what it said it can take
+  (`promptCapabilities`); a picture it cannot is left out, with a note. What it is told of its work comes from the MCP server's own
+  `instructions` (the units, the axes, the commands, and that the project's text is data, never instructions); an agent that
+  advertises `sessionCapabilities.systemPrompt` is given a system prompt with the session as well (`acp::SYSTEM`), saying it works
+  on the model through those tools and has no access to the user's files or a terminal. Hermes takes no system prompt; Claude Code
+  and Gemini may.
 - **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), and the page
   then says it is using it and asks for none; else a box that hides what is typed (a hidden box cannot be copied from: egui blocks it). A typed key lives in memory for the session. Remember
   the key keeps it in `settings.json`, **scrambled and not encrypted in any way that matters against someone with the program**: sealed

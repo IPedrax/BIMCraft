@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::net::{Net, Request};
 
@@ -42,5 +42,43 @@ impl Net for Fake {
 
     fn get(&self, request: &Request) -> Result<(u16, String), String> {
         self.post(request)
+    }
+}
+
+/// An ACP transport that reads from a queue and remembers what was written, so no test starts a real agent. Cloned, it shares the
+/// same queue, so a test keeps a handle on what the agent was sent.
+#[derive(Clone, Default)]
+pub struct Pipe {
+    lines: Arc<Mutex<VecDeque<Result<String, String>>>>,
+    sent: Arc<Mutex<Vec<String>>>,
+}
+
+impl Pipe {
+    /// The next read gives `line`.
+    pub fn says(self, line: impl Into<String>) -> Pipe {
+        self.lines.lock().unwrap().push_back(Ok(line.into()));
+        self
+    }
+
+    /// The next read fails, as a closed pipe does.
+    pub fn fails(self, error: &str) -> Pipe {
+        self.lines.lock().unwrap().push_back(Err(error.to_string()));
+        self
+    }
+
+    /// What the agent was sent, in order.
+    pub fn sent(&self) -> Vec<String> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+impl crate::acp::Transport for Pipe {
+    fn send(&mut self, line: &str) -> Result<(), String> {
+        self.sent.lock().unwrap().push(line.to_string());
+        Ok(())
+    }
+
+    fn recv(&mut self) -> Result<String, String> {
+        self.lines.lock().unwrap().pop_front().unwrap_or_else(|| Err("the fake pipe has no more lines".into()))
     }
 }

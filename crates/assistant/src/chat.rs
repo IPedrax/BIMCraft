@@ -6,11 +6,13 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use bimcraft_core::bridge::Access;
 use bimcraft_core::engine::Session;
 
+use crate::acp;
 use crate::attach::{self, Attached, Attachment};
 use crate::net::Net;
 use crate::tools::{self, TODO, Todo, to_text};
@@ -39,6 +41,13 @@ pub enum Line {
         args: String,
         result: String,
         error: bool,
+    },
+    /// A tool the local agent (ACP) is using, shown while it works: where it stands (`pending`, `in_progress`, `completed`,
+    /// `failed`). One line per call: an update of the same call writes over this line.
+    Tool {
+        id: String,
+        title: String,
+        status: String,
     },
     /// Something the user should know: an error from the provider, a limit reached.
     Note(String),
@@ -90,6 +99,18 @@ pub struct Chat {
     unreported: Usage,
     /// Who paid for the conversation the model has (empty for this window's own key) and with what provider: another starts it afresh.
     pub(crate) paid: Option<(String, Provider)>,
+    /// The local agent (ACP) the palette's "Local agent" choice runs, when the user has set one: the command, the folder it works
+    /// in and the MCP servers it is given.
+    agent_spec: Option<acp::Spec>,
+    /// The live local agent, once the first message has started it: kept so its session carries from message to message. Dropped
+    /// (and the process killed) when the command changes or the chat is cleared.
+    pub(crate) agent: Option<Arc<Mutex<Option<acp::Agent<acp::Stdio>>>>>,
+    /// Where a stop of the local agent goes while its prompt is in flight: the prompt's own thread holds the agent, so this
+    /// writes the cancel to the agent's input itself. Filled when the agent starts.
+    cancel: Arc<Mutex<Option<acp::Canceller>>>,
+    /// What the local agent says while its turn runs — its words, its reasoning, the tools it uses, its plan — straight from its
+    /// thread, taken once a frame in [`Chat::poll`].
+    pub(crate) live: Option<Receiver<acp::Update>>,
 }
 
 impl Chat {
@@ -109,7 +130,30 @@ impl Chat {
             staged: 0,
             unreported: Usage::default(),
             paid: None,
+            agent_spec: None,
+            agent: None,
+            cancel: Arc::new(Mutex::new(None)),
+            live: None,
         }
+    }
+
+    /// Sets the local agent the palette's "Local agent" choice runs; a different command starts it afresh (the old process goes).
+    pub fn set_agent(&mut self, spec: Option<acp::Spec>) {
+        // Where the agent works is not part of it: it works on the project through MCP, not on the disk, and a project saved after
+        // the first message moves that folder under it — which must not open a new session behind the user's back. A different
+        // command, or a different MCP server, is a different agent, and does start it afresh.
+        let same = match (&self.agent_spec, &spec) {
+            (Some(was), Some(now)) => was.is_the_same_agent(now),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.agent = None;
+            if let Ok(mut cancel) = self.cancel.lock() {
+                *cancel = None;
+            }
+        }
+        self.agent_spec = spec;
     }
 
     /// The network the chat reaches its provider through: a Co-Work guest's window makes a request on its key with it.
@@ -171,6 +215,11 @@ impl Chat {
             self.todos.clear();
             self.drop_files();
             self.paid = None;
+            self.agent = None;
+            self.live = None;
+            if let Ok(mut cancel) = self.cancel.lock() {
+                *cancel = None;
+            }
         }
     }
 
@@ -186,6 +235,9 @@ impl Chat {
     pub fn send(&mut self, text: &str, key: &str) {
         if self.busy() || text.trim().is_empty() {
             return;
+        }
+        if self.provider == Provider::Local {
+            return self.send_local(text, vec![acp::Block::Text(text.trim().to_string())]);
         }
         if !key_ok(key) {
             return self.note("Give a key and a model id first.");
@@ -211,6 +263,92 @@ impl Chat {
             }
         }
         Some(files)
+    }
+
+    /// Sends the user's message to the local agent with the context the palette gathered — its words, and any blocks with them
+    /// (a picture of the view, the selection, the active view). The message is shown in the log; the blocks are what the agent is
+    /// given. Refused, with a note, when a message is already being worked on.
+    pub fn send_agent(&mut self, text: &str, blocks: Vec<acp::Block>) {
+        if self.busy() || text.trim().is_empty() {
+            return;
+        }
+        self.send_local(text, blocks);
+    }
+
+    /// Sends the user's message to the local agent (ACP). The agent is started once, on the first message, and given BIMCraft's
+    /// own MCP server at `session/new`, so it manages the project open in the window through the same tools the built-in assistant
+    /// calls; its session carries from message to message. It keeps its own key and its own model. Refused, with a note, when no
+    /// command is set (Settings > Assistant) or a message is already being worked on.
+    fn send_local(&mut self, text: &str, blocks: Vec<acp::Block>) {
+        let Some(spec) = self.agent_spec.clone() else {
+            return self.note("Set the local agent's command first, in Settings > Assistant.");
+        };
+        if !spec.ready() {
+            return self.note("Set the local agent's command first, in Settings > Assistant.");
+        }
+        let text = text.trim();
+        if text.chars().count() > MAX_TEXT {
+            return self.note(format!("That message is longer than {MAX_TEXT} characters: shorten it."));
+        }
+        self.log.push(Line::You(text.into()));
+        self.todos.clear();
+        let what = clip(&text.split_whitespace().collect::<Vec<_>>().join(" "), 40);
+        self.turn = Some(Turn {
+            label: format!("{LABEL}: {what}"),
+            pays: Pays::Key(String::new()),
+            provider: Provider::Local,
+            model: String::new(),
+            by: None,
+            rounds: 0,
+        });
+        let held = match &self.agent {
+            Some(agent) => Arc::clone(agent),
+            None => {
+                let fresh = Arc::new(Mutex::new(None));
+                self.agent = Some(Arc::clone(&fresh));
+                fresh
+            }
+        };
+        let (tx, rx) = channel();
+        let (live_tx, live_rx) = channel();
+        let cancel = Arc::clone(&self.cancel);
+        let wake = Arc::clone(&self.wake);
+        let telling = Arc::clone(&self.wake);
+        let started = std::thread::Builder::new().name("assistant-agent".into()).spawn(move || {
+            let reply = (|| {
+                let mut held = held.lock().map_err(|_| "the local agent is not there".to_string())?;
+                if held.is_none() {
+                    *held = Some(acp::start(&spec)?);
+                    if let Some(agent) = held.as_ref() {
+                        let canceller = agent.canceller();
+                        if let Ok(mut slot) = cancel.lock() {
+                            *slot = Some(canceller);
+                        }
+                    }
+                }
+                let agent = held.as_mut().ok_or_else(|| "the local agent is not there".to_string())?;
+                let mut reply = acp::turn(agent, &blocks, |update| {
+                    let _ = live_tx.send(update);
+                    telling();
+                })?;
+                // What it said on the way is in the log already: the reply keeps none of it to show again.
+                reply.text.clear();
+                reply.thinking.clear();
+                Ok(reply)
+            })();
+            let _ = tx.send(reply);
+            wake();
+        });
+        match started {
+            Ok(_) => {
+                self.flight = Some(rx);
+                self.live = Some(live_rx);
+            }
+            Err(e) => {
+                self.note(format!("could not start the request: {e}"));
+                self.turn = None;
+            }
+        }
     }
 
     /// Sends a message of `by`'s in a Co-Work session, asked on `payer`'s key with `provider` and `model`: the tools run here, as
@@ -300,15 +438,17 @@ impl Chat {
         Ok(())
     }
 
-    /// Once a frame: takes the reply if it has come, runs the tools it asks for on `session`, and asks again, or ends the turn.
-    /// Whether anything changed (the window repaints then).
+    /// Once a frame: takes what the local agent has said while it works (and what a provider has answered), runs the tools a
+    /// reply asks for on `session`, and asks again, or ends the turn. Whether anything changed (the window repaints then).
     pub fn poll(&mut self, session: &mut Session, access: Access) -> bool {
+        let live = self.take_live();
         let got = match self.flight.as_ref().map(Receiver::try_recv) {
-            None | Some(Err(TryRecvError::Empty)) => return false,
+            None | Some(Err(TryRecvError::Empty)) => return live,
             Some(Ok(reply)) => reply,
             Some(Err(TryRecvError::Disconnected)) => Err("the request stopped without an answer".into()),
         };
         self.flight = None;
+        self.live = None;
         let reply = match got {
             Ok(reply) => reply,
             Err(e) => {
@@ -363,8 +503,81 @@ impl Chat {
         true
     }
 
+    /// Takes what the local agent has said since the last frame: its words and reasoning as they come, the tools it uses,
+    /// its plan. Whether the log or the checklist changed.
+    fn take_live(&mut self) -> bool {
+        let Some(live) = &self.live else { return false };
+        let updates: Vec<acp::Update> = std::iter::from_fn(|| live.try_recv().ok()).collect();
+        let mut changed = false;
+        for update in updates {
+            self.apply(update);
+            changed = true;
+        }
+        changed
+    }
+
+    /// One thing the local agent said, in the log or in the checklist.
+    fn apply(&mut self, update: acp::Update) {
+        match update {
+            acp::Update::Says(text) => self.writes(false, &text),
+            acp::Update::Thinks(text) => self.writes(true, &text),
+            acp::Update::Tool { id, title, status } => self.tool(&id, &title, &status),
+            acp::Update::Plan(todos) => self.todos = todos,
+            acp::Update::Note(text) => self.note(text),
+        }
+    }
+
+    /// Appends a piece of what the local agent is writing to the line it is writing (`thinks`, or its answer), starting one
+    /// when the last line is not a piece of it.
+    fn writes(&mut self, thinks: bool, piece: &str) {
+        match (thinks, self.log.last_mut()) {
+            (true, Some(Line::Thinks(text))) | (false, Some(Line::Says(text))) => text.push_str(piece),
+            _ => {
+                self.log.push(if thinks { Line::Thinks(piece.to_string()) } else { Line::Says(piece.to_string()) });
+                if self.log.len() > MAX_LOG {
+                    self.log.remove(0);
+                }
+            }
+        }
+    }
+
+    /// The line of a tool the local agent is using: a `tool_call` starts it, an update of the same call writes over its status
+    /// (and its title, when the update gives one).
+    fn tool(&mut self, id: &str, title: &str, status: &str) {
+        for line in self.log.iter_mut().rev() {
+            if let Line::Tool { id: line_id, title: line_title, status: line_status } = line
+                && line_id == id
+            {
+                if !title.is_empty() {
+                    *line_title = title.to_string();
+                }
+                *line_status = status.to_string();
+                return;
+            }
+        }
+        let title = if title.is_empty() { "a tool" } else { title };
+        self.log.push(Line::Tool { id: id.to_string(), title: title.to_string(), status: status.to_string() });
+        if self.log.len() > MAX_LOG {
+            self.log.remove(0);
+        }
+    }
+
     /// Gives up on the request in flight; what the turn already did stays, as one undo step.
     pub fn stop(&mut self, session: &mut Session) {
+        // A local agent (ACP) is asked to stop where it is: the prompt in flight ends with the stop reason `cancelled`, and the
+        // turn with it. Its thread holds the agent, so the cancel goes to the agent's input through the canceller.
+        if self.busy() && self.provider == Provider::Local {
+            let cancel = self.cancel.lock().ok().and_then(|slot| slot.clone());
+            if let Some(cancel) = cancel {
+                match cancel.cancel() {
+                    Ok(()) => {
+                        self.note("Stopping the local agent…");
+                        return;
+                    }
+                    Err(e) => self.note(e),
+                }
+            }
+        }
         self.flight = None;
         if self.busy() {
             self.note("Stopped.");
@@ -383,6 +596,11 @@ impl Chat {
         self.drop_files();
         self.unreported = Usage::default();
         self.paid = None;
+        self.agent = None;
+        self.live = None;
+        if let Ok(mut cancel) = self.cancel.lock() {
+            *cancel = None;
+        }
     }
 
     /// Ends the turn: its batches become one undo step.

@@ -409,8 +409,9 @@ impl BimApp {
         }
     }
 
-    /// A fresh desktop snapshot, read on the UI thread rather than cached in the bridge or the model.
-    fn desktop_context(&self) -> Result<Value, String> {
+    /// A fresh desktop snapshot, read on the UI thread rather than cached in the bridge or the model. The assistant's local agent
+    /// is told the same of the project as a connected agent is (`bimcraft_core::bridge`).
+    pub(crate) fn desktop_context(&self) -> Result<Value, String> {
         let m = &self.session.model;
         if m.uid != self.project {
             return Err("desktop context is not ready: the window is switching projects; retry the request".into());

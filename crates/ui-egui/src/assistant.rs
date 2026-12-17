@@ -65,6 +65,13 @@ pub struct State {
     /// What the last Save or Unlock said when it failed.
     problem: Option<String>,
     pub(crate) input: String,
+    /// The command that starts the local agent (ACP) the "Local agent" choice runs, as the user typed it (`hermes acp`).
+    pub(crate) agent_command: String,
+    /// What of the project goes with the next message to the local agent: the active view, what is selected, and a picture of the
+    /// view. The three chips beside Attach.
+    pub(crate) context_view: bool,
+    pub(crate) context_selection: bool,
+    pub(crate) context_shot: bool,
     /// The providers the user has agreed to send the project's contents to, this session.
     agreed: BTreeSet<&'static str>,
     /// The providers the Classification Manager has been agreed to send its briefs to, this session.
@@ -106,6 +113,10 @@ impl Default for State {
             key_saved: false,
             problem: None,
             input: String::new(),
+            agent_command: String::new(),
+            context_view: true,
+            context_selection: true,
+            context_shot: false,
             agreed: BTreeSet::new(),
             classify_agreed: BTreeSet::new(),
             env: |name| std::env::var(name).ok(),
@@ -143,6 +154,13 @@ impl State {
     pub(crate) fn unready(&self) -> Option<String> {
         if self.chat.is_none() {
             Some(t("The assistant needs the network, which this window was started without.").to_string())
+        } else if self.provider == Provider::Local {
+            // A local agent (ACP) runs on this machine, on its own account: the window holds no key for it, and its model is its
+            // own. All it needs of us is the command that starts it.
+            match self.agent_command.trim().is_empty() {
+                true => Some(t("Give the command that starts the agent, in the Assistant settings (for example, hermes acp).").to_string()),
+                false => None,
+            }
         } else if !model_ok(self.model.trim()) {
             Some(t("Give a model id: letters, digits, dots, dashes and a slash only.").to_string())
         } else if key_ok(&self.key()) {
@@ -466,9 +484,14 @@ impl BimApp {
         let on = &self.cowork_ai.on;
         let summary = match shown.map_or(on, |s| &s.on) {
             on if session && !on.is_empty() => on.clone(),
-            _ => format!("{} · {}", a.provider.name(), a.model),
+            // A local agent (ACP) names no model: its own is chosen on the machine that runs it, and none of it is BIMCraft's. What
+            // the model box still holds of a provider chosen before is not shown.
+            _ => match a.provider {
+                Provider::Local => a.provider.name().to_string(),
+                _ => format!("{} · {}", a.provider.name(), a.model),
+            },
         };
-        let no_key = (!session && a.env_key().is_none() && !key_ok(a.key.0.trim()))
+        let no_key = (!session && a.provider != Provider::Local && a.env_key().is_none() && !key_ok(a.key.0.trim()))
             .then(|| if a.locked() { t(LOCKED) } else { t("No API key yet. Add one in the Assistant settings.") }.to_string());
         // Sticking to the bottom is for a conversation under way: before it, the palette shows its top.
         let talking = !shown.map_or(a.log(), |s| s.log.as_slice()).is_empty();
@@ -494,17 +517,19 @@ impl BimApp {
                 ui.separator();
                 let shown = self.cowork_ai.shown.as_ref();
                 for (i, line) in shown.map_or(self.assistant.log(), |s| s.log.as_slice()).iter().enumerate() {
-                    log_line(ui, i, line);
+                    log_line(ui, i, line, busy);
                 }
                 match (shown, &self.assistant.chat) {
-                    (Some(s), _) => checklist(ui, &s.todos),
-                    (None, Some(chat)) => checklist(ui, &chat.todos),
+                    (Some(s), _) => checklist(ui, &s.todos, busy),
+                    (None, Some(chat)) => checklist(ui, &chat.todos, busy),
                     (None, None) => {}
                 }
                 if busy {
-                    // Not a spinner: the reply wakes the window, so nothing needs a frame after frame meanwhile.
+                    // The ring turns while the agent works, and the frames that draw it are asked for here. Nothing else needs one
+                    // meanwhile: the reply itself wakes the window when it arrives.
                     ui.horizontal(|ui| {
-                        marker(ui, Marker::Active);
+                        let phase = turn(ui);
+                        turning_ring(ui, phase);
                         ui.label(RichText::new(t("Working…")).color(pal().muted));
                     });
                 }
@@ -540,36 +565,72 @@ impl BimApp {
         // The model's id is typed (any the provider has), with a drop-down of the ones worth suggesting — OpenRouter's being the whole
         // catalogue it read. Laid out from the right, so the field takes exactly what the drop-down leaves: a row wider than its page
         // would widen the window, frame after frame.
-        ui.horizontal(|ui| {
-            let l = ui.label(t("Model"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut pick: Option<String> = None;
-                egui::ComboBox::from_id_salt("assistant-models").selected_text("").width(0.0).show_ui(ui, |ui| {
-                    match (a.provider, a.catalog.as_deref()) {
-                        (Provider::OpenRouter, Some(models)) => {
-                            let filter = a.catalog_filter.to_lowercase();
-                            for m in models.iter().filter(|m| filter.is_empty() || m.to_lowercase().contains(&filter)) {
-                                if ui.selectable_label(a.model == *m, m.as_str()).clicked() {
-                                    pick = Some(m.clone());
-                                }
-                            }
-                        }
-                        _ => {
-                            for m in a.provider.models() {
-                                if ui.selectable_label(a.model == *m, *m).clicked() {
-                                    pick = Some((*m).to_string());
-                                }
-                            }
-                        }
+        if a.provider == Provider::Local {
+            ui.horizontal(|ui| {
+                let l = ui.label(t("Command"));
+                let width = ui.available_width().max(40.0);
+                ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.agent_command)).labelled_by(l.id);
+            });
+            ui.label(
+                RichText::new(t(
+                    "The command that starts a local agent speaking ACP (Agent Client Protocol) over standard input and output. It is \
+                     given BIMCraft's own tools, so it works on the project open in this window; its key and its model are its own, and \
+                     nothing of them passes through BIMCraft.",
+                ))
+                .small()
+                .color(pal().muted),
+            );
+            // The agents most people reach for, with the command that starts each over ACP. Click one to put it in the field above;
+            // the agent itself (its login, its model) is the user's. `npx` fetches an adapter the first time it runs.
+            ui.label(RichText::new(t("Examples — click one to use it:")).small().color(pal().muted));
+            for (name, command) in [
+                ("Claude Code", "npx @agentclientprotocol/claude-agent-acp"),
+                ("Codex", "npx @agentclientprotocol/codex-acp"),
+                ("Gemini CLI", "gemini --acp"),
+                ("OpenCode", "npx opencode-ai acp"),
+                ("Hermes", "hermes acp"),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new(name).small());
+                    if ui.add(egui::Link::new(RichText::new(command).small().monospace())).on_hover_text(t("Use this command")).clicked() {
+                        a.agent_command = command.to_string();
                     }
                 });
-                if let Some(m) = pick {
-                    a.model = m;
-                }
-                let width = ui.available_width().max(40.0);
-                ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.model).hint_text(a.provider.default_model())).labelled_by(l.id);
+            }
+        }
+        if a.provider != Provider::Local {
+            ui.horizontal(|ui| {
+                let l = ui.label(t("Model"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut pick: Option<String> = None;
+                    egui::ComboBox::from_id_salt("assistant-models").selected_text("").width(0.0).show_ui(ui, |ui| {
+                        match (a.provider, a.catalog.as_deref()) {
+                            (Provider::OpenRouter, Some(models)) => {
+                                let filter = a.catalog_filter.to_lowercase();
+                                for m in models.iter().filter(|m| filter.is_empty() || m.to_lowercase().contains(&filter)) {
+                                    if ui.selectable_label(a.model == *m, m.as_str()).clicked() {
+                                        pick = Some(m.clone());
+                                    }
+                                }
+                            }
+                            _ => {
+                                for m in a.provider.models() {
+                                    if ui.selectable_label(a.model == *m, *m).clicked() {
+                                        pick = Some((*m).to_string());
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    if let Some(m) = pick {
+                        a.model = m;
+                    }
+                    let width = ui.available_width().max(40.0);
+                    ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.model).hint_text(a.provider.default_model())).labelled_by(l.id);
+                });
             });
-        });
+        }
         // OpenRouter only: what the catalogue fetch said, the Refresh that asks again, and the Filter that narrows a list of hundreds.
         if a.provider == Provider::OpenRouter {
             ui.horizontal(|ui| {
@@ -593,13 +654,15 @@ impl BimApp {
                     .labelled_by(l.id);
             });
         }
-        heading(ui, msg!("API key"));
-        if let Some(var) = a.env_key().map(|_| a.provider.env()) {
-            ui.label(RichText::new(tf("Using the key in {}", &[var])).color(pal().muted));
-        } else if a.locked() {
-            a.unlock_ui(ui);
-        } else {
-            a.key_ui(ui);
+        if a.provider != Provider::Local {
+            heading(ui, msg!("API key"));
+            if let Some(var) = a.env_key().map(|_| a.provider.env()) {
+                ui.label(RichText::new(tf("Using the key in {}", &[var])).color(pal().muted));
+            } else if a.locked() {
+                a.unlock_ui(ui);
+            } else {
+                a.key_ui(ui);
+            }
         }
         heading(ui, msg!("Tokens used"));
         a.usage_ui(ui, self.session.path.as_deref());
@@ -620,6 +683,18 @@ impl BimApp {
             RichText::new(t("The assistant sends your messages, and what it reads of the open project, to this provider, and only when you send a message. The Assistant palette (AI) asks once before the first."))
                 .color(pal().muted),
         );
+    }
+
+    /// The active view as a PNG, for the local agent: a plan, a section or an elevation, drawn on the processor as the export
+    /// draws them. The 3D view is drawn on the graphics card, so a picture of it is not made here yet.
+    fn view_png(&self) -> Result<Vec<u8>, String> {
+        let m = &self.session.model;
+        let (w, h) = (1600, 1200);
+        match self.sheet {
+            crate::Sheet::Plan(id) => bimcraft_core::render::png(&bimcraft_core::render::plan(m, id, w, h)),
+            crate::Sheet::Section(id) => bimcraft_core::render::section_png(m, id, bimcraft_core::render::section_fit(m, id, w, h)),
+            _ => Err("a picture is made of a plan, a section or an elevation: the 3D view is drawn on the graphics card".into()),
+        }
     }
 
     /// The agreement said once, then the box the user writes in: a frame holding the files picked, the text, and a row with Attach,
@@ -683,6 +758,19 @@ impl BimApp {
                 .hint_text(hint)
                 .interactive(!busy);
             ui.add(edit);
+            // The local agent is told of the project as a connected agent is: the view open in the window, what is selected in it, and
+            // a picture of it. Tick boxes on a line of their own under the box, where a narrow palette has room for them: beside
+            // Attach and Send the row was too wide, and the button lay over the chips.
+            if self.assistant.provider == Provider::Local {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.assistant.context_view, t("Attach view"))
+                        .on_hover_text(t("Tell the agent which view is open, and what kind it is"));
+                    ui.checkbox(&mut self.assistant.context_selection, t("Attach selection"))
+                        .on_hover_text(t("Tell the agent what is selected in the window"));
+                    ui.checkbox(&mut self.assistant.context_shot, t("Attach screenshot"))
+                        .on_hover_text(t("Send a screenshot of the active view (a plan, a section or an elevation)"));
+                });
+            }
             ui.horizontal(|ui| {
                 attach = ui
                     .add_enabled(self.assistant.chat.is_some(), egui::Button::new(t("Attach")).small())
@@ -735,11 +823,54 @@ impl BimApp {
         if self.cowork.is_some() {
             return self.send_in_session(ctx);
         }
+        // A local agent (ACP) works in the project's own folder — the window's, for a project not yet saved — and is given
+        // BIMCraft's own MCP server so it manages the project open in this window; the server is read-only when the window lets
+        // agents only read.
+        let cwd = self
+            .session
+            .path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(|d| d.to_string_lossy().into_owned())
+            .or_else(|| std::env::current_dir().ok().map(|d| d.to_string_lossy().into_owned()))
+            .unwrap_or_default();
+        let mcp =
+            vec![bimcraft_assistant::acp::Mcp::bimcraft(&bimcraft_pyaddins::skill::cli_beside().to_string_lossy(), !self.agents.edit)];
+        // What of the project goes with the message, read before the palette's state is borrowed: the same snapshot a connected
+        // agent is given, and a picture of the view when the user asked for one.
+        let context = self.desktop_context().unwrap_or(serde_json::Value::Null);
+        let shot = if self.assistant.provider == Provider::Local && self.assistant.context_shot { Some(self.view_png()) } else { None };
         let a = &mut self.assistant;
         let key = a.key();
         let locked = a.locked() && a.env_key().is_none();
         let text = std::mem::take(&mut a.input);
         let Some(chat) = a.chat.as_mut() else { return };
+        if a.provider == Provider::Local {
+            let mut blocks = vec![bimcraft_assistant::acp::Block::Text(text.clone())];
+            if a.context_view {
+                let view = &context["active_view"];
+                let said = if view.is_null() { "none (the start page, or a family document)".to_string() } else { view.to_string() };
+                blocks.push(bimcraft_assistant::acp::Block::Text(format!("The view open in the window: {said}")));
+            }
+            if a.context_selection {
+                blocks.push(bimcraft_assistant::acp::Block::Text(format!("The elements selected in the window: {}", context["selection"])));
+            }
+            match shot {
+                Some(Ok(bytes)) => blocks.push(bimcraft_assistant::acp::Block::Image { mime: "image/png".into(), bytes }),
+                Some(Err(e)) => blocks.push(bimcraft_assistant::acp::Block::Text(format!("(no picture of the view: {e})"))),
+                None => {}
+            }
+            chat.set_agent(Some(bimcraft_assistant::acp::Spec::parse(&a.agent_command, &cwd, mcp)));
+            (chat.provider, chat.model) = (a.provider, String::new());
+            a.agreed.insert(a.provider.key());
+            let repaint = ctx.clone();
+            chat.wake = Arc::new(move || repaint.request_repaint());
+            chat.send_agent(&text, blocks);
+            if !chat.busy() {
+                a.input = text;
+            }
+            return;
+        }
         if !model_ok(a.model.trim()) {
             chat.log.push(Line::Note(t("Give a model id: letters, digits, dots, dashes and a slash only.").to_string()));
             a.input = text;
@@ -806,13 +937,34 @@ fn marker(ui: &mut Ui, m: Marker) {
     }
 }
 
-/// The model's checklist: one step to a row, a ring, an arc or a tick before it, in a bordered panel.
-fn checklist(ui: &mut Ui, todos: &[Todo]) {
+/// The same three quarters of a ring as `Marker::Active`, turned by `phase`: the busy line's ring, and the ring of the step of a
+/// checklist being worked on. A ring that never moves reads as a window that has frozen, which is what a line saying the agent is at
+/// work must not look like.
+fn turning_ring(ui: &mut Ui, phase: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
+    let (c, r, painter) = (rect.center(), 5.5, ui.painter());
+    let arc = (0..=24).map(|i| c + r * Vec2::angled(phase - 1.0 + i as f32 / 24.0 * std::f32::consts::TAU * 0.75)).collect();
+    painter.add(Shape::line(arc, Stroke::new(2.0, pal().text)));
+}
+
+/// Where the ring has turned to, and the frame that draws it: a quarter turn a tick, four ticks to the turn. The tick is longer than
+/// the time between frames on purpose — a repaint asked for sooner than that is one the window takes as an immediate one, and a ui
+/// that asks for an immediate frame for ever is one that never settles.
+fn turn(ui: &Ui) -> f32 {
+    const TICK: f32 = 0.35;
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f32(TICK));
+    (ui.input(|i| i.time) as f32 / TICK).floor() * std::f32::consts::FRAC_PI_2
+}
+
+/// The model's checklist: one step to a row, a ring, an arc or a tick before it, in a bordered panel. The ring of the step being
+/// worked on turns while `busy`, as the busy line's ring does.
+fn checklist(ui: &mut Ui, todos: &[Todo], busy: bool) {
     if todos.is_empty() {
         return;
     }
     Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        let phase = if busy { Some(turn(ui)) } else { None };
         for todo in todos {
             let (m, ink) = match todo.status {
                 Status::Completed => (Marker::Done, pal().muted),
@@ -820,7 +972,10 @@ fn checklist(ui: &mut Ui, todos: &[Todo]) {
                 Status::Pending => (Marker::Pending, pal().text),
             };
             ui.horizontal_top(|ui| {
-                marker(ui, m);
+                match (todo.status, phase) {
+                    (Status::InProgress, Some(phase)) => turning_ring(ui, phase),
+                    _ => marker(ui, m),
+                }
                 ui.add(egui::Label::new(RichText::new(&todo.content).monospace().color(ink)).wrap());
             });
         }
@@ -829,8 +984,9 @@ fn checklist(ui: &mut Ui, todos: &[Todo]) {
 }
 
 /// One line of the conversation, as Claude Code draws it: what the user wrote in a box, the model's reasoning folded under
-/// Thinking, its words after a dot, each tool call a dot, its name and arguments, and its result indented under it.
-fn log_line(ui: &mut Ui, i: usize, line: &Line) {
+/// Thinking, its words after a dot, each tool call a dot, its name and arguments, and its result indented under it. A tool
+/// the local agent uses (`Line::Tool`) turns its ring while it runs (`busy`) and ticks when it is done.
+fn log_line(ui: &mut Ui, i: usize, line: &Line, busy: bool) {
     let wrap = |ui: &mut Ui, text: RichText| {
         ui.add(egui::Label::new(text).wrap());
     };
@@ -873,6 +1029,26 @@ fn log_line(ui: &mut Ui, i: usize, line: &Line) {
                 wrap(ui, RichText::new(clip(args, 120)).small().monospace().color(pal().muted));
             });
             ui.indent(("assistant-result", i), |ui| wrap(ui, RichText::new(result).small().monospace().color(ink)));
+        }
+        Line::Tool { title, status, .. } => {
+            // A tool the local agent (ACP) uses: a ring turning while it runs, a tick or a red dot when it ends.
+            let ink = match status.as_str() {
+                "failed" => pal().error,
+                "completed" => pal().muted,
+                _ => pal().text,
+            };
+            ui.horizontal_top(|ui| {
+                match (status.as_str(), busy) {
+                    ("in_progress", true) => {
+                        let phase = turn(ui);
+                        turning_ring(ui, phase);
+                    }
+                    ("completed", _) => marker(ui, Marker::Done),
+                    ("failed", _) => marker(ui, Marker::Dot(pal().error)),
+                    _ => marker(ui, Marker::Pending),
+                }
+                wrap(ui, RichText::new(title).small().color(ink));
+            });
         }
         Line::Note(text) => wrap(ui, RichText::new(text).color(pal().error)),
     }
