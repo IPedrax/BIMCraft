@@ -9,7 +9,7 @@ use egui::TexturesDelta;
 use egui_kittest::TestRenderer;
 
 /// kittest's renderer, drawing with the processor's raster.
-struct Processor(Raster);
+pub(super) struct Processor(pub(super) Raster);
 
 impl TestRenderer for Processor {
     fn handle_delta(&mut self, delta: &mut TexturesDelta) {
@@ -183,4 +183,26 @@ family {"name": "Crown", "category": "profile", "types": {"6 in": {}}, "profile"
         }
     });
     let _ = shot.save(std::path::Path::new(&folder).join("wall-sweep-section.png"));
+}
+
+/// The app on `script` in `profile`, dark or light, its canvas light in a dark interface or not, drawn on the processor: for
+/// looking at the window in each look where no graphics adapter is.
+pub(super) fn drawn(script: &str, profile: crate::style::Profile, dark: bool, light_canvas: bool) -> Harness<'static, BimApp> {
+    let mut s = Session::new();
+    s.script(script).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    if profile == crate::style::Profile::Rev {
+        (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
+    }
+    app.light_canvas = light_canvas;
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_max_steps(32)
+        .with_step_dt(0.25)
+        .renderer(Processor(Raster::new(2)))
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+    h.run();
+    h
 }

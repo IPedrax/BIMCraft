@@ -6032,13 +6032,15 @@ impl BimApp {
         let mut picked: Option<&'static str> = None;
         egui::Popup::menu(r).open_memory(None).show(|ui| {
             ui.set_min_width(170.0);
+            // As narrow as its rows: a menu otherwise stretches to the window's width.
+            ui.set_max_width(200.0);
             for (icon, label, tip) in [
                 (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
                 (Icon::CurtainWall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
                 (
                     Icon::WallSweep,
                     SWEEP_TOOL,
-                    msg!("Wall: Sweep: in a 3D view, click a wall to run a profile along it at the cursor's height"),
+                    msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                 ),
             ] {
                 if list_row(ui, icon, label, false, tip).clicked() {
@@ -8205,6 +8207,8 @@ impl BimApp {
             }
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
+            // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
+            (Sheet::View3D | Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
                 return msg!("This tool works in plan views: open one from the Project Browser.");
             }
