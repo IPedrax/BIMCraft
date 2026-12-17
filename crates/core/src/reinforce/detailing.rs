@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::norm::{EPS, Norm, on};
+use super::norm::{EPS, Norm, Said, on};
 use super::{Bar, Cover, Frame, along};
 use crate::model::TOL;
 
@@ -387,7 +387,7 @@ fn past(f: &Frame, len: f64, bar: &Bar, height: &dyn Fn(&[f64; 3]) -> Option<f64
 impl Norm {
     /// The nominal cover a code computes, for a member of `kind` whose outer bars (the stirrups, or the bars where there are
     /// none) are `outer` mm and whose main bars inside them are `main` mm.
-    pub(super) fn cover_computed(&self, kind: &str, ground: bool, cv: &Cover, bars: &[Bar], notes: &mut Vec<String>) {
+    pub(super) fn cover_computed(&self, kind: &str, ground: bool, cv: &Cover, bars: &[Bar], notes: &mut Said) {
         let r = &self.rules;
         let Some(c) = r.cover.as_ref() else { return };
         let stirrup = bars.iter().filter(|b| b.layer == "stirrup").map(|b| b.diameter).fold(0.0, f64::max);
@@ -438,7 +438,7 @@ impl Norm {
 
     /// The clear distance between neighbours in each of `rows` (a row's name, the bars across it), and of `spots` (bars
     /// anywhere in a section, a column's).
-    pub(super) fn spacing(&self, rows: Vec<(&str, Row)>, spots: Vec<((f64, f64), f64)>, notes: &mut Vec<String>) {
+    pub(super) fn spacing(&self, rows: Vec<(&str, Row)>, spots: Vec<((f64, f64), f64)>, notes: &mut Said) {
         let mut tight: Vec<(String, (f64, f64))> =
             rows.into_iter().filter_map(|(n, r)| Some((format!("the {n} bars"), tightest(r)?))).collect();
         if let Some(t) = tightest_2d(&spots) {
@@ -448,10 +448,7 @@ impl Norm {
             return;
         }
         let Some(s) = self.rules.spacing.as_ref() else {
-            notes.push(format!(
-                "{}: the code here has no `spacing` rules, so the clear distance between bars wasn't checked",
-                self.rules.standard
-            ));
+            notes.skip("spacing (no `spacing` rules)".into());
             return;
         };
         let h = &s.horizontal;
@@ -467,10 +464,7 @@ impl Norm {
             }
         }
         if self.aggregate.is_none() && h.aggregate > 0.0 {
-            notes.push(format!(
-                "{cite}: the clear distance between bars was checked against {} mm and {} φ only: give `aggregate` (dg, mm) for its {} dg + {} mm",
-                h.mm, h.bars, h.aggregate, h.plus
-            ));
+            notes.skip("spacing's dg term (no aggregate)".into());
         }
     }
 
@@ -503,7 +497,7 @@ impl Norm {
     }
 
     /// Says once why the anchorage or the lap of the bars wasn't checked, if one can't be.
-    fn unchecked(&self, what: &str, needs: &[&str], notes: &mut Vec<String>) -> bool {
+    fn unchecked(&self, what: &str, needs: &[&str], notes: &mut Said) -> bool {
         let r = &self.rules;
         let missing: Vec<&str> = needs
             .iter()
@@ -517,11 +511,11 @@ impl Norm {
             .collect();
         if !missing.is_empty() {
             let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(" and ");
-            notes.push(format!("{}: the code here has no {list} rules, so the {what} wasn't checked", r.standard));
+            notes.skip(format!("{what} (no {list} rules)"));
             return true;
         }
         if self.strengths().is_none() {
-            notes.push(format!("{}: the {what} needs `fck` and `fyk`, and wasn't checked", self.cite(what)));
+            notes.skip(format!("{what} (no fck, fyk)"));
             return true;
         }
         false
@@ -539,7 +533,7 @@ impl Norm {
         layers: &[&str],
         side: f64,
         lap_top: bool,
-        notes: &mut Vec<String>,
+        notes: &mut Said,
     ) {
         let height = |p: &[f64; 3]| (depth > 0.0).then(|| along(f, f.c, *p) + depth / 2.0);
         // One note for the bars alike: their layer, diameter, end, bend and bond.
@@ -569,9 +563,9 @@ impl Norm {
             let d = b.diameter;
             let Ok(lb) = self.lb_rqd(d, &b.grade, good) else {
                 if (lap && can_lap) || (!lap && can_anchor) {
-                    notes.push(format!(
-                        "{}: the {member}'s {d} mm bars of {} have no bond factor for their surface, and weren't checked",
-                        self.cite(if lap { "lap" } else { "anchorage" }),
+                    notes.skip(format!(
+                        "{} of {d} mm bars of {} (no bond factor for their surface)",
+                        if lap { "lap" } else { "anchorage" },
                         b.grade
                     ));
                 }
