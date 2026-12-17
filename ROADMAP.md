@@ -7,6 +7,11 @@ code does today: what is missing, and the order that makes sense to build it in.
 [docs/status.md](docs/status.md), and the rules every change follows are in [CLAUDE.md](CLAUDE.md). Ideas not scheduled yet, from
 other BIM tools and users' wishes, are discussed in [Discussions](https://github.com/IPedrax/BIMCraft/discussions/categories/ideas).
 
+This revision (17 December 2026) was checked against the open pull requests and the open `enhancement` issues. Work in
+flight is named beside the item it advances (`in review: #N`) and collected in [section 7](#7-open-pull-requests); community
+requests are collected in [section 8](#8-open-enhancement-issues) with the release or area they touch. Nothing there is
+counted as done until it is merged and ticked off below.
+
 Sizes are rough effort for one developer working with agents: **S** a few days, **M** one to two weeks, **L** a month,
 **XL** several months. There are no calendar dates. A release ships when its exit criteria are met.
 
@@ -18,12 +23,23 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
 
 - **Done lately, so not repeated below:** families (revolves and voids, doors and windows as hosted families, the Family
   Editor, adaptive families), textures by material or from a picture, Paint, favorites kept for every project, model and
-  detail groups, copy and paste, project templates, Co-Work, the AI assistant, plugins and PyAddins, and packages for Windows,
-  Linux (AppImage, Flatpak, deb, rpm, Arch, tarball, riscv64) and macOS. Auto-update from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
-- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (21 now): an
-  older file, `.bimcraft` and `.json` ones too, is migrated on open, and a newer one is refused, saying so. A field this
-  version doesn't know (a newer one's, in the same format) is left out and named, and the rest opens; commands still refuse
-  a key they don't know.
+  detail groups, copy and paste, project templates, Co-Work, the AI assistant (Claude, OpenAI, Gemini and OpenRouter),
+  plugins and PyAddins, title block families on sheets (stages 1 and 2), families carrying their own line styles, line
+  patterns, fill patterns and filled-region types, IEC 60617 symbol sets with circuit labels, leads and offsets,
+  OpenStreetMap import that sets the place and keeps its credit, room areas by building code, the View house (the original
+  navigation gizmo, replacing the ViewCube), project browser quick-open, central-folder worksharing through MCP for
+  agents, and packages for Windows, Linux (AppImage, Flatpak, deb, rpm, Arch, tarball, riscv64) and macOS. Auto-update
+  from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
+- **In review (section 7):** multiple projects and families open at once (#886), arrays (#777), drafting views (#789),
+  graphic legends and graphic schedules (#872), the family-editor series (model lines, nested families by Family Type,
+  face paint, cut and join geometry, subcategories, family styles, regions on the shared sketch code, curve refinement),
+  title block families stages 3 and 4 (#852), curtain wall panel openings (#847), a central model with borrowing in
+  desktop Co-Work (#864), parallel and axonometric views on sheets (#883), viewport title templates (#890), letter spacing
+  (#884), a live 3D view during edits (#903) and a Starting View (#902).
+- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (22 on `main`
+  now; several open PRs add fields and move it to 23 or 24): an older file, `.bimcraft` and `.json` ones too, is migrated
+  on open, and a newer one is refused, saying so. A field this version doesn't know (a newer one's, in the same format) is
+  left out and named, and the rest opens; commands still refuse a key they don't know.
 - **Ids and GUIDs**, as Revit's ElementId and UniqueId: every element, every library entry (types, materials, families,
   parameters, filters, templates, phases, design options) and every part (layers, a family's forms and symbols) has a
   six-digit id and a GUID that never changes. What points at an element, an entry or a part holds its GUID in a file;
@@ -35,9 +51,15 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
 - **CI** runs on every pull request: fmt, clippy and the tests on Windows, Linux and macOS, an IfcOpenShell job, and
   shellcheck and actionlint.
 - **3D** is parallel or in perspective (a lens and an eye height, on the processor and the card), with Fly mode to move
-  through it, hidden line, wireframe, silhouettes and ambient shadows, but no sun or cast shadows yet.
+  through it, hidden line, wireframe, silhouettes and ambient shadows, the View house and Orient to View, and a fallback
+  to the processor when the graphics device is lost (in review: #899), but no sun or cast shadows yet. In review: top and
+  bottom views at exactly ±90° (#887, issue #858), parallel and axonometric views on sheets (#883), a 3D view that stays
+  live while an edit's scene is made (#903), family curves refined at view scale (#898) and a still camera during idle
+  flight or a stationary orbit drag (#900).
 - **Agents** reach the engine through the CLI and an MCP server over stdio, and `mcp --connect` attaches one to the
-  running desktop, to work on the project the window has open.
+  running desktop, to work on the project the window has open. A central folder can be edited through MCP and its
+  borrow/lease/publish log kept in step (#842), and the catalog's discoverability work (schema, capabilities, search) is
+  in review (#859).
 
 ---
 
@@ -84,19 +106,19 @@ edits at under 100 ms a command on a mid-range laptop.
 
 The goal is the editing tools a working architect reaches for every hour.
 
-| Item | Size |
-|---|---|
-| Arrays, linear and radial, optionally kept as a group | M |
-| ~~Groups (model groups) with group types, edit group, and exclude a member~~: done (`create_group`, `model_group`, `detail_group`, `edit_group`, `exclude_member`, group types, [groups](docs/areas/groups.md)) | L |
-| ~~Pin and unpin~~: done (`pin` and `unpin`, PN and UP, keep elements where they are, and the commands that place, draw or delete them refuse them, `modify`'s placing fields included); ~~a selection filter~~ (`selection.rs`) and ~~match type properties~~ (`match_properties`, MA): done | S |
-| ~~Locked and equal dimension constraints~~: done (`constraints.rs`: padlocks and EQ on aligned and linear dimensions, kept after every command); ~~dimensions bound to parameters (labels)~~: done in the Family Editor | M |
-| ~~Copy to the clipboard, and paste aligned to the same place, to selected levels or to the current view~~: done (`copy_to_clipboard`, `cut_to_clipboard`, `paste`, [copy and paste](docs/areas/copy-paste.md)) | M |
-| Join and cut geometry (wall to floor, column to wall cleanups in plan and section); Disallow and Allow Join of walls and runs are done | M |
-| Wall openings (rectangular cuts) and ~~wall profile editing (an elevation sketch)~~: Edit Profile done (an outline with holes, still holding its doors and windows, and slanted walls); left: the Wall Opening tool | M |
-| Wall sweeps and reveals as profiles along a wall: sweeps on straight walls from profile families done ([profile families](docs/areas/families.md#profile-families)); left: reveals, part of a wall, curved and slanted walls, IFC, the desktop tool | M |
-| Guided snapping on every axis in the 3D view, as ArchiCAD's: tracking guides along x, y and z from the points the cursor has rested on, smart axes that line up with the element under the cursor (a wall's run, a slab's edge), and their crossings; today the 3D view's Move, Copy, Rotate and Mirror snap as the level's plan snaps, and on a side's plane to corners, edges, levels and 10 mm | M |
+| Item | Size | Notes |
+|---|---|---|
+| Arrays, linear and radial, optionally kept as a group | M | In review: #777 adds linear, radial, matrix, path and elevate arrays in every view, with Revit's Group and Associate and the Increment, Distribute, Distribute −1 and Spread methods |
+| ~~Groups (model groups) with group types, edit group, and exclude a member~~: done (`create_group`, `model_group`, `detail_group`, `edit_group`, `exclude_member`, group types, [groups](docs/areas/groups.md)) | L | |
+| ~~Pin and unpin~~: done (`pin` and `unpin`, PN and UP, keep elements where they are, and the commands that place, draw or delete them refuse them, `modify`'s placing fields included); ~~a selection filter~~ (`selection.rs`) and ~~match type properties~~ (`match_properties`, MA): done | S | |
+| ~~Locked and equal dimension constraints~~: done (`constraints.rs`: padlocks and EQ on aligned and linear dimensions, kept after every command); ~~dimensions bound to parameters (labels)~~: done in the Family Editor | M | |
+| ~~Copy to the clipboard, and paste aligned to the same place, to selected levels or to the current view~~: done (`copy_to_clipboard`, `cut_to_clipboard`, `paste`, [copy and paste](docs/areas/copy-paste.md)) | M | |
+| Join and cut geometry (wall to floor, column to wall cleanups in plan and section); Disallow and Allow Join of walls and runs are done | M | In review: #860 (Cut Geometry and Join Geometry in the project: a placed component's voids cut selected elements, or two elements are joined so one takes the overlap out of the other) and #861 (cut and join between forms in the family editor) |
+| Wall openings (rectangular cuts) and ~~wall profile editing (an elevation sketch)~~: Edit Profile done (an outline with holes, still holding its doors and windows, and slanted walls); left: the Wall Opening tool | M | In review: #847 lets a door or window fill a curtain-wall panel (the panel goes, the family takes the cell's width and height, and deleting it returns the panel); the basic wall's Wall Opening tool remains |
+| Wall sweeps and reveals as profiles along a wall: sweeps on straight walls from profile families done ([profile families](docs/areas/families.md#profile-families)): mitred corners, stopped at openings, returns at any angle, vertical sweeps, ends cut back, and the desktop's Wall: Sweep and Modify \| Wall Sweeps; left: reveals, curved and slanted walls, IFC | M | Reveals: #728 (draft) adds `wall_band` reveals as bands along a straight upright wall |
+| Guided snapping on every axis in the 3D view, as ArchiCAD's: tracking guides along x, y and z from the points the cursor has rested on, smart axes that line up with the element under the cursor (a wall's run, a slab's edge), and their crossings; today the 3D view's Move, Copy, Rotate and Mirror snap as the level's plan snaps, and on a side's plane to corners, edges, levels and 10 mm | M | In review (draft): #817 adds magnetic guides and length detents to 3D wall end drags as a first slice |
 | ~~Room separation lines~~; ~~room bounding on and off per wall~~ and per column | S | Done: room separation lines (`room_separator`, an `IfcVirtualElement` in IFC); walls' and columns' `room_bounding` turns off |
-| **Curtain walls**: ~~a grid pattern with panel and mullion types, an editor for it, fit and justification, butt and mitre joins, one part's own type, a wall in a panel's place, panels and mullions shown, hidden and painted apart in a view, corner mullions, a wall's own grids, added or moved by hand, Tab through its parts and grids, Fit Evenly, restarting the row pattern at the levels a wall crosses, segments of a grid taken off to merge panels, curved walls (faceted) and slanted ones, Revit import of curtain walls~~. Left: rotated, diagonal and brick patterns; sizing by clear glass; embedding in a basic wall; curtain systems on faces; custom mullion profiles; Curtain Panel door families; silicone joints between panels; saved patterns; IFC import of curtain walls | XL |
+| **Curtain walls**: ~~a grid pattern with panel and mullion types, an editor for it, fit and justification, butt and mitre joins, one part's own type, a wall in a panel's place, panels and mullions shown, hidden and painted apart in a view, corner mullions, a wall's own grids, added or moved by hand, Tab through its parts and grids, Fit Evenly, restarting the row pattern at the levels a wall crosses, segments of a grid taken off to merge panels, curved walls (faceted) and slanted ones, Revit import of curtain walls~~. In review: #847 adds panel openings (a door or window fills a panel), a Typical Panel for every panel and new cells, and panel walls, answering issue #831. Left: rotated, diagonal and brick patterns; sizing by clear glass; embedding in a basic wall; curtain systems on faces; custom mullion profiles; Curtain Panel door families; silicone joints between panels; saved patterns; IFC import of curtain walls | XL | |
 
 Not scheduled yet: stacked walls as a type and in-place elements. ~~Floor and roof shape editing by sub-element~~ is done
 (`edit_shape`, `add_point`, `add_split_line`, `reset_shape`).
@@ -108,27 +130,27 @@ in the desktop and by an agent.
 
 The goal is a printable, coordinated drawing set.
 
-| Item | Size |
-|---|---|
-| Duplicate view (with or without detailing) and dependent views: done for plans (`duplicate_view`, DP); ~~plain section and elevation duplication~~: done (`duplicate_view`, Project Browser > right-click a section or an elevation > Duplicate), with the same cut or direction, crop, scale, graphics and underlay, independently editable and without copying annotations. Left: section and elevation duplication with detailing, dependent sections and elevations, and duplication of 3D views, schedules and sheets | M |
-| Detail lines, filled regions, masking regions, line styles: done (line patterns and styles, detail lines a line a click or as a polyline, the shared sketch solver, fill patterns, filled region types, filled and masking regions); left: the rows below | M |
-| Line draw tools for detail lines, sketches and walls: done (rectangle, inscribed and circumscribed polygon, circle, start-end-radius, centre-ends, tangent end and fillet arcs, spline by control points and through points, ellipse and partial ellipse, polyline, Pick Lines, Sides, Radius and Offset; Join into Polyline and Explode Polyline); Fillet Arc and Pick Lines for walls too; ~~Pick Faces~~ for walls on a mass's faces done too | M |
-| A line style for each of a region's boundary lines, or invisible: done | S |
-| Split, Trim/Extend to Corner, Trim/Extend Single and Multiple Elements and Offset for detail lines and sketch lines: done (Split takes splines, a spline through points within 0.05 mm; grips on a detail line's handles; snaps to their ends, centres, quadrants, tangents and nearest points; Align, to another line or a wall; on the desktop a sketch's Trim, Offset, Split, Fillet, Join, Vertex and Convert Spline are the window's, not commands) | M |
-| Draw tools, from trying them: done (typed numbers for shapes with Tab, Show Centre, Fillet and Offset previews, picks lit, Trim/Extend to Corner on the selection, double click and right-click Finish Drawing, the Offset bugs in sketches, icons) | S |
-| Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned and rotated on regions and floors (Align, Pattern Angle): done; left: aligning them on walls' faces in sections and elevations; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M |
-| Detail annotation: done (insulation along any curve; Linework in plans; Detail Groups, placed, turned, mirrored and ungrouped; repeating details along a line; ~~Edit Group in place, model groups, group types~~, [groups](docs/areas/groups.md)); left: groups placed outside plans | M |
-| Better than Revit: line patterns and fill patterns made from lines drawn on a plan, as Archicad and pyRevit's pattern maker do: fill patterns done (Fill Patterns > New Pattern > Custom, `make_fill_pattern`), and line patterns as a command (`make_line_pattern`); left: Line Patterns' screen for it | M |
-| Drafting views, detail components (2D families), legends | L |
-| Annotation types: tag styles (text types and dimension types are done); room tags with fields and tag families that look like Revit's (`tag` names any element with a field of its schedule, drawn as plain text, a door's in a box and a window's in a hexagon) | M |
-| Area plans, area schemes (gross, rentable) and colour-fill legends by parameter | L |
-| Plan regions (a local view range) and depth cueing in elevations | M |
-| Revisions and a revision schedule on title blocks, after the title block families ([plan](docs/titleblock-families-plan.md)): Revit's Sheet Issues/Revisions (each revision's sequence, date, description, issued to and by, numbering by sheet or project, shown or hidden), revisions on sheets (a sheet's own and those of the clouds on it and its views), the Current Revision a title block's label reads, and a revision schedule nested in a title block family, listing the sheet's revisions as rows that grow upwards. Revision clouds are done, as a detail line drawn as scallops, with its revision as a label that `elements` lists; nothing else reads it yet | M |
-| Title blocks are families: a title block family placed on a sheet, its paper its type's, its labels the sheet's, the project's and the project parameters for Sheets and Title Blocks ([plan](docs/titleblock-families-plan.md), stages 1 and 2); left: pictures, nested annotations and CAD in them (stages 4 to 6), labels that wrap or shrink a long value to their width (the old built-in title box fitted the project name, sheet name and number to their cells; a label doesn't yet), and view titles under viewports as types | M |
-| Viewports as windows onto their views (activate one to work through it, crop it, viewport types), and Object Styles' annotation categories, subcategories, colours and patterns. Paper space, Line Weights and Object Styles (each model category's pens, cut and seen) are in: every view has a scale (named in feet and inches as architects and engineers do), lines are pens 1 to 16 whose widths the project's Line Weights give by scale, and 0 a hairline at any scale | M |
-| ~~Print dialog: sheets to PDF or a printer, sizes, ranges, colour or monochrome~~: done in File > Export… (Ctrl+P), with print sets and the Publisher ([export](docs/areas/export.md)) | S |
-| The rest of Revit's view control bar: Show/Hide Crop Region and Crop View buttons, Sun Path and Shadows, Temporary View Properties, a visual style for plans and sections (scale, detail level, visual style, Temporary Hide/Isolate and Reveal Hidden Elements are done, and view templates control the first three; ~~a detail level for the 3D view~~ is done; Crop View is on the View tab) | M |
-| Keynotes from a user-supplied keynote table (no bundled third-party data) | M |
+| Item | Size | Notes |
+|---|---|---|
+| Duplicate view (with or without detailing) and dependent views: done for plans (`duplicate_view`, DP); ~~plain section and elevation duplication~~: done (`duplicate_view`, Project Browser > right-click a section or an elevation > Duplicate), with the same cut or direction, crop, scale, graphics and underlay, independently editable and without copying annotations. Left: section and elevation duplication with detailing, dependent sections and elevations, and duplication of 3D views, schedules and sheets | M | |
+| Detail lines, filled regions, masking regions, line styles: done (line patterns and styles, detail lines a line a click or as a polyline, the shared sketch solver, fill patterns, filled region types, filled and masking regions); left: the rows below | M | |
+| Line draw tools for detail lines, sketches and walls: done (rectangle, inscribed and circumscribed polygon, circle, start-end-radius, centre-ends, tangent end and fillet arcs, spline by control points and through points, ellipse and partial ellipse, polyline, Pick Lines, Sides, Radius and Offset; Join into Polyline and Explode Polyline); Fillet Arc and Pick Lines for walls too; ~~Pick Faces~~ for walls on a mass's faces done too | M | |
+| A line style for each of a region's boundary lines, or invisible: done | S | |
+| Split, Trim/Extend to Corner, Trim/Extend Single and Multiple Elements and Offset for detail lines and sketch lines: done (Split takes splines, a spline through points within 0.05 mm; grips on a detail line's handles; snaps to their ends, centres, quadrants, tangents and nearest points; Align, to another line or a wall; on the desktop a sketch's Trim, Offset, Split, Fillet, Join, Vertex and Convert Spline are the window's, not commands) | M | |
+| Draw tools, from trying them: done (typed numbers for shapes with Tab, Show Centre, Fillet and Offset previews, picks lit, Trim/Extend to Corner on the selection, double click and right-click Finish Drawing, the Offset bugs in sketches, icons) | S | |
+| Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned and rotated on regions and floors (Align, Pattern Angle): done; left: aligning them on walls' faces in sections and elevations; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M | Open requests: #796 (origin and rotation of textures and fill patterns), #795 (curved walls map textures distorted) |
+| Detail annotation: done (insulation along any curve; Linework in plans; Detail Groups, placed, turned, mirrored and ungrouped; repeating details along a line; ~~Edit Group in place, model groups, group types~~, [groups](docs/areas/groups.md)); left: groups placed outside plans | M | In review: #877 hides whole detail and model groups in a view (issue #809, item 1) |
+| Better than Revit: line patterns and fill patterns made from lines drawn on a plan, as Archicad and pyRevit's pattern maker do: fill patterns done (Fill Patterns > New Pattern > Custom, `make_fill_pattern`), and line patterns as a command (`make_line_pattern`); left: Line Patterns' screen for it | M | |
+| Drafting views, detail components (2D families), legends | L | In review: #789 (drafting views, Replace View and reference callouts) and #872 (Graphic Legend in drafting views and Graphic Schedule in the schedule browser, answering #807 and #819; it is based on #789). Left: detail components (2D families), and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
+| Annotation types: tag styles (text types and dimension types are done); room tags with fields and tag families that look like Revit's (`tag` names any element with a field of its schedule, drawn as plain text, a door's in a box and a window's in a hexagon) | M | Open requests: #894 (tag by category in sections and elevations, associative to the host), #873 (a tag following the orientation of the element it names) |
+| Area plans, area schemes (gross, rentable) and colour-fill legends by parameter | L | |
+| Plan regions (a local view range) and depth cueing in elevations | M | |
+| Revisions and a revision schedule on title blocks, after the title block families ([plan](docs/titleblock-families-plan.md)): Revit's Sheet Issues/Revisions (each revision's sequence, date, description, issued to and by, numbering by sheet or project, shown or hidden), revisions on sheets (a sheet's own and those of the clouds on it and its views), the Current Revision a title block's label reads, and a revision schedule nested in a title block family, listing the sheet's revisions as rows that grow upwards. Revision clouds are done, as a detail line drawn as scallops, with its revision as a label that `elements` lists; nothing else reads it yet | M | |
+| Title blocks are families: a title block family placed on a sheet, its paper its type's, its labels the sheet's, the project's and the project parameters for Sheets and Title Blocks ([plan](docs/titleblock-families-plan.md), stages 1 and 2); in review: #852 (stages 3 and 4: sheet types, Family Editor text and label boxes with grips, region types); left: pictures, nested annotations and CAD in them (stages 5 and 6), labels that wrap or shrink a long value to their width (the old built-in title box fitted the project name, sheet name and number to their cells; a label doesn't yet), and view titles under viewports as types | M | |
+| Viewports as windows onto their views (activate one to work through it, crop it, viewport types), and Object Styles' annotation categories, subcategories, colours and patterns. Paper space, Line Weights and Object Styles (each model category's pens, cut and seen) are in: every view has a scale (named in feet and inches as architects and engineers do), lines are pens 1 to 16 whose widths the project's Line Weights give by scale, and 0 a hairline at any scale | M | In review: #890 adds an editable `{Parameter}` template to a viewport's title (issue #808 asks for movable titles, a project font and hiding; #809 item 3 asks for line weights editable in millimetres) |
+| ~~Print dialog: sheets to PDF or a printer, sizes, ranges, colour or monochrome~~: done in File > Export… (Ctrl+P), with print sets and the Publisher ([export](docs/areas/export.md)) | S | In review: #888 shows pictures, including a sheet's 3D viewport, in the export preview; #889 makes folder paths in the status box clickable; #767 adds opt-in vector projected edges for sections and elevations on PDF sheets |
+| The rest of Revit's view control bar: Show/Hide Crop Region and Crop View buttons, Sun Path and Shadows, Temporary View Properties, a visual style for plans and sections (scale, detail level, visual style, Temporary Hide/Isolate and Reveal Hidden Elements are done, and view templates control the first three; ~~a detail level for the 3D view~~ is done; Crop View is on the View tab) | M | In review: #883 (parallel and axonometric 3D views on sheets, including Military and Cavalier oblique views; issue #809 item 2) and #884 (letter spacing in text types; issue #809 item 4). Issue #679 asks for Graphic Display Options in a plan view |
+| Keynotes from a user-supplied keynote table (no bundled third-party data) | M | |
 
 **Exit criteria**: a small house's permit set (plans, reflected ceiling plans, sections, elevations, details, schedules,
 an area plan and the revision history) prints from BIMCraft alone.
@@ -137,21 +159,26 @@ an area plan and the revision history) prints from BIMCraft alone.
 
 The Family Editor is done: a family document for every family with its own views, reference planes and lines, sketch mode,
 the constraint solver, nested families and visibility settings (see [docs/areas/families.md](docs/areas/families.md)). What is
-left is mostly content.
+left is mostly content, though a series of open pull requests deepens the Family Editor and families: #774 (model lines
+placed and drawn in project views), #854 (nested families chosen by a Family Type parameter, and shared nested instances as
+project elements), #857 (face identity and paint on family forms and placed components), #860 and #861 (Cut and Join
+Geometry in the project and between forms), #790 and #816 (family subcategories with colour and line pattern, and forms
+drawn in them), #843 and #844 (line and fill tools and styles on the family's own), #856 (regions on the shared sketch
+code), #898, #882, #881, #880, #879, #885 and #878 (drawing and view refinements below).
 
-| Item | Size |
-|---|---|
-| Family editor sketch mode: done (sketches drawn on screen, extrusions, blends, revolves, sweeps and swept blends and their voids; reference planes and lines drawn in the family's views; a work plane per form; Pick Lines with Lock); left: 3D sweep paths and constraints on a sweep's profile | XL |
-| ~~2D sketch constraint solver~~: done (dimensions labelled with parameters, EQ, Align and padlocks, angular dimensions, pivots) | L |
-| ~~Hosted families on floors, ceilings and faces~~: Place on Face (T16) done, on the sides of walls and the tops and bottoms of floors, ceilings and roofs; their voids cut the host (T16b) | L |
-| Nested and shared families: done; left: type catalogs (CSV), arrays of nested instances, a Family Type parameter choosing a nested type | M |
-| Curtain wall detail, once the family editor is done: detail items nested in a mullion's profile, so a curtain wall can show more detail in its drawings than its model has | M |
-| ~~Shared parameters file (Manage > Shared Parameters)~~: done (`shared_parameters` command: Revit's tab-separated layout read and written, parameters loaded into families by GUID and exported from them, Manage > Shared Parameters on the desktop, and project parameters from the file, scheduled and kept apart by GUID) | S |
-| ~~Visibility per view direction and detail level for a family's forms and symbols~~: done | M |
-| Sections that cut family forms: done for doors, windows, casework, generic models, equipment, racks and pipe fittings and accessories (poché in the form's own shape, holes left open); furniture and fixtures are shown beyond the cut, as in Revit; left: a form's material's cut pattern in place of poché | S |
-| A starter content library: original, openly licensed (CC0 or CC-BY) doors, windows, furniture, casework, fixtures and profiles (32 families ship today: furniture, casework, doors, windows, and the Plumbing, Electrical, SPDA and Data tabs' fixtures) | L (ongoing) |
-| A curated GitHub repository of openly licensed families, browsed, previewed and loaded from inside BIMCraft (search, categories, thumbnails, versions). Clean-room content only, checked before it's accepted; the download goes through the same rules as the updater (capped, digest-checked, never run) | M |
-| Material roughness for the 3D view (textures are done; materials' surface and cut patterns as the project's fill patterns: done) | M |
+| Item | Size | Notes |
+|---|---|---|
+| Family editor sketch mode: done (sketches drawn on screen, extrusions, blends, revolves, sweeps and swept blends and their voids; reference planes and lines drawn in the family's views; a work plane per form; Pick Lines with Lock); left: 3D sweep paths and constraints on a sweep's profile | XL | In review: #856, #843, #844, #852, #898, #882, #881, #880, #879, #885 |
+| ~~2D sketch constraint solver~~: done (dimensions labelled with parameters, EQ, Align and padlocks, angular dimensions, pivots) | L | |
+| ~~Hosted families on floors, ceilings and faces~~: Place on Face (T16) done, on the sides of walls and the tops and bottoms of floors, ceilings and roofs; their voids cut the host (T16b) | L | |
+| Nested and shared families: done; in review: #854 (a Family Type parameter choosing a nested type, shared nested instances as project elements, up to any depth); left: type catalogs (CSV), arrays of nested instances | M | |
+| Curtain wall detail, once the family editor is done: detail items nested in a mullion's profile, so a curtain wall can show more detail in its drawings than its model has | M | |
+| ~~Shared parameters file (Manage > Shared Parameters)~~: done (`shared_parameters` command: Revit's tab-separated layout read and written, parameters loaded into families by GUID and exported from them, Manage > Shared Parameters on the desktop, and project parameters from the file, scheduled and kept apart by GUID) | S | |
+| ~~Visibility per view direction and detail level for a family's forms and symbols~~: done | M | |
+| Sections that cut family forms: done for doors, windows, casework, generic models, equipment, racks and pipe fittings and accessories (poché in the form's own shape, holes left open); furniture and fixtures are shown beyond the cut, as in Revit; left: a form's material's cut pattern in place of poché | S | In review: #878 keeps straight wall faces free of seams around arched openings (related to issue #810: door and window openings are still cut rectangular unless the family has a host-cutting void) |
+| A starter content library: original, openly licensed (CC0 or CC-BY) doors, windows, furniture, casework, fixtures and profiles (32 families ship today: furniture, casework, doors, windows, and the Plumbing, Electrical, SPDA and Data tabs' fixtures) | L (ongoing) | |
+| A curated GitHub repository of openly licensed families, browsed, previewed and loaded from inside BIMCraft (search, categories, thumbnails, versions). Clean-room content only, checked before it's accepted; the download goes through the same rules as the updater (capped, digest-checked, never run) | M | |
+| Material roughness for the 3D view (textures are done; materials' surface and cut patterns as the project's fill patterns: done) | M | Open requests: #795 (curved walls distort textures), #796 (origin and rotation of textures and fill patterns), #787 and #788 (a material's "Seamless" option to show or hide joint lines between coplanar or tangential surfaces), #896 (optional physical properties: density, and grade or strength class for structural materials) |
 
 **Exit criteria**: a user draws a parametric window in the family editor, places it, flexes its types, and it schedules
 and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` does it through the desktop UI, and
@@ -163,14 +190,14 @@ The goal is that BIMCraft fits into a mixed-software office.
 
 | Item | Size | Notes |
 |---|---|---|
-| ~~DXF import (as a link or underlay in a view) and DXF export of views and sheets~~ | L | Import done: `import_cad`, `cad_layers`, `reload_cad` and `cad_query`, Insert > Import CAD and Link CAD, Visibility/Graphics' Imported Categories ([docs/areas/cad-import.md](docs/areas/cad-import.md)). Export done: DXF of any view or sheet, and DWG through the same writer (experimental) ([export](docs/areas/export.md)); ~~images and PDFs placed in plans~~ are done (`image`, Insert > Image and Insert > PDF); exploding an import into detail lines is still to come. DWG comes in through acadrust (MPL-2.0, unmodified; section 6). Use the public DXF reference |
+| ~~DXF import (as a link or underlay in a view) and DXF export of views and sheets~~ | L | Import done: `import_cad`, `cad_layers`, `reload_cad` and `cad_query`, Insert > Import CAD and Link CAD, Visibility/Graphics' Imported Categories ([docs/areas/cad-import.md](docs/areas/cad-import.md)). Export done: DXF of any view or sheet, and DWG through the same writer (experimental) ([export](docs/areas/export.md)); ~~images and PDFs placed in plans~~ are done (`image`, Insert > Image and Insert > PDF); exploding an import into detail lines is still to come. DWG comes in through acadrust (MPL-2.0, unmodified; section 6). Use the public DXF reference. Open requests: #895 (DWG/DXF LEADER and MLEADER entities are left out on import; import them as detail lines plus text, or native leaders), #519 (native CJK font rendering for imported DWG/DXF text) |
 | DWG and DXF export setups as Revit's (Modify DWG/DXF Export Setup) | L | Today a view or sheet goes out as one model-space drawing: a layer a category, true colours with their nearest index, pens as lineweights, dashes as linetypes, and every fill a solid HATCH with a pattern's lines exploded into lines. To come, as named setups kept in the project and picked in File > Export: **layers** by category and subcategory, cut and projection apart, from an editable table or a standard (AIA, ISO 13567, BS 1192), and overrides by view filter; **colours** by layer, by index or true colour; **linetypes** from the line patterns, with LTSCALE and paper-space scaling; **lineweights** from the pens by a table; **hatches** as real HATCH patterns from the fill patterns (a `.pat` written alongside), not exploded lines, and solid fills only where the view fills; **text** as TEXT and MTEXT in a chosen font rather than strokes; **units** and **coordinates** (internal, Project Base Point, survey, shared); **solids** of a 3D view as polymeshes or ACIS; **sheets** in paper space with each view in a viewport, or as external references; the **version** (2000 to 2018); rooms and areas as closed polylines; and the setup's report of what was mapped. A DWG that AutoCAD and BricsCAD open without an audit fix is the test |
-| Print and export: File > Export… (Ctrl+P) | M | Done: every format, a page preview, extents (all of a view or a region drawn in it), colour, greyscale or black and white for drawings of every format, a paper of its own size, printing to a system printer (CUPS; Windows through the PDF reader's PrintTo, untested), and PDF settings: PDF/A-1b, 2b, 2u, 3b and 4 checked by krilla as written, version, vector or raster pages, cut marks on tiled pages, title and author; a list of pages typed; print sets (Revit's View/Sheet Sets) made in their window or from views picked in the Project Browser; the Publisher (File > Export > Publisher…): publishing sets saved in the project, folders of print sets each written as a format, file names from parameters, sets passed between projects as XML ([export](docs/areas/export.md)). Left: in the Publisher, a tree of nested folders, a set sent to a printer and a page preview in an entry's settings; print setups saved in the project, a print preview of several sheets, PDF layers by category, and PDF/A-3 with the IFC attached |
-| Revit `.rvt` reader, in three parts, all done: the container, metadata and element inventory (`bimcraft-cli info`); the elements into the model (levels, walls, floors, ceilings, doors, windows, columns, rooms and roofs, through `run`, `convert` and the MCP `open`); File > Open in the desktop (a thread of its own, a report of what was left out) | L | Read only under the fence in [docs/rvt-provenance.md](docs/rvt-provenance.md); `crates/rvt`, Apache-2.0 only. IFC stays the way out. ~~Curtain walls~~ come in with their panels and mullions (curved ones are left out). Left in the import: sloped floors and roofs by footprint, roofs by extrusion that are not a straight-line profile, a column's section shape, stairs and railings, groups, door swings, the join lists, and names for the categories `info` prints as bare ids (no table of Autodesk's `BuiltInCategory` values to check against a file was found). The desktop cannot cancel an import in flight |
+| Print and export: File > Export… (Ctrl+P) | M | Done: every format, a page preview, extents (all of a view or a region drawn in it), colour, greyscale or black and white for drawings of every format, a paper of its own size, printing to a system printer (CUPS; Windows through the PDF reader's PrintTo, untested), and PDF settings: PDF/A-1b, 2b, 2u, 3b and 4 checked by krilla as written, version, vector or raster pages, cut marks on tiled pages, title and author; a list of pages typed; print sets (Revit's View/Sheet Sets) made in their window or from views picked in the Project Browser; the Publisher (File > Export > Publisher…): publishing sets saved in the project, folders of print sets each written as a format, file names from parameters, sets passed between projects as XML ([export](docs/areas/export.md)). Left: in the Publisher, a tree of nested folders, a set sent to a printer and a page preview in an entry's settings; print setups saved in the project, a print preview of several sheets, PDF layers by category, and PDF/A-3 with the IFC attached. In review: #888 (export preview shows pictures, including a sheet's 3D viewport), #889 (clickable folder paths in the status box), #767 (opt-in vector projected edges for sections and elevations on PDF sheets) |
+| Revit `.rvt` reader, in three parts, all done: the container, metadata and element inventory (`bimcraft-cli info`); the elements into the model (levels, walls, floors, ceilings, doors, windows, columns, rooms and roofs, through `run`, `convert` and the MCP `open`); File > Open in the desktop (a thread of its own, a report of what was left out) | L | Read only under the fence in [docs/rvt-provenance.md](docs/rvt-provenance.md); `crates/rvt`, Apache-2.0 only. IFC stays the way out. ~~Curtain walls~~ come in with their panels and mullions (curved ones are left out). Left in the import: sloped floors and roofs by footprint, roofs by extrusion that are not a straight-line profile, a column's section shape, stairs and railings, groups, door swings, the join lists, and names for the categories `info` prints as bare ids (no table of Autodesk's `BuiltInCategory` values to check against a file was found). The desktop cannot cancel an import in flight. Open proposals: #800 (rebuild a native Revit model from the `export_crosscheck` skeleton through a Dynamo/pyRevit script; the maintainers found it interesting if it stays a modest PR), #452 (import `.rfa` families and `.rte` templates with their parameters — read-only under the fence, never bundled), #729 (draft: `.rfa` to `.bimf` family mesh and the `sun` command) |
 | ~~Linked models: other `.bimcraft` and IFC files as references, positioned shared or origin to origin~~ | L | Done: `link` and `reload`, Manage > Link Model, a Linked Models group in the Project Browser; positioned origin to origin, base point to base point or by shared coordinates (PR #284). Links in sections' cut poché by category, a link's own view overrides, hiding or unloading one in a view, and nested links are still to come (issue #36) |
 | ~~North arrow annotation~~ | S | A plan symbol points to the active location's true north in either orientation and on sheets (`north_arrow`, [coordinates](docs/areas/coordinates.md#orientation-plans-turned-to-true-north)) |
-| Map: the Coordinates window shows OpenStreetMap tiles in WGS84 with the building's footprint at its place, and a click there sets latitude and longitude | M | Left from PR #284 ([plan](docs/coordinates-plan.md) stage 8). Needs a rule change, since only `crates/update` reaches the network: a `crates/map` under the same rules for hostile input, OSM's tile usage policy (a User-Agent naming BIMCraft, visible attribution, no bulk prefetching, a cache that honours the headers), off with one setting, never reached by tests. The tile server (OSM's or a configurable URL) is the owner's to decide. An offline Natural Earth world map stands in today |
-| Sun: `sun` computes geometric solar azimuth and altitude for a date, time and the project's place or explicit coordinates, using NOAA's public formulas | M | The command is available offline. Sun Path and 3D shadows remain |
+| Map: the Coordinates window shows OpenStreetMap tiles in WGS84 with the building's footprint at its place, and a click there sets latitude and longitude | M | Left from PR #284 ([plan](docs/coordinates-plan.md) stage 8). Needs a rule change, since only `crates/update` reaches the network: a `crates/map` under the same rules for hostile input, OSM's tile usage policy (a User-Agent naming BIMCraft, visible attribution, no bulk prefetching, a cache that honours the headers), off with one setting, never reached by tests. The tile server (OSM's or a configurable URL) is the owner's to decide. An offline Natural Earth world map stands in today. OpenStreetMap import with the credit kept and the place set in the first import merged (#825); the tile window remains stage 8 |
+| Sun: `sun` computes geometric solar azimuth and altitude for a date, time and the project's place or explicit coordinates, using NOAA's public formulas | M | The command is available offline. In review (draft): #729 adds sun position for the georeferenced place. Sun Path and 3D shadows remain |
 | IFC export completeness: the rest of `Pset_*Common` (`LoadBearing` and a phased project's `Status` are written), `Qto_*BaseQuantities` of the rest (spaces, walls, slabs, doors, windows, beams and columns have theirs), space boundaries, ~~classification references~~ (done: `IfcClassificationReference`s from the Classification Manager, read back too), ~~an IFC4x3 option~~ (done: IFC4.3 ADD2, and IFC2x3) | L | Keep validating with IfcOpenShell |
 | ~~glTF 2.0 and OBJ export (for visualisation and the web)~~ | M | Done, with STL, through the export engine ([export](docs/areas/export.md)) |
 | U3D export, and 3D PDF (a PDF page holding the model as U3D) | L | The last format the export engine lists as planned. No Rust library writes U3D, so an encoder of our own from the public standard (ECMA-363); 3D PDF then embeds it through the PDF writer |
@@ -178,7 +205,7 @@ The goal is that BIMCraft fits into a mixed-software office.
 | BCF 2.1 and 3.0 issues with viewpoints | M | Read issues and open their cameras, select components and apply host visibility. Export 3D views with snapshots or clashes with a viewpoint per pair. Left: issue editing and advanced viewpoint display |
 | CSV import of parameters' values (their definitions import and export today: `parameter_import`, [parameters](docs/areas/parameters.md)) | S | |
 | Clash detection between categories (solid intersection), reported as BCF | M | Check tessellated closed solids in the host or a one-level federation. Left: live checks and view-pair filters |
-| ~~Point clouds: PTS, XYZ, PLY, LAS and E57 import, shown in 3D, plans and sections, with snaps to their points~~ | L | Done ([point clouds](docs/areas/point-clouds.md)). Public specifications only (ASPRS LAS 1.2 to 1.4, ASTM E2807). A cloud is project data placed by an element, capped and thinned on import, its origin moved so survey coordinates fit. LAZ needs a LASzip port and ReCap's RCP/RCS are closed, so neither comes in. IFC4 has no point cloud in common use, so export leaves them out and says so |
+| ~~Point clouds: PTS, XYZ, PLY, LAS and E57 import, shown in 3D, plans and sections, with snaps to their points~~ | L | Done ([point clouds](docs/areas/point-clouds.md)). Public specifications only (ASPRS LAS 1.2 to 1.4, ASTM E2807). A cloud is project data placed by an element, capped and thinned on import, its origin moved so survey coordinates fit. LAZ needs a LASzip port and ReCap's RCP/RCS are closed, so neither comes in. IFC4 has no point cloud in common use, so export leaves them out and says so. Issue #756 asks for point-cloud-to-native-BIM conversion (not scheduled) |
 
 **Exit criteria**: a project round-trips through IFC with another tool with no loss of supported elements; a consultant's
 DXF and IFC link in and coordinate.
@@ -187,21 +214,21 @@ DXF and IFC link in and coordinate.
 
 The goal is that someone could run a real small project on it.
 
-| Item | Size |
-|---|---|
-| GPU renderer (wgpu) for 3D: the 3D view draws on the card by default, the processor its fallback, with surfaces seen through, ~~hidden line and wireframe~~, ~~silhouettes~~, ambient shadows, point clouds and ~~walkthroughs~~ (Fly mode); ~~a section's and an elevation's picture, pan and zoom~~ ([measured](docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)); still to come: sheets on the card, and shadows and sun; and from 0.5's caching: a plan after an edit under 16 ms at a million elements, a section's picture after an edit on the card (its mesh brought up to date), sheets and PDF from fragments, occluders by BVH | L |
-| ~~A navigation gizmo~~ (done: the 3D view's axis triad, `triad.rs`), steering and orbit around the selection; tiled windows (views already float in windows of their own, and palettes dock and float). Not Revit's ViewCube, which is Autodesk's trademark and design: an original one in the manner of Blender's open-source navigation gizmo (axis balls to click to look along an axis, drag to orbit), drawn in code | M |
-| ~~Project templates~~ (done: `.bimt` files, offered by New Project and the start page); shortcuts: export a set to a file, single keys | S |
-| Project Parameters window, UI/UX pass: tabs that keep one layout and size, columns that resize, sort and filter, a footer and actions that follow the tab (Parameters' Apply and counts show on tabs they don't concern), the In This Project table and the dictionary dropdown as one thing, changes not lost on Close without asking, and checks shared clearly across tabs | M |
-| Any number of projects and families open at once, in any order: today the window holds one project (`BimApp::session`), so opening another closes every family document first (`guard` in `crates/ui-egui/src/lib.rs`, `pending_after_documents`), even one opened before it. Each project its own session with its own tabs, undo and autosave; a family document loads into the project the user picks (Load into Project asks when several are open) | L |
-| Loading families, after the title block families and the row above: Load Family on the Insert tab, always there (today it is only on Modify \| Place while a component is placed, `sketch.rs`); and a `.bimf` dragged from the system's file window onto a project's view loads it into that project (Family Already Exists asking where it has it), where today a dropped family opens as a family document (`lib.rs`, the dropped files) | S |
-| Accessibility: keyboard reach for every dialog and screen-reader labels (egui's AccessKit) | M |
-| Chunked files and lazy loading: a large project opened a level at a time, links as partitions ([spatial core](docs/spatial-core-plan.md), piece 9; moved from 0.5, as opening a million elements already takes seconds, not minutes) | L |
-| A file-format stability promise, with 1.x files opening in every later 1.x | S |
-| Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M |
-| A documentation site: user guide, command reference generated from `catalog()`, API guide | M |
-| ~~Move interface and project translations into separate `.po` catalogs with English fallback~~ | S |
-| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Turkish and Chinese so far | S each |
+| Item | Size | Notes |
+|---|---|---|
+| GPU renderer (wgpu) for 3D: the 3D view draws on the card by default, the processor its fallback, with surfaces seen through, ~~hidden line and wireframe~~, ~~silhouettes~~, ambient shadows, point clouds and ~~walkthroughs~~ (Fly mode); ~~a section's and an elevation's picture, pan and zoom~~ ([measured](docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)); still to come: sheets on the card, and shadows and sun; and from 0.5's caching: a plan after an edit under 16 ms at a million elements, a section's picture after an edit on the card (its mesh brought up to date), sheets and PDF from fragments, occluders by BVH | L | In review: #903 (the 3D view stays live while an edit's scene is made, keeping the mesh and picker), #899 (fall back to CPU rendering when the graphics device is lost), #898 (family curves refined at view scale), #900 (still camera during idle flight and stationary orbit drags), #887 (top and bottom views at ±90°), #767 (vector projected edges on PDF sheets); #847 and #872 make the processor draw when the card is OpenGL-only |
+| ~~A navigation gizmo~~ (done: the 3D view's axis triad, `triad.rs`, and the View house with Orient to View, #791), steering and orbit around the selection; tiled windows (views already float in windows of their own, and palettes dock and float). Not Revit's ViewCube, which is Autodesk's trademark and design: an original one in the manner of Blender's open-source navigation gizmo (axis balls to click to look along an axis, drag to orbit), drawn in code | M | Open requests: #492 (3D mouse support on Linux through spacenavd; SpaceMouse works on Windows only today) |
+| ~~Project templates~~ (done: `.bimt` files, offered by New Project and the start page); ~~shortcuts: export a set to a file, single keys~~ (done: Keyboard Shortcuts exports a set and a Markdown list, and sequences are typed plainly without Ctrl) | S | In review: #866 adds an Archicad-style workspace and keyboard shortcuts; #865 adds Russian (carried in #866) |
+| ~~Project Parameters window, UI/UX pass~~: done (#690 joined as "clearer window, Dictionaries in two parts, import as a comparison": tabs, footer actions that follow the tab, staged changes with Apply) | M | |
+| Any number of projects and families open at once, in any order: today the window holds one project (`BimApp::session`), so opening another closes every family document first (`guard` in `crates/ui-egui/src/lib.rs`, `pending_after_documents`), even one opened before it. Each project its own session with its own tabs, undo and autosave; a family document loads into the project the user picks (Load into Project asks when several are open) | L | In review: #886 (multiple projects and families open at once in tabs, each its own session, views, selection, undo and autosave, with colorized tabs and follow-ups; opening an already-open file brings it forward, and Revit files and the sample open as new tabs), #902 (Starting View: right-click a view to make it the project's Starting View, reopened with its zoom and camera), #867 (Type Properties no longer folds up row by row) |
+| Loading families, after the title block families and the row above: Load Family on the Insert tab, always there (today it is only on Modify \| Place while a component is placed, `sketch.rs`); and a `.bimf` dragged from the system's file window onto a project's view loads it into that project (Family Already Exists asking where it has it), where today a dropped family opens as a family document (`lib.rs`, the dropped files) | S | |
+| Accessibility: keyboard reach for every dialog and screen-reader labels (egui's AccessKit) | M | |
+| Chunked files and lazy loading: a large project opened a level at a time, links as partitions ([spatial core](docs/spatial-core-plan.md), piece 9; moved from 0.5, as opening a million elements already takes seconds, not minutes) | L | |
+| A file-format stability promise, with 1.x files opening in every later 1.x | S | |
+| Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M | Open request: #576 (digitally signed Windows installer) |
+| A documentation site: user guide, command reference generated from `catalog()`, API guide | M | |
+| ~~Move interface and project translations into separate `.po` catalogs with English fallback~~ | S | |
+| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Turkish and Chinese so far | S each | In review: #870 (Ukrainian interface and project language, with the UA technical standard and FORMAT 23), #865 (Russian interface and project drawings), #871 (Turkish project catalog), #868 and #814 (Polish project catalog). Polish UI, Dutch and Turkish interface merged |
 
 **Exit criteria**: performance budgets met on a 50k-element model; no data-loss bugs open; the release passes a scripted
 end-to-end project (model, document, print, IFC) on all three operating systems.
@@ -214,15 +241,15 @@ This runs alongside the releases, roughly one item per release, because agent us
 
 | Item | Size | Target |
 |---|---|---|
-| **JSON Schema for every command's params** (generated from typed param structs), exposed in `list_commands` and as MCP `inputSchema`s | L | 0.5 to 0.6 |
-| Structured errors: a code, a field path and a suggestion, not only text | M | 0.6 |
+| **JSON Schema for every command's params** (generated from typed param structs), exposed in `list_commands` and as MCP `inputSchema`s | L | 0.5 to 0.6. RFC merged (#782); `list_commands` and `inspect_model` now give headings first and details on request (#853); in review: #859 adds `edit_profile`, a `schema` command, `capabilities`, search and evals |
+| Structured errors: a code, a field path and a suggestion, not only text | M | 0.6 — RFC merged (#782), not implemented yet |
 | ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet) | L | 0.6 |
-| MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 |
-| MCP streamable HTTP transport and multiple sessions | M | 0.7 |
+| MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 — not started |
+| MCP streamable HTTP transport and multiple sessions | M | 0.7 — not started |
 | Richer queries: by parameter value, room, host and 3D bounding box (done through `query_elements`). Relations bounded by and joined to remain | M | 0.7 |
-| Change notifications: which elements a command touched (also needed for incremental validation and worksharing): ~~the engine's~~ done (each model's change journal, and `script`'s `dry_run` lists what it would make, change and remove); left: notifications sent over MCP | M | 0.5 (engine) and 0.7 (MCP) |
-| Python bindings (PyO3) of `Session`, for scripting and notebooks | M | 0.8 |
-| A stable API version, a deprecation policy and semver on the command set | S | 1.0 |
+| Change notifications: which elements a command touched (also needed for incremental validation and worksharing): ~~the engine's~~ done (each model's change journal, and `script`'s `dry_run` lists what it would make, change and remove); left: notifications sent over MCP | M | 0.5 (engine) and 0.7 (MCP). The central folder's borrow/lease/publish log is reachable through MCP (#842, merged) |
+| Python bindings (PyO3) of `Session`, for scripting and notebooks | M | 0.8 — RFC #782 adds a generic PyAddin example; the bindings are not started |
+| A stable API version, a deprecation policy and semver on the command set | S | 1.0 — not started |
 
 ---
 
@@ -247,7 +274,8 @@ stages, each useful on its own.
    and a guest that lost the line comes back from the last delta it had. Still to do:
    - **Content by hash, with placeholders** (M): a heavy entry named by the hash of its content, so a window that hasn't it yet
      shows a placeholder with how much has come and later deltas never wait behind it; a guest's import read on its own machine.
-   - **Borrowing** (M): a level or a workset someone works on alone, even offline, published as one batch.
+   - **Borrowing** (M): a level or a workset someone works on alone, even offline, published as one batch. In review: #864
+     brings automatic element borrowing and shared-folder central models into desktop Co-Work (below).
    - **A relay**, after these: a session needs no forwarded port and the host's upload is one stream; it changes the transport, not
      the lanes.
 2. **History and diff** (M): a project keeps its command log with authors and times; compare two versions by element
@@ -256,20 +284,25 @@ stages, each useful on its own.
    Clients keep a local copy, borrow the elements they edit (ownership per element, worksets as groupings for
    visibility and loading), and synchronise by sending command logs that the server replays and validates with
    `Model::check`. Conflicts are prevented by ownership rather than merged, which is the conventional and predictable
-   BIM model.
+   BIM model. This has started early in a folder-based form, from discussion #705: the central folder log
+   (borrow/lease/publish, with writer identities and recovery) is merged for agents through MCP (#842, worksharing step 2,
+   3/3), and #864 (in review, steps 3a–3b) creates or opens a central folder in desktop Co-Work and borrows the existing
+   elements a first edit touches, rolling the whole edit back when another writer holds one. The self-hostable server and
+   workset-level borrowing remain.
 
 Real-time co-editing and a browser viewer (a WASM build of the core) are possible after that, with ownership still
 governing edits. The prerequisites are scheduled above: GUIDs, change notifications, the versioned format and
-incremental validation (0.5), and links (0.9).
+incremental validation (0.5), and links (0.9). Two experiments are open: #406 (a three.js web viewer that opens the `.glb`
+a save can write with `viewer: true`) and #116 (the egui window built for WebAssembly).
 
 ### 2.x: Disciplines
 
-| Discipline | First slice | Size |
-|---|---|---|
-| **Structure** | First slice done: beams, structural columns, isolated and wall footings, structural floors, with types, schedules, IFC and the Structure tab ([design](docs/disciplines.md)); wood framing of walls, studs, plates and headers worked out from the wall, of flat floors, joists, rims, trimmers, headers and bridging worked out from the floor and what bears it, and of roofs by footprint, rafters, eave and ridge boards, trimmers, headers and bridging, spliced over what bears them, with a cut list and IFC ([wood framing](docs/areas/structure-and-mep.md#wood-framing)). Left: wood framing of hips and valleys (warned of now), trusses, ceiling joists and collar ties, and of sloped floors, braces (a sloped run, `IfcMember`), joins and framing types, slab foundations, beam systems, an analytical model exported to open formats | L |
-| **Site** | First slice partly done: toposolids from a boundary and survey points (Create from Sketch), elevation points and split lines through the floor shape editor, contours, 3D, schedules and IFC; property lines with bearings are in (`property_line`, sketched with Massing > Property Line). ~~A toposolid type with compound layers~~ is done. Left: Create from Import (CSV points, 3D DXF contours, LandXML), contour display by type, pads, sub-divide, graded region and excavation, cut and fill quantities, and the desktop's Toposolid tool | L |
-| **Massing** | Extruded and lofted masses (a top outline, or a lean for a sloped one), mass floors you can run again, gross floor area, Show Mass, and walls, floors and roofs by face that follow the mass on Update to Face are in. Left: blends between outlines of different corner counts, revolved masses, curtain systems by face, and elements that follow the mass by themselves | M |
-| **MEP** | First slice done: the Plumbing, Electrical, SPDA (lightning protection) and Data tabs, designed with Structure's in [docs/disciplines.md](docs/disciplines.md): pipes, conduits, cable trays, wires, conductors and cabling as runs in systems (`IfcSystem`), fixtures, fittings, boards, devices, terminals, outlets and racks as family categories with starter families of their own drawing, schedules, IFC out and back. Electrical devices carry connectors (voltage, poles, load and power factor for each type). A family says which fixture or fitting it is (`kind`), which IFC writes as its predefined type and reads back. Done since: ~~pipe connectors and the pipe network~~ (`network`), ~~sizing~~ (cold water, reservation, sanitary drains and vents, storm drains, hydrants, conduit fill, circuits by NBR 5410), ~~circuits and panel schedules~~ (`circuit`, `panel`, `panel_schedule`, on sheets) and the electrical settings. Left: auto-routing, Visibility/Graphics by fixture category | XL+ |
+| Discipline | First slice | Size | Notes |
+|---|---|---|---|
+| **Structure** | First slice done: beams, structural columns, isolated and wall footings, structural floors, with types, schedules, IFC and the Structure tab ([design](docs/disciplines.md)); wood framing of walls, studs, plates and headers worked out from the wall, of flat floors, joists, rims, trimmers, headers and bridging worked out from the floor and what bears it, and of roofs by footprint, rafters, eave and ridge boards, trimmers, headers and bridging, spliced over what bears them, with a cut list and IFC ([wood framing](docs/areas/structure-and-mep.md#wood-framing)). Left: wood framing of hips and valleys (warned of now), trusses, ceiling joists and collar ties, and of sloped floors, braces (a sloped run, `IfcMember`), joins and framing types, slab foundations, beam systems, an analytical model exported to open formats | L | In review (draft): #848 (one concrete check that reads any code's limits, EN 1992-1-1 as data). Open requests: #901 (vertical and diagonal bracing, non-horizontal members), #892 (signed start and end extension on beams, leaving the analytical line unchanged), #891 (steel beam copes and cuts; void geometry that cuts project elements, `cut_with_voids_when_loaded`), #893 (basic steel connections: shear tab, double-angle clip, seated, cap plate, base plate, placed at a joint and exported as `IfcPlate`/`IfcMechanicalFastener`), #896 (materials with density and grade or strength class) |
+| **Site** | First slice partly done: toposolids from a boundary and survey points (Create from Sketch), elevation points and split lines through the floor shape editor, contours, 3D, schedules and IFC; property lines with bearings are in (`property_line`, sketched with Massing > Property Line). ~~A toposolid type with compound layers~~ is done. Left: Create from Import (CSV points, 3D DXF contours, LandXML), contour display by type, pads, sub-divide, graded region and excavation, cut and fill quantities, and the desktop's Toposolid tool | L | In review (draft): #454 (a terrain surface from survey points, contours and breaklines: a clean TIN with the queries earthworks need, the engine for Create from Import). Open requests, not scheduled: #757 (scan-to-BIM from scanned drawings), #756 (point cloud to native BIM) — both suggested as scripts or plugins rather than core |
+| **Massing** | Extruded and lofted masses (a top outline, or a lean for a sloped one), mass floors you can run again, gross floor area, Show Mass, and walls, floors and roofs by face that follow the mass on Update to Face are in. Left: blends between outlines of different corner counts, revolved masses, curtain systems by face, and elements that follow the mass by themselves | M | |
+| **MEP** | First slice done: the Plumbing, Electrical, SPDA (lightning protection) and Data tabs, designed with Structure's in [docs/disciplines.md](docs/disciplines.md): pipes, conduits, cable trays, wires, conductors and cabling as runs in systems (`IfcSystem`), fixtures, fittings, boards, devices, terminals, outlets and racks as family categories with starter families of their own drawing, schedules, IFC out and back. Electrical devices carry connectors (voltage, poles, load and power factor for each type). A family says which fixture or fitting it is (`kind`), which IFC writes as its predefined type and reads back. Done since: ~~pipe connectors and the pipe network~~ (`network`), ~~sizing~~ (cold water, reservation, sanitary drains and vents, storm drains, hydrants, conduit fill, circuits by NBR 5410), ~~circuits and panel schedules~~ (`circuit`, `panel`, `panel_schedule`, on sheets) and the electrical settings. Left: auto-routing, Visibility/Graphics by fixture category | XL+ | Next discipline requested: #444 (an HVAC / air-conditioning module with its own tab, equipment, ducts and terminals; a maintainer marked it on the roadmap and asked for a contributor). Open requests: #603 (pipes joined with rounded connectors at edges in 3D) |
 
 Structure and site come before MEP: they are smaller, they reuse the existing solids and hosting, and architects need
 them sooner.
@@ -293,3 +326,228 @@ them sooner.
   throughout, so agents and power users never wait on it.
 - **egui** suits a thin UI, but dense dialogs (schedules, V/G, the family editor) push it. Keep the core UI-free so a
   second front end (web or WASM, say) stays possible.
+- **Worksharing arrives in two shapes.** The central model is being built first as an immutable folder log that any client
+  can replay and validate, with per-element leases and borrowing (merged for agents through MCP, #842; in review for the
+  desktop in #864), and a browser viewer beside it (#406) or the whole window in WASM (#116). The self-hostable server in
+  step 3 is still the long-term shape; the folder log shares its log, ownership and recovery rules so the transport can
+  change without changing the model.
+- **The catalog is the API.** Agents discover commands through `catalog()` and `list_commands`, so discoverability (schema,
+  capabilities, search) is treated as a feature of its own (#859 in review), as the family/curtain-wall work showed when an
+  agent reported a feature missing that the model already had.
+
+---
+
+## 7. Open pull requests
+
+Open against `main` on 17 December 2026: 66 pull requests (8 marked draft). Ready ones are waiting on review; a draft is a
+prototype or a stacked branch that needs a decision before review. Nothing here is counted as done in the sections above,
+and the roadmap rows name each one beside the item it advances.
+
+### 1.0, platform and UI
+
+- **#886 Multiple projects and families open at once in tabs, and colorized tabs** — each project keeps its own session,
+  tabs, selection, undo and autosave; opening or creating another project, a Revit file or the sample adds a tab; an
+  already-open file comes forward; the untouched first project is replaced by the next one opened; colorized tabs.
+- **#902 Starting View** — right-click any view in the Project Browser > Make Starting View; the project reopens on that
+  view at its zoom and position (or 3D camera). New, not previously on the roadmap.
+- **#903 3D edits 1/2: the 3D view stays live while an edit's scene is made** — keeps the scene, its mesh and picker between
+  edits instead of rebuilding them; first half of 1.0's "a section's picture after an edit on the card".
+- **#887 3D view: the top and bottom views look straight down and up** — fixes #858; elevation may be exactly ±90°.
+- **#899 Fall back to CPU rendering when the graphics device is lost** — shared device-loss callback, switches 3D drawing
+  and picking to the processor, asks for a restart.
+- **#898 Refine family curves at the scale of plans, sections and elevations** — arcs, circles and revolved forms refined
+  as the view zooms in.
+- **#900 Keep the camera still during idle flight and stationary orbit drags**.
+- **#867 Type Properties no longer folds up row by row** — a dialog sizing bug in dialogs in their own window.
+- **#874 Refresh desktop dialogs and offer DTG themes while keeping BIMCraft blue** — shared dialog frame, Family Types
+  preview, Materials/Settings/Type Properties regrouping, DTG Light and Dark themes.
+- **#876 UI: the window's text in static faces, the fonts set before the first frame, and the icons cached across passes**
+  — fixes mangled text and stale atlases on macOS retina.
+- **#889 Clickable folder paths in the status box**.
+- **#888 Export preview: show pictures including a sheet's 3D viewport** — draws picture content in the Export/Print preview
+  instead of blank paper; advances 0.9's print and export leftovers.
+- **#770 Core features and the first model/IO crates** — splits `bimcraft-core` into build layers and optional heavy
+  dependencies, and begins the crate split (`bimcraft-core-model`, …).
+- **#775 Move egui/eframe/egui_kittest to 0.38.1**.
+- **#859 Catalog discoverability: edit_profile, schema, capabilities, search and evals** — advances the API track's JSON
+  Schema item and makes `list_commands` headings-first.
+
+### Family Editor and families
+
+- **#774 Families: model lines, placed and drawn in project views**.
+- **#854 Families: nested families chosen by a Family Type parameter, and shared nested instances as project elements** —
+  advances 0.8's "Family Type parameter choosing a nested type" and shared nested instances at any depth.
+- **#857 Families: face identity and paint on family forms and placed components**.
+- **#860 Families: Cut and Join Geometry in the project** — `cut_geometry`/`uncut_geometry`, a placed family's voids cut
+  selected elements, two elements joined; 0.6's join/cut geometry row.
+- **#861 Families: Cut and Join Geometry between forms in the family editor** — a solid names the forms that cut it, with
+  `cut_by` and `uncut_by`.
+- **#790 Family subcategories and named line patterns in Object Styles** (#472 part 2).
+- **#816 (draft) Family forms drawn in a subcategory** (#472 follow-up).
+- **#843 Family Editor: Line Styles, Line Patterns and Fill Patterns on the family's own** — the project's dialogs on the
+  family's own entries.
+- **#844 Family Editor: the project's line and fill tools, groups and arrays** — stacked on #843 and carrying #777's array
+  code until it lands.
+- **#856 Family Editor: regions on the project's sketch code, 0.001 mm lines, box selection and a two-row Draw panel in
+  sketch mode** — stacked on #852.
+- **#852 Title block families 3 and 4: sheet types, Family Editor text boxes, region types** — text and label boxes with
+  grips, sheet types owning their title block, region types; advances 0.7's title block row (stages 3–4).
+- **#882 Cycle through overlapping elements in Family Editor views** — Tab and Shift+Tab in plans, elevations and 3D.
+- **#881 Snap reference planes and reference lines while drawing in family views**.
+- **#880 Keep the zoomed family view in place when visibility changes**.
+- **#879 Preserve combining marks and prevent Ctrl+U from erasing family text**.
+- **#885 Build through-voids as holes in extrusion profiles** — faster path, with the existing subtraction as fallback.
+- **#878 Keep straight wall faces free of seams around arched openings** — related to open bug #810.
+- **#528 (draft) Families: opt-in SolidCraft source bridge and reproducible showcase** — a source-backed parametric family
+  prototype.
+
+### Drawing, documentation and annotation
+
+- **#789 Drafting views, Replace View and reference callouts** — 0.7's drafting views row.
+- **#872 Graphic Legend in drafting views and Graphic Schedule in the schedule browser** — answers #807 and #819; based on
+  #789; also ports the OpenGL-only renderer fix.
+- **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 23.
+- **#883 Parallel and axonometric 3D views on sheets** — parallel cameras on sheets, Military and Cavalier oblique views,
+  axonometric presets; answers #809 item 2; FORMAT 24.
+- **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 23.
+- **#877 Hide whole detail and model groups in a view** — answers #809 item 1.
+- **#767 Export: vector projected edges for sections and elevations on PDF sheets** — opt-in `pdf.vector_projected_edges`;
+  #731 part 2, builds on merged #766.
+- **#786 Project Browser: organized by parameters or in folders, icons, sheets that unfold, views dragged to sheets** —
+  stacked on merged #776.
+- **#866 Archicad-style workspace and keyboard shortcuts** — left toolbox, Info Box, view tabs, searchable Navigator; carries
+  #865 (Russian) and #786's browser integration.
+
+### Modeling
+
+- **#777 Arrays: linear, radial, matrix, path and elevate, kept as Revit's Group and Associate** — in every view (plans,
+  ceilings, sections, elevations, 3D), with Increment, Distribute, Distribute −1 and Spread methods; advances 0.6's arrays
+  row.
+
+### Curtain walls, phasing, roof and structure
+
+- **#847 Curtain walls: panel openings, typical panel and panel walls** — answers #831; a door or window fills a panel, panel
+  walls, Typical Panel, Restore Panel; advances 0.6's curtain wall row.
+- **#897 Show and replace wall openings across project phases** — a wall fills an opening before construction and after
+  demolition according to the view's phase and phase filter; a replacement can occupy the same location.
+- **#862 Phasing – Demolished – New Construction Appearance in Phasing** — community fix for demolished element appearance
+  in phase filters and phases.
+- **#752 Roof: edges without a slope (`no_slope`) with the roof-edge UI** — roof edges that raise no slope of their own.
+- **#848 (draft) Reinforce: one concrete check that reads any code's limits, EN 1992-1-1's as data**.
+- **#781 Vietnamese QCVN/TCVN building codes and drafting standard**.
+- **#728 (draft) Walls: sweeps and reveals as bands along a wall (`wall_band`)** — advances 0.6's wall sweeps and reveals row.
+- **#729 (draft) Sun position for the georeferenced place (`sun`) and Revit `.rfa` to `.bimf`** — carries #728's commits.
+- **#817 (draft) Magnetic guides and length detents to 3D wall end drags** — first slice of 0.6's 3D guided snapping.
+- **#833 (draft) Expose framing plies and selection defaults, and prototype optional native model providers**.
+
+### Collaboration, plugins, assistant and translations
+
+- **#864 Central model, steps 3a–3b — Borrow on first edit and open shared folders in desktop Co-Work** — part of
+  discussion #705; automatic element borrowing, a writer identity per window, central folder creation and opening in
+  desktop Co-Work.
+- **#802 Plugins: ABI 5** — STANDARD and EXTENDED execution limits, ABI 3 panels, Settings windows with buttons, components
+  laid out over an area.
+- **#875 Assistant: a local agent over ACP** — a `Local agent (ACP)` provider that runs a locally installed Agent Client
+  Protocol agent with its own key and model through BIMCraft's MCP tools, showing its work as it runs, with a Stop that
+  cancels.
+- **#850 Assistant: a LiteLLM provider** — a provider for a self-hosted LiteLLM proxy and its model list.
+- **#870 Ukrainian interface and project language** — complete `uk` catalogs, the UA technical standard by default for new
+  Ukrainian projects, FORMAT 23.
+- **#865 Russian interface and project drawings** — complete `ru` catalogs, Cyrillic shortcut hints (carried in #866).
+- **#871 Turkish project catalog translation**.
+- **#868 Polish project catalog translation**, and **#814 Po.pl** (Polish UI catalog regeneration).
+
+### Site, web and experimental
+
+- **#454 (draft) Site: a terrain surface from points, contours and breaklines** — a TIN engine for Create from Import.
+- **#406 Web viewer: the model in a browser, from a `.glb` that save writes with `viewer: true`** — a three.js page with
+  orbit, walk, section plane or box, measure, hide and isolate, transparency and a model tree.
+- **#116 BIMCraft in a browser: the window built for WebAssembly** — the egui window on wasm32 with WebGPU/WebGL.
+- **#358 Prototype Datasmith export and Unreal reimport for a synthetic wall and window** — under `tools/datasmith-w1`.
+
+---
+
+## 8. Open `enhancement` issues
+
+The 38 open issues labelled `enhancement ☝️` on 17 December 2026, grouped by the roadmap area they touch. Where a pull
+request or a roadmap row already carries the request, it is named. "Not scheduled" means recorded, not promised.
+
+### Modeling, families and materials
+
+- **#831 Add openings to curtain wall panels** — in review: #847 (a door or window fills a panel; panel walls).
+- **#472 Family symbols: filled regions and subcategories with their own colour** — region symbols and per-symbol colour
+  merged (#730); subcategories with pens, colour and line pattern in review (#790); forms drawn in a subcategory in draft
+  (#816).
+- **#795 Curved wall doesn't map textures correctly** — a maintainer replied that texture mapping is not implemented on any
+  element yet (automatic flat or curved mapping preferred over manual UV controls) and that a contributor is welcome; 0.8's
+  materials row.
+- **#796 Give the option to set origin and rotation of textures and patterns/fills** — a maintainer replied it is on the
+  roadmap, waiting to be implemented; 0.8's materials row.
+- **#787 Material option to show or hide joint lines between coplanar surfaces with the same material** ("Seamless", e.g.
+  frame/CLT joints visible, poured concrete not) and **#788** the same for adjoining lines between tangential curved
+  surfaces — 0.8's materials row; not scheduled.
+- **#896 Materials: add optional physical properties** — density, and a grade or strength class for structural materials so
+  schedules and analysis exports carry self-weight; touches 0.8's materials row and 2.x Structure.
+- **#680 Line Position in floor creation** — choose the wall layer (face, core face, centre) when a floor boundary is picked
+  from walls; not scheduled.
+
+### Documentation, annotation and sheets
+
+- **#809 Drawing output: hide detail groups per view, axonometric views, line weights, letter spacing** — split into four
+  specs after the report: hide detail groups (#877), axonometric views on sheets (#883) and letter spacing (#884) are in
+  review; line weights (keep the pen table, edit mm in Object Styles) is under discussion.
+- **#808 Viewport titles on sheets: movable, project font, can be hidden** — in review: #890 gives viewport titles an
+  editable `{Parameter}` template.
+- **#819 Graphic schedules for doors and windows** — in review: #872.
+- **#807 Legends are not usable on drawings: types only as a table, forced uppercase, schematic fills, no line or symbol
+  entries** — in review: #872 adds a Graphic Legend in drafting views; line and symbol entries remain.
+- **#894 Tag by Category: allow placing tags in section and elevation views** — associative tags that follow the host when
+  it moves; 0.7's annotation types row; not scheduled.
+- **#873 Tags: an option to follow the orientation of the element they name** (Horizontal / Vertical / Model); a commenter
+  also asks for rotating annotations by 180° for plans turned to an evacuation route; 0.7's annotation types row; not
+  scheduled.
+- **#762 InDesign-inspired sheet layout and typography** — align, distribute, match width and height, snap to objects,
+  guides and grids, typography controls; 0.7's paper-space and sheet work; not scheduled.
+- **#773 Cumulative measurements** — show combined length for multiple selected lines or walls, and combined area for
+  filled regions and rooms; not scheduled.
+- **#579 Wrong location line picked when adding dimensions; add snapping to layer lines** — a maintainer re-labelled it an
+  enhancement: the dimension tool supports faces and centre lines only; layer-line snapping is not developed yet.
+- **#779 Add midpoint and From snap options** — snap to midpoint, and an AutoCAD-style temporary From reference point.
+- **#679 Graphic Display Options in a plan view** — 0.7's view control bar row.
+
+### Interoperability
+
+- **#895 Import CAD: DWG/DXF LEADER and MLEADER entities are left out on import** — import as detail lines plus text, or as
+  native leaders keeping the arrowhead and attachment point; 0.9's DXF row; not scheduled.
+- **#519 Native CJK font rendering for imported DWG/DXF text** — read the text style's TrueType font with fallback instead
+  of the single-stroke font that shows question marks; 0.9's DXF row; not scheduled.
+- **#800 Revit export: rebuild a native model from the cross-check skeleton (Dynamo / pyRevit)** — the maintainers found it interesting if it stays a modest PR; 0.9's Revit row.
+- **#452 Import Revit families (`.rfa`) and whole templates (`.rte`) with their parameters** — offered as a contribution
+  with two desktop screens; read-only under the `.rvt`/`.rfa` fence in [docs/rvt-provenance.md](docs/rvt-provenance.md),
+  never bundled; not scheduled.
+
+### Desktop and API
+
+- **#492 3D mouse (SpaceMouse) support on Linux via spacenavd** — SpaceMouse works on Windows only today; not scheduled.
+- **#549 Building codes: the model, identities, layers, checks and settings (proposal)** — a draft skeleton offered to
+  become a section of [docs/areas/building-codes.md](docs/areas/building-codes.md), with the cases behind it; the
+  building-codes engine itself is in.
+
+### 2.x disciplines and long-term requests
+
+- **#901 Vertical / diagonal bracing (non-horizontal beams)** — light-gauge framing members drawn on vertical work planes;
+  matches 2.x Structure's planned braces.
+- **#892 Beam start and end extension** — signed `start_extension` and `end_extension` from the trimmed end, leaving the
+  analytical line unchanged; 2.x Structure.
+- **#891 Steel beam copes and cuts (void geometry that cuts project elements)** — a beam-end cope setting, or making
+  `cut_with_voids_when_loaded` cut other elements; 2.x Structure.
+- **#893 Basic steel connections** — shear tab, double-angle clip, seated, cap plate and base plate placed at a joint,
+  following the members and exported as `IfcPlate` / `IfcMechanicalFastener`; 2.x Structure; not scheduled.
+- **#444 HVAC / air-conditioning module** — a maintainer marked it on the roadmap and asked for a contributor; 2.x MEP's next
+  discipline.
+- **#603 Pipes are not joined at the edges** — rounded connectors at joints in 3D; 2.x MEP (fittings and auto-routing).
+- **#755, #761, #760, #759, #758, #757, #756 — automation requests** — automated window and door schedules with
+  elevations and sections, smart 2D component placement and patterning, automatic internal room dimensioning, automatic
+  door position dimensioning, intelligent automatic building dimensioning, scan-to-BIM from scanned drawings and point
+  cloud to native BIM. A maintainer suggested (17 December 2026) that these belong in scripts or plugins rather than the
+  core, keeping BIMCraft to the basics; not scheduled in the core. Graphic schedules (#819) are in review (#872).
