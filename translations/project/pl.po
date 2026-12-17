@@ -71,7 +71,7 @@ msgstr "Kategoria"
 msgid "Ceiling Luminaire"
 msgstr "Oprawa sufitowa"
 
-#: crates/core/src/render.rs:5974
+#: crates/core/src/render.rs:6020
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
@@ -113,7 +113,7 @@ msgstr ""
 msgid "Column"
 msgstr ""
 
-#: crates/core/src/phasing.rs:133
+#: crates/core/src/phasing.rs:135
 msgid "Comparative"
 msgstr ""
 
@@ -158,8 +158,8 @@ msgstr "Kreskowanie krzyżowe"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "DN"
 msgstr "W DÓŁ"
 
@@ -300,7 +300,7 @@ msgstr ""
 msgid "Estimated Demand (VA)"
 msgstr ""
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "Existing"
 msgstr "Stan istniejący"
 
@@ -370,7 +370,7 @@ msgstr "Zasuwa"
 
 #: crates/core/src/family.rs:3999
 #: crates/core/src/model.rs:4948
-#: crates/core/src/view3d.rs:2532
+#: crates/core/src/view3d.rs:2782
 msgid "Glass"
 msgstr "Szkło"
 
@@ -611,7 +611,7 @@ msgstr "Metal"
 msgid "Mounting Height"
 msgstr "Wysokość montażu"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTY OBSZAR"
 
@@ -619,7 +619,7 @@ msgstr "NIEZAMKNIĘTY OBSZAR"
 msgid "Name"
 msgstr "Nazwa"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "New Construction"
 msgstr "Nowy obiekt"
 
@@ -712,7 +712,7 @@ msgstr ""
 msgid "Phases"
 msgstr ""
 
-#: crates/core/src/framing.rs:1488
+#: crates/core/src/framing.rs:1495
 #: crates/core/src/model.rs:6651
 #: crates/core/src/model.rs:6712
 #: crates/core/src/model.rs:6719
@@ -762,7 +762,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -911,23 +911,23 @@ msgstr ""
 msgid "Sheet title"
 msgstr ""
 
-#: crates/core/src/phasing.rs:140
+#: crates/core/src/phasing.rs:142
 msgid "Show All"
 msgstr "Pokaż wszystko"
 
-#: crates/core/src/phasing.rs:141
+#: crates/core/src/phasing.rs:143
 msgid "Show Complete"
 msgstr "Pokaż zakończone"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:144
 msgid "Show New"
 msgstr "Pokaż nowe"
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:145
 msgid "Show Previous + Demolished"
 msgstr "Pokaż istniejące i wyburzone"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:146
 msgid "Show Previous + New"
 msgstr "Pokaż istniejące i nowe"
 
@@ -1075,8 +1075,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "UP"
 msgstr "W GÓRĘ"
 

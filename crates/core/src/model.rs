@@ -12803,7 +12803,12 @@ impl Model {
                     if b.start > a.end + TOL {
                         break;
                     }
-                    if a.end > b.start + TOL && a.head > b.sill + TOL && b.head > a.sill + TOL {
+                    if a.end <= b.start + TOL || a.head <= b.sill + TOL || b.head <= a.sill + TOL {
+                        continue;
+                    }
+                    // A replacement may overlap the opening that is demolished in the same or an earlier phase.
+                    let stand = |id: Id| self.elements.get(id).map(|e| crate::phasing::openings::lifetime(self, e));
+                    if stand(a.id).zip(stand(b.id)).is_none_or(|(a, b)| crate::phasing::openings::coexist(a, b)) {
                         return Err(format!("{} {} and {} {} overlap in wall {host}", self.cat(a.id), a.id, self.cat(b.id), b.id));
                     }
                 }

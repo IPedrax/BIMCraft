@@ -51,6 +51,25 @@ and `option`), that renaming or deleting a phase moves, and that `phase {now}` c
 phase of the session's own). `{status, ids}` gives elements the status in one undo step (`phasing::give_status`): existing
 and demolished keep an earlier phase an element was made in, and a door or window is given a phase of its own, so it no
 longer follows its wall. `ids` alone reads each one's status in the work's phase and the selection's (or `mixed`).
+A door or window leaves an opening while it is present in the view's phase and its phase filter displays its status.
+The wall appears whole before the opening is created, after it is demolished, or when the phase filter hides the opening's
+status. In the demolition phase, a plan draws the new infill using the standard wall cut fill. Hiding doors or windows in
+Visibility/Graphics leaves their openings visible.
+
+An opening can overlap a replacement in the same wall when the old opening is demolished in or before the replacement's
+creation phase, provided the old opening was created in an earlier phase. Up to two overlapping rectangular openings share an infill where neither is visible. When three or more
+openings overlap, a plan closes the area once all are gone, while 3D views and sections leave the shared area open. An
+opening cut by family voids is filled to the void shape. A second opening intersecting it leaves the void open in 3D and
+section. Infills follow a wall's slant and respect profile cutouts. On walls with sloped tops or bases, an infill uses the
+lowest top and highest base across its width, which can leave a wedge above or below it.
+
+Wall framing in plans uses the openings visible through the phase filter. In sections, 3D views, section-box caps and
+mesh exports, walls with up to two distinct independently phased opening lifetimes show the matching members. With more
+than two such lifetimes, these views and exports show the structural layer.
+
+Infills are derived for plans, sections, 3D views and section-box caps. OBJ, STL and glTF exports use the selected view's
+infills. IFC exports the openings and their phase status. Schedules, quantities and rooms use the underlying model.
+
 The view control bar's Renovation menu (`BimApp::renovation_menu`, `phasing.rs` in the desktop, the same in both profiles) says in plain
 words which phase of the work a plan, a section or the 3D view shows: All (no phase and no phase filter of its own, the view as it
 starts), Existing (the project's first phase, every status by its category), Demolition (the last phase through a filter that hides

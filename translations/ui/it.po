@@ -5491,7 +5491,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Compatto"
 
-#: crates/core/src/phasing.rs:133
+#: crates/core/src/phasing.rs:135
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Comparativo"
@@ -6671,8 +6671,8 @@ msgstr "Cilindro"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "DN"
 msgstr "GIÙ"
 
@@ -8963,7 +8963,7 @@ msgstr ""
 msgid "Excluded Members"
 msgstr "Membri esclusi"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "Existing"
 msgstr "Esistente"
 
@@ -14778,7 +14778,7 @@ msgstr ""
 msgid "N/S"
 msgstr "N/S"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -14942,7 +14942,7 @@ msgstr "Mai"
 msgid "New"
 msgstr "Nuovo"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "New Construction"
 msgstr "Nuova costruzione"
 
@@ -18885,7 +18885,7 @@ msgstr "Interroga"
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -21878,7 +21878,7 @@ msgstr "Mostra"
 msgid "Show + for positive values"
 msgstr ""
 
-#: crates/core/src/phasing.rs:140
+#: crates/core/src/phasing.rs:142
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Mostra tutto"
@@ -21899,7 +21899,7 @@ msgstr "Mostra centro"
 msgid "Show Comparative"
 msgstr "Mostra comparativo"
 
-#: crates/core/src/phasing.rs:141
+#: crates/core/src/phasing.rs:143
 msgid "Show Complete"
 msgstr "Mostra completo"
 
@@ -21932,7 +21932,7 @@ msgstr "Mostra volumi"
 msgid "Show Mass (MH): hides the masses in this view, or shows them again"
 msgstr "Mostra volumi (MH): nasconde i volumi in questa vista, o li mostra di nuovo"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:144
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Mostra nuovo"
@@ -21941,11 +21941,11 @@ msgstr "Mostra nuovo"
 msgid "Show Placement Number"
 msgstr "Mostra il numero di inserimento"
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:145
 msgid "Show Previous + Demolished"
 msgstr "Mostra precedente + demolito"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:146
 msgid "Show Previous + New"
 msgstr "Mostra precedente + nuovo"
 
@@ -26371,8 +26371,8 @@ msgstr "Tipo:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "UP"
 msgstr "SU"
 

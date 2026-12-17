@@ -71,7 +71,7 @@ msgstr "Categoria"
 msgid "Ceiling Luminaire"
 msgstr "Plafoniera"
 
-#: crates/core/src/render.rs:5974
+#: crates/core/src/render.rs:6020
 msgid "Ceiling Plan"
 msgstr "Pianta dei controsoffitti"
 
@@ -113,7 +113,7 @@ msgstr "Committente"
 msgid "Column"
 msgstr ""
 
-#: crates/core/src/phasing.rs:133
+#: crates/core/src/phasing.rs:135
 msgid "Comparative"
 msgstr "Comparativo"
 
@@ -158,8 +158,8 @@ msgstr "Tratteggio incrociato"
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "DN"
 msgstr "GIÙ"
 
@@ -300,7 +300,7 @@ msgstr "Corrente stimata (A)"
 msgid "Estimated Demand (VA)"
 msgstr "Potenza assorbita stimata (VA)"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "Existing"
 msgstr "Esistente"
 
@@ -370,7 +370,7 @@ msgstr "Saracinesca"
 
 #: crates/core/src/family.rs:3999
 #: crates/core/src/model.rs:4948
-#: crates/core/src/view3d.rs:2532
+#: crates/core/src/view3d.rs:2782
 msgid "Glass"
 msgstr "Vetro"
 
@@ -611,7 +611,7 @@ msgstr "Metallo"
 msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -619,7 +619,7 @@ msgstr "NON CHIUSA"
 msgid "Name"
 msgstr "Nome"
 
-#: crates/core/src/phasing.rs:117
+#: crates/core/src/phasing.rs:119
 msgid "New Construction"
 msgstr "Nuova costruzione"
 
@@ -712,7 +712,7 @@ msgstr "Fase"
 msgid "Phases"
 msgstr "Fasi"
 
-#: crates/core/src/framing.rs:1488
+#: crates/core/src/framing.rs:1495
 #: crates/core/src/model.rs:6651
 #: crates/core/src/model.rs:6712
 #: crates/core/src/model.rs:6719
@@ -762,7 +762,7 @@ msgstr "Progetto n."
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5652
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -911,23 +911,23 @@ msgstr "Tavola n."
 msgid "Sheet title"
 msgstr "Titolo della tavola"
 
-#: crates/core/src/phasing.rs:140
+#: crates/core/src/phasing.rs:142
 msgid "Show All"
 msgstr "Mostra tutto"
 
-#: crates/core/src/phasing.rs:141
+#: crates/core/src/phasing.rs:143
 msgid "Show Complete"
 msgstr "Mostra completo"
 
-#: crates/core/src/phasing.rs:142
+#: crates/core/src/phasing.rs:144
 msgid "Show New"
 msgstr "Mostra nuovo"
 
-#: crates/core/src/phasing.rs:143
+#: crates/core/src/phasing.rs:145
 msgid "Show Previous + Demolished"
 msgstr "Mostra precedente + demolito"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:146
 msgid "Show Previous + New"
 msgstr "Mostra precedente + nuovo"
 
@@ -1075,8 +1075,8 @@ msgstr "Taratura"
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7530
+#: crates/core/src/render.rs:8046
 msgid "UP"
 msgstr "SU"
 

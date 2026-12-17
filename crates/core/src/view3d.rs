@@ -635,7 +635,7 @@ impl Solid {
     }
 
     /// Its triangles, as the scene would take them.
-    #[cfg(test)]
+    /// Wall infills use the same triangles for clipping as the rendered wall.
     pub(crate) fn triangles(&self) -> Vec<[P3; 3]> {
         let mut made = Vec::new();
         self.tris(&mut made);
@@ -1537,18 +1537,214 @@ fn imported_color(e: &Element) -> Rgb {
     }
 }
 
-fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
-    let prism = |p: walls::Prism| Solid::Prism {
+/// Wall `id`'s phase-dependent infills: of each opening that doesn't stand whenever the wall does, what fills its hole where a view's
+/// phase leaves it out, as triangles whose `vis` says where it stands ([`crate::phasing::openings::pack`]), which the view's
+/// look reads. Its rectangle, kept within the wall ([`walls::within`]): the part no other opening's covers fills where it isn't
+/// there; the part another's covers too, only where neither is (a door replaced, then the new one taken down: the old one's
+/// hole is filled once both are gone), and nothing where that one always stands. Of an opening whose family cuts the wall with
+/// voids, what of the wall round it those voids take.
+pub(crate) fn infills(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    wall_infills(m, id, index, true)
+}
+
+fn wall_infills(m: &Model, id: Id, index: Option<&walls::Index>, split_structure: bool) -> Vec<Solid> {
+    use crate::phasing::openings::{apart, pack};
+    if !crate::phasing::any(m) {
+        return Vec::new();
+    }
+    let (Some(wall), Some(w)) = (m.elements.get(id), m.wall(id)) else { return Vec::new() };
+    let guid = m.guid(id);
+    let holes: Vec<(&Element, walls::Hole)> = walls::openings_of(m, id, index)
+        .filter_map(|e| match e {
+            Element::Door(o) | Element::Window(o) if o.host == guid => Some((e, walls::hole(m, w, e, o)?)),
+            _ => None,
+        })
+        .collect();
+    if holes.iter().all(|(e, _)| apart(m, e, wall).is_none()) {
+        return Vec::new();
+    }
+    let axis = Axis::of(w);
+    let rect = |h: &walls::Hole| [h.s0, h.s1, h.bottom, h.top];
+    let block = |[s0, s1, bottom, top]: [f64; 4]| {
+        let ring = |z| {
+            let (ext, int) = walls::faces_at(m, w, Some(z));
+            axis.points(s0, s1, ext).into_iter().chain(axis.points(s1, s0, int)).map(|q| [q.0, q.1, z]).collect()
+        };
+        walls::slant::closed(ring(bottom), ring(top))
+    };
+    let mesh = |tris: Vec<[P3; 3]>, vis: u32| Solid::Mesh {
         owner: id,
         color: WALL,
         tex: 0,
-        ring: p.ring,
-        bottom: p.bottom,
-        top: p.top,
-        curve: p.curve,
+        tris,
+        caps: 0,
+        round: false,
+        shared: false,
+        cut: true,
+        vis,
         part: 0,
-        vis: 0,
     };
+    let mut meter = crate::csg::Meter::default();
+    let mut out = Vec::new();
+    for (i, (e, h)) in holes.iter().enumerate() {
+        let Some(life) = apart(m, e, wall) else { continue };
+        let Some(h) = walls::within(m, w, *h) else { continue };
+        let voids = m.opening_voids(e);
+        if !voids.is_empty() {
+            // What the voids take of the wall round the opening, within it: the block less what is left of it once they have
+            // cut it. None where another opening's hole meets its rectangle (one replacing it, say): its shape isn't cut in
+            // cells, so it stays open there rather than fill over one that stands.
+            let mine = rect(&h);
+            let met = holes
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .filter_map(|(_, (_, o))| walls::within(m, w, *o))
+                .any(|o| o.s0 < mine[1] - TOL && o.s1 > mine[0] + TOL && o.bottom < mine[3] - TOL && o.top > mine[2] + TOL);
+            if met {
+                continue;
+            }
+            let Some(vis) = pack(life, None) else { continue };
+            let Some(room) =
+                walls::within(m, w, walls::Hole { s0: h.s0 - VOID_REACH, s1: h.s1 + VOID_REACH, bottom: f64::MIN, top: f64::MAX })
+            else {
+                continue;
+            };
+            let room = block(rect(&room));
+            for v in &voids {
+                let Ok(rest) = crate::csg::subtract(&room, v, &mut meter) else { continue };
+                let Ok(tris) = crate::csg::subtract(&room, &rest, &mut meter) else { continue };
+                if !tris.is_empty() {
+                    out.push(mesh(tris, vis));
+                }
+            }
+            continue;
+        }
+        // Its rectangle in cells, cut where each other hole it meets begins and ends. A cell is filled where none of the
+        // openings whose holes cover it stands: so each packs where they stand, one or two; one covered by three or more, or by
+        // one there whenever its wall is, is never filled, so no infill hides an opening that stands. Each cell is made once,
+        // by the first opening covering it.
+        let mine = rect(&h);
+        let meets = |r: &[f64; 4]| r[0] < mine[1] - TOL && r[1] > mine[0] + TOL && r[2] < mine[3] - TOL && r[3] > mine[2] + TOL;
+        let others: Vec<(usize, [f64; 4])> = holes
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .filter_map(|(j, (_, o))| Some((j, rect(&walls::within(m, w, *o)?))))
+            .filter(|(_, r)| meets(r))
+            .collect();
+        let cuts = |a: usize, b: usize| {
+            let mut v: Vec<f64> = [mine[a], mine[b]].into_iter().chain(others.iter().flat_map(|(_, r)| [r[a], r[b]])).collect();
+            v.retain(|x| *x >= mine[a] - TOL && *x <= mine[b] + TOL);
+            v.sort_by(f64::total_cmp);
+            v.dedup_by(|x, y| (*x - *y).abs() < TOL);
+            v
+        };
+        let (along, up) = (cuts(0, 1), cuts(2, 3));
+        for sx in along.windows(2) {
+            for zx in up.windows(2) {
+                let (&[s0, s1], &[z0, z1]) = (sx, zx) else { continue };
+                let (sm, zm) = ((s0 + s1) / 2.0, (z0 + z1) / 2.0);
+                let covering: Vec<usize> =
+                    others.iter().filter(|(_, r)| r[0] < sm && sm < r[1] && r[2] < zm && zm < r[3]).map(|(j, _)| *j).collect();
+                if covering.iter().any(|j| *j < i) {
+                    continue;
+                }
+                let lives: Option<Vec<_>> = covering.iter().map(|j| holes.get(*j).and_then(|(o, _)| apart(m, o, wall))).collect();
+                let vis = match lives.as_deref() {
+                    Some([]) => pack(life, None),
+                    Some([theirs]) => pack(life, Some(*theirs)),
+                    _ => None,
+                };
+                if let Some(vis) = vis {
+                    out.push(mesh(block([s0, s1, z0, z1]), vis));
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        return out;
+    }
+    // Preserve independent wall voids when an opening closes.
+    let cutters: Vec<_> = m.hosted_voids(id).into_iter().flat_map(|(_, voids)| voids).collect();
+    if !cutters.is_empty() {
+        let cutters: Vec<_> = cutters.iter().map(|tris| (tri_box(tris), tris)).collect();
+        out.retain_mut(|solid| {
+            let Solid::Mesh { tris, .. } = solid else { return true };
+            let (lo, hi) = tri_box(tris);
+            for &((a, b), cutter) in &cutters {
+                if (0..3).all(|k| a[k] < hi[k] && lo[k] < b[k]) {
+                    let Ok(left) = crate::csg::subtract(tris, cutter, &mut meter) else { return false };
+                    *tris = left;
+                }
+            }
+            !tris.is_empty()
+        });
+    }
+    let lofted = walls::slant::lofted(m, id, index);
+    if out.is_empty() || (!lofted && w.profile.is_empty() && m.wall_framing(w).is_none()) {
+        return out;
+    }
+    // Intersect with the unperforated wall to respect edited profiles, leaning joints and exposed framing.
+    let envelope = if lofted {
+        walls::slant::pieces(m, id, false, index).into_iter().map(|tris| mesh(tris, 0)).collect()
+    } else {
+        walls::prisms_in(m, id, false, index).into_iter().map(|p| wall_prism(id, p)).collect()
+    };
+    let envelope = if !lofted
+        && split_structure
+        && let Ok(Some(_)) = crate::framing::wall(m, id)
+        && let Some((_, span)) = crate::framing::structure(m, w)
+    {
+        split_framed_body(w, envelope, span)
+    } else {
+        envelope
+    };
+    let host: Vec<_> = envelope
+        .into_iter()
+        .map(|s| {
+            let tris = s.triangles();
+            (tri_box(&tris), tris, s)
+        })
+        .collect();
+    let mut clipped = Vec::new();
+    for solid in out {
+        let Solid::Mesh { tris, vis, .. } = solid else { continue };
+        let (lo, hi) = tri_box(&tris);
+        for ((a, b), shape, host) in &host {
+            if (0..3).any(|k| b[k] <= lo[k] || hi[k] <= a[k]) {
+                continue;
+            }
+            let Ok(rest) = crate::csg::subtract(&tris, shape, &mut meter) else { continue };
+            let inside = if rest.is_empty() {
+                tris.clone()
+            } else {
+                let Ok(inside) = crate::csg::subtract(&tris, &rest, &mut meter) else { continue };
+                inside
+            };
+            if !inside.is_empty() {
+                let mut piece = mesh(inside, vis | host.vis());
+                if let (Solid::Mesh { color, tex, .. }, Solid::Mesh { color: c, tex: t, .. } | Solid::Prism { color: c, tex: t, .. }) =
+                    (&mut piece, host)
+                {
+                    (*color, *tex) = (*c, *t);
+                }
+                clipped.push(piece);
+            }
+        }
+    }
+    clipped
+}
+
+/// Allow an opening's cutting forms to extend beyond its nominal width.
+const VOID_REACH: f64 = 500.0;
+
+fn wall_prism(id: Id, p: walls::Prism) -> Solid {
+    Solid::Prism { owner: id, color: WALL, tex: 0, ring: p.ring, bottom: p.bottom, top: p.top, curve: p.curve, part: 0, vis: 0 }
+}
+
+fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    let prism = |p| wall_prism(id, p);
     let voids = walls::host_voids_in(m, id, index);
     // Lofted pieces, cut as a section cuts any mesh.
     let leaning = |voided: bool| -> Vec<Solid> {
@@ -1573,7 +1769,9 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     if walls::slant::lofted(m, id, index) {
         let solids = leaning(true);
         let solids = if voids.is_empty() { solids } else { cut_by_voids(id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
-        return solids.into_iter().map(|s| shared_faces(m, s)).collect();
+        let mut solids: Vec<_> = solids.into_iter().map(|s| shared_faces(m, s)).collect();
+        solids.extend(wall_infills(m, id, index, false));
+        return solids;
     }
     let prisms = walls::prisms_in(m, id, true, index).into_iter().map(prism).collect();
     let body = if voids.is_empty() {
@@ -1581,16 +1779,75 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     } else {
         cut_by_voids(id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
     };
-    framed(m, id, body)
+    let mut body = body;
+    let framing = m.elements.get(id).and_then(|wall| {
+        let Element::Wall(w) = wall else { return None };
+        m.wall_framing(w)?;
+        let f = crate::framing::wall(m, id).ok().flatten()?;
+        let (_, span) = crate::framing::structure(m, w)?;
+        Some((wall, w, f, span))
+    });
+    let mut split_structure = false;
+    if let Some((wall, w, ordinary, span)) = framing
+        && let Some(members) = wall_members(m, id, wall, index, &ordinary)
+    {
+        body = split_framed_body(w, body, span);
+        body.extend(members);
+        split_structure = true;
+    }
+    body.extend(wall_infills(m, id, index, split_structure));
+    body
 }
 
-/// A framed wall's solids ([`crate::framing`]): its `body` with its structure layer split off (`FRAMED`, drawn only where a
-/// view hides Walls > Framing), and each member a prism in the framing's material (`MEMBER`), all the wall's, so they pick
-/// it ([`crate::family::visibility::framing`]). A wall that isn't framed, or can't be, is its body.
-fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
-    use crate::family::visibility::{FRAMED, MEMBER};
-    let Some(w) = m.wall(id).filter(|w| m.wall_framing(w).is_some()) else { return body };
-    let (Ok(Some(f)), Some((_, [lo, hi]))) = (crate::framing::wall(m, id), crate::framing::structure(m, w)) else { return body };
+/// At most two distinct opening lifetimes give up to four member layouts. With more, draw the
+/// structural layer. The wall body and each separately generated layout share the same layer split.
+fn wall_members(m: &Model, id: Id, wall: &Element, index: Option<&walls::Index>, ordinary: &crate::framing::Framing) -> Option<Vec<Solid>> {
+    use crate::family::visibility::MEMBER;
+    use crate::phasing::openings::{apart, framing_layout};
+    let mut lives = Vec::new();
+    for life in walls::openings_of(m, id, index).filter_map(|opening| apart(m, opening, wall)) {
+        if !lives.contains(&life) {
+            if lives.len() == 2 {
+                return None;
+            }
+            lives.push(life);
+        }
+    }
+    let mut members = Vec::new();
+    let mut add = |f: &crate::framing::Framing, vis| {
+        let color = m.materials.get(&f.material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+        let tex = skin(m, &f.material);
+        // Each ply its own: a doubled stud is two, the joint between them seen.
+        members.extend(f.members.iter().flat_map(crate::framing::edit::plies).map(|ply| {
+            let p = f.prism(&ply);
+            Solid::Prism { owner: id, color, tex, ring: p.ring, bottom: p.bottom, top: p.top, curve: None, part: 0, vis }
+        }));
+    };
+    if let Some(&first) = lives.first() {
+        let all = (1 << lives.len()) - 1;
+        for standing in 0..=all {
+            let vis = framing_layout(first, lives.get(1).copied(), standing)?;
+            if standing == all {
+                add(ordinary, vis);
+            } else {
+                let layout = crate::framing::wall_with_openings(m, id, |opening| {
+                    let Some(life) = apart(m, opening, wall) else { return true };
+                    lives.iter().position(|&l| l == life).is_none_or(|k| standing & (1 << k) != 0)
+                })
+                .ok()
+                .flatten()?;
+                add(&layout, vis);
+            }
+        }
+    } else {
+        add(ordinary, MEMBER);
+    }
+    Some(members)
+}
+
+/// Split a framed wall's body at its structure layer, which shows only where Walls > Framing is hidden.
+fn split_framed_body(w: &crate::model::Wall, body: Vec<Solid>, [lo, hi]: [f64; 2]) -> Vec<Solid> {
+    use crate::family::visibility::FRAMED;
     let axis = Axis::of(w);
     let off = |q: P2| axis.project(q).1;
     // Each piece: the side of the band under `lo`, the band, the side over `hi`.
@@ -1637,13 +1894,6 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
             other => out.push(other),
         }
     }
-    let color = m.materials.get(&f.material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-    let tex = skin(m, &f.material);
-    // Each ply its own: a doubled stud is two, the joint between them seen.
-    out.extend(f.members.iter().flat_map(crate::framing::edit::plies).map(|ply| {
-        let p = f.prism(&ply);
-        Solid::Prism { owner: id, color, tex, ring: p.ring, bottom: p.bottom, top: p.top, curve: None, part: 0, vis: MEMBER }
-    }));
     out
 }
 
@@ -5373,15 +5623,17 @@ impl Scene {
         // the triangles' order. A list and not a map, which on a large model is most of a wireframe's wait and many times the room.
         let corner = |t: &Tri, k: usize| t.p.get(k % 3).copied().unwrap_or_default();
         let q = |p: P3| p.map(|x| (x * 1e3).round() as i64);
-        let mut sides: Vec<([i64; 3], [i64; 3], usize)> = Vec::with_capacity(self.tris.len().saturating_mul(3));
+        // Separate edges of mutually exclusive framing layouts, even where their corners match.
+        let mut sides: Vec<([i64; 3], [i64; 3], u32, usize)> = Vec::with_capacity(self.tris.len().saturating_mul(3));
         for (i, t) in self.tris.iter().enumerate() {
             if i % 8192 == 0 && cancelled() {
                 return None;
             }
+            let layout = if crate::phasing::openings::is_framing_layout(t.vis) { t.vis } else { 0 };
             for k in 0..3 {
                 let (qa, qb) = (q(corner(&t, k)), q(corner(&t, k + 1)));
                 if qa != qb {
-                    sides.push((qa.min(qb), qa.max(qb), i * 3 + k));
+                    sides.push((qa.min(qb), qa.max(qb), layout, i * 3 + k));
                 }
             }
         }
@@ -5401,10 +5653,10 @@ impl Scene {
         }
         let plane = |side: usize| self.planes.get(side / 3).copied();
         let mut edges: Vec<(usize, [P3; 2])> = sides
-            .chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
-            .filter(|on| !matches!(on, [x, y] if plane(x.2) == plane(y.2)))
+            .chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2))
+            .filter(|on| !matches!(on, [x, y] if plane(x.3) == plane(y.3)))
             .filter_map(|on| {
-                let (i, k) = (on.first()?.2 / 3, on.first()?.2 % 3);
+                let (i, k) = (on.first()?.3 / 3, on.first()?.3 % 3);
                 let t = self.tris.get(i)?;
                 Some((i, [corner(&t, k), corner(&t, k + 1)]))
             })
