@@ -8,12 +8,10 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Prim, View};
+use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
-use egui::{
-    Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
-};
+use egui::{Color32, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 use serde_json::json;
 
 use crate::browser::DragSchedule;
@@ -66,17 +64,7 @@ impl BimApp {
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            papers.pictures = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-                    }
-                    _ => None,
-                })
-                .collect();
+            papers.pictures = crate::canvas::load_pictures(ui.ctx(), &d, "sheet picture", TextureOptions::LINEAR);
             papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
         }
         let Some((_, _, d)) = &papers.drawn else { return };

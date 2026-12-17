@@ -369,21 +369,25 @@ impl PlanCache {
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
     pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>) -> Vec<TextureId> {
         if !matches!(&self.pictures, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
-            let loaded = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
-                    }
-                    _ => None,
-                })
-                .collect();
+            let loaded = load_pictures(ctx, d, "plan picture", TextureOptions::NEAREST);
             self.pictures = Some((Arc::downgrade(d), loaded));
         }
         self.pictures.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()
     }
+}
+
+/// Textures for the pictures `d` holds, in the order `paint` consumes them (one per `Prim::Image`).
+pub(crate) fn load_pictures(ctx: &egui::Context, d: &Drawing, name: &str, options: TextureOptions) -> Vec<TextureHandle> {
+    d.prims
+        .iter()
+        .filter_map(|p| match p {
+            Prim::Image { width, height, rgba, .. } => {
+                let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                Some(ctx.load_texture(name, pixels, options))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The drawing shown, and where it lies on a canvas at a view that may have moved on from it: what's under a pixel of the canvas is
