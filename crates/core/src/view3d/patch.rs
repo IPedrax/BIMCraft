@@ -1,0 +1,106 @@
+//! An edit's patch over a scene: the triangles of the elements it made again, as the scene brought up to date
+//! ([`Scene::update`]) holds them, kept apart from the scene before, which is left as it is. A view draws the scene before
+//! without what the patch names gone and the patch over it, so an edit costs what it touched and never a copy of every
+//! triangle; the scene brought up to date stays the whole computation the patch is held to (`patch_tests.rs`).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, OnceLock};
+
+use super::tris;
+use super::{Faces, MadeAgain, P2, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
+use crate::model::{Element, Id, Model};
+
+/// What an edit changed of a scene.
+pub struct Patch {
+    /// The elements made again (`update::made_again`), an element the edit removed among them: what the scene before holds of
+    /// them isn't drawn.
+    pub gone: BTreeSet<Id>,
+    /// Their triangles, in id order, as the scene brought up to date holds them: painted, faced, with their normals, and each
+    /// numbered among the scene before's planes. No copies held once, levels, scope boxes, masses or scans: those stay the
+    /// scene before's.
+    pub scene: Scene,
+}
+
+/// What [`Scene::patch`] found.
+pub enum Patched {
+    Some(Box<Patch>),
+    /// The edit reaches too much (the library, the project's settings, a quarter of the elements): the scene is made whole.
+    Whole,
+    Cancelled,
+}
+
+impl Scene {
+    /// The patch over this scene, `before`'s, that `after` needs.
+    pub fn patch(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Patched {
+        // Numbers past a card's planes and copies would need the whole scene numbered again.
+        if self.table.next > u32::MAX as usize / 4 {
+            return Patched::Whole;
+        }
+        let made = match made_again(self, before, after, cancelled) {
+            MadeAgain::Whole => return Patched::Whole,
+            MadeAgain::Cancelled => return Patched::Cancelled,
+            MadeAgain::Some(made) => made,
+        };
+        let gone: BTreeSet<Id> = made.keys().copied().collect();
+        let ids: Vec<Id> = gone.iter().copied().collect();
+        let rules = rules_of(after, gone.iter().copied());
+        let mut skins = self.skins.clone();
+        let mut table = PlaneTable::over(&self.table);
+        let mut shared = tris::Shared::default();
+        let mut tris = tris::Tris::default();
+        let mut planes: Vec<u32> = Vec::new();
+        let mut smooth: Vec<Option<Arc<[super::P3; 3]>>> = Vec::new();
+        let mut faces = Faces::default();
+        let mut spans: Vec<Span> = Vec::new();
+        let mut made = made;
+        for (n, &id) in ids.iter().enumerate() {
+            if n % 4096 == 0 && cancelled() {
+                return Patched::Cancelled;
+            }
+            let Some(own) = made.remove(&id) else { continue };
+            if own.is_empty() {
+                continue;
+            }
+            skins_for(after, &mut skins, &own);
+            faces.extend(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))));
+            smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
+            planes.extend(own.iter().map(|t| plane_number(table.assign_over(&self.table, t))));
+            let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
+            let start = tris.len();
+            tris.extend(own);
+            let end = tris.len();
+            spans.push(Span { id, at: start..end, bounds: box_ });
+        }
+        let frame = |origin: P2, angle: f64| [origin.0, origin.1, angle];
+        let frames: BTreeMap<Id, [f64; 3]> = gone
+            .iter()
+            .filter_map(|&id| match after.elements.get(id) {
+                Some(Element::Floor(f)) => Some((id, frame(f.pattern_origin, f.pattern_angle))),
+                Some(Element::Toposolid(t)) => Some((id, frame(t.pattern_origin, t.pattern_angle))),
+                _ => None,
+            })
+            .collect();
+        let scene = Scene {
+            tris,
+            planes,
+            smooth,
+            faces: Arc::new(faces),
+            shared,
+            skins,
+            frames,
+            edges: OnceLock::new(),
+            near: OnceLock::new(),
+            masses: BTreeSet::new(),
+            levels: Vec::new(),
+            boxes: Vec::new(),
+            scans: Vec::new(),
+            strokes: Vec::new(),
+            placements: Vec::new(),
+            shapes: Vec::new(),
+            shape_keys: HashMap::new(),
+            spans,
+            table,
+        };
+        Patched::Some(Box::new(Patch { gone, scene }))
+    }
+}
