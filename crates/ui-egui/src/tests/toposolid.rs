@@ -161,3 +161,30 @@ fn contour_display_rows_go_on_the_toposolid_type() {
     assert_eq!(rows.len(), 1, "{}", h.state().status.text);
     assert_eq!((rows[0].start, rows[0].stop, rows[0].interval), (0.0, 10_000_000.0, 1000.0));
 }
+
+/// The Site tab on a toposolid with a sub-division, Contour Display rows and labels, in the three looks, written to
+/// `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise): the ribbon, the plan's contours, and Contour Display's box.
+#[test]
+fn site_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+        let (mut h, id) = on_ground();
+        let name = toposolid(&h, id).type_name;
+        let rows = json!([{"start": 0, "stop": 10000, "interval": 1000}, {"start": 0, "stop": 10000, "interval": 250, "sub": "secondary"}]);
+        h.state_mut().run("type", json!({"category": "toposolid", "name": name, "contours": rows})).unwrap();
+        let square = json!([[1000, 1000], [3000, 1000], [3000, 9000], [1000, 9000]]);
+        h.state_mut().run("subdivide", json!({"id": id, "boundary": square, "offset": 100})).unwrap();
+        h.state_mut().run("label_contours", json!({"id": id, "from": [3500, 3000], "to": [9500, 3000]})).unwrap();
+        press(&mut h, "View");
+        press(&mut h, "Dark Mode");
+        pick(&mut h, Role::RadioButton, look);
+        h.state_mut().selection = vec![id];
+        press(&mut h, "Site");
+        let tag = look.replace([' ', ','], "");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}.png"))).unwrap();
+        h.state_mut().open_contour_display(&name);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-contour-display.png"))).unwrap();
+    }
+}
