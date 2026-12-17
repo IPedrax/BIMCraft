@@ -577,6 +577,21 @@ edit's, as before, and on the tower one after many edits.
 the window's thread 1.2 to 1.3 s twice (`Orbit::install_now`, `Gpu::set_patch`). What `install_now`, `unpatch`,
 `Gpu::set_patch` and `Gpu::prepare_upload` replace is now let go on a thread of its own (`view_worker::drop_later`).
 
+**Moving a wall on the tower** (`--bench`: wall 112874 on Level 1 selected, `MV`, two clicks), measured on the same PC
+(RTX 2060, 46 GB) on 2026-12-17:
+
+- In 3D, every frame from the Move tool's first click on took 3.6 s, and went on doing so after the move: its preview asks
+  the scene for the box of what moves (`Scene::boxes`), which walked every triangle. Each element's span holds that box,
+  in id order, in a scene made whole, one brought up to date and a patch alike; it is read from there, and the frames stay
+  at about 150 ms (`each_span_boxes_its_elements_triangles_in_every_scene`).
+- In plan, a selected wall took about 150 ms more a frame (268 against 117 ms): its temporary dimensions measure to the
+  lines `Model::plan_lines` finds, from every element of the model. They are now found among the grids and the walls whose
+  heights reach the plan's cut, from the lookup (`the_lines_temporary_dimensions_measure_to_are_the_walls_a_plan_cuts_and_the_grids_from_the_lookup`).
+- Every frame, the Project Browser walked every element twice, for the legends, tables and note blocks and for the framing
+  members in no system, and the 3D view once, for selected rooms. Tables and framing members are now among the lookup's
+  rare kinds (`derived::RARE`), and with Rooms hidden in a 3D view only the selection is looked through for one.
+- Only the first edit of a session commits slowly: 2.7 s for the move, then about 0.5 s each.
+
 ## Streaming a model bigger than memory (2026-11-14)
 
 Found in the window (`bimcraft --bench`): the 3D view of the annotated 100-storey tower passed 35 GB of the machine's 46 three

@@ -203,6 +203,10 @@ pub const RARE: &[&str] = &[
     "stripfooting",
     // Circuits, held to each other after every command (`electrical::check_circuits`): a few hundred to a board's thousands.
     "circuit",
+    // Legends, tables and note blocks, and framing members (a framed house's thousands): what the Project Browser lists on
+    // every frame.
+    "table",
+    "structuralframing",
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
@@ -1382,5 +1386,35 @@ mod tests {
         let wa = m.wall(attached).unwrap();
         assert!(l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&attached));
         assert!(!l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&walls[1].0) || walls[1].0 == attached);
+    }
+
+    /// The Project Browser lists the legends, tables and note blocks, and the framing members, on every frame: the lookup keeps
+    /// them by category, as it keeps the other kinds a project has few of, so that a tower's million elements aren't walked for
+    /// them. Kept up to date as they come and go.
+    #[test]
+    fn the_lookup_keeps_a_projects_tables_and_framing_members_by_category() {
+        let mut s = Session::new();
+        let wall = s.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap()["ids"][0].as_u64().unwrap();
+        s.execute("sheet", &json!({"name": "KD"})).unwrap();
+        s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "columns": ["Type"]})).unwrap();
+        let notes = s.execute("note_block", &json!({"sheet": "A101", "at": [20, 120], "items": ["Install as drawn"]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        s.execute("framing_system", &json!({"kind": "wall", "host": wall, "generate": true})).unwrap();
+        let kept = |s: &Session, cat: &str| -> Vec<Id> {
+            let look = s.model.lookup();
+            assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+            look.rare(cat).collect()
+        };
+        let every = |s: &Session, cat: &str| -> Vec<Id> {
+            s.model.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+        };
+        for cat in ["table", "structuralframing"] {
+            assert!(!every(&s, cat).is_empty(), "{cat}: some made");
+            assert_eq!(kept(&s, cat), every(&s, cat), "{cat}");
+            assert_eq!(s.model.rare(cat), every(&s, cat), "{cat}");
+        }
+        s.execute("delete", &json!({"ids": [notes]})).unwrap();
+        assert_eq!(kept(&s, "table"), every(&s, "table"), "a table deleted goes");
     }
 }

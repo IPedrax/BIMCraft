@@ -649,7 +649,7 @@ pub struct Orbit {
     /// its section box. Set by [`Orbit::show_view`].
     pub(crate) view: Option<Id>,
     /// Each room's solid as the model shown last has it: its outline, bottom and top. Found once for each model.
-    rooms: Option<(Arc<Model>, std::collections::BTreeMap<Id, RoomSolid>)>,
+    pub(crate) rooms: Option<(Arc<Model>, std::collections::BTreeMap<Id, RoomSolid>)>,
     /// The last point a drawing tool clicked here, in plan, and the plane it went on: a wall chain under way stays on it, and
     /// a run's end falls back to it where nothing is under the cursor.
     plane: Option<(P2, CursorPlane)>,
@@ -3100,14 +3100,21 @@ impl BimApp {
         }
         let solids = &mut o.rooms.get_or_insert_with(|| (Arc::clone(&model), std::collections::BTreeMap::new())).1;
         let selected: std::collections::HashSet<Id> = selection.iter().copied().collect();
-        for (id, e) in model.elements.iter() {
-            let shown = selected.contains(id) || look.as_ref().is_some_and(|l| l.shows(*id));
-            if let (true, bimcraft_core::model::Element::Room(r)) = (shown, e) {
-                let solid = solids.entry(*id).or_insert_with(|| {
+        // With rooms hidden, only the selection can hold one: a tower's million elements aren't walked on every frame.
+        let rooms: Vec<Id> = match look {
+            Some(_) => {
+                model.elements.iter().filter(|(_, e)| matches!(e, bimcraft_core::model::Element::Room(_))).map(|(id, _)| *id).collect()
+            }
+            None => selected.iter().copied().collect::<std::collections::BTreeSet<Id>>().into_iter().collect(),
+        };
+        for id in rooms {
+            let shown = selected.contains(&id) || look.as_ref().is_some_and(|l| l.shows(id));
+            if let (true, Some(bimcraft_core::model::Element::Room(r))) = (shown, model.elements.get(id)) {
+                let solid = solids.entry(id).or_insert_with(|| {
                     let (bottom, top) = model.room_span(r);
                     (model.room_outline(r).0, bottom, top)
                 });
-                room_solid(&p, solid, selected.contains(id), &|q: P3| on_screen(&cam, rect, ppp, q));
+                room_solid(&p, solid, selected.contains(&id), &|q: P3| on_screen(&cam, rect, ppp, q));
             }
         }
         // The selected level's grips, and its plane as the held one would leave it.

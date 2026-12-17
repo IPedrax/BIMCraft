@@ -1430,10 +1430,10 @@ impl BimApp {
     fn legends_node(&self) -> Node {
         let m = &self.session.model;
         let mut items: Vec<(Id, String, Sheet)> = m
-            .elements
-            .iter()
-            .filter_map(|(id, e)| {
-                let Element::Table(tb) = e else { return None };
+            .rare("table")
+            .into_iter()
+            .filter_map(|id| {
+                let Some(Element::Table(tb)) = m.elements.get(id) else { return None };
                 let host = m.elements.id(tb.view)?;
                 let sheet = match m.elements.get(host) {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
@@ -1447,7 +1447,7 @@ impl BimApp {
                     bimcraft_core::table::TableKind::Notes => t("Note Block"),
                 };
                 let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
-                Some((*id, title, sheet))
+                Some((id, title, sheet))
             })
             .collect();
         items.sort_by(|a, b| a.1.cmp(&b.1));
@@ -1654,12 +1654,12 @@ impl BimApp {
         let mut kids: Vec<Node> = systems.into_iter().map(|(_, _, node)| node).collect();
         // A member in no system: one made by hand, or left out of a system's list.
         let free: Vec<Node> = m
-            .elements
-            .iter()
-            .filter_map(|(id, e)| match e {
-                Element::FramingMember(mb) if mb.system.is_none() => Some(
-                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(*id), self.selection == [*id])
-                        .with_menu(member_menu(*id)),
+            .rare("structuralframing")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::FramingMember(mb)) if mb.system.is_none() => Some(
+                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(id), self.selection == [id])
+                        .with_menu(member_menu(id)),
                 ),
                 _ => None,
             })
