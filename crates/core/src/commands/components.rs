@@ -759,6 +759,8 @@ pub(super) fn component_place(s: &mut Session, p: &Value) -> R {
             params: params.clone(),
             host: None,
             panel: None,
+            void_cuts: Vec::new(),
+            face_paint: Vec::new(),
         };
         ids.push(m.insert(Element::Component(comp)));
     }

@@ -895,7 +895,7 @@ impl BimApp {
                 Ok(path) => path,
                 Err(text) => {
                     sk.wrong = (0..sk.lines.len()).collect();
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                     return;
                 }
             };
@@ -949,7 +949,7 @@ impl BimApp {
                 Ok(profile) => profile,
                 Err(text) => {
                     sk.wrong = (0..sk.lines.len()).collect();
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                     return;
                 }
             };
@@ -970,7 +970,7 @@ impl BimApp {
         let solved = if many { solver::solve(&sk.lines).map(|_| ()) } else { solver::solve_one(&sk.lines).map(|_| ()) };
         if let Err(problems) = solved {
             sk.wrong = problems.iter().flat_map(Problem::lines).collect();
-            self.status = Status { text: friendly(&problems, &sk.lines, self.session.model.units), error: true };
+            self.status = Status { text: friendly(&problems, &sk.lines, self.session.model.units), error: true, folders: Vec::new() };
             return;
         }
         let lines = json!(sk.lines.iter().map(sent).collect::<Vec<_>>());
@@ -1055,7 +1055,8 @@ impl BimApp {
             && self.sheet != plan
         {
             self.open_sheet(plan);
-            self.status = Status { text: t("Finish or cancel the sketch before leaving its plan.").into(), error: true };
+            self.status =
+                Status { text: t("Finish or cancel the sketch before leaving its plan.").into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -1125,7 +1126,7 @@ impl BimApp {
                 self.tool = Tool::Align(None);
                 self.status = Status::default();
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -1137,7 +1138,11 @@ impl BimApp {
             && (matches!(self.tool, Tool::SketchPick)
                 || (matches!(self.tool, Tool::SketchLine(_)) && !matches!(self.shape(), draw::Shape::Line | draw::Shape::Polyline)))
         {
-            self.status = Status { text: t("An extrusion roof profile supports straight lines and polylines").into(), error: true };
+            self.status = Status {
+                text: t("An extrusion roof profile supports straight lines and polylines").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         // The Draw panel's other shapes: Fillet Arc picks two of the sketch's lines, Pick Lines a line of the model's;
@@ -1194,8 +1199,11 @@ impl BimApp {
                     let closes = chain.first().is_some_and(|f| f.dist(p) <= TOL);
                     // Back on the start after one line only, the second would lie along the first: no loop is two lines.
                     if closes && chain.len() < 3 {
-                        self.status =
-                            Status { text: t("A loop needs three lines: click a point that isn't the start.").into(), error: true };
+                        self.status = Status {
+                            text: t("A loop needs three lines: click a point that isn't the start.").into(),
+                            error: true,
+                            folders: Vec::new(),
+                        };
                         return;
                     }
                     let [mut a, mut b] = draw::offset_line(last, p, offset);
@@ -1242,7 +1250,7 @@ impl BimApp {
                     text => m.units.parse(text),
                 };
                 let Some(offset) = offset else {
-                    self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true };
+                    self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
                     return;
                 };
                 let mut face = picked_face(m, id, w, raw, &sk.picks, pick_core, pick_flip);
@@ -1256,7 +1264,11 @@ impl BimApp {
                         sk.join_picked_corners(m);
                     }
                     self.status = if no_core {
-                        Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: false }
+                        Status {
+                            text: msg!("This wall has no core: its faces are its finish faces.").into(),
+                            error: false,
+                            folders: Vec::new(),
+                        }
                     } else {
                         Status::default()
                     };
@@ -1463,7 +1475,9 @@ impl BimApp {
         // Family (Modify | <Category>).
         let placing = !sketching && matches!(self.tool, Tool::Component | Tool::Fixture(_));
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
-        if !sketching && !boundary && !profile && !placing && family.is_none() {
+        // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
+        let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
+        if !sketching && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
@@ -1505,6 +1519,12 @@ impl BimApp {
                         // A family the project has otherwise asks first: Family Already Exists.
                         self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
                     }
+                }
+                if unloaded {
+                    let tip = msg!(
+                        "Edit Family: this shared nested family isn't loaded in the project on its own; edit it from its host's family"
+                    );
+                    ui.add_enabled_ui(false, |ui| big_button(ui, Icon::FamilyEditor, "Edit Family", false, tip));
                 }
                 if placing || family.is_some() {
                     let tip = msg!("Edit Family: the family of what is selected, or of the component being placed");
@@ -1627,7 +1647,8 @@ impl BimApp {
         let m = std::sync::Arc::clone(&self.session.model);
         let gone = self.sketch.as_mut().map(|sk| sk.refit_picks(&m)).unwrap_or_default();
         if !gone.is_empty() {
-            self.status = Status { text: msg!("Wall of a boundary line is gone: the line stays as drawn.").into(), error: true };
+            self.status =
+                Status { text: msg!("Wall of a boundary line is gone: the line stays as drawn.").into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -1638,7 +1659,8 @@ impl BimApp {
         if flipped {
             self.status = Status::default();
         } else {
-            self.status = Status { text: msg!("Wall of a boundary line is gone: the line stays as drawn.").into(), error: true };
+            self.status =
+                Status { text: msg!("Wall of a boundary line is gone: the line stays as drawn.").into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -1651,7 +1673,8 @@ impl BimApp {
             "" => Some(0.0),
             text => self.session.model.units.parse(text),
         }) else {
-            self.status = Status { text: tf("Outline Offset: a number in {}", &[self.session.model.units.name()]), error: true };
+            self.status =
+                Status { text: tf("Outline Offset: a number in {}", &[self.session.model.units.name()]), error: true, folders: Vec::new() };
             return false;
         };
         let only = (!self.outline_walls.is_empty()).then(|| self.outline_walls.clone());
@@ -1673,12 +1696,13 @@ impl BimApp {
         let (outline, courtyards) = match made {
             Ok(outline) => outline,
             Err(why) => {
-                self.status = Status { text: why, error: true };
+                self.status = Status { text: why, error: true, folders: Vec::new() };
                 return false;
             }
         };
         if fell_back {
-            self.status = Status { text: msg!("A wall has no core: the outline follows its finish face.").into(), error: false };
+            self.status =
+                Status { text: msg!("A wall has no core: the outline follows its finish face.").into(), error: false, folders: Vec::new() };
         }
         let mut lines = Vec::new();
         for ring in std::iter::once(&outline).chain(&courtyards) {
@@ -1688,8 +1712,11 @@ impl BimApp {
         }
         let Some(sk) = &mut self.sketch else { return false };
         if !sk.put_outline(lines) {
-            self.status =
-                Status { text: msg!("This outline is already in the sketch: the same outline is not drawn twice.").into(), error: false };
+            self.status = Status {
+                text: msg!("This outline is already in the sketch: the same outline is not drawn twice.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
             return false;
         }
         self.status = Status::default();
@@ -1823,7 +1850,8 @@ impl BimApp {
             "" => Some(0.0),
             text => self.session.model.units.parse(text),
         }) else {
-            self.status = Status { text: tf("Offset: a number in {}", &[self.session.model.units.name()]), error: true };
+            self.status =
+                Status { text: tf("Offset: a number in {}", &[self.session.model.units.name()]), error: true, folders: Vec::new() };
             return;
         };
         if let Some(sk) = &mut self.sketch {

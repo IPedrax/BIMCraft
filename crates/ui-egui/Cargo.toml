@@ -34,6 +34,7 @@ rayon = { workspace = true }
 bytemuck = { version = "1", features = ["derive"] }
 rfd = { workspace = true }
 sys-locale = { workspace = true }
+unicode-general-category = "1"
 
 # The 3D mouse (`spacemouse.rs`), read from its HID reports through hidapi's own Windows backend: pure Rust, MIT.
 [target.'cfg(windows)'.dependencies]

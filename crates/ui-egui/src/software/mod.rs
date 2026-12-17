@@ -7,7 +7,8 @@
 //! Which one a start takes ([`choose`]): `BIMCRAFT_RENDERER=software` or `gpu`, the user's own, never kept; else Settings >
 //! Performance > Drawing ([`Drawing`], in `settings.json`); else the processor when the last rung of the start's graphics
 //! ladder was reached (`startup.rs`: every backend failed); else the processor when every adapter wgpu lists draws in
-//! software ([`crate::pacing::software`]), or there is none; else the graphics card.
+//! software ([`crate::pacing::software`]), or there is none; else the processor when every hardware adapter is reached
+//! through wgpu's OpenGL backend alone (it draws the interface's letters wrongly); else the graphics card.
 
 pub mod raster;
 pub mod window;

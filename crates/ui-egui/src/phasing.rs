@@ -166,14 +166,14 @@ impl BimApp {
         let what = category(e.category(), false);
         let Some(held) = e.params() else {
             let text = tf("{} holds no parameters, so it has no phase to demolish", &[&what]);
-            self.status = crate::Status { text, error: true };
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
             return;
         };
         let Some(phase) = self.graphics_now().resolved(&m).phase.clone().or_else(|| m.phases.last().cloned()) else { return };
         let own = held.get(phasing::DEMOLISHED).and_then(Value::as_str);
         if own.is_none() && phasing::value(&m, e, phasing::DEMOLISHED) == Some(phase.as_str()) {
             let text = tf("{} follows its wall, which comes down in {}: take the wall back instead", &[&what, &phase]);
-            self.status = crate::Status { text, error: false };
+            self.status = crate::Status { text, error: false, folders: Vec::new() };
             return;
         }
         let down = if own == Some(phase.as_str()) { Value::Null } else { json!(phase) };
@@ -259,7 +259,7 @@ impl BimApp {
             json!({"name": name, "new": "overridden", "existing": "overridden", "demolished": "overridden", "temporary": "overridden"});
         let commands = [("phase_filter", make), ("graphics", json!({"view": view, "phase": phase, "phase_filter": name}))];
         if let Err(text) = self.exec_batch("Visibility/Graphics", &commands) {
-            self.status = crate::Status { text, error: true };
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
         }
     }
 

@@ -232,7 +232,7 @@ impl BimApp {
     pub(crate) fn family_temp(&mut self, asked: Asked) {
         let Some(ed) = self.active_family_mut() else { return };
         if let Err(why) = ed.temp(asked) {
-            self.status = Status { text: t(why).into(), error: true };
+            self.status = Status { text: t(why).into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -267,7 +267,7 @@ impl BimApp {
         if let Some(asked) = asked
             && let Err(why) = ed.temp(asked)
         {
-            self.status = Status { text: t(why).into(), error: true };
+            self.status = Status { text: t(why).into(), error: true, folders: Vec::new() };
         }
         if ed.temporary().hides() {
             ui.add_space(8.0);
@@ -316,6 +316,15 @@ impl BimApp {
         if let Some(id) = action.as_deref().filter(|id| crate::shortcuts::is_snap_override(id)) {
             return self.execute_action(ctx, id);
         }
+        if let Some(mode) = super::cutting::CutTool::shortcut(&self.typed)
+            && let Some(ed) = self.active_family_mut()
+        {
+            self.status = match ed.cutting_tool(mode) {
+                Ok(()) => crate::Status::default(),
+                Err(text) => crate::Status { text, error: true, folders: Vec::new() },
+            };
+            return true;
+        }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
@@ -343,6 +352,14 @@ impl BimApp {
             } else {
                 ed.align_tool();
             }
+            return true;
+        }
+        // Paint (PT), as the project's, on a family that isn't adaptive; Remove Paint has no key, as in the project.
+        if self.typed == "PT"
+            && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)
+            && ed.paint_ready()
+        {
+            ed.paint_tool(false);
             return true;
         }
         // The view control bar's Zoom to Fit (ZF, ZE, ZA), in the view shown (`zoom.rs`).

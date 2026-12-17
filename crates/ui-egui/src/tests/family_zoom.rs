@@ -728,3 +728,72 @@ mod gpu {
         );
     }
 }
+
+const JAMB_AND_FLANGE: &str = r#"family {"name":"Jamb and flange","category":"window","parameters":[{"name":"Width","value":1200},{"name":"Height","value":1500}],"types":{"A":{}},"forms":[{"profile":[[440,-30],[560,-30],[560,30],[440,30]],"from":400,"to":1000},{"profile":[[420,240],[860,240],[860,280],[420,280]],"from":400,"to":1000}]}"#;
+
+#[test]
+fn visibility_changes_keep_the_frame_and_previous_restores_it_after_fitting() {
+    for zoomed in [false, true] {
+        let mut h = app(JAMB_AND_FLANGE);
+        h.set_size(vec2(1600.0, 1000.0));
+        h.state_mut().edit_family("Jamb and flange");
+        h.run();
+        view(&mut h, Some(Which::Elevation(Side::Front)));
+        let detail = |h: &Harness<BimApp>| [on_screen(h, [750., 0., 700.]), on_screen(h, [850., 0., 700.])];
+        let initial = detail(&h);
+        if zoomed {
+            let at = on_screen(&h, [620., 0., 700.]);
+            region(&mut h, at - vec2(130., 100.), at + vec2(130., 100.));
+        }
+        let before = detail(&h);
+        assert!(editor(&h).views.pane.unwrap().contains(before[0]));
+        super::family_selection::command(&mut h, "Visibility/Graphics");
+        pick(&mut h, Role::CheckBox, "Walls");
+        press(&mut h, "OK");
+        same(detail(&h), before, "the flange stays in place when the wall is hidden");
+        bar(&mut h, FIT);
+        let fitted = detail(&h);
+        assert!(fitted[0].distance(fitted[1]) > initial[0].distance(initial[1]) + 1., "the smaller visible family fits more closely");
+        bar(&mut h, PREVIOUS);
+        same(detail(&h), before, "Previous restores the original position and scale");
+        super::family_selection::command(&mut h, "Visibility/Graphics");
+        pick(&mut h, Role::CheckBox, "Walls");
+        press(&mut h, "OK");
+        same(detail(&h), before, "revealing the wall keeps the frame too");
+    }
+}
+
+#[test]
+fn repeating_fit_after_resize_leaves_previous_zoom_available() {
+    let mut h = open();
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    bar(&mut h, OUT);
+    bar(&mut h, FIT);
+    h.set_size(vec2(1200., 800.));
+    h.run();
+    let resized = look(&h);
+    bar(&mut h, FIT);
+    same(look(&h), resized, "the repeated fit leaves both points in place");
+    bar(&mut h, PREVIOUS);
+    let previous = look(&h);
+    assert!(previous[0].distance(previous[1]) + 1.5 < resized[0].distance(resized[1]), "one Previous returns to the zoomed-out view");
+}
+
+#[test]
+fn fitting_after_temporary_isolation_uses_the_visible_forms_and_preserves_previous() {
+    let mut h = app(JAMB_AND_FLANGE);
+    h.set_size(vec2(1600.0, 1200.0));
+    h.state_mut().edit_family("Jamb and flange");
+    h.run();
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    let before = look(&h);
+    press(&mut h, "2. Extrusion");
+    shortcut(&mut h, "HI");
+    assert!(editor(&h).temporary().hides());
+    same(look(&h), before, "isolation leaves the frame in place");
+    bar(&mut h, FIT);
+    let fitted = look(&h);
+    assert!(fitted[0].distance(fitted[1]) > before[0].distance(before[1]) + 1., "the isolated form fits without the host wall");
+    bar(&mut h, PREVIOUS);
+    same(look(&h), before, "Previous restores the frame from before the fit");
+}

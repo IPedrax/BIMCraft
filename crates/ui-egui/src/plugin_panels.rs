@@ -575,7 +575,7 @@ impl BimApp {
     /// must have finished: one call runs at a time.
     fn start_panel_call(&mut self, name: &str, function: &str, params: Map<String, Value>, row: Option<String>, refresh: Option<String>) {
         if self.plugin_job.is_some() {
-            self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true };
+            self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
@@ -713,7 +713,7 @@ impl BimApp {
                             state.running = false;
                             state.error = Some(why.clone());
                         }
-                        self.status = crate::Status { text: why, error: true };
+                        self.status = crate::Status { text: why, error: true, folders: Vec::new() };
                     }
                 }
             }
@@ -736,7 +736,7 @@ impl BimApp {
                     state.running = false;
                     state.error = Some(why.clone());
                 }
-                self.status = crate::Status { text: why, error: true };
+                self.status = crate::Status { text: why, error: true, folders: Vec::new() };
             }
         }
     }
@@ -782,7 +782,8 @@ impl BimApp {
                 Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
                 Err(why) => {
                     self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why.clone());
-                    self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
+                    self.status =
+                        crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true, folders: Vec::new() };
                 }
             }
         }

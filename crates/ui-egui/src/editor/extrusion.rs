@@ -308,7 +308,7 @@ impl BimApp {
             if let Err(e) =
                 ed.through(&base, i, "family", |name, guid| json!({"name": name, "form": {"guid": guid, "void": v, "cuts": null}}))
             {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
         }
     }

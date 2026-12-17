@@ -675,6 +675,7 @@ dependencies = [
  "softbuffer",
  "sys-locale",
  "tempfile",
+ "unicode-general-category",
  "wat",
 ]
 

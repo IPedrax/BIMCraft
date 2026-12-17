@@ -492,6 +492,53 @@ fn delete_script_puts_the_file_in_the_trash_and_says_so() {
 }
 
 #[test]
+fn changing_the_scripts_folder_links_the_scripts_folder() {
+    let (mut h, _dir, store) = with_folder(BOX);
+    h.state_mut().adopt_scripts_folder(store.clone());
+    h.run();
+    let folder = store.scripts_dir();
+    let status = h.state().status.clone();
+    assert!(!status.error);
+    assert_eq!(status.text, format!("Scripts are now kept in {}", folder.display()));
+    assert_eq!(status.folders, vec![folder.clone()]);
+    crate::platform::clear_opened_folders();
+    click_status_text(&mut h, &folder.display().to_string());
+    assert_eq!(crate::platform::opened_folders(), vec![folder]);
+}
+
+#[test]
+fn the_folders_open_button_opens_the_scripts_folder() {
+    let (mut h, _dir, store) = with_folder(BOX);
+    crate::platform::clear_opened_folders();
+    press(&mut h, "PyAddins");
+    press(&mut h, "Folder");
+    press(&mut h, "Open Folder");
+    assert_eq!(crate::platform::opened_folders(), vec![store.dir.clone()]);
+}
+
+#[test]
+fn an_open_folder_error_names_the_folder_as_a_link_and_repeats_as_an_error() {
+    let (mut h, dir, _store) = with_folder(BOX);
+    let missing = dir.path().join("not_a_folder");
+    std::fs::write(&missing, b"a file, not a folder").unwrap();
+    h.state_mut().use_pyaddins(Store::with_trash_dir(missing.clone(), dir.path().join("trash")));
+    press(&mut h, "PyAddins");
+    press(&mut h, "Folder");
+    press(&mut h, "Open Folder");
+    let status = h.state().status.clone();
+    assert!(status.error);
+    assert_eq!(status.text, format!("{} is not a folder", missing.display()));
+    assert_eq!(status.folders, vec![missing.clone()]);
+    crate::platform::clear_opened_folders();
+    click_status_text(&mut h, &missing.display().to_string());
+    let status = h.state().status.clone();
+    assert!(status.error);
+    assert_eq!(status.text, format!("Could not open the folder: {} is not a folder", missing.display()));
+    assert!(status.folders.is_empty());
+    assert!(crate::platform::opened_folders().is_empty());
+}
+
+#[test]
 fn the_python_dialog_sets_an_editor_and_offers_the_skill_for_agents() {
     let (mut h, _dir, store) = with_folder(BOX);
     press(&mut h, "PyAddins");

@@ -388,7 +388,11 @@ impl BimApp {
         if self.plugin_job.is_none() && !pending.is_empty() {
             self.plugins.refresh();
             self.place_plugins();
-            self.status = crate::Status { text: tf("{} plugin update(s) installed.", &[&pending.len().to_string()]), error: false };
+            self.status = crate::Status {
+                text: tf("{} plugin update(s) installed.", &[&pending.len().to_string()]),
+                error: false,
+                folders: Vec::new(),
+            };
         }
         if self.plugins_job.is_some() {
             ctx.request_repaint();
@@ -480,13 +484,13 @@ impl BimApp {
     fn refresh_plugins(&mut self) {
         self.plugins.refresh();
         self.place_plugins();
-        self.status = crate::Status { text: t("The plugin folder was read again.").to_string(), error: false };
+        self.status = crate::Status { text: t("The plugin folder was read again.").to_string(), error: false, folders: Vec::new() };
     }
 
     fn switch_plugin(&mut self, id: &str, enabled: bool) {
         match self.plugins.set_enabled(id, enabled) {
             Ok(()) => self.place_plugins(),
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -506,9 +510,10 @@ impl BimApp {
                         (_, false) => t("The plugin may no longer use files.").to_string(),
                     },
                     error: false,
+                    folders: Vec::new(),
                 };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -517,12 +522,16 @@ impl BimApp {
     fn check_plugin_update(&mut self, id: &str) {
         match self.plugins.check_update(id, true) {
             Ok(check) if check.available == check.current => {
-                self.status = crate::Status { text: format!("{} is current ({}).", check.current, id), error: false };
+                self.status = crate::Status { text: format!("{} is current ({}).", check.current, id), error: false, folders: Vec::new() };
             }
             Ok(check) => {
-                self.status = crate::Status { text: format!("{} {} is available for {}.", id, check.available, check.host), error: false };
+                self.status = crate::Status {
+                    text: format!("{} {} is available for {}.", id, check.available, check.host),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -530,12 +539,12 @@ impl BimApp {
     /// user's own check first; the startup check alone doesn't offer the install.
     fn ask_install(&mut self, id: &str) {
         if !self.plugins.manual_check_ready(id) {
-            self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true };
+            self.status = crate::Status { text: t("Check for an update first.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         match self.plugins.review_update(id) {
             Ok(shown) => self.plugin_update_prompt = Some(shown),
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -544,9 +553,9 @@ impl BimApp {
             Ok(installed) => {
                 self.plugins.refresh();
                 self.place_plugins();
-                self.status = crate::Status { text: format!("{} installed.", installed.installed), error: false };
+                self.status = crate::Status { text: format!("{} installed.", installed.installed), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -555,9 +564,9 @@ impl BimApp {
             Ok(installed) => {
                 self.plugins.refresh();
                 self.place_plugins();
-                self.status = crate::Status { text: format!("{} restored.", installed.installed), error: false };
+                self.status = crate::Status { text: format!("{} restored.", installed.installed), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -565,7 +574,7 @@ impl BimApp {
         let mut settings = self.plugins.update_settings();
         change(&mut settings);
         if let Err(e) = self.plugins.set_update_settings(settings) {
-            self.status = crate::Status { text: e, error: true };
+            self.status = crate::Status { text: e, error: true, folders: Vec::new() };
         }
     }
 
@@ -634,8 +643,8 @@ impl BimApp {
         if clear {
             self.plugin_data_prompt = None;
             self.status = match self.plugins.clear_plugin_data(&id) {
-                Ok(()) => crate::Status { text: t("The plugin's data was cleared.").to_string(), error: false },
-                Err(e) => crate::Status { text: e, error: true },
+                Ok(()) => crate::Status { text: t("The plugin's data was cleared.").to_string(), error: false, folders: Vec::new() },
+                Err(e) => crate::Status { text: e, error: true, folders: Vec::new() },
             };
             return;
         }
@@ -766,7 +775,7 @@ impl BimApp {
         if let Some(field) = self.missing_path(id) {
             if let Some(name) = self.plugin_without_files(id) {
                 let text = self.file_access_ask(&name);
-                self.status = crate::Status { text, error: true };
+                self.status = crate::Status { text, error: true, folders: Vec::new() };
                 return;
             }
             let dialog = rfd::AsyncFileDialog::new().set_title(label.clone());
@@ -1094,7 +1103,7 @@ impl BimApp {
         if let Some(name) = origin {
             if self.plugin_job.is_some() {
                 self.plugin_dialog = Some(dialog);
-                self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true };
+                self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true, folders: Vec::new() };
                 return;
             }
             self.run_panel_row(name, &choice.function, &choice.row, choice.params);
@@ -1219,7 +1228,8 @@ impl BimApp {
                         }
                     }
                     // The commands read the saved settings when they run: no re-registration, no palettes rebuilt.
-                    self.status = crate::Status { text: t("The plugin's settings were saved.").to_string(), error: false };
+                    self.status =
+                        crate::Status { text: t("The plugin's settings were saved.").to_string(), error: false, folders: Vec::new() };
                 }
                 Err(e) => {
                     dialog.error = Some(e);
