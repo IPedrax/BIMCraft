@@ -63,6 +63,8 @@ impl BimApp {
         let height = (at[2] - base.base_z(w)).round();
         let side = if exterior { SweepFace::Exterior } else { SweepFace::Interior };
         let sweep = WallSweep {
+            id: 0,
+            guid: Default::default(),
             profile: profile.clone(),
             type_name: type_name.clone(),
             face: side,
@@ -136,12 +138,12 @@ impl BimApp {
         let all = sweeps::profiles(&self.session.model);
         let now = self.sweep_profile();
         let l = ui.label(t("Profile:"));
-        let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f}: {ty}"));
+        let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f} : {ty}"));
         let c = ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(160.0).show_ui(ui, |ui| {
             for (f, types) in &all {
                 for ty in types {
                     let on = now.as_ref().is_some_and(|(a, b)| a == f && b == ty);
-                    if ui.selectable_label(on, format!("{f}: {ty}")).clicked() {
+                    if ui.selectable_label(on, format!("{f} : {ty}")).clicked() {
                         self.sweep_pick = Some((f.clone(), ty.clone()));
                     }
                 }

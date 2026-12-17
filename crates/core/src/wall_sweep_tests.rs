@@ -223,6 +223,8 @@ fn a_free_end_returns_into_the_wall_mitred_on_itself_and_stays_within_its_end() 
     // What the tool shows before the click is what the click makes.
     assert_eq!(crate::walls::sweeps::profiles(&s.model), [("Band".to_string(), vec!["Large".to_string(), "Small".to_string()])]);
     let ghost = crate::walls::sweeps::WallSweep {
+        id: 0,
+        guid: Default::default(),
         profile: "Band".into(),
         type_name: "Small".into(),
         face: crate::walls::sweeps::SweepFace::Exterior,
@@ -399,7 +401,7 @@ fn a_vertical_sweep_runs_up_the_face_from_base_to_top_where_it_stands_along_the_
     let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
     let t = face(&s.model, w);
     let r = run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1000}));
-    assert_eq!(r["sweep"], 0);
+    assert_eq!(r["sweeps"], json!([0]));
     let all = sweeps(&s.model, w).concat();
     // The band's 100 out from the face and 200 the wall's way, 3000 tall.
     assert!((volume(&all) - 100.0 * 200.0 * 3000.0).abs() < 1.0, "{}", volume(&all));
@@ -455,6 +457,173 @@ fn a_sweep_names_a_profile_family_of_the_project_and_one_of_its_types() {
     assert!(s.execute("family", &json!({"name": "Band", "types": {"Large": null}})).is_ok());
 }
 
+/// One straight wall west to east, 5000 long and 3000 high (its exterior north), and the "Band" profile.
+fn one_wall() -> (Session, Id) {
+    let mut s = Session::new();
+    band(&mut s);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    (s, w)
+}
+
+/// All of wall `w`'s sweeps' triangles' corners.
+fn corners(m: &Model, w: Id) -> Vec<P3> {
+    sweeps(m, w).concat().into_iter().flatten().collect()
+}
+
+#[test]
+fn end_offsets_that_leave_a_sweep_no_length_are_refused() {
+    let (mut s, w) = one_wall();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000}));
+    let e = err(&mut s, "wall_sweep_extent", json!({"wall": w, "sweep": 0, "start_offset": 3000, "end_offset": 2500}));
+    assert!(e.contains("start_offset") && e.contains("end_offset"), "{e}");
+    run(&mut s, "wall_sweep_extent", json!({"wall": w, "sweep": 0, "start_offset": 3000, "end_offset": 1500}));
+}
+
+#[test]
+fn a_rays_pick_never_takes_a_wall_behind_where_it_starts() {
+    let mut s = Session::new();
+    // Looking south from y 1000: one wall 500 behind the eye, one 500 in front of where the ray's 1000 mm end is.
+    run(&mut s, "wall", json!({"points": [[0, 1500], [5000, 1500]], "height": 3000}));
+    let front = run(&mut s, "wall", json!({"points": [[0, -500], [5000, -500]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 1000.0, 1200.0], [2000.0, 0.0, 1200.0]);
+    assert_eq!(hit.map(|h| h.0), Some(front));
+}
+
+#[test]
+fn a_vertical_sweep_stops_at_a_door_and_goes_on_over_it() {
+    use crate::model::Element;
+    let (mut s, w) = one_wall();
+    let door = run(&mut s, "door", json!({"wall": w, "offset": 2000}))["id"].as_u64().unwrap();
+    let hole = {
+        let m = &s.model;
+        let (Some(e @ (Element::Door(o) | Element::Window(o))), Some(wall)) = (m.elements.get(door), m.wall(w)) else { panic!() };
+        crate::walls::hole(m, wall, e, o).unwrap()
+    };
+    // Standing where the door is, it stands only over the door's head.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1900}));
+    let all = corners(&s.model, w);
+    assert!(!all.is_empty());
+    assert!(all.iter().all(|p| p[2] >= hole.top - 1e-6), "nothing below the head at {}", hole.top);
+    // Clear of it, base to top.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 500}));
+    assert!(corners(&s.model, w).iter().any(|p| p[2].abs() < 1e-6));
+}
+
+#[test]
+fn a_sweep_follows_a_walls_edited_profile() {
+    let (mut s, w) = one_wall();
+    // The wall steps down to 1500 over its east half.
+    run(&mut s, "modify", json!({"id": w, "profile": [[[0, 0], [5000, 0], [5000, 1500], [2500, 1500], [2500, 3000], [0, 3000]]]}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 2500}));
+    let all = corners(&s.model, w);
+    assert!(!all.is_empty());
+    assert!(all.iter().all(|p| p[0] <= 2500.0 + 1e-6), "nothing over the low half");
+    // Low enough, it runs the whole length; vertical, it stops at the low half's top.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 500}));
+    assert!(corners(&s.model, w).iter().any(|p| p[0] >= 5000.0 - 1e-6));
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 1}));
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 4000}));
+    let top = corners(&s.model, w).iter().map(|p| p[2]).fold(f64::MIN, f64::max);
+    assert!((top - 1500.0).abs() < 1e-6, "{top}");
+}
+
+#[test]
+fn a_curtain_wall_and_an_empty_profile_are_refused() {
+    let (mut s, w) = one_wall();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "CW", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000]}}}),
+    );
+    let cw = run(&mut s, "wall", json!({"points": [[0, 3000], [5000, 3000]], "height": 3000, "type": "CW"}))["ids"][0].as_u64().unwrap();
+    assert!(err(&mut s, "wall_sweep", json!({"walls": [cw], "profile": "Band", "type": "Small", "height": 1000})).contains("curtain"));
+    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 9000.0, 1200.0], [2000.0, 8000.0, 1200.0]).is_some_and(|h| h.0 == w));
+    run(&mut s, "family", json!({"name": "Empty", "category": "profile", "types": {"A": {}}}));
+    let e = err(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Empty", "type": "A", "height": 1000}));
+    assert!(e.contains("Empty"), "{e}");
+}
+
+#[test]
+fn a_sweep_cut_back_from_a_corner_leaves_its_neighbour_free_to_end_or_return() {
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0], ids[1]], "profile": "Band", "type": "Small", "height": 1000}));
+    let t = face(&s.model, ids[0]);
+    // The north wall's sweep pulled back 500 from the north-west corner, its start.
+    run(&mut s, "wall_sweep_extent", json!({"wall": ids[1], "sweep": 0, "start_offset": 500}));
+    let west = sweeps(&s.model, ids[0]).concat();
+    assert!(!west.iter().flatten().any(|q| q[1] > 4000.0 + t + 1e-6), "the west sweep ends square, mitred to nothing");
+    let ends = crate::walls::sweep_ends::ends(&s.model, ids[0]);
+    assert!(ends.iter().all(|e| e.free), "both its ends free");
+}
+
+#[test]
+fn flipping_splitting_scaling_and_mirroring_a_wall_keep_its_sweeps_where_they_were() {
+    let (mut s, w) = one_wall();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1000}));
+    run(
+        &mut s,
+        "wall_sweep",
+        json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000, "start_offset": 300, "returns": {"start": true}}),
+    );
+    let before = corners(&s.model, w);
+    let bounds = |c: &[P3]| {
+        let f =
+            |k: usize, lo: bool| c.iter().map(|p| p[k]).fold(if lo { f64::MAX } else { f64::MIN }, if lo { f64::min } else { f64::max });
+        [f(0, true), f(0, false), f(1, true), f(1, false), f(2, true), f(2, false)]
+    };
+    let close = |a: [f64; 6], b: [f64; 6]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
+    // Flipped: the same sweeps on the same face, at the same places.
+    run(&mut s, "flip", json!({"ids": [w]}));
+    assert!(close(bounds(&corners(&s.model, w)), bounds(&before)), "{:?} {:?}", bounds(&corners(&s.model, w)), bounds(&before));
+    run(&mut s, "flip", json!({"ids": [w]}));
+    // Mirrored about x = 2500: the image of what it was.
+    run(&mut s, "mirror", json!({"ids": [w], "axis": [[2500, -100], [2500, 100]]}));
+    let b = bounds(&before);
+    let image = [5000.0 - b[1], 5000.0 - b[0], b[2], b[3], b[4], b[5]];
+    assert!(close(bounds(&corners(&s.model, w)), image), "{:?} {:?}", bounds(&corners(&s.model, w)), image);
+    run(&mut s, "mirror", json!({"ids": [w], "axis": [[2500, -100], [2500, 100]]}));
+    // Split at 2000: the vertical sweep only on the first half, the band on both, its start's offset and return on the first.
+    let r = run(&mut s, "split", json!({"id": w, "at": [2000, 0]}));
+    let second = r["ids"][1].as_u64().unwrap() as Id;
+    let (a, b) = (&s.model.wall(w).unwrap().sweeps, &s.model.wall(second).unwrap().sweeps);
+    assert_eq!((a.iter().filter(|x| x.vertical).count(), b.iter().filter(|x| x.vertical).count()), (1, 0));
+    let band_a = a.iter().find(|x| !x.vertical).unwrap();
+    let band_b = b.iter().find(|x| !x.vertical).unwrap();
+    assert_eq!((band_a.start_offset, band_a.returns.start, band_a.returns.end), (300.0, true, false));
+    assert_eq!((band_b.start_offset, band_b.returns.start), (0.0, false));
+    assert!(band_a.guid != band_b.guid, "each half's band its own");
+    let mut joined = corners(&s.model, w);
+    joined.extend(corners(&s.model, second));
+    assert!(close(bounds(&joined), bounds(&before)));
+    // Scaled twice about the wall's start: the vertical sweep twice as far along it.
+    let (mut s, w) = one_wall();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1000}));
+    run(&mut s, "scale_elements", json!({"ids": [w], "about": [0, 0], "factor": 2}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[0].along, 2000.0);
+}
+
+#[test]
+fn each_sweep_has_its_own_id_and_guid_and_is_named_by_either() {
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 500}));
+    let r = run(&mut s, "wall_sweep", json!({"walls": [ids[0], ids[1]], "profile": "Band", "type": "Small", "height": 1000}));
+    assert_eq!(r["sweeps"], json!([1, 0]), "each wall's own index");
+    let sw = s.model.wall(ids[0]).unwrap().sweeps[1].clone();
+    assert!(!crate::ids::unset(&sw.id) && !sw.guid.is_nil());
+    let other = s.model.wall(ids[1]).unwrap().sweeps[0].clone();
+    assert!(sw.guid != other.guid && sw.id != other.id);
+    // Named by its GUID or its id: the band at 1000, not the one at 500.
+    run(&mut s, "wall_sweep_returns", json!({"wall": ids[0], "sweep": sw.guid.to_string(), "start": true}));
+    assert!(s.model.wall(ids[0]).unwrap().sweeps[1].returns.start);
+    run(&mut s, "wall_sweep_remove", json!({"wall": ids[0], "sweep": sw.id}));
+    let left = &s.model.wall(ids[0]).unwrap().sweeps;
+    assert_eq!((left.len(), left[0].height), (1, 500.0));
+    // Kept through a save.
+    let (back, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(back.wall(ids[1]).unwrap().sweeps[0].guid, other.guid);
+}
+
 /// For the hostile-parameters sweep: a profile family and two walls joined at a corner in `base`, and payloads that sweep,
 /// mitre and take off sweeps with what they can't be.
 pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
@@ -492,5 +661,10 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("wall_sweep_remove", json!({"wall": a, "sweep": 1e300})),
         ("wall_sweep_remove", json!({"wall": b, "sweep": -1})),
         ("wall_sweep_remove", json!({"wall": 100000, "sweep": f64::NAN})),
+        ("wall_sweep_remove", json!({"wall": a, "sweep": "00000000-0000-0000-0000-000000000000"})),
+        ("wall_sweep_returns", json!({"wall": a, "sweep": "not a guid", "start": true})),
+        ("wall_sweep_extent", json!({"wall": b, "sweep": 999999, "end_offset": 10})),
+        ("wall_sweep_extent", json!({"wall": a, "sweep": {"id": 1}, "end_offset": 10})),
+        ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "start_offset": 2000, "end_offset": 2000})),
     ]
 }

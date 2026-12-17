@@ -115,15 +115,24 @@ the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end); i
 end at the wall's own end mitres. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
-shortened wall's end, rather than refusing the edit.
+shortened wall's end, rather than refusing the edit; a door's or window's hole across its width stops it at the head and
+the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
+(`profile::spans_at_height`, the uncovered stretches gaps as openings are), and a vertical one where the outline covers it
+up the wall (`profile::heights_at`). An end mitres only with a sweep that reaches the corner: one cut back from it, or
+stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
+with its own id and GUID, so a command names it by its index in `sweeps`, its id or its GUID. A wall's edits carry its
+sweeps: Flip keeps each on its face, as far from the same end; Mirror makes the image of them; Split gives each part what
+stands on it (the cut a join, so neither part is cut back or returns there); Scale moves vertical sweeps and offsets as
+far along.
 The run is built by `forms::sweep_run`, its ends' x mitred along the
 bisector of the two runs' right-hand normals. The 3D view draws each as a mesh of the wall's in its material's colour (else
 the wall's), also on a wall another program drew (its imported shape stays the wall's: `imported::key` leaves sweeps
 out), never split by the wall's layers (its pieces carry `visibility::SWEEP`, which `layers_of` leaves whole), and sections
 cut it as any mesh. A floor plan draws one the cut plane crosses as its cut outline in the cut pen
 (`plan_cut_outlines`), and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
-stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a profile
-that isn't a profile family of the project or a type it hasn't, a material the library hasn't, numbers past the model and
+stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a curtain wall's (as in
+Revit), a profile that isn't a profile family of the project, a type it hasn't or one with no outline, offsets that leave a
+sweep no length, a material the library hasn't, numbers past the model and
 more than `MAX_SWEEPS`. A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. Left out: returns chosen jamb by jamb, a toggle to run a sweep on across openings, reveals, sweeps on curved and
 slanted walls, IFC (they go out with nothing of their own yet) and schedules. In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
@@ -139,7 +148,9 @@ Options (Straight Cut or Return, and the Angle), marks the free end of the sweep
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
 none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
 goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
-`wall_sweep_extent`, shortening or lengthening it, its return going with it.
+`wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
+it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
+a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`).
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,

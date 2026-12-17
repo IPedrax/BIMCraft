@@ -4815,6 +4815,11 @@ impl BimApp {
             self.delete_curtain_part(id, at);
             return;
         }
+        // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
+        if let Some((wall, sweep)) = self.sweep_sel.take() {
+            self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            return;
+        }
         // With one framing member picked, it's left out, and never the wall.
         if self.framing_member.is_some() {
             self.exclude_framing_member();

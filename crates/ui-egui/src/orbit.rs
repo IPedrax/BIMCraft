@@ -2342,7 +2342,7 @@ impl BimApp {
         if response.drag_stopped()
             && let (Some(g), Some(to)) = (o.sweep_edit.grip.take(), o.sweep_edit.held.take())
         {
-            sweep_extent = Some(g.command(to));
+            sweep_extent = g.command(to);
         }
         o.sweep_edit.hot_grip = (o.sweep_edit.grip.is_none() && o.handle.is_none() && o.drag.is_none())
             .then(|| hover.and_then(|at| sweep_grip_at(&cam, at)))
