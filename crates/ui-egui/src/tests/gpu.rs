@@ -205,9 +205,10 @@ fn a_view_being_made_keeps_the_last_picture_quietly_then_faded_with_its_bar_and_
     let mut h = app(BOX);
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().orbit.waiting, None);
-    // An edit, its scene being made.
+    // The view to be fitted again on the worker, as Home does a camera view's (an edit's scene no longer waits: the scene
+    // before is drawn meanwhile, `live_edit3d.rs`).
     h.state_mut().orbit.hold_build = true;
-    h.state_mut().run("wall", json!({"points": [[0, 9000], [3000, 9000]]}));
+    h.state_mut().orbit.camera = None;
     // Not `run`: the step (0.25 s) makes the quiet wait's repaint (200 ms) immediate, so `run` would go on until 200 ms of
     // real time had passed, which 32 frames on a fast machine don't take.
     h.run_steps(2);

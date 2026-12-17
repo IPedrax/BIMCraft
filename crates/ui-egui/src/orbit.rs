@@ -1262,11 +1262,9 @@ impl Orbit {
                     card: needs_mesh,
                     fit: self.camera.is_none(),
                 };
+                // An edit: the scene before, its mesh and its picker stay drawn, turned and picked until the worker brings the
+                // scene up to date (`install`). On a big model that takes seconds, which the view isn't held for.
                 if !current {
-                    self.last = self.scene.take().or_else(|| self.last.take());
-                    self.mesh = None;
-                    self.picker = None;
-                    self.shown = None;
                     self.fit_worker = None;
                     self.fit_target = None;
                     self.fit_requested = None;
@@ -1300,7 +1298,8 @@ impl Orbit {
                 }
             }
         }
-        self.camera.is_some() && self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model))
+        // The scene before an edit is drawn until the model's own comes.
+        self.camera.is_some() && self.scene.is_some()
     }
 
     /// What the worker made for a model, in place: its scene, its mesh if it made one, and its fitted camera if the view has none.
@@ -1323,8 +1322,16 @@ impl Orbit {
                 return;
             }
         };
-        if let Some(mesh) = done.mesh {
-            self.mesh = Some((Arc::clone(&done.model), mesh));
+        match done.mesh {
+            Some(mesh) => self.mesh = Some((Arc::clone(&done.model), mesh)),
+            // The mesh of the scene before, kept while this one was made, is of another model.
+            None if !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &done.model)) => self.mesh = None,
+            None => {}
+        }
+        // The picture and its picker were of the scene before: drawn again from this one.
+        if !self.scene.as_ref().is_some_and(|(_, s)| Arc::ptr_eq(s, &scene)) {
+            self.picker = None;
+            self.shown = None;
         }
         self.extent = scene.bounds();
         self.scene_generation = self.scene_generation.wrapping_add(1);
@@ -2146,7 +2153,8 @@ impl BimApp {
             o.camera = installed_camera;
         }
         o.keep_for_a_new_box(&model);
-        if !o.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &model))
+        // The card keeps the mesh of the scene before an edit, which is drawn until the model's own is made.
+        if o.scene.is_none()
             && let Some(gpu) = &mut self.card.gpu
         {
             gpu.forget_mesh();
@@ -2446,7 +2454,9 @@ impl BimApp {
         // A box let go: what it picks, as the picture is now.
         let boxed_ids = selected_box
             .filter(|_| sketch_z.is_none() && self.roof_edge_edit.is_none())
-            .map(|(from, to)| scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model)));
+            .map(|(from, to)| scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model)))
+            // The scene before an edit may hold what the edit removed.
+            .map(|ids| ids.into_iter().filter(|id| model.elements.contains_key(*id)).collect::<Vec<_>>());
         // On the card when the user asked for it and it can draw what the view shows; else on the processor.
         let mesh = match o.card_mesh(ui.ctx(), &mut self.card, card_ready) {
             OnCard::Loading => {
@@ -2475,7 +2485,10 @@ impl BimApp {
             // picture shows there stands in front of it.
             let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
                 .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
-            edge.map(|(id, _)| Hit { id, face: "" }).or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
+            edge.map(|(id, _)| Hit { id, face: "" })
+                .or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
+                // The scene before an edit is drawn while the model's own is made: what the edit removed isn't picked.
+                .filter(|hit| model.elements.contains_key(hit.id))
         };
         // The view's dimensions, as the core draws them through this camera: over the picture, whichever painter drew it, and
         // picked where they are drawn.
