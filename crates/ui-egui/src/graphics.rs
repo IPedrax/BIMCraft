@@ -305,36 +305,97 @@ impl BimApp {
         self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
     }
 
-    /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
+    /// The selected group instances, and the other selected elements views draw.
+    pub(crate) fn graphic_selection(&self, m: &Model) -> (Vec<Id>, Vec<Id>) {
+        let (mut groups, mut elements) = (Vec::new(), Vec::new());
+        for &id in &self.selection {
+            let Some(e) = m.elements.get(id) else { continue };
+            if bimcraft_core::groups::instance(e).is_some() {
+                groups.push(id);
+            } else if bimcraft_core::graphics::draws(m, e) {
+                elements.push(id);
+            }
+        }
+        (groups, elements)
+    }
+
+    /// Whether group `id` is hidden as a whole in the active view's graphics `g`.
+    fn group_hidden(&self, m: &Model, g: &Graphics, id: Id) -> bool {
+        let Some(inst) = m.elements.get(id).and_then(bimcraft_core::groups::instance) else { return false };
+        if inst.kind == bimcraft_core::groups::Kind::Detail && self.active_view_id().is_none_or(|v| m.guid(v) != inst.on) {
+            return false;
+        }
+        let members = bimcraft_core::groups::drawn_members(m, id);
+        !members.is_empty() && members.iter().all(|member| g.elements.get(&m.guid(*member)).is_some_and(|o| o.hidden))
+    }
+
+    /// Hide in View: the selected elements or groups, or with `category`, all the selected elements' categories (and the
+    /// categories of a selected group's members).
     pub(crate) fn hide_selection(&mut self, category: bool) {
         let m = Arc::clone(&self.session.model);
-        let (Some(view), picked) = (self.graphic_view(), self.drawn_selection(&m)) else {
+        let Some(view) = self.graphic_view() else {
             self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
             return;
         };
-        if picked.is_empty() {
+        let (groups, elements) = self.graphic_selection(&m);
+        if groups.is_empty() && elements.is_empty() {
             return;
         }
         let mut p = json!({"view": view});
         if category {
-            let cats: BTreeSet<&str> =
-                picked.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+            let mut cats: BTreeSet<&str> =
+                elements.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+            for &group in &groups {
+                for member in bimcraft_core::groups::members(&m, group) {
+                    if let Some(e) = m.elements.get(member) {
+                        cats.insert(bimcraft_core::graphics::category_of(&m, e));
+                    }
+                }
+            }
+            if cats.is_empty() {
+                return;
+            }
             p["hide"] = json!(cats);
         } else {
-            p["hide_elements"] = json!(picked);
+            if !groups.is_empty() {
+                p["hide_groups"] = json!(groups);
+            }
+            if !elements.is_empty() {
+                p["hide_elements"] = json!(elements);
+            }
         }
         if self.run("graphics", p).is_some() {
             self.selection.clear();
         }
     }
 
-    /// What of the selection the active view hides: the elements hidden one by one, and the categories hidden whole. Only
-    /// Reveal Hidden Elements lets anything hidden be picked, so this is what Unhide Element and Unhide Category offer.
-    pub(crate) fn hidden_selection(&self) -> (Vec<Id>, Vec<&'static str>) {
+    /// What of the selection the active view hides: elements hidden one by one, groups hidden as a whole, and categories
+    /// hidden whole. Only Reveal Hidden Elements lets anything hidden be picked, so this is what Unhide Element and Unhide
+    /// Category offer.
+    pub(crate) fn hidden_selection(&self) -> (Vec<Id>, Vec<Id>, Vec<&'static str>) {
         let (m, g) = (&self.session.model, self.graphics_shown());
-        let (mut elements, mut categories) = (Vec::new(), BTreeSet::new());
+        let (mut elements, mut groups, mut categories) = (Vec::new(), Vec::new(), BTreeSet::new());
         for (id, e) in self.selection.iter().filter_map(|id| Some((*id, m.elements.get(id)?))) {
-            if g.elements.get(&m.guid(id)).is_some_and(|o| o.hidden) {
+            if bimcraft_core::groups::instance(e).is_some() {
+                if self.group_hidden(m, &g, id) && !groups.contains(&id) {
+                    groups.push(id);
+                }
+                for member in bimcraft_core::groups::members(m, id) {
+                    if let Some(me) = m.elements.get(member)
+                        && let Some(by) = g.hidden_by(bimcraft_core::graphics::category_of(m, me))
+                    {
+                        categories.insert(by);
+                    }
+                }
+                continue;
+            }
+            if let Some(group) = bimcraft_core::groups::group_of(m, id)
+                && self.group_hidden(m, &g, group)
+            {
+                if !groups.contains(&group) {
+                    groups.push(group);
+                }
+            } else if g.elements.get(&m.guid(id)).is_some_and(|o| o.hidden) {
                 elements.push(id);
             }
             // A luminaire is hidden with Lighting, or with Components, which an older project may say of all of them.
@@ -342,19 +403,27 @@ impl BimApp {
                 categories.insert(by);
             }
         }
-        (elements, categories.into_iter().collect())
+        (elements, groups, categories.into_iter().collect())
     }
 
     /// Unhide Element (EU) and Unhide Category (VU): what the selection hides in the view comes back. It stays selected.
     pub(crate) fn unhide_selection(&mut self, category: bool) {
         let Some(view) = self.graphic_view() else { return };
-        let (elements, categories) = self.hidden_selection();
-        if if category { categories.is_empty() } else { elements.is_empty() } {
+        let (elements, groups, categories) = self.hidden_selection();
+        if if category { categories.is_empty() } else { elements.is_empty() && groups.is_empty() } {
             let text = t("Nothing selected is hidden in this view. Reveal Hidden Elements (RH) draws what is, to select it.");
             self.status = Status { text: text.to_string(), error: false };
             return;
         }
-        let p = if category { json!({"view": view, "show": categories}) } else { json!({"view": view, "show_elements": elements}) };
+        let mut p = if category { json!({"view": view, "show": categories}) } else { json!({"view": view}) };
+        if !category {
+            if !groups.is_empty() {
+                p["show_groups"] = json!(groups);
+            }
+            if !elements.is_empty() {
+                p["show_elements"] = json!(elements);
+            }
+        }
         self.run("graphics", p);
     }
 

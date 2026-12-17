@@ -3934,7 +3934,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Visibility/Graphics"),
         &[],
         "{view?: a level's, section's or elevation's name or id, or {3D} (the lowest level's plan unless given), hide?: [category, \
-         …], show?: […], hide_elements?: [id, …], show_elements?: […], categories?: {category: override | null, …}, elements?: \
+         …], show?: […], hide_elements?: [id, …], show_elements?: […], hide_groups?: [group, …], show_groups?: [group, …], \
+         categories?: {category: override | null, …}, elements?: \
          {id: override | null, …}, filters?: [{filter, hidden?, projection?, cut?, halftone?, transparency?, scan?}, …], phase?: name \
          | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
@@ -3943,6 +3944,10 @@ pub static ALL: &[Command] = &[
          location's angle to true north, never the model), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
+         `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
+         clearing their hidden override while keeping their other overrides; a detail group is accepted only in the view \
+         that holds it, while a model group is hidden independently in each view. The reply's `hidden_groups` lists the \
+         groups all of whose drawable members in that view are hidden by element override. \
          In a 3D view rooms are hidden unless shown (`show: [rooms]`), every new 3D view so; shown, each is a \
          see-through solid. Subcategories are hidden and shown as categories are, and go with their category: under rooms, `roomreference` (the \
          cross at each room's point, hidden unless shown, as Revit's Rooms > Reference) and `roomseparator` (room separation \
@@ -7876,10 +7881,40 @@ fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
         Some(e) if !graphics::draws(m, e) => {
-            Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
+            if crate::groups::instance(e).is_some() {
+                Err(bad(c, format!("element {} is a {}; hide it with `hide_groups`", m.shown(id), e.category())))
+            } else {
+                Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
+            }
         }
         Some(_) => Ok(m.guid(id)),
     }
+}
+
+/// A list of group instance ids, as `key` gives them: each must be a group, and a detail group only in the view `view`
+/// that holds it.
+fn drawn_groups(c: &str, m: &Model, p: &Value, key: &str, view: Option<Id>) -> Result<Vec<Id>, String> {
+    let list = match p.get(key) {
+        v if absent(v) => return Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
+        Some(v) => return Err(bad(c, format!("`{key}` is a list of group ids, not {v}"))),
+        None => return Ok(Vec::new()),
+    };
+    list.iter()
+        .map(|v| {
+            let g = serde_json::from_value::<Guid>(v.clone()).map_err(|_| bad(c, format!("`{key}`: {v} is not an element id or GUID")))?;
+            let id = m.elements.id(g).ok_or_else(|| bad(c, format!("no element {g}")))?;
+            let Some(e) = m.elements.get(id) else { return Err(bad(c, format!("no element {id}"))) };
+            let Some(inst) = crate::groups::instance(e) else {
+                return Err(bad(c, format!("element {id} is a {}, not a group", e.category())));
+            };
+            if inst.kind == crate::groups::Kind::Detail && view.is_none_or(|v| m.guid(v) != inst.on) {
+                let placed = m.elements.id(inst.on).map(|vid| view_title(m, vid)).unwrap_or_else(|| "no view".into());
+                return Err(bad(c, format!("detail group {id} is placed in view {placed}; hide it there")));
+            }
+            Ok(id)
+        })
+        .collect()
 }
 
 /// `over` merged into what `key` of `from` holds, as JSON Merge Patch does: the override that comes
@@ -7893,9 +7928,9 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// The changes `p` asks of graphics `g`, made: hiding and showing categories and elements,
 /// overrides, filters and the template to follow. Whether it changed any. A template's are its
 /// categories' and its filters' alone.
-fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool) -> Result<(), String> {
+fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own = ["hide_elements", "show_elements", "elements", "layers", "orientation"];
+    let views_own = ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -7959,15 +7994,31 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
         g.categories.retain(|_, o| !o.is_empty());
     }
-    for id in drawn_elements(c, m, p, "hide_elements")? {
+    let hide_elements = drawn_elements(c, m, p, "hide_elements")?;
+    let show_elements = drawn_elements(c, m, p, "show_elements")?;
+    let hide_groups = drawn_groups(c, m, p, "hide_groups", view)?;
+    let show_groups = drawn_groups(c, m, p, "show_groups", view)?;
+    for id in hide_elements {
         g.elements.entry(id).or_default().hidden = true;
     }
-    for id in drawn_elements(c, m, p, "show_elements")? {
+    for group in hide_groups {
+        for member in crate::groups::drawn_members(m, group) {
+            g.elements.entry(m.guid(member)).or_default().hidden = true;
+        }
+    }
+    for id in show_elements {
         if let Some(o) = g.elements.get_mut(&id) {
             o.hidden = false;
         }
-        g.elements.retain(|_, o| !o.is_empty());
     }
+    for group in show_groups {
+        for member in crate::groups::drawn_members(m, group) {
+            if let Some(o) = g.elements.get_mut(&m.guid(member)) {
+                o.hidden = false;
+            }
+        }
+    }
+    g.elements.retain(|_, o| !o.is_empty());
     match p.get("categories") {
         v if absent(v) => {}
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
@@ -8104,6 +8155,23 @@ fn graphics_reply(g: &Graphics) -> Value {
     })
 }
 
+/// Group instances hidden as a whole in `view`'s graphics `g`: those with at least one member the view draws, and all
+/// such members hidden by element override. A detail group belongs only to its own view.
+fn hidden_groups(m: &Model, g: &Graphics, view: Option<Id>) -> Vec<Id> {
+    let view = view.map(|v| m.guid(v));
+    crate::groups::instances(m)
+        .into_iter()
+        .filter(|&id| {
+            let Some(inst) = m.elements.get(id).and_then(crate::groups::instance) else { return false };
+            if inst.kind == crate::groups::Kind::Detail && view != Some(inst.on) {
+                return false;
+            }
+            let members = crate::groups::drawn_members(m, id);
+            !members.is_empty() && members.iter().all(|member| g.elements.get(&m.guid(*member)).is_some_and(|o| o.hidden))
+        })
+        .collect()
+}
+
 fn view_graphics(s: &mut Session, p: &Value) -> R {
     let c = "graphics";
     let is_3d = matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
@@ -8117,7 +8185,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
         None => Graphics::default(),
     };
     let mut g = was.clone();
-    edit_graphics(c, m, p, &mut g, false)?;
+    edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
         && let Some(v) = view
     {
@@ -8142,6 +8210,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["name"] = json!(view.and_then(|v| m.view_name(v)).unwrap_or("{3D}"));
     // Elements by their ids, as the command takes them.
     reply["hidden_elements"] = json!(g.elements.iter().filter(|(_, o)| o.hidden).filter_map(|(g, _)| m.elements.id(g)).collect::<Vec<_>>());
+    reply["hidden_groups"] = json!(hidden_groups(m, &g, view));
     reply["elements"] = json!(g.elements.iter().filter_map(|(g, o)| Some((m.elements.id(g)?.to_string(), o))).collect::<BTreeMap<_, _>>());
     reply["template"] = json!(g.template);
     reply["controlled"] = json!(controlled);
@@ -8734,6 +8803,8 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "reset",
         "hide_elements",
         "show_elements",
+        "hide_groups",
+        "show_groups",
         "elements",
         "phase",
         "phase_filter",
@@ -8830,7 +8901,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         }
         None => {}
     }
-    edit_graphics(c, m, p, &mut t.graphics, true)?;
+    edit_graphics(c, m, p, &mut t.graphics, true, None)?;
     if let Some(scale) = scale_param(c, p)? {
         t.graphics.scale = Some(scale);
     }

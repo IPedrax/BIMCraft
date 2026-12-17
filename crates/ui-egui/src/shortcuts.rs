@@ -2972,7 +2972,8 @@ impl BimApp {
             "Reset Temporary Hide/Isolate" => self.temp_reset(),
             "Reveal Hidden Elements" => self.temp_reveal(),
             "Unhide Elements" => {
-                if self.hidden_selection().0.is_empty() {
+                let (elements, groups, _) = self.hidden_selection();
+                if elements.is_empty() && groups.is_empty() {
                     self.open_graphics(graphics::ELEMENTS_TAB);
                 } else {
                     self.unhide_selection(false);
