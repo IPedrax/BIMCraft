@@ -104,7 +104,7 @@ impl BimApp {
             let dry = self.session.script_dry_run(text)?;
             let lines = self.exec_script(text)?.len();
             let done = tf("Ran {} lines as one undo step. {}", &[&lines.to_string(), &summary(&dry)]);
-            self.status = Status { text: done.clone(), error: false };
+            self.status = Status { text: done.clone(), error: false, folders: Vec::new() };
             return Ok((done, false));
         }
         self.made_in();
@@ -115,7 +115,7 @@ impl BimApp {
             self.note_recent(path);
         }
         let done = run_said(&report);
-        self.status = Status { text: done.clone(), error: false };
+        self.status = Status { text: done.clone(), error: false, folders: Vec::new() };
         Ok((done, report.replaced))
     }
 

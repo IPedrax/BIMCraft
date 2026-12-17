@@ -388,7 +388,7 @@ impl BimApp {
         });
         if let Err(e) = done {
             d.error = Some(e.clone());
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
             return false;
         }
         self.status = Status::default();

@@ -62,6 +62,7 @@ impl BimApp {
             self.status = Status {
                 text: tf("Adaptive point {} placed: click point {} of {}.", &[&done.to_string(), &(done + 1).to_string(), &n.to_string()]),
                 error: false,
+                folders: Vec::new(),
             };
             return;
         }

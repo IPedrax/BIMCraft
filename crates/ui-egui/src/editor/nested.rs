@@ -410,7 +410,7 @@ impl BimApp {
             Some((name, true)) => ed.open_nested = Some(name),
             Some((name, false)) => {
                 if let Err(text) = ed.delete_nested_family(&name) {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
             }
             None => {}
@@ -449,7 +449,7 @@ impl BimApp {
         }
         match read_family_file(path) {
             Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc }),
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 }

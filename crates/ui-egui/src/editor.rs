@@ -2015,7 +2015,7 @@ impl BimApp {
                 self.open_family_document(editor, Some(path.to_path_buf()));
                 self.status = Status::default();
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -2220,7 +2220,7 @@ impl BimApp {
                     if let Some(path) = in_place {
                         match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                             Ok(_) => ed.saved_as(saved),
-                            Err(text) => self.status = Status { text, error: true },
+                            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
                         }
                     } else if save {
                         let dialog = rfd::AsyncFileDialog::new()
@@ -2233,7 +2233,7 @@ impl BimApp {
                                 Some(stem) if stem != name => match draft.execute("family", &json!({"name": name, "rename": stem})) {
                                     Ok(_) => stem,
                                     Err(text) => {
-                                        app.status = Status { text, error: true };
+                                        app.status = Status { text, error: true, folders: Vec::new() };
                                         return;
                                     }
                                 },
@@ -2243,7 +2243,7 @@ impl BimApp {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
                                 // tab is active, and Save writes to this file from now on; closed, the file is all there is.
                                 Ok(_) => app.family_saved_to(doc, saved, path),
-                                Err(text) => app.status = Status { text, error: true },
+                                Err(text) => app.status = Status { text, error: true, folders: Vec::new() },
                             }
                         });
                     } else {
@@ -2251,7 +2251,7 @@ impl BimApp {
                         match draft.execute("favorite", &p) {
                             Ok(_) => {
                                 ed.saved_as(saved);
-                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false }
+                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false, folders: Vec::new() }
                             }
                             Err(e) => ed.problem = Some(e),
                         }

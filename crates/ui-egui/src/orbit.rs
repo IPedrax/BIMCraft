@@ -1836,7 +1836,7 @@ impl BimApp {
     /// Paint (PT): the face clicked of element `id` takes the material in the Options Bar, or with `remove` loses its paint.
     pub(crate) fn paint_face(&mut self, id: bimcraft_core::model::Id, face: Option<&'static str>, remove: bool) {
         let Some(face) = face else {
-            self.status = Status { text: crate::lang::t("there's no face to paint there").into(), error: true };
+            self.status = Status { text: crate::lang::t("there's no face to paint there").into(), error: true, folders: Vec::new() };
             return;
         };
         let material = match (remove, self.painting()) {
@@ -1905,6 +1905,7 @@ impl BimApp {
                     self.status = Status {
                         text: t("Annotation symbols go on a sheet or a flat view: open one from the Project Browser.").into(),
                         error: true,
+                        folders: Vec::new(),
                     };
                 } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
@@ -1925,7 +1926,11 @@ impl BimApp {
             (&[a, b], _) => {
                 let (p, q) = bimcraft_core::dims3d::ends([a, b]);
                 let Some(on) = bimcraft_core::dims3d::line_through(cam, p, q, at) else {
-                    self.status = Status { text: t("The view runs along the dimension: turn it to place its line.").into(), error: true };
+                    self.status = Status {
+                        text: t("The view runs along the dimension: turn it to place its line.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                     self.orbit.dim3 = picks;
                     return;
                 };
@@ -1935,11 +1940,15 @@ impl BimApp {
                 }
                 if let Some(made) = self.run("dimension_3d", params) {
                     let long = self.session.model.with_unit(made["length"].as_f64().unwrap_or(0.0));
-                    self.status = Status { text: tf("Aligned dimension: {}", &[&long]), error: false };
+                    self.status = Status { text: tf("Aligned dimension: {}", &[&long]), error: false, folders: Vec::new() };
                 }
             }
             (_, None) => {
-                self.status = Status { text: t("Pick a corner, an edge or a face of the model to dimension.").into(), error: true };
+                self.status = Status {
+                    text: t("Pick a corner, an edge or a face of the model to dimension.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
                 self.orbit.dim3 = picks;
             }
             (_, Some(r)) => {
@@ -2015,7 +2024,7 @@ impl BimApp {
             // and mouse changes are grouped into one frame.
             drag.update(&camera, px(now), click_modifiers(ui).shift);
             self.status = match drag.model() {
-                Err(reason) => Status { text: reason.clone(), error: true },
+                Err(reason) => Status { text: reason.clone(), error: true, folders: Vec::new() },
                 Ok(_) => Status::default(),
             };
             if ui.input(|i| i.pointer.primary_released()) {
@@ -2152,7 +2161,7 @@ impl BimApp {
             return;
         }
         if let Some(error) = o.prepare_fit(ui.ctx(), &model) {
-            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true };
+            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
         }
         // A model needing more memory than the machine has free is shown whole all the same: the view says so, plainly.
         if let Some(heavy) = o.heavy {
@@ -2658,7 +2667,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             }
         }
         if cycling && tabbed && !self.canvas.chain_active && (finished_parts || !curtain_tabbed && !railing_tabbed && !member_tabbed) {
@@ -3225,13 +3234,16 @@ impl BimApp {
             Some(_) if on_face => match face_target.flatten() {
                 Some((id, face, at)) => self.place_component_on_face(id, face, at),
                 None => {
-                    self.status =
-                        Status { text: t("Pick a face of a wall, a floor, a ceiling or a roof to place it on.").into(), error: true }
+                    self.status = Status {
+                        text: t("Pick a face of a wall, a floor, a ceiling or a roof to place it on.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    }
                 }
             },
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
-                None => self.status = Status { text: self.needs_face(), error: true },
+                None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
             },
             Some(_) if dimming || measuring || specifying || pasting => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
@@ -3244,8 +3256,11 @@ impl BimApp {
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             None => {}
         }
@@ -3255,7 +3270,11 @@ impl BimApp {
         match paste_click {
             Some(Some(q)) => self.paste_at3(q),
             Some(None) => {
-                self.status = Status { text: t("click on the work plane, where the view doesn't run along it").into(), error: true }
+                self.status = Status {
+                    text: t("click on the work plane, where the view doesn't run along it").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             None => {}
         }
@@ -3278,7 +3297,10 @@ impl BimApp {
                     o.chain.push(r.at);
                 }
             }
-            Some(None) => self.status = Status { text: t("Pick a corner, an edge or a face of the model to measure.").into(), error: true },
+            Some(None) => {
+                self.status =
+                    Status { text: t("Pick a corner, an edge or a face of the model to measure.").into(), error: true, folders: Vec::new() }
+            }
             None => {}
         }
         // The selection box being dragged, and what one let go picks.
@@ -3373,7 +3395,7 @@ impl BimApp {
                 }
                 (Tool::AddPoint, Some(q)) => self.shape_add_point(q),
                 (Tool::AddSplitLine(_), Some(q)) => self.shape_split(q),
-                _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true },
+                _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true, folders: Vec::new() },
             }
         }
         if let (Some(drag), Some(cam)) = (&self.orbit.placement_drag, self.orbit.camera) {

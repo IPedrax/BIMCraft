@@ -265,7 +265,7 @@ impl BimApp {
     /// Visibility/Graphics for the active view, on a tab.
     pub(crate) fn open_graphics(&mut self, tab: usize) {
         let Some(view) = self.graphic_view() else {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return;
         };
         let own = self.graphics_now();
@@ -334,7 +334,7 @@ impl BimApp {
     pub(crate) fn hide_selection(&mut self, category: bool) {
         let m = Arc::clone(&self.session.model);
         let Some(view) = self.graphic_view() else {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return;
         };
         let (groups, elements) = self.graphic_selection(&m);
@@ -412,7 +412,7 @@ impl BimApp {
         let (elements, groups, categories) = self.hidden_selection();
         if if category { categories.is_empty() } else { elements.is_empty() && groups.is_empty() } {
             let text = t("Nothing selected is hidden in this view. Reveal Hidden Elements (RH) draws what is, to select it.");
-            self.status = Status { text: text.to_string(), error: false };
+            self.status = Status { text: text.to_string(), error: false, folders: Vec::new() };
             return;
         }
         let mut p = if category { json!({"view": view, "show": categories}) } else { json!({"view": view}) };
@@ -708,9 +708,13 @@ impl BimApp {
                 ui.add_enabled_ui(note.is_none(), |ui| {
                     if let Some(typed) = self.field(ui, id, "scale", shown.scale_n(model.units).to_string(), label.id, "") {
                         match (typed.trim().is_empty(), model.units.parse_scale(&typed)) {
-                            (true, _) => self.status = Status { text: t("A view always has a scale").into(), error: true },
+                            (true, _) => {
+                                self.status = Status { text: t("A view always has a scale").into(), error: true, folders: Vec::new() }
+                            }
                             (_, Some(n)) => set = Some(("scale", json!({"view": view, "scale": n}))),
-                            _ => self.status = Status { text: tf("`{}` is not a scale", &[typed.trim()]), error: true },
+                            _ => {
+                                self.status = Status { text: tf("`{}` is not a scale", &[typed.trim()]), error: true, folders: Vec::new() }
+                            }
                         }
                     }
                 });

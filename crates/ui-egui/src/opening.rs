@@ -69,7 +69,7 @@ impl BimApp {
     pub(crate) fn read_in_background(&mut self, path: &Path, then: Then) -> bool {
         let file = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if let Some(job) = &self.opening {
-            self.status = Status { text: tf("{} is still being read.", &[&job.file]), error: true };
+            self.status = Status { text: tf("{} is still being read.", &[&job.file]), error: true, folders: Vec::new() };
             return false;
         }
         let progress = Arc::new(Progress::new());
@@ -114,7 +114,7 @@ impl BimApp {
         answer: Receiver<Answer>,
     ) -> bool {
         if let Err(e) = spawned {
-            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true };
+            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true, folders: Vec::new() };
             return false;
         }
         self.opening = Some(Opening { then, path: path.to_path_buf(), file, progress, answer, since: Instant::now() });
@@ -161,13 +161,17 @@ impl BimApp {
                 self.session.ready = None;
             }
             (Err(e), _) if e.ends_with(CANCELLED) => {
-                self.status = Status { text: tf("Reading {} was cancelled; the project stays as it was.", &[&file]), error: false };
+                self.status = Status {
+                    text: tf("Reading {} was cancelled; the project stays as it was.", &[&file]),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
             (Err(e), Then::Open { .. }) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.open_failed(&path);
             }
-            (Err(e), _) => self.status = Status { text: tf("Couldn't read {}: {}", &[&file, &e]), error: true },
+            (Err(e), _) => self.status = Status { text: tf("Couldn't read {}: {}", &[&file, &e]), error: true, folders: Vec::new() },
         }
     }
 

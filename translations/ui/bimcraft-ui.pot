@@ -32133,3 +32133,7 @@ msgstr ""
 #: crates/ui-egui/src/tabcolors.rs:128
 msgid "value"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8478
+msgid "Could not open the folder: {}"
+msgstr ""

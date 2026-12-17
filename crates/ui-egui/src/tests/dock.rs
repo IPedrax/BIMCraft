@@ -628,13 +628,13 @@ fn the_error_note_stays_above_the_split_windows() {
     let views = h.state().views_rect;
     drag_view(&mut h, two, pos2(views.left() + 8.0, views.center().y));
     // A note is up, and the window beside the tabs is clicked: it comes to the top of its own order.
-    h.state_mut().status = crate::Status { text: "note".into(), error: false };
+    h.state_mut().status = crate::Status { text: "note".into(), error: false, folders: Vec::new() };
     h.run();
     let (_, window) = cells(&h).into_iter().find(|(s, _)| *s == two).expect("the snapped window");
     click_at(&mut h, window.min + vec2(80.0, 13.0));
     assert_eq!(h.state().sheet, two);
     // An error replaces the note: its box must come up over the view windows, in the workspace's corner.
-    h.state_mut().status = crate::Status { text: "boom".into(), error: true };
+    h.state_mut().status = crate::Status { text: "boom".into(), error: true, folders: Vec::new() };
     h.run();
     let top = h.ctx.memory(|m| m.areas().top_layer_id(egui::Order::Middle)).expect("the note's layer");
     assert_eq!(top.id, egui::Id::new("warning"));

@@ -284,6 +284,51 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
     h.run();
 }
 
+/// The status box's message laid out as its popup draws it, with its link spans.
+fn status_layout(h: &Harness<BimApp>, status: &crate::Status) -> (std::sync::Arc<egui::Galley>, Vec<crate::status::LinkSpan>) {
+    let spans = crate::status::link_spans(&status.text, &status.folders);
+    let style = h.ctx.style_of(h.ctx.theme());
+    let font = egui::TextStyle::Body.resolve(&style);
+    let job = crate::status::layout_job(&status.text, &spans, font, style.visuals.text_color(), crate::style::pal().accent_ink, 380.0);
+    let galley = h.ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    (galley, spans)
+}
+
+/// A screen point in the middle of the glyph at byte `byte` of the status box's message.
+fn status_glyph_pos(h: &Harness<BimApp>, byte: usize) -> Pos2 {
+    let status = h.state().status.clone();
+    let (galley, _) = status_layout(h, &status);
+    let rect = h.get_by_label(&status.text).rect();
+    assert!(
+        (galley.size().x - rect.width()).abs() < 1.0 && (galley.size().y - rect.height()).abs() < 1.0,
+        "the laid-out status {:?} is not the drawn box {:?}",
+        galley.size(),
+        rect.size()
+    );
+    let glyph = crate::status::glyph_rect(&galley, byte).expect("a glyph in the status message");
+    rect.min + glyph.center().to_vec2()
+}
+
+/// Clicks the glyph at byte `byte` of the status box's message.
+fn click_status_byte(h: &mut Harness<BimApp>, byte: usize) {
+    let at = status_glyph_pos(h, byte);
+    click_at(h, at);
+}
+
+/// Clicks the first glyph of `needle` in the status box's message.
+fn click_status_text(h: &mut Harness<BimApp>, needle: &str) {
+    let at = h.state().status.text.find(needle).expect("the status message names it");
+    click_status_byte(h, at);
+}
+
+/// What the window put on the system clipboard this frame, if anything.
+fn copied_text(h: &Harness<BimApp>) -> Option<String> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(text) => Some(text.clone()),
+        _ => None,
+    })
+}
+
 /// Two primary clicks at a point on screen in one frame: a double click. Callers age earlier clicks first, or they make this
 /// pair the third and fourth of a run and egui sees neither as a double click. The events go into one frame directly:
 /// `event` queues each one for a frame of its own, and at a 0.25 s step the two clicks would be 0.5 s apart, past egui's
@@ -2055,7 +2100,7 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
     // A plan has no visual style: the letters say so, and the 3D view keeps its own.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "HL");
     assert!(h.state().status.error);
     assert_eq!(style(&h), VisualStyle::Wireframe);
@@ -6166,7 +6211,7 @@ fn a_temporary_hide_the_views_template_forbids_is_dropped_and_says_why() {
     shortcut(&mut h, "HH");
     assert!(!plan_shows(&mut h, walls[0]) && h.state().temporary().is_some());
     // And so is revealing what the view hides, and applying an element's hide to it: no category in either.
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "RH");
     assert!(!plan_shows(&mut h, walls[0]), "revealing shows what the view hides for good, and the wall is hidden for now");
     assert!(!h.state().status.error && lit(&h, "Reveal Hidden Elements"), "{}", h.state().status.text);
@@ -6260,7 +6305,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     let (walls, sheet) = (ids(&h, "wall"), ids(&h, "sheet")[0]);
     // Nothing selected: each says so, and nothing is hidden, least of all by an isolate of nothing.
     for letters in ["HH", "HC", "HI", "IC"] {
-        h.state_mut().status = crate::Status { text: String::new(), error: false };
+        h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
         shortcut(&mut h, letters);
         assert!(h.state().status.error && h.state().temporary().is_none(), "{letters}");
         assert!(walls.iter().all(|w| plan_shows(&mut h, *w)), "{letters}");
@@ -6278,7 +6323,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     // A plan draws walls, not sheets: what it doesn't draw isn't there to hide.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     h.state_mut().selection = vec![sheet];
     shortcut(&mut h, "HI");
     assert!(h.state().temporary().is_none() && h.state().status.error, "a sheet isn't drawn in a plan");
@@ -7556,6 +7601,7 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod status_links;
 mod steel;
 mod templates;
 mod themes;

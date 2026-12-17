@@ -352,7 +352,7 @@ impl BimApp {
             return;
         }
         if self.selection.is_empty() {
-            self.status = Status { text: t("select what to copy first").into(), error: true };
+            self.status = Status { text: t("select what to copy first").into(), error: true, folders: Vec::new() };
             return;
         }
         let mut p = json!({"ids": self.selection});
@@ -378,6 +378,7 @@ impl BimApp {
                 }
             },
             error: false,
+            folders: Vec::new(),
         };
     }
 
@@ -398,7 +399,11 @@ impl BimApp {
         }
         // A family's copy, made since: the clipboard's last copy isn't the project's, so its older one isn't pasted.
         if text.as_deref().is_some_and(bimcraft_core::family::clipboard::is_family_clipboard) {
-            self.status = Status { text: t("The clipboard holds a family's copy: paste it in a family tab.").into(), error: true };
+            self.status = Status {
+                text: t("The clipboard holds a family's copy: paste it in a family tab.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let text: Option<Arc<str>> = match text {
@@ -406,13 +411,17 @@ impl BimApp {
             _ => self.clip_text.clone(),
         };
         let Some(text) = text else {
-            self.status = Status { text: t("the clipboard holds nothing to paste: copy elements first (Ctrl+C)").into(), error: true };
+            self.status = Status {
+                text: t("the clipboard holds nothing to paste: copy elements first (Ctrl+C)").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let read = match clip::read(&text) {
             Ok(c) => c,
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 return;
             }
         };
@@ -426,7 +435,7 @@ impl BimApp {
                 } else {
                     t("Click where the pasted elements go. Esc cancels.")
                 };
-                self.status = Status { text: text.into(), error: false };
+                self.status = Status { text: text.into(), error: false, folders: Vec::new() };
             }
             PasteMode::Where3D if self.paste_fits(PasteMode::Manual) => self.paste_where = Some(pasting),
             PasteMode::Manual | PasteMode::Where3D | PasteMode::SamePlace => self.paste_with(&pasting, json!({"mode": "same_place"})),
@@ -434,7 +443,8 @@ impl BimApp {
             PasteMode::PickedLevel => {
                 self.pasting = Some(pasting);
                 self.set_tool(Tool::PickLevel);
-                self.status = Status { text: t("Click a level the pasted elements go onto. Esc cancels.").into(), error: false };
+                self.status =
+                    Status { text: t("Click a level the pasted elements go onto. Esc cancels.").into(), error: false, folders: Vec::new() };
             }
             PasteMode::SelectedLevels => {
                 let m = &self.session.model;
@@ -491,10 +501,11 @@ impl BimApp {
         let left: Vec<String> =
             reply["left_out"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
         self.status = match left.first() {
-            None => Status { text: tf("Pasted {} elements.", &[&ids.len().to_string()]), error: false },
+            None => Status { text: tf("Pasted {} elements.", &[&ids.len().to_string()]), error: false, folders: Vec::new() },
             Some(why) => Status {
                 text: tf("Pasted {} elements; {} left out: {}", &[&ids.len().to_string(), &left.len().to_string(), why]),
                 error: true,
+                folders: Vec::new(),
             },
         };
         self.selection = ids;
@@ -558,7 +569,11 @@ impl BimApp {
         } else if by_hand {
             self.pasting = Some(pasting);
             self.set_tool(Tool::Paste);
-            self.status = Status { text: t("Click on the work plane where the pasted elements go. Esc cancels.").into(), error: false };
+            self.status = Status {
+                text: t("Click on the work plane where the pasted elements go. Esc cancels.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -569,7 +584,7 @@ impl BimApp {
             return;
         };
         if self.session.model.level(level).is_none() {
-            self.status = Status { text: t("click a level line").into(), error: true };
+            self.status = Status { text: t("click a level line").into(), error: true, folders: Vec::new() };
             return;
         }
         self.paste_with(&pasting, json!({"mode": "picked_level", "level": level}));

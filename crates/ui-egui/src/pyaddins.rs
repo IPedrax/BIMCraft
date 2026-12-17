@@ -311,7 +311,7 @@ impl BimApp {
                     self.status = Status::default();
                 }
             } else {
-                self.status = Status { text: unusable_warning(&unusable), error: true };
+                self.status = Status { text: unusable_warning(&unusable), error: true, folders: Vec::new() };
             }
         }
         let Some(mut running) = self.pyaddins.running.take() else { return };
@@ -349,17 +349,19 @@ impl BimApp {
         self.session.squash(&running.mark, "PyAddin");
         let script = running.script;
         self.status = match self.pyaddins.last.as_ref().and_then(|l| l.result.clone()) {
-            Some(Ok(Some(message))) => Status { text: format!("{script}: {message}"), error: false },
-            Some(Ok(None)) => Status { text: tf("{} ran.", &[&script]), error: false },
-            Some(Err(e)) => Status { text: format!("{script}: {}", e.lines().last().unwrap_or_default()), error: true },
-            None => Status { text: tf("{} was stopped.", &[&script]), error: false },
+            Some(Ok(Some(message))) => Status { text: format!("{script}: {message}"), error: false, folders: Vec::new() },
+            Some(Ok(None)) => Status { text: tf("{} ran.", &[&script]), error: false, folders: Vec::new() },
+            Some(Err(e)) => {
+                Status { text: format!("{script}: {}", e.lines().last().unwrap_or_default()), error: true, folders: Vec::new() }
+            }
+            None => Status { text: tf("{} was stopped.", &[&script]), error: false, folders: Vec::new() },
         };
     }
 
     /// Runs a script with `given` values (the rest take their defaults; a selection, what is selected).
     pub(crate) fn run_pyaddin(&mut self, ctx: &Context, script: &str, given: &Map<String, Value>) {
         if self.pyaddins.running.is_some() {
-            self.status = Status { text: t("A script is running: stop it first.").to_string(), error: true };
+            self.status = Status { text: t("A script is running: stop it first.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         let selection: Vec<u64> = self.selection.clone();
@@ -377,12 +379,12 @@ impl BimApp {
             Ok((run, values)) => {
                 self.pyaddins.last = Some(Last { script: script.to_string(), values, log: Vec::new(), result: None });
                 self.pyaddins.running = Some(Running { run, script: script.to_string(), mark: self.session.mark() });
-                self.status = Status { text: tf("Running {}…", &[script]), error: false };
+                self.status = Status { text: tf("Running {}…", &[script]), error: false, folders: Vec::new() };
             }
             Err(e) => {
                 self.pyaddins.last =
                     Some(Last { script: script.to_string(), values: Map::new(), log: Vec::new(), result: Some(Err(e.clone())) });
-                self.status = Status { text: format!("{script}: {e}"), error: true };
+                self.status = Status { text: format!("{script}: {e}"), error: true, folders: Vec::new() };
             }
         }
     }
@@ -406,7 +408,7 @@ impl BimApp {
         self.pyaddins.described.clear();
         self.pyaddins.reload();
         let counts = [self.pyaddins.scripts.len().to_string(), self.pyaddins.buttons.len().to_string()];
-        self.status = Status { text: tf("{} scripts, {} buttons.", &[&counts[0], &counts[1]]), error: false };
+        self.status = Status { text: tf("{} scripts, {} buttons.", &[&counts[0], &counts[1]]), error: false, folders: Vec::new() };
     }
 
     /// Run PyAddin Script: the script open in the Player, with its form's values; with none open, the Player, to open one.
@@ -423,7 +425,7 @@ impl BimApp {
     fn run_form(&mut self, ctx: &Context, name: &str) {
         match self.form_values(name) {
             Ok(given) => self.run_pyaddin(ctx, name, &given),
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -625,7 +627,7 @@ impl BimApp {
                         && let Some(store) = &self.pyaddins.store
                         && let Err(e) = store.edit(name)
                     {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                     let label = if running { t("Stop") } else { t("Run") };
                     if play(ui, running, label).clicked() {
@@ -825,9 +827,9 @@ impl BimApp {
     /// Opens the folder where the scripts are, so one can be added, renamed or removed by hand.
     fn open_scripts_folder(&mut self) {
         if let Some(dir) = self.pyaddins.store.as_ref().map(|s| s.dir.clone())
-            && let Err(e) = bimcraft_pyaddins::folder::show(&dir)
+            && let Err(e) = crate::platform::open_folder(&dir)
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() }.with_folder(dir);
         }
     }
 
@@ -835,17 +837,24 @@ impl BimApp {
     /// the folder.
     fn set_scripts_folder(&mut self, dir: Option<PathBuf>) {
         if let Err(e) = bimcraft_pyaddins::store::set_chosen_dir(dir.as_deref()) {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
             return;
         }
         let Some(store) = Store::default_store() else {
             self.status = Status {
                 text: t("There is no PyAddins folder: BIMCraft found no home folder to keep scripts in.").to_string(),
                 error: true,
+                folders: Vec::new(),
             };
             return;
         };
-        let shown = store.scripts_dir().display().to_string();
+        self.adopt_scripts_folder(store);
+    }
+
+    /// Makes `store` the window's PyAddins folder, forgets what belonged to the old one, and says where the scripts are kept.
+    pub(crate) fn adopt_scripts_folder(&mut self, store: Store) {
+        let folder = store.scripts_dir();
+        let shown = folder.display().to_string();
         // What was open, typed or read belongs to the old folder.
         self.pyaddins.open = None;
         self.pyaddins.forms.clear();
@@ -853,7 +862,7 @@ impl BimApp {
         self.pyaddins.selected_button = None;
         self.pyaddins.python = None;
         self.use_pyaddins(store);
-        self.status = Status { text: tf("Scripts are now kept in {}", &[&shown]), error: false };
+        self.status = Status { text: tf("Scripts are now kept in {}", &[&shown]), error: false, folders: Vec::new() }.with_folder(folder);
     }
 
     /// Takes the button `label` off the ribbon: the ribbon's own menu and a script's Delete Button do the same, and say so
@@ -864,8 +873,8 @@ impl BimApp {
             None => Err("there is no PyAddins folder".to_string()),
         };
         self.status = match removed {
-            Ok(()) => Status { text: tf("`{}` is off the PyAddins tab.", &[label]), error: false },
-            Err(e) => Status { text: e, error: true },
+            Ok(()) => Status { text: tf("`{}` is off the PyAddins tab.", &[label]), error: false, folders: Vec::new() },
+            Err(e) => Status { text: e, error: true, folders: Vec::new() },
         };
         self.pyaddins.reload();
     }
@@ -929,11 +938,11 @@ impl BimApp {
                 });
                 let made = match made {
                     Ok(label) => {
-                        self.status = Status { text: tf("{} is on the PyAddins tab.", &[&label]), error: false };
+                        self.status = Status { text: tf("{} is on the PyAddins tab.", &[&label]), error: false, folders: Vec::new() };
                         Some(label)
                     }
                     Err(e) => {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                         None
                     }
                 };
@@ -961,12 +970,12 @@ impl BimApp {
             if ui.button(t("Edit")).on_hover_text(t("Open the script in your editor")).clicked()
                 && let Err(e) = store.edit(name)
             {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
             if ui.button(t("Delete Script")).on_hover_text(t("Move the script to the system Trash")).clicked() {
                 self.status = match store.delete(name) {
-                    Ok(()) => Status { text: tf("`{}` is in the Trash.", &[name]), error: false },
-                    Err(e) => Status { text: e, error: true },
+                    Ok(()) => Status { text: tf("`{}` is in the Trash.", &[name]), error: false, folders: Vec::new() },
+                    Err(e) => Status { text: e, error: true, folders: Vec::new() },
                 };
                 self.pyaddins.reload();
             }
@@ -1091,7 +1100,7 @@ impl BimApp {
                 if let Some(store) = &self.pyaddins.store
                     && let Err(e) = store.set_python(Some(&d.python)).and_then(|()| store.set_setting("editor", Some(&d.editor)))
                 {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
                 self.pyaddins.python = None;
                 self.pyaddins.described.clear();
@@ -1132,7 +1141,7 @@ impl BimApp {
                         self.docking.show(Palette::Scripts, true);
                         keep = false;
                     }
-                    Err(e) => self.status = Status { text: e, error: true },
+                    Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                 }
             }
             if keep {

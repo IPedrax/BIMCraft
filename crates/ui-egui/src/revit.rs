@@ -138,7 +138,7 @@ impl BimApp {
             let template = msg!(
                 "{}: this build of BIMCraft was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
             );
-            self.status = Status { text: tf(template, &[&file]), error: true };
+            self.status = Status { text: tf(template, &[&file]), error: true, folders: Vec::new() };
             return false;
         };
         if self.revit_job.is_some() {
@@ -152,7 +152,7 @@ impl BimApp {
             let _ = send.send(read);
         });
         if let Err(e) = spawned {
-            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true };
+            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true, folders: Vec::new() };
             return false;
         }
         self.revit_job = Some(Job { file, answer });
@@ -174,7 +174,7 @@ impl BimApp {
         let Some(Job { file, .. }) = self.revit_job.take() else { return };
         match answer {
             Ok(imported) => self.install_revit(&file, imported),
-            Err(e) => self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e]), error: true },
+            Err(e) => self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e]), error: true, folders: Vec::new() },
         }
     }
 
@@ -207,7 +207,11 @@ impl BimApp {
         self.install_new_project(s);
         self.revit_report = Some(report);
         let count = if elements == 1 { t("1 element").to_string() } else { tf("{} elements", &[&elements.to_string()]) };
-        self.status = Status { text: tf("Opened from {}: {}, {} left out.", &[&schema, &count, &left.to_string()]), error: false };
+        self.status = Status {
+            text: tf("Opened from {}: {}, {} left out.", &[&schema, &count, &left.to_string()]),
+            error: false,
+            folders: Vec::new(),
+        };
     }
 
     /// The box over the window while a Revit file is read: nothing under it can be touched while the read is under way.

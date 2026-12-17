@@ -99,6 +99,7 @@ mod panelsched;
 mod paper;
 mod parameters;
 mod phasing;
+mod platform;
 mod plugins;
 mod popup;
 mod presets;
@@ -137,6 +138,7 @@ pub mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod status;
 mod steel;
 mod stream;
 mod structure;
@@ -444,6 +446,20 @@ pub enum Tool {
 pub struct Status {
     pub text: String,
     pub error: bool,
+    /// Folder paths named in `text`: each occurrence is a link that opens the folder in the system file manager.
+    pub folders: Vec<PathBuf>,
+}
+
+impl Status {
+    /// Adds `folder` when its displayed path occurs in the message (one link per folder; text is unchanged).
+    pub(crate) fn with_folder(mut self, folder: impl Into<PathBuf>) -> Self {
+        let folder = folder.into();
+        let shown = folder.display().to_string();
+        if !shown.is_empty() && self.text.contains(&shown) && !self.folders.iter().any(|f| f == &folder) {
+            self.folders.push(folder);
+        }
+        self
+    }
 }
 
 /// A snap override typed as a shortcut, for the next point picked: Revit's SE, SM, SI, SC, SP and
@@ -2708,8 +2724,11 @@ impl BimApp {
     /// Run a command; when it fails, say why.
     fn run(&mut self, id: &str, params: Value) -> Option<Value> {
         if self.roof_edge_edit.is_some() && matches!(id, "undo" | "redo") {
-            self.status =
-                Status { text: t("Apply or cancel the pending roof pitch edits before using Undo or Redo.").into(), error: false };
+            self.status = Status {
+                text: t("Apply or cancel the pending roof pitch edits before using Undo or Redo.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
             return None;
         }
         match self.exec(id, &params) {
@@ -2720,7 +2739,7 @@ impl BimApp {
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
             Err(e) if self.group_conflict.is_some() && bimcraft_core::groups::is_conflict(&e) => None,
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 None
             }
         }
@@ -3320,7 +3339,7 @@ impl BimApp {
             && egui::DragAndDrop::payload::<crate::browser::DragSchedule>(ui.ctx()).is_some()
             && !self.views.iter().any(|s| matches!(s, Sheet::Paper(_)))
         {
-            self.status = Status { text: t("open a sheet to drop a schedule on it").into(), error: true };
+            self.status = Status { text: t("open a sheet to drop a schedule on it").into(), error: true, folders: Vec::new() };
         }
         if floating {
             self.view_control_bar(ui);
@@ -3339,7 +3358,7 @@ impl BimApp {
     pub(crate) fn toggle_alignment_guides(&mut self) {
         self.snaps.alignment_guides = !self.snaps.alignment_guides;
         let text = if self.snaps.alignment_guides { t("Alignment guides on") } else { t("Alignment guides off") };
-        self.status = Status { text: text.to_string(), error: false };
+        self.status = Status { text: text.to_string(), error: false, folders: Vec::new() };
     }
 
     /// Follow what the last command removed: the selection, views of levels that are gone, and
@@ -4019,7 +4038,7 @@ impl BimApp {
     /// Runs the action a shortcut names, saying so in the status bar when it has nothing to do here.
     fn run_shortcut(&mut self, ctx: &Context, action: &shortcuts::ActionId) {
         if !self.execute_action(ctx, action) {
-            self.status = Status { text: t("That shortcut has nothing to do here").to_string(), error: true };
+            self.status = Status { text: t("That shortcut has nothing to do here").to_string(), error: true, folders: Vec::new() };
         }
     }
 
@@ -4175,7 +4194,7 @@ impl BimApp {
             Some(Element::Elevation(_)) => Tool::Elevation,
             // Nothing, several, or a sheet's viewport: nothing to place one like.
             _ => {
-                self.status = Status { text: t("select one element to create one like it first").into(), error: true };
+                self.status = Status { text: t("select one element to create one like it first").into(), error: true, folders: Vec::new() };
                 return;
             }
         };
@@ -4197,7 +4216,7 @@ impl BimApp {
             .filter_map(|id| self.session.model.elements.get(*id))
             .any(|e| bimcraft_core::selection::instance_type(e).is_some())
         {
-            self.status = Status { text: t("select an element that has a type first").into(), error: true };
+            self.status = Status { text: t("select an element that has a type first").into(), error: true, folders: Vec::new() };
             return;
         }
         self.select_instances(json!({"ids": self.selection}), context::InstanceScope::View);
@@ -4222,12 +4241,12 @@ impl BimApp {
     /// to the others of its category.
     pub(crate) fn match_properties(&mut self) {
         let Some(&first) = self.selection.first() else {
-            self.status = Status { text: t("Select an element first to match its properties").into(), error: true };
+            self.status = Status { text: t("Select an element first to match its properties").into(), error: true, folders: Vec::new() };
             return;
         };
         let src = element_json(&self.session.model, first);
         let Some(typ) = src["type"].as_str().filter(|t| !t.is_empty()) else {
-            self.status = Status { text: t("The selected element has no type to match").into(), error: true };
+            self.status = Status { text: t("The selected element has no type to match").into(), error: true, folders: Vec::new() };
             return;
         };
         if self.selection.len() == 1 {
@@ -4240,11 +4259,15 @@ impl BimApp {
             self.status = Status {
                 text: tf("Match Properties: source type '{}' selected. Select target elements and press MA again.", &[typ]),
                 error: false,
+                folders: Vec::new(),
             };
         } else if let Some(r) = self.run("match_properties", json!({"from": first, "ids": &self.selection[1..]})) {
             let n = r["modified"].as_array().map_or(0, Vec::len);
-            self.status =
-                Status { text: tf("Matched properties: applied type '{}' to {} element(s)", &[typ, &n.to_string()]), error: false };
+            self.status = Status {
+                text: tf("Matched properties: applied type '{}' to {} element(s)", &[typ, &n.to_string()]),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -4284,7 +4307,7 @@ impl BimApp {
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.project_tab.clear();
         if tool == Tool::NorthArrow && self.plan_key().is_none() {
-            self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true };
+            self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true, folders: Vec::new() };
             return;
         }
         if tool != Tool::Modify {
@@ -4314,7 +4337,7 @@ impl BimApp {
         // Scale asks first whether there's anything here it takes, and then how.
         if let Tool::Scale(_) = tool {
             if let Some(why) = self.scale_refused() {
-                self.status = Status { text: why, error: true };
+                self.status = Status { text: why, error: true, folders: Vec::new() };
                 return;
             }
             tool = Tool::Scale(scale::Step::Choose);
@@ -4337,7 +4360,7 @@ impl BimApp {
                 | Tool::Linework
         );
         if edits && self.selection.is_empty() {
-            self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true };
+            self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true, folders: Vec::new() };
             return;
         }
         // On a sheet, Rotate turns its viewports and notes, not the model behind it.
@@ -4353,20 +4376,21 @@ impl BimApp {
                 _ => false,
             });
             if !ok {
-                self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true };
+                self.status =
+                    Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true, folders: Vec::new() };
                 return;
             }
         }
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
-            self.status = Status { text: t("select the walls or columns to attach first").into(), error: true };
+            self.status = Status { text: t("select the walls or columns to attach first").into(), error: true, folders: Vec::new() };
             return;
         }
         if matches!(tool, Tool::SlopeArrow(_)) && self.selected_floor().is_none() {
-            self.status = Status { text: t("select the floor to slope first").into(), error: true };
+            self.status = Status { text: t("select the floor to slope first").into(), error: true, folders: Vec::new() };
             return;
         }
         if matches!(tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_)) && self.selected_shapeable().is_none() {
-            self.status = Status { text: t("select the floor or flat roof to shape first").into(), error: true };
+            self.status = Status { text: t("select the floor or flat roof to shape first").into(), error: true, folders: Vec::new() };
             return;
         }
         // Modify Sub Elements starts with nothing of the shape picked, its Elevation blank until something is.
@@ -4655,7 +4679,7 @@ impl BimApp {
             steps.iter().map(|(id, next)| ("modify", json!({"id": id, "params": {LABEL_POSITION: next}}))).collect();
         match self.exec_batch(LABEL_POSITION, &commands) {
             Ok(_) => self.status = Status::default(),
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
         true
     }
@@ -4709,7 +4733,11 @@ impl BimApp {
         if outside {
             self.code_findings = Some(id);
         } else {
-            self.status = Status { text: t("This stair meets every rule of the project's building code.").to_string(), error: false };
+            self.status = Status {
+                text: t("This stair meets every rule of the project's building code.").to_string(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -5301,7 +5329,7 @@ impl BimApp {
         if saved && ext == files::TEMPLATE {
             self.note_template(path);
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            self.status = Status { text: tf("Saved the template {}; New lists it.", &[&name]), error: false };
+            self.status = Status { text: tf("Saved the template {}; New lists it.", &[&name]), error: false, folders: Vec::new() };
             return true;
         }
         // Exports (IFC, glTF, the sheets' PDF) leave the project unsaved.
@@ -5398,7 +5426,7 @@ impl BimApp {
                 true
             }
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.open_failed(path);
                 false
             }
@@ -5435,7 +5463,11 @@ impl BimApp {
         // A template is let go once read: it is listed among the templates, not the recent projects, and the project is new.
         if reply["template"] == json!(true) {
             self.note_template(path);
-            self.status = Status { text: tf("A new project from the template {}: Save asks where to put it.", &[&name]), error: false };
+            self.status = Status {
+                text: tf("A new project from the template {}: Save asks where to put it.", &[&name]),
+                error: false,
+                folders: Vec::new(),
+            };
         } else {
             self.note_recent(path);
         }
@@ -5444,15 +5476,15 @@ impl BimApp {
         let warnings: Vec<&str> = reply["warnings"].as_array().map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
         if !warnings.is_empty() {
             let text = tf("{} opened with warnings:\n{}", &[&name, &warnings.join("\n")]);
-            self.status = Status { text, error: false };
+            self.status = Status { text, error: false, folders: Vec::new() };
         } else if reply["format"].is_string() {
-            self.status = Status { text: import_note(&name, reply), error: false };
+            self.status = Status { text: import_note(&name, reply), error: false, folders: Vec::new() };
         } else if let Some(left_out) = reply["left_out"].as_array() {
             let count = reply["left_out_count"].as_u64().map_or(left_out.len(), |n| n as usize);
             // A newer BIMCraft's fields: what this one doesn't know, it can't keep.
             let text =
                 tf("{} opened without {} fields this version doesn't know; saving it leaves them out.", &[&name, &count.to_string()]);
-            self.status = Status { text, error: false };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
     }
 
@@ -5468,7 +5500,7 @@ impl BimApp {
                 s.reset(model, None);
                 self.install_new_project(s);
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -5667,7 +5699,7 @@ impl BimApp {
                     Ok(_) => {
                         self.install_new_project(s);
                     }
-                    Err(e) => self.status = Status { text: e, error: true },
+                    Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                 }
             }
             Pending::Template(path) => {
@@ -6323,7 +6355,10 @@ impl BimApp {
             if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
                 match self.plan_level() {
                     Some(level) => self.start_sketch(crate::sketch::Of::PropertyLine(level), Vec::new()),
-                    None => self.status = Status { text: t("Open a plan to sketch a property line in.").into(), error: true },
+                    None => {
+                        self.status =
+                            Status { text: t("Open a plan to sketch a property line in.").into(), error: true, folders: Vec::new() }
+                    }
                 }
             }
         });
@@ -6336,7 +6371,9 @@ impl BimApp {
             Some(view) => {
                 self.run("show_mass", json!({"view": view}));
             }
-            None => self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true },
+            None => {
+                self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() }
+            }
         }
     }
 
@@ -6349,7 +6386,7 @@ impl BimApp {
     fn by_mass(&mut self, command: &str) {
         let masses = self.selected_masses();
         if masses.is_empty() {
-            self.status = Status { text: t("Select a mass first.").into(), error: true };
+            self.status = Status { text: t("Select a mass first.").into(), error: true, folders: Vec::new() };
         }
         for id in masses {
             self.run(command, json!({"mass": id}));
@@ -6605,8 +6642,11 @@ impl BimApp {
     /// A Callout of the fragment from `a` to `b` on `parent`: its view, and the boundary and mark on the parent.
     pub(crate) fn make_callout(&mut self, parent: Id, a: P2, b: P2) -> bool {
         let Some(scale) = self.drawing.detail_scale.trim().parse::<f64>().ok().filter(|n| (1.0..=50.0).contains(n)) else {
-            self.status =
-                Status { text: tf("callout: `{}` is not a scale from 1 to 50", &[self.drawing.detail_scale.trim()]), error: true };
+            self.status = Status {
+                text: tf("callout: `{}` is not a scale from 1 to 50", &[self.drawing.detail_scale.trim()]),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         };
         let (lo, hi) = (P2(a.0.min(b.0), a.1.min(b.1)), P2(a.0.max(b.0), a.1.max(b.1)));
@@ -6623,6 +6663,7 @@ impl BimApp {
                 self.status = Status {
                     text: tf("Callout `{}` made: open it from the Project Browser, or double-click its mark", &[&name]),
                     error: false,
+                    folders: Vec::new(),
                 };
                 true
             }
@@ -6635,7 +6676,7 @@ impl BimApp {
     pub(crate) fn duplicate_plan(&mut self, mode: &'static str) {
         match self.plan_key() {
             Some(key) => self.duplicate_view_of(key, mode),
-            None => self.status = Status { text: t("Duplicate View: open a plan first").into(), error: true },
+            None => self.status = Status { text: t("Duplicate View: open a plan first").into(), error: true, folders: Vec::new() },
         }
     }
 
@@ -8195,7 +8236,7 @@ impl BimApp {
             let Some((id, face)) = found else {
                 let text =
                     if ceiling { t("There's no ceiling here to place it on.") } else { t("There's no floor or roof here to place it on.") };
-                self.status = Status { text: text.into(), error: true };
+                self.status = Status { text: text.into(), error: true, folders: Vec::new() };
                 return;
             };
             params["host"] = json!({"face": {"element": id, "face": face.name()}});
@@ -8279,7 +8320,10 @@ impl BimApp {
         if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             match (self.angle.trim().parse::<f64>(), &self.tool) {
                 (Ok(a), &Tool::Rotate { centre, .. }) if a.is_finite() => self.turn(centre, a),
-                _ => self.status = Status { text: tf("rotate: `{}` is not an angle in degrees", &[&self.angle]), error: true },
+                _ => {
+                    self.status =
+                        Status { text: tf("rotate: `{}` is not an angle in degrees", &[&self.angle]), error: true, folders: Vec::new() }
+                }
             }
         }
         if ui.button(t("Place Centre")).clicked()
@@ -8302,7 +8346,10 @@ impl BimApp {
         if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             match (self.angle.trim().parse::<f64>(), &self.tool) {
                 (Ok(a), &Tool::RotateNorth { centre, .. }) if a.is_finite() => self.rotate_project_north(Some(a), Some(centre)),
-                _ => self.status = Status { text: tf("rotate: `{}` is not an angle in degrees", &[&self.angle]), error: true },
+                _ => {
+                    self.status =
+                        Status { text: tf("rotate: `{}` is not an angle in degrees", &[&self.angle]), error: true, folders: Vec::new() }
+                }
             }
         }
         let angle = self.session.model.site().rotation;
@@ -8335,7 +8382,10 @@ impl BimApp {
                         self.tool = Tool::Modify;
                     }
                 }
-                None => self.status = Status { text: tf("level: `{}` is not an elevation", &[&self.new_level.0]), error: true },
+                None => {
+                    self.status =
+                        Status { text: tf("level: `{}` is not an elevation", &[&self.new_level.0]), error: true, folders: Vec::new() }
+                }
             }
         }
     }
@@ -8770,9 +8820,10 @@ impl BimApp {
     }
 
     /// Why the last command failed, in a box over the views' bottom right corner until the next one works. Its text can be
-    /// copied, so a bug report can quote it (issue 566). It is a layer of the views' own order, so it is raised to the top of it
-    /// every frame: the windows a split lays out are layers of that order too, and one of them clicked or dragged after the
-    /// note came up would otherwise hide it. Modal dialogs and menus stand above it in orders of their own.
+    /// copied, so a bug report can quote it (issue 566); folder paths in it are links that open the folder in the system's
+    /// file manager. It is a layer of the views' own order, so it is raised to the top of it every frame: the windows a split
+    /// lays out are layers of that order too, and one of them clicked or dragged after the note came up would otherwise hide
+    /// it. Modal dialogs and menus stand above it in orders of their own.
     fn warning(&mut self, ctx: &Context) {
         if self.status.text.is_empty() {
             return;
@@ -8805,7 +8856,27 @@ impl BimApp {
                         }
                     });
                 });
-                ui.add(egui::Label::new(RichText::new(&self.status.text)).selectable(true));
+                let spans = crate::status::link_spans(&self.status.text, &self.status.folders);
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let plain = ui.visuals().text_color();
+                let link = pal().accent_ink;
+                let job = crate::status::layout_job(&self.status.text, &spans, font, plain, link, ui.available_width());
+                let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                let response = ui.add(egui::Label::new(galley.clone()).selectable(true));
+                let over_link = ui
+                    .ctx()
+                    .pointer_hover_pos()
+                    .is_some_and(|pos| crate::status::link_at(&galley, pos - response.rect.min, &spans).is_some());
+                if over_link && response.contains_pointer() && !response.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if response.clicked()
+                    && let Some(pos) = response.interact_pointer_pos()
+                    && let Some(folder) = crate::status::link_at(&galley, pos - response.rect.min, &spans)
+                    && let Err(e) = crate::platform::open_folder(&folder)
+                {
+                    self.status = Status { text: tf("Could not open the folder: {}", &[&e]), error: true, folders: Vec::new() };
+                }
             });
         });
         // A new message hasn't been copied: the button says Copy again.
@@ -9447,7 +9518,11 @@ impl BimApp {
             pacer.software = true;
         }
         if !self.status.error {
-            self.status = Status { text: t("No graphics card found: drawing in software, frame rate limited").to_string(), error: false };
+            self.status = Status {
+                text: t("No graphics card found: drawing in software, frame rate limited").to_string(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 

@@ -190,7 +190,7 @@ impl BimApp {
                 Happened::ChatStop(name) => {
                     if let Some(chat) = self.assistant.chat.as_mut().filter(|c| c.busy()) {
                         chat.stop(&mut self.session);
-                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false };
+                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false, folders: Vec::new() };
                     }
                     continue;
                 }
@@ -239,7 +239,7 @@ impl BimApp {
                     )
                 }
             };
-            self.status = crate::Status { text, error };
+            self.status = crate::Status { text, error, folders: Vec::new() };
         }
         self.pump_chat(ctx);
         self.take_for_dialogs();
@@ -286,7 +286,7 @@ impl BimApp {
                     None => Ok(()),
                 };
                 if let Err(why) = result {
-                    self.status = crate::Status { text: why, error: true };
+                    self.status = crate::Status { text: why, error: true, folders: Vec::new() };
                 }
             }
             None if self.cowork_seen.took.take().is_some() && mine(&taken) => match &mut self.cowork {
@@ -300,7 +300,7 @@ impl BimApp {
             if let Some((by, what)) = taken.as_ref().filter(|_| !mine(&taken)) {
                 let who = others_of(&self.cowork).and_then(|o| o.get(by)).map_or_else(String::new, |o| o.name.clone());
                 let text = tf("{} has the project for a moment, changing {}: your edits wait until they are done", &[&who, what]);
-                self.status = crate::Status { text, error: false };
+                self.status = crate::Status { text, error: false, folders: Vec::new() };
             }
             self.cowork_seen.taken = taken;
         }
@@ -373,7 +373,7 @@ impl BimApp {
         };
         if self.cowork_seen.followed.is_some_and(|f| f != self.followed_now()) {
             (self.cowork_seen.following, self.cowork_seen.followed) = (None, None);
-            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false };
+            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false, folders: Vec::new() };
             return;
         }
         let Some(sheet) = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)) else { return };
@@ -616,7 +616,7 @@ impl BimApp {
                     self.session.reset(model, None);
                     self.session.read_only = Some(GUEST);
                     self.cowork = Some(Live::Guest(joined));
-                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false };
+                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false, folders: Vec::new() };
                     return;
                 }
                 Err(e) => d.error = Some(e),
@@ -767,13 +767,14 @@ impl BimApp {
                 Some(Live::Host(h)) => {
                     let why = tf("{} ended the session", &[h.name()]);
                     h.end(&mut self.session, &why);
-                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false };
+                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false, folders: Vec::new() };
                 }
                 Some(Live::Guest(_)) => {
                     self.status = crate::Status {
                         text: t("You left the session. The project stays read-only here: save it as a file of your own to go on")
                             .to_string(),
                         error: false,
+                        folders: Vec::new(),
                     };
                 }
                 None => {}

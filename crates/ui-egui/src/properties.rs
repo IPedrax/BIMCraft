@@ -1495,7 +1495,7 @@ impl BimApp {
                 true
             }
             Err(e) => {
-                self.status = Status { text: e.clone(), error: true };
+                self.status = Status { text: e.clone(), error: true, folders: Vec::new() };
                 *error = Some(e);
                 false
             }
@@ -3044,7 +3044,7 @@ impl BimApp {
                     }
                     self.status = Status::default();
                 }
-                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true },
+                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true, folders: Vec::new() },
             }
         }
     }
@@ -3111,6 +3111,7 @@ impl BimApp {
                 self.status = Status {
                     text: tf("Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits.", &[&max.to_string()]),
                     error: true,
+                    folders: Vec::new(),
                 };
             }
         }
@@ -3144,7 +3145,8 @@ impl BimApp {
         });
         let face_changed = core != p.face.is_core();
         if face_changed && core && bimcraft_core::walls::core_faces(&m, w).is_none() {
-            self.status = Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true };
+            self.status =
+                Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true, folders: Vec::new() };
             return;
         }
         let offset = match typed {
@@ -3153,7 +3155,7 @@ impl BimApp {
             None => Some(p.offset),
         };
         let Some(offset) = offset else {
-            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true };
+            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
             return;
         };
         if !face_changed && (offset - p.offset).abs() <= f64::EPSILON {
@@ -3771,6 +3773,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3788,6 +3791,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3901,7 +3905,7 @@ impl BimApp {
                 }
                 self.run("modify", p);
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -3909,7 +3913,11 @@ impl BimApp {
     pub(crate) fn roof_slope_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.roof_slope_dialog.take() else { return };
         if !Arc::ptr_eq(&d.before, &self.session.model) {
-            self.status = Status { text: t("The project changed; enter the roof slope again to review its effect.").into(), error: true };
+            self.status = Status {
+                text: t("The project changed; enter the roof slope again to review its effect.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
@@ -4114,7 +4122,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some(p) = change {
             self.run("modify", p);
         }
@@ -4188,7 +4196,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "path": path}));
         }
@@ -4367,7 +4375,7 @@ impl BimApp {
             ui.end_row();
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "landings": landings}));
         }
@@ -4527,7 +4535,7 @@ impl BimApp {
             Some((key, Ok(val))) => {
                 self.run("modify", json!({"ids": ids, "params": {key: val}}));
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -4578,7 +4586,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("mains", json!(""))),
                         Ok(a) => change = Some(("mains", json!(a))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4590,8 +4602,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("slots", json!(""))),
                         Ok(n) => change = Some(("slots", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4650,7 +4665,11 @@ impl BimApp {
                     match typed.trim().parse::<u32>() {
                         Ok(n) => change = Some(("number", json!(n))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4665,7 +4684,11 @@ impl BimApp {
                     match number(&typed.replace(',', ".")) {
                         Some(a) => change = Some(("rating", json!(a))),
                         None => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4675,8 +4698,11 @@ impl BimApp {
                     match typed.trim().parse::<u8>() {
                         Ok(n) => change = Some(("poles", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4696,7 +4722,13 @@ impl BimApp {
                 if let Some(typed) = self.field(ui, id, "demand_factor", text(&json!(c.demand_factor)), label.id, "") {
                     match number(&typed.replace(',', ".")) {
                         Some(f) => change = Some(("demand_factor", json!(f))),
-                        None => self.status = Status { text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]), error: true },
+                        None => {
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();
@@ -4813,7 +4845,7 @@ impl BimApp {
                 Some((name, Ok(v))) => {
                     self.run("modify", json!({"ids": ids, "params": {name: v}}));
                 }
-                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true },
+                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true, folders: Vec::new() },
                 None => {}
             }
         }
@@ -5876,7 +5908,7 @@ impl BimApp {
                                     f.value = v;
                                     edited = true;
                                 }
-                                Err(e) => self.status = Status { text: e, error: true },
+                                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                             }
                         }
                     }

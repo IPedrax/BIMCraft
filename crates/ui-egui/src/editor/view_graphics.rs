@@ -288,7 +288,8 @@ impl BimApp {
     pub(crate) fn family_style(&mut self, style: VisualStyle) {
         let Some(ed) = self.active_family_mut() else { return };
         if ed.views.shown.is_some() {
-            self.status = Status { text: t("visual styles are for {3D}: open it from the Project Browser").into(), error: true };
+            self.status =
+                Status { text: t("visual styles are for {3D}: open it from the Project Browser").into(), error: true, folders: Vec::new() };
             return;
         }
         let mut g = ed.views.kept.graphics_of(None);
@@ -301,7 +302,7 @@ impl BimApp {
         let Some(ed) = self.active_family() else { return };
         if ed.views.shown.is_some() {
             let text = t("graphic display options are for {3D}: open it from the Project Browser");
-            self.status = Status { text: text.into(), error: true };
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
             return;
         }
         let options = ed.views.kept.display;
@@ -322,7 +323,11 @@ impl BimApp {
         let units = self.session.model.units;
         let Some(ed) = self.active_family_mut() else { return };
         let Some(which) = ed.views.shown.filter(|w| *w == Which::Plan) else {
-            self.status = Status { text: t("a view range is the floor plan's: open Floor Plans > Ref. Level").into(), error: true };
+            self.status = Status {
+                text: t("a view range is the floor plan's: open Floor Plans > Ref. Level").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let r = ed.views.kept.range_of(which);
@@ -493,7 +498,7 @@ impl BimApp {
             }
         };
         if let Err(why) = done {
-            self.status = Status { text: t(why).into(), error: true };
+            self.status = Status { text: t(why).into(), error: true, folders: Vec::new() };
         }
     }
 

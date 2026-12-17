@@ -232,7 +232,7 @@ impl BimApp {
     pub(crate) fn family_temp(&mut self, asked: Asked) {
         let Some(ed) = self.active_family_mut() else { return };
         if let Err(why) = ed.temp(asked) {
-            self.status = Status { text: t(why).into(), error: true };
+            self.status = Status { text: t(why).into(), error: true, folders: Vec::new() };
         }
     }
 
@@ -267,7 +267,7 @@ impl BimApp {
         if let Some(asked) = asked
             && let Err(why) = ed.temp(asked)
         {
-            self.status = Status { text: t(why).into(), error: true };
+            self.status = Status { text: t(why).into(), error: true, folders: Vec::new() };
         }
         if ed.temporary().hides() {
             ui.add_space(8.0);
@@ -321,7 +321,7 @@ impl BimApp {
         {
             self.status = match ed.cutting_tool(mode) {
                 Ok(()) => crate::Status::default(),
-                Err(text) => crate::Status { text, error: true },
+                Err(text) => crate::Status { text, error: true, folders: Vec::new() },
             };
             return true;
         }

@@ -27,7 +27,7 @@ enum Click {
 }
 
 pub(crate) fn failed(text: String) -> Status {
-    Status { text, error: true }
+    Status { text, error: true, folders: Vec::new() }
 }
 
 impl BimApp {
@@ -42,7 +42,7 @@ impl BimApp {
         let current = updates.current().to_string();
         self.status = match note {
             None => return,
-            Some(Note::UpToDate) => Status { text: tf("BIMCraft {} is up to date.", &[&current]), error: false },
+            Some(Note::UpToDate) => Status { text: tf("BIMCraft {} is up to date.", &[&current]), error: false, folders: Vec::new() },
             Some(Note::CheckFailed(e)) => failed(tf("Couldn't check for updates: {}", &[&e])),
             Some(Note::DownloadFailed(e)) => failed(tf("Couldn't download the update: {}", &[&e])),
             Some(Note::InstallFailed(e)) => failed(tf("Couldn't install the update: {}", &[&e])),
