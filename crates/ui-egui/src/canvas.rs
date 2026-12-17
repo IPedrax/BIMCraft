@@ -1922,6 +1922,7 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::DetailView(start)
         | Tool::ScopeBox(start)
         | Tool::Measure(start)
+        | Tool::LabelContours(_, start)
         | Tool::Run(_, start) => start.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
@@ -1984,6 +1985,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::SlopeArrow(p)
         | Tool::AddSplitLine(p)
         | Tool::Measure(p)
+        | Tool::LabelContours(_, p)
         | Tool::Run(_, p) => p.iter().copied().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
@@ -4173,6 +4175,18 @@ impl BimApp {
                         return self.rotate_project_north(Some(angle), Some(centre));
                     }
                 };
+            }
+            // A label line across a toposolid's contours: its start, then its end, which makes it.
+            &Tool::LabelContours(id, first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
+                match first {
+                    None => self.tool = Tool::LabelContours(id, Some(p)),
+                    Some(a) if a.dist(p) > TOL => {
+                        self.tool = Tool::LabelContours(id, None);
+                        self.run("label_contours", json!({"id": id, "from": [a.0, a.1], "to": [p.0, p.1]}));
+                    }
+                    Some(_) => {}
+                }
             }
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
@@ -6858,7 +6872,8 @@ impl BimApp {
             | Tool::Shaft(None)
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
-            | Tool::Measure(_) => start_of(&self.tool),
+            | Tool::Measure(_)
+            | Tool::LabelContours(..) => start_of(&self.tool),
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
             // The point a click would add, and its elevation.
