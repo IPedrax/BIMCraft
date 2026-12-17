@@ -6034,7 +6034,7 @@ impl BimApp {
             ui.set_min_width(170.0);
             for (icon, label, tip) in [
                 (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
-                (Icon::Wall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
+                (Icon::CurtainWall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
                 (
                     Icon::WallSweep,
                     SWEEP_TOOL,

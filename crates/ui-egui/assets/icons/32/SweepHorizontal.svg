@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<title>SweepHorizontal</title>
-<g transform="translate(-0.42 -0.42) scale(1.3684)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 4 L21 4 L21 20 L3 20 Z" fill="#f4f4f2"/>
-<path d="M3 10.5 L21 10.5 L21 13.5 L3 13.5 Z" fill="#c9d6e6"/>
-</g>
-</g>
-</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>SweepHorizontal</title><g transform="translate(32 32) scale(0.97) translate(-32 -32)"><g fill="none" stroke="#353535" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(15 56) scale(1.16)"><path d="M-7.00 -26.36 L28.00 -43.16 L35.00 -39.80 L0.00 -23.00 Z" fill="#f4f4f2" stroke-width="1.0" /><path d="M0.00 0.00 L-7.00 -3.36 L-7.00 -26.36 L0.00 -23.00 Z" fill="#b3b3b1" stroke-width="1.0" /><path d="M0.00 0.00 L35.00 -16.80 L35.00 -39.80 L0.00 -23.00 Z" fill="#dededc" stroke-width="1.0" /><path d="M-7.00 -3.36 L0.00 0.00 L35.00 -16.80 L35.00 -39.80 L28.00 -43.16 L-7.00 -26.36 Z" fill="none" stroke-width="1.8" /><path d="M0.00 -14.26 L35.00 -31.06 L39.90 -28.71 L4.90 -11.91 Z" fill="#f4f4f2" stroke-width="1.0" /><path d="M4.90 -8.00 L0.00 -10.35 L0.00 -14.26 L4.90 -11.91 Z" fill="#9fb6d0" stroke-width="1.0" /><path d="M4.90 -8.00 L39.90 -24.80 L39.90 -28.71 L4.90 -11.91 Z" fill="#c9d6e6" stroke-width="1.0" /><path d="M0.00 -10.35 L4.90 -8.00 L39.90 -24.80 L39.90 -28.71 L35.00 -31.06 L0.00 -14.26 Z" fill="none" stroke-width="1.2" /></g></g></g></svg>
