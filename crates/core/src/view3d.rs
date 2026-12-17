@@ -1876,7 +1876,15 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                 slabs(&mut out, m, id, SLAB, face, rise, slab_tex(m, "floor", &f.type_name));
             }
         }
-        // The site's ground: its top's pieces, each a slab down to the plane under it.
+        // The site's ground: its top's pieces, each a slab down to the plane under it. With Toposolid Smooth Shading, one mesh
+        // whose top shades smoothly across its facets.
+        Element::Toposolid(t) if m.toposolid_smooth => {
+            let (tris, caps) = crate::site::topo::smooth_mesh(&m.toposolid_slabs(t));
+            if !tris.is_empty() {
+                let tex = slab_tex(m, "toposolid", &t.type_name);
+                out.push(Solid::Mesh { owner: id, color: SLAB, tex, tris, caps, round: true, shared: false, cut: false, vis: 0, part: 0 });
+            }
+        }
         Element::Toposolid(t) => {
             for (face, rise) in m.toposolid_slabs(t) {
                 slabs(&mut out, m, id, SLAB, face, rise, slab_tex(m, "toposolid", &t.type_name));

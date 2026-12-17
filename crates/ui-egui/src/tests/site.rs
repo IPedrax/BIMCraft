@@ -1,4 +1,4 @@
-//! The Massing tab's site tools, driven as a user drives them: the fetch of OpenStreetMap's buildings runs on a thread of its own
+//! The Site tab's context tools, driven as a user drives them: the fetch of OpenStreetMap's buildings runs on a thread of its own
 //! over a fake fetcher (no test reaches the network) and comes out of the same command, round the place Manage > Location gave the
 //! site; Build Shell works on the selection.
 
@@ -117,12 +117,30 @@ fn query_shown(h: &Harness<BimApp>) -> String {
 }
 
 #[test]
-fn the_massing_tab_has_the_site_tools() {
+fn the_site_tab_has_the_ground_and_the_context_and_massing_keeps_the_masses() {
     let mut h = app(BOX);
-    press(&mut h, "Massing");
-    for label in ["Import from OpenStreetMap", "Build Shell", "Mass"] {
+    press(&mut h, "Site");
+    for label in [
+        "Toposolid",
+        "Create from Import",
+        "Smooth Shading",
+        "Property Line",
+        "Sub-Divide",
+        "Simplify Surface",
+        "Label Contours",
+        "Import from OpenStreetMap",
+        "Build Shell",
+    ] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
+    press(&mut h, "Massing");
+    assert!(h.query_by_label("Mass").is_some());
+    for label in ["Property Line", "Import from OpenStreetMap", "Build Shell"] {
+        assert!(h.query_by_label(label).is_none(), "{label} moved to the Site tab");
+    }
+    // Location stays on Manage.
+    press(&mut h, "Manage");
+    assert!(h.query_by_label_contains("Location").is_some());
 }
 
 /// The area box of Import from OpenStreetMap on a box of degrees, and its map open.

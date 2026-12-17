@@ -32,6 +32,10 @@ pub enum Of {
     Contour(ContourDraft),
     /// A new property line on the level: the site's boundary, one ring.
     PropertyLine(Id),
+    /// A new toposolid on the level (Site > Toposolid): its boundary, one ring.
+    Toposolid(Id),
+    /// A new sub-division of the toposolid (Site > Sub-Divide): its outline, one ring, inside the toposolid.
+    Subdivide(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -170,6 +174,8 @@ impl Sketch {
         match self.of {
             Of::Contour(draft) => draft.target.title(),
             Of::PropertyLine(_) => msg!("Create Property Line Sketch"),
+            Of::Toposolid(_) => msg!("Create Toposolid Boundary"),
+            Of::Subdivide(_) => msg!("Create Sub-Division Boundary"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -867,7 +873,12 @@ impl BimApp {
         match self.selection.as_slice() {
             [id] => match self.session.model.elements.get(*id) {
                 Some(
-                    Element::Floor(_) | Element::Ceiling(_) | Element::Shaft(_) | Element::FilledRegion(_) | Element::FramingSystem(_),
+                    Element::Floor(_)
+                    | Element::Ceiling(_)
+                    | Element::Shaft(_)
+                    | Element::FilledRegion(_)
+                    | Element::FramingSystem(_)
+                    | Element::Toposolid(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
@@ -977,6 +988,15 @@ impl BimApp {
         let m = &self.session.model;
         let (id, p) = match sk.of {
             Of::PropertyLine(level) => ("property_line", json!({"level": level, "sketch": lines})),
+            // The type Properties shows for a new toposolid, its level's plan's.
+            Of::Toposolid(level) => {
+                let mut p = json!({"level": level, "sketch": lines});
+                if let Some(ty) = self.types.get("toposolid") {
+                    p["type"] = json!(ty);
+                }
+                ("toposolid", p)
+            }
+            Of::Subdivide(host) => ("subdivide", json!({"id": host, "sketch": lines})),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }

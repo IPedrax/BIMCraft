@@ -2854,6 +2854,10 @@ impl BimApp {
                 self.title_block_tool();
                 true
             }
+            "toposolid" => {
+                self.toposolid_tool();
+                true
+            }
             "graphic_display_options" => {
                 self.open_display();
                 true
