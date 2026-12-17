@@ -1947,10 +1947,20 @@ fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Respo
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
 /// `room`: points kept clear left of the label (an icon's) and right of it (a close button's).
 fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32)) -> Response {
+    pill(ui, label, active, contextual, sense, (lead, room), 24.0)
+}
+
+/// A ribbon tab: a pill a little tighter than a view's, so the built-in tabs and a contextual one fit a 1280-point window.
+fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Response {
+    pill(ui, label, active, contextual, Sense::click(), (0.0, 0.0), 16.0)
+}
+
+/// A tab's pill, `pad` points wider than its label.
+fn pill(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32), pad: f32) -> Response {
     let label = t(label);
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
-    let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
+    let (rect, r) = ui.allocate_exact_size(vec2(size.x + pad + lead + room, 24.0), sense);
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
     let (fill, stroke, ink) = match (contextual, active, r.hovered()) {
@@ -5583,7 +5593,7 @@ impl BimApp {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             for (tab, label, _) in TABS {
-                                let r = tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
@@ -5592,14 +5602,14 @@ impl BimApp {
                             // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
                             for (i, label) in plugin_tabs.iter().enumerate() {
                                 let tab = Tab::Plugin(i);
-                                let r = tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
                                 self.ribbon_tab(&r, tab);
                             }
                             if let Some(name) = context {
-                                let r = tab_button(ui, &name, self.tab == Tab::Context, true);
+                                let r = ribbon_tab_button(ui, &name, self.tab == Tab::Context, true);
                                 if (changed && self.tab == Tab::Context) || came {
                                     r.scroll_to_me(None);
                                 }
