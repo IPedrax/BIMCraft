@@ -130,8 +130,16 @@ slanted walls, IFC (they go out with nothing of their own yet) and schedules. In
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
-cursor's ray into the view meets first (`sweeps::wall_on_ray`), shown and placed the same way. Not in the desktop yet:
-Restart Wall Sweep, and Modify Returns' panel (its command is there).
+cursor's ray into the view meets first (`sweeps::wall_on_ray`), shown and placed the same way. After the first click the
+sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
+Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
+(`walls/sweep_ends.rs`'s `which`), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
+the same sweep along a wall clicked, at the same height, or takes it off a wall that has it; Modify Returns, with Return
+Options (Straight Cut or Return, and the Angle), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
+piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
+none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
+goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
+`wall_sweep_extent`, shortening or lengthening it, its return going with it.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
