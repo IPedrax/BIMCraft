@@ -3999,8 +3999,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{view?: a 3D view's name or id ({3D} unless given), to: a view's name or id, ceiling?: true | false, box?: true | false \
          (true unless given)} turns a 3D view to look as view `to` does, as Orient to View on Revit's ViewCube menu: a floor \
-         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, a degree short of straight and facing \
-         north; a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
+         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, straight along z and facing north; \
+         a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
          cuts the view to what `to` shows with its section box (see `section_box`): a plan's crop (the model's extent without \
          one) from the bottom of its view range to its cut plane, a ceiling plan's from its cut plane to its top; a section's \
          or an elevation's line from its near clip to its far clip (as far as the model reaches without one), as high as its \

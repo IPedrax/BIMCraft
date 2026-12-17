@@ -3834,6 +3834,21 @@ fn spot_elevations_read_the_height_of_what_they_stand_on() {
 }
 
 #[test]
+fn a_3d_view_may_look_straight_down_or_up_but_no_further() {
+    // The top and bottom views look straight along z (#858).
+    for (elevation, ok) in [(90.0, true), (-90.0, true), (90.5, false), (-91.0, false)] {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "sheet", json!({}));
+        let r = s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "elevation": elevation}));
+        assert_eq!(r.is_ok(), ok, "{elevation}: {r:?}");
+        if let Err(e) = r {
+            assert!(e.contains("-90° and 90°"), "{e}");
+        }
+    }
+}
+
+#[test]
 fn schedules_and_the_3d_view_go_on_sheets() {
     let mut s = Session::new();
     house(&mut s);
