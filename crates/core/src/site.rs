@@ -2,7 +2,12 @@
 //! from the map's ([`bearing`]).
 use crate::geom::P2;
 
+pub mod contours;
+pub mod import;
+pub mod simplify;
+pub mod subdivide;
 pub mod surface;
+pub mod topo;
 
 /// Survey bearing (north/south toward east/west), and azimuth clockwise from north, of the line from `a` to `b`.
 /// A survey measures from north on the map, not the project's +y: `rotation` is the georeference's
