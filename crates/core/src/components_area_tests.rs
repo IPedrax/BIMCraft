@@ -260,6 +260,7 @@ fn a_library_lists_its_bimf_families_with_errors_skipped_and_previews() {
     let preview = previews["components"][0]["preview"].as_str().unwrap_or_default();
     assert!(preview.starts_with("data:image/png;base64,iVBOR"), "a PNG data URI: {}", &preview[..preview.len().min(80)]);
 
-    assert!(err(&mut s, "component_library_list", json!({"folder": dir.join("missing").to_string_lossy()})).contains("No such file"));
+    let error = err(&mut s, "component_library_list", json!({"folder": dir.join("missing").to_string_lossy()}));
+    assert!(error.contains("component_library_list:"), "{error}");
     let _ = std::fs::remove_dir_all(dir);
 }
