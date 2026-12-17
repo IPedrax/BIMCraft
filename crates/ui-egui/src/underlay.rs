@@ -483,7 +483,7 @@ impl BimApp {
         }
         if let Some(edit) = pick {
             self.underlay_edit = Some(edit);
-            self.status = Status { text: t(edit.prompt()).into(), error: false };
+            self.status = Status { text: t(edit.prompt()).into(), error: false, folders: Vec::new() };
         }
         if close || r.should_close() {
             self.underlay_dialog = None;
@@ -590,7 +590,7 @@ impl BimApp {
             };
             self.underlay_edit = next;
             match next {
-                Some(e) => self.status = Status { text: t(e.prompt()).into(), error: false },
+                Some(e) => self.status = Status { text: t(e.prompt()).into(), error: false, folders: Vec::new() },
                 None if !self.status.error => self.status = Status::default(),
                 None => {}
             }

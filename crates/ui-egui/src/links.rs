@@ -155,7 +155,7 @@ impl BimApp {
         } else {
             tf("{}: {} elements imported; {} values left out.", &[&name, &count.to_string(), &left.to_string()])
         };
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
         true
     }
 }

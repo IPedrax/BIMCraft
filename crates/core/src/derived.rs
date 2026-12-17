@@ -735,6 +735,8 @@ const TOPS_KEPT: usize = 64;
 struct KeptShapes {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
     pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
+    model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
     bytes: usize,
 }
 
@@ -1093,6 +1095,7 @@ impl Derived {
                 .sum::<usize>();
             if kept.bytes + bytes > SHAPES_BYTES {
                 kept.pieces.clear();
+                kept.model_lines.clear();
                 kept.bytes = 0;
             }
             if bytes <= SHAPES_BYTES {
@@ -1116,6 +1119,37 @@ impl Derived {
                 kept.clear();
             }
             kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// The model lines of shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by `make`
+    /// (a solve of its family's constraints) and kept.
+    pub(crate) fn model_lines(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> Vec<crate::family::ModelLinePart>,
+    ) -> Arc<Vec<crate::family::ModelLinePart>> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(lines) = kept.model_lines.get(key)
+        {
+            return Arc::clone(lines);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let bytes = 80 * made.len() + 160;
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.model_lines.clear();
+                kept.bytes = 0;
+            }
+            kept.bytes += bytes;
+            kept.model_lines.insert(key.clone(), Arc::clone(&made));
         }
         made
     }

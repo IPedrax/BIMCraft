@@ -650,3 +650,104 @@ fn group_move_previews_in_three_looks() {
         save(&mut h, "section");
     }
 }
+
+#[test]
+fn hide_in_view_on_selected_detail_group_hides_all_members() {
+    let mut h =
+        app("detail_line {\"start\": [1000, 1000], \"end\": [3000, 1000]}\ndetail_line {\"start\": [1000, 2000], \"end\": [3000, 2000]}");
+    let members = ids(&h, "line");
+    h.state_mut().selection = members.clone();
+    h.run();
+    shortcut(&mut h, "GP");
+    key(&mut h, Key::Escape);
+    let group = ids(&h, "detailgroup")[0];
+    h.state_mut().selection.clear();
+    h.run();
+    // A click picks the group first, as group_picks does.
+    click(&mut h, P2(2000.0, 1000.0));
+    assert_eq!(h.state().selection, [group]);
+    h.state_mut().hide_selection(false);
+    h.run();
+    assert!(h.state().selection.is_empty(), "hiding clears the selection");
+    let g = plan_graphics(&h, 100000);
+    assert!(members.iter().all(|m| g.elements.get(&gid(&h, *m)).is_some_and(|o| o.hidden)), "{g:?}");
+}
+
+#[test]
+fn unhide_element_on_revealed_group_shows_it_whole() {
+    let mut h =
+        app("detail_line {\"start\": [1000, 1000], \"end\": [3000, 1000]}\ndetail_line {\"start\": [1000, 2000], \"end\": [3000, 2000]}");
+    let members = ids(&h, "line");
+    h.state_mut().selection = members.clone();
+    h.run();
+    shortcut(&mut h, "GP");
+    key(&mut h, Key::Escape);
+    let group = ids(&h, "detailgroup")[0];
+    h.state_mut().selection = vec![group];
+    h.run();
+    h.state_mut().hide_selection(false);
+    h.run();
+    assert!(members.iter().all(|m| plan_graphics(&h, 100000).elements.get(&gid(&h, *m)).is_some_and(|o| o.hidden)));
+    // Selected again in Reveal Hidden Elements, Unhide Element offers the whole group.
+    h.state_mut().selection = vec![group];
+    h.run();
+    let (elements, groups, _) = h.state().hidden_selection();
+    assert!(elements.is_empty(), "{elements:?}");
+    assert_eq!(groups, [group]);
+    h.state_mut().unhide_selection(false);
+    h.run();
+    assert!(!h.state().status.text.contains("Nothing selected"), "{:?}", h.state().status);
+    let g = plan_graphics(&h, 100000);
+    assert!(members.iter().all(|m| g.elements.get(&gid(&h, *m)).is_none_or(|o| !o.hidden)), "{g:?}");
+    // Tab to a member of a hidden group promotes it to the group for unhiding too.
+    h.state_mut().hide_selection(false);
+    h.run();
+    h.state_mut().selection = vec![members[0]];
+    h.run();
+    let (_, groups, _) = h.state().hidden_selection();
+    assert_eq!(groups, [group]);
+    h.state_mut().unhide_selection(false);
+    h.run();
+    assert!(members.iter().all(|m| plan_graphics(&h, 100000).elements.get(&gid(&h, *m)).is_none_or(|o| !o.hidden)));
+}
+
+#[test]
+fn hide_category_on_selected_group_hides_member_categories() {
+    let mut h = app("detail_line {\"start\": [1000, 1000], \"end\": [3000, 1000]}\ntext {\"text\": \"Note\", \"at\": [1000, 2000]}");
+    let line = ids(&h, "line")[0];
+    let note = ids(&h, "text")[0];
+    h.state_mut()
+        .session
+        .execute("graphics", &json!({"view": 100000, "elements": {line.to_string(): {"projection": {"color": [10, 20, 30]}}}}))
+        .unwrap();
+    h.state_mut().selection = vec![line, note];
+    h.run();
+    shortcut(&mut h, "GP");
+    key(&mut h, Key::Escape);
+    let group = ids(&h, "detailgroup")[0];
+    h.state_mut().selection = vec![group];
+    h.run();
+    h.state_mut().hide_selection(true);
+    h.run();
+    assert!(h.state().selection.is_empty(), "hiding clears the selection");
+    let g = plan_graphics(&h, 100000);
+    assert!(g.hides("line") && g.hides("text"), "{g:?}");
+    let o = g.elements.get(&gid(&h, line)).cloned().unwrap_or_default();
+    assert_eq!(o.projection.color, Some([10, 20, 30]), "the element override stays");
+}
+
+#[test]
+fn hide_in_view_still_works_for_plain_elements_and_categories() {
+    let mut h = app(BOX);
+    let walls = ids(&h, "wall");
+    click(&mut h, P2(4000.0, 0.0));
+    h.state_mut().hide_selection(false);
+    h.run();
+    assert!(h.state().selection.is_empty());
+    let g = plan_graphics(&h, 100000);
+    assert!(g.elements.get(&gid(&h, walls[0])).is_some_and(|o| o.hidden), "{g:?}");
+    click(&mut h, P2(8000.0, 3000.0));
+    h.state_mut().hide_selection(true);
+    h.run();
+    assert!(plan_graphics(&h, 100000).hides("wall"));
+}

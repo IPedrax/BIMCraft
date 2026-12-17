@@ -19,6 +19,8 @@ struct Look {
     curve: Option<usize>,
     face: Option<u32>,
     part: u8,
+    /// The material a component's face is painted ([`Tri::paint`]).
+    paint: u32,
 }
 
 impl Look {
@@ -29,7 +31,14 @@ impl Look {
             Some(_) => return None,
             None => None,
         };
-        (t.vis == 0).then_some(Look { color: [t.color.0, t.color.1, t.color.2], tex: t.tex, curve, face: t.face, part: t.part })
+        (t.vis == 0).then_some(Look {
+            color: [t.color.0, t.color.1, t.color.2],
+            tex: t.tex,
+            curve,
+            face: t.face,
+            part: t.part,
+            paint: t.paint,
+        })
     }
 }
 
@@ -64,6 +73,7 @@ impl Copied {
             face: l.face,
             vis: 0,
             part: l.part,
+            paint: l.paint,
         })
     }
 }
@@ -417,7 +427,7 @@ mod tests {
     use super::*;
 
     fn tri(owner: u64, p: [P3; 3], color: u8) -> Tri {
-        Tri { p, owner, color: Rgb(color, 0, 0), tex: 0, curve: None, face: Some(0), vis: 0, part: 0 }
+        Tri { p, owner, color: Rgb(color, 0, 0), tex: 0, curve: None, face: Some(0), vis: 0, part: 0, paint: 0 }
     }
 
     #[test]

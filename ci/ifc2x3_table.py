@@ -16,6 +16,8 @@ import ifcopenshell.ifcopenshell_wrapper as w
 
 OLD, NEW = w.schema_by_name("IFC2X3"), w.schema_by_name("IFC4")
 ONLY_2X3 = ["IFCDOORSTYLE", "IFCWINDOWSTYLE"]
+# Step.quantities builds these names from IFCQUANTITY{kind}.
+QUANTITIES = {"IFCQUANTITYAREA", "IFCQUANTITYLENGTH", "IFCQUANTITYVOLUME"}
 
 
 def entities(schema):
@@ -60,7 +62,7 @@ def values(attribute):
 def main():
     old, new = entities(OLD), entities(NEW)
     text = open("crates/core/src/ifc.rs").read() + open("crates/core/src/ifc/classes.rs").read()
-    names = set(re.findall(r"IFC[A-Z0-9]+", text))
+    names = set(re.findall(r"IFC[A-Z0-9]+", text)) | QUANTITIES
     names |= {n + "TYPE" for n in names}
     names = sorted(n for n in names if n in new or n in old) + ONLY_2X3
     rows = []

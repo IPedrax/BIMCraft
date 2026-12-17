@@ -755,9 +755,11 @@ fn a_scan_whose_index_is_missing_says_so_in_the_browser_and_find_index_reads_it_
     assert!(h.state_mut().save_to(&project));
     type_into(&mut h, "Search the Project Browser", "survey");
     assert!(h.query_by_label("Point Clouds").is_some(), "the browser lists the scans");
-    // The index is moved away, and the project opened again.
+    // The index is moved away, and the project closed and opened again (opened while open, it would only come forward).
     let (was, moved) = (dir.path().join("house_clouds").join("survey.bimpc"), dir.path().join("moved.bimpc"));
     std::fs::rename(&was, &moved).unwrap();
+    let (uid, ctx) = (h.state().project_seq, h.ctx.clone());
+    h.state_mut().close_project_uid(uid, &ctx);
     assert!(h.state_mut().open_path(&project));
     h.run();
     type_into(&mut h, "Search the Project Browser", "survey");
