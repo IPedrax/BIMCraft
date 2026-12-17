@@ -25,6 +25,7 @@ pub(crate) struct SnapTool {
     sketch: Option<SketchSnapTool>,
     drawing: Option<bool>,
     painting: Option<bool>,
+    cutting: Option<super::cutting::CutTool>,
     symbol: Option<super::views::SymbolKind>,
     modify: Option<&'static str>,
     dimension: Option<bimcraft_core::family::DimKind>,
@@ -239,6 +240,7 @@ impl FamilyEditor {
             }),
             drawing: v.drawing.map(|_| v.drawing_line),
             painting: v.painting,
+            cutting: v.cutting.map(|c| c.mode),
             symbol: v.symbol.as_ref().map(|s| s.kind),
             modify: v.modify.as_ref().map(|m| m.tool.label()),
             dimension: v.dimensioning.as_ref().map(|_| v.dim_kind),
@@ -268,6 +270,9 @@ impl FamilyEditor {
         };
         if let Some(tool) = super::modify::found(action) {
             return self.modify_tool_on(tool);
+        }
+        if let Some(mode) = super::cutting::CutTool::of(action) {
+            return self.cutting_tool(mode);
         }
         // Paint and Remove Paint, which show {3D} themselves.
         if let Some(remove) = [("Paint", false), ("Remove Paint", true)].iter().find(|(name, _)| *name == action).map(|(_, r)| *r) {
@@ -326,6 +331,8 @@ impl FamilyEditor {
         self.modeller.picking_plane = false;
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -1178,11 +1185,56 @@ impl BimApp {
                             .on_disabled_hover_text(t("Measure works in a plan or an elevation, not while a form is sketched."));
                     }
                 });
-                // Geometry's Paint and Remove Paint, on the forms' faces in {3D}: one button dropping both down, so the contextual
-                // tabs beside the panel keep their room.
+                // Keep all three Geometry menus in the same ribbon panel.
                 let mut painting: Option<bool> = None;
-                if !adaptive {
-                    ribbon::panel(ui, msg!("Geometry"), |ui| {
+                let mut cutting: Option<super::cutting::CutTool> = None;
+                ribbon::panel(ui, msg!("Geometry"), |ui| {
+                    use super::cutting::CutTool;
+                    let why = ed.cutting_blocked();
+                    let hand = ed.views.cutting.map(|c| c.mode);
+                    let cut = [(CutTool::Cut, msg!("Cut Geometry")), (CutTool::Uncut, msg!("Uncut Geometry"))];
+                    let join = [
+                        (CutTool::Join, msg!("Join Geometry")),
+                        (CutTool::Switch, msg!("Switch Join Order")),
+                        (CutTool::Unjoin, msg!("Unjoin Geometry")),
+                    ];
+                    let groups = [
+                        (
+                            cut.as_slice(),
+                            (Icon::CutGeometry, "Cut"),
+                            msg!("Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"),
+                        ),
+                        (
+                            join.as_slice(),
+                            (Icon::JoinGeometry, "Join Geometry"),
+                            msg!(
+                                "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
+                            ),
+                        ),
+                    ];
+                    for (tools, (icon, label), tip) in groups {
+                        let active = hand.filter(|m| tools.iter().any(|(t, _)| t == m));
+                        let icon = match active {
+                            Some(CutTool::Uncut) => Icon::UncutGeometry,
+                            Some(CutTool::Switch) => Icon::SwitchJoinOrder,
+                            Some(CutTool::Unjoin) => Icon::UnjoinGeometry,
+                            _ => icon,
+                        };
+                        let r = ui.add_enabled_ui(why.is_none(), |ui| crate::small_button(ui, icon, label, active.is_some(), tip));
+                        let button = match why.as_deref() {
+                            Some(why) => r.inner.on_disabled_hover_text(why),
+                            None => r.inner,
+                        };
+                        ribbon::choices(ui, &button, false, |ui| {
+                            for (mode, name) in tools {
+                                if ui.button(t(name)).clicked() {
+                                    cutting = Some(*mode);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                    if !adaptive {
                         let ready = ed.paint_ready();
                         let icon = if ed.views.painting == Some(true) { Icon::Unpaint } else { Icon::Paint };
                         let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
@@ -1194,7 +1246,13 @@ impl BimApp {
                                 }
                             }
                         });
-                    });
+                    }
+                });
+                if let Some(mode) = cutting {
+                    match ed.cutting_tool(mode) {
+                        Ok(()) => self.status = Status::default(),
+                        Err(e) => self.status = Status { text: e, error: true },
+                    }
                 }
                 if let Some(remove) = painting {
                     ed.paint_tool(remove);
@@ -1723,7 +1781,13 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         match asked {
             // Selected, as Revit's browser selects what it lists: its Properties show.
-            Some(Asked::Form(i)) => ed.select_only_form(i),
+            Some(Asked::Form(i)) => match ed.cutting_click(Some(i)) {
+                // Cut, Join and their undoing tools in hand (FE-16b): the row is a pick, a void's too.
+                Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false },
+                Some(Err(e)) => self.status = Status { text: e, error: true },
+                Some(Ok(_)) => {}
+                None => ed.select_only_form(i),
+            },
             Some(Asked::Symbol(i)) => ed.select_symbol(i),
             Some(Asked::Move(i, by)) => ed.move_form(i, by),
             Some(Asked::DeleteForm(i)) => ed.remove_form(i),
@@ -2135,6 +2199,9 @@ impl BimApp {
             }
             return Some(super::sketch::prompt(s, &ed.views.modify_options));
         }
+        if let Some(text) = ed.cutting_prompt() {
+            return Some(text);
+        }
         // Paint or Remove Paint in hand, as the project's prompt.
         if let (None, Some(remove)) = (ed.adaptive.as_ref(), ed.views.painting) {
             return Some(if remove {
@@ -2263,6 +2330,9 @@ impl BimApp {
             }
             out.push("Create Similar");
         }
+        if ed.cutting_blocked().is_none() {
+            out.extend(super::cutting::CutTool::ALL.map(super::cutting::CutTool::action));
+        }
         // Paint and Remove Paint, on a family that isn't adaptive, outside a sketch.
         if ed.paint_ready() {
             out.extend(["Paint", "Remove Paint"]);
@@ -2360,6 +2430,15 @@ impl BimApp {
                 match ed.modify_tool_on(tool) {
                     Ok(()) => self.status = Status::default(),
                     Err(text) => self.status = Status { text, error: true },
+                }
+            }
+            "Cut Geometry" | "Uncut Geometry" | "Join Geometry" | "Unjoin Geometry" | "Switch Join Order" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                if let Some(mode) = super::cutting::CutTool::of(action) {
+                    self.status = match ed.cutting_tool(mode) {
+                        Ok(()) => Status::default(),
+                        Err(text) => Status { text, error: true },
+                    };
                 }
             }
             "Measure" | "Create Similar" => {
@@ -2604,6 +2683,7 @@ impl BimApp {
                 || ed.views.pivoting.take().is_some()
                 || ed.modify_escape()
                 || ed.measure_escape()
+                || ed.cutting_escape()
                 || ed.views.painting.take().is_some()
                 || ed.views.witnessing.take().is_some()
             {
@@ -3224,6 +3304,25 @@ impl BimApp {
         if ed.sketching() {
             ed.views.hover3d = None;
             ed.connector_hover = None;
+        } else if ed.views.cutting.is_some() {
+            // Cut, Join and their undoing tools (FE-16b): the form clicked in the picture; a void is picked from the forms list.
+            ed.views.hover3d = None;
+            ed.connector_hover = None;
+            let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+            if let Some(p) = click.filter(off_gizmo)
+                && let Some(shown) = ed.orbit.pick_camera(&model, input.size)
+            {
+                let part = ed.orbit.hit(&input, &shown, p).and_then(|hit| ed.scene3d.as_ref()?.part.get(&hit.id).copied());
+                let form = match part {
+                    Some(bimcraft_core::family::views::Part::Form(i)) => Some(i),
+                    _ => None,
+                };
+                match ed.cutting_click(form) {
+                    Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false },
+                    Some(Err(e)) => self.status = Status { text: e, error: true },
+                    _ => {}
+                }
+            }
         } else if ed.views.painting.is_some() {
             // Paint and Remove Paint: the face clicked of a form, by its key in the family.
             ed.views.hover3d = None;

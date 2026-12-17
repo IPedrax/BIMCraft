@@ -32,8 +32,8 @@ pub enum FormFace {
     TopSide(Guid),
     /// The side swept from the profile line at this place in the profile, where the lines have no GUID.
     Edge(usize),
-    /// A face that void `by` made cutting this one: `face`, that void's own. A void without a GUID can't be told from
-    /// another, so the faces it makes are [`FormFace::All`].
+    /// A face made by cutter `by`, a void or solid. `face` names a face of the cutter's original geometry. A cutter without
+    /// a GUID makes faces keyed as [`FormFace::All`].
     Cut { by: Guid, face: Box<FormFace> },
 }
 

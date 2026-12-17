@@ -2129,8 +2129,18 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
     let sketch_lines = moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect());
     if !forms.is_empty() || !sketch_lines.is_empty() {
-        // Paint follows its form and sketch lines when a copied definition gets its own GUIDs.
         let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
+        // These relationships name only forms of this definition.
+        if !renamed.is_empty() {
+            for form in &mut f.forms {
+                for cutter in form.cut_by.iter_mut().chain(&mut form.uncut_by).chain(&mut form.joined_by) {
+                    if let Some(guid) = renamed.get(cutter) {
+                        *cutter = *guid;
+                    }
+                }
+            }
+        }
+        // Paint follows its form and sketch lines when a copied definition gets its own GUIDs.
         renamed.extend(sketch_lines.iter().copied());
         let guid = |g| renamed.get(&g).copied().unwrap_or(g);
         for paint in f.forms.iter_mut().flat_map(|form| &mut form.paint) {

@@ -216,6 +216,63 @@ fn a_face_a_void_cuts_is_painted() {
 }
 
 #[test]
+fn a_solid_cut_face_names_an_original_face_of_an_active_cutter() {
+    let solid = 300;
+    let mut f = family(json!([
+        boxed(json!([])),
+        {"guid": gstr(solid), "sketch": rect(31, 400.0, 200.0, 600.0, 300.0), "from": 350, "to": 400, "visible": 0},
+        {"guid": gstr(VOID), "sketch": rect(21, 450.0, 225.0, 550.0, 275.0), "from": -10, "to": 410, "void": true}
+    ]));
+    let face = FormFace::Cut { by: guid(solid), face: Box::new(side(31)) };
+    let wrong_line = FormFace::Cut { by: guid(solid), face: Box::new(side(1)) };
+    let pocket = FormFace::Cut { by: guid(VOID), face: Box::new(side(21)) };
+    let nested = FormFace::Cut { by: guid(solid), face: Box::new(pocket.clone()) };
+
+    assert!(!f.has_face(0, &face));
+    f.cut(0, 1).unwrap();
+    assert!(f.has_face(0, &face), "the relationship holds while the cutter is hidden and apart");
+    assert!(!f.has_face(0, &wrong_line));
+    assert!(f.has_face(1, &pocket));
+    assert!(!f.has_face(0, &nested), "the cutter's pocket is absent from its original body");
+    f.uncut(0, 1).unwrap();
+    assert!(!f.has_face(0, &face));
+
+    f.join(0, 1).unwrap();
+    assert!(f.has_face(0, &face));
+    f.switch_join_order(0, 1).unwrap();
+    assert!(!f.has_face(0, &face));
+    let reversed = FormFace::Cut { by: guid(BOX), face: Box::new(side(1)) };
+    assert!(f.has_face(1, &reversed));
+    f.unjoin(0, 1).unwrap();
+    assert!(!f.has_face(1, &reversed));
+}
+
+#[test]
+fn a_void_cut_face_follows_explicit_cuts_and_exemptions() {
+    let face = FormFace::Cut { by: guid(VOID), face: Box::new(side(21)) };
+    let mut f = family(json!([
+        {"guid": gstr(VOID), "sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true},
+        boxed(json!([]))
+    ]));
+    assert!(!f.has_face(1, &face));
+    f.cut(1, 0).unwrap();
+    assert!(f.has_face(1, &face));
+    f.paint_face(1, Some(face.clone()), Some("Timber".into())).unwrap();
+
+    f.forms.swap(0, 1);
+    f.tidy_cutting();
+    assert!(f.has_face(0, &face));
+    assert!(f.drop_dead_paint().is_empty());
+    f.uncut(0, 1).unwrap();
+    assert!(!f.has_face(0, &face));
+    assert_eq!(f.drop_dead_paint(), ["/forms/0/paint/0"]);
+    f.cut(0, 1).unwrap();
+    assert!(f.has_face(0, &face));
+    f.forms[1].cuts = Some(crate::family::Cuts::Host);
+    assert!(!f.has_face(0, &face));
+}
+
+#[test]
 fn a_nested_instances_piece_keeps_its_own_familys_paint() {
     let leaf = json!({"category": "generic", "types": {"B": {}},
         "forms": [{"guid": gstr(500), "sketch": rect(41, 0.0, 0.0, 100.0, 100.0), "from": 0, "to": 50,
@@ -520,6 +577,79 @@ fn gltf_writes_a_painted_triangle_in_its_material() {
     assert_eq!(after.len(), before + 1, "a material of the paint's: {after:?}");
 }
 
+#[test]
+fn an_explicit_earlier_void_keeps_the_key_of_the_side_it_cuts() {
+    let paint = json!([{"face": {"cut": gstr(VOID), "face": {"side": gstr(21)}}, "material": "Timber"}]);
+    let mut solid = boxed(paint);
+    solid["cut_by"] = json!([gstr(VOID)]);
+    let f = family(json!([
+        {"guid": gstr(VOID), "sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true}, solid
+    ]));
+    let p = pieces_of(&f, "A").remove(0);
+    let timber: Vec<_> = p.tris.iter().zip(painted(&p)).filter(|(_, (_, material))| material == "Timber").collect();
+    assert!(!timber.is_empty());
+    assert!(timber.iter().all(|(tri, _)| tri.iter().all(|q| (q[1] - 200.0).abs() < 1e-9)));
+}
+
+#[test]
+fn copying_and_pasting_a_join_rekey_the_painted_faces_and_their_source_lines() {
+    use crate::family::constraints::Copying;
+
+    let solid = 300;
+    let mut target = boxed(json!([
+        {"face": {"side": gstr(1)}, "material": "Timber"},
+        {"face": {"cut": gstr(solid), "face": {"side": gstr(31)}}, "material": "Steel"}
+    ]));
+    target["joined_by"] = json!([gstr(solid)]);
+    let f = family(json!([
+        target,
+        {"guid": gstr(solid), "sketch": rect(31, 400.0, 200.0, 600.0, 300.0), "from": 200, "to": 400}
+    ]));
+    let both = Copying { forms: vec![0, 1], ..Copying::default() };
+    let clip = f.clip(&both).unwrap();
+    for copies in [f.copies(&both).unwrap(), f.paste(&clip).unwrap()] {
+        let [target, cutter] = copies.forms.as_slice() else { panic!("two copies") };
+        let target_line = target.all_lines().next().unwrap().guid;
+        let cutter_line = cutter.all_lines().next().unwrap().guid;
+        assert_ne!(target_line, guid(1));
+        assert_ne!(cutter_line, guid(31));
+        assert_ne!(cutter.guid, guid(solid));
+        assert_eq!(target.paint[0].face, FormFace::side(target_line));
+        assert_eq!(target.paint[1].face, FormFace::Cut { by: cutter.guid, face: Box::new(FormFace::side(cutter_line)) });
+        let mut with_copies = f.clone();
+        with_copies.forms.extend(copies.forms);
+        assert!(with_copies.drop_dead_paint().is_empty());
+    }
+    let target_only = Copying { forms: vec![0], ..Copying::default() };
+    assert_eq!(f.copies(&target_only).unwrap().forms[0].paint.len(), 1);
+}
+
+#[test]
+fn a_copied_solid_keeps_paint_from_an_existing_void_that_still_cuts_it() {
+    use crate::family::constraints::Copying;
+
+    let mut f = family(json!([
+        boxed(json!([{"face": {"cut": gstr(VOID), "face": {"side": gstr(21)}}, "material": "Timber"}])),
+        {"guid": gstr(VOID), "sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true}
+    ]));
+    let target = Copying { forms: vec![0], ..Copying::default() };
+    let clip = f.clip(&target).unwrap();
+    let cut = FormFace::Cut { by: guid(VOID), face: Box::new(side(21)) };
+    for copies in [f.copies(&target).unwrap(), f.paste(&clip).unwrap()] {
+        assert_eq!(copies.forms[0].cut_by, [guid(VOID)]);
+        assert_eq!(copies.forms[0].paint[0].face, cut);
+    }
+    f.forms[1].all_lines_mut().next().unwrap().guid = guid(99);
+    let pasted = f.paste(&clip).unwrap();
+    assert_eq!(pasted.forms[0].cut_by, [guid(VOID)]);
+    assert!(pasted.forms[0].paint.is_empty());
+
+    f.forms.pop();
+    let pasted = f.paste(&clip).unwrap();
+    assert!(pasted.forms[0].cut_by.is_empty());
+    assert!(pasted.forms[0].paint.is_empty());
+}
+
 /// A form copied (Copy, a drag with Ctrl, the family clipboard) gets new GUIDs for itself and its lines: its paint names the
 /// copy's own lines, so the copy keeps every face painted, and nothing of it is dead.
 #[test]
@@ -583,4 +713,40 @@ fn the_face_key_has_to_fit_the_shape_of_the_form() {
     assert!(f.has_face(0, &FormFace::All));
     assert!(!f.has_face(0, &FormFace::End));
     assert!(!f.has_face(0, &FormFace::side(guid(1))));
+}
+
+#[test]
+fn copying_a_solid_alone_retains_the_painted_cut_from_an_earlier_void() {
+    use crate::family::constraints::Copying;
+
+    let mut solid = boxed(json!([{"face": {"cut": gstr(VOID), "face": {"side": gstr(21)}}, "material": "Timber"}]));
+    solid["cut_by"] = json!([gstr(VOID)]);
+    let mut f = family(json!([
+        {"guid": gstr(VOID), "sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true},
+        solid
+    ]));
+    let target = Copying { forms: vec![1], ..Copying::default() };
+    let clip = f.clip(&target).unwrap();
+    for copies in [f.copies(&target).unwrap(), f.paste(&clip).unwrap()] {
+        assert_eq!(copies.forms[0].cut_by, [guid(VOID)]);
+        assert_eq!(copies.forms[0].paint, f.forms[1].paint);
+    }
+    f.forms[0].cuts = Some(crate::family::Cuts::Host);
+    let pasted = f.paste(&clip).unwrap();
+    assert!(pasted.forms[0].cut_by.is_empty());
+    assert!(pasted.forms[0].paint.is_empty());
+}
+
+#[test]
+fn an_unnamed_cut_surface_keeps_its_paint_only_while_the_void_applies() {
+    let mut f = family(json!([
+        boxed(json!([{"face": "all", "material": "Timber"}])),
+        {"sketch": rect(21, 400.0, 200.0, 600.0, 300.0), "from": -10, "to": 310, "void": true}
+    ]));
+    assert!(f.forms[1].guid.is_nil());
+    assert!(f.drop_dead_paint().is_empty());
+    assert!(f.has_face(0, &FormFace::All));
+    f.forms.swap(0, 1);
+    assert!(!f.has_face(1, &FormFace::All));
+    assert_eq!(f.drop_dead_paint(), ["/forms/1/paint/0"]);
 }

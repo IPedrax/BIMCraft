@@ -19,7 +19,7 @@ its own surface's normals there, so a crease keeps its step (`corner_normals`); 
 triangles turned out, and reads one family per family name the file gives.
 
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
-one side of the axis); a `void` cuts the solid forms listed before it (`csg::subtract`: convex polygons in binary space
+one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space
 partitions, built and walked with a worklist rather than recursion and bounded by a `Meter`, so a hostile shape ends in an error;
 a cut piece keeps its uncut outline in plan). A family of category `door` or `window` is hosted: its `Width` and `Height` (English
 names, whatever the project's language) size the wall's opening, `Sill Height` is a window's default sill, its forms are drawn in
@@ -79,6 +79,29 @@ union wins: overlapping in any type, as the type's values and the instance param
 as 17 drew it (`host_void_tests`' Shift window). Pick `both` or `host` on that void to cut the wall again. A build
 that reads up to 17 would leave `cuts` out and cut the wall with a `host` void listed after its frame no more. A family file
 carries no FORMAT, so it is read as 18 reads it.
+
+### Cut and Join family forms
+
+Open **Modify → Geometry** in an ordinary family document. **Cut Geometry** (`GU`) takes the target form first and its cutter
+second. Pick a solid in a plan, elevation, or 3D view, or pick a form by its row in the browser's **Forms** list. Use the list
+to pick a void cutter. **Uncut Geometry** removes a cut or exempts a solid from a void that cuts it by order.
+
+**Join Geometry** (`JO`) takes two solids. The second cuts the first where they overlap, keeping its material there.
+**Switch Join Order** reverses which solid cuts. **Unjoin Geometry** removes the relation. Each completed pair is one undo
+step, and the tool stays active for another pair. Escape clears the first pick, then exits the tool.
+
+File format 22 stores the relationships as form GUIDs in `cut_by`, `uncut_by`, and `joined_by`. Families with no lists
+retain their original behavior. By default a void with `cuts` set to `forms` or `both` cuts the solids listed before it. A void
+with `cuts` set to `host` or `both` can cut its host. Readers through 21 refuse the file. Earlier readers of FORMAT 22 report the new keys as left out.
+Saving in those builds discards the explicit relationships and keeps only the order rule.
+
+`family::cutting` validates the relationships, resolves cutter order with `Family::cutters`, and cleans references after
+deletion or reordering. The family builder keeps a cutter's original geometry, so cuts made to that cutter do not alter
+its effect on other forms. The desktop's `editor::cutting` handles paired picks and the editor's undo history.
+
+An uncut or unjoin that removes a face also removes its paint. Undo restores both. Copying both forms carries the
+paint over to the new forms and their sketch lines. A copied solid can keep paint on a cut from an existing void
+if the same void and face still cut the copy.
 
 How a door or a window opens is its family's `operation` (`model::Operation`: swing, double-swing, sliding, double-sliding,
 folding, fixed, sectional, roller), or for one of the project's own types the type's (`OpeningType::operation`); none, a door swings. IFC writes
@@ -1480,10 +1503,10 @@ Every triangle of a built piece knows which face of its form it is (`Piece::face
 base and top, a path's start and end, a part revolve's two ends), `{"side": L}` (the side profile line `L` sweeps, by its GUID:
 an arc or a circle is one face, every chord its line's), `{"side": L, "along": P}` (a Sweep's or a Swept Blend's side as it
 goes along path line `P`), `{"top_side": T}` (a blend's side made by top line `T` alone, where the vertex mapping holds a base
-corner), `{"edge": i}` (a profile whose lines have no GUID, by the line's place), `{"cut": G, "face": …}` (a face void `G` cut
-into it: its own key nested) and `"all"` (a mesh form, an adaptive one, a door's generated equipment's sides, or a side no line
+corner), `{"edge": i}` (a profile whose lines have no GUID, by the line's place), `{"cut": G, "face": …}` (a face made by a void or solid
+cutter `G`, with its original face key inside) and `"all"` (a mesh form, an adaptive one, a door's generated equipment's sides, or a side no line
 is found for). Where the shapes have no key, a face is `"all"`: a blend's or a swept blend's top line without a GUID (there is
-no top edge by place), and the faces a void without a GUID makes (two such voids couldn't be told apart). A swept blend's
+no top edge by place), and the faces a cutter without a GUID makes (two such cutters couldn't be told apart). A swept blend's
 `{"top_side": T}` carries no `along`: its path is one line. A piece lists only the keys its triangles use (`faces::prune`): a
 full revolve has no `"start"` or `"end"`, a flush void's face that made none of the slab's is not listed. A host's voids cut the
 host's own forms only, never a nested instance's pieces, which keep their own keys. Nothing is stored: the tags are worked out
@@ -1494,7 +1517,8 @@ Where they come from: `Form::loops_tagged` (and `forms::profile_loops`, `one_loo
 builders (`family::sweep`, `family::revolve`, `forms::blend`, `forms::sweep`, `forms::swept_blend`) return a `kernel::Mesh` with
 `faces` and `keys`, tags filtered in step with what has no area. A cut goes through `csg::subtract_tagged` (each polygon keeps
 its triangle's tag through every split; `subtract` is it untagged, the same triangles): `MeshKernel::cutter` wraps a void's keys
-as `Cut` under its GUID, and `MeshKernel::cut` joins them to the piece's; an untagged void's faces are `"all"`, an untagged
+as `Cut` under its GUID. `MeshKernel::solid_cutter` does the same for a solid's original faces. `MeshKernel::cut` joins
+them to the piece's. An untagged cutter's faces are `"all"`. An untagged
 piece leaves the result untagged. Placed, mirrored or nested pieces keep their tags (their triangles map one to one). Tests:
 `family_face_tests.rs`.
 
@@ -1520,7 +1544,8 @@ material; a painted face's surface pattern in projection is below.
 A face key must still match its role in the form (`Family::has_face`). A profile side names a profile line, and a sweep
 side can also name the path line it follows. A top side names a line of the second profile. A positional edge names a
 profile line without a GUID. A mesh has only `all`. A blend's unnamed top lines and a cutter without a GUID can also
-produce `all`. A cut face requires its cutter and the cutter's original face. What a build makes hangs on a
+produce `all`. A cut face requires a void or solid that still cuts the form by order or by an explicit relationship.
+The face named in the key must belong to the cutter's original geometry. What a build makes hangs on a
 placed instance's values too, so a face only some instances have (a void an instance parameter lowers into the form) keeps its
 paint, and Paint lays it from a click on that instance; paint on a face no instance has paints nothing. Paint on a face the form
 no longer has is dropped, never kept: the engine drops it after any command that changed a painted family
@@ -1798,7 +1823,7 @@ top face (`render::slab_holes`), its edge and the floor's surface pattern left o
 ceiling's underside; a plan's cut through a wall clears it where it passes through the voids, as a door's do. IFC writes an
 `IfcOpeningElement` for each component whose voids reach its host (`view3d::reaching_voids`), its body the voids as closed
 face sets in the host's frame, and an `IfcRelVoidsElement` to the `IfcSlab`, `IfcRoof`, `IfcCovering` or `IfcWall`. Nothing
-new is in a file.
+new is in a file for an automatic host cut. Cut Geometry in the Family Editor edits relationships between forms.
 
 ### Cut Geometry in the project
 

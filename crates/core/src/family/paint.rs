@@ -31,7 +31,7 @@ pub fn unread_paint(f: &mut serde_json::Value) {
 impl Form {
     /// Face keys that the form can supply before cutting. An edge number counts only profile lines,
     /// skipping the revolve axis. A blend's unnamed top lines can make unkeyed sides.
-    fn has_original_face(&self, key: &FormFace) -> bool {
+    pub(super) fn has_original_face(&self, key: &FormFace) -> bool {
         if !self.mesh.is_empty() {
             return matches!(key, FormFace::All);
         }
@@ -103,12 +103,14 @@ impl Family {
         match key {
             FormFace::Cut { by, face } => {
                 !by.is_nil()
-                    && self.forms[i + 1..]
+                    && self
+                        .forms
                         .iter()
-                        .any(|cutter| cutter.guid == *by && cutter.void && cutter.cuts().forms() && cutter.has_original_face(face))
+                        .enumerate()
+                        .any(|(m, cutter)| cutter.guid == *by && self.cutter_applies(i, m) && cutter.has_original_face(face))
             }
-            // A cutter with no GUID leaves a surface with no more specific key.
-            FormFace::All if self.forms[i + 1..].iter().any(|f| f.void && f.cuts().forms() && f.guid.is_nil()) => true,
+            // An applicable cutter without a GUID leaves a surface with no more specific key.
+            FormFace::All if self.forms.iter().enumerate().any(|(m, f)| f.guid.is_nil() && f.void && self.cutter_applies(i, m)) => true,
             _ => form.has_original_face(key),
         }
     }

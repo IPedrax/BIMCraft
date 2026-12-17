@@ -6,6 +6,7 @@ mod association;
 pub(crate) mod clipboard;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
+pub(crate) mod cutting;
 pub(crate) mod dimensions;
 pub(crate) mod document;
 mod drag_move;
@@ -50,8 +51,8 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::family::{
-    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
-    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
+    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
+    Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
@@ -1865,6 +1866,22 @@ impl FamilyEditor {
         }
         self.forms.swap(i, j);
         self.selection.forms_swapped(i, j);
+        self.tidy_cutting();
+    }
+
+    /// The forms' cutting lists (FE-16) made sound after forms moved about or were added, as [`Family::tidy_cutting`] does.
+    pub(crate) fn tidy_cutting(&mut self) {
+        let forms = self.forms.iter().map(|f| Form { void: f.void, ..f.original.clone() }).collect();
+        let mut family = Family { forms, ..Family::default() };
+        family.tidy_cutting();
+        // Reordering a void can end an implicit cut. Discard its paint in the same history step
+        // so that moving the void back makes a fresh, unpainted cut. Other faces are unchanged.
+        for (i, f) in self.forms.iter_mut().enumerate() {
+            f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { .. }) || family.has_face(i, &p.face));
+        }
+        for (f, t) in self.forms.iter_mut().zip(family.forms) {
+            (f.original.cut_by, f.original.uncut_by) = (t.cut_by, t.uncut_by);
+        }
     }
 
     /// Form `i` taken away, with the dimensions and locks measuring to it, as the ribbon's Delete does.
@@ -1875,6 +1892,13 @@ impl FamilyEditor {
         let gone = self.forms.remove(i).original.guid;
         if !gone.is_nil() {
             self.forget_reference(gone);
+            // The cutting lists of what stays no longer name it (FE-16).
+            for f in &mut self.forms {
+                for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
+                    list.retain(|g| *g != gone);
+                }
+                f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { by, .. } if by == gone));
+            }
         }
         self.selection.taken_out(select_box::Picked::Form(i));
     }

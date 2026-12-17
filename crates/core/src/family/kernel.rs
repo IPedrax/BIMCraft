@@ -1,10 +1,11 @@
-//! Family forms and the voids that cut them. A backend receives the original form recipe, including
+//! Family forms and the forms that cut them. A backend receives the original form recipe, including
 //! analytic sketch curves, and borrows the family's formula cache. Only the finished solids need to
 //! become mesh pieces for existing consumers. Adaptive and project-view booleans have separate builders.
 
 use super::faces::{self, FormFace, Table};
 use super::{Family, Form, Node, Piece, Val, heights};
 use crate::csg;
+use crate::ids::Guid;
 use crate::view3d::P3;
 use std::collections::{BTreeMap, HashMap};
 
@@ -21,10 +22,13 @@ pub(super) trait FormKernel {
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Option<Self::Solid>, String>;
 
-    /// Keep just the geometry that subtraction needs, void `form`'s.
+    /// Keep the void's original geometry and face keys for subtraction.
     fn cutter(&self, form: &Form, solid: Self::Solid) -> Self::Cutter;
 
-    /// Subtract this void using the CSG budget shared by the family build.
+    /// Capture a solid's original geometry and face keys while retaining the solid for its own cuts.
+    fn solid_cutter(&self, form: &Form, solid: &Self::Solid) -> Self::Cutter;
+
+    /// Subtract this cutter using the CSG budget shared by the family build.
     fn cut(&self, solid: &mut Self::Solid, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String>;
 }
 
@@ -38,6 +42,14 @@ pub struct Mesh {
     pub caps: usize,
     pub faces: Vec<u32>,
     pub keys: Vec<FormFace>,
+}
+
+impl Mesh {
+    /// Name the faces a cutter makes in another solid under the cutter's GUID.
+    fn cutter(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
+        let keys = keys.iter().map(|key| cut_key(by, key)).collect();
+        Self { tris, caps: 0, faces, keys }
+    }
 }
 
 impl FormKernel for MeshKernel {
@@ -54,10 +66,12 @@ impl FormKernel for MeshKernel {
         family.mesh_form(form, values, read)
     }
 
-    /// The void's own faces as the faces it makes in what it cuts: each under its GUID ([`cut_key`]).
     fn cutter(&self, form: &Form, solid: Piece) -> Mesh {
-        let keys = solid.keys.iter().map(|k| cut_key(form.guid, k)).collect();
-        Mesh { tris: solid.tris, caps: 0, faces: solid.faces, keys }
+        Mesh::cutter(form.guid, solid.tris, solid.faces, &solid.keys)
+    }
+
+    fn solid_cutter(&self, form: &Form, solid: &Piece) -> Mesh {
+        Mesh::cutter(form.guid, solid.tris.clone(), solid.faces.clone(), &solid.keys)
     }
 
     fn cut(&self, solid: &mut Piece, cutter: &Mesh, budget: &mut csg::Meter) -> Result<(), String> {
@@ -89,8 +103,7 @@ impl FormKernel for MeshKernel {
     }
 }
 
-/// The face void `by` makes cutting another with its own face `face`: [`FormFace::Cut`]; a void without a GUID (a file from
-/// before them) can't be told from another, so the faces it cuts are [`FormFace::All`].
-pub(super) fn cut_key(by: crate::ids::Guid, face: &FormFace) -> FormFace {
+/// A cutter's face as it appears on the solid it cuts. Cutters from files without GUIDs use [`FormFace::All`].
+fn cut_key(by: Guid, face: &FormFace) -> FormFace {
     if by.is_nil() { FormFace::All } else { FormFace::Cut { by, face: Box::new(face.clone()) } }
 }

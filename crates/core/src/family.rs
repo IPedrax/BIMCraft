@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::csg;
 use crate::font;
 use crate::geom::P2;
+use crate::ids::Guid;
 use crate::model::{MAX_COORD, MAX_TEXT};
 use crate::view3d::{P3, add, cross, dot, mul};
 
@@ -22,6 +23,7 @@ pub mod annotation;
 mod bounds;
 pub mod clipboard;
 pub mod constraints;
+pub mod cutting;
 pub mod faces;
 pub mod forms;
 pub mod handles;
@@ -1234,6 +1236,18 @@ pub struct Form {
     /// What a void cuts (F10d): none, [`Cuts::Both`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuts: Option<Cuts>,
+    /// Additional cutters by GUID: a solid form, or a form-cutting void listed before this solid ([`cutting`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_by: Vec<crate::ids::Guid>,
+    /// Form-cutting voids listed after this solid that are exempt from cutting it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncut_by: Vec<crate::ids::Guid>,
+    /// Solid forms joined to this one. Each cuts this form at the overlap.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<crate::ids::Guid>,
+    /// In a scratch view, retain the original solid for Cut and Join while drawing it in another component.
+    #[serde(skip)]
+    pub cutting_only: bool,
     /// Materials laid over some of its faces, each named by its face key ([`FormFace`]), one entry a face. Paint is
     /// surface only: the 3D view and glTF show it, and plans, sections and elevations draw a painted face's surface pattern
     /// in projection, while cut patterns, IFC and schedules keep `material`.
@@ -1336,6 +1350,12 @@ struct FormIn {
     #[serde(default)]
     cuts: Option<Cuts>,
     #[serde(default)]
+    cut_by: Vec<crate::ids::Guid>,
+    #[serde(default)]
+    uncut_by: Vec<crate::ids::Guid>,
+    #[serde(default)]
+    joined_by: Vec<crate::ids::Guid>,
+    #[serde(default)]
     paint: Vec<FormPaint>,
 }
 
@@ -1386,6 +1406,10 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            cut_by: f.cut_by,
+            uncut_by: f.uncut_by,
+            joined_by: f.joined_by,
+            cutting_only: false,
             paint: f.paint,
         })
     }
@@ -2936,6 +2960,7 @@ impl Family {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
         }
+        cutting::check_cutting(&self.forms)?;
         if let Some(definition) = &self.adaptive {
             for node in &definition.nodes {
                 if node.is_form()
@@ -3469,7 +3494,7 @@ impl Family {
         Ok(Some((Mark::Line(pts), sub, color)))
     }
 
-    /// Its visible forms' solids, sized by `values`, less what its voids cut; `read`, its formulas as
+    /// Its visible forms' solids, sized by `values`, less what their cutters remove; `read`, its formulas as
     /// read already, and `cuts`, what the cutting may still cost.
     fn build<'a>(
         &'a self,
@@ -3478,32 +3503,74 @@ impl Family {
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
     ) -> Result<Vec<Piece>, String> {
+        Ok(self.build_indexed(kernel, values, read, cuts)?.into_iter().map(|(_, p)| p).collect())
+    }
+
+    /// The remaining solids and the positions of their forms, preserving indices when a cut consumes a form.
+    fn build_indexed<'a>(
+        &'a self,
+        kernel: &impl FormKernel,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+    ) -> Result<Vec<(usize, Piece)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
-        // The form each solid is of, as its place in the list: invisible forms have no solid, so the two differ.
-        let mut of: Vec<usize> = Vec::new();
+        let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
+        let mut cutters = HashMap::new();
+        let mut indices = HashMap::new();
         for (i, form) in self.forms.iter().enumerate() {
+            let named = explicit.contains(&form.guid);
+            if named {
+                indices.insert(form.guid, i);
+            } else if form.cutting_only {
+                continue;
+            }
             let Some(solid) = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
             if !form.void {
-                solids.push(solid);
-                of.push(i);
+                if named {
+                    cutters.insert(i, kernel.solid_cutter(form, &solid));
+                }
+                if !form.cutting_only {
+                    solids.push((i, solid));
+                }
             } else if form.cuts().forms() {
-                voids.push((i, solids.len(), kernel.cutter(form, solid)));
+                voids.push((i, solids.len()));
+                cutters.insert(i, kernel.cutter(form, solid));
             }
         }
-        // Each void cuts only the solids that precede it. A host-only void never enters this list.
-        for (i, before, void) in &voids {
-            for solid in &mut solids[..*before] {
-                kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+        // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
+        for (i, before) in voids {
+            for (target, solid) in &mut solids[..before] {
+                if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
+                    kernel.cut(solid, &cutters[&i], cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                }
             }
         }
-        // Each piece names the material each face its form paints is painted.
-        let pieces = solids.into_iter().map(Into::into).zip(of).map(|(mut p, form): (Piece, usize)| {
-            p.paint = self.paint_of(form, &p.keys, values);
-            p
+        // Explicit cutters use the original body, independent of any cuts applied to that body.
+        for (target, solid) in &mut solids {
+            let form = &self.forms[*target];
+            let mut used = BTreeSet::new();
+            for guid in form.cut_by.iter().chain(&form.joined_by) {
+                let Some(i) = indices.get(guid).copied() else { continue };
+                if i == *target || (self.forms[i].void && i > *target) || !used.insert(i) {
+                    continue;
+                }
+                if let Some(cutter) = cutters.get(&i) {
+                    kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                }
+            }
+        }
+        // Resolve paint against the face keys that survived all cuts.
+        let pieces = solids.into_iter().filter_map(|(i, solid)| {
+            let mut piece: Piece = solid.into();
+            (!piece.tris.is_empty()).then(|| {
+                piece.paint = self.paint_of(i, &piece.keys, values);
+                (i, piece)
+            })
         });
-        Ok(pieces.filter(|p| !p.tris.is_empty()).collect())
+        Ok(pieces.collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`

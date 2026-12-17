@@ -316,6 +316,15 @@ impl BimApp {
         if let Some(id) = action.as_deref().filter(|id| crate::shortcuts::is_snap_override(id)) {
             return self.execute_action(ctx, id);
         }
+        if let Some(mode) = super::cutting::CutTool::shortcut(&self.typed)
+            && let Some(ed) = self.active_family_mut()
+        {
+            self.status = match ed.cutting_tool(mode) {
+                Ok(()) => crate::Status::default(),
+                Err(text) => crate::Status { text, error: true },
+            };
+            return true;
+        }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"
             && let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet)

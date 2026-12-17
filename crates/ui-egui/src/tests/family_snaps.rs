@@ -209,7 +209,7 @@ fn perpendicular_override_uses_the_drag_base_for_the_drop_point() {
 #[test]
 fn changing_geometry_tools_clears_the_override() {
     let mut h = plan();
-    for action in ["Paint", "Remove Paint"] {
+    for action in ["Cut Geometry", "Join Geometry", "Paint", "Remove Paint"] {
         shortcut(&mut h, "SE");
         assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Endpoint)), "{action}");
         assert!(h.state_mut().family_find_action(action));
@@ -220,10 +220,12 @@ fn changing_geometry_tools_clears_the_override() {
 
 #[test]
 fn a_reassigned_snap_sequence_keeps_priority_over_geometry_shortcuts() {
-    let mut h = plan();
-    let action = canonical_action("legacy.snap_to_quadrants");
-    h.state_mut().shortcuts.add_binding(action, parse_binding("PT").unwrap(), true).unwrap();
-    shortcut(&mut h, "PT");
-    assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Quadrant)));
-    assert!(editor(&h).views.painting.is_none());
+    for keys in ["GU", "JO", "PT"] {
+        let mut h = plan();
+        let action = canonical_action("legacy.snap_to_quadrants");
+        h.state_mut().shortcuts.add_binding(action, parse_binding(keys).unwrap(), true).unwrap();
+        shortcut(&mut h, keys);
+        assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Quadrant)), "{keys}");
+        assert!(editor(&h).views.cutting.is_none() && editor(&h).views.painting.is_none());
+    }
 }

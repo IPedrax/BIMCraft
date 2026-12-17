@@ -119,6 +119,8 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_cutting_tests;
+#[cfg(test)]
 mod family_face_tests;
 #[cfg(test)]
 mod family_label_tests;

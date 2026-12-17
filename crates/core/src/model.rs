@@ -301,6 +301,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Walls, floors, ceilings and roofs may name the elements that cut them in Join Geometry (`joined_by`).
 /// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list both fields as left out,
 /// show the affected elements without the explicit cuts and joins, and lose the relationships on save.
+/// 22 also: solid family forms may name cutting forms by GUID in `cut_by`, `uncut_by` and `joined_by`.
+/// Older families retain the order rule in which a void that cuts forms cuts the preceding solids.
+/// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
+/// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
+/// See `family::cutting` for validation and cutter order.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

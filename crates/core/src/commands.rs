@@ -23785,6 +23785,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             if !gone.guid.is_nil() {
                 patches.dimensions_dropped += f.forget_reference(gone.guid);
                 f.forget_pivots(gone.guid);
+                f.forget_cuts(gone.guid);
             }
             patches.forms_deleted.push(gone.id);
         }
@@ -23948,6 +23949,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let to = rename.clone().unwrap_or_else(|| name.clone());
+    // Drop redundant cut relationships after reordering forms.
+    f.tidy_cutting();
     // A family type parameter a nested instance is labelled with by this command holds what it showed, where it held none
     // (T24); later edits leave it as they find it.
     f.fill_labels(was.as_ref());
