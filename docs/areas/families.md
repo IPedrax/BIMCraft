@@ -1398,7 +1398,9 @@ where it let go.
   the core's `Staged::fitted` and `draw_lines_at`). While something is dragged the frame never changes, so a drag past the room
   doesn't zoom the view out under the hand; an edit that shrinks the family keeps it too. Once nothing is dragged, a family
   grown past the frame (a form sketched far off in a family that began empty, a step undone, a file reloaded) is fitted again
-  (`views::holds`). A move of the selection and a plane's drag wait until the hand leaves a click's few points
+  (`views::holds`). Visibility/Graphics redraws the view at its existing scale and centre. Zoom to Fit frames the visible
+  elements, and Previous Pan/Zoom restores the earlier frame as well as the zoom and pan. Repeating an unchanged fit
+  keeps the previous step available. A move of the selection and a plane's drag wait until the hand leaves a click's few points
   (`select_box::still`), so a shaky click moves nothing.
 
 Wherever a handle shows, it drags (`editor/handle_params.rs`). A side or an end whose place is a parameter's, through a
