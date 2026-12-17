@@ -2562,8 +2562,9 @@ pub static ALL: &[Command] = &[
          and symbols replaced, patched and deleted by id, the `rename`) instead of doing it; a change that's refused comes back \
          as an error, as it would without it. `form` merges its fields over the one form of that `id` or `guid` (a `null` takes \
          a field away; its place, its id and its GUID stay), `delete_form` takes those forms away; `symbol` and `delete_symbol` \
-         do the same for symbols — where `forms` and `symbols` still replace whole lists. `visibility` is Revit's Visibility \
-         Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
+         do the same for symbols — where `forms` and `symbols` still replace whole lists. A form, reference plane, reference line, \
+         dimension, symbol, connector or nested instance with `pinned` set to true stays in place in the family editor. \
+         `visibility` controls the Visibility Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
          left_right?, coarse?, medium?, fine?, only_when_cut?}, each true by default but `only_when_cut`; `plan` is plans and \
          ceiling plans, cut or not; `front_back` sections and elevations looking along the family's y axis, `left_right` along \
          its x (the nearer axis); a 3D view reads only the detail levels; `only_when_cut` draws it only where a plan's cut plane \

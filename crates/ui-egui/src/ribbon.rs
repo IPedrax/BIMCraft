@@ -488,6 +488,14 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(false));
 }
 
+/// The height of a big button: a panel of small buttons only, one row, reserves it so that its name sits on the ribbon's
+/// baseline with the others' (FE-17's Modify panel). In a panel's list it is nothing.
+pub(crate) fn full_height(ui: &mut Ui) {
+    if !listing() {
+        ui.allocate_exact_size(vec2(0.0, 60.0), Sense::hover());
+    }
+}
+
 /// A ribbon panel: its tools over its name, which lists them (on a family's tab, only while some are handed over); or, folded,
 /// one button that does. Taken out of the window, it is drawn in Edit Tools alone, dimmed, under an empty box that brings it
 /// back.

@@ -313,8 +313,11 @@ impl BimApp {
     /// Whether the two letters in `typed` are one of the family document's shortcuts, which it then does.
     fn family_shortcut(&mut self, ctx: &Context) -> bool {
         let action = self.shortcuts.action_for_text(&self.typed);
-        if let Some(id) = action.as_deref().filter(|id| crate::shortcuts::is_snap_override(id)) {
-            return self.execute_action(ctx, id);
+        if let Some(id) = action.as_deref()
+            && (crate::shortcuts::is_snap_override(id) || Self::FAMILY_EDIT_SHORTCUTS.contains(&id))
+        {
+            self.execute_action(ctx, id);
+            return true;
         }
         // Reference Plane, in a family's plan or elevation (F4): the family document's own.
         if self.typed == "RP"

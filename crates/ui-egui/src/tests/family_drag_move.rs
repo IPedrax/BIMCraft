@@ -4,7 +4,7 @@
 //! adds it). What a lock or a label holds, and a number that is a formula, refuse the whole move, nothing changed; so does a
 //! move another type can't build. Escape, Undo and another view mid-drag give it up; a drag back where it began leaves
 //! nothing. Handles, grips and a drag from nothing keep doing what they did.
-use super::family_views::{editor, open, view};
+use super::family_views::{click_family, editor, open, view};
 use super::*;
 use crate::editor::select_box::{How, Picked};
 use bimcraft_core::family::sketch::FormCurve;
@@ -581,6 +581,93 @@ fn a_reference_line_drawn_on_a_moved_plane_goes_with_it_and_the_family_stays_sou
     assert!(near(wall_y(&h), was + 300.0), "{} {}", wall_y(&h), status(&h));
     assert!((line_on_wall(&h).start[1] - wall_y(&h)).abs() < 1e-6, "{:?}", line_on_wall(&h));
     assert!(family(&h).check(&|_| true).is_ok(), "{:?}", family(&h).check(&|_| true));
+}
+
+#[test]
+fn a_pinned_hosted_line_refuses_a_plane_drag_alone_or_in_a_selection() {
+    let mut h = plan_of(&with_wall());
+    pick(&mut h, &[Picked::Line(g(ON_WALL))]);
+    ed(&mut h).pin_selected(true);
+    h.run();
+    let y = wall_y(&h);
+    let line = line_on_wall(&h);
+    pick(&mut h, &[Picked::Plane(g(WALL))]);
+    drag(&mut h, [1500.0, y, 0.0], [0.0, 300.0, 0.0], Modifiers::NONE);
+    assert_eq!(wall_y(&h), y);
+    assert_eq!(line_on_wall(&h).start, line.start);
+    assert!(status(&h).contains("reference line") && status(&h).contains("pinned"), "{}", status(&h));
+
+    pick(&mut h, &[Picked::Plane(g(WALL)), Picked::Form(0)]);
+    let form = points(&h, 0);
+    drag(&mut h, [300.0, 300.0, 0.0], [0.0, 300.0, 0.0], Modifiers::NONE);
+    assert_eq!(wall_y(&h), y);
+    assert_eq!(points(&h, 0), form);
+    assert!(status(&h).contains("reference line") && status(&h).contains("pinned"), "{}", status(&h));
+}
+
+#[test]
+fn a_pinned_extrusion_refuses_a_drag_of_its_work_plane() {
+    let script = with_wall().replace(r#""forms": ["#, &format!(r#""forms": [{{"pinned": true, "host": {{"plane": "{WALL}"}}, "profile": [[100, 100], [500, 100], [500, 500], [100, 500]], "to": 100}}, "#));
+    let mut h = plan_of(&script);
+    let y = wall_y(&h);
+    pick(&mut h, &[Picked::Plane(g(WALL))]);
+    drag(&mut h, [1500.0, y, 0.0], [0.0, 300.0, 0.0], Modifiers::NONE);
+    assert_eq!(wall_y(&h), y);
+    assert!(status(&h).contains("form 1") && status(&h).contains("pinned"), "{}", status(&h));
+}
+
+#[test]
+fn a_lone_plane_drag_refuses_to_carry_a_pinned_plane_through_a_lock() {
+    const FOLLOWER: &str = "fe700000-0000-4000-8000-000000000006";
+    let lock = format!(
+        r#", {{"view": "plan", "refs": [{{"plane": "{EDGE}"}}, {{"plane": "{FOLLOWER}"}}], "at": [1200, -1200, 0], "locked": [{{"segment": 0, "length": 400}}]}}"#
+    );
+    let script = family_with(&lock).replacen(
+        r#""ref_planes": ["#,
+        &format!(r#""ref_planes": [{{"guid": "{FOLLOWER}", "name": "Follower", "pinned": true, "start": [1400, -1500, 0], "end": [1400, 1500, 0], "up": [0, 0, 1]}}, "#),
+        1,
+    );
+    let mut h = plan_of(&script);
+    let plane_at = |h: &Harness<BimApp>, id| family(h).planes.iter().find(|p| p.guid == g(id)).unwrap().start;
+    let before = (plane_at(&h, EDGE), plane_at(&h, FOLLOWER));
+    pick(&mut h, &[Picked::Plane(g(EDGE))]);
+    drag(&mut h, [1000.0, -400.0, 0.0], [200.0, 0.0, 0.0], Modifiers::NONE);
+    assert_eq!((plane_at(&h, EDGE), plane_at(&h, FOLLOWER)), before);
+    assert!(status(&h).contains("Follower is pinned"), "{}", status(&h));
+}
+
+#[test]
+fn select_pinned_off_treats_a_pinned_dimension_as_empty_canvas() {
+    let mut h = plan();
+    let dim = Picked::Dimension(g(DIM));
+    pick(&mut h, &[dim]);
+    ed(&mut h).pin_selected(true);
+    h.state_mut().select_pinned = false;
+    h.run();
+    let from = [500.0, -1200.0, 0.0];
+    click_family(&mut h, from);
+    assert!(editor(&h).selection.is_empty());
+    let at = press_and_move(&mut h, from, [200.0, 200.0, 0.0], Modifiers::NONE);
+    assert!(editor(&h).boxing());
+    release(&mut h, at);
+    assert_eq!(family(&h).dimensions[0].at, from);
+}
+
+#[test]
+fn select_pinned_off_skips_a_double_click_on_a_pinned_form_in_plan() {
+    let mut h = plan();
+    pick(&mut h, &[Picked::Form(0)]);
+    ed(&mut h).pin_selected(true);
+    h.state_mut().select_pinned = false;
+    h.run();
+    let (at, _) = ends(&h, [300.0, 300.0, 0.0], [0.0; 3]);
+    double_click_at(&mut h, at);
+    assert!(!editor(&h).sketching());
+    assert!(editor(&h).selection.is_empty());
+    h.state_mut().select_pinned = true;
+    h.run_steps(15);
+    double_click_at(&mut h, at);
+    assert!(editor(&h).sketching());
 }
 
 #[test]

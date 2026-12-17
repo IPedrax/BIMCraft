@@ -145,6 +145,8 @@ pub struct Settings {
     pub select_by_face: bool,
     /// Drag Elements on Selection, beside it: a drag from the face of what isn't selected is that element's, and selects it.
     pub drag_on_selection: bool,
+    /// Select Pinned Elements (PE), in a family document: a click and a box take what is pinned.
+    pub select_pinned: bool,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
     pub guide_style: GuideStyle,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
@@ -192,7 +194,7 @@ impl Settings {
             ThemePreference::Light => "light",
             ThemePreference::System => "system",
         };
-        json!({
+        let mut settings = json!({
             "theme": theme,
             "light_canvas": self.light_canvas,
             "layout": if self.compact { "compact" } else { "floating" },
@@ -222,8 +224,6 @@ impl Settings {
             "grid_snapping": self.grid_snapping,
             "guide_style": self.guide_style.code(),
             "compressed_save": self.compressed_save,
-            "select_by_face": self.select_by_face,
-            "drag_on_selection": self.drag_on_selection,
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
             "orbit_modifier": self.orbit_modifier.key(),
@@ -234,7 +234,11 @@ impl Settings {
             // The key, only when the user asked for it to be kept, and then only sealed.
             "assistant": self.assistant_json(),
             "cowork": self.cowork.to_json(),
-        })
+        });
+        settings["select_by_face"] = Value::Bool(self.select_by_face);
+        settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
+        settings["select_pinned"] = Value::Bool(self.select_pinned);
+        settings
     }
 
     /// Reads back what [`to_json`](Self::to_json) wrote over `base`: whatever is missing or not understood keeps
@@ -294,6 +298,7 @@ impl Settings {
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
+            select_pinned: v["select_pinned"].as_bool().unwrap_or(base.select_pinned),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
@@ -544,6 +549,7 @@ impl BimApp {
         self.guide_style = kept.guide_style;
         self.compressed_save = kept.compressed_save;
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
+        self.select_pinned = kept.select_pinned;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.orbit_modifier = kept.orbit_modifier;
         self.show_units = kept.show_units;
@@ -621,6 +627,7 @@ impl BimApp {
             compressed_save: self.compressed_save,
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,
+            select_pinned: self.select_pinned,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
             orbit_modifier: self.orbit_modifier,

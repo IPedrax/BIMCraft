@@ -134,6 +134,7 @@ impl Names<'_> {
 fn stays_said(s: &Stays, names: &Names) -> String {
     let said = |n: &Named| names.said(*n);
     match s {
+        Stays::Pinned(n) => tf("{} is pinned.", &[&said(n)]),
         Stays::Datum(n) => tf("{} is a datum: it stays where it is.", &[&said(n)]),
         Stays::Origin(n) => tf("{} defines the origin: it stays where it is.", &[&said(n)]),
         Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),
@@ -198,6 +199,7 @@ fn refused_said(r: &TransformRefused, how: &Transform, names: &Names) -> String 
     };
     match r {
         TransformRefused::Stays(s) => match s {
+            Stays::Pinned(n) => tf("{} is pinned.", &[&said(n)]),
             Stays::Datum(n) => tf("{} is a datum: it stays where it is.", &[&said(n)]),
             Stays::Origin(n) => tf("{} defines the origin: it stays where it is.", &[&said(n)]),
             Stays::Pivot(n) => tf("{} turns about its pivot: turn it by its rotate grip.", &[&said(n)]),

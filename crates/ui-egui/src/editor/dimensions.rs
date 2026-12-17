@@ -7,6 +7,7 @@
 //! over-constrained. The marks are the core's (`constraints::marks`), painted over the view's picture. Angular Dimension
 //! (F7c) picks lines that cross (reference lines, plane traces, lines of forms) and a click on nothing places its arc; its
 //! label is an Angle parameter.
+use super::select_box::Picked;
 use super::views::{PICKED, Views};
 use super::*;
 pub(super) use bimcraft_core::family::constraints::DimMark;
@@ -937,6 +938,9 @@ impl FamilyEditor {
         let Ok(f) = self.family() else { return };
         match f.drag_plane(&self.values(), g, to) {
             Ok(edits) => self.apply_edits(edits),
+            Err(e) if e.dims.is_empty() && !e.message.starts_with(NOT_SATISFIED) => {
+                self.views.status = Some(e.message);
+            }
             Err(e) => {
                 self.views.drag = None;
                 self.unsatisfied(e, Retry::Drag(g, to));
@@ -947,6 +951,17 @@ impl FamilyEditor {
     /// Align: `target` moved onto `reference`, with its padlock left at `at` (the view's mm) in view `which`.
     pub(super) fn align_through(&mut self, reference: DimRef, target: DimRef, at: P2, which: Which) {
         let Ok(f) = self.family() else { return };
+        // What Align would move, pinned, keeps its place (FE-17).
+        let form = |g: Guid| f.forms.iter().position(|x| x.guid == g).map(Picked::Form);
+        let moved = match target {
+            DimRef::Plane(g) => Some(Picked::Plane(g)),
+            DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
+            DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
+        };
+        if let Some(e) = moved.and_then(|p| self.pinned_refusal(&[p])) {
+            self.views.status = Some(e);
+            return;
+        }
         match constraints::align(&f, &self.values(), &reference, &target) {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
@@ -1000,6 +1015,7 @@ impl FamilyEditor {
         let lock = FamilyDimension {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             view,
             refs: vec![reference, target],
             at,
@@ -1378,6 +1394,7 @@ pub(super) fn new_dimension(
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
+        pinned: false,
         view: DimView::of(which),
         refs: placed.into_iter().map(|(_, r)| r).collect(),
         at: st.from_view(which, at),

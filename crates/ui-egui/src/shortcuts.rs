@@ -524,6 +524,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.find", "Find", Category::Edit, ActionKind::Dialog, "Find"),
     ("ui.edit.modify", "Modify", Category::Edit, ActionKind::Tool, "Modify"),
     ("ui.edit.select_all_instances", "Select All Instances", Category::Edit, ActionKind::Immediate, "Select All Instances"),
+    ("app.select_pinned", msg!("Select Pinned Elements"), Category::Edit, ActionKind::Immediate, "Select Pinned Elements"),
     ("ui.tool.floor_structural", "Floor: Structural", Category::Structure, ActionKind::Tool, "Floor: Structural"),
     ("ui.tool.mirror_pick", "Mirror Pick Axis", Category::Edit, ActionKind::Tool, "Mirror Pick Axis"),
     ("ui.tool.mirror_draw", "Mirror Draw Axis", Category::Edit, ActionKind::Tool, "Mirror Draw Axis"),
@@ -607,6 +608,7 @@ const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[("cmd.move", &["Ctrl+D"])];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
+    ("PE", "Select Pinned Elements"),
     ("DU", "Duct"),
     ("FI", "Isolated Footing"),
     ("FW", "Wall Footing"),
@@ -2731,6 +2733,18 @@ impl BimApp {
     pub(crate) fn execute_action(&mut self, ctx: &Context, id: &str) -> bool {
         let Some(def) = registry().get(id) else { return false };
         match id {
+            "app.select_pinned" => {
+                if !self.active_family().is_some_and(|ed| ed.adaptive.is_none()) {
+                    return false;
+                }
+                self.select_pinned = !self.select_pinned;
+                true
+            }
+            "cmd.pin" | "cmd.unpin" if let Some(ed) = self.active_family_mut() => {
+                ed.pin_selected(id == "cmd.pin");
+                true
+            }
+            "cmd.measure" | "legacy.create_similar" if self.active_family().is_some() => self.family_find_action(def.label),
             "ui.file.save_as" => {
                 self.save_as(ctx, None);
                 true
