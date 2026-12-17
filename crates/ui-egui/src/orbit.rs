@@ -371,8 +371,27 @@ impl Waiting {
 /// How long a wait shows the last picture as it was, before it fades and says why.
 const WAIT_QUIET: std::time::Duration = std::time::Duration::from_millis(200);
 
-/// How long editing pauses under a patch before the 3D view's scene is made whole on the worker (`Orbit::compact`).
+/// How long editing pauses under a big patch before the 3D view's scene is made whole on the worker (`Orbit::compact`).
 const COMPACT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// The share of its base mesh (one part in this many of its triangles, or of the elements it draws) from which a patch is
+/// big: made whole once editing pauses. A smaller patch is kept as long as the view is: it costs a frame nothing, while
+/// making a big model's scene whole costs seconds of every core (15 to 20 on the 100-storey tower on an eight-core
+/// processor), as much memory again as the scene and the mesh hold, and on a card with no room for two meshes the wait for
+/// the upload. An edit's patch is of every element changed since its base, so it grows with each edit until it is big.
+const BIG_PATCH: usize = 32;
+
+/// Whether `p` is big ([`BIG_PATCH`]): a share of its base's triangles made again, or of its elements gone from it.
+pub(crate) fn big(p: &Patched) -> bool {
+    p.patch.triangles().saturating_mul(BIG_PATCH) >= p.base.triangles() || p.gone.len().saturating_mul(BIG_PATCH) >= p.base.owners.len()
+}
+
+/// `slot` set to `value`, what it held let go off the interface's thread ([`crate::view_worker::drop_later`]).
+fn let_go<T: Send + 'static>(slot: &mut Option<T>, value: Option<T>) {
+    if let Some(old) = std::mem::replace(slot, value) {
+        crate::view_worker::drop_later(old);
+    }
+}
 /// How much of the paper lies over the last picture in a longer wait.
 const WAIT_FADE: u8 = 150;
 
@@ -563,7 +582,8 @@ pub struct Orbit {
     /// The scene of a model before, kept while the scene of the model now is made from it.
     last: Option<(Arc<Model>, Arc<Scene>)>,
     /// An edit's patch on the card over the mesh shown (`mesh`), which with the scene (`scene`) is then of `base`'s model:
-    /// both stand for the model now until editing pauses for [`COMPACT`] and the scene is made whole on the worker.
+    /// both stand for the model now until the patch is big ([`big`]), editing pauses for [`COMPACT`] and the scene is made
+    /// whole on the worker.
     pub(crate) patched: Option<Arc<Patched>>,
     base: Option<(Arc<Model>, Arc<Scene>)>,
     pub(crate) patched_at: Option<std::time::Instant>,
@@ -1410,26 +1430,27 @@ impl Orbit {
             if let Some((m, _)) = &mut self.mesh {
                 *m = Arc::clone(&base.0);
             }
-            self.scene = Some(base);
-            self.picker = None;
-            self.shown = None;
+            let_go(&mut self.scene, Some(base));
+            let_go(&mut self.picker, None);
+            let_go(&mut self.shown, None);
         }
-        self.patched = None;
+        let_go(&mut self.patched, None);
         self.patched_at = None;
         self.compacting = None;
-        self.whole = None;
+        let_go(&mut self.whole, None);
         self.whole_ready = false;
         self.requested = None;
     }
 
-    /// Under a patch, once editing has paused for [`COMPACT`] (and only on the card, which draws the patch): the scene of
-    /// `model` made whole on the worker, from the scene the patch is over, while the patch is drawn.
+    /// Under a big patch ([`big`]), once editing has paused for [`COMPACT`] (and only on the card, which draws the patch): the
+    /// scene of `model` made whole on the worker, from the scene the patch is over, while the patch is drawn.
     fn compact(&mut self, ctx: &egui::Context, model: &Arc<Model>, (width, height): (u32, u32), lens: Option<f64>, card: bool) {
-        if self.patched.is_none() {
-            return;
-        }
+        let Some(patched) = &self.patched else { return };
         if !card {
             self.unpatch();
+            return;
+        }
+        if !big(patched) {
             return;
         }
         let ours = self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model));
@@ -1478,8 +1499,9 @@ impl Orbit {
         self.install_now(done);
     }
 
+    /// What it replaces (a big model's scene, mesh and patch) is let go off the interface's thread.
     fn install_now(&mut self, done: SceneDone) {
-        self.whole = None;
+        let_go(&mut self.whole, None);
         self.whole_ready = false;
         if self.camera.is_none()
             && let Some(fitted) = done.fitted
@@ -1507,24 +1529,24 @@ impl Orbit {
         } else {
             self.patched_at = None;
         }
-        self.patched = done.patched;
-        self.base = done.base;
+        let_go(&mut self.patched, done.patched);
+        let_go(&mut self.base, done.base);
         self.compacting = None;
         match done.mesh {
-            Some(mesh) => self.mesh = Some((Arc::clone(&done.model), mesh)),
+            Some(mesh) => let_go(&mut self.mesh, Some((Arc::clone(&done.model), mesh))),
             // The mesh of the scene before, kept while this one was made, is of another model.
-            None if !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &done.model)) => self.mesh = None,
+            None if !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &done.model)) => let_go(&mut self.mesh, None),
             None => {}
         }
         // The picture and its picker were of the scene before: drawn again from this one.
         if !self.scene.as_ref().is_some_and(|(_, s)| Arc::ptr_eq(s, &scene)) {
-            self.picker = None;
-            self.shown = None;
+            let_go(&mut self.picker, None);
+            let_go(&mut self.shown, None);
         }
         self.extent = scene.bounds();
         self.scene_generation = self.scene_generation.wrapping_add(1);
-        self.scene = Some((done.model, scene));
-        self.last = None;
+        let_go(&mut self.scene, Some((done.model, scene)));
+        let_go(&mut self.last, None);
     }
 
     pub(crate) fn prepare_fit(&mut self, ctx: &egui::Context, model: &Arc<Model>) -> Option<String> {

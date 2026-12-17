@@ -150,7 +150,7 @@ fn an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses() {
     h.run_steps(3);
     assert!(Arc::ptr_eq(&mesh_now(&h), &first), "still the mesh first made");
     assert!(!h.state().orbit.patched.as_ref().is_some_and(|p| Arc::ptr_eq(p, &patched)), "a patch of its own");
-    // Editing pauses: the scene made whole, the patch let go.
+    // Editing pauses: the scene made whole, the patch let go, once the patch is big (a wall and its joins are, over a box).
     h.state_mut().orbit.patched_at = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
     h.run_steps(4);
     assert!(h.state().orbit.patched.is_none(), "made whole");
@@ -172,6 +172,52 @@ fn on_the_processor_an_edit_is_no_patch() {
     h.state_mut().run("move", json!({"ids": [south], "by": [0, -1500]}));
     h.run_steps(3);
     assert!(h.state().orbit.patched.is_none(), "the processor draws the scene brought up to date");
+    let (model, _) = held(&h);
+    assert!(Arc::ptr_eq(&model, &h.state().session.model));
+}
+
+#[test]
+fn a_small_patch_is_kept_however_long_editing_pauses_and_a_big_one_made_whole() {
+    let Some(gpu) = crate::gpu::headless() else {
+        eprintln!("no graphics adapter here: the card's patch is not driven");
+        return;
+    };
+    let mut h = app(BOX);
+    // Many columns beside the box: one of them is a small share of the scene, a dozen a big one, and both less than a quarter
+    // of the elements, past which an edit is made whole at once.
+    for k in 0..300 {
+        h.state_mut().run("column", json!({"at": [12_000 + 900 * (k % 20), 600 + 900 * (k / 20)]}));
+    }
+    let columns: Vec<Id> = h.state().session.model.elements.iter().filter(|(_, e)| e.category() == "column").map(|(id, _)| *id).collect();
+    h.state_mut().card = crate::gpu::Card::with(gpu);
+    press(&mut h, "Default 3D View");
+    let first = mesh_now(&h);
+    let pause = || std::time::Instant::now().checked_sub(std::time::Duration::from_secs(60));
+    // One column moved: a patch, kept after a long pause, over the mesh first made.
+    h.state_mut().run("move", json!({"ids": [columns[0]], "by": [0, 300]}));
+    h.run_steps(3);
+    let small = h.state().orbit.patched.clone().expect("a patch");
+    assert!(
+        !crate::orbit::big(&small),
+        "{} of {} triangles, {} of {} elements",
+        small.patch.triangles(),
+        small.base.triangles(),
+        small.gone.len(),
+        small.base.owners.len()
+    );
+    h.state_mut().orbit.patched_at = pause();
+    h.run_steps(4);
+    assert!(h.state().orbit.patched.is_some(), "a small patch is kept");
+    assert!(Arc::ptr_eq(&mesh_now(&h), &first), "and the mesh first made, never made again");
+    // A dozen more: a big patch, made whole once editing pauses.
+    h.state_mut().run("move", json!({"ids": columns[1..13], "by": [0, 300]}));
+    h.run_steps(3);
+    let big = h.state().orbit.patched.clone().expect("still a patch");
+    assert!(crate::orbit::big(&big), "{} of {} triangles", big.patch.triangles(), big.base.triangles());
+    h.state_mut().orbit.patched_at = pause();
+    h.run_steps(4);
+    assert!(h.state().orbit.patched.is_none(), "made whole");
+    assert!(!Arc::ptr_eq(&mesh_now(&h), &first), "a mesh of the model now");
     let (model, _) = held(&h);
     assert!(Arc::ptr_eq(&model, &h.state().session.model));
 }

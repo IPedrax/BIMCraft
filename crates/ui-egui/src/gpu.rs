@@ -1700,7 +1700,9 @@ impl Gpu {
         if same {
             return;
         }
-        self.patch = patched.map(|p| {
+        // The patch before holds the mesh it was over, which after the scene is made whole nothing else does: let go off the
+        // interface's thread.
+        let up = patched.map(|p| {
             let bytes = pack_vertices(&p.patch.vertices, &|| false).unwrap_or_default();
             let buffer = (!bytes.is_empty()).then(|| {
                 let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1715,6 +1717,9 @@ impl Gpu {
             let count = u32::try_from(p.patch.vertices.len()).unwrap_or(u32::MAX);
             PatchUp { patched: Arc::clone(p), buffer, count, clear_from: u32::try_from(p.patch.clear_from).unwrap_or(count) }
         });
+        if let Some(old) = std::mem::replace(&mut self.patch, up) {
+            crate::view_worker::drop_later(old);
+        }
         // The owners are written again, the patch's after the mesh's, and the picture made again.
         if let Some(up) = &mut self.mesh {
             up.tints = None;
@@ -1795,24 +1800,33 @@ impl Gpu {
         if self.mesh.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh)) || self.unpark(mesh) {
             return Ok(true);
         }
-        // A mesh sent up beside the one drawn is drawn now; any other is let go.
-        if let Some(up) = self.preloaded.take()
-            && Arc::ptr_eq(&up.mesh, mesh)
-        {
-            self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
-            self.mesh = Some(up);
-            return Ok(true);
+        // A mesh sent up beside the one drawn is drawn now; any other is let go. What is let go of (a whole mesh and its
+        // buffers) is let go off the interface's thread.
+        if let Some(up) = self.preloaded.take() {
+            if !Arc::ptr_eq(&up.mesh, mesh) {
+                crate::view_worker::drop_later(up);
+            } else {
+                self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
+                if let Some(old) = self.mesh.replace(up) {
+                    crate::view_worker::drop_later(old);
+                }
+                return Ok(true);
+            }
         }
         if let Some(done) = self.upload_worker.as_ref().and_then(crate::view_worker::Latest::take)
             && Arc::ptr_eq(&done.mesh, mesh)
         {
             let up = done.uploaded?;
             self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
-            self.mesh = Some(up);
+            if let Some(old) = self.mesh.replace(up) {
+                crate::view_worker::drop_later(old);
+            }
             return Ok(true);
         }
         if !self.upload_requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, mesh)) {
-            self.mesh = None;
+            if let Some(old) = self.mesh.take() {
+                crate::view_worker::drop_later(old);
+            }
             let job = UploadJob {
                 device: self.device.clone(),
                 queue: self.queue.clone(),

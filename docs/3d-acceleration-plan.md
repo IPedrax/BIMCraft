@@ -545,10 +545,11 @@ On the card an edit is now a patch over the mesh it holds, never the whole mesh 
 - **On the card** (`gpu.rs`, `Gpu::set_patch`, `gpu.wgsl`): the patch is drawn in the base's passes, the base's owners the
   patch made again hidden by their owner row (`shows = -1`).
 - **The 3D view** (`orbit.rs`): an edit on the card asks the worker for a patch over the scene and mesh kept
-  (`patch_scene`), which then stand for the model now; edits after it are patches over the same base. Once editing pauses
-  for 1.5 s (`COMPACT`) the scene is made whole on the worker, and its mesh is sent up beside the one drawn
-  (`Gpu::preload`), which is drawn with its patch until then: the view never waits for an upload after an edit. The processor
-  draws the scene brought up to date, as before.
+  (`patch_scene`), which then stand for the model now; edits after it are patches over the same base, each of every element
+  changed since it. A small patch is kept as long as the view is. Once the patch is big (`big`: a thirty-second of the base's
+  triangles, or of its elements, `BIG_PATCH`) and editing pauses for 1.5 s (`COMPACT`), the scene is made whole on the
+  worker, and its mesh is sent up beside the one drawn (`Gpu::preload`), which is drawn with its patch until then. The
+  processor draws the scene brought up to date, as before.
 
 | Annotated tower, M4 Pro, release | 30 storeys | 100 storeys |
 |---|---:|---:|
@@ -560,8 +561,21 @@ On the card an edit is now a patch over the mesh it holds, never the whole mesh 
 
 What the patch still costs with the model's size is finding what an edit made again (`made_again`).
 `patch_tests.rs` (the scene's and the mesh's), `gpu/patch_tests.rs` (the picture against the mesh made whole),
-`an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses` and
+`an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses`,
+`a_small_patch_is_kept_however_long_editing_pauses_and_a_big_one_made_whole` and
 `a_mesh_preloaded_beside_the_one_drawn_is_drawn_at_once_and_the_one_drawn_until_then` hold it.
+
+**Made whole only for a big patch.** The scene was first made whole every time editing paused for 1.5 s. On the 100-storey
+tower on an eight-core Ryzen with an RTX 2060 (6 GB), that took 15 to 20 s of five to ten cores, and the app's memory went from
+17 GB to 32 GB while the new scene and mesh stood beside the old ones. The two meshes didn't fit on the card together, so the
+new one replaced the one drawn, and "Loading 3D view onto the card…" was shown after all. An edit within those seconds cancelled the work, and it began again
+1.5 s later: while someone kept working, every core was busy and the view never caught up. A patch costs a frame nothing, so
+a small one is now kept. Only a big one (`BIG_PATCH`) is made whole once editing pauses, which on a small model is every
+edit's, as before, and on the tower one after many edits.
+
+**Let go off the interface's thread.** Freeing the scene, the mesh and the patch replaced once the scene was made whole took
+the window's thread 1.2 to 1.3 s twice (`Orbit::install_now`, `Gpu::set_patch`). What `install_now`, `unpatch`,
+`Gpu::set_patch` and `Gpu::prepare_upload` replace is now let go on a thread of its own (`view_worker::drop_later`).
 
 ## Streaming a model bigger than memory (2026-11-14)
 
@@ -659,7 +673,7 @@ card's vertices (3.4 GB) included where its memory is the machine's.
 - [x] 4. The same for runs
 - [x] 5. Draw what the view can see
 - [x] 6. A frame never waits for all of it
-- [x] 7. An edit changes only what it changed (the scene; on the card, a patch over the mesh, made whole once editing pauses)
+- [x] 7. An edit changes only what it changed (the scene; on the card, a patch over the mesh, made whole once it is big and editing pauses)
 - [x] 8. What only the processor draws now
   - [x] A section box
   - [x] Hidden line
