@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use bimcraft_core::engine::Session;
 use bimcraft_core::model::Model;
 use bimcraft_core::progress::Progress;
@@ -1237,6 +1238,90 @@ fn draw_widget(
     }
 }
 
+/// The largest preview string a row may carry, bytes: the plugin's answer is held to this too.
+const MAX_LIST_PREVIEW: usize = 128 << 10;
+/// The largest side, in pixels, of a preview picture a list row decodes.
+const MAX_LIST_PREVIEW_SIDE: u32 = 128;
+/// The side, in points, of the thumbnail drawn beside a row's title.
+const LIST_PREVIEW_SIZE: f32 = 24.0;
+
+/// Decoded row previews, kept in the egui context's temporary data so a picture is decoded once and its texture stays
+/// alive while any row shows it. Not `Debug`: a `TextureHandle` isn't.
+#[derive(Clone, Default)]
+struct ListPreviewCache {
+    textures: std::collections::HashMap<u64, Option<egui::TextureHandle>>,
+}
+
+impl ListPreviewCache {
+    fn id() -> egui::Id {
+        egui::Id::new("bimcraft-plugin-list-preview-cache")
+    }
+}
+
+/// The texture of a row's `preview` when it is a small PNG as `data:image/png;base64,…`: decoded once and cached;
+/// none for another string, a damaged picture or one over the side limit.
+fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
+    let encoded = source.strip_prefix("data:image/png;base64,")?;
+    if source.len() > MAX_LIST_PREVIEW {
+        return None;
+    }
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        source.hash(&mut hasher);
+        hasher.finish()
+    };
+    let cached: Option<Option<egui::TextureHandle>> =
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id()).textures.get(&key).cloned());
+    if let Some(hit) = cached {
+        return hit;
+    }
+    let decoded = decode_list_preview(ctx, encoded);
+    ctx.data_mut(|data| {
+        let cache = data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id());
+        if cache.textures.len() >= 512 {
+            cache.textures.clear();
+        }
+        cache.textures.insert(key, decoded.clone());
+    });
+    decoded
+}
+
+fn decode_list_preview(ctx: &egui::Context, encoded: &str) -> Option<egui::TextureHandle> {
+    let bytes = base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_LIST_PREVIEW {
+        return None;
+    }
+    let mut decoder = png::Decoder::new(bytes.as_slice());
+    decoder.set_limits(png::Limits { bytes: 2 << 20 });
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let (width, height) = {
+        let info = reader.info();
+        (info.width, info.height)
+    };
+    if width == 0 || height == 0 || width > MAX_LIST_PREVIEW_SIDE || height > MAX_LIST_PREVIEW_SIDE {
+        return None;
+    }
+    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut buf).ok()?;
+    let data = &buf[..frame.buffer_size()];
+    let pixels = (width as usize) * (height as usize);
+    let rgba: Vec<u8> = match (frame.color_type, frame.bit_depth) {
+        (png::ColorType::Rgba, png::BitDepth::Eight) if data.len() == pixels * 4 => data.to_vec(),
+        (png::ColorType::Rgb, png::BitDepth::Eight) if data.len() == pixels * 3 => {
+            data.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect()
+        }
+        (png::ColorType::GrayscaleAlpha, png::BitDepth::Eight) if data.len() == pixels * 2 => {
+            data.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
+        }
+        (png::ColorType::Grayscale, png::BitDepth::Eight) if data.len() == pixels => data.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
+        _ => return None,
+    };
+    let image = egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba);
+    Some(ctx.load_texture("plugin-list-preview", image, egui::TextureOptions::LINEAR))
+}
+
 /// The rows of a panel's `list`: each opens into its form and its actions. The search field filters them here, in the
 /// host: only the title and the subtitle are read, and the plugin isn't called.
 #[allow(clippy::too_many_arguments)]
@@ -1284,9 +1369,21 @@ fn list_ui(
             let mut pressed = None;
             let header = ui
                 .horizontal(|ui| {
-                    let icon = crate::plugins::icon_of_named(row.icon.as_deref());
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                    crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                    let preview_source = row.preview.as_deref();
+                    let preview_texture = preview_source.and_then(|source| list_preview_texture(ui.ctx(), source));
+                    let preview_name = preview_source.filter(|source| !source.starts_with("data:"));
+                    if let Some(texture) = preview_texture {
+                        let size = egui::vec2(LIST_PREVIEW_SIZE, LIST_PREVIEW_SIZE);
+                        ui.add(egui::Image::new((texture.id(), size)).corner_radius(2.0));
+                    } else {
+                        let icon = crate::plugins::icon_of_named(row.icon.as_deref());
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                        if let Some(name) = preview_name {
+                            let shown: String = name.chars().take(40).collect();
+                            ui.label(RichText::new(shown).small().color(pal().muted));
+                        }
+                    }
                     // ASCII arrows: ▸ would be the only new code point the panel adds to the font atlas, and
                     // growing the atlas for it is what tipped the window's text into a scrambled atlas here.
                     let arrow = if open { "v" } else { ">" };

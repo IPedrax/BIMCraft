@@ -311,7 +311,19 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
             let texture = params.get("texture").is_some_and(|t| t.get("path").is_some_and(|p| !p.is_null()));
             // The favorites are a file of their own: saving, loading or deleting one writes it, listing only reads it.
             let favorites = params.get("action").and_then(Value::as_str).is_some_and(|a| a != "list");
-            if given("path") || given("save") || given("file") || texture || favorites { Some(Files::Write) } else { None }
+            // Placing components reads a family file only when `family` names one; a loaded family's name touches nothing.
+            let family_file = cmd.id == "component_place"
+                && params
+                    .get("family")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| name.to_ascii_lowercase().ends_with(".bimf") || name.contains('/') || name.contains('\\'));
+            if family_file {
+                Some(Files::Read)
+            } else if given("path") || given("save") || given("file") || texture || favorites {
+                Some(Files::Write)
+            } else {
+                None
+            }
         }
     }
 }

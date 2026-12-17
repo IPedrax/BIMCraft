@@ -32,6 +32,8 @@ pub const MAX_ROW_ACTIONS: usize = 4;
 pub const MAX_ROW_TITLE: usize = 200;
 /// The longest a row's subtitle may be, characters.
 pub const MAX_ROW_SUBTITLE: usize = 400;
+/// The longest a row's preview may be, bytes: a PNG as a `data:image/png;base64,…` URI or a short file name.
+pub const MAX_ROW_PREVIEW: usize = 128 << 10;
 
 /// What a panel shows of an answer: only what the plugin sent changes.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -75,6 +77,9 @@ pub struct ListRow {
     pub icon: Option<String>,
     /// A short state the row shows beside its title.
     pub badge: Option<String>,
+    /// A small picture the row shows before its title: a PNG as a `data:image/png;base64,…` URI (up to 128 KiB), or a
+    /// short file name the host shows as text; the host decodes it and falls back to the icon.
+    pub preview: Option<String>,
     /// The schema of the row's form, each a field with an `id` and a `type`.
     pub fields: Vec<Value>,
     /// What the row offers to call.
@@ -226,7 +231,7 @@ fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
         return Err(format!("{at} must be an object, not {v}"));
     };
     for key in row.keys() {
-        if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "fields" | "actions") {
+        if !matches!(key.as_str(), "id" | "title" | "subtitle" | "icon" | "badge" | "preview" | "fields" | "actions") {
             return Err(format!("{at} has the field `{key}`, which a row hasn't"));
         }
     }
@@ -248,6 +253,14 @@ fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
     };
     let icon = optional_string(row.get("icon")).map_err(|e| format!("{at}: {e}"))?.map(|s| cut(&s, 32));
     let badge = optional_string(row.get("badge")).map_err(|e| format!("{at}: {e}"))?.map(|s| cut(&s, MAX_BADGE_TEXT));
+    let preview = match row.get("preview") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.len() <= MAX_ROW_PREVIEW => Some(s.clone()),
+        Some(Value::String(_)) => {
+            return Err(format!("{at}: its `preview` is longer than {MAX_ROW_PREVIEW} bytes"));
+        }
+        Some(other) => return Err(format!("{at}: its `preview` must be a string, not {other}")),
+    };
     let fields = match row.get("fields") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(list)) => {
@@ -273,7 +286,7 @@ fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
         }
         Some(other) => return Err(format!("{at}: its `actions` must be an array, not {other}")),
     };
-    Ok(ListRow { id, title, subtitle, icon, badge, fields, actions })
+    Ok(ListRow { id, title, subtitle, icon, badge, preview, fields, actions })
 }
 
 fn action_from(v: &Value, row: &str, index: usize) -> Result<ListAction, String> {
@@ -392,6 +405,7 @@ mod tests {
             {"id": "01", "title": "01. Project report", "subtitle": "none", "icon": "report",
              "fields": [], "actions": [{"label": "Run", "function": "run_script", "icon": "play"}]},
             {"id": "02", "title": "02. Rooms on a level", "subtitle": "level, min area", "icon": "script",
+             "preview": "data:image/png;base64,AAAA",
              "fields": [
                  {"id": "level", "type": "string", "title": "Level", "x-bimcraft": {"kind": "level"}},
                  {"id": "min_area", "type": "number", "title": "Min area", "unit": "area", "default": 0}
@@ -404,6 +418,8 @@ mod tests {
         assert_eq!(list.rows[1].fields.len(), 2);
         assert_eq!(list.rows[0].actions[0].function, "run_script");
         assert_eq!(list.rows[1].icon.as_deref(), Some("script"));
+        assert_eq!(list.rows[1].preview.as_deref(), Some("data:image/png;base64,AAAA"));
+        assert_eq!(list.rows[0].preview, None);
     }
 
     #[test]
@@ -424,6 +440,11 @@ mod tests {
         let actions = json!({"list": {"rows": [{"id": "a", "title": "t", "actions": (0..=MAX_ROW_ACTIONS)
             .map(|_| json!({"label": "Run", "function": "f"})).collect::<Vec<_>>()}]}});
         assert!(PanelAnswer::from_json(&actions).is_err());
+        let preview = "A".repeat(MAX_ROW_PREVIEW + 1);
+        let long = json!({"list": {"rows": [{"id": "a", "title": "t", "preview": preview}]}});
+        assert!(PanelAnswer::from_json(&long).is_err());
+        let not_string = json!({"list": {"rows": [{"id": "a", "title": "t", "preview": 7}]}});
+        assert!(PanelAnswer::from_json(&not_string).is_err());
     }
 
     #[test]

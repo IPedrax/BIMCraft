@@ -54,6 +54,8 @@ mod commands;
 #[cfg(test)]
 mod component_dims_tests;
 mod component_geometry;
+#[cfg(test)]
+mod components_area_tests;
 pub mod conduit;
 mod constraints;
 pub mod coordinates;

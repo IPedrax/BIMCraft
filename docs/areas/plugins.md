@@ -1,4 +1,4 @@
-# BIMCraft plugins: folder, manifest, host ABI 1–4, panels, search/lists, settings and the SDK
+# BIMCraft plugins: folder, manifest, host ABI 1–5, panels, search/lists, settings and the SDK
 
 A plugin is a third-party extension that runs in a WebAssembly sandbox and reaches the application only through
 commands (`Session::execute`). The core knows nothing about WASM: the session has a dynamic registry of external
@@ -121,10 +121,10 @@ or random numbers fail with "the module imports ..."). A module of ABI 1 or 2 ma
 `Session::execute`: rollback on error, a whole-model check and a refusal on panic come for free. A plugin may call
 BIMCraft commands, but not the commands of other plugins.
 
-`info` returns `{"app":"bimcraft","version":"…","abi":4,"units":"mm","project":"…","markdown_reports":true,
+`info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…","markdown_reports":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
-extension that does not change the ABI: older plugins ignore it, and an ABI 3 or 4 plugin sets its `steps`/`commands`
+extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
 field understands only a string `report`, so a plugin may keep plain text for it. `now` is a third extension: the
@@ -269,6 +269,47 @@ For example: `framing_system` {kind: "wall", host: <wall>, name: "Panel P-01", r
 framing with the `unframe` command so it isn't drawn twice. `elements {category: "structuralframing", system: …}` and
 `schedule {category: "structuralframing"}` read what came out; `delete` of the system or of its host deletes the
 members too and reports `removed_members`/`removed_systems`.
+
+## Components by area
+
+A plugin that lays 2D components over an area (roof tiles, bricks, floor finishes) uses four commands:
+
+- `component_boundary` — `{selection?: [id | GUID, …], view?: name | id | GUID, include_partial?: false}` returns the
+  planar boundary in mm of the selection's rooms, floors, ceilings, shafts, roofs, masses, toposolids, walls, columns,
+  property lines, filled regions and detail lines, or, without `selection`, of `view`: a plan's crop (the model's plan
+  extents when uncropped), a detail's region, a section's or elevation's crop and extents, or a 3D view's section box
+  (the model's plan extents when none). Closed lines and sketches become faces; an open line is a polyline with zero
+  area. With a plan or detail `view` cropped, a selected region wholly inside is kept, a partly inside one only with
+  `include_partial: true`, and others are left out. The answer is `{boundary, holes, area_mm2, units: "mm", regions}`,
+  the largest region first, with each region's `{boundary, holes, area_mm2}` in `regions`. Contours are polygonal now;
+  curves are flattened as their commands draw them.
+- `component_grid` — `{boundary, holes?, component_width, component_height, spacing_x, spacing_y, rotation_deg?: 0,
+  alignment?: center | start | end, offset?: [x, y]}` lays a grid of rectangles over `boundary` less `holes`. The grid
+  turns `rotation_deg` about the boundary's axis-aligned box centre; `alignment` puts the first row and column at the
+  box centre, its low (`start`) or high (`end`) side along each axis; `offset` shifts the grid in its own axes. A
+  rectangle wholly inside the area is full; one overlapping only part of it has `partial: true`; one outside is left
+  out. Returns `{positions: [{center, rotation, partial, bounds}], full_count, partial_count}`, where `bounds` is the
+  axis-aligned box of the turned component; at most 100000 positions.
+- `component_place` — `{family, type?, positions, view?, level?, offset?, params?, mirrored?: false}` places a component
+  at each position (`center` and `rotation` or `angle`; grid fields are ignored) in one undo step, one transaction.
+  `family` is a loaded family's name or a `.bimf` file (a name ending in `.bimf` or with a path separator), which is
+  loaded into the project by the call (a family whose name is already loaded stays as it is). A file read needs the
+  `files` permission; placing a loaded family's name does not. A door's or a window's (hosted) family is refused, as
+  `door` or `window` places those. `level` (name, id or GUID) or the plan level `view` shows sets the level, else the
+  lowest; `offset` defaults to the family's Default Elevation, or 0 for a work plane-based or adaptive family; `params`
+  sets each component's instance parameters. At most 5000 positions; returns `{ids, count, family, type}`.
+- `component_library_list` — `{folder, include_preview?: false}` scans `folder` for `.bimf` files (up to 1000), reading
+  files under the `files` permission, and returns `{components: [{id, name, category, width_mm, height_mm, preview,
+  file}], skipped, count}`. `id` is the file stem; `width_mm` and `height_mm` are the plan envelope of its first type
+  (Standard when it has one), falling back to its Width and Height parameters and then zero. With
+  `include_preview: true`, `preview` is a PNG of at most 128 by 128 pixels as `data:image/png;base64,…`, rendered in a
+  scratch session that touches no project (null when the family can't be drawn or after the first 200 previews). A
+  `.bimf` that isn't a family is listed in `skipped` with its error instead of failing the scan.
+
+A list row may carry a `preview` (a string of at most 128 KiB): when it starts with `data:image/png;base64,`, the window
+decodes it (a PNG up to 128 by 128 pixels) and draws it 24 points square beside the title, caching the texture by its
+contents; a name without that prefix is drawn as small text beside the row's icon, and a missing or damaged picture
+falls back to the icon.
 
 ## CLI, MCP and agents
 
@@ -522,8 +563,10 @@ A function's answer fills the list:
 ]}}}
 ```
 
-- A row: `id` (1–64), `title`, `subtitle?`, `icon?`, `fields?`, `actions?`, `badge?`. Limits: 2000 rows; 32 fields;
-  4 actions; `title` 200 and `subtitle` 400 characters.
+- A row: `id` (1–64), `title`, `subtitle?`, `icon?`, `fields?`, `actions?`, `badge?`, `preview?`. Limits: 2000 rows; 32
+  fields; 4 actions; `title` 200 and `subtitle` 400 characters; `preview` 128 KiB. `preview` is a PNG as a
+  `data:image/png;base64,…` URI (at most 128 by 128 pixels, drawn 24 points square before the title and cached) or a
+  short file name drawn as text beside the icon; a missing or damaged picture falls back to the icon.
 - `fields` — the same subset of the schema as `params` (`boolean`, `integer`, `number`, `string`, `enum`, `level`,
   `library`, `selection`, `length`, `area`, `volume`, `angle`, `path`) with `default`, `minimum`, `maximum`, `title`,
   `description`, `required`. The host draws a form when the row is expanded; the values live in the window's memory.
@@ -549,8 +592,9 @@ A function's answer fills the list:
 `table`, `document`, `search`. The field exists on `Function`, `Panel`, `Widget::Button`, on a list's row and action,
 and on `Manifest` (the tab/rail). By default: functions and panels use `code`, rows and actions have no icon. An
 unknown name in a static manifest is a load failure listing the allowed ones; in a list row it is a log line and a row
-without an icon. The Settings button is always drawn with the `Icon::Settings` gear. There are no arbitrary SVG/PNG
-icons: only this whitelist, with the theme's colours and sizes.
+without an icon. The Settings button is always drawn with the `Icon::Settings` gear. Static icons are only this
+whitelist, with the theme's colours and sizes; a list row's small `preview` picture is the only arbitrary image a
+plugin may put in a panel.
 
 ### Plugin settings
 
@@ -727,7 +771,8 @@ opens) and/or `panel`:
 - `values` — widget values by `id`; an unknown `id` is ignored with one log line.
 - `table.rows` — up to 2000 rows, up to 32 cells per row; a cell is a string, number, `true`/`false` or `null`; a
   string longer than 1024 characters is cut.
-- `list.rows` — the rows of a `list` widget (ABI 3): up to 2000 rows, 32 fields and 4 actions each; details above.
+- `list.rows` — the rows of a `list` widget (ABI 3): up to 2000 rows, 32 fields and 4 actions each, and an optional
+  `preview` up to 128 KiB (a small PNG data URI or file name); details above.
 - `error` — a red line at the bottom of the panel; it doesn't roll back what was already done.
 - `badge` is accepted for compatibility but is **not shown**: a plugin cannot put its own number or state into the
   panel's name.
@@ -738,7 +783,8 @@ opens) and/or `panel`:
 
 A plugin doesn't call `ui.*` and doesn't draw an arbitrary interface; there are no HTML/webview or JS panels, no
 network and no loading panels from the internet, no calling another plugin's functions from a panel, no "after every
-model command" reactivity (that is a future ABI), no icons of its own (a panel has the common `Icon::Code`), and a
+model command" reactivity (that is a future ABI), no icons of its own beyond a list row's small `preview` picture (a
+panel has the common `Icon::Code`), and a
 panel's values are not stored in the project file. Links in labels and text are not made clickable; widget values are
 not written to the log.
 
@@ -952,5 +998,5 @@ the answer is read once, without a session, and checked by the manifest's rules.
 to the declared hosts, with the user's grant, an allowlist, sizes, time and budgets — a sandboxed storage of its own and
 a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain HTTP,
 non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
-them gives arbitrary UI, HTML/webview, windows of its own, arbitrary icons, a clock, random numbers or "unlimited"
+them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

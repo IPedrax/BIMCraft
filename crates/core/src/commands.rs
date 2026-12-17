@@ -45,6 +45,7 @@ use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod components;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -2734,6 +2735,63 @@ pub static ALL: &[Command] = &[
         work_plane::component,
     )
     .menu("Architecture > Component"),
+    other(
+        "component_boundary",
+        ui_msg!("Component Boundary"),
+        "{selection?: [id | GUID, …], view?: name | id | GUID, include_partial?: false} the planar boundary of an area in mm: \
+         `selection`'s rooms, floors, ceilings, shafts, roofs, masses, toposolids, walls, columns, property lines, filled \
+         regions and detail lines (closed lines and sketches become faces; open ones a polyline), or, without `selection`, \
+         `view`'s plan crop (the model's plan extents when uncropped), detail region, section or elevation crop and extents, \
+         or 3D view's section box (the model's plan extents when none). With `view` a plan or detail and a crop, `selection` \
+         is clipped to it: a region wholly inside is kept, a partly inside one only with `include_partial: true`; others \
+         are left out. Returns `boundary` [x, y] mm, `holes` (rings), `area_mm2`, `units`, and `regions` (each its \
+         boundary, holes and area, largest first); an open polyline has `closed: false` and zero area. Polygonal contours now; \
+         curves are flattened as their commands draw them",
+        components::component_boundary,
+    ),
+    other(
+        "component_grid",
+        ui_msg!("Component Grid"),
+        "{boundary: [[x, y], …], holes?: [[[x, y], …], …], component_width, component_height, spacing_x, spacing_y, \
+         rotation_deg?: 0, alignment?: center | start | end, offset?: [x, y]} lays a grid of rectangles `component_width` by \
+         `component_height` mm over the area `boundary` less `holes`, centres `spacing_x` and `spacing_y` apart. The grid is \
+         turned `rotation_deg` about the boundary's axis-aligned box centre; `alignment` places the first row and column at \
+         the box centre, at its low (`start`) or its high (`end`) side along each axis; `offset` shifts the grid in its own \
+         axes. Each rectangle wholly inside the area is full; one that overlaps only part of it is `partial: true`; one \
+         outside is left out. Returns `positions` [{center, rotation, partial, bounds: [[x0, y0], [x1, y1]]}], `full_count`, \
+         `partial_count`; at most 100000 positions",
+        components::component_grid,
+    ),
+    edit_files(
+        "component_place",
+        ui_msg!("Place Components"),
+        &[],
+        "{family, type?, positions: [{center: [x, y], rotation?: degrees, …}, …], view?, level?, offset?, params?: {parameter: value}, \
+         mirrored?: false} places a component of `family`'s `type` at each position, in one undo step (one call is one \
+         transaction). `family` is a family loaded in the project or a `.bimf` file (a path-like name: one ending in \
+         `.bimf` or with a path separator), which is loaded into it by the call; reading a file needs the `files` \
+         permission, while placing a loaded family's name doesn't. A door's or a window's (hosted) family is refused, as it \
+         is placed with `door` or `window`. Positions are `center` [x, y] mm and `rotation` (or `angle`) degrees \
+         counter-clockwise; extra grid fields (`partial`, `bounds`) are ignored. `level` (name, id or GUID) or the plan \
+         level `view` shows sets the level; without either the lowest level. `offset` is the height over it (default: the \
+         family's Default Elevation, or 0 for a work plane-based or adaptive family); `params` sets each component's \
+         instance parameters. Returns `ids`, `count`, `family`, `type`; at most 5000 positions",
+        components::component_place,
+        Files::Conditional,
+    )
+    .menu("Architecture > Component"),
+    other_files(
+        "component_library_list",
+        ui_msg!("Component Library"),
+        "{folder, include_preview?: false} scans `folder` for `.bimf` families and lists each component: `id` (the file's \
+         name without `.bimf`), `name`, `category` (lowercase, as a family's category is written), `width_mm` and \
+         `height_mm` of its first type (Standard when it has one) in plan, its `file`, and, with `include_preview: true`, \
+         `preview`: a PNG of at most 128 by 128 pixels as `data:image/png;base64,…` (null when the family can't be drawn \
+         or after the first 200 previews). A file that isn't a family is listed in `skipped` with its error, not failing \
+         the scan. Returns `components`, `skipped`, `count`; at most 1000 `.bimf` files",
+        components::component_library_list,
+        Files::Read,
+    ),
     edit(
         "flip",
         ui_msg!("Flip"),

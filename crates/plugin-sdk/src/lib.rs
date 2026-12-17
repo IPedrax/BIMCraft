@@ -1,4 +1,4 @@
-//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1–4): typed calls to the host, the exported entry points a
+//! The guest SDK of BIMCraft's WASM plugins (host ABIs 1–5): typed calls to the host, the exported entry points a
 //! plugin module needs, and a macro that turns safe Rust handlers into the module's functions.
 //!
 //! A plugin crate is a `cdylib` for `wasm32-unknown-unknown`:
@@ -24,8 +24,8 @@
 //! no randomness, because the host doesn't import them. Its only network is the update channel it declares, and even
 //! there the host does the request ([`check_update`], [`apply_update`]).
 //!
-//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2, 3 or 4 is read by this host, and one built for
-//! another is refused at load.
+//! The module is the contract ([`ABI`]); a manifest whose `abi` is 1, 2, 3, 4 or 5 is read by this host, and one built
+//! for another is refused at load.
 //!
 //! A plugin of ABI 2 may also declare **panels**: dockable palettes the app draws, with fields, buttons, a table and text.
 //! ABI 3 adds the host's `search` and `list` (rows that open into a form and call an action), icons from a fixed set,
@@ -44,8 +44,14 @@
 //! by the manifest's rules and builds the UI from it. The metadata fields and `icon` are optional; `settings` (which
 //! may be `null`), `panels` and `functions` are required.
 //!
+//! ABI 5 adds [`http`] (HTTPS to one to four hosts the manifest declares under `net`, with the user's permission),
+//! the plugin's own storage ([`storage_get`], [`storage_set`], [`storage_remove`]) and [`instance_id`], a stable id of
+//! the installation. An ABI 5 manifest carries `net` when it asks for it; ABI 1–4 are read as before.
+//!
 //! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
-//! this plugin's functions with `{"row": "<id>", ...the form's values}`:
+//! this plugin's functions with `{"row": "<id>", ...the form's values}`. A row may also carry `preview`, a small PNG
+//! of up to 128 by 128 pixels as `data:image/png;base64,…` (at most 128 KiB) drawn beside its title, or a short file
+//! name drawn as text beside its icon:
 //!
 //! ```json
 //! {"panel": {"list": {"rows": [
@@ -62,8 +68,9 @@
 
 use serde_json::json;
 
-/// The host ABI this SDK speaks: the manifest's `abi` must be this number.
-pub const ABI: u32 = 3;
+/// The host ABI this SDK speaks: the manifest's `abi` for a plugin using its ABI 5 calls ([`http`], storage and
+/// [`instance_id`]); manifests of ABI 1–4 keep working on the same host.
+pub const ABI: u32 = 5;
 
 /// The level of a log line: an information, a warning or an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
