@@ -1,11 +1,15 @@
 //! Create from Import: a toposolid from a survey, a points file's (CSV or text) or a placed drawing's points, contours and
 //! breaklines, through the terrain surface ([`crate::site::surface`]) ([the site](../../../../docs/areas/site.md#create-from-import)).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::{Value, json};
 
+use crate::commands::{bad, hundredth, id_opt, level_param, m2, num, only, points, ring, string, type_param};
 use crate::engine::Session;
-use crate::model::{Id, Model};
-use crate::site::surface::Line;
+use crate::geom::{self, P2};
+use crate::model::{Element, Id, MAX_COORD, MAX_TOPO_POINTS, Model, Shape, ShapePoint, Toposolid};
+use crate::site::surface::{Line, Options};
 
 /// The most bytes of a points file read, and the most points it gives.
 pub const MAX_FILE: u64 = 64 << 20;
@@ -35,20 +39,357 @@ impl Order {
 }
 
 /// The points `text` (a points file) gives, each [x, y, z] in its own units times `scale`, in `order`.
-#[allow(clippy::todo)]
 pub fn parse_points(text: &str, order: Order, scale: f64) -> Result<Vec<[f64; 3]>, String> {
-    todo!("{} {order:?} {scale}", text.len())
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let number = n + 1;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(|c: char| matches!(c, ',' | ';') || c.is_whitespace()).filter(|f| !f.is_empty()).collect();
+        let f = |i: usize| -> Option<f64> { fields.get(i)?.parse::<f64>().ok() };
+        let raw = match order {
+            Order::Xyz => match (f(0), f(1), f(2)) {
+                (Some(x), Some(y), Some(z)) => [x, y, z],
+                _ => continue,
+            },
+            Order::Yxz => match (f(0), f(1), f(2)) {
+                (Some(y), Some(x), Some(z)) => [x, y, z],
+                _ => continue,
+            },
+            Order::Pnezd => match (f(1), f(2), f(3)) {
+                (Some(y), Some(x), Some(z)) => [x, y, z],
+                _ => continue,
+            },
+            Order::Penzd => match (f(1), f(2), f(3)) {
+                (Some(x), Some(y), Some(z)) => [x, y, z],
+                _ => continue,
+            },
+        };
+        let check = |v: f64| -> Result<f64, String> {
+            let scaled = v * scale;
+            if scaled.is_finite() && scaled.abs() <= MAX_COORD {
+                Ok(scaled)
+            } else {
+                Err(format!("line {number}: {v} is not a finite coordinate within {MAX_COORD} mm"))
+            }
+        };
+        let [vx, vy, vz] = raw;
+        let point = [check(vx)?, check(vy)?, check(vz)?];
+        if points.len() >= MAX_FILE_POINTS {
+            return Err(format!("more than {MAX_FILE_POINTS} points"));
+        }
+        points.push(point);
+    }
+    if points.is_empty() {
+        return Err("no points were found in the file".into());
+    }
+    Ok(points)
 }
 
 /// What placed drawing `import` (a `cadimport`) gives a terrain, in the project's mm: its points with an elevation, and its
 /// lines with one (contours and breaklines), of `layers` only when any are named.
-#[allow(clippy::todo)]
 pub fn cad_data(m: &Model, import: Id, layers: &[String]) -> Result<(Vec<[f64; 3]>, Vec<Line>), String> {
-    todo!("{} {import} {}", m.name, layers.len())
+    let Some(Element::CadImport(ci)) = m.elements.get(import) else {
+        return Err(format!("{import} is not a cadimport"));
+    };
+    let cad = m.cads.get(&ci.cad).ok_or_else(|| format!("the drawing `{}` of cadimport {import} is missing", ci.cad))?;
+    let place = crate::model::cad_place(ci);
+    let keep_layer = |layer: &str| layers.is_empty() || layers.iter().any(|l| l == layer);
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
+    for e in &cad.dxf().entities {
+        if !cad.shows(e, &ci.hidden) || !keep_layer(&e.layer) {
+            continue;
+        }
+        let Some(z) = e.z.as_ref() else { continue };
+        match &e.shape {
+            crate::dxf::Shape::Point(p) => {
+                if let crate::dxf::Z::Flat(z) = z {
+                    let q = place(*p);
+                    points.push([q.0, q.1, *z * ci.scale]);
+                }
+            }
+            crate::dxf::Shape::Line(a, b) => {
+                let zs = match z {
+                    crate::dxf::Z::Flat(z) => vec![*z * ci.scale, *z * ci.scale],
+                    crate::dxf::Z::Each(each) => match each.as_slice() {
+                        [za, zb] => vec![*za * ci.scale, *zb * ci.scale],
+                        _ => continue,
+                    },
+                };
+                lines.push(Line { points: vec![place(*a), place(*b)], z: zs, closed: false });
+            }
+            crate::dxf::Shape::Polyline { pts, closed } => {
+                let zs: Vec<f64> = match z {
+                    crate::dxf::Z::Flat(z) => vec![*z * ci.scale; pts.len()],
+                    crate::dxf::Z::Each(each) if each.len() == pts.len() => each.iter().map(|v| *v * ci.scale).collect(),
+                    crate::dxf::Z::Each(_) => continue,
+                };
+                lines.push(Line { points: pts.iter().map(|&p| place(p)).collect(), z: zs, closed: *closed });
+            }
+            _ => {}
+        }
+    }
+    if points.is_empty() && lines.is_empty() {
+        return Err("the drawing has no points or lines with an elevation".into());
+    }
+    Ok((points, lines))
+}
+
+/// A surface's outline: the edges that belong to one triangle only, chained into one counter-clockwise ring, with corners
+/// where it runs straight left out.
+fn surface_outline(s: &crate::site::surface::Surface) -> Result<Vec<P2>, String> {
+    let not_one = || "the surface's outline is not one ring".to_string();
+    let mut edge_count: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for tri in &s.triangles {
+        let [a, b, c] = *tri;
+        for (i, j) in [(a, b), (b, c), (c, a)] {
+            let key = if i <= j { (i, j) } else { (j, i) };
+            *edge_count.entry(key).or_insert(0) += 1;
+        }
+    }
+    let mut adj: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut count = 0usize;
+    for (&(a, b), &n) in &edge_count {
+        if n == 1 {
+            adj.entry(a).or_default().push(b);
+            adj.entry(b).or_default().push(a);
+            count += 1;
+        }
+    }
+    if count < 3 {
+        return Err("the surface has no outline to make a boundary from".into());
+    }
+    if adj.values().any(|v| v.len() != 2) {
+        return Err(not_one());
+    }
+    let start = *adj.keys().next().ok_or_else(|| "the surface has no outline to make a boundary from".to_string())?;
+    let mut ring: Vec<P2> = Vec::with_capacity(adj.len());
+    let mut prev: Option<usize> = None;
+    let mut cur = start;
+    loop {
+        let point = *s.points.get(cur).ok_or_else(|| "the surface's outline names a corner it does not have".to_string())?;
+        ring.push(point);
+        let nbrs = adj.get(&cur).ok_or_else(not_one)?;
+        let next = match (prev, nbrs.as_slice()) {
+            (None, [a, _]) => *a,
+            (Some(p), [a, b]) => {
+                if *a == p {
+                    *b
+                } else {
+                    *a
+                }
+            }
+            _ => return Err(not_one()),
+        };
+        if next == start {
+            break;
+        }
+        if ring.len() > adj.len() {
+            return Err(not_one());
+        }
+        prev = Some(cur);
+        cur = next;
+    }
+    if ring.len() != adj.len() {
+        return Err(not_one());
+    }
+    if geom::area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let ring = drop_straight(ring);
+    if ring.len() < 3 {
+        return Err("the surface's outline has fewer than three corners".into());
+    }
+    Ok(ring)
+}
+
+/// A ring without the corners where it runs straight: its two edges' cross product is within a billionth of their lengths'
+/// product.
+fn drop_straight(mut ring: Vec<P2>) -> Vec<P2> {
+    while ring.len() > 3 {
+        let n = ring.len();
+        let straight = |a: P2, b: P2, c: P2| {
+            let (u, v) = (b - a, c - b);
+            u.cross(v).abs() <= 1e-9 * u.length() * v.length()
+        };
+        let prevs = ring.iter().cycle().skip(n - 1).take(n);
+        let nexts = ring.iter().cycle().skip(1).take(n);
+        let mut keep = Vec::with_capacity(n);
+        let mut changed = false;
+        for ((&prev, &cur), &next) in prevs.zip(ring.iter()).zip(nexts) {
+            if straight(prev, cur, next) {
+                changed = true;
+            } else {
+                keep.push(cur);
+            }
+        }
+        if !changed {
+            break;
+        }
+        if keep.len() >= 3 {
+            ring = keep;
+        } else {
+            break;
+        }
+    }
+    ring
 }
 
 /// `toposolid_import`: a toposolid from a points file or a placed drawing.
-#[allow(clippy::todo)]
 pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
-    todo!("{} {}", s.model.name, json!(p))
+    let c = "toposolid_import";
+    only(
+        c,
+        p,
+        &["file", "text", "order", "units", "import", "layers", "boundary", "simplify", "ignore_loops_under", "type", "level", "name"],
+    )?;
+    let given = |key: &str| !matches!(p.get(key), None | Some(Value::Null));
+    let (has_file, has_text, has_import) = (given("file"), given("text"), given("import"));
+    let sources = usize::from(has_file) + usize::from(has_text) + usize::from(has_import);
+    if sources == 0 {
+        return Err(bad(c, "give `file`, `text` or `import`"));
+    }
+    if sources > 1 {
+        return if has_import {
+            Err(bad(c, "give one of `file`, `text` or `import`, not `import` with another"))
+        } else {
+            Err(bad(c, "give `file` or `text`, not both"))
+        };
+    }
+    let order_name = string(c, p, "order")?.unwrap_or_else(|| "xyz".to_string());
+    let order = Order::named(&order_name).ok_or_else(|| bad(c, format!("`order` is xyz, yxz, pnezd or penzd, not `{order_name}`")))?;
+    let unit_name = string(c, p, "units")?.unwrap_or_else(|| "m".to_string());
+    let scale = match unit_name.to_ascii_lowercase().as_str() {
+        "mm" => 1.0,
+        "cm" => 10.0,
+        "m" => 1000.0,
+        "in" => 25.4,
+        "ft" => 304.8,
+        _ => return Err(bad(c, format!("`units` is mm, cm, m, in or ft, not `{unit_name}`"))),
+    };
+    let (data_points, data_lines): (Vec<[f64; 3]>, Vec<Line>) = if has_file {
+        let path = string(c, p, "file")?.ok_or_else(|| bad(c, "`file` must be a path"))?;
+        let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{path}: {e}")))?.len();
+        if size > MAX_FILE {
+            return Err(bad(c, format!("{path} is {size} bytes, more than the {MAX_FILE} a points file may be")));
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{path}: {e}")))?;
+        let points = parse_points(&text, order, scale).map_err(|e| bad(c, format!("{path}: {e}")))?;
+        (points, Vec::new())
+    } else if has_text {
+        let text = match p.get("text") {
+            Some(Value::String(t)) => t.clone(),
+            _ => return Err(bad(c, "`text` must be the points file's text")),
+        };
+        if text.len() as u64 > MAX_FILE {
+            return Err(bad(c, format!("`text` is more than the {MAX_FILE} bytes a points file may be")));
+        }
+        let text_points = parse_points(&text, order, scale).map_err(|e| bad(c, e))?;
+        (text_points, Vec::new())
+    } else {
+        let key = id_opt(c, p, "import")?.ok_or_else(|| bad(c, "`import` must be a cadimport's id or GUID"))?;
+        let import = s.model.elements.id(key).ok_or_else(|| bad(c, format!("no element {key}")))?;
+        let layers: Vec<String> = match p.get("layers") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(a)) if a.len() <= crate::model::MAX_HIDDEN => a
+                .iter()
+                .map(|v| match v {
+                    Value::String(name) if name.chars().count() <= crate::model::MAX_TEXT => Ok(name.clone()),
+                    _ => Err(bad(c, format!("`layers` lists layers by name, not {v}"))),
+                })
+                .collect::<Result<Vec<String>, String>>()?,
+            Some(v) => {
+                return Err(bad(c, format!("`layers` is a list of layer names, of up to {}, not {v}", crate::model::MAX_HIDDEN)));
+            }
+        };
+        let (points, lines) = cad_data(&s.model, import, &layers).map_err(|e| bad(c, e))?;
+        (points, lines)
+    };
+    let boundary = match p.get("boundary") {
+        None | Some(Value::Null) => None,
+        _ => Some(ring(points(c, p, "boundary")?)),
+    };
+    let simplify = num(c, p, "simplify")?.unwrap_or(50.0);
+    if !(simplify.is_finite() && simplify >= 0.0) {
+        return Err(bad(
+            c,
+            format!("`simplify` is how far, mm, a contour's vertex may lie off the line through its neighbours: 0 or more, not {simplify}"),
+        ));
+    }
+    let loops_m2 = num(c, p, "ignore_loops_under")?.unwrap_or(0.0);
+    let ignore_loops_under = loops_m2 * 1e6;
+    if !(loops_m2.is_finite() && loops_m2 >= 0.0 && ignore_loops_under.is_finite()) {
+        return Err(bad(
+            c,
+            format!("`ignore_loops_under` is the area, m², under which a closed contour is left out: 0 or more, not {loops_m2}"),
+        ));
+    }
+    let surface = crate::site::surface::build(&data_points, &data_lines, &Options { simplify, ignore_loops_under, boundary })
+        .map_err(|e| bad(c, e))?;
+    let outline = surface_outline(&surface).map_err(|e| bad(c, e))?;
+    let area = m2(geom::area(&outline).abs());
+    let m = &s.model;
+    let type_name = type_param(c, p, m, "toposolid")?;
+    let level = level_param(c, m, p, "level")?;
+    let base = m.elevation(level);
+    let name = match string(c, p, "name")? {
+        Some(n) => n,
+        None => {
+            let word = m.language.word(bimcraft_i18n::msg!("Toposolid"));
+            let taken: BTreeSet<&str> = m
+                .elements
+                .values()
+                .filter_map(|e| match e {
+                    Element::Toposolid(t) => Some(t.name.as_str()),
+                    _ => None,
+                })
+                .collect();
+            (1..).map(|k| format!("{word} {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
+        }
+    };
+    let mut shape_points: Vec<ShapePoint> = Vec::with_capacity(surface.points.len());
+    for (i, &at) in surface.points.iter().enumerate() {
+        let z = surface.z.get(i).copied().ok_or_else(|| bad(c, "a surface point has no elevation"))?;
+        shape_points.push(ShapePoint { at, z: z - base, ..Default::default() });
+    }
+    let n = shape_points.len();
+    let mut notes = surface.notes;
+    let mut solid = Toposolid {
+        type_name,
+        level,
+        boundary: outline,
+        offset: 0.0,
+        shape: Shape { points: shape_points, lines: Vec::new() },
+        interval: 1000.0,
+        pattern_origin: P2(0.0, 0.0),
+        pattern_angle: 0.0,
+        name: name.clone(),
+        params: BTreeMap::new(),
+        host: None,
+        labels: Vec::new(),
+    };
+    if n > MAX_TOPO_POINTS {
+        let keep = MAX_TOPO_POINTS as f64 / n as f64;
+        let shape = crate::site::simplify::simplified(&s.model, &solid, keep).map_err(|e| bad(c, e))?;
+        let made = shape.points.len();
+        solid.shape = shape;
+        notes.push(format!("simplified from {n} to {made} points"));
+    }
+    let id = s.model_mut().insert(Element::Toposolid(solid));
+    let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
+        return Err(bad(c, "the toposolid went missing as it was made"));
+    };
+    let (lo, hi) = s.model.toposolid_range(t);
+    let point_count = t.shape.points.len();
+    Ok(json!({
+        "id": id,
+        "name": name,
+        "points": point_count,
+        "area_m2": area,
+        "top": [hundredth(lo), hundredth(hi)],
+        "notes": notes,
+    }))
 }
