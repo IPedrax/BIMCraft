@@ -11,6 +11,7 @@ mod compound;
 mod index;
 pub(crate) mod profile;
 pub(crate) mod slant;
+pub mod sweep_ends;
 pub mod sweeps;
 pub(crate) use index::{Index, RunsNear, reach};
 

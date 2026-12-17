@@ -1,0 +1,231 @@
+//! A wall sweep's ends and what a pick on a wall hits of its sweeps: what the desktop's Modify | Wall Sweeps needs to pick a
+//! sweep, to mark the end Modify Returns would change and to say what that end does now. Read-only: the sweeps are worked out
+//! as `sweeps.rs` builds them, and nothing here changes the model.
+
+use super::sweeps::{self, SweepFace, WallSweep};
+use crate::geom::{P2, Region};
+use crate::ids::Id;
+use crate::model::{Model, TOL, Wall};
+use crate::view3d::P3;
+
+/// Which end of a sweep's piece: at the wall's start, at its end, or at a jamb of a door or window that stops it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndKind {
+    Start,
+    End,
+    Jamb,
+}
+
+/// An end of one of a wall's sweeps, as it stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SweepEnd {
+    /// The sweep's index in the wall's `sweeps`.
+    pub sweep: usize,
+    pub kind: EndKind,
+    /// Where the run stops, at the sweep's origin, before any return shortens it.
+    pub at: P3,
+    /// The way out of the sweep along its run, in plan, a unit vector: the way a drag lengthens it.
+    pub out: P2,
+    /// The way out from the wall's face the profile's +x runs, in plan, a unit vector.
+    pub across: P2,
+    /// The profile's outline standing square to the run at `at`, in the model: the end Modify Returns marks.
+    pub outline: Vec<P3>,
+    /// Whether nothing mitres with it there, so Modify Returns may return it.
+    pub free: bool,
+    /// Whether it returns into the wall now.
+    pub returned: bool,
+}
+
+/// The profile of sweep `s`, placed by its offset and flip: its regions, and its extent out from the face (`lo`, `hi`) and
+/// below and above its origin (`bottom`, `top`).
+fn profile(m: &Model, s: &WallSweep) -> Option<(Vec<Region>, [f64; 4])> {
+    let f = m.families.get(&s.profile)?;
+    let regions = f.profile_regions(&s.type_name, &Default::default()).ok()?;
+    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let corners = regions.iter().flat_map(|r| r.outer.iter());
+    let e = corners.fold([f64::MAX, f64::MIN, f64::MAX, f64::MIN], |[lo, hi, b, t], q| [lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)]);
+    (e[0] <= e[1] && e[2] <= e[3]).then_some((regions, e))
+}
+
+/// The ends of wall `id`'s sweeps: each piece's two, in the order the sweeps and their pieces run. None for a wall with no
+/// sweeps, or one that can't have them.
+pub fn ends(m: &Model, id: Id) -> Vec<SweepEnd> {
+    let Some(w) = m.wall(id) else { return Vec::new() };
+    if w.arc != 0.0 || w.slant != 0.0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, s) in w.sweeps.iter().enumerate() {
+        out.extend(sweep_ends(m, id, w, i, s));
+    }
+    out
+}
+
+fn sweep_ends(m: &Model, id: Id, w: &Wall, i: usize, s: &WallSweep) -> Vec<SweepEnd> {
+    let Some((regions, [lo, hi, bottom, top])) = profile(m, s) else { return Vec::new() };
+    let Some((a, b)) = sweeps::run(m, id, w, s, None) else { return Vec::new() };
+    let d = (b - a).unit();
+    let length = a.dist(b);
+    let z = m.base_z(w) + s.height;
+    let before = sweeps::meeting(m, id, s, z, a, true, None);
+    let after = sweeps::meeting(m, id, s, z, b, false, None);
+    // The run's start is the wall's end on the exterior face, its start on the interior.
+    let (kind_a, kind_b) = match s.face {
+        SweepFace::Exterior => (EndKind::End, EndKind::Start),
+        SweepFace::Interior => (EndKind::Start, EndKind::End),
+    };
+    let flag = |k: EndKind| match k {
+        EndKind::Start => s.returns.start,
+        EndKind::End => s.returns.end,
+        EndKind::Jamb => s.returns.openings,
+    };
+    let across = P2(d.1, -d.0);
+    let outline = |c: P2| -> Vec<P3> {
+        regions
+            .iter()
+            .flat_map(|r| r.outer.iter())
+            .map(|q| {
+                let p = c + across * q.0;
+                [p.0, p.1, z + q.1]
+            })
+            .collect()
+    };
+    let depth = hi.max(0.0);
+    let _ = lo;
+    let mut out = Vec::new();
+    for (t0, t1) in sweeps::pieces(m, id, w, (a, d, length), (z + bottom, z + top), None) {
+        let room = t1 - t0 > 2.0 * depth + TOL && depth > TOL;
+        for (t, start) in [(t0, true), (t1, false)] {
+            let at_wall_end = if start { t <= TOL } else { t >= length - TOL };
+            let met = if start { before.is_some() } else { after.is_some() };
+            let kind = if !at_wall_end {
+                EndKind::Jamb
+            } else if start {
+                kind_a
+            } else {
+                kind_b
+            };
+            let free = !(at_wall_end && met);
+            let c = a + d * t;
+            out.push(SweepEnd {
+                sweep: i,
+                kind,
+                at: [c.0, c.1, z],
+                out: if start { d * -1.0 } else { d },
+                across,
+                outline: outline(c),
+                free,
+                returned: free && room && flag(kind),
+            });
+        }
+    }
+    out
+}
+
+/// Which of wall `id`'s sweeps holds point `p` (a pick on the wall's surface), within `reach` mm: the nearest if several do.
+pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
+    let w = m.wall(id)?;
+    if w.arc != 0.0 || w.slant != 0.0 || !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let reach = reach.clamp(0.0, 1000.0);
+    let mut best: Option<(f64, usize)> = None;
+    for (i, s) in w.sweeps.iter().enumerate() {
+        let Some((_, [lo, hi, bottom, top])) = profile(m, s) else { continue };
+        let Some((a, b)) = sweeps::run(m, id, w, s, None) else { continue };
+        let d = (b - a).unit();
+        let across = P2(d.1, -d.0);
+        let q = P2(p[0], p[1]) - a;
+        let z = m.base_z(w) + s.height;
+        // How far outside the sweep's box the point lies, along the run, out from the face and up.
+        let gap = |v: f64, from: f64, to: f64| (from - v).max(v - to).max(0.0);
+        let miss = gap(q.dot(d), 0.0, a.dist(b)).max(gap(q.dot(across), lo, hi)).max(gap(p[2], z + bottom, z + top));
+        if miss <= reach && best.is_none_or(|(m, _)| miss < m) {
+            best = Some((miss, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::Session;
+    use serde_json::{Value, json};
+
+    fn run(s: &mut Session, id: &str, p: Value) -> Value {
+        s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+    }
+
+    /// One wall 4 m long east, 3 m high, a door in its middle, and a 100 deep by 200 high band at 1 m on its exterior.
+    fn wall_with_door() -> (Session, Id) {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Band", "category": "profile",
+                   "parameters": [{"name": "Depth", "kind": "length", "value": 100}, {"name": "Height", "kind": "length", "value": 200}],
+                   "types": {"Small": {}},
+                   "profile": [{"start": [0, 0], "end": ["Depth", 0]}, {"start": ["Depth", 0], "end": ["Depth", "Height"]},
+                               {"start": ["Depth", "Height"], "end": [0, "Height"]}, {"start": [0, "Height"], "end": [0, 0]}]}),
+        );
+        let r = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}));
+        let id = r["ids"][0].as_u64().unwrap() as Id;
+        run(&mut s, "door", json!({"wall": id, "offset": 2000}));
+        run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "height": 1000}));
+        (s, id)
+    }
+
+    #[test]
+    fn a_door_leaves_four_ends_two_at_jambs_and_returns_mark_them() {
+        let (mut s, id) = wall_with_door();
+        let e = ends(&s.model, id);
+        assert_eq!(e.len(), 4, "{e:?}");
+        let kinds: Vec<EndKind> = e.iter().map(|x| x.kind).collect();
+        assert_eq!(kinds.iter().filter(|k| **k == EndKind::Jamb).count(), 2, "{kinds:?}");
+        assert!(kinds.contains(&EndKind::Start) && kinds.contains(&EndKind::End), "{kinds:?}");
+        assert!(e.iter().all(|x| x.free && !x.returned && (x.at[2] - 1000.0).abs() < 1e-6));
+        // Each end's outline is the 100 by 200 profile standing at the end: out from the exterior (south, -y) and up.
+        for x in &e {
+            assert_eq!(x.outline.len(), 4);
+            let (zs, ys): (Vec<f64>, Vec<f64>) = x.outline.iter().map(|q| (q[2], q[1])).unzip();
+            assert!((zs.iter().cloned().fold(f64::MIN, f64::max) - 1200.0).abs() < 1e-6, "{zs:?}");
+            let spread = ys.iter().cloned().fold(f64::MIN, f64::max) - ys.iter().cloned().fold(f64::MAX, f64::min);
+            assert!((spread - 100.0).abs() < 1e-6, "{ys:?}");
+            assert!(x.across.1 > 0.99, "the exterior is the wall's left, north: {:?}", x.across);
+        }
+        // The wall's start end points west, out of the sweep.
+        let start = e.iter().find(|x| x.kind == EndKind::Start).unwrap();
+        assert!(start.out.0 < -0.99 && start.at[0].abs() < 1e-6, "{start:?}");
+        run(&mut s, "wall_sweep_returns", json!({"wall": id, "sweep": 0, "start": true, "openings": true}));
+        let e = ends(&s.model, id);
+        assert!(e.iter().all(|x| x.returned == (x.kind != EndKind::End)), "{e:?}");
+    }
+
+    #[test]
+    fn an_end_that_mitres_is_not_free() {
+        let mut s = Session::new();
+        let (mut t, _) = wall_with_door();
+        let band = t.model.families.get("Band").cloned().unwrap();
+        let _ = &mut t;
+        s.model_mut().families.insert("Band".into(), band);
+        let r = run(&mut s, "wall", json!({"points": [[0, 0], [0, 4000], [4000, 4000]], "height": 3000}));
+        let ids: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+        run(&mut s, "wall_sweep", json!({"walls": ids, "profile": "Band", "type": "Small", "height": 1000}));
+        let e = ends(&s.model, ids[0]);
+        assert_eq!(e.len(), 2);
+        assert_eq!(e.iter().filter(|x| !x.free).count(), 1, "the corner end mitres: {e:?}");
+    }
+
+    #[test]
+    fn which_finds_the_sweep_a_pick_is_on() {
+        let (mut s, id) = wall_with_door();
+        run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "height": 2500}));
+        // The exterior face is north of the wall; the bands stand out from it.
+        let face_y = ends(&s.model, id)[0].at[1];
+        assert_eq!(which(&s.model, id, [500.0, face_y + 100.0, 1100.0], 1.0), Some(0));
+        assert_eq!(which(&s.model, id, [500.0, face_y + 50.0, 2700.0], 1.0), Some(1));
+        assert_eq!(which(&s.model, id, [500.0, face_y, 1800.0], 1.0), None, "between the bands, on the face");
+        assert_eq!(which(&s.model, id, [f64::NAN, 0.0, 0.0], 1.0), None);
+    }
+}

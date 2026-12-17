@@ -7654,6 +7654,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod structure;
+mod sweep_edit;
 
 mod updates {
     use std::path::PathBuf;
