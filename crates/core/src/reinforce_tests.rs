@@ -1818,3 +1818,26 @@ fn where_strip_footings_meet_the_bars_along_the_one_running_north_lie_on_the_oth
     assert!(near(&json!(z(east)), -233.0) && near(&json!(z(north)), -223.0));
     assert!(near(&json!(z(alone)), -233.0));
 }
+
+/// At a corner that is not square the bars along each strip still stop a cover short of the concrete: each bar where its own
+/// line leaves the two strips, not where the centre line does, which on the outer side of the corner is past the concrete.
+#[test]
+fn at_a_slanted_corner_each_bar_along_a_strip_footing_stops_a_cover_short_of_the_concrete() {
+    let mut s = Session::new();
+    let b = strip_from(&mut s, [8000.0, 0.0], [8000.0, 6000.0]);
+    let d = strip_from(&mut s, [8000.0, 6000.0], [12000.0, 9000.0]);
+    arm_strip(&mut s, b);
+    arm_strip(&mut s, d);
+    let rings = [crate::runs::outline(&s.model, b), crate::runs::outline(&s.model, d)];
+    let inside = |p: crate::geom::P2| rings.iter().any(|r| crate::geom::contains(r, p));
+    for host in [b, d] {
+        for bar in on(&s, host, "longitudinal") {
+            let (p, q) = (xy(&bar, 0), xy(&bar, 1));
+            let way = crate::geom::P2(q.0 - p.0, q.1 - p.1).unit();
+            for (end, out) in [(crate::geom::P2(q.0, q.1), way), (crate::geom::P2(p.0, p.1), way * -1.0)] {
+                // The concrete goes on a cover past the bar's end, and no farther.
+                assert!(inside(end) && inside(end + out * 49.0) && !inside(end + out * 51.0), "{host}: {bar}");
+            }
+        }
+    }
+}

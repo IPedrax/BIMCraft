@@ -633,8 +633,15 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
                 return Err("reinforce: a round strip footing isn't reinforced; a rectangular one is".into());
             }
             let geom = m.run_geom(host).ok_or("reinforce: the strip footing has no type")?;
+            // The concrete the bars along it may run into at each end: its own outline and those of the strips meeting it there.
+            let mut rings = vec![crate::runs::outline(m, id)];
+            for at_end in [false, true] {
+                for (_, _, other) in crate::runs::meeting(m, id, at_end, &geom) {
+                    rings.push(crate::runs::outline(m, other));
+                }
+            }
             let reach = |at_end| {
-                crate::runs::meeting(m, id, at_end, &geom).into_iter().fold(0.0, |most: f64, (w, way)| {
+                crate::runs::meeting(m, id, at_end, &geom).into_iter().fold(0.0, |most: f64, (w, way, _)| {
                     // How far along this strip the other's body reaches from their meeting: its half width, slanted.
                     let sine = g.frame.a[0] * way.1 - g.frame.a[1] * way.0;
                     if sine.abs() < MIN_SINE { most } else { most.max(w / 2.0 / sine.abs()) }
@@ -645,7 +652,8 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
             let (ax, ay) = (g.frame.a[0], g.frame.a[1]);
             let north = ay.abs() > ax.abs() + EPS_DIR || ((ay.abs() - ax.abs()).abs() <= EPS_DIR && ax * ay > 0.0);
             let lift = north && crate::runs::met(m, id, &geom);
-            let bars = strip(&g.frame, g.length, (g.width, g.depth), [reach(false), reach(true)], lift, &x, a)?;
+            let ends = Meets { meet: [reach(false), reach(true)], width: g.width, rings };
+            let bars = strip(&g.frame, g.length, (g.width, g.depth), &ends, lift, &x, a)?;
             (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
         }
         Element::Floor(fl) => {
@@ -1087,6 +1095,49 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
     Ok((d, places))
 }
 
+/// What a strip footing's ends meet: how far along it the strips meeting each end (its start, its end) reach from the meeting, 0
+/// where none does, and the outlines in plan of it and of them, the concrete its bars along it may run into.
+struct Meets {
+    meet: [f64; 2],
+    width: f64,
+    rings: Vec<Vec<P2>>,
+}
+
+impl Meets {
+    /// How far past its end (with `at_end`, else past its start) the line `q` mm across a strip `len` long in frame `f` leaves the
+    /// concrete of `rings` taken together: from well inside, the first gap between the crossings of its edges that lies inside
+    /// none of them.
+    fn leaves(&self, f: &Frame, len: f64, q: f64, at_end: bool) -> f64 {
+        let way = if at_end { P2(f.a[0], f.a[1]) } else { P2(-f.a[0], -f.a[1]) };
+        // Back from the end by the most any meeting strip reaches and the strip's own width, so the walk starts in concrete.
+        let back = self.meet.iter().fold(0.0, |m: f64, x| m.max(*x)) + self.width;
+        let s0 = if at_end { (len - back).max(len / 2.0) } else { back.min(len / 2.0) };
+        let p = f.at(s0, q, 0.0);
+        let from = P2(p[0], p[1]);
+        // A walk this long passes every edge of strips that meet at one end.
+        let far = len + 4.0 * back;
+        let mut ts: Vec<f64> = self
+            .rings
+            .iter()
+            .flat_map(|r| (0..r.len()).filter_map(move |i| Some((*r.get(i)?, *r.get((i + 1) % r.len())?))))
+            .filter_map(|(a, b)| crate::geom::crossing(from, from + way * far, a, b))
+            .map(|t| t * far)
+            .filter(|t| *t > TOL)
+            .collect();
+        ts.sort_by(f64::total_cmp);
+        let inside = |t: f64| self.rings.iter().any(|r| crate::geom::contains(r, from + way * t));
+        let mut last = 0.0;
+        for t in ts {
+            if !inside((last + t) / 2.0) {
+                break;
+            }
+            last = t;
+        }
+        let done = if at_end { len - s0 } else { s0 };
+        last - done
+    }
+}
+
 /// A strip footing `len` long, `w` wide and `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up, the
 /// section centred on it): `transverse` bars across it on the bottom cover, spaced along it, their ends turned `hook` mm up, and
 /// `longitudinal` bars along it over them, spaced across it. The side cover holds at its ends too, but where another strip
@@ -1095,8 +1146,8 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
 /// mesh where they cross, and no bars across are laid there twice.
 ///
 /// With `lift`, the bars along it lie a bar higher, on the ones along the strip it meets, which are taken to be alike.
-#[allow(clippy::too_many_arguments)]
-fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], lift: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+fn strip(f: &Frame, len: f64, (w, h): (f64, f64), ends: &Meets, lift: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+    let meet = ends.meet;
     let across = a.take::<Pitch>("transverse")?;
     let along = a.take::<Pitch>("longitudinal")?;
     let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
@@ -1146,8 +1197,11 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], lift: bool, x:
             return Err(format!("reinforce: the longitudinal bars{raised} don't fit under the top cover of a strip footing {h} mm thick"));
         }
         for q in places {
-            let past = |m: f64| if m > 0.0 { m - cv.sides } else { -cv.sides };
-            out.push("longitudinal", dia, &x.grade, vec![f.at(-past(meet[0]), q, c), f.at(len + past(meet[1]), q, c)])?;
+            // Into a strip it meets, each bar runs to a cover short of where its own line leaves the concrete; else a cover short
+            // of its own end.
+            let start = if meet[0] > 0.0 { ends.leaves(f, len, q, false) - cv.sides } else { -cv.sides };
+            let end = if meet[1] > 0.0 { ends.leaves(f, len, q, true) - cv.sides } else { -cv.sides };
+            out.push("longitudinal", dia, &x.grade, vec![f.at(-start, q, c), f.at(len + end, q, c)])?;
         }
     }
     Ok(out.bars)

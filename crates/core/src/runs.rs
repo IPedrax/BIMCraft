@@ -425,9 +425,9 @@ fn arms(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>)
 
 /// The runs of run `id`'s own category that meet it at its start (or with `at_end`, at its end), as [`arms`] finds them (both
 /// joining, lying flat, their heights overlapping): each one's width and its way in plan. A run that ends there gives its way
-/// leaving the node; one the node lies on, its way along. Walls are not among them. A strip footing's bars read these to run on
-/// across the footing they meet.
-pub(crate) fn meeting(m: &Model, id: Id, at_end: bool, g: &Geom) -> Vec<(f64, P2)> {
+/// leaving the node; one the node lies on, its way along; and its id. Walls are not among them. A strip footing's bars read these
+/// to run on across the footing they meet.
+pub(crate) fn meeting(m: &Model, id: Id, at_end: bool, g: &Geom) -> Vec<(f64, P2, Id)> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     if !e.run().is_some_and(|r| r.join) || !joinable(g) {
         return Vec::new();
@@ -445,7 +445,7 @@ pub(crate) fn meeting(m: &Model, id: Id, at_end: bool, g: &Geom) -> Vec<(f64, P2
         }
         let (oa, ob) = (P2(og.a[0], og.a[1]), P2(og.b[0], og.b[1]));
         if oa.dist(node) <= TOL || ob.dist(node) <= TOL || lying_on(&og, node).is_some() {
-            out.push((og.width, og.along()));
+            out.push((og.width, og.along(), other));
         }
     }
     out
