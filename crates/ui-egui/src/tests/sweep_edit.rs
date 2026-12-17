@@ -172,4 +172,64 @@ fn sweep_ui_screenshots() {
     h.run();
     hover(&mut h, [4000.0, -100.0, 1500.0]);
     save(&mut h, "4-place-wall-sweep");
+    // An end grip held part way through its drag: the end where it would stand, and its offset.
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    let start = sweep_ends::ends(&h.state().session.model, front).into_iter().find(|e| e.kind == EndKind::Start).unwrap();
+    let from = h.state().screen3(start.at);
+    let to = h.state().screen3([start.at[0] + 600.0, start.at[1], start.at[2]]);
+    h.hover_at(from);
+    h.run();
+    h.event(egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    for k in 1..=6 {
+        h.hover_at(from + (to - from) * (k as f32 / 6.0));
+        h.run();
+    }
+    save(&mut h, "5-grip-drag");
+}
+
+#[test]
+fn a_selected_sweeps_end_grip_dragged_along_the_wall_cuts_it_back_from_the_walls_start() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    let start = sweep_ends::ends(&h.state().session.model, front).into_iter().find(|e| e.kind == EndKind::Start).expect("the start end");
+    assert!(start.at[0].abs() < 1.0, "at the wall's start: {start:?}");
+    let from = h.state().screen3(start.at);
+    let to = h.state().screen3([start.at[0] + 600.0, start.at[1], start.at[2]]);
+    let undo = h.state().session.history().len();
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one command, when the drag ends");
+    let s = h.state().session.model.wall(front).map(|w| w.sweeps[0].clone()).expect("the band");
+    assert!((s.start_offset - 600.0).abs() < 40.0, "cut back about 600: {}", s.start_offset);
+    assert_eq!(s.end_offset, 0.0);
+    assert_eq!(h.state().sweep_selected(), Some((front, 0)), "still selected");
+}
+
+#[test]
+fn modify_returns_sends_the_angle_typed() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    press(&mut h, "Modify Returns");
+    type_into(&mut h, "Angle:", "45");
+    assert_eq!(h.state().return_options(), (true, 45.0));
+    let q = on_band(&h, front, 7850.0);
+    let at = hover(&mut h, q);
+    assert_eq!(h.state().sweep_end_hot().map(|e| e.kind), Some(EndKind::End));
+    click_at(&mut h, at);
+    let r = h.state().session.model.wall(front).map(|w| w.sweeps[0].returns).expect("the band");
+    assert!(r.end && r.end_angle == Some(45.0), "{r:?}");
+}
+
+#[test]
+fn the_ribbons_vertical_is_the_options_bars() {
+    let mut h = app(SWEPT);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    // The ribbon's and the Options Bar's both carry the label: the ribbon's button is the big one.
+    let n = h.query_all_by_label("Vertical").count();
+    assert!(n >= 1);
+    h.query_all_by_label("Vertical").next().expect("Vertical").click();
+    h.run();
+    assert!(h.state().sweep_vertical);
 }

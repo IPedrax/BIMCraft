@@ -633,6 +633,7 @@ impl BimApp {
                     (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
                 });
                 self.sweep_hover_ray(&model, ray);
+                self.hold_sweep_height(&model);
                 self.paint_sweep(&p, &screen);
             }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
@@ -806,7 +807,7 @@ impl BimApp {
             return;
         }
         match (clicked, &self.tool) {
-            (Some(_), Tool::WallSweep) => self.place_sweep_3d(),
+            (Some(_), Tool::WallSweep) => self.place_sweep_held(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
