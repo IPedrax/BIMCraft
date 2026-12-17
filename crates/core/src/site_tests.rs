@@ -407,7 +407,7 @@ fn a_subdivision_lies_on_its_toposolid_and_cuts_it() {
     let host = deep(&mut s);
     assert_eq!(volume(&mut s, host), 100.0);
     // 6 m by 6 m, level with the ground: 300 mm of its type's in the toposolid's place.
-    let r = run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0)}));
+    let r = run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0), "type": "Generic - 300mm"}));
     assert_eq!(
         (r["area_m2"].clone(), r["volume_m3"].clone(), r["excavation_m3"].clone(), r["top"].clone()),
         (json!(36.0), json!(10.8), json!(0.0), json!([0.0, 0.0])),
@@ -432,6 +432,10 @@ fn a_subdivision_lies_on_its_toposolid_and_cuts_it() {
     let r = run(&mut s, "subdivide", json!({"id": host, "sketch": sketch, "type": "Paved"}));
     assert_eq!((r["area_m2"].clone(), r["volume_m3"].clone()), (json!(1.0), json!(0.1)), "{r}");
     assert_ne!(r["name"], element(&mut s, sub)["name"]);
+    // With no type given, its toposolid's, as Revit's Sub-Divide starts with.
+    let sketch = json!([{"points": [[500, 8500], [1500, 8500], [1500, 9500], [500, 9500]], "closed": true}]);
+    let r = run(&mut s, "subdivide", json!({"id": host, "sketch": sketch}));
+    assert_eq!(element(&mut s, id(&r))["type"], json!("Deep"));
 }
 
 #[test]

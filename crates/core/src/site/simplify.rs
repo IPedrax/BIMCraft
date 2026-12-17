@@ -33,8 +33,22 @@ pub fn simplified(m: &Model, t: &Toposolid, keep: f64) -> Result<Shape, String> 
     let mut corner_of = vec![None; n];
     let mut z_of = vec![0.0; tri.points.len()];
     let mut has_point = vec![false; tri.points.len()];
+    // The triangulation's corners by where they are, on a grid of TOL: each point's found in its cell or one beside it,
+    // never by a search through them all (a survey has thousands).
+    let cell = |q: crate::geom::P2| ((q.0 / TOL).round() as i64, (q.1 / TOL).round() as i64);
+    let mut corners: std::collections::HashMap<(i64, i64), usize> = std::collections::HashMap::with_capacity(tri.points.len());
+    for (c, q) in tri.points.iter().enumerate() {
+        corners.entry(cell(*q)).or_insert(c);
+    }
+    let corner = |q: crate::geom::P2| {
+        let (x, y) = cell(q);
+        (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)))
+            .filter_map(|k| corners.get(&k).copied())
+            .find(|&c| tri.points.get(c).is_some_and(|r| r.dist(q) <= TOL))
+    };
     for (i, p) in points.iter().enumerate() {
-        if let Some(c) = tri.points.iter().position(|q| q.dist(p.at) <= TOL) {
+        if let Some(c) = corner(p.at) {
             corner_of[i] = Some(c);
             if !has_point.get(c).copied().unwrap_or(true) {
                 has_point[c] = true;

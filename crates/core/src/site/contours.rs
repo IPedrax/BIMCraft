@@ -68,74 +68,44 @@ pub fn check_rows(who: &str, rows: &[ContourRange]) -> Result<(), String> {
 /// The heights a toposolid whose top runs from `lo` to `hi` draws contour lines at, lowest first, each with its
 /// subcategory: its type's `rows`, or with none, every multiple of `interval` in Primary Contours.
 pub fn levels(rows: &[ContourRange], interval: f64, lo: f64, hi: f64) -> Vec<(f64, ContourSub)> {
-    if !(lo.is_finite() && hi.is_finite()) || !(lo < hi) {
+    // NaN or infinite ends, or none between them: no heights.
+    if !(lo.is_finite() && hi.is_finite() && lo < hi) {
         return Vec::new();
     }
     let mut out: Vec<(f64, ContourSub)> = Vec::new();
-    if !rows.iter().any(|r| r.on) {
-        if !(interval.is_finite() && interval > 0.0) {
-            return Vec::new();
-        }
-        let k0 = (lo / interval).ceil();
+    // A row from `start` every `step` up to `stop`, from the first above `lo`: never more than the cap, never past `hi`.
+    let run = |out: &mut Vec<(f64, ContourSub)>, start: f64, step: f64, stop: f64, sub: ContourSub| {
+        let k0 = ((lo - start) / step).floor().max(0.0);
         if !k0.is_finite() {
-            return Vec::new();
+            return;
         }
-        let attempts = MAX_CONTOURS.saturating_add(8);
-        for i in 0..attempts {
-            let k = k0 + i as f64;
-            let z = k * interval;
-            if !z.is_finite() || !(z < hi) {
-                break;
+        for i in 0..MAX_CONTOURS.saturating_mul(2) {
+            let z = start + (k0 + i as f64) * step;
+            if !z.is_finite() || z > stop || z >= hi || out.len() >= MAX_CONTOURS {
+                return;
             }
-            if z > lo {
-                out.push((z, ContourSub::Primary));
-                if out.len() >= MAX_CONTOURS {
-                    break;
-                }
+            if z > lo && !out.iter().any(|(y, _)| (y - z).abs() <= 1e-6) {
+                out.push((z, sub));
             }
+        }
+    };
+    if !rows.iter().any(|r| r.on) {
+        if interval.is_finite() && interval > 0.0 {
+            // Every multiple of it, below 0 too: from the one at or under `lo`.
+            run(&mut out, (lo / interval).floor() * interval, interval, f64::INFINITY, ContourSub::Primary);
         }
         return out;
     }
-    let attempts = MAX_CONTOURS.saturating_mul(3).saturating_add(16);
-    for r in rows {
+    for r in rows.iter().filter(|r| r.on && r.start.is_finite() && r.stop.is_finite()) {
         if out.len() >= MAX_CONTOURS {
             break;
         }
-        if !r.on || !(r.start.is_finite() && r.stop.is_finite()) {
-            continue;
-        }
         if r.single {
-            let z = r.start;
-            if z > lo && z < hi && !out.iter().any(|(y, _)| (y - z).abs() <= 1e-6) {
-                out.push((z, r.sub));
+            if r.start > lo && r.start < hi && !out.iter().any(|(y, _)| (y - r.start).abs() <= 1e-6) {
+                out.push((r.start, r.sub));
             }
-            continue;
-        }
-        if !(r.interval.is_finite() && r.interval > 0.0) {
-            continue;
-        }
-        let ratio = (lo - r.start) / r.interval;
-        if !ratio.is_finite() {
-            if ratio > 0.0 {
-                continue;
-            }
-        }
-        let k0 = if ratio.is_finite() { ratio.floor().max(0.0) } else { 0.0 };
-        for i in 0..attempts {
-            if out.len() >= MAX_CONTOURS {
-                break;
-            }
-            let k = k0 + i as f64;
-            let z = r.start + k * r.interval;
-            if !z.is_finite() || z > r.stop {
-                break;
-            }
-            if !(z > lo) || !(z < hi) {
-                continue;
-            }
-            if !out.iter().any(|(y, _)| (y - z).abs() <= 1e-6) {
-                out.push((z, r.sub));
-            }
+        } else if r.interval.is_finite() && r.interval > 0.0 {
+            run(&mut out, r.start, r.interval, r.stop, r.sub);
         }
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -320,7 +290,7 @@ fn segment_crossing(a: P2, b: P2, c: P2, d: P2) -> Option<P2> {
     let s = d - c;
     let den = r.cross(s);
     let scale = r.length() * s.length();
-    if !(scale > 0.0) || den.abs() <= 1e-12 * scale {
+    if scale.is_nan() || scale <= 0.0 || den.abs() <= 1e-12 * scale {
         return None;
     }
     let ca = c - a;
