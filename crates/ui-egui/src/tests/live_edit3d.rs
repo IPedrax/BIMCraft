@@ -101,3 +101,77 @@ fn another_project_waits_for_its_own_scene() {
     h.run_steps(2);
     assert_eq!(h.state().orbit.waiting, Some(Waiting::Bare), "nothing of the project before is drawn");
 }
+
+/// The mesh the view draws from now.
+fn mesh_now(h: &Harness<BimApp>) -> Arc<bimcraft_core::view3d::gpu::Mesh> {
+    match h.state().orbit.mesh.as_ref() {
+        Some((_, Ok(mesh))) => Arc::clone(mesh),
+        other => panic!("no mesh: {}", other.is_some()),
+    }
+}
+
+#[test]
+fn an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses() {
+    let Some(gpu) = crate::gpu::headless() else {
+        eprintln!("no graphics adapter here: the card's patch is not driven");
+        return;
+    };
+    let mut h = app(BOX);
+    // Columns beside the box, so that an edit reaches less than a quarter of the elements, past which the scene is made whole.
+    for k in 0..60 {
+        h.state_mut().run("column", json!({"at": [12_000 + 900 * (k % 10), 600 + 900 * (k / 10)]}));
+    }
+    let south = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    h.state_mut().run("modify", json!({"id": south, "top_level": null, "height": 3000}));
+    h.state_mut().card = crate::gpu::Card::with(gpu);
+    press(&mut h, "Default 3D View");
+    let first = mesh_now(&h);
+    // The south wall moved out: drawn as a patch over the mesh the card holds.
+    h.state_mut().run("move", json!({"ids": [south], "by": [0, -1500]}));
+    h.run_steps(3);
+    assert!(h.state().orbit.on_card, "{:?}", h.state().card.note);
+    let patched = h.state().orbit.patched.clone().expect("a patch");
+    assert!(Arc::ptr_eq(&mesh_now(&h), &first), "the mesh on the card is kept");
+    assert!(patched.gone.contains(&south));
+    let (model, _) = held(&h);
+    assert!(Arc::ptr_eq(&model, &h.state().session.model), "it stands for the model now");
+    // Picked where the patch draws it, and not where it was.
+    let moved = h.state().screen3([5000.0, -1600.0, 1500.0]);
+    click_at(&mut h, moved);
+    assert_eq!(h.state().selection, [south], "picked where it is now");
+    let corner = h.state().orbit.rect.min + vec2(4.0, 4.0);
+    click_at(&mut h, corner);
+    // Near the top of the face it had: the default view looks down from the south, so lower the wall moved out stands in front.
+    let was = h.state().screen3([5000.0, -100.0, 2900.0]);
+    click_at(&mut h, was);
+    assert!(!h.state().selection.contains(&south), "not where it was: {:?}", h.state().selection);
+    // Another edit: a patch again, over the same mesh.
+    h.state_mut().run("modify", json!({"id": south, "height": 4000}));
+    h.run_steps(3);
+    assert!(Arc::ptr_eq(&mesh_now(&h), &first), "still the mesh first made");
+    assert!(!h.state().orbit.patched.as_ref().is_some_and(|p| Arc::ptr_eq(p, &patched)), "a patch of its own");
+    // Editing pauses: the scene made whole, the patch let go.
+    h.state_mut().orbit.patched_at = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
+    h.run_steps(4);
+    assert!(h.state().orbit.patched.is_none(), "made whole");
+    assert!(!Arc::ptr_eq(&mesh_now(&h), &first), "a mesh of the model now");
+    let (model, scene) = held(&h);
+    assert!(Arc::ptr_eq(&model, &h.state().session.model));
+    let whole = bimcraft_core::view3d::Scene::new(&model);
+    let cam = whole.fit(bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION, 160, 120);
+    assert!(scene.render(&cam, &[]).png().unwrap() == whole.render(&cam, &[]).png().unwrap(), "the scene made whole");
+    let moved = h.state().screen3([5000.0, -1600.0, 3500.0]);
+    click_at(&mut h, moved);
+    assert_eq!(h.state().selection, [south], "and picked there");
+}
+
+#[test]
+fn on_the_processor_an_edit_is_no_patch() {
+    let mut h = view3d();
+    let south = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    h.state_mut().run("move", json!({"ids": [south], "by": [0, -1500]}));
+    h.run_steps(3);
+    assert!(h.state().orbit.patched.is_none(), "the processor draws the scene brought up to date");
+    let (model, _) = held(&h);
+    assert!(Arc::ptr_eq(&model, &h.state().session.model));
+}
