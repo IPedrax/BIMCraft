@@ -80,7 +80,7 @@ pub(crate) struct MoveDrag {
     /// Where the press snapped: the point the move is measured from.
     pub(super) base: P2,
     pub(super) view: bimcraft_core::render::View,
-    items: Vec<Picked>,
+    pub(super) items: Vec<Picked>,
     before: Kept,
     /// The family as it was: what a copy's points snap to (`snap_in_view`).
     pub(super) began: Result<Family, String>,

@@ -2959,6 +2959,16 @@ pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Cl
     Some((cam, Clip { near: -near, far, x: columns, y: rows }))
 }
 
+/// Owners under `at` in the section's rendered pixel coordinates, including those its picture occludes.
+pub fn section_pick_all(m: &Model, work: &SectionWork, id: Id, pixels: View, at: (f64, f64)) -> Vec<view3d::PickCandidate> {
+    let Some((cam, clip)) = section_camera(m, id, pixels) else { return Vec::new() };
+    if !work.is_of(m) {
+        return Vec::new();
+    }
+    let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
+    Scene::section_pick_all(m, solids, (&cam, &clip), &Look::of(m, id), at)
+}
+
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
 /// picture its cut, levels and grids ([`section`]) go over.
 pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
@@ -4529,7 +4539,7 @@ fn output_points(w: usize, h: usize) -> usize {
 
 /// The points of the scans' indexes a section's or an elevation's picture from `cam` reads, as a plan's are read: from the cache
 /// only where [`from_cache`] says, counting what it didn't have.
-fn scan_detail_for(m: &Model, cam: &view3d::Camera, look: &Look) -> view3d::Detail {
+pub(crate) fn scan_detail_for(m: &Model, cam: &view3d::Camera, look: &Look) -> view3d::Detail {
     if m.clouds.values().all(|c| c.indexed().is_none()) {
         return view3d::Detail::default();
     }
@@ -7142,15 +7152,19 @@ fn opening(
         let pieces = m.opening_pieces(e);
         let mut cut_rings: Vec<Vec<P2>> = Vec::new();
         for piece in pieces.iter().filter(|p| p.bottom <= cut && cut < p.top && drawn(p)) {
-            let rings = view3d::level_slice(&piece.tris, cut);
+            let outlines = view3d::level_outlines(&piece.tris, cut);
+            let rings = view3d::regions(&outlines);
             if rings.is_empty() {
                 d.line(&piece.outline, BY_CATEGORY, INK, true);
                 cut_rings.push(piece.outline.clone());
+                continue;
             }
-            for ring in rings {
-                d.line(&ring, BY_CATEGORY, INK, true);
-                cut_rings.push(ring);
+            // Drawn by its outlines (a frame's cut round its opening is two rings, not the pieces it is covered by); what
+            // it covers by its regions.
+            for ring in &outlines {
+                d.line(ring, BY_CATEGORY, INK, true);
             }
+            cut_rings.extend(rings);
         }
         d.part(Part::Projection);
         // What lies below the cut plane (F10b: a sill member, the frame's lower rail between its jambs), seen from it in
@@ -8546,10 +8560,14 @@ impl AnnotationPlace {
 /// scale, or a model millimetre as it is.
 pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, sheet: bool) {
     let Some(f) = m.families.get(&a.family) else { return };
-    if !f.is_annotation() {
+    // A title block is drawn so too where something stands one in (the Family Editor's canvas); a project's check lets
+    // only an annotation family be placed as a symbol.
+    if !f.is_paper() {
         return;
     }
-    let values = match f.values(&a.type_name, &a.params) {
+    // A title block's labels read its sheet and the project ([`crate::family::title_block::values_on`]).
+    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.params) };
+    let values = match values {
         Ok(v) => v,
         Err(e) => {
             note_once(d, format!("annotation {}: {e}", a.family));
@@ -8660,30 +8678,37 @@ pub(crate) fn annotation_marks(
                     note_once(d, format!("annotation `{name}`: there's no line style `{n}`; Thin Lines is used"));
                 }
             }
-            crate::family::annotation::PaperMark::Label { at: label_at, height, text, align, text_type, valign, wrap } => {
+            crate::family::annotation::PaperMark::Label {
+                at: label_at,
+                height,
+                text,
+                align,
+                text_type,
+                valign,
+                wrap,
+                angle: own_angle,
+            } => {
                 let anchor = place.text(*label_at);
-                let of_type = text_type.as_deref().and_then(|n| m.text_types.get(n)).map(|t| t.color);
-                let color = own(*i).or(of_type).map_or(INK, |[r, g, b]| Rgb(r, g, b));
-                match text_type.as_deref().and_then(|n| m.text_types.get(n)) {
+                let turned = text_angle + own_angle;
+                let typed = text_type.as_deref().and_then(|n| family.text_type(m, n));
+                let color = own(*i).or(typed.map(|t| t.color)).map_or(INK, |[r, g, b]| Rgb(r, g, b));
+                match typed {
                     Some(t) => {
-                        let typed = match wrap {
-                            Some(w) => wrap_text(t, text, *w),
-                            None => text.clone(),
-                        };
-                        let layout = crate::text::layout(t, &typed, &[]);
-                        let top = match valign {
-                            crate::family::VAlign::Top => anchor,
-                            crate::family::VAlign::Middle => P2(anchor.0, anchor.1 - layout.height / 2.0),
-                            crate::family::VAlign::Bottom => P2(anchor.0, anchor.1 - layout.height),
-                        };
-                        let frame = NoteFrame { at: d.view.px(top), k: px_per_unit as f32, angle: -(text_angle.to_radians() as f32) };
+                        let (layout, along, down) = typed_label(t, text, *wrap, *align, *valign);
+                        let at = NoteFrame { at: d.view.px(anchor), k: px_per_unit as f32, angle: -(turned.to_radians() as f32) };
+                        let frame = NoteFrame { at: at.px((-along, -down)), ..at };
                         lettering(d, &layout, frame, color);
+                        if t.border {
+                            let [l, top, r, b] = layout.frame(t.border_offset);
+                            let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
+                            d.stroke(ring, t.border_pen, color, None, true);
+                        }
                     }
                     None => {
                         if let Some(n) = text_type {
                             note_once(d, format!("annotation `{name}`: there's no text type `{n}`; its lettering is used"));
                         }
-                        let (sin, cos) = text_angle.to_radians().sin_cos();
+                        let (sin, cos) = turned.to_radians().sin_cos();
                         for line in crate::family::lettering(text, *label_at, *height, *align) {
                             let pts: Vec<P2> = line
                                 .iter()
@@ -8699,6 +8724,103 @@ pub(crate) fn annotation_marks(
             }
         }
     }
+}
+
+/// A label lettered in text type `t`: its layout, its lines aligned by `align` and wrapped at `wrap`, and its point in the
+/// layout's millimetres (x right, y down from its top left): how far along its widest line, and how far down (its top, middle
+/// or bottom by `valign`).
+fn typed_label(
+    t: &crate::text::TextType,
+    text: &str,
+    wrap: Option<f64>,
+    align: crate::family::Align,
+    valign: crate::family::VAlign,
+) -> (crate::text::Layout, f64, f64) {
+    let shown = match wrap {
+        Some(w) => wrap_text(t, text, w),
+        None => text.to_string(),
+    };
+    let mut layout = crate::text::layout(t, &shown, &crate::text::styles(t, &shown, false, &[]));
+    let along = align_lines(&mut layout, align);
+    let down = match valign {
+        crate::family::VAlign::Top => 0.0,
+        crate::family::VAlign::Middle => layout.height / 2.0,
+        crate::family::VAlign::Bottom => layout.height,
+    };
+    (layout, along, down)
+}
+
+/// The four corners of what label `mark` of annotation family `family` takes, standing at the family's origin unturned, in
+/// its millimetres (y up): the frame of its lettering in its text type, turned with it, or the box of its strokes in the
+/// family's own lettering. What the Family Editor picks a text by and boxes it in. None for a mark that isn't a label.
+pub fn annotation_label_corners(m: &Model, family: &crate::family::Family, mark: &crate::family::annotation::PaperMark) -> Option<[P2; 4]> {
+    let crate::family::annotation::PaperMark::Label { at, height, text, align, text_type, angle, .. } = mark else {
+        return None;
+    };
+    let turn = *angle;
+    match annotation_label_layout(m, family, mark) {
+        Some((layout, frame)) => {
+            let [l, top, r, b] = layout.frame(0.0);
+            Some([(l, top), (r, top), (r, b), (l, b)].map(|q| {
+                let (x, y) = frame.px(q);
+                P2(f64::from(x), -f64::from(y))
+            }))
+        }
+        None if text_type.as_deref().and_then(|n| family.text_type(m, n)).is_some() => None,
+        None => {
+            let pts: Vec<P2> = crate::family::lettering(text, *at, *height, *align).into_iter().flatten().collect();
+            let lo = pts.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+            let hi = pts.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+            if !(lo.0.is_finite() && hi.0.is_finite()) {
+                return None;
+            }
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let turned = |p: P2| {
+                let d = p - *at;
+                P2(at.0 + d.0 * cos - d.1 * sin, at.1 + d.0 * sin + d.1 * cos)
+            };
+            Some([lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(turned))
+        }
+    }
+}
+
+/// Label `mark` of annotation family `family` as its text type lays it out, standing at the family's origin unturned: its
+/// layout, and the frame that puts the layout's millimetres (x right, y down from its top left) in the family's with their y
+/// turned over (the frame's `(x, y)` is the family's `P2(x, -y)`). None for a mark that isn't a label in a text type. What the
+/// Family Editor writes a text by on the canvas: its caret and its selection on its letters.
+pub fn annotation_label_layout(
+    m: &Model,
+    family: &crate::family::Family,
+    mark: &crate::family::annotation::PaperMark,
+) -> Option<(crate::text::Layout, NoteFrame)> {
+    let crate::family::annotation::PaperMark::Label { at, text, align, text_type, valign, wrap, angle, .. } = mark else {
+        return None;
+    };
+    let t = text_type.as_deref().and_then(|n| family.text_type(m, n))?;
+    let (layout, along, down) = typed_label(t, text, *wrap, *align, *valign);
+    let point = NoteFrame { at: (at.0 as f32, -at.1 as f32), k: 1.0, angle: -(angle.to_radians() as f32) };
+    Some((layout, NoteFrame { at: point.px((-along, -down)), ..point }))
+}
+
+/// Symbols `only` of annotation family `family` (by their places in it) drawn with `values` as `template` draws the family
+/// standing at its origin at 1 : 1, each piece owned by `owner`: what the Family Editor draws over its view for what is
+/// selected, so the canvas lights it as a project's canvas lights a selected element.
+pub fn annotation_symbols(
+    template: &Drawing,
+    m: &Model,
+    family: &crate::family::Family,
+    values: &BTreeMap<String, crate::family::Val>,
+    only: &[usize],
+    owner: Id,
+) -> Drawing {
+    let mut d = Drawing::new(template.view);
+    (d.k, d.paper, d.detail, d.weights) = (template.k, template.paper, template.detail, template.weights);
+    let mut f = family.clone();
+    f.symbols = only.iter().filter_map(|i| family.symbols.get(*i).cloned()).collect();
+    d.owner = Some(owner);
+    annotation_marks(&mut d, m, "", &f, values, P2(0.0, 0.0), 0.0, false, 1.0);
+    d.owner = None;
+    d
 }
 
 /// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
@@ -8796,7 +8918,7 @@ fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'sta
 
 /// The corners of an annotation instance's box, in the view's own terms: what its plan's extent and its picking need.
 fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
-    let Some(f) = m.families.get(&a.family).filter(|f| f.is_annotation()) else { return Vec::new() };
+    let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
     let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
     let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
     let k = if f.scale_with_view { scale_of(m, a.view) } else { 1.0 };
@@ -8805,6 +8927,24 @@ fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
 }
 
 /// `text` broken into lines no wider than `width` in the family's millimetres, keeping the lines it has.
+/// Each line of `layout` moved along its widest as `align` says (a centred line in the middle of it, a right-aligned one at
+/// its end), and how far along the widest line the text's point is: 0, the middle or the end.
+fn align_lines(layout: &mut crate::text::Layout, align: crate::family::Align) -> f64 {
+    let share = match align {
+        crate::family::Align::Left => 0.0,
+        crate::family::Align::Center => 0.5,
+        crate::family::Align::Right => 1.0,
+    };
+    let wide = layout.width;
+    for line in &mut layout.lines {
+        let by = (wide - line.width) * share;
+        for c in &mut line.chars {
+            c.x += by;
+        }
+    }
+    wide * share
+}
+
 fn wrap_text(t: &crate::text::TextType, text: &str, width: f64) -> String {
     let mut out = String::new();
     for paragraph in text.split('\n') {
@@ -9482,11 +9622,15 @@ fn camera_mark(d: &mut Drawing, v: &View3D) {
 }
 
 /// The eye of the nearest camera whose mark (body, lens or name) the cursor at pixel `at` is over, so that a click on
-/// the mark lands on the camera's eye, never on a corner of its symbol. None off a camera's mark. The body, lens and
-/// name sizes are those `render::camera_mark` draws with.
+/// the mark lands on the camera's eye, never on a corner of its symbol. None off a camera's mark, and for a camera the
+/// plan `level` hides (Cameras, or the camera itself), which it doesn't draw. The body, lens and name sizes are those
+/// `render::camera_mark` draws with.
 pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, P2)> {
     let (x, y) = at;
     let plan = m.plan_level(level).unwrap_or(level);
+    // What the plan hides, asked only once the cursor is over a mark: the snap asks this at every frame.
+    let look = std::cell::OnceCell::new();
+    let shown = |id: Id| look.get_or_init(|| Look::of(m, level)).shows(id);
     // The 3D views from the lookup, rather than every element: the snap asks this at every frame of a tool drawing.
     m.lookup()
         .rare("view3d")
@@ -9521,6 +9665,7 @@ pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, 
             let on_name = (x - name.0).abs() <= w / 2.0 + 2.0 && (y - name.1).abs() <= 7.0;
             (on_body || on_lens || on_name).then_some(((x - a.0).powi(2) + (y - a.1).powi(2), id, eye))
         })
+        .filter(|(_, id, _)| shown(*id))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, id, eye)| (id, eye))
 }
@@ -9647,8 +9792,8 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
 
 /// A family's floor plan (F4), as Revit's family editor draws it: the project's plan of `level` (`draw`), and over it each
 /// component's forms seen from above whatever their height (a family's plan sees all of it), and where a form crosses the
-/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut`]). Project plans never cut a component. Once
-/// its View Range is set, `seen` the heights it sees, lowest and highest: a form wholly below or above them is left out.
+/// cut plane, its cut outline in the cut pen ([`crate::family::views::plan_cut_outlines`]). Project plans never cut a component.
+/// Once its View Range is set, `seen` the heights it sees, lowest and highest: a form wholly below or above them is left out.
 pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> Drawing {
     let mut d = draw(m, level, view);
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
@@ -9667,7 +9812,8 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
         component(&mut extra, m, &pieces, false);
         extra.part(Part::Cut);
         for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
-            for ring in crate::family::views::plan_cut(&p.tris, cut) {
+            // Its outlines, never the pieces of a region with a hole (a ring's cut is two circles).
+            for ring in crate::family::views::plan_cut_outlines(&p.tris, cut) {
                 extra.line(&ring, Pen::CUT, INK, true);
             }
         }

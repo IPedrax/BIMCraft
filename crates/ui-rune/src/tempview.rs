@@ -53,11 +53,7 @@ impl Temp {
             (BTreeSet::new(), MODEL.iter().chain(&ANNOTATION).filter(|c| !picked.categories.contains(**c)).map(|c| c.to_string()).collect())
         } else {
             (
-                m.elements
-                    .iter()
-                    .filter(|(id, e)| graphics::drawn(e.category()) && !picked.elements.contains(*id))
-                    .map(|(id, _)| *id)
-                    .collect(),
+                m.elements.iter().filter(|(id, e)| graphics::draws(m, e) && !picked.elements.contains(*id)).map(|(id, _)| *id).collect(),
                 BTreeSet::new(),
             )
         };
@@ -75,7 +71,7 @@ impl Picked {
     /// The elements of `selection` a view draws, and their categories (a subcategory's own, as the view's rows name them).
     pub fn of(m: &Model, selection: &[Id]) -> Picked {
         let elements: BTreeSet<Id> =
-            selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| graphics::drawn(e.category()))).collect();
+            selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| graphics::draws(m, e))).collect();
         let categories = elements.iter().filter_map(|id| m.elements.get(*id)).map(|e| graphics::category_of(m, e)).collect();
         Picked { elements, categories }
     }
@@ -106,7 +102,7 @@ pub fn shadow(base: &Arc<Model>, kind: ViewKind, temp: &Temp) -> Result<Arc<Mode
     if !temp.active() {
         return Ok(Arc::clone(base));
     }
-    let drawn = |id: &Id| base.elements.get(*id).is_some_and(|e| graphics::drawn(e.category()));
+    let drawn = |id: &Id| base.elements.get(*id).is_some_and(|e| graphics::draws(base, e));
     let mut p = json!({
         "view": view,
         "hide_elements": temp.elements.iter().copied().filter(drawn).collect::<Vec<_>>(),

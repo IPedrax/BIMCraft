@@ -466,6 +466,8 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+mod picking;
+pub use picking::PickCandidate;
 mod screen;
 mod tris;
 mod update;
@@ -899,6 +901,39 @@ impl Solid {
 /// (a frame cut across its face is a ring round its opening). None where no loop closes, which only an open mesh
 /// leaves: the caller then falls back on its hull.
 pub(crate) fn slice(tris: &[[P3; 3]], p: P2, u: P2, len: f64) -> Option<Vec<Vec<P2>>> {
+    let loops = slice_loops(tris, p, u)?;
+    Some(
+        regions(&loops)
+            .into_iter()
+            .map(|piece| geom::clip(&geom::clip(&piece, |q| q.0), |q| len - q.0))
+            .filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6)
+            .collect(),
+    )
+}
+
+/// The regions a cut's `loops` ([`slice_loops`]) bound, each counter-clockwise: each loop with those just inside it taken
+/// out of it, a region with a hole in pieces (a region has no holes). What the cut covers; its outline is the loops.
+pub(crate) fn regions(loops: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    // How many loops hold each: an even count is solid, an odd one a hole in the loop just round it.
+    let depth: Vec<usize> = loops
+        .iter()
+        .enumerate()
+        .map(|(i, r)| loops.iter().enumerate().filter(|(j, o)| *j != i && geom::contains(o, r[0])).count())
+        .collect();
+    let mut out = Vec::new();
+    for (i, outer) in loops.iter().enumerate().filter(|(i, _)| depth[*i].is_multiple_of(2)) {
+        let holes = loops.iter().enumerate().filter(|(j, h)| depth[*j] == depth[i] + 1 && geom::contains(outer, h[0]));
+        let pieces = holes.fold(vec![outer.clone()], |pieces, (_, h)| walls::minus(&pieces, h));
+        out.extend(pieces.into_iter().filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6));
+    }
+    out
+}
+
+/// Where the upright plane through the line from `p` along unit `u` cuts closed mesh `tris`, as the loops the plane cuts its
+/// skin in, (along, up) in mm, each counter-clockwise, an outline and its holes alike: what a cut is outlined with. [`slice`]
+/// makes regions of them, a region with a hole in pieces (it has no holes), whose edges across it are no edges of the cut:
+/// a ring's cut drawn from them would show the pieces' seams across it. None where no loop closes.
+pub(crate) fn slice_loops(tris: &[[P3; 3]], p: P2, u: P2) -> Option<Vec<Vec<P2>>> {
     // On the plane counts as in front of it, so a corner on it doesn't leave the loop through it twice.
     let side = |q: &P3| (P2(q[0], q[1]) - p).dot(u.perp());
     let at = |q: &P3| P2((P2(q[0], q[1]) - p).dot(u), q[2]);
@@ -977,24 +1012,7 @@ pub(crate) fn slice(tris: &[[P3; 3]], p: P2, u: P2, len: f64) -> Option<Vec<Vec<
     if open && loops.is_empty() {
         return None;
     }
-    // How many loops hold each: an even count is solid, an odd one a hole in the loop just round it.
-    let depth: Vec<usize> = loops
-        .iter()
-        .enumerate()
-        .map(|(i, r)| loops.iter().enumerate().filter(|(j, o)| *j != i && geom::contains(o, r[0])).count())
-        .collect();
-    let mut out = Vec::new();
-    for (i, outer) in loops.iter().enumerate().filter(|(i, _)| depth[*i].is_multiple_of(2)) {
-        let holes = loops.iter().enumerate().filter(|(j, h)| depth[*j] == depth[i] + 1 && geom::contains(outer, h[0]));
-        let pieces = holes.fold(vec![outer.clone()], |pieces, (_, h)| walls::minus(&pieces, h));
-        for piece in pieces {
-            let piece = geom::clip(&geom::clip(&piece, |q| q.0), |q| len - q.0);
-            if piece.len() >= 3 && geom::area(&piece).abs() > 1e-6 {
-                out.push(piece);
-            }
-        }
-    }
-    Some(out)
+    Some(loops)
 }
 
 /// How far, in degrees, two triangles may turn at the edge they share and still be one surface:
@@ -2003,13 +2021,20 @@ pub(crate) fn host_holes(m: &Model, host: Id, z_at: impl Fn(P2) -> Option<f64>) 
     out
 }
 
-/// Where the level plane at height `z` cuts closed mesh `tris`, as rings in plan: [`slice`] of the mesh turned on its side,
-/// so its upright plane is the level one.
-pub(crate) fn level_slice(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
+/// Where the level plane at height `z` cuts closed mesh `tris`, as its outlines in plan: each loop, an outline and its holes
+/// alike ([`slice_loops`] of the mesh turned on its side, so its upright plane is the level one), what the cut is drawn
+/// with; [`level_slice`]'s regions are what it covers.
+pub(crate) fn level_outlines(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
     const FAR: f64 = 1.0e6;
     let turned: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[2] - z, p[1]])).collect();
-    let rings = slice(&turned, P2(-FAR, 0.0), P2(1.0, 0.0), 2.0 * FAR).unwrap_or_default();
+    let rings = slice_loops(&turned, P2(-FAR, 0.0), P2(1.0, 0.0)).unwrap_or_default();
     rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 - FAR, q.1)).collect()).collect()
+}
+
+/// Where the level plane at height `z` cuts closed mesh `tris`, as the regions it covers in plan ([`regions`] of its
+/// [`level_outlines`]).
+pub(crate) fn level_slice(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
+    regions(&level_outlines(tris, z))
 }
 
 /// The corners of the box round `tris`.
@@ -3922,17 +3947,8 @@ impl Scene {
         let own = |id: Id, at: &std::ops::Range<usize>| solids.painted(at.clone()).filter(move |s| s.owner() == id && s.seen_in(look));
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
-        // An element's triangles as the scene makes them.
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
-            let made: Vec<Solid> = match m.elements.get(*id) {
-                Some(e @ Element::Component(_)) => lazy_solids(m, *id, e, components),
-                // No solids in the list: a round run left until now, or one that has none, which makes none here.
-                Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, *id, e, components),
-                _ => own(*id, at).collect(),
-            };
-            for solid in made.into_iter().flat_map(|s| layered(m, s)) {
-                solid.tris(tris);
-            }
+            section_object(m, *id, at.clone(), solids, look, components, tris);
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -4193,6 +4209,9 @@ pub(crate) fn scope_boxes(m: &Model) -> Vec<(Id, Vec<[P3; 2]>)> {
 /// does; the nearest edge wins. Whether something in front hides it there is the caller's to weigh, against the surface the
 /// picture shows at `at`.
 pub fn box_at(m: &Model, cam: &Camera, look: &Look, at: (f64, f64), reach: f64) -> Option<(Id, f64)> {
+    if look.style() == VisualStyle::Wireframe {
+        return None;
+    }
     let cut = look.section_box();
     let at = P2(at.0, at.1);
     let mut best: Option<(f64, Id, f64)> = None;
@@ -4384,6 +4403,26 @@ impl SectionAgain<'_> {
         }
         out.extend(fresh.flat_map(|(_, tris)| tris));
         (!cancelled()).then_some(out)
+    }
+}
+
+/// One owner's triangles for a section, including components and runs resolved on demand.
+fn section_object(
+    m: &Model,
+    id: Id,
+    at: std::ops::Range<usize>,
+    solids: &PreparedSolids,
+    look: &Look,
+    components: &mut crate::component_geometry::Components,
+    tris: &mut Vec<Tri>,
+) {
+    let made: Vec<Solid> = match m.elements.get(id) {
+        Some(e @ Element::Component(_)) => lazy_solids(m, id, e, components),
+        Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
+        _ => solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect(),
+    };
+    for solid in made.into_iter().flat_map(|s| layered(m, s)) {
+        solid.tris(tris);
     }
 }
 
@@ -4919,20 +4958,8 @@ impl Scene {
 
     /// How near the camera the triangle whose corners project to `q` is at pixel `at`, where it covers it and `look` keeps
     /// what is there.
-    fn depth_at(&self, cam: &Camera, &[a, b, c]: &[(f64, f64, f64); 3], at: (f64, f64), look: &Look) -> Option<f64> {
-        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-        if area.is_nan() || area.abs() <= 1e-12 {
-            return None;
-        }
-        // Its share of each corner at the pixel: all three at least none, it's inside.
-        let wa = ((b.0 - at.0) * (c.1 - at.1) - (b.1 - at.1) * (c.0 - at.0)) / area;
-        let wb = ((c.0 - at.0) * (a.1 - at.1) - (c.1 - at.1) * (a.0 - at.0)) / area;
-        let wc = 1.0 - wa - wb;
-        if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
-            return None;
-        }
-        let z = wa * a.2 + wb * b.2 + wc * c.2;
-        (z.is_finite() && kept(look, cam.at_depth(at, z))).then_some(z)
+    fn depth_at(&self, cam: &Camera, q: &[(f64, f64, f64); 3], at: (f64, f64), look: &Look) -> Option<f64> {
+        geom::depth_at(*q, at).filter(|z| kept(look, cam.at_depth(at, *z)))
     }
 
     /// The face of the model at pixel `at` through `cam`, of what `look` shows: where on it, which way it faces (toward the
@@ -6005,14 +6032,17 @@ fn nearest(cam: &Camera, corners: &[P3; 4]) -> usize {
 
 /// The pixels of a `w` x `h` picture a line from `a` to `b` (each a pixel and its nearness)
 /// covers, `wide` (1 or 2) px wide, where nothing in `depth` lies more than `slack` gives (for its nearness) nearer: each to `paint`.
-fn outline(
-    (a, b): ((f64, f64, f64), (f64, f64, f64)),
-    (w, h): (usize, usize),
-    wide: u8,
-    slack: &dyn Fn(f64) -> f64,
-    depth: &[f32],
-    mut paint: impl FnMut(usize),
-) {
+fn outline((a, b): (Px, Px), size: (usize, usize), wide: u8, slack: &dyn Fn(f64) -> f64, depth: &[f32], mut paint: impl FnMut(usize)) {
+    outline_samples(a, b, size, wide, |k, z| {
+        if depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack(z)) {
+            paint(k);
+        }
+    });
+}
+
+type Px = (f64, f64, f64);
+
+fn outline_samples(a: Px, b: Px, (w, h): (usize, usize), wide: u8, mut sample: impl FnMut(usize, f64)) {
     let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
     if !steps.is_finite() || steps > 4.0 * MAX_SIDE as f64 {
         return;
@@ -6027,10 +6057,7 @@ fn outline(
             if px < 0.0 || py < 0.0 || px >= w as f64 || py >= h as f64 {
                 continue;
             }
-            let k = py as usize * w + px as usize;
-            if depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack(z)) {
-                paint(k);
-            }
+            sample(py as usize * w + px as usize, z);
         }
     }
 }
@@ -7160,6 +7187,37 @@ impl Image {
         self.faces.get(t as usize).filter(|f| !f.is_empty())
     }
 
+    /// What of the picture `ids` show, for a preview that moves them (Move and Copy in a section): a mark for each of the
+    /// picture's pixels, row by row: 0 where none of them shows, 2 on their outline (a pixel of theirs beside one that isn't,
+    /// or at the picture's edge), 1 inside it. None when the picture shows none of them.
+    pub fn silhouette(&self, ids: &[Id]) -> Option<Vec<u8>> {
+        if ids.is_empty() {
+            return None;
+        }
+        let ids: std::collections::HashSet<Id> = ids.iter().copied().collect();
+        // Which triangles are theirs, asked once each rather than once a pixel.
+        let theirs: Vec<bool> = self.owners.iter().map(|o| ids.contains(o) && !crate::link::is_linked(*o)).collect();
+        let (w, h) = (self.width as usize, self.height as usize);
+        let marked: Vec<bool> =
+            (0..w * h).map(|k| self.hit.get(k).and_then(|t| theirs.get(*t as usize)).copied().unwrap_or(false)).collect();
+        if !marked.contains(&true) {
+            return None;
+        }
+        let at = |x: usize, y: usize| marked.get(y * w + x).copied().unwrap_or(false);
+        Some(
+            (0..w * h)
+                .map(|k| {
+                    let (x, y) = (k % w, k / w);
+                    if !at(x, y) {
+                        return 0;
+                    }
+                    let inside = x > 0 && x + 1 < w && y > 0 && y + 1 < h;
+                    if inside && at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) { 1 } else { 2 }
+                })
+                .collect(),
+        )
+    }
+
     /// The elements the picture shows in the box from pixel `a` to `b`: those it shows only
     /// inside it, or with `crossing`, any of.
     pub fn in_box(&self, a: (f64, f64), b: (f64, f64), crossing: bool) -> Vec<Id> {
@@ -7837,6 +7895,42 @@ mod tests {
         assert_eq!(pick([2000.0, 4500.0, 0.0]), Some(100008), "the floor, seen over the walls");
         assert_eq!(pick([4000.0, 1000.0, 0.0]), Some(100002), "the floor behind the south wall: the wall hides it");
         assert_eq!(img.pick(1.0, 1.0), None, "the background");
+    }
+
+    #[test]
+    fn a_silhouette_is_the_pixels_its_elements_show_and_their_outline() {
+        let s = house();
+        let (_, img) = view(&s);
+        assert_eq!(img.silhouette(&[]), None, "nothing chosen, nothing to draw");
+        assert_eq!(img.silhouette(&[999_999]), None, "an element the picture doesn't show");
+        let south = 100002;
+        let marks = img.silhouette(&[south]).unwrap_or_default();
+        assert_eq!(marks.len(), (img.width * img.height) as usize, "a mark for each pixel");
+        let w = img.width as usize;
+        let at = |k: usize| ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
+        for (k, mark) in marks.iter().enumerate() {
+            let (x, y) = at(k);
+            assert_eq!(*mark != 0, img.pick(x, y) == Some(south), "pixel {k}: marked where the south wall shows, and only there");
+        }
+        // The outline: a pixel of the wall beside one that isn't, and only there.
+        let theirs = |k: Option<usize>| k.is_some_and(|k| marks.get(k).is_some_and(|m| *m != 0));
+        for (k, mark) in marks.iter().enumerate().filter(|(_, m)| **m != 0) {
+            let (x, y) = (k % w, k / w);
+            let around = [
+                x.checked_sub(1).map(|x| y * w + x),
+                (x + 1 < w).then(|| y * w + x + 1),
+                y.checked_sub(1).map(|y| y * w + x),
+                (y + 1 < img.height as usize).then(|| (y + 1) * w + x),
+            ];
+            let edge = around.iter().any(|n| !theirs(*n));
+            assert_eq!(*mark, if edge { 2 } else { 1 }, "pixel {k}");
+        }
+        let inside = marks.iter().filter(|m| **m == 1).count();
+        let edge = marks.iter().filter(|m| **m == 2).count();
+        assert!(inside > 0 && edge > 0, "{inside} inside, {edge} on its outline");
+        // Two elements: both their pixels.
+        let both = img.silhouette(&[south, 100006]).unwrap_or_default();
+        assert!(both.iter().filter(|m| **m != 0).count() > inside + edge, "the door's pixels too");
     }
 
     #[test]
@@ -9116,3 +9210,7 @@ mod tests {
         }
     }
 }
+
+// Not wired up yet: the sheet export uses it next (#731).
+#[cfg(test)]
+mod projected_edges;

@@ -307,13 +307,12 @@ fn a_wheel_zooms_about_the_pointer_and_a_drag_pans_the_plan_in_either_camera_mod
 }
 
 #[test]
-fn the_camera_mode_is_what_the_variable_says_else_the_platforms() {
-    assert_eq!(CameraMode::pick(None, true), CameraMode::Live);
-    assert_eq!(CameraMode::pick(None, false), CameraMode::Exact);
-    assert_eq!(CameraMode::pick(Some("exact"), true), CameraMode::Exact);
-    assert_eq!(CameraMode::pick(Some("live"), false), CameraMode::Live);
-    assert_eq!(CameraMode::pick(Some("fast"), false), CameraMode::Exact, "a word it does not know is no answer");
-    assert_eq!(CameraMode::pick(Some(""), true), CameraMode::Live);
+fn the_camera_mode_is_what_the_variable_says_else_live() {
+    assert_eq!(CameraMode::pick(None), CameraMode::Live);
+    assert_eq!(CameraMode::pick(Some("exact")), CameraMode::Exact);
+    assert_eq!(CameraMode::pick(Some("live")), CameraMode::Live);
+    assert_eq!(CameraMode::pick(Some("fast")), CameraMode::Live, "a word it does not know is no answer");
+    assert_eq!(CameraMode::pick(Some("")), CameraMode::Live);
 }
 
 #[test]

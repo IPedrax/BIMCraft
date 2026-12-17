@@ -184,7 +184,8 @@ mod tests {
                 ((420.0 - margins.right) * 5.0) as f32,
                 ((297.0 - margins.bottom) * 5.0) as f32,
             ];
-            assert!(d.owners.contains(&Some(id)), "the sheet must retain its title block");
+            let tb = s.model.title_block_on(id).map(|(tb, _)| tb).unwrap();
+            assert!(d.owners.contains(&Some(tb)), "the sheet must retain its title block");
             for viewport in ids {
                 let b = output_bounds(&d, viewport);
                 assert!(
@@ -217,15 +218,23 @@ mod tests {
         assert!(!render::png(&d).unwrap().is_empty());
     }
 
-    /// The plan of a project with a title block of its own, `width` by `height` mm and, if given, a drawing area, on an A3
-    /// sheet; `none` for a sheet with no title block.
+    /// The plan of a project with a title block family of its own, an A3 type drawing `symbols` with options `options`, on an
+    /// A3 sheet; `none` for a sheet with no title block.
     fn with_title_block(title_block: serde_json::Value) -> Session {
         let mut s = project("A3");
         let name = title_block["name"].as_str().unwrap_or("none").to_string();
         if name != "none" {
-            s.execute("title_block", &title_block).unwrap();
+            let mut family = json!({"name": name, "category": "title_block", "types": {"A3": {}},
+                "parameters": [{"name": "Sheet Width", "kind": "length", "value": 420}, {"name": "Sheet Height", "kind": "length", "value": 297}]});
+            for k in ["symbols", "options"] {
+                if let Some(v) = title_block.get(k) {
+                    family[k] = v.clone();
+                }
+            }
+            s.execute("family", &family).unwrap();
         }
-        s.execute("sheet", &json!({"number":"A102","name":"Own","title_block":name})).unwrap();
+        let which = if name == "none" { name } else { format!("{name}: A3") };
+        s.execute("sheet", &json!({"number":"A102","name":"Own","title_block":which})).unwrap();
         s
     }
 
@@ -243,8 +252,9 @@ mod tests {
 
     #[test]
     fn automatic_views_clear_the_title_block_of_the_projects_own_the_sheet_names() {
-        // Taller and wider than the built-in box: the views keep clear of all of it, not of the built-in box's room.
-        let mut s = with_title_block(json!({"name":"Tall","width":200,"height":200}));
+        // Taller and wider than the standard's box: the views keep clear of all of it, not of the standard box's room.
+        let mut s =
+            with_title_block(json!({"name":"Tall","symbols":[{"line": [[210, 10], [410, 10], [410, 210], [210, 210], [210, 10]]}]}));
         let ids: Vec<Id> = (1..=6).map(|n| place_on(&mut s, "A102", &format!("Drawing {n}"), 50.0)["id"].as_u64().unwrap()).collect();
         let d = sheet::draw(&s.model, s.model.sheet_numbered("A102").unwrap()).unwrap();
         // ISO A3: the border's bottom right corner at (410, 10); the title block 200 mm square up and left of it.
@@ -267,7 +277,7 @@ mod tests {
     #[test]
     fn automatic_views_pack_inside_the_title_blocks_drawing_area() {
         let area = [30.0, 150.0, 400.0, 280.0];
-        let mut s = with_title_block(json!({"name":"Area","drawing_area":[[area[0], area[1]], [area[2], area[3]]]}));
+        let mut s = with_title_block(json!({"name":"Area","options":{"drawing_area":[[area[0], area[1]], [area[2], area[3]]]}}));
         let ids: Vec<Id> = (1..=6).map(|n| place_on(&mut s, "A102", &format!("Drawing {n}"), 50.0)["id"].as_u64().unwrap()).collect();
         let d = sheet::draw(&s.model, s.model.sheet_numbered("A102").unwrap()).unwrap();
         let inside = px(&d, area);

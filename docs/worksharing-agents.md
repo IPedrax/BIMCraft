@@ -1,10 +1,8 @@
 # Worksharing for agents: Central (prototype)
 
-Several agents editing one model at the same time, optimistically, in one process. This is a core-only prototype
-(`crates/core/src/central.rs`, tests in `central_tests.rs`): no file format change, no UI, no network. It sits beside
-Co-Work (`cowork.rs`), which shares one live session between people; Central instead lets each agent work on its own
-copy and send its work in as a batch. It is built on Co-Work's leases and deltas (#702, #710) and shares them: one
-ownership map, one rule for it, and one way to bring a copy up to date.
+Agents can edit separate copies of one model and submit batches to an authority. The authority can live in
+one process or in a shared folder. Both use the same commands, conflict checks and Co-Work deltas. The core
+lives in `crates/core/src/central.rs` and `central/folder.rs`. Project files keep their existing format.
 
 ## The shape
 
@@ -16,8 +14,9 @@ version it last saw (its *base*). `Central::submit_in` then:
 2. Admits the batch, command by command (`Rejected::Refused`): only the core's own commands (no plugin or unknown ones), params
    that are a JSON object, nothing that replaces the project, saves, undoes or redoes, nothing that works on Edit Group's
    state (`cowork::ON_HOST`), nothing that names or touches a file (the same rule as a dry run, `dry_run_refuses`), and in a
-   script no reference among the top-level params of a command that may touch a file. The scratch session also has the
-   file fence on, as a Co-Work guest's has, as the backstop.
+   script no reference among the top-level params of a command that may touch a file. Folder replicas additionally
+   admit the portable file reads described under Shared files. The scratch session checks the paths again after
+   resolving any script references.
 3. Replays the batch on a scratch session that adopted a copy of the **head** (never the base), as one transaction, with
    the submitting author and the phase and option the agent makes things in (`MadeIn`). A failing command, or a panic,
    ends here (`Rejected::Invalid`). When the base is behind the head, `Invalid` lists the batches taken since, so the
@@ -141,22 +140,193 @@ A project is in one mode at a time, chosen from Co-Work:
 
 The desktop does not offer central mode to people until borrowing is in.
 
-## Out of scope, and the order of the follow-ups
+## Central folder
 
-Nothing here is saved, sent over a network, or shown in the desktop. The follow-ups, in order:
+The core can persist one authority in an existing directory. Call `Folder::create_at` once with a model, then
+`Folder::open_at` from each process. Use `refresh` to poll and `submit_in` to publish a batch. There is no server,
+network client or watcher. The CLI offers the share probe and headless MCP sessions. Desktop editing is a later step.
 
-1. **The central folder** (a format step): snapshots, one change file per version holding its delta and its commands, the
-   borrows and a `HEAD` file moved forward with a lock file. With it, the MCP tools for agents (submit, and what changed
-   since), and an end-to-end test: two agents in separate processes on one folder, one clash rejected and one clean batch
-   accepted. Before the format is fixed:
-   - stale locks after a crash, and which shares are supported (SMB, NFS), tested on real ones;
-   - lease expiry that does not trust each client's clock;
-   - `HEAD` naming the format and the app version, with an older client refused, since every client is the authority there;
-   - stating plainly that anyone who can write to the folder is trusted;
-   - commands that read files (links, CAD, scans), since the path won't exist on other machines.
-2. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
+Give write access only to trusted people and agents, and keep backups of the entire directory. Any writer can edit
+or delete history, use another author's name, or publish a result inconsistent with its commands. The digests
+catch accidental damage. They cannot authenticate a writer. Use a project directory with suitable group permissions
+and inherited access rules on all its subdirectories. On Unix, staging requests group read and write access subject
+to the directory ACL and process umask. Avoid cloud-sync directories, which can accept conflicting offline writes.
+
+```text
+<folder>/
+  HEAD                                 replaceable JSON hint
+  log/00000000000000000001.json        one immutable entry per accepted change
+  snapshots/00000000000000000000.bimc  ordinary project at zero and every 100 versions
+  snapshots/00000000000000000000.json  immutable build, project digest and log anchor
+  files/<sha256>.<extension>            immutable imports and heavy model data
+  links/                               shared projects and linked files
+  live/<writer>.json                   heartbeat counter and display name
+  tmp/<writer>-<random>                staged files
+  tmp/probe/                           isolated trials during the probe
+```
+
+The snapshot JSON companion extends the proposed layout in [discussion #705](https://github.com/IPedrax/BIMCraft/discussions/705).
+At version zero there is no log entry to identify the build or the project digest if `HEAD` is missing or torn.
+The companion supplies both. At later versions it also ties the snapshot to the SHA-256 of that version's entry.
+If creation stops after the version-zero `.bimc` appears but before its `.json` companion, keep the directory
+intact. Retry creation with the identical project bytes and build. A different project cannot replace it.
+If those bytes cannot be reproduced, retain the incomplete folder and create the project in a new directory.
+A snapshot has the ordinary project format. Unload linked projects before creation because project files hold only
+the paths of links. The reader uses the budgeted project parser and restores library names without migrating or
+repairing current-build data. It checks each loaded snapshot once.
+
+The folder layout starts at 1. While model format 21 is in development, every client needs the same format, package
+version and build identifier. The `min_app` field holds the exact build identifier for this layout. A clean Git
+build uses its commit. A checkout with modified core inputs adds a fingerprint of those inputs, including new
+source files. An archive uses the source fingerprint. An explicit `BIMCRAFT_BUILD_ID` overrides either source.
+Use this only for equivalent builds. A mismatched hint, snapshot record or log entry stops the client.
+There is no automatic upgrade. Joining checks this gate before probing or cleaning staging.
+
+A client starts at the snapshot named by the hint, or at zero if the hint or its checkpoint is absent. It reads
+consecutive versions past the hint until the first missing name. If the hint already advertises a missing version,
+the client retries and then reports the gap. `BIMCRAFT_CENTRAL_WAIT_MS` sets the visibility window to 2–60 seconds
+(default 10 seconds, in milliseconds). A known occupied slot gets a second window. It never fills the gap from a stale local copy. Version one
+records the SHA-256 of the original project bytes in `prev`. Later entries record the hash of the preceding entry's
+exact bytes. An older submission base can still recover conflict information across a checkpoint, within the
+authority's log limit. Recovery reads at most 1,024 entries, with a 64 MiB history budget. Beyond either bound,
+the client must pull a fresh base. The directory retains all entries. Read limits are 16 KiB for HEAD and heartbeats, 16 MiB for a snapshot companion or log
+entry and 1 GiB each for packed and expanded project data.
+
+A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it,
+and calls `persist_noclobber` for the final name. Only this exclusive publication commits the version. If the
+server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
+nonce and exact bytes. A different winner triggers catch-up and a fresh conflict check on the new head. If the
+outcome stays unknown, `SubmitError::Unknown` identifies the version and nonce. On the same folder handle, retry
+the identical request or refresh and call `take_recovered` for its accepted result. A retry republishes the original
+bytes in the same slot. After restarting, inspect the recorded writer and nonce at that version before resubmitting.
+An error during local staging precedes publication and is safe to retry. Rewriting `HEAD` and saving a checkpoint
+are best effort after publication. A failed result check also checks the previous head to identify a pre-existing
+failure by version and author.
+
+### Borrowing elements
+
+A lease is identified by the writer ID of the process that took it and the version that granted it. Two clients
+with the same display name cannot edit or release each other's elements. A request takes all selected GUIDs or none.
+Giving an empty selection to `release` gives back all of the caller's grants. Naming an unheld GUID returns an
+error. After an unknown release outcome, retry with the same author and selection on the same folder handle.
+The retry resolves the original release, including after a refresh, and only considers its original grants.
+Deleting a borrowed element also removes its grant. Release outstanding grants before closing the session.
+Closing stops the heartbeat and leaves grants in the log until another writer recovers them.
+
+Each `lease`, `release` and `break` consumes one version and one slot in the conflict window, just like a
+`commit`. These entries change no elements or settings. Readers replay them in order and restore current grants
+from the snapshot companion. A kind filter returns just that kind. Writers and readers check changes against
+other writers' grants, including elements changed as side effects of a command.
+
+The first lease starts a heartbeat in `live/<writer>.json` with the writer ID, current display name and an
+increasing counter. The writer publishes a first beat before taking a lease and updates it every 15 seconds.
+A failed heartbeat or 45 seconds without a successful renewal is reported by `heartbeat_health`, refresh and
+submission. A holder can still release grants or request the lease again to restart a stopped worker.
+Closing does not wait on a stalled filesystem write.
+
+A contender can break a lease after seeing the same counter on the same grant for five minutes by its own
+monotonic clock. A consistently missing or malformed beat or a record naming the wrong writer follows the
+same rule. A changed observation or a new grant restarts the full five minutes. A filesystem read error discards
+only that writer's observations. A request containing one of that writer's GUIDs remains blocked. No shared
+timestamp or user-specified expiry interval is needed.
+
+An interrupted or sleeping writer may lose a lease. Its next refresh records which grants were broken, available
+through `take_breaks`. Its pending edits still have their original base. An overlapping edit accepted in the
+meantime causes a conflict, including when a replacement writer has already given the element back.
+
+### Working through MCP
+
+Start each headless server with `bimcraft-cli mcp`. One process owns one replica and one writer ID. Use a
+clean session and the same build on all machines. Create the folder with `central_create` or join an existing
+one with `central_open`. Creation publishes the initial snapshot and companion together. If creation stops
+before publication, retry `central_create` with the same project. After publication, `central_open` can finish
+preparing the directories. Commands still use the ordinary `execute` and `script` tools. Scripts run atomically.
+A local result is provisional until the authority accepts the batch. If a push has an unknown outcome, check
+`central_status` and retry `central_push` from the same process. This acknowledges an edit that landed or
+retries its original publication. Resolve this before changing, pulling or discarding the pending batch.
+
+| Tool | Arguments and effect |
+| --- | --- |
+| `central_create` | `folder`, `author`, optional `from` project file. Create version zero in a new or empty directory and join it. Its parent must exist. |
+| `central_open` | `folder` and `author`. Check the build, recover the head and join. |
+| `central_status` | Compare the replica version with the latest head. Report pending lines, the state of an uncertain push, heartbeat errors, leases and broken grants. |
+| `central_push` | Submit the pending lines as one batch. A rejection keeps the local work. |
+| `central_pull` | Catch up and replay any pending work. If replay fails the previous copy stays intact. |
+| `central_changes` | `since` and optional `kind`. List the version, author, GUIDs and settings changed after that version. |
+| `central_discard` | Drop pending work and take the latest head. |
+| `central_lease` | `guids`. Borrow all requested elements or report the conflicting holder. The heartbeat governs recovery, so there is no `seconds` argument. |
+| `central_release` | Optional `guids`. Give back the requested grants or all of this writer's grants. |
+
+For a conflict, inspect the other versions and the affected GUIDs before pulling. A pull can replay an edit on
+a different model. Use `execute` with `undo` to remove one pending line. The replica rebuilds the remaining
+lines and their references before accepting the undo. Elements created by the replay get new GUIDs. To
+abandon all pending work use `central_discard`.
+A central session refuses project replacement, saving, plugins and other operations that would bypass the log.
+Release any outstanding grants before leaving. A client with pending work must first push or discard it.
+
+### Shared files
+
+An importing replica copies its inputs into a private temporary directory and records portable names as
+`files/<sha256>.<extension>`. Only a push publishes these copies. A failed command, a failed script, a dry run,
+undo or discard leaves no new files on the share. The original stem supplies the default display name. Co-Work
+uses the same digest function for temporary storage and keeps the guest's sanitized file name.
+
+Put shared links under `links/`, for example `links/structure.bimc`. When reloading from a different file, put
+the replacement under `links/` first and pass its relative path. The same file checks apply during a dry run and
+during replay. Each command streams immutable imports from the share into
+private temporary copies while verifying their SHA-256 digests. Path-based readers use those same bytes.
+Absolute link paths
+and paths outside the allowed directories are refused. Point clouds are embedded without an external scan index.
+Meshes must be self-contained. For an OBJ with material libraries or a glTF with external resources, export a
+`.glb` with its buffers, materials and textures embedded.
+
+Before publishing a log entry the authority publishes changed images, PDFs, scans, CAD drawings, families and
+linked models by content. The in-memory log retains references. Catch-up verifies and restores one delta at a
+time, including after a source moves. Change listings return metadata alone. A snapshot companion records the
+content paths of loaded links. Each imported file and each heavy delta item is limited to 256 MiB, with up to
+1 GiB of restored data per change. A rejected push or an interrupted publication can leave unused content on
+the share. There is no automatic garbage collection. Keep the entire folder together when backing it up or moving it.
+
+### Testing a share
+
+Run `bimcraft-cli central probe FOLDER` against an existing directory on the mount each participant will use.
+Joining runs the same test. Two handles in one process on one mount race 24 times to publish the same name.
+Every round requires one winner and both readers must see the complete winning bytes within two seconds.
+A failure refuses the join. The client's cache or local locks may settle a race before the server sees it. A pass
+cannot establish cross-host exclusion or cache coherence. Test independently from each participating host.
+
+The JSON report lists up to 1,024 staged files and leftover `tmp/probe/race-*` directories, relative to `tmp/`.
+The probe preserves them. Writer IDs are random per process. A joining writer can clear its own staged files,
+but will normally have a different ID after a restart. Review the report and remove abandoned files manually only
+after confirming the original process has stopped.
+
+For each run, create an ordinary staged file under `tmp/` before invoking the CLI. Check the exit status, look
+for the file in `leftovers`, confirm its bytes are unchanged and check that `tmp/probe/` is empty after the run.
+The network tests below use one Linux client container and a separate server on a private bridge. The client
+mounts the share and drops its mount privileges before starting the CLI.
+
+| Client and share | Probe result |
+| --- | --- |
+| Linux 6.8, local ext4 | Passed all 24 rounds |
+| Linux 6.8 CIFS, SMB 3.1.1 with Samba 4.19.5 | Passed all 24 rounds |
+| Linux 6.8 NFSv4.1, NFS-Ganesha 6.5 with a VFS export | Passed all 24 rounds |
+| macOS SMB, Windows SMB and NAS | Untested |
+
+The NFS result used a hard mount and a filesystem-backed export on a private Docker volume. With the
+in-memory MEM export the server process exited during the probe on both 4.3 and 6.5. That configuration
+did not pass. The successful run applies only to the VFS export.
+
+`central/folder/fake.rs` exercises seeded interleavings of two and three writers against the in-memory authority.
+It compares complete models, IDs, settings and log entries, including after a lost reply, an interrupted writer,
+a new grant of a slot to another process, torn or stale hints and a visible successor whose predecessor is hidden.
+A race during the version-100 checkpoint tests replay with a hidden snapshot or companion. The workspace's
+`serde_json` `float_roundtrip` feature preserves floating-point values across serialized log replay.
+
+## Follow-ups
+
+1. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
    or a list of GUIDs for agents' long jobs.
-3. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
+2. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
    still needs saving, user access and administration without a window, and a change to the rule that Co-Work never uses
    a server.
 

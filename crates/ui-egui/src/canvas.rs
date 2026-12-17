@@ -661,6 +661,11 @@ impl Canvas {
         self.chain_active = !self.chain_candidates.is_empty();
     }
 
+    /// Whether stepping the active chain would return to the start of its list.
+    pub(crate) fn chain_wraps(&self, reverse: bool) -> bool {
+        self.chain_active && if reverse { self.chain_index == 0 } else { self.chain_index + 1 == self.chain_candidates.len() }
+    }
+
     pub(crate) fn chain_advance(&mut self, shift: bool) {
         let n = self.chain_candidates.len();
         if n == 0 {
@@ -1301,7 +1306,7 @@ fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
 
 /// The selected elements' outlines taken by `f` (on screen): where a move, a turn or a mirror
 /// puts them.
-fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
+pub(crate) fn ghost(p: &Painter, place: Place, d: &Drawing, selected: &[Id], f: &dyn Fn(Pos2) -> Pos2) {
     let stroke = Stroke::new(1.0, pal().accent);
     let at = |q: &(f32, f32)| f(place.pos(*q));
     let selected: HashSet<Id> = selected.iter().copied().collect();
@@ -2120,9 +2125,9 @@ impl BimApp {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
         // Drafting a stair, the stairs there offer only their location lines' corners; Tab's wall face holds while the pointer is on it.
         let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
-        // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye.
+        // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye, where the plan draws it.
         if snaps.endpoint
-            && let Some((id, eye)) = render::camera_at(m, level, v, at)
+            && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
         {
             return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
         }
@@ -2158,7 +2163,7 @@ impl BimApp {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
         let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
         if snaps.endpoint
-            && let Some((id, eye)) = render::camera_at(m, level, v, at)
+            && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
             && !avoid.contains(&id)
         {
             return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
@@ -6695,7 +6700,9 @@ impl BimApp {
         let in_view = || m.plan_view(key).map(|_| m.guid(key));
         let sketched = |e: &Element| ghost(p, Place::at(origin), &render::sketch(m, *v, m.next_id, e), &[m.next_id], &|pt| pt);
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
-        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&self.selection, f);
+        // A group selected is shown by its members, which own its lines.
+        let moving = self.moving();
+        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&moving, f);
         let chain = match &self.tool {
             Tool::PickNewHost => {
                 match self.rehost_params(hovered, v.mm(q), SNAP / v.scale).and_then(|params| self.rehost_preview(&params)) {

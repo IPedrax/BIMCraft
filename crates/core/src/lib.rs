@@ -117,6 +117,8 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_label_tests;
+#[cfg(test)]
 mod family_nested_tests;
 #[cfg(test)]
 mod family_options_tests;
@@ -134,6 +136,10 @@ mod family_section_tests;
 mod family_sketch_lock_tests;
 #[cfg(test)]
 mod family_sketch_tests;
+#[cfg(test)]
+mod family_style_tests;
+#[cfg(test)]
+mod family_text_type_tests;
 #[cfg(test)]
 mod family_transform_tests;
 #[cfg(test)]
@@ -246,6 +252,7 @@ mod opening_subcategory_tests;
 mod openings_past_top_tests;
 #[cfg(test)]
 mod oracle_tests;
+pub mod orient;
 #[cfg(test)]
 mod origin_tests;
 pub mod osm;
@@ -369,13 +376,11 @@ pub mod text;
 pub mod texture;
 mod timber;
 #[cfg(test)]
-mod title_favorites_tests;
+mod title_block_family_tests;
+#[cfg(test)]
+mod title_block_sheet_tests;
 pub mod title_starters;
 pub mod titleblock;
-#[cfg(test)]
-mod titleblock_logos_tests;
-#[cfg(test)]
-mod titleblock_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

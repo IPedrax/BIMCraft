@@ -933,7 +933,7 @@ On the development machine (Linux x86-64, release):
 - starting `bimcraft-cli commands` over 200 runs: 1.37 s without plugins and 1.91 s with one 82 KB plugin, that is
   about 2.7 ms to read, check and compile one plugin (with the file cache warm).
 
-The interpreter is `wasmi` 2.0.0 (MIT OR Apache-2.0), pure Rust; the dependency pulls in no C or system libraries, so
+The interpreter is `wasmi` 2.0.5 (MIT OR Apache-2.0), pure Rust; the dependency pulls in no C or system libraries, so
 it builds on every target, including riscv64 and Flatpak. The host keeps no global state: plugins affect neither the
 model nor the speed of commands when there are none.
 
