@@ -3081,7 +3081,7 @@ msgstr "Çapraz Destek Aralığı"
 msgid "Bring in renamed"
 msgstr "Yeniden adlandırarak getir"
 
-#: crates/core/src/model.rs:7395
+#: crates/core/src/model.rs:7396
 msgid "Bringing the project up to date"
 msgstr "Proje güncelleniyor"
 
@@ -6671,8 +6671,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "DN"
 msgstr "İN"
 
@@ -14778,7 +14778,7 @@ msgstr "Ön ayarlarım"
 msgid "N/S"
 msgstr "K/G"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -18885,7 +18885,7 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -19085,7 +19085,7 @@ msgstr "Bileşenler okunuyor"
 msgid "Reading doors and windows"
 msgstr "Kapılar ve pencereler okunuyor"
 
-#: crates/core/src/model.rs:7363
+#: crates/core/src/model.rs:7364
 msgid "Reading elements"
 msgstr "Elemanlar okunuyor"
 
@@ -19135,7 +19135,7 @@ msgstr "Dosya okunuyor"
 msgid "Reading the points"
 msgstr "Noktalar okunuyor"
 
-#: crates/core/src/model.rs:7407
+#: crates/core/src/model.rs:7408
 msgid "Reading the project"
 msgstr "Proje okunuyor"
 
@@ -26371,8 +26371,8 @@ msgstr "Tip:"
 msgid "Types, separated by commas (blank: all):"
 msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "UP"
 msgstr "ÇIK"
 

@@ -71,7 +71,7 @@ msgstr "Danh mục"
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/core/src/render.rs:5974
+#: crates/core/src/render.rs:5999
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
@@ -158,8 +158,8 @@ msgstr "Gạch chéo lưới"
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -602,7 +602,7 @@ msgstr "Màng"
 #: crates/core/src/commands.rs:25073
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:3999
-#: crates/core/src/model.rs:8903
+#: crates/core/src/model.rs:8904
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Kim loại"
@@ -611,7 +611,7 @@ msgstr "Kim loại"
 msgid "Mounting Height"
 msgstr "Chiều cao lắp đặt"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -762,7 +762,7 @@ msgstr "Mã dự án"
 msgid "Property Line"
 msgstr "Ranh giới khu đất"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -1075,8 +1075,8 @@ msgstr "Dòng cắt (AT)"
 msgid "Type"
 msgstr "Kiểu"
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "UP"
 msgstr "LÊN"
 

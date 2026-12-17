@@ -251,7 +251,7 @@ fn boxes_of(m: &Model, raw: &Raw, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f
     let ids: Vec<Id> = raw.elements.iter().copied().filter(|id| only.is_none_or(|o| o.contains(id))).collect();
     ids.into_par_iter()
         .filter_map(|id| {
-            let own = m.elements.get(id).and_then(|e| plan_box(m, id, e));
+            let own = m.elements.get(id).filter(|e| !matches!(e, Element::Component(_))).and_then(|e| plan_box(m, id, e));
             union(own, drawn.get(&id).copied()).map(|b| (id, b))
         })
         .collect()
@@ -303,6 +303,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         }
     }
     let range = plan_range_of(m, how.key, level, how.up);
+    let components = super::plan_components(m, level, &range, how.up, how.near, true);
     let old_elements: BTreeSet<Id> = old.elements.iter().copied().collect();
     let lookups = [m.lookup(), before.lookup()];
     let changed_set: HashSet<Id> = changed.iter().copied().collect();
@@ -311,13 +312,15 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     let mut base = Old::new(std::mem::replace(&mut old.d, Drawing::new(how.view)), HashSet::new(), again_under);
     for _ in 0..TRIES {
         // Which of them the plan shows now: the rest look at what they did.
-        let mut components = crate::component_geometry::Components::new(m);
         let candidates: Vec<(Id, &Element)> = only.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
         let near = near_only(m, candidates, how.near);
         let shown: BTreeSet<Id> = if how.up {
-            near.into_iter().map(|(id, _)| id).collect()
+            near.into_iter()
+                .filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id))
+                .map(|(id, _)| id)
+                .collect()
         } else {
-            plan_filter(m, how.key, level, &range, &mut components, near.into_iter()).into_iter().map(|(id, _)| id).collect()
+            plan_filter(m, how.key, level, &range, &components, near.into_iter()).into_iter().map(|(id, _)| id).collect()
         };
         let ids: BTreeSet<Id> = old_elements.iter().copied().filter(|id| !only.contains(id)).chain(shown).collect();
         let elements: Vec<(Id, &Element)> = ids.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
@@ -328,7 +331,8 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         let outlines = old.outlines.iter().filter(|(id, _)| !only.contains(id)).cloned().collect();
         let only_set: HashSet<Id> = only.iter().copied().collect();
         base.only.clone_from(&only_set);
-        let redraw = Redraw { elements, only: only_set, outlines, coloured, under: again_under, base: Some(&mut base) };
+        let redraw =
+            Redraw { components: &components, elements, only: only_set, outlines, coloured, under: again_under, base: Some(&mut base) };
         let new = plan_raw(m, how.key, how.view, how.up, how.k, how.n, true, how.near, Some(redraw));
         if new.whole || (coloured || !new.coloured.is_empty()) != !old.coloured.is_empty() {
             return None;
@@ -384,8 +388,8 @@ fn to_draw(
     // What points at them, and at what points at them, now or before the edit.
     let mut todo: Vec<Id> = only.iter().copied().chain(changed.iter().copied()).collect();
     while let Some(id) = todo.pop() {
-        let g = m.elements.guid(id).or_else(|| before.elements.guid(id));
-        for r in lookups.iter().flat_map(|l| g.into_iter().flat_map(|g| l.referrers(&g).collect::<Vec<_>>())) {
+        let guids = [m.elements.guid(id), before.elements.guid(id)];
+        for r in lookups.iter().zip(guids).flat_map(|(lookup, g)| g.into_iter().flat_map(|g| lookup.referrers(&g).collect::<Vec<_>>())) {
             if m.elements.get(r).is_some() && only.insert(r) {
                 todo.push(r);
             }
@@ -396,7 +400,7 @@ fn to_draw(
     }
     // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
     let in_the_way = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
-    if changed.iter().any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
+    if only.iter().chain(changed).any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
         only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::RefPlane(_)))));
     }
     only

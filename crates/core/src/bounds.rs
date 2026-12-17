@@ -240,10 +240,13 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
 }
 
 pub(crate) fn place_component(m: &Model, c: &crate::model::Component, bounds: [P3; 2]) -> Bounds {
-    let placed = m.component_placement(c);
+    place_box(&m.component_placement(c), bounds, c.mirrored)
+}
+
+pub(crate) fn place_box(placed: &crate::hosting::Placement, bounds: [P3; 2], mirrored: bool) -> Bounds {
     padded((0..8).map(|k| {
         let [x, y, z] = [bounds[k & 1][0], bounds[(k >> 1) & 1][1], bounds[(k >> 2) & 1][2]];
-        placed.place([x, if c.mirrored { -y } else { y }, z])
+        placed.place([x, if mirrored { -y } else { y }, z])
     }))
 }
 

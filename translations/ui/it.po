@@ -3081,7 +3081,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7395
+#: crates/core/src/model.rs:7396
 msgid "Bringing the project up to date"
 msgstr "Aggiornamento del progetto"
 
@@ -6671,8 +6671,8 @@ msgstr "Cilindro"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "DN"
 msgstr "GIÙ"
 
@@ -14778,7 +14778,7 @@ msgstr ""
 msgid "N/S"
 msgstr "N/S"
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -18885,7 +18885,7 @@ msgstr "Interroga"
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:5606
+#: crates/core/src/render.rs:5631
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -19085,7 +19085,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7363
+#: crates/core/src/model.rs:7364
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
@@ -19135,7 +19135,7 @@ msgstr "Lettura del file"
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7407
+#: crates/core/src/model.rs:7408
 msgid "Reading the project"
 msgstr "Lettura del progetto"
 
@@ -26371,8 +26371,8 @@ msgstr "Tipo:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:7481
-#: crates/core/src/render.rs:7997
+#: crates/core/src/render.rs:7506
+#: crates/core/src/render.rs:8022
 msgid "UP"
 msgstr "SU"
 
