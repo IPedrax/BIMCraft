@@ -32071,3 +32071,7 @@ msgstr ""
 msgctxt "side"
 msgid "Top"
 msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:478
+msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
+msgstr ""

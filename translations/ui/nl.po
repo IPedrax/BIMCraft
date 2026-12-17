@@ -32977,3 +32977,7 @@ msgstr "Boven"
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} staan niet op het terrein: ze staan op het niveau"
+
+#: crates/ui-egui/src/orbit.rs:478
+msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
+msgstr ""

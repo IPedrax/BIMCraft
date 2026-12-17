@@ -32811,3 +32811,7 @@ msgstr "Superior"
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} no están sobre el terreno: quedan en la planta"
+
+#: crates/ui-egui/src/orbit.rs:478
+msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
+msgstr ""

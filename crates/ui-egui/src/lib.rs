@@ -2850,15 +2850,15 @@ impl BimApp {
         if width <= room { with_file } else { format!("{} · {view}", self.session.model.name) }
     }
 
-    /// The whole window.
+    /// Draw the window without a parent frame for dialogs, as the test harness does.
     pub fn show(&mut self, ui: &mut Ui) {
-        // No frame to parent a dialog to: a test drives the window this way.
         self.show_with_parent(ui, None);
     }
 
     /// The whole window, parented to the frame it is drawn in: a file dialog is opened over it.
     fn show_with_parent(&mut self, ui: &mut Ui, frame: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
+        self.card.watch_window(&ctx);
         self.in_frame = true;
         // What `pace` held is for the next frame, which a window with nothing new to say won't run.
         if !self.held.is_empty() {

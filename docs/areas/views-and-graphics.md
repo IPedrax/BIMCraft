@@ -629,6 +629,11 @@ The card is made the first time it is wanted (`Card::ready`: compiling its shade
 A device error is caught
 in the card's own error scopes, never left to wgpu's handler (which ends the program), and hands the view to the processor for good.
 
+A graphics driver reset can leave draws and uploads returning success with blank output. The window and its section workers
+share one device-loss callback. It requests a repaint so even a stationary 3D view switches to CPU rendering and picking.
+BIMCraft retires the lost renderer for the session and keeps the reason on the Performance page. The window itself draws
+through the same device, so the status bar asks the user to restart BIMCraft to restore the 3D view.
+
 A 3D view's **Graphic Display Options** (Revit's GD) are `View3D::display`, a `view3d::DisplayOptions`: `edges` (on unless turned
 off; only Shaded leaves them out, as Hidden Line and Wireframe always draw them), `silhouette` (an outline that many px wide, 0 to
 `MAX_SILHOUETTE`, 10, checked in `Model::check`; 0 for none) and `ambient_shadows` (off unless turned on), set by the
