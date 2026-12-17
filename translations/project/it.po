@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Coefficiente di contemporaneità"
 
-#: crates/core/src/commands.rs:21508
+#: crates/core/src/commands.rs:21517
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Scrivania"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21301
+#: crates/core/src/commands.rs:21310
 msgid "Detail"
 msgstr ""
 
@@ -285,9 +285,9 @@ msgstr "Illuminazione"
 msgid "Electrical Power"
 msgstr "Forza motrice"
 
-#: crates/core/src/commands.rs:21140
-#: crates/core/src/commands.rs:21168
-#: crates/core/src/commands.rs:27226
+#: crates/core/src/commands.rs:21149
+#: crates/core/src/commands.rs:21177
+#: crates/core/src/commands.rs:27235
 msgid "Elevation"
 msgstr "Prospetto"
 
@@ -568,7 +568,7 @@ msgstr "ID"
 msgid "Masking"
 msgstr "Mascheramento"
 
-#: crates/core/src/commands.rs:15244
+#: crates/core/src/commands.rs:15253
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Volume"
@@ -599,7 +599,7 @@ msgid "Membrane"
 msgstr "Membrana"
 
 #: crates/core/src/commands.rs:5672
-#: crates/core/src/commands.rs:25442
+#: crates/core/src/commands.rs:25451
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4464
 #: crates/core/src/model.rs:9147
@@ -809,7 +809,7 @@ msgstr "Avvolgibile"
 msgid "Roof tiles"
 msgstr "Tegole"
 
-#: crates/core/src/commands.rs:16656
+#: crates/core/src/commands.rs:16665
 msgid "Room"
 msgstr "Zona"
 
@@ -847,8 +847,8 @@ msgstr "Massetto"
 msgid "Seat Height"
 msgstr "Altezza seduta"
 
-#: crates/core/src/commands.rs:21028
-#: crates/core/src/commands.rs:27225
+#: crates/core/src/commands.rs:21037
+#: crates/core/src/commands.rs:27234
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1088,7 +1088,7 @@ msgstr "Altezza non delimitata"
 msgid "Unclassified"
 msgstr "Non classificato"
 
-#: crates/core/src/commands.rs:21881
+#: crates/core/src/commands.rs:21890
 msgid "Unnamed"
 msgstr "Senza nome"
 
