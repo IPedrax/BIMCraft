@@ -39,8 +39,11 @@ use crate::{font, massing, sheet, stairs, table};
 mod again;
 mod crop;
 mod dimensions;
+mod joins;
 mod pick;
 use dimensions::dimension;
+#[cfg(test)]
+pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
 mod section_again;
 mod spots;
@@ -1736,8 +1739,12 @@ impl<'a> BoxGrid<'a> {
 /// runs meet, each carried on `reach` mm round the corner ([`turn_corners`]). Of the outlines `of` takes and those next to them:
 /// a run carried on round a corner reads the runs of what meets it there, and so what lies next to that.
 fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64, of: &dyn Fn(Id) -> bool) -> Vec<(Id, Vec<Vec<P2>>)> {
-    // How far past an edge, outward, a point is looked for in another outline: mm.
-    const PAST: f64 = 1.0;
+    union_edges(outlines, 1.0, Some(reach), of)
+}
+
+/// The exposed edges of a union of planar polygons. Probe `past` millimetres on the outside
+/// of each edge. The spatial grid limits each edge to nearby polygons.
+fn union_edges(outlines: &[(Id, Vec<P2>)], past: f64, reach: Option<f64>, of: &dyn Fn(Id) -> bool) -> Vec<(Id, Vec<Vec<P2>>)> {
     let boxes: Vec<(P2, P2)> = outlines
         .iter()
         .map(|(_, o)| {
@@ -1748,9 +1755,9 @@ fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64, of: &dyn Fn(Id) -> bool) ->
         .collect();
     let near = |i: usize, j: usize| {
         let ((a, b), (c, d)) = (boxes[i], boxes[j]);
-        i != j && a.0 <= d.0 + PAST && c.0 <= b.0 + PAST && a.1 <= d.1 + PAST && c.1 <= b.1 + PAST
+        i != j && a.0 <= d.0 + past && c.0 <= b.0 + past && a.1 <= d.1 + past && c.1 <= b.1 + past
     };
-    let grid = BoxGrid::new(&boxes, PAST);
+    let grid = BoxGrid::new(&boxes, past);
     // Those asked for, those next to them, whose runs are given too, and those next to those, whose runs' ends theirs may carry
     // on along: all, where all are asked for.
     let asked: Vec<bool> = outlines.iter().map(|(id, _)| of(*id)).collect();
@@ -1792,27 +1799,12 @@ fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64, of: &dyn Fn(Id) -> bool) ->
         let ccw = geom::area(o) > 0.0;
         let mut runs: Vec<Vec<P2>> = Vec::new();
         for (a, b) in geom::ring_edges(o) {
-            let len = a.dist(b);
-            if len <= 0.0 {
+            if a.dist(b) <= 0.0 {
                 continue;
             }
-            // Cut where another outline's edge crosses it, or starts or ends on it.
-            let mut ts = vec![0.0, 1.0];
-            for (c, e) in others.iter().flat_map(|r| geom::ring_edges(r)) {
-                ts.extend(geom::crossing(a, b, c, e));
-                for p in [c, e] {
-                    if geom::dist_to_segment(p, a, b) < 1e-6 * len.max(1.0) {
-                        ts.push(geom::param_on_segment(p, a, b));
-                    }
-                }
-            }
-            ts.sort_by(f64::total_cmp);
-            ts.dedup_by(|x, y| (*x - *y) * len < 1e-6);
-            let out_of = ((b - a).perp() * if ccw { -1.0 } else { 1.0 }).unit() * PAST;
-            for w in ts.windows(2) {
-                let (p, q) = (a + (b - a) * w[0], a + (b - a) * w[1]);
-                let probe = (p + q) * 0.5 + out_of;
-                if others.iter().any(|r| geom::contains(r, probe)) {
+            let out_of = ((b - a).perp() * if ccw { -1.0 } else { 1.0 }).unit() * past;
+            for (p, q, against) in edge_pieces(a, b, &others, out_of) {
+                if against.is_some() {
                     continue;
                 }
                 match runs.last_mut() {
@@ -1832,8 +1824,34 @@ fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64, of: &dyn Fn(Id) -> bool) ->
         }
         out.push((*id, runs));
     }
-    turn_corners(&mut out, reach);
+    if let Some(reach) = reach {
+        turn_corners(&mut out, reach);
+    }
     out.into_iter().zip(kept).filter_map(|(run, kept)| kept.then_some(run)).collect()
+}
+
+/// Edge `a` to `b` of an outline in pieces, cut where an edge of `others` crosses it, or starts or ends on it: each piece's
+/// ends, and which of `others` (by place) holds the point `out_of` past its middle, the piece lying against that one.
+pub(crate) fn edge_pieces(a: P2, b: P2, others: &[&[P2]], out_of: P2) -> Vec<(P2, P2, Option<usize>)> {
+    let len = a.dist(b);
+    let mut ts = vec![0.0, 1.0];
+    for (c, e) in others.iter().flat_map(|r| geom::ring_edges(r)) {
+        ts.extend(geom::crossing(a, b, c, e));
+        for p in [c, e] {
+            if geom::dist_to_segment(p, a, b) < 1e-6 * len.max(1.0) {
+                ts.push(geom::param_on_segment(p, a, b));
+            }
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    ts.dedup_by(|x, y| (*x - *y) * len < 1e-6);
+    ts.windows(2)
+        .map(|w| {
+            let (p, q) = (a + (b - a) * w[0], a + (b - a) * w[1]);
+            let probe = (p + q) * 0.5 + out_of;
+            (p, q, others.iter().position(|r| geom::contains(r, probe)))
+        })
+        .collect()
 }
 
 /// A run of [`cut_edges`] in its category's pen: one that comes back to where it starts (an outline nothing lies against)
@@ -2226,7 +2244,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             }
         }
         Element::Component(c) => {
-            component(&mut d, m, &m.component_pieces(c), false);
+            component(&mut d, m, &m.component_pieces(c), false, |_, _, _| {});
             for ([a, b], sub) in m.component_model_lines(c, Some(d.detail), true) {
                 d.sub(sub);
                 d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
@@ -3695,6 +3713,8 @@ fn section_base_cancellable(
     // the line crosses its boundaries; a thin line up each boundary between two, as high as the wall
     // stands there, around its openings.
     let lookup = m.lookup();
+    let pairs = if d.detail == Detail::Coarse { Vec::new() } else { joins::pairs(m, &cuts) };
+    let mut joined = joins::Layers::of(&pairs);
     for (wall, w) in section_walls(m, &lookup, &v, first, last) {
         if cancelled() {
             return None;
@@ -3766,6 +3786,7 @@ fn section_base_cancellable(
                     if part.len() >= 3 {
                         let room = (s1 - s0) * d.view.scale;
                         cut_layer(&mut d, m, layer, &part, P2(1.0, 0.0), room);
+                        joined.add(wall, &layer.material, &part);
                     }
                 }
             }
@@ -3958,6 +3979,7 @@ fn section_base_cancellable(
                 };
                 let room = (p.1 - p2.1).abs().min((q.1 - q2.1).abs()) * d.view.scale;
                 cut_layer(&mut d, m, layer, &[p2, q2, q, p], (q - p).unit(), room);
+                joined.add(owner, &layer.material, &[p2, q2, q, p]);
                 if k > 0 {
                     d.part(Part::Pattern);
                     d.line(&[p, q], Pen::PROJECTION, INK, false);
@@ -3965,6 +3987,9 @@ fn section_base_cancellable(
                 }
             }
         }
+    }
+    if !pairs.is_empty() {
+        joins::seams(&mut d, m, &pairs, &cuts, &joined);
     }
     for (mid, e) in lookup.rare("mass").filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
         if cancelled() {
@@ -5391,14 +5416,15 @@ pub(crate) fn plan_raw(
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 let piece_count = pieces.len();
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
-                component(&mut d, m, &pieces, look.no_fill(id, false));
+                component(&mut d, m, &pieces, look.no_fill(id, false), |_, _, _| {});
                 // Its painted tops' surface patterns, at Fine detail, as a floor's top shows its own; only for one the view shows.
                 let seen = || {
                     let [lo, hi] = d.view.shown();
                     pieces.iter().any(|p| bounds(&p.outline).is_some_and(|(a, b)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1))
                 };
                 if d.detail == Detail::Fine && crate::paint::painted_at_all(m, c) && seen() {
-                    let local = (pieces.len() == piece_count).then_some(&mut components);
+                    // A project cut changes this occurrence's geometry even when it leaves the piece count alone.
+                    let local = (c.void_cuts.is_empty() && pieces.len() == piece_count).then_some(&mut components);
                     painted.draw(&mut d, m, local, c, &pieces, (range.cut, range.depth));
                 }
             } else {
@@ -6292,28 +6318,87 @@ fn plan_draws(p: &crate::family::Piece, detail: Detail, cut: f64) -> bool {
 }
 
 /// A component seen from above: each of its forms' outlines, but where a higher form covers it (a
-/// table's top over its legs).
-fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool) {
+/// table's top over its legs). Each stroke drawn is handed to `edge` with its piece's index in
+/// `pieces`, even if a cut split the piece into several projected outlines.
+fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool, edge: impl FnMut(usize, P2, P2)) {
+    // CSG may cut a hole, open an edge or separate the body into islands. Trace all projected
+    // upward triangles so sloping faces and material below a blind recess also contribute.
+    if d.owner.and_then(|id| m.elements.get(id)).is_some_and(|e| matches!(e, Element::Component(c) if !c.void_cuts.is_empty())) {
+        let projected = pieces
+            .iter()
+            .enumerate()
+            .flat_map(|(piece, p)| {
+                let facets = p
+                    .tris
+                    .iter()
+                    .map(|t| t.map(|q| P2(q[0], q[1])).to_vec())
+                    .filter(|r| geom::area(r) > 1e-9)
+                    .map(|r| (0, r))
+                    .collect::<Vec<_>>();
+                let edges = union_edges(&facets, 1e-5, None, &|_| true);
+                let segs = edges.iter().flat_map(|(_, runs)| runs).flat_map(|r| r.windows(2).map(|p| (p[0], p[1]))).collect::<Vec<_>>();
+                let rings: Vec<_> = geom::faces(&segs, 1e-4).into_iter().filter(|r| geom::area(r) > 0.0).collect();
+                let depth: Vec<_> = rings
+                    .iter()
+                    .map(|r| rings.iter().filter(|h| geom::area(h) > geom::area(r) && geom::contains(h, r[0])).count())
+                    .collect();
+                rings
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| depth[*i].is_multiple_of(2))
+                    .map(|(i, r)| {
+                        let holes = rings
+                            .iter()
+                            .enumerate()
+                            .filter(|(j, h)| depth[*j] == depth[i] + 1 && geom::contains(r, h[0]))
+                            .map(|(_, h)| h.clone())
+                            .collect();
+                        (piece, r.clone(), holes, p.top)
+                    })
+                    .collect::<Vec<(usize, Vec<P2>, Vec<Vec<P2>>, f64)>>()
+            })
+            .collect::<Vec<_>>();
+        component_rings(d, m, projected.iter().map(|(i, r, h, z)| (*i, r.as_slice(), h.as_slice(), *z)), no_fill, edge);
+    } else {
+        component_rings(d, m, pieces.iter().enumerate().map(|(i, p)| (i, p.outline.as_slice(), p.holes.as_slice(), p.top)), no_fill, edge);
+    }
+}
+
+fn component_rings<'a>(
+    d: &mut Drawing,
+    m: &Model,
+    outlines: impl Clone + Iterator<Item = (usize, &'a [P2], &'a [Vec<P2>], f64)>,
+    no_fill: bool,
+    mut edge: impl FnMut(usize, P2, P2),
+) {
+    // An opening in an upper form exposes both the outlines and the pattern of what lies below.
+    // Split only the perforated silhouettes and share them between both visibility tests.
+    let perforated: Vec<_> =
+        outlines.clone().filter(|(_, _, holes, _)| !holes.is_empty()).map(|(i, r, h, z)| (i, less_holes(vec![r.to_vec()], h), z)).collect();
+    let covers = outlines
+        .clone()
+        .filter(|(_, _, holes, _)| holes.is_empty())
+        .map(|(i, r, _, z)| (i, r, z))
+        .chain(perforated.iter().flat_map(|(i, rings, z)| rings.iter().map(move |r| (*i, r.as_slice(), *z))));
     if !no_fill && pattern_style(d, false).is_some() {
-        for p in pieces {
-            let own = p.holes.iter().fold(vec![p.outline.clone()], |rings, h| walls::minus(&rings, h));
-            let visible = pieces.iter().filter(|q| q.top > p.top + 1e-6).fold(own, |rings, q| walls::minus(&rings, &q.outline));
+        for (_, ring, holes, top) in outlines.clone() {
+            let own = less_holes(vec![ring.to_vec()], holes);
+            let visible = covers.clone().filter(|&(_, _, z)| z > top + 1e-6).fold(own, |rings, (_, r, _)| walls::minus(&rings, r));
             override_patterns(d, m, &visible, false, (P2(0.0, 0.0), 0.0));
         }
     }
-    for (i, p) in pieces.iter().enumerate() {
+    for (i, ring, holes, top) in outlines.clone() {
         // Its outline and the holes in it (a sweep round a closed path).
-        for (a, b) in std::iter::once(&p.outline).chain(&p.holes).flat_map(|r| geom::ring_edges(r)) {
+        for (a, b) in std::iter::once(ring).chain(holes.iter().map(Vec::as_slice)).flat_map(geom::ring_edges) {
             let len = a.dist(b);
             if len < 1e-9 {
                 continue;
             }
             let u = (b - a) * (1.0 / len);
-            let mut hidden: Vec<(f64, f64)> = pieces
-                .iter()
-                .enumerate()
-                .filter(|(j, q)| *j != i && q.top > p.top + 1e-6)
-                .flat_map(|(_, q)| view3d::crossings(&q.outline, a, u))
+            let mut hidden: Vec<(f64, f64)> = covers
+                .clone()
+                .filter(|&(j, _, z)| j != i && z > top + 1e-6)
+                .flat_map(|(_, r, _)| view3d::crossings(r, a, u))
                 .map(|(s0, s1)| (s0.max(0.0), s1.min(len)))
                 .filter(|(s0, s1)| s1 > s0)
                 .collect();
@@ -6321,12 +6406,16 @@ fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fil
             let mut at = 0.0;
             for (s0, s1) in hidden {
                 if s0 > at {
-                    d.line(&[a + u * at, a + u * s0], BY_CATEGORY, INK, false);
+                    let (from, to) = (a + u * at, a + u * s0);
+                    d.line(&[from, to], BY_CATEGORY, INK, false);
+                    edge(i, from, to);
                 }
                 at = f64::max(at, s1);
             }
             if at < len {
-                d.line(&[a + u * at, b], BY_CATEGORY, INK, false);
+                let from = a + u * at;
+                d.line(&[from, b], BY_CATEGORY, INK, false);
+                edge(i, from, b);
             }
         }
     }
@@ -10197,7 +10286,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
         pieces.retain(|p| plan_draws(p, d.detail, cut) && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi));
         extra.owner = Some(id);
         extra.part(Part::Projection);
-        component(&mut extra, m, &pieces, false);
+        component(&mut extra, m, &pieces, false, |_, _, _| {});
         extra.part(Part::Cut);
         for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
             // Its outlines, never the pieces of a region with a hole (a ring's cut is two circles).
@@ -10322,6 +10411,65 @@ mod tests {
     use super::*;
     use crate::engine::Session;
     use crate::units::Units;
+
+    #[test]
+    fn component_plan_edge_callback_shows_a_lower_form_through_a_project_opening() {
+        let mut s = Session::new();
+        s.script(
+            r#"family {"name":"Two heights","types":{"A":{}},"forms":[{"profile":[[0,0],[1000,0],[1000,600],[0,600]],"from":200,"to":400},{"profile":[[0,250],[1000,250],[1000,350],[0,350]],"from":0,"to":100}]}
+family {"name":"Cutter","types":{"A":{}},"options":{"cut_with_voids_when_loaded":true},"forms":[{"void":true,"cuts":"host","profile":[[300,100],[700,100],[700,500],[300,500]],"from":150,"to":450}]}
+component {"family":"Two heights","at":[0,0]}
+component {"family":"Cutter","at":[0,0]}"#,
+        )
+        .unwrap();
+        let id = |family| {
+            s.model.elements.iter().find_map(|(&id, e)| matches!(e, Element::Component(c) if c.family == family).then_some(id)).unwrap()
+        };
+        let (target, cutter) = (id("Two heights"), id("Cutter"));
+        s.execute("cut_geometry", &serde_json::json!({"target": target, "cutter": cutter})).unwrap();
+        let Some(Element::Component(c)) = s.model.elements.get(target) else { panic!("expected the cut component") };
+        let mut d = Drawing::new(View { cx: 500.0, cy: 300.0, scale: 0.5, width: 800, height: 600, angle: 0.0 });
+        d.owner = Some(target);
+        let mut strokes = Vec::new();
+        component(&mut d, &s.model, &s.model.component_pieces(c), false, |i, a, b| {
+            if i == 1 {
+                strokes.push((a, b));
+            }
+        });
+        let shown = |x| strokes.iter().any(|&(a, b)| geom::dist_to_segment(P2(x, 250.0), a, b) < 1e-4);
+        assert!(shown(500.0), "the opening exposes the lower form's edge");
+        assert!(!shown(150.0) && !shown(850.0), "the upper solid hides the rest of the edge");
+    }
+
+    #[test]
+    fn component_plan_edge_callback_keeps_the_same_piece_for_both_sides_of_a_project_cut() {
+        let mut s = Session::new();
+        s.script(
+            r#"family {"name":"Two forms","types":{"A":{}},"forms":[{"profile":[[0,0],[1200,0],[1200,300],[0,300]],"from":100,"to":400},{"profile":[[1500,0],[1700,0],[1700,300],[1500,300]],"from":100,"to":400}]}
+family {"name":"Cutter","types":{"A":{}},"options":{"cut_with_voids_when_loaded":true},"forms":[{"void":true,"cuts":"host","profile":[[500,-100],[700,-100],[700,400],[500,400]],"from":0,"to":500}]}
+component {"family":"Two forms","at":[0,0]}
+component {"family":"Cutter","at":[0,0]}"#,
+        )
+        .unwrap();
+        let id = |family| {
+            s.model.elements.iter().find_map(|(&id, e)| matches!(e, Element::Component(c) if c.family == family).then_some(id)).unwrap()
+        };
+        let (target, cutter) = (id("Two forms"), id("Cutter"));
+        s.execute("cut_geometry", &serde_json::json!({"target": target, "cutter": cutter})).unwrap();
+        let Some(Element::Component(c)) = s.model.elements.get(target) else { panic!("expected the cut component") };
+        let pieces = s.model.component_pieces(c);
+        assert_eq!(pieces.len(), 2, "the two authored pieces are still distinct");
+        let mut d = Drawing::new(View { cx: 0.0, cy: 0.0, scale: 1.0, width: 800, height: 600, angle: 0.0 });
+        d.owner = Some(target);
+        let mut strokes = vec![Vec::new(); pieces.len()];
+        component(&mut d, &s.model, &pieces, false, |i, a, b| strokes[i].push((a, b)));
+        for (p, expected) in
+            [(P2(500.0, 137.0), Some(0)), (P2(700.0, 137.0), Some(0)), (P2(1500.0, 137.0), Some(1)), (P2(600.0, 0.0), None)]
+        {
+            let owner = strokes.iter().position(|edges| edges.iter().any(|&(a, b)| geom::dist_to_segment(p, a, b) < 1e-4));
+            assert_eq!(owner, expected, "projected edge at {p:?}");
+        }
+    }
 
     #[test]
     fn painted_top_cache_matches_fresh_geometry_for_a_turned_copy_with_the_same_face_paint() {

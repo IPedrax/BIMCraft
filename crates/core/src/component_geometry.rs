@@ -79,7 +79,13 @@ impl ComponentInstance {
 
 impl SharedComponents {
     pub(crate) fn key(model: &Model, c: &Component) -> Key {
-        model.shape_key(c)
+        let mut key = model.shape_key(c);
+        if !c.void_cuts.is_empty() {
+            // A cutter acts in world coordinates. Identical types can have different holes, even with the same cutter.
+            let place = model.component_placement(c);
+            key.3.push_str(&serde_json::to_string(&(place.origin, place.axes, &c.void_cuts)).unwrap_or_default());
+        }
+        key
     }
 
     /// Build each local shape once. No triangles are placed or copied for the instances here.
@@ -276,14 +282,22 @@ pub(crate) fn up_faces<T>(pieces: &[Piece], base: f64, mut draw: impl FnMut(&UpF
     let mut groups = Vec::with_capacity(pieces.len());
     for (i, p) in pieces.iter().enumerate() {
         let tagged = p.faces.len() == p.tris.len();
-        let mut by: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut by = BTreeMap::new();
         let mut up: Vec<UpFace> = Vec::new();
         for (j, t) in p.tris.iter().enumerate() {
-            if !facing(cross(sub(t[1], t[0]), sub(t[2], t[0])), [0.0, 0.0, 1.0]) {
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            if !facing(n, [0.0, 0.0, 1.0]) {
                 continue;
             }
             let k = if tagged { p.faces[j] } else { u32::MAX };
-            let at = *by.entry(k).or_insert_with(|| {
+            // Project cuts share the unkeyed tag. Group their facets by plane so each recess has its own view depth.
+            let plane = (tagged && k == u32::MAX).then(|| {
+                let a = sub(t[0], p.tris[0][0]);
+                let (x, y) = (n[0] / n[2], n[1] / n[2]);
+                let z = a[2] + x * a[0] + y * a[1];
+                ((x * 1e9).round() as i64, (y * 1e9).round() as i64, (z * 1e5).round() as i64)
+            });
+            let at = *by.entry((k, plane)).or_insert_with(|| {
                 let face = p.keys.get(k as usize).cloned().unwrap_or(crate::family::FormFace::All);
                 let paint = p.paint.get(k as usize).cloned().unwrap_or_default();
                 up.push(UpFace { piece: i, face, paint, z: f64::NEG_INFINITY, tris: Vec::new() });
@@ -432,7 +446,7 @@ impl<'a> Components<'a> {
 
     /// [`Components::heights`] of a component of the model's.
     pub(crate) fn heights_of(&mut self, c: &'a Component) -> (f64, f64) {
-        if !c.params.is_empty() || c.host.is_some() {
+        if !c.params.is_empty() || c.host.is_some() || !c.void_cuts.is_empty() {
             return self.heights(c);
         }
         let base = self.model.elevation(c.level) + c.offset;
@@ -449,15 +463,21 @@ impl<'a> Components<'a> {
     }
 
     fn key(&self, c: &Component) -> Key {
-        self.model.shape_key(c)
+        SharedComponents::key(self.model, c)
     }
 
     /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
     pub(crate) fn local(&mut self, c: &Component) -> &[Piece] {
         let model = self.model;
-        self.local
-            .entry(self.key(c))
-            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
+        self.local.entry(self.key(c)).or_insert_with_key(|key| {
+            let build = || model.component_family_pieces(c);
+            if c.void_cuts.is_empty() {
+                return model.derived.shape(&model.families, key, build);
+            }
+            // Only the uncut family shape survives a change of model. A tool can move without changing its target.
+            let own = model.derived.shape(&model.families, &model.shape_key(c), build);
+            crate::project_geometry::cut_pieces(model, c, &own).map(std::sync::Arc::new).unwrap_or(own)
+        })
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line

@@ -282,13 +282,33 @@ fn a_plan_leaving_a_piece_out_lays_the_pattern_from_the_family_turned_with_it() 
 
 #[test]
 fn a_painted_top_leaves_its_through_hole_open_in_line_and_solid_patterns() {
+    painted_opening(false);
+}
+
+#[test]
+fn a_painted_top_leaves_a_project_opening_clear_in_line_and_solid_patterns() {
+    painted_opening(true);
+}
+
+fn painted_opening(project_cut: bool) {
     use crate::geom::{self, P2};
     use crate::render::{Part, Prim, View};
 
     let (mut s, id) = project();
     let hole = json!({"guid": gstr(960), "sketch": rect(961, 360.0, 110.0, 640.0, 390.0),
                       "from": -10, "to": 310, "void": true});
-    run(&mut s, "family", json!({"name": "Box", "forms": [boxed(), hole]}));
+    if project_cut {
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Cutter", "category": "generic", "types": {"A": {}},
+            "options": {"cut_with_voids_when_loaded": true}, "forms": [hole]}),
+        );
+        let tool = run(&mut s, "component", json!({"family": "Cutter", "at": [0, 0]}))["id"].as_u64().unwrap();
+        run(&mut s, "cut_geometry", json!({"target": id, "cutter": tool}));
+    } else {
+        run(&mut s, "family", json!({"name": "Box", "forms": [boxed(), hole]}));
+    }
     run(&mut s, "fill_pattern", json!({"name": "Tile lines", "target": "model", "lines": [{"angle": 0, "spacing": 100}]}));
     run(&mut s, "fill_pattern", json!({"name": "Solid tile", "target": "drafting", "lines": []}));
     run(&mut s, "material", json!({"name": "Tile", "color": [200, 200, 200], "surface": "Tile lines"}));
@@ -322,4 +342,33 @@ fn a_painted_top_leaves_its_through_hole_open_in_line_and_solid_patterns() {
         assert!(filled(P2(189.0, 183.0)) && filled(P2(811.0, 183.0)), "{surface} fills each side of the opening");
         assert!(!filled(P2(473.0, 183.0)), "{surface} leaves the opening clear");
     }
+}
+
+#[test]
+fn a_whole_painted_components_project_recesses_respect_their_own_depth() {
+    let (mut s, target) = project();
+    run(&mut s, "fill_pattern", json!({"name": "Tiles", "target": "model", "lines": [{"angle": 0, "spacing": 100}]}));
+    run(&mut s, "material", json!({"name": "Tile", "color": [200, 200, 200], "surface": "Tiles"}));
+    run(&mut s, "paint", json!({"id": target, "face": "all", "material": "Tile"}));
+    paint(&mut s, target, json!("end"), json!("Red"));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Recesses", "category": "generic", "types": {"A": {}}, "options": {"cut_with_voids_when_loaded": true},
+        "forms": [
+            {"void": true, "profile": [[100, 100], [350, 100], [350, 400], [100, 400]], "from": 80, "to": 310},
+            {"void": true, "profile": [[650, 100], [900, 100], [900, 400], [650, 400]], "from": 220, "to": 310}
+        ]}),
+    );
+    let cutter = run(&mut s, "component", json!({"family": "Recesses", "at": [0, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "cut_geometry", json!({"target": target, "cutter": cutter}));
+
+    let patterns = |s: &mut Session| {
+        let lines = pattern_lines(s, target, "fine");
+        let shows = |lo: f64, hi: f64| lines.iter().any(|[a, b]| (a.1 - 200.0).abs() < 0.1 && a.0.min(b.0) < hi && a.0.max(b.0) > lo);
+        [shows(160.0, 290.0), shows(710.0, 840.0)]
+    };
+    assert_eq!(patterns(&mut s), [true, true], "both recess floors take the component's paint");
+    run(&mut s, "modify", json!({"id": 100000, "view_range": {"bottom": 150, "depth": 150}}));
+    assert_eq!(patterns(&mut s), [false, true], "only the recess floor at 220 mm is within view depth");
 }

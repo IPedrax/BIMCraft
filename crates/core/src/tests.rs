@@ -3108,6 +3108,15 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "T", "drawing_area": [[50, 50], [10, 10]], "template_border": "x"}),
         json!({"name": "T", "drawing_area": [[0, 0], [f64::MAX, 1e300]]}),
         json!({"name": "T", "drawing_area": [[0, 0]], "template_border": true}),
+        // Cut Geometry's pair: a wall cut by itself, by nothing, by what isn't an element.
+        json!({"target": 100002, "cutter": 100002}),
+        json!({"target": 100002, "cutter": u64::MAX, "extra": []}),
+        json!({"target": "x", "cutter": 1e300}),
+        // Join Geometry's pair: an element joined to itself, to nothing, to what isn't an element.
+        json!({"first": 100002, "second": 100002}),
+        json!({"first": 100002, "second": u64::MAX, "extra": []}),
+        json!({"first": "x", "second": 1e300}),
+        json!({"first": 100002, "second": 100003}),
     ];
     let mut base = Session::new();
     house(&mut base);
@@ -7377,8 +7386,8 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     // repeating details, line and fill styles); 7 its CAD drawings and the imports that place them; 8 text types; 9 graphic line patterns; 10 dimensions to points and linear ones; 11 and 12 the project languages Swedish, Czech and French, and Dutch;
     // 13 floors' and flat roofs' shapes; 14 the categories of family components, which the starter view templates name; 15 a roof's slope for each
     // edge and a wall's top offset; 16 dimensions in 3D views and the locks Align leaves; 17 multi-category schedules and Italian projects; 18 a wall or a run
-    // that refuses to join, circuits and panel schedules; 19 a sheet list. Nothing in a file of 4
-    // to 7 that holds no notes changes.
+    // that refuses to join, circuits and panel schedules; 19 a sheet list; 20 rooms' types. Format 22 includes title block families
+    // and explicit project cuts and joins. Nothing in a file of 4 to 7 that holds no notes changes.
     let mut s = Session::new();
     let empty = serde_json::to_value(&*s.model).unwrap();
     house(&mut s);

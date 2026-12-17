@@ -231,6 +231,10 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+#[cfg(test)]
+mod join_cleanup_tests;
+#[cfg(test)]
+mod join_geometry_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
@@ -469,6 +473,11 @@ mod text_tests;
 #[cfg(test)]
 mod profile_tests;
 pub mod profiles;
+pub mod project_geometry;
+#[cfg(test)]
+mod project_relation_tests;
+#[cfg(test)]
+mod project_void_tests;
 
 #[cfg(test)]
 mod ods_catalogue_tests;

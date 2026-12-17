@@ -67,6 +67,8 @@ pub const MAX_RISERS: u32 = 200;
 pub const MAX_TEXT: usize = 256;
 /// Points one command or floor outline may carry.
 pub const MAX_POINTS: usize = 10_000;
+/// The most elements Join Geometry may cut one with (`joined_by`): more is a hostile file, and would make the check slow.
+pub const MAX_JOINS: usize = 100;
 /// Height of a reflected ceiling plan's cut plane above its level: it looks up from there.
 pub const CEILING_CUT: f64 = 2300.0;
 /// Height of a ceiling's underside above its level, unless told otherwise.
@@ -295,6 +297,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// names the form, a path through nested instances when needed, the face key and the material. Empty
 /// lists are omitted. Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list the
 /// paint fields as left out, draw the unpainted geometry and lose the paint on save.
+/// 22 also: a wall, floor, ceiling, roof or component may name components whose voids cut it (`void_cuts`).
+/// Walls, floors, ceilings and roofs may name the elements that cut them in Join Geometry (`joined_by`).
+/// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list both fields as left out,
+/// show the affected elements without the explicit cuts and joins, and lose the relationships on save.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -554,6 +560,14 @@ pub struct Wall {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The components whose voids cut it, as Cut Geometry made them (T23): each one cuts while its family is set to
+    /// Cut with Voids When Loaded and a void of it reaches the wall, and is kept, cutting nothing, while it doesn't.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
+    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
+    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
     /// The shape another program drew it in (a Revit wall's own geometry: its corners, its lean, the outline it was edited to, the
     /// holes its doors and windows cut), drawn in 3D in place of its layers while it is the wall it was drawn for
     /// ([`crate::imported`]); once it is edited, or a door in it is, it is drawn from its layers again.
@@ -968,6 +982,13 @@ pub struct Floor {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
+    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
+    /// Placed components whose authored host voids cut this occurrence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1138,6 +1159,13 @@ pub struct Ceiling {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
+    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
+    /// Placed components whose authored host voids cut this occurrence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2494,6 +2522,9 @@ pub struct Component {
     /// A distribution board's electrical data: its distribution system, its mains and slots and the board that supplies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<crate::electrical::Panel>,
+    /// Placed components whose authored host voids cut this occurrence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
     /// Its single faces painted in the project, each by its form, the nested instances down to it and its face key
     /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2944,6 +2975,13 @@ pub struct Roof {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
+    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
+    /// Placed components whose authored host voids cut this occurrence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3380,9 +3418,15 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? w.top_level { f(g) }
                 if let Some(g) = & $($m)? w.attach_top { f(g) }
                 if let Some(g) = & $($m)? w.attach_base { f(g) }
+                for g in & $($m)? w.void_cuts { f(g) }
+                for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
             }
-            Element::Floor(Floor { level, .. }) | Element::Ceiling(Ceiling { level, .. }) => f(level),
+            Element::Floor(Floor { level, joined_by, void_cuts, .. }) | Element::Ceiling(Ceiling { level, joined_by, void_cuts, .. }) => {
+                f(level);
+                for g in joined_by { f(g) }
+                for g in void_cuts { f(g) }
+            }
             Element::Room(Room { level, top_level, floor, ceiling, .. }) => {
                 f(level);
                 if let Some(g) = top_level { f(g) }
@@ -3430,6 +3474,7 @@ macro_rules! visit_refs {
             }
             Element::Component(c) => {
                 f(& $($m)? c.level);
+                for g in & $($m)? c.void_cuts { f(g) }
                 if let Some(Hosted { host: HostRef::Plane(g) | HostRef::Face { element: g, .. }, .. }) = & $($m)? c.host { f(g) }
                 if let Some(p) = & $($m)? c.panel
                     && let Some(g) = & $($m)? p.supply_from
@@ -3445,6 +3490,8 @@ macro_rules! visit_refs {
             Element::Roof(r) => {
                 f(& $($m)? r.level);
                 if let Some(g) = & $($m)? r.join { f(g) }
+                for g in & $($m)? r.joined_by { f(g) }
+                for g in & $($m)? r.void_cuts { f(g) }
             }
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),
@@ -3964,6 +4011,56 @@ impl Element {
             Element::Nested(crate::nested_elements::NestedElement { params, .. }) => Some(params),
             _ => None,
         }
+    }
+
+    /// The explicit cutters of an occurrence, or None for a category Cut Geometry cannot cut.
+    pub fn void_cuts(&self) -> Option<&[Guid]> {
+        match self {
+            Element::Wall(Wall { void_cuts, .. })
+            | Element::Floor(Floor { void_cuts, .. })
+            | Element::Roof(Roof { void_cuts, .. })
+            | Element::Ceiling(Ceiling { void_cuts, .. })
+            | Element::Component(Component { void_cuts, .. }) => Some(void_cuts),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn void_cuts_mut(&mut self) -> Option<&mut Vec<Guid>> {
+        match self {
+            Element::Wall(Wall { void_cuts, .. })
+            | Element::Floor(Floor { void_cuts, .. })
+            | Element::Roof(Roof { void_cuts, .. })
+            | Element::Ceiling(Ceiling { void_cuts, .. })
+            | Element::Component(Component { void_cuts, .. }) => Some(void_cuts),
+            _ => None,
+        }
+    }
+
+    /// The walls, floors, roofs and ceilings Join Geometry cuts it with (T23); none for another kind of element.
+    pub fn joined_by(&self) -> &[Guid] {
+        match self {
+            Element::Wall(Wall { joined_by, .. })
+            | Element::Floor(Floor { joined_by, .. })
+            | Element::Ceiling(Ceiling { joined_by, .. })
+            | Element::Roof(Roof { joined_by, .. }) => joined_by,
+            _ => &[],
+        }
+    }
+
+    /// [`Element::joined_by`], to change: none for an element Join Geometry doesn't join.
+    pub fn joined_by_mut(&mut self) -> Option<&mut Vec<Guid>> {
+        match self {
+            Element::Wall(Wall { joined_by, .. })
+            | Element::Floor(Floor { joined_by, .. })
+            | Element::Ceiling(Ceiling { joined_by, .. })
+            | Element::Roof(Roof { joined_by, .. }) => Some(joined_by),
+            _ => None,
+        }
+    }
+
+    /// Whether Join Geometry joins it: a wall, a floor, a roof or a ceiling.
+    pub fn joinable(&self) -> bool {
+        matches!(self, Element::Wall(_) | Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))
     }
 
     /// Its own values of parameters, to change.
@@ -7114,6 +7211,12 @@ impl Model {
     /// outline seen from above, from its bottom to its top over its base, what it's made of; none
     /// for one that doesn't build.
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
+        let own = self.component_family_pieces(c);
+        crate::project_geometry::cut_pieces(self, c, &own).unwrap_or(own)
+    }
+
+    /// The shared family shape, before occurrence-specific project cuts.
+    pub(crate) fn component_family_pieces(&self, c: &Component) -> Vec<Piece> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
         if !c.mirrored {
@@ -7202,6 +7305,29 @@ impl Model {
             let flip = |p: [f64; 3]| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
             f.model_line_parts(&values).into_iter().map(|(ends, vis, sub)| (ends.map(flip), vis, sub)).collect()
         })
+    }
+
+    /// Why Join Geometry and Cut Geometry (T23) leave element `id` alone though it is a wall: a curtain wall (its type has a
+    /// pattern), whose own solid is never drawn, only its panels and mullions, so what it cut out of another would be a block no
+    /// one sees; or a wall standing in a curtain panel's place (`panel_of`), which is its curtain wall's. None for any other.
+    pub fn curtain_refusal(&self, id: Id) -> Option<String> {
+        let w = self.wall(id)?;
+        if crate::curtain::pattern(self, w).is_some() {
+            Some(format!("{} is a curtain wall: its panels and mullions are drawn, not a solid to join or cut", self.shown(id)))
+        } else if w.panel_of.is_some() {
+            Some(format!(
+                "{} stands in a curtain wall's panel: it is part of that curtain wall, which can't be joined or cut",
+                self.shown(id)
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// Whether element `id` may be joined by Join Geometry: a wall, a floor, a roof or a ceiling, and no curtain wall or wall in
+    /// a curtain panel's place ([`Model::curtain_refusal`]).
+    pub fn joins_geometry(&self, id: Id) -> bool {
+        self.elements.get(id).is_some_and(Element::joinable) && self.curtain_refusal(id).is_none()
     }
 
     /// Component `c`'s model lines (FE-15) in the model, at `detail` in a plan (`plan`) if it says: its family's for its
@@ -7919,6 +8045,7 @@ impl Model {
         // 20 to 21: a family's `placed_origin`, the origin its instances stand against. A file of 20 holds none, which is the datums,
         // so `settle_origins` on read makes it the family's origin and moves nothing: its instances stay where they were drawn.
         // 20 to 21: dimensions in sections and elevations. A file of 20 holds none, so nothing to do.
+        // Project cuts and joins default to empty in files of 20.
         // 20 to 21: dimensions measuring to a component's reference planes (`Face::Plane`, and a component's `centre` and
         // `across`), and to a linked model's elements (`Reference::link`). A file of 20 holds none, so nothing to do.
         // 20 to 21: the building codes. `codes_from_386` above takes a file's `building_code`, `stair_rules` and `building_codes` into
@@ -9457,6 +9584,8 @@ impl Model {
             framing: None,
             framing_angle: None,
             params: BTreeMap::new(),
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }
     }
 
@@ -9481,6 +9610,8 @@ impl Model {
             framing: None,
             framing_angle: None,
             params: BTreeMap::new(),
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }
     }
 
@@ -12110,7 +12241,7 @@ impl Model {
     }
 
     /// What is amiss in the model but doesn't make it wrong: soft issues, said so they can be fixed. `check` refuses a model;
-    /// these it accepts. A room the walls no longer close; a component off the face it is hosted on; a family of lighting, outlets or switches in use that holds no
+    /// these it accepts. A room the walls no longer close; two elements Join Geometry joined that no longer meet; a component off the face it is hosted on; a family of lighting, outlets or switches in use that holds no
     /// connector, so its devices count as a load of zero (a family of plan symbols alone, a symbol set's, is no device).
     pub fn warnings(&self) -> Vec<String> {
         let rooms = crate::rooms::Rooms::new(self);
@@ -12160,6 +12291,45 @@ impl Model {
                  face, or put it on another work plane with `edit_work_plane`"
             )
         }));
+        // A pair Join Geometry joined that an edit has parted (T23): kept, cutting nothing. Walls found through one index.
+        let mut join_index = None;
+        for (id, e) in self.elements.iter() {
+            for g in e.joined_by() {
+                let Some(by) = self.elements.id(*g) else { continue };
+                // A curtain wall's own solid isn't drawn, so a join with one cuts nothing (its type became a curtain one after).
+                if let Some(why) = self.curtain_refusal(*id).or_else(|| self.curtain_refusal(by)) {
+                    out.push(format!(
+                        "{} and {} are joined, but {why}: the join cuts nothing; take it off with `unjoin_geometry`",
+                        self.shown(by),
+                        self.shown(*id)
+                    ));
+                    continue;
+                }
+                let index = join_index.get_or_insert_with(|| self.wall_index());
+                if !crate::view3d::meets(self, by, *id, Some(index)) {
+                    out.push(format!(
+                        "{} and {} are joined but no longer meet, so the join cuts nothing: move them back together, or take the \
+                         join off with `unjoin_geometry`",
+                        self.shown(by),
+                        self.shown(*id)
+                    ));
+                }
+            }
+            // When the wall type changes to a curtain wall its panels replace the solid that was cut.
+            let Element::Wall(w) = e else { continue };
+            if w.void_cuts.is_empty() {
+                continue;
+            }
+            let Some(why) = self.curtain_refusal(*id) else { continue };
+            for g in &w.void_cuts {
+                let Some(by) = self.elements.id(*g) else { continue };
+                out.push(format!(
+                    "{} is cut by {} with Cut Geometry, but {why}: the cut cuts nothing; take it off with `uncut_geometry`",
+                    self.shown(*id),
+                    self.shown(by)
+                ));
+            }
+        }
         // A wall whose type has no thickness has no side area: say so, rather than show 0.
         out.extend(self.elements.iter().filter_map(|(id, e)| match e {
             Element::Wall(w) if self.thickness(w) <= 0.0 => Some(if self.types.wall.contains_key(&w.type_name) {
@@ -13182,6 +13352,55 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        // What Join Geometry cuts it with (T23): walls, floors, roofs and ceilings, never itself, none twice, none it cuts back;
+        // no more than `MAX_JOINS`. A pair an edit parted is no error: it cuts nothing, and `warnings` says so.
+        if let Some(cuts) = e.void_cuts().filter(|cuts| !cuts.is_empty()) {
+            // Wall cuts predate the other targets and had no count cap. Use a set for their linearithmic validation.
+            if !matches!(e, Element::Wall(_)) && cuts.len() > MAX_JOINS {
+                return Err(format!("{who}: void_cuts names more than {MAX_JOINS} cutters"));
+            }
+            let mut seen = BTreeSet::new();
+            for &g in cuts {
+                if !matches!(self.elements.get(g), Some(Element::Component(_))) {
+                    return Err(format!("{who}: void_cuts names {}, which isn't a component; Uncut Geometry takes it off", self.shown(g)));
+                }
+                if self.elements.guid(id) == Some(g) {
+                    return Err(format!("{who}: void_cuts names itself"));
+                }
+                if !seen.insert(g) {
+                    return Err(format!("{who}: void_cuts names {} twice", self.shown(g)));
+                }
+            }
+        }
+        let joins = e.joined_by();
+        if joins.len() > MAX_JOINS {
+            return Err(format!("{who}: joined_by names {} elements; no more than {MAX_JOINS} may cut one", joins.len()));
+        }
+        if !joins.is_empty() {
+            let me = self.elements.guid(id);
+            for (i, g) in joins.iter().enumerate() {
+                let Some(other) = self.elements.get(*g).filter(|o| o.joinable()) else {
+                    return Err(format!(
+                        "{who}: joined_by names {}, which isn't a wall, a floor, a roof or a ceiling; unjoin_geometry takes it off",
+                        self.shown(*g)
+                    ));
+                };
+                if Some(*g) == me {
+                    return Err(format!("{who}: joined_by names itself"));
+                }
+                if joins[..i].contains(g) {
+                    return Err(format!("{who}: joined_by names {} twice", self.shown(*g)));
+                }
+                // The other's list is read only when it's within the cap (its own check refuses it otherwise), so a file's
+                // long lists cost no more than MAX_JOINS² for each element.
+                if other.joined_by().len() <= MAX_JOINS && me.is_some_and(|me| other.joined_by().contains(&me)) {
+                    return Err(format!(
+                        "{who} and {} are joined both ways round, each cutting the other: unjoin_geometry, then join them again",
+                        self.shown(*g)
+                    ));
+                }
+            }
+        }
         crate::scope_box::check(self, id, e)?;
         if let Some(s) = e.imported() {
             self.check_imported(&who, s)?;
@@ -15782,6 +16001,7 @@ mod tests {
     fn wall(level: Guid, a: P2, b: P2) -> Element {
         Element::Wall(Wall {
             params: Default::default(),
+            void_cuts: Vec::new(),
             type_name: "Generic - 200mm".into(),
             level,
             start: a,
@@ -15797,6 +16017,7 @@ mod tests {
             room_bounding: true,
             room_area: None,
             join: true,
+            joined_by: Vec::new(),
             curtain: None,
             panel_of: None,
             slant: 0.0,
