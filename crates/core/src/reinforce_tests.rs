@@ -1,4 +1,4 @@
-//! Bars by rules: `reinforce` arms a beam, a column, a footing or a floor from the cover and the bars, stirrups and meshes it is
+//! Bars by rules: `reinforce` arms a beam, a column, a footing, a strip footing or a floor from the cover and the bars, stirrups and meshes it is
 //! told, through the commands every front end drives.
 
 use serde_json::{Value, json};
@@ -1661,4 +1661,58 @@ fn the_cover_for_xd3_and_xs3_is_5_mm_over_xd2_and_xs2() {
     let text = run(&mut s, "reinforce", floor(45.0))["notes"].to_string();
     assert!(text.contains("50 mm") && text.contains("XD3"), "{text}");
     assert!(!run(&mut s, "reinforce", floor(50.0))["notes"].to_string().contains("4.4.1.2"));
+}
+
+/// A strip footing 5 m long along x, 600 x 300 (the default type), its top at the level: z -300 to 0, y -300 to 300.
+fn strip(s: &mut Session) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [[0, 0], [5000, 0]]})))[0]
+}
+
+#[test]
+fn a_strip_footing_gets_bars_across_it_at_the_bottom_and_bars_along_it_over_them() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}, "hook": 100}),
+    );
+    let (across, along) = (on(&s, host, "transverse"), on(&s, host, "longitudinal"));
+    // 4888 mm between the outer bars' centres along it at no more than 200: 25 gaps, 26 bars.
+    assert_eq!((across.len(), along.len(), ids(&r).len()), (26, 5, 31), "{r}");
+    for b in &across {
+        // On the bottom cover, centred 56 over the bottom; 500 mm across inside the side cover, a leg of 100 up at each end.
+        assert!(near(&b["length"], 700.0) && b["path"].as_array().map(Vec::len) == Some(4), "{b}");
+        assert!(near(&json!(xy(b, 1).2), -244.0) && near(&json!(xy(b, 0).2), -144.0), "{b}");
+        assert!((xy(b, 1).1 + 250.0).abs() < 1e-6 && (xy(b, 2).1 - 250.0).abs() < 1e-6, "{b}");
+    }
+    let mut xs: Vec<f64> = across.iter().map(|b| xy(b, 1).0).collect();
+    xs.sort_by(f64::total_cmp);
+    assert!((xs[0] - 56.0).abs() < 1e-6 && (xs[25] - 4944.0).abs() < 1e-6, "{xs:?}");
+    // The bars along it lie on the ones across: centred 50 + 12 + 5 over the bottom, 4900 mm long inside the end cover.
+    for b in &along {
+        assert!(near(&b["length"], 4900.0) && near(&json!(xy(b, 0).2), -233.0), "{b}");
+    }
+    let mut ys: Vec<f64> = along.iter().map(|b| xy(b, 0).1).collect();
+    ys.sort_by(f64::total_cmp);
+    assert!((ys[0] + 245.0).abs() < 1e-6 && (ys[4] - 245.0).abs() < 1e-6, "{ys:?}");
+}
+
+#[test]
+fn a_strip_footing_refuses_bars_that_do_not_fit_it_and_another_hosts_parameters() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let across = json!({"diameter": 12, "spacing": 200});
+    for (extra, says) in [
+        (json!({}), "nothing"),
+        (json!({"transverse": across.clone(), "hook": 300}), "hook"),
+        (json!({"cover": 160, "transverse": across.clone()}), "cover"),
+        (json!({"mesh": {"x": across.clone()}}), "mesh"),
+        (json!({"transverse": {"diameter": 12, "spacing": 10}}), "spacing"),
+    ] {
+        let mut p = json!({"host": host, "cover": 50});
+        p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let e = fails(&mut s, "reinforce", p);
+        assert!(e.contains(says), "{extra}: {e}");
+    }
 }

@@ -627,6 +627,14 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             let said = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
             (bars, said)
         }
+        Element::StripFooting(_) => {
+            let g = beam_frame(m, host).ok_or("reinforce: the strip footing has no type")?;
+            if g.round {
+                return Err("reinforce: a round strip footing isn't reinforced; a rectangular one is".into());
+            }
+            let bars = strip(&g.frame, g.length, (g.width, g.depth), &x, a)?;
+            (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
+        }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
             // underside and the layers over it. Without one, or with one under its structure, the structure follows the top.
@@ -654,7 +662,12 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             let said = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
             (bars, said)
         }
-        other => return Err(format!("reinforce: a {} can't be armed: a beam, a column, a footing or a floor can", other.category())),
+        other => {
+            return Err(format!(
+                "reinforce: a {} can't be armed: a beam, a column, a footing, a strip footing or a floor can",
+                other.category()
+            ));
+        }
     };
     Ok(Made { bars, notes: said.notes, not_checked: said.not_checked })
 }
@@ -1061,6 +1074,62 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
     Ok((d, places))
 }
 
+/// A strip footing `len` long, `w` wide and `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up, the
+/// section centred on it): `transverse` bars across it on the bottom cover, spaced along it, their ends turned `hook` mm up, and
+/// `longitudinal` bars along it over them, spaced across it. The side cover holds at its ends too.
+fn strip(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+    let across = a.take::<Pitch>("transverse")?;
+    let along = a.take::<Pitch>("longitudinal")?;
+    let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
+    a.done("a strip footing; it takes cover, grade, clearance, transverse, longitudinal and hook")?;
+    if across.is_none() && along.is_none() {
+        return Err("reinforce: nothing to reinforce with: give `transverse` or `longitudinal` bars".into());
+    }
+    let cv = &x.cover;
+    if cv.bottom + cv.top >= h - TOL {
+        return Err(format!(
+            "reinforce: a cover of {} mm below and {} mm above leaves nothing of a strip footing {h} mm thick",
+            cv.bottom, cv.top
+        ));
+    }
+    let (half, top) = (w / 2.0 - cv.sides, h / 2.0 - cv.top);
+    if half <= TOL || len - 2.0 * cv.sides <= TOL {
+        return Err("reinforce: the strip footing is too small for that cover".into());
+    }
+    let mut out = Out { bars: Vec::new() };
+    // The layers one on the other from the bottom cover up.
+    let mut level = -h / 2.0 + cv.bottom;
+    if let Some(p) = across {
+        let (dia, places) = layer_at(cv.sides + p.diameter / 2.0, len - cv.sides - p.diameter / 2.0, &p, x.clearance, "transverse")?;
+        let c = level + dia / 2.0;
+        level += dia;
+        if c + hook + dia / 2.0 > top + TOL {
+            return Err(format!(
+                "reinforce: a hook of {hook} mm turned up from the transverse bars reaches past the top cover of a strip footing {h} mm thick"
+            ));
+        }
+        for q in places {
+            let mut path = vec![f.at(q, -half, c), f.at(q, half, c)];
+            if hook > 0.0 {
+                path.insert(0, f.at(q, -half, c + hook));
+                path.push(f.at(q, half, c + hook));
+            }
+            out.push("transverse", dia, &x.grade, path)?;
+        }
+    }
+    if let Some(p) = along {
+        let (dia, places) = layer_at(-half + p.diameter / 2.0, half - p.diameter / 2.0, &p, x.clearance, "longitudinal")?;
+        let c = level + dia / 2.0;
+        if c + dia / 2.0 > top + TOL {
+            return Err(format!("reinforce: the longitudinal bars don't fit under the top cover of a strip footing {h} mm thick"));
+        }
+        for q in places {
+            out.push("longitudinal", dia, &x.grade, vec![f.at(cv.sides, q, c), f.at(len - cv.sides, q, c)])?;
+        }
+    }
+    Ok(out.bars)
+}
+
 fn footing(f: &Frame, thick: f64, (w, d): (f64, f64), round: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
     let mesh = a.take::<Mesh>("mesh")?;
     a.done("a footing; it takes cover, grade, clearance and mesh")?;
@@ -1235,7 +1304,7 @@ fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 }
 
 /// The kinds of host a preset is for.
-pub const KINDS: [&str; 4] = ["beam", "column", "footing", "floor"];
+pub const KINDS: [&str; 5] = ["beam", "column", "footing", "strip_footing", "floor"];
 /// The most presets a project holds, and the most bytes one's parameters take as JSON.
 pub const MAX_PRESETS: usize = 256;
 const MAX_PRESET_BYTES: usize = 16 * 1024;
@@ -1255,6 +1324,7 @@ pub fn kind_of(e: &Element) -> Option<&'static str> {
         Element::Beam(_) => Some("beam"),
         Element::Column(_) | Element::StructuralColumn(_) => Some("column"),
         Element::Footing(_) => Some("footing"),
+        Element::StripFooting(_) => Some("strip_footing"),
         Element::Floor(_) => Some("floor"),
         _ => None,
     }
@@ -1266,6 +1336,7 @@ fn own(kind: &str) -> &'static [&'static str] {
         "beam" => &["bottom", "top", "stirrup", "skin", "anchor"],
         "column" => &["bars", "stirrup", "ties", "anchor"],
         "footing" => &["mesh"],
+        "strip_footing" => &["transverse", "longitudinal", "hook"],
         _ => &["bottom", "top"],
     }
 }
