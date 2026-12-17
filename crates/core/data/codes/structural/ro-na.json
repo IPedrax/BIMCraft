@@ -151,8 +151,8 @@
  "sources": {
   "concrete.cover": {
    "doc": "nb",
-   "item": "4.4.1.3 (1)P: Δc_dev = 10 mm, 5 mm for slabs; 4.4.1.2 (3) to (8): the recommended c_min,b, structural classes, c_min,dur and Δc_dur",
-   "page": "6-7"
+   "item": "4.4.1.3 (1)P (page 7): Δc_dev = 10 mm for every member but slabs, 5 mm for slabs, with no condition; 4.4.1.3 (3) (page 7): the recommended reductions of 4.3N and 4.4N under quality control, a project's choice; 4.4.1.2 (3) to (8) (pages 5 to 7): the recommended c_min,b, structural classes, c_min,dur and Δc_dur",
+   "page": "5-7"
   },
   "concrete.column": {
    "doc": "nb",
