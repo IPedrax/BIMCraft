@@ -166,3 +166,20 @@ fn a_family_documents_view_is_not_made_the_starting_view() {
     h.state_mut().make_starting_view(Pick::View(Sheet::Family(crate::editor::tabs::DocId(0), None)));
     assert_eq!(h.state().session.model.starting_view, None);
 }
+
+/// The Project Browser's right-click menu on a plan, with Make Starting View, in the three looks, to look at: run with
+/// `BIMCRAFT_STARTING_VIEW_UI_DUMP` a folder.
+#[test]
+fn the_browser_menu_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_STARTING_VIEW_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.run();
+        browser_row_node(&h, "Level 2").click_secondary();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("starting-view-{name}.png"))).unwrap();
+    }
+}
