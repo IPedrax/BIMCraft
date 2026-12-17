@@ -196,10 +196,10 @@ impl Family {
             if off != 0.0 {
                 return stays(Stays::Hosted(said));
             }
-            pins.push(Pin::Shifted(Unknown::LineStart(i, 0), by.0));
-            pins.push(Pin::Shifted(Unknown::LineStart(i, 1), by.1));
-            pins.push(Pin::Shifted(Unknown::LineAngle(i), 0.0));
-            pins.push(Pin::Shifted(Unknown::LineLength(i), 0.0));
+            pins.push(Pin::Shifted(Unknown::LineStart(Ln::Ref(i), 0), by.0));
+            pins.push(Pin::Shifted(Unknown::LineStart(Ln::Ref(i), 1), by.1));
+            pins.push(Pin::Shifted(Unknown::LineAngle(Ln::Ref(i)), 0.0));
+            pins.push(Pin::Shifted(Unknown::LineLength(Ln::Ref(i)), 0.0));
         }
         for &i in &moving.forms {
             let (Some(form), Some(drawn)) = (flexed.forms.get(i), self.forms.get(i)) else { continue };

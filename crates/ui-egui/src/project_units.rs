@@ -326,7 +326,7 @@ impl BimApp {
             d.open(q, &model);
         }
         if let Some(said) = d.said.take() {
-            self.status = crate::Status { text: said, error: true };
+            self.status = crate::Status { text: said, error: true, folders: Vec::new() };
         }
         if close || r.should_close() {
             self.project_units = None;

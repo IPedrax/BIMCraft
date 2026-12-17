@@ -808,7 +808,7 @@ impl BimApp {
         let Some(d) = self.fill_patterns_dialog.as_mut().filter(|d| d.picking == Some(Picking::Lines)) else { return };
         if lines.is_empty() {
             let text = t("Select the detail lines the pattern is made of, then press Enter.").to_string();
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         d.picking = Some(Picking::Corners(lines));
@@ -846,7 +846,7 @@ impl BimApp {
                 self.tool = Tool::Modify;
             }
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.tool = Tool::PatternCorner(None);
             }
         }
@@ -875,7 +875,7 @@ impl BimApp {
         });
         if let Err(e) = done {
             d.error = Some(e.clone());
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
             return false;
         }
         self.status = Status::default();
@@ -926,7 +926,7 @@ impl BimApp {
         };
         match &mut self.fill_patterns_dialog {
             Some(d) => d.note = Some((text, error)),
-            None => self.status = Status { text, error },
+            None => self.status = Status { text, error, folders: Vec::new() },
         }
     }
 }

@@ -23,6 +23,24 @@ fn flying(h: &Harness<BimApp>) -> bool {
 }
 
 #[test]
+fn an_idle_flight_keeps_the_camera_exactly_still() {
+    let mut h = app(BOX);
+    press(&mut h, "Default 3D View");
+    shortcut(&mut h, "FY");
+    h.run();
+    assert!(flying(&h), "{:?}", h.state().status);
+    let cam = h.state().orbit.camera.unwrap();
+    // At an oblique angle, projecting the target onto the camera axes and back can introduce drift.
+    h.state_mut().orbit.camera =
+        Some(bimcraft_core::view3d::Camera::at([1_500.0, -2_300.0, 1_600.0], [0.0, -800.0, 1_000.0], 35.0, cam.width, cam.height));
+    h.step();
+    let still = h.state().orbit.camera.unwrap();
+    frames(&mut h, 10);
+    assert!(flying(&h));
+    assert_eq!(h.state().orbit.camera, Some(still));
+}
+
+#[test]
 fn fy_flies_the_3d_view_in_perspective_and_esc_lands_it() {
     let mut h = app(BOX);
     press(&mut h, "Default 3D View");

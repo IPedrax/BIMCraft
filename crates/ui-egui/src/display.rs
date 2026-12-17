@@ -50,7 +50,7 @@ impl BimApp {
             self.display_dialog = Some(DisplayDialog { options: self.display_now(), error: None, family: None });
         } else {
             let text = t("graphic display options are for the 3D view: open it from the Project Browser");
-            self.status = Status { text: text.into(), error: true };
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
         }
     }
 

@@ -417,12 +417,19 @@ impl BimApp {
             .filter_map(|id| m.elements.get(*id).and_then(|e| Form::of(m, e).map(|f| (*id, e.category(), f))))
             .collect();
         let Some(&(_, category, form)) = picked.first().filter(|_| picked.len() == self.selection.len()) else {
-            self.status = Status { text: t("Select a beam, a column, a footing or a floor to reinforce first.").into(), error: true };
+            self.status = Status {
+                text: t("Select a beam, a column, a footing or a floor to reinforce first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         if picked.iter().any(|(_, _, f)| *f != form) {
-            self.status =
-                Status { text: t("Select elements of one kind: all beams, all columns, all footings or all floors.").into(), error: true };
+            self.status = Status {
+                text: t("Select elements of one kind: all beams, all columns, all footings or all floors.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let guids: std::collections::BTreeSet<_> = picked.iter().map(|(id, _, _)| m.guid(*id)).collect();
@@ -606,6 +613,7 @@ impl BimApp {
                         self.status = Status {
                             text: tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]),
                             error: false,
+                            folders: Vec::new(),
                         };
                         // What the check found stays in the dialog, with the bars made: change a field and OK again to remake them.
                         d.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
@@ -624,7 +632,7 @@ impl BimApp {
             }
         }
         if remove && self.run("delete", json!({"ids": d.made})).is_some() {
-            self.status = Status { text: tf("Removed {} bars.", &[&d.made.len().to_string()]), error: false };
+            self.status = Status { text: tf("Removed {} bars.", &[&d.made.len().to_string()]), error: false, folders: Vec::new() };
         }
         if keep {
             self.reinforce_dialog = Some(d);

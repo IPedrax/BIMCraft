@@ -2062,7 +2062,7 @@ impl BimApp {
             let swept = ed.sketch.as_ref().is_some_and(|s| s.kind.swept());
             match if swept { ed.enter_part(p, twist == i32::MIN) } else { ed.show_part(p) } {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         if let Some(s) = ed.sketch.as_mut() {
@@ -2204,7 +2204,7 @@ impl BimApp {
         if let Some(t) = tool {
             match ed.modify_tool_on(t) {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         self.sketch_mode_done(ed, finish, cancel, units);
@@ -2215,7 +2215,7 @@ impl BimApp {
         if finish {
             match ed.finish_form_sketch(units) {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         if cancel {
@@ -2240,7 +2240,7 @@ impl BimApp {
             edit = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::Line, label, false, tip)).inner.clicked();
         });
         if edit && let Err(e) = ed.edit_form_sketch(i) {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
     }
 

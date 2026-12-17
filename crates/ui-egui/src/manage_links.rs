@@ -101,7 +101,7 @@ impl BimApp {
         let Some(v) = self.run(cmd, p) else { return false };
         // `reload` says what it couldn't read rather than failing.
         if let Some(e) = v["failed"].as_array().and_then(|f| f.first()) {
-            self.status = crate::Status { text: e["error"].as_str().unwrap_or_default().to_string(), error: true };
+            self.status = crate::Status { text: e["error"].as_str().unwrap_or_default().to_string(), error: true, folders: Vec::new() };
             return false;
         }
         self.say_missing_fonts(&v);
@@ -185,7 +185,11 @@ impl BimApp {
         let kind = TABS[d.tab].0;
         if let Some(row) = d.row() {
             if reload && self.reload_link(kind, &row, None) {
-                self.status = crate::Status { text: tf("Reloaded {}.", &[row["name"].as_str().unwrap_or_default()]), error: false };
+                self.status = crate::Status {
+                    text: tf("Reloaded {}.", &[row["name"].as_str().unwrap_or_default()]),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
             if unload {
                 self.run("unload", json!({"id": row["ids"][0]}));

@@ -96,7 +96,13 @@ impl BimApp {
                             }
                             set = Some(json!({"min": lo, "max": hi}));
                         }
-                        None => self.status = crate::Status { text: crate::lang::tf("`{}` is not a length", &[typed.trim()]), error: true },
+                        None => {
+                            self.status = crate::Status {
+                                text: crate::lang::tf("`{}` is not a length", &[typed.trim()]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();

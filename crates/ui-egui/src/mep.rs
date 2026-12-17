@@ -176,11 +176,16 @@ impl BimApp {
         let (boards, devices): (Vec<_>, Vec<_>) =
             self.selection.iter().copied().partition(|id| bimcraft_core::electrical::board(m, *id).is_some());
         let [board] = boards[..] else {
-            self.status = Status { text: t("Select one distribution board and the devices on its circuit.").into(), error: true };
+            self.status = Status {
+                text: t("Select one distribution board and the devices on its circuit.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         if devices.is_empty() {
-            self.status = Status { text: t("Select the devices of the circuit along with its board.").into(), error: true };
+            self.status =
+                Status { text: t("Select the devices of the circuit along with its board.").into(), error: true, folders: Vec::new() };
             return;
         }
         if let Some(made) = self.run("circuit", serde_json::json!({"panel": board, "devices": devices})) {

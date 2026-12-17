@@ -272,7 +272,7 @@ impl BimApp {
                 _ => String::new(),
             };
             self.tool = Tool::Modify;
-            self.status = crate::Status { text: tf("Coordinates acquired from {}.", &[&name]), error: false };
+            self.status = crate::Status { text: tf("Coordinates acquired from {}.", &[&name]), error: false, folders: Vec::new() };
         }
     }
 }
