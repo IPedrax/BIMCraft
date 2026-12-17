@@ -196,7 +196,10 @@ cast on the ground, whatever the class; for a beam the most steel (of all the ba
 `stirrup_spacing_max`) and least ratio (`stirrup_ratio_sqrt_fck` sqrt(fck) / fyk of b s); for a column the least bar, the bar to the side, the
 fewest bars, the least and most steel, the spacing along a face where the code has it, the stirrups' least diameter and their spacing (in
 diameters of the thickest bar, or the thinnest with `stirrup_spacing_thinnest`); for a floor the thickest bar where the code has it and the
-spacing. For every host, the detailing rules, in one shape for both codes (#836): the least clear distance between bars side by side
+spacing; for a footing and a strip footing the least diameter of the main bars (`footing`, a strip footing's are the bars across it; EN
+1992-1-1 9.8.2.1), their anchorage from the soil's pressure (9.8.2.2) said in `not_checked`, and where a document over the code has a mesh
+of its own (`footing_net`, Romania's NP 112-2014 II.6.1.1 (3) a, which II.7.6 (3) a sends a strip footing's bars across to), its least
+diameter, the least and most distance between the bars' centres and the ends turned up by d, or as far as the top cover lets them reach. For every host, the detailing rules, in one shape for both codes (#836): the least clear distance between bars side by side
 (`spacing`: max(`mm`, `bars` φ, `aggregate` dg + `plus`), the aggregate's term only with `aggregate`, and `spacing's dg term (no aggregate)` in `not_checked` without it); a bar run past a
 beam's end or a column's base is anchored there (`bond` and `anchorage`: fbd = surface factor × bond position × diameter factor × fctd,
 lb,rqd = φ / 4 · fyd / fbd, lbd = α1 lb,rqd and at least `tension_min`, α1 = `bent` for a bend or a hook with cd over `bent_cover` φ),

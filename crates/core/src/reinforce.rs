@@ -624,7 +624,7 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
             let (bottom, top) = m.column_span(host);
             let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let said = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
+            let said = check.map(|n| n.footing(top - bottom, &x.cover, &f, &bars)).unwrap_or_default();
             (bars, said)
         }
         Element::StripFooting(_) => {
@@ -654,7 +654,8 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
             let lift = north && crate::runs::met(m, id, &geom);
             let ends = Meets { meet: [reach(false), reach(true)], width: g.width, rings };
             let bars = strip(&g.frame, g.length, (g.width, g.depth), &ends, lift, &x, a)?;
-            (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
+            let said = check.map(|n| n.strip(g.depth, &x.cover, &g.frame, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
