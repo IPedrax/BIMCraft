@@ -38,7 +38,8 @@ pub fn subdivide(s: &mut Session, p: &Value) -> Result<Value, String> {
     }
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
-        None => s.model.default_type("toposolid").map(str::to_string).unwrap_or_else(|| host.type_name.clone()),
+        // Its toposolid's, as Revit's Sub-Divide starts with.
+        None => host.type_name.clone(),
     };
     let offset = num(c, p, "offset")?.unwrap_or(0.0);
     let name = match string(c, p, "name")? {
