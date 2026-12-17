@@ -33,6 +33,7 @@ macro_rules! icon_names {
 icon_names! {
     Modify,
     Wall,
+    CurtainWall,
     WallSweep,
     SweepHorizontal,
     SweepVertical,
@@ -327,6 +328,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 17.0), (14.0, 7.0)]);
                 g.line(&[(15.0, 17.0), (19.0, 7.0)]);
             }
+        }
+        Icon::CurtainWall => {
+            g.closed(&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0)]);
+            g.line(&[(9.0, 5.0), (9.0, 19.0)]);
+            g.line(&[(15.0, 5.0), (15.0, 19.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
         }
         Icon::Door => {
             // A plan-view opening between two short wall sections. The leaf
