@@ -1,6 +1,8 @@
 //! P1 and T11 in 3D: the project's work plane drawn into the 3D view's picture, hidden by what stands in front of it and seen
 //! on a face it lies on; and in a family's {3D}, what is selected and what is under the pointer drawn in the project's
 //! selection and hover colours.
+mod clipped;
+
 use super::family_views::{editor, view};
 use super::preview_visibility::Pictures;
 use super::*;
@@ -42,7 +44,11 @@ fn nest_box(h: &mut Harness<BimApp>, dir: &std::path::Path) {
 
 /// [`nest_box`] in a window that draws.
 fn cabinet(dir: &std::path::Path) -> Harness<'static, BimApp> {
-    let mut h = app(CABINET);
+    cabinet_in_profile(dir, crate::style::Profile::Rev)
+}
+
+pub(super) fn cabinet_in_profile(dir: &std::path::Path, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+    let mut h = harness(CABINET, 0.25, profile);
     h.set_size(vec2(1600., 1000.));
     h.state_mut().edit_family("Cabinet");
     h.run();
@@ -82,7 +88,7 @@ fn blue(c: Color32) -> i32 {
 }
 
 /// The top's front, the plinth's and the nested box's.
-const TOP: [f64; 3] = [0.0, -200.0, 750.0];
+pub(super) const TOP: [f64; 3] = [0.0, -200.0, 750.0];
 const PLINTH: [f64; 3] = [0.0, -200.0, 150.0];
 const NESTED: [f64; 3] = [0.0, -100.0, 500.0];
 
@@ -135,6 +141,84 @@ fn the_pointer_over_a_form_or_a_nested_instance_lights_it_and_a_click_selects_it
     let f = ed.draft_family().unwrap();
     let (x, y, _) = cam.project(NESTED);
     assert_eq!(bimcraft_core::family::views::part_at_3d(&f, &ed.values(), &cam, (x, y)), Some(Part::Nested(0)));
+}
+
+#[test]
+fn tab_in_family_3d_highlights_then_selects_the_box_behind_the_top() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, pictures) = cabinet_kept(dir.path());
+    let save = |h: &Harness<BimApp>, name: &str| {
+        if let Some(folder) = std::env::var_os("BIMCRAFT_S2_DUMP") {
+            let folder = std::path::Path::new(&folder);
+            std::fs::create_dir_all(folder).unwrap();
+            let frame = kept(h, &pictures, "family-preview");
+            let image = image::RgbaImage::from_fn(frame.width() as u32, frame.height() as u32, |x, y| {
+                image::Rgba(frame[(x as usize, y as usize)].to_array())
+            });
+            image.save(folder.join(format!("s2-3d-{name}.png"))).unwrap();
+        }
+    };
+    let (top, at) = in_3d(&h, &pictures, TOP);
+    let box_colour = in_3d(&h, &pictures, NESTED).0;
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).views.stack, [Picked::Form(1), Picked::Nested(0)]);
+    assert!(blue(in_3d(&h, &pictures, TOP).0) > blue(top) + 20, "the pointer first lights the cabinet top");
+    save(&h, "top");
+    key(&mut h, Key::Tab);
+    assert_eq!(editor(&h).views.stack_at, 1);
+    assert!(blue(in_3d(&h, &pictures, NESTED).0) > blue(box_colour) + 20, "Tab lights the box behind the top");
+    assert_eq!(in_3d(&h, &pictures, TOP).0, top, "the top returns to its ordinary colour");
+    save(&h, "nested");
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selected_nested(), Some(0), "the click takes the highlighted box");
+}
+
+#[test]
+fn a_double_click_on_the_tab_highlighted_nested_instance_leaves_the_cabinet_sketch_closed() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app_at(CABINET, 0.05);
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Cabinet");
+    h.run();
+    nest_box(&mut h, dir.path());
+    let at = editor(&h).drawn_3d().unwrap().screen(h.state().view_rect, TOP);
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).views.stack, [Picked::Form(1), Picked::Nested(0)]);
+    key(&mut h, Key::Tab);
+    assert_eq!(editor(&h).lit(), Some(Picked::Nested(0)));
+    super::double_click_at(&mut h, at);
+    assert!(editor(&h).sketch.is_none(), "double-clicking the highlighted box opened the cabinet top sketch");
+    assert_eq!(editor(&h).selected_nested(), Some(0));
+}
+
+#[test]
+fn family_3d_skips_a_nested_part_hidden_by_the_view_category() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, pictures) = cabinet_kept(dir.path());
+    let (_, at) = in_3d(&h, &pictures, NESTED);
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).lit(), Some(Picked::Nested(0)), "the box is under the pointer before hiding furniture");
+
+    let ed = ed_mut(&mut h);
+    ed.views.kept.hide_category(None, "furniture", true);
+    h.run();
+    let ed = editor(&h);
+    let scene = ed.scene3d.as_ref().unwrap();
+    let nested = scene.part.iter().find(|(_, p)| **p == Part::Nested(0)).unwrap().0;
+    assert!(!bimcraft_core::graphics::Look::of_3d(&scene.model).shows(*nested), "the scratch view hides this component");
+    let drawn = ed.drawn_3d().unwrap();
+    let at = drawn.screen(h.state().view_rect, NESTED);
+    h.hover_at(at);
+    h.run();
+    assert!(editor(&h).views.stack.is_empty(), "hidden components cannot be hovered or reached with Tab");
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selected_nested(), None);
 }
 
 #[test]

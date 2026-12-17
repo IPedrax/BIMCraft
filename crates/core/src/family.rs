@@ -3189,24 +3189,35 @@ impl Family {
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
     ) -> Result<Vec<Piece>, String> {
+        Ok(self.build_indexed(kernel, values, read, cuts)?.into_iter().map(|(_, piece)| piece).collect())
+    }
+
+    /// The built solids and the form index that owns each one.
+    fn build_indexed<'a>(
+        &'a self,
+        kernel: &impl FormKernel,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+    ) -> Result<Vec<(usize, Piece)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
         for (i, form) in self.forms.iter().enumerate() {
             let Some(solid) = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
             if !form.void {
-                solids.push(solid);
+                solids.push((i, solid));
             } else if form.cuts().forms() {
                 voids.push((i, solids.len(), kernel.cutter(solid)));
             }
         }
         // Each void cuts only the solids that precede it. A host-only void never enters this list.
         for (i, before, void) in &voids {
-            for solid in &mut solids[..*before] {
+            for (_, solid) in &mut solids[..*before] {
                 kernel.cut(solid, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
             }
         }
-        Ok(solids.into_iter().map(Into::into).filter(|p: &Piece| !p.tris.is_empty()).collect())
+        Ok(solids.into_iter().map(|(i, solid)| (i, solid.into())).filter(|(_, p): &(usize, Piece)| !p.tris.is_empty()).collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`

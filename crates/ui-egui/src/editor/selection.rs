@@ -154,10 +154,43 @@ impl FamilyEditor {
         }
     }
 
-    /// What each thing selected is called, as the Project Browser and Properties name it, with its id and its GUID.
-    fn named(&self) -> Vec<(String, Id, Guid)> {
-        let family = self.parts();
-        let name = |p: Picked| match p {
+    /// The family selection tools share this predicate between plans, elevations and {3D}.
+    pub(super) fn free_selection(&self) -> bool {
+        let v = &self.views;
+        self.adaptive.is_none()
+            && self.sketch.is_none()
+            && self.placing.is_none()
+            && self.writing.is_none()
+            && v.symbol.is_none()
+            && v.measuring.is_none()
+            && v.drawing.is_none()
+            && v.picking.is_none()
+            && v.pivoting.is_none()
+            && v.dimensioning.is_none()
+            && v.aligning.is_none()
+            && v.witnessing.is_none()
+            && v.modify.is_none()
+            && v.pasting.is_none()
+            && v.drag.is_none()
+            && v.end_drag.is_none()
+            && v.edge_drag.is_none()
+            && v.grip.is_none()
+            && v.moving.is_none()
+            && v.drag3d.is_none()
+            && v.param_drag.is_none()
+    }
+
+    pub(crate) fn lit(&self) -> Option<Picked> {
+        self.views.stack.get(self.views.stack_at).copied()
+    }
+
+    pub(crate) fn lit_name(&self) -> Option<String> {
+        if self.views.chain_active { None } else { self.lit().map(|p| self.name_of(p)) }
+    }
+
+    /// The name the Project Browser and Properties use for the element.
+    fn name_of(&self, p: Picked) -> String {
+        match p {
             Picked::Form(i) => format!("{}. {}", i + 1, self.forms.get(i).map(FormText::describe).unwrap_or_default()),
             Picked::Plane(g) => match self.planes.iter().find(|q| q.guid == g) {
                 Some(q) if !q.name.trim().is_empty() => t(&q.name).to_string(),
@@ -170,8 +203,12 @@ impl FamilyEditor {
             Picked::Nested(i) => {
                 self.nested_instances.get(i).map(|n| format!("{}. {} : {}", i + 1, n.family, n.type_name)).unwrap_or_default()
             }
-        };
-        self.selection.items().iter().filter_map(|p| select::names(&family, *p)).map(|n| (name(n.picked), n.id, n.guid)).collect()
+        }
+    }
+
+    fn named(&self) -> Vec<(String, Id, Guid)> {
+        let family = self.parts();
+        self.selection.items().iter().filter_map(|p| select::names(&family, *p)).map(|n| (self.name_of(n.picked), n.id, n.guid)).collect()
     }
 
     /// IDs of Selection: what names each thing selected; nothing with nothing selected.

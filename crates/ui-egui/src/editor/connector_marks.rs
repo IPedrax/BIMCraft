@@ -52,15 +52,20 @@ impl FamilyEditor {
     }
 }
 
+fn within_reach<'a>(marks: &'a [Mark], project: Project<'a>, at: Pos2) -> impl Iterator<Item = (usize, f32)> + 'a {
+    marks.iter().rev().filter_map(move |m| project(m.at).map(|p| (m.index, p.distance(at)))).filter(|(_, d)| *d <= REACH)
+}
+
 /// The connector a click at `at` picks: the nearest symbol within [`REACH`], the last drawn first where two lie together.
 pub(crate) fn pick(marks: &[Mark], project: Project, at: Pos2) -> Option<usize> {
-    marks
-        .iter()
-        .rev()
-        .filter_map(|m| project(m.at).map(|p| (m.index, p.distance(at))))
-        .filter(|(_, d)| *d <= REACH)
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(i, _)| i)
+    within_reach(marks, project, at).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
+}
+
+/// All connector symbols in reach, nearest first, keeping reverse drawing order for ties.
+pub(crate) fn pick_all(marks: &[Mark], project: Project, at: Pos2) -> Vec<usize> {
+    let mut hits: Vec<_> = within_reach(marks, project, at).collect();
+    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    hits.into_iter().map(|(i, _)| i).collect()
 }
 
 /// The way `m` faces on screen, a unit vector from its middle `c`; none where it has no direction or faces the eye.
