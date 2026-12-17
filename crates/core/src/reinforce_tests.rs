@@ -1779,3 +1779,42 @@ fn at_a_t_the_bars_of_the_strip_that_ends_run_across_the_one_it_ends_on_which_is
     arm_strip(&mut s, alone);
     assert_eq!(reach_of(&on(&s, alone, "longitudinal"), 1), (10050.0, 12950.0));
 }
+
+/// The height of the bars along `host`: all at one.
+fn layer_z(s: &Session, host: u64) -> f64 {
+    let bars = on(s, host, "longitudinal");
+    let (lo, hi) = reach_of(&bars, 2);
+    assert!((hi - lo).abs() < 1e-9, "one layer: {bars:?}");
+    lo
+}
+
+/// Where two strip footings meet, the bars along the one that runs more nearly north lie a bar higher, on the other's, so the two
+/// never cut through each other: whichever is armed first, and at a corner, a T and a T the other way round alike. A strip that
+/// meets none keeps its bars on the ones across it.
+#[test]
+fn where_strip_footings_meet_the_bars_along_the_one_running_north_lie_on_the_others() {
+    for first_b in [false, true] {
+        let mut s = Session::new();
+        let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+        let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+        for host in if first_b { [b, a] } else { [a, b] } {
+            arm_strip(&mut s, host);
+        }
+        // A's on its bars across: 50 + 12 + 5 over its bottom at -300; B's 10 higher, still under its top cover.
+        assert!(near(&json!(layer_z(&s, a)), -233.0) && near(&json!(layer_z(&s, b)), -223.0), "{} {}", layer_z(&s, a), layer_z(&s, b));
+    }
+    // A T: the stem running north lies on the strip it ends on; the other way round, the strip it ends on is the one lifted.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let north = strip_from(&mut s, [20000.0, 0.0], [20000.0, 6000.0]);
+    let east = strip_from(&mut s, [20000.0, 3000.0], [24000.0, 3000.0]);
+    let alone = strip_from(&mut s, [40000.0, 0.0], [40000.0, 3000.0]);
+    for host in [through, stem, north, east, alone] {
+        arm_strip(&mut s, host);
+    }
+    let z = |h| layer_z(&s, h);
+    assert!(near(&json!(z(through)), -233.0) && near(&json!(z(stem)), -223.0));
+    assert!(near(&json!(z(east)), -233.0) && near(&json!(z(north)), -223.0));
+    assert!(near(&json!(z(alone)), -233.0));
+}

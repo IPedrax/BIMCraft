@@ -451,6 +451,31 @@ pub(crate) fn meeting(m: &Model, id: Id, at_end: bool, g: &Geom) -> Vec<(f64, P2
     out
 }
 
+/// Whether another run of run `id`'s category meets it anywhere, joining as [`meeting`] has it: at one of its ends, or ending
+/// on its body (the run it ends on, at a T).
+pub(crate) fn met(m: &Model, id: Id, g: &Geom) -> bool {
+    if !meeting(m, id, false, g).is_empty() || !meeting(m, id, true, g).is_empty() {
+        return true;
+    }
+    let Some(e) = m.elements.get(id) else { return false };
+    if !e.run().is_some_and(|r| r.join) || !joinable(g) {
+        return false;
+    }
+    let (category, (lo, hi)) = (e.category(), g.z_span());
+    let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+    let grow = g.width / 2.0 + TOL;
+    let index = crate::walls::RunsNear::new(m);
+    index.runs_near_box([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)], grow, lo, hi).into_iter().any(|other| {
+        let Some(o) = m.elements.get(other).filter(|_| other != id) else { return false };
+        let (Some(oe), Some(og)) = (o.run(), m.run_geom(o)) else { return false };
+        oe.join
+            && o.category() == category
+            && joinable(&og)
+            && overlapped((lo, hi), og.z_span())
+            && [og.a, og.b].iter().any(|p| lying_on(g, P2(p[0], p[1])).is_some())
+    })
+}
+
 /// Run `id`'s cap at its start (or with `at_end`, at its end): the corners closing it from its face on the
 /// clockwise side of the way it leaves the node round to the other, exactly as a wall's [`walls::cap`] closes
 /// its own — faces crossing near the node (no farther than the widest arm is wide: past that the end goes

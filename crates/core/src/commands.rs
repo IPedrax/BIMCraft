@@ -1096,7 +1096,8 @@ pub static ALL: &[Command] = &[
          Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). \
          Strip footing: `transverse` {diameter, spacing} across it on the bottom cover, spaced along it, with `hook` mm turned up at their ends, and \
          `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends; where another strip footing \
-         meets an end (a corner, or a T where it ends on one), its bars along it run on across the other to a cover short of its far face and its bars across stop at its near face. Floor: `bottom` and \
+         meets an end (a corner, or a T where it ends on one), its bars along it run on across the other to a cover short of its far face and its bars across stop at its near face; \
+         where strips meet, the bars along the one running more nearly north lie a bar higher, on the other's. Floor: `bottom` and \
          `top` {x?, y?: {diameter, spacing}, hook?} (bars along east and north; `hook`, a leg turned up from a bottom mesh and down from a top one), \
          stopping a cover short of its outline and its openings; a sloped floor's bars follow its top, the cover square to it. \
          The bars are `rebar` elements of the host, each on a `layer`; reinforcing again replaces the ones it made and leaves \

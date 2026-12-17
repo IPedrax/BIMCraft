@@ -640,7 +640,12 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
                     if sine.abs() < MIN_SINE { most } else { most.max(w / 2.0 / sine.abs()) }
                 })
             };
-            let bars = strip(&g.frame, g.length, (g.width, g.depth), [reach(false), reach(true)], &x, a)?;
+            // Where strips meet, the bars along the one running more nearly north lie on the other's, a bar higher, so the two
+            // never cut through each other, whichever is armed first. Due north-east or south-east, the north-east one.
+            let (ax, ay) = (g.frame.a[0], g.frame.a[1]);
+            let north = ay.abs() > ax.abs() + EPS_DIR || ((ay.abs() - ax.abs()).abs() <= EPS_DIR && ax * ay > 0.0);
+            let lift = north && crate::runs::met(m, id, &geom);
+            let bars = strip(&g.frame, g.length, (g.width, g.depth), [reach(false), reach(true)], lift, &x, a)?;
             (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
         }
         Element::Floor(fl) => {
@@ -1088,7 +1093,10 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
 /// footing meets an end, `meet` mm of it along this one (at its start, at its end): there the bars along it run on across the
 /// other to a cover short of its far face, and the bars across it stop at its near face, so the two strips' bars along them
 /// mesh where they cross, and no bars across are laid there twice.
-fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+///
+/// With `lift`, the bars along it lie a bar higher, on the ones along the strip it meets, which are taken to be alike.
+#[allow(clippy::too_many_arguments)]
+fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], lift: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
     let across = a.take::<Pitch>("transverse")?;
     let along = a.take::<Pitch>("longitudinal")?;
     let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
@@ -1132,9 +1140,10 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), meet: [f64; 2], x: &Common, mu
     }
     if let Some(p) = along {
         let (dia, places) = layer_at(-half + p.diameter / 2.0, half - p.diameter / 2.0, &p, x.clearance, "longitudinal")?;
-        let c = level + dia / 2.0;
+        let c = level + dia / 2.0 + if lift { dia } else { 0.0 };
         if c + dia / 2.0 > top + TOL {
-            return Err(format!("reinforce: the longitudinal bars don't fit under the top cover of a strip footing {h} mm thick"));
+            let raised = if lift { ", a bar higher where it meets another strip footing," } else { "" };
+            return Err(format!("reinforce: the longitudinal bars{raised} don't fit under the top cover of a strip footing {h} mm thick"));
         }
         for q in places {
             let past = |m: f64| if m > 0.0 { m - cv.sides } else { -cv.sides };
@@ -1320,6 +1329,8 @@ fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// Under this sine of the angle between two strip footings that meet, they run on nearly in line: the bars of one lap with the
 /// other's rather than cross it, and its end is left square.
 const MIN_SINE: f64 = 0.1;
+/// How near two components of a strip footing's way in plan count as equal, for which of two meeting strips runs more nearly north.
+const EPS_DIR: f64 = 1e-9;
 
 /// The kinds of host a preset is for.
 pub const KINDS: [&str; 5] = ["beam", "column", "footing", "strip_footing", "floor"];
