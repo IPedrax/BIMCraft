@@ -281,6 +281,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
+/// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
+/// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
+/// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
+/// a dimension referencing a model line because the reference accepts no unknown keys. Existing families
+/// without model lines need no migration for this feature.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -7150,6 +7155,50 @@ impl Model {
         Some(P2(p[0], p[1]))
     }
 
+    /// Component `c`'s model lines (FE-15) in its own axes, mirrored if it is, every one with its Visibility Settings and
+    /// subcategory key: kept with its shape's pieces ([`crate::derived::Derived::model_lines`]), so a plan drawn again, a
+    /// scene and a section find them without solving its family again.
+    pub(crate) fn component_local_model_lines(&self, c: &Component) -> Arc<Vec<crate::family::ModelLinePart>> {
+        let Some(f) = self.families.get(&c.family).filter(|f| !f.model_lines.is_empty()) else { return Arc::default() };
+        self.derived.model_lines(&self.families, &self.shape_key(c), || {
+            let Ok(values) = f.values(&c.type_name, &c.params) else { return Vec::new() };
+            let flip = |p: [f64; 3]| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
+            f.model_line_parts(&values).into_iter().map(|(ends, vis, sub)| (ends.map(flip), vis, sub)).collect()
+        })
+    }
+
+    /// Component `c`'s model lines (FE-15) in the model, at `detail` in a plan (`plan`) if it says: its family's for its
+    /// values, mirrored if it is ([`Model::component_local_model_lines`]), then placed as its family's axes are
+    /// ([`Model::component_placement`]).
+    pub fn component_model_lines(
+        &self,
+        c: &Component,
+        detail: Option<crate::graphics::Detail>,
+        plan: bool,
+    ) -> Vec<crate::family::TaggedModelLine> {
+        let local = self.component_local_model_lines(c);
+        if local.is_empty() {
+            return Vec::new();
+        }
+        let placed = self.component_placement(c);
+        local
+            .iter()
+            .filter(|(_, vis, _)| crate::family::model_line_shown(*vis, detail, plan))
+            .map(|(ends, _, sub)| (ends.map(|p| placed.place(p)), *sub))
+            .collect()
+    }
+
+    /// Component `c`'s model lines (FE-15) placed in the model, every one, with its Visibility Settings and subcategory key:
+    /// what a section, an elevation and a 3D view draw, asking the settings by the way they look.
+    pub fn component_model_line_parts(&self, c: &Component) -> Vec<crate::family::ModelLinePart> {
+        let local = self.component_local_model_lines(c);
+        if local.is_empty() {
+            return Vec::new();
+        }
+        let placed = self.component_placement(c);
+        local.iter().map(|(ends, vis, sub)| (ends.map(|p| placed.place(p)), *vis, *sub)).collect()
+    }
+
     /// The lines dimensions measure to on component `c` in plan, as Revit's dimension a family instance: its family's
     /// reference planes that stand upright and are a reference (Strong, Weak, or one of the named sides and middles; not Not
     /// a Reference), each where it stands for the component's values ([`crate::family::Family::flexed`]), mirrored if it is,
@@ -8984,6 +9033,39 @@ impl Model {
             P2(p[0], p[1])
         };
         marks.iter().map(|(k, sub, color)| (k.map(place), *sub, *color)).collect()
+    }
+
+    /// The model lines (FE-15) a door's or window's family draws in a plan at `detail`, in the model where it stands (flipped
+    /// and placed as its marks are; a plan draws those its range reaches), each with the subcategory key it is drawn in.
+    pub fn opening_model_lines(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::TaggedModelLine> {
+        self.opening_model_line_parts(e)
+            .into_iter()
+            .filter(|(_, vis, _)| vis.is_none_or(|v| v.at(detail) && v.plan && !v.only_when_cut))
+            .map(|(ends, _, sub)| (ends, sub))
+            .collect()
+    }
+
+    /// A wall-hosted family's resolved lines in world coordinates, including its slant, flips and insertion origin.
+    pub(crate) fn opening_model_line_parts(&self, e: &Element) -> Vec<crate::family::ModelLinePart> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+        let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
+        if f.model_lines.is_empty() {
+            return Vec::new();
+        }
+        let Some(thickness) = self.wall(o.host).map(|w| self.thickness(w)) else { return Vec::new() };
+        let Some(placed) = self.opening_placement(o) else { return Vec::new() };
+        // Kept as a component's are, by what its family's values are made of: its type, its own values and its wall's thickness.
+        let key = (
+            o.family.clone().unwrap_or_default(),
+            o.type_name.clone(),
+            false,
+            format!("opening {thickness:?} {}", serde_json::to_string(&o.params).unwrap_or_default()),
+        );
+        let local = self.derived.model_lines(&self.families, &key, || {
+            f.values_in(&o.type_name, &o.params, thickness).map(|values| f.model_line_parts(&values)).unwrap_or_default()
+        });
+        let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
+        local.iter().map(|(ends, vis, sub)| (ends.map(|p| placed.place([fx * p[0], fy * p[1], p[2]])), *vis, *sub)).collect()
     }
 
     /// The level an element stands on: a door's or window's is its wall's, a tag's its door's or

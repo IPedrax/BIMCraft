@@ -57,6 +57,7 @@ impl Scene {
     /// This scene with `made`'s elements' triangles in place of theirs, and every element of `after` that isn't any more taken
     /// out.
     fn spliced(&self, after: &Model, mut made: HashMap<Id, Vec<Tri>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        let strokes = self.strokes_spliced(after, &made);
         let mut skins = self.skins.clone();
         for own in made.values() {
             skins_for(after, &mut skins, own);
@@ -126,12 +127,34 @@ impl Scene {
             levels,
             boxes: super::scope_boxes(after),
             scans,
+            strokes,
             placements: out.placements,
             shapes,
             shape_keys: keys,
             spans: out.spans,
             table,
         })
+    }
+
+    /// The model lines of `after`: those of the elements made again (`made`) made again too, every other's kept, in the
+    /// elements' order as [`super::strokes_of`] has them.
+    fn strokes_spliced(&self, after: &Model, made: &HashMap<Id, Vec<Tri>>) -> Vec<super::Stroke> {
+        let mut kept: HashMap<Id, Vec<super::Stroke>> = HashMap::new();
+        for st in &self.strokes {
+            kept.entry(st.owner).or_default().push(st.clone());
+        }
+        if kept.is_empty() && after.families.values().all(|f| f.model_lines.is_empty()) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (id, e) in after.elements.iter() {
+            if made.contains_key(id) {
+                super::strokes_of_element(after, *id, e, &mut out);
+            } else if let Some(own) = kept.remove(id) {
+                out.extend(own);
+            }
+        }
+        out
     }
 
     /// Where element `id`'s triangles are.
@@ -532,6 +555,7 @@ mod tests {
         assert!(a.smooth == b.smooth, "{what}: smooth normals");
         assert_eq!(a.spans, b.spans, "{what}: spans");
         assert_eq!((&a.masses, &a.levels), (&b.masses, &b.levels), "{what}: masses and levels");
+        assert_eq!(a.strokes, b.strokes, "{what}: model lines");
         let (mut there, mut back) = (HashMap::new(), HashMap::new());
         for (k, (p, q)) in a.planes.iter().zip(&b.planes).enumerate() {
             assert_eq!(*there.entry(*p).or_insert(*q), *q, "{what}: triangle {k}'s plane is another's");

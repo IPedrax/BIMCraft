@@ -306,6 +306,12 @@ impl HasPart for crate::family::RefLine {
     }
 }
 
+impl HasPart for crate::family::ModelLine {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
 impl HasPart for crate::family::FamilyDimension {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -1088,6 +1094,7 @@ impl Model {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
             add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
@@ -1444,7 +1451,8 @@ impl Model {
             f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
+            // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
+            f.model_lines.iter_mut().for_each(|x| x.id = 0);
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
             f.lines.iter_mut().for_each(|x| x.id = 0);
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -2089,6 +2097,8 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+    let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
+    f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
     let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
@@ -2103,9 +2113,10 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
-    // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+    // A dimension follows its form, sketch line or model line when a copy gets another GUID.
     let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
     parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);
     }
