@@ -527,8 +527,41 @@ what the edit removed isn't picked or boxed from it. Another project's model sti
 the view's scene go. The wait above is left for a view fitted afresh and for the upload of the new mesh.
 `an_edit_keeps_the_scene_before_drawn_turned_and_picked_until_its_own_is_made`,
 `an_element_an_edit_removed_is_not_picked_from_the_scene_before` and `another_project_waits_for_its_own_scene` hold it. What an
-edit costs the worker is still the whole mesh, pick hierarchy and upload: the next step draws an edit's elements as a patch
-over the mesh kept, so an edit shows in time with what it touched.
+edit cost the worker the whole mesh, pick hierarchy and upload: [the patch](#an-edit-drawn-as-a-patch-2026-12-17) draws an
+edit's elements over the mesh kept, so an edit shows in time with what it touched.
+
+## An edit drawn as a patch (2026-12-17)
+
+On the card an edit is now a patch over the mesh it holds, never the whole mesh made, picked and sent up again:
+
+- **The scene's patch** (`view3d/patch.rs`, `Scene::patch`): the triangles of only the elements an edit made again, made as
+  `Scene::update` makes them (`made_again`), numbered by a plane table over the scene's (`PlaneTable::over`, `assign_over`),
+  which adds to it without copying it, so each triangle gets the number a copy of the whole would give it. An edit
+  `made_again` makes whole (the library, more than a quarter of the elements) is no patch.
+- **The patch's mesh** (`view3d/gpu/patch.rs`, `Mesh::patch`, `Patched`): its own triangles from the base mesh's origin,
+  its owners numbered on from the base's, its textures by the base's. Picks go through both as through one mesh holding the
+  base's triangles without what the patch made again and the patch's (`Mesh::nearest_except`, `seen_found`). A wireframe, or
+  a texture the base lacks, is made whole.
+- **On the card** (`gpu.rs`, `Gpu::set_patch`, `gpu.wgsl`): the patch is drawn in the base's passes, the base's owners the
+  patch made again hidden by their owner row (`shows = -1`).
+- **The 3D view** (`orbit.rs`): an edit on the card asks the worker for a patch over the scene and mesh kept
+  (`patch_scene`), which then stand for the model now; edits after it are patches over the same base. Once editing pauses
+  for 1.5 s (`COMPACT`) the scene is made whole on the worker, and its mesh is sent up beside the one drawn
+  (`Gpu::preload`), which is drawn with its patch until then: the view never waits for an upload after an edit. The processor
+  draws the scene brought up to date, as before.
+
+| Annotated tower, M4 Pro, release | 30 storeys | 100 storeys |
+|---|---:|---:|
+| Before: scene, card mesh, pick hierarchy, snaps, upload | about 1.5 s | about 5 s |
+| A wall moved (199 elements made again): the scene's patch | 0.07 s | 0.25 s |
+| Its mesh and pick hierarchy | 0.002 s | 0.002 s |
+| Sent up and a 1280 x 800 frame drawn and read back | 0.10 s | 0.23 s |
+| A wall's height (263 elements made again), all told | 0.11 s | 0.27 s |
+
+What the patch still costs with the model's size is finding what an edit made again (`made_again`).
+`patch_tests.rs` (the scene's and the mesh's), `gpu/patch_tests.rs` (the picture against the mesh made whole),
+`an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses` and
+`a_mesh_preloaded_beside_the_one_drawn_is_drawn_at_once_and_the_one_drawn_until_then` hold it.
 
 ## Streaming a model bigger than memory (2026-11-14)
 
@@ -626,7 +659,7 @@ card's vertices (3.4 GB) included where its memory is the machine's.
 - [x] 4. The same for runs
 - [x] 5. Draw what the view can see
 - [x] 6. A frame never waits for all of it
-- [x] 7. An edit changes only what it changed (the scene; the mesh, pick hierarchy and upload are still made whole, faster)
+- [x] 7. An edit changes only what it changed (the scene; on the card, a patch over the mesh, made whole once editing pauses)
 - [x] 8. What only the processor draws now
   - [x] A section box
   - [x] Hidden line
