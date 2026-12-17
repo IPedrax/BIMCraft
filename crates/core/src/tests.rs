@@ -245,6 +245,31 @@ fn a_point_knows_how_far_it_stands_from_the_nearest_wall_centre_line_or_grid_eac
     );
 }
 
+/// A selected wall's temporary dimensions are found on every frame, so the lines they measure to come from the lookup (the
+/// walls banded by height, the grids), not from every element of a tower: on each level, the straight walls its plan cuts,
+/// whatever level they stand on, and the grids.
+#[test]
+fn the_lines_temporary_dimensions_measure_to_are_the_walls_a_plan_cuts_and_the_grids_from_the_lookup() {
+    let mut s = Session::new();
+    // Walls 100002 (south, running east) to 100005 on Level 1, up to Level 2 at 3000.
+    house(&mut s);
+    let wall = |s: &mut Session, params: Value| run(s, "wall", params)["ids"][0].as_u64().unwrap();
+    let upper = wall(&mut s, json!({"points": [[0, 2000], [8000, 2000]], "level": "Level 2"}));
+    let tall = wall(&mut s, json!({"points": [[0, 4000], [8000, 4000]], "height": 5000}));
+    let _ = s.model.lookup();
+    assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+    let reach = |s: &Session, id: u64| s.model.wall_clearances(id).map(|c| c.map(|c| (c.distance, s.model.elements.id(c.to.id).unwrap())));
+    // Level 1's plan cuts the house and the tall wall, not the wall standing on Level 2.
+    assert_eq!(reach(&s, 100002), [Some((4000.0, tall)), None]);
+    // Level 2's plan cuts the tall wall from below, not the house's walls, which stop at its floor.
+    assert_eq!(reach(&s, upper), [Some((2000.0, tall)), None]);
+    // A grid is on every level's plan.
+    let g = run(&mut s, "grid", json!({"start": [-500, 1000], "end": [8500, 1000]}))["id"].as_u64().unwrap();
+    let _ = s.model.lookup();
+    assert_eq!(reach(&s, 100002)[0], Some((1000.0, g)));
+    assert_eq!(reach(&s, upper)[1], Some((1000.0, g)));
+}
+
 #[test]
 fn a_straight_wall_knows_how_far_the_nearest_parallel_wall_or_grid_stands_on_each_side() {
     let mut s = Session::new();
