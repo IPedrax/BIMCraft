@@ -4249,8 +4249,6 @@ struct Projected {
 }
 
 impl Scene {
-    /// The box each of `ids` takes in the scene, from its triangles: another person's selection, outlined in a Co-Work session's
-    /// 3D view. An element the scene doesn't draw has none.
     /// The box round every triangle of the scene: what the 3D view draws its work plane over, without making the model's solids
     /// again ([`Model::model_box`]). None for a scene of nothing.
     pub fn bounds(&self) -> Option<(P3, P3)> {
@@ -4266,20 +4264,16 @@ impl Scene {
         self.spans.iter().map(|s| s.id)
     }
 
+    /// The box each of `ids` takes in the scene, round its triangles: what moves in the Move tool's 3D preview, another person's
+    /// selection outlined in a Co-Work session's 3D view. An element the scene doesn't draw has none. Read from each element's
+    /// span, which holds that box: the preview asks on every frame, and a tower's scene has millions of triangles to walk.
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
-        let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
-        if ids.is_empty() {
-            return out;
-        }
-        for t in self.tris.iter().filter(|t| ids.contains(&t.owner)) {
-            let (lo, hi) = out.entry(t.owner).or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
-            for p in &t.p {
-                for i in 0..3 {
-                    (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
-                }
-            }
-        }
-        out
+        ids.iter()
+            .filter_map(|id| {
+                let span = self.spans.get(self.spans.binary_search_by_key(id, |s| s.id).ok()?)?;
+                (!span.at.is_empty()).then_some((*id, (span.bounds[0], span.bounds[1])))
+            })
+            .collect()
     }
 
     pub fn new(m: &Model) -> Scene {

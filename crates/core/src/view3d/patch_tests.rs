@@ -216,3 +216,39 @@ fn a_library_edit_is_the_whole_scene_no_edit_is_an_empty_patch_and_a_cancelled_o
     s.execute("material", &json!({"name": "Timber", "color": [200, 40, 40]})).unwrap();
     assert!(matches!(base.patch(&first, &s.model, &|| false), Patched::Whole), "the library: the whole scene");
 }
+
+/// The box round each of `ids`' triangles, found from the triangles themselves.
+fn boxed_by_triangles(scene: &Scene, ids: &std::collections::HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
+    let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
+    for t in scene.tris.iter().filter(|t| ids.contains(&t.owner)) {
+        let (lo, hi) = out.entry(t.owner).or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
+        for p in &t.p {
+            for i in 0..3 {
+                (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
+            }
+        }
+    }
+    out
+}
+
+/// The Move tool's 3D preview asks a scene for the boxes of what moves on every frame, and a tower's scene holds millions of
+/// triangles: the boxes come from each element's span, which must be the box round its triangles in a scene made whole, one
+/// brought up to date and an edit's patch alike, and none for what the scene doesn't draw.
+#[test]
+fn each_span_boxes_its_elements_triangles_in_every_scene() {
+    for (what, mut s) in [("house", house()), ("framed", framed()), ("tower", tower())] {
+        let first = s.model.clone();
+        let base = Scene::new(&first);
+        let walls = of(&s, "wall");
+        assert!(walls.iter().any(|w| s.execute("move", &json!({"ids": [w], "by": [0, 250]})).is_ok()), "{what}: a wall moved");
+        let full = base.update(&first, &s.model);
+        let Patched::Some(patch) = base.patch(&first, &s.model, &|| false) else { panic!("{what}: a patch") };
+        let all: std::collections::HashSet<Id> = s.model.elements.keys().copied().chain([999_999]).collect();
+        for (scene, of) in [(&base, "made whole"), (&full, "brought up to date"), (&patch.scene, "the patch")] {
+            let boxes = scene.boxes(&all);
+            assert!(!boxes.is_empty(), "{what}, {of}: something boxed");
+            assert_eq!(boxes, boxed_by_triangles(scene, &all), "{what}, {of}");
+            assert!(!boxes.contains_key(&999_999), "{what}, {of}: nothing the scene doesn't draw");
+        }
+    }
+}
