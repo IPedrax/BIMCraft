@@ -178,6 +178,95 @@ fn a_sweep_shows_in_the_3d_views_picture() {
 }
 
 #[test]
+fn a_door_or_window_stops_a_sweep_at_its_jambs_and_one_over_it_runs_on() {
+    use crate::model::Element;
+    let (mut s, ids) = room();
+    let door = run(&mut s, "door", json!({"wall": ids[0], "offset": 2000}))["id"].as_u64().unwrap();
+    let hole = {
+        let m = &s.model;
+        let (Some(e @ (Element::Door(o) | Element::Window(o))), Some(w)) = (m.elements.get(door), m.wall(ids[0])) else {
+            panic!("no door")
+        };
+        crate::walls::hole(m, w, e, o).unwrap()
+    };
+    assert!(hole.s0 > 500.0 && hole.s1 < 3500.0 && hole.top < 2900.0, "{} {} {}", hole.s0, hole.s1, hole.top);
+    // At the floor: two pieces, one each side, each stopping square at a jamb.
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 0}));
+    let pieces = crate::walls::sweeps::built(&s.model, ids[0], None);
+    assert_eq!(pieces.len(), 2);
+    let t = face(&s.model, ids[0]);
+    let all: Vec<[P3; 3]> = pieces.iter().flat_map(|b| b.tris.iter().copied()).collect();
+    assert!(!all.iter().flatten().any(|p| p[1] > hole.s0 + 1e-6 && p[1] < hole.s1 - 1e-6), "nothing across the door");
+    for y in [hole.s0, hole.s1] {
+        assert!(has(&all, [-t - 100.0, y, 0.0]) && has(&all, [-t, y, 200.0]), "a square end at {y}");
+    }
+    let volume_of: f64 = pieces.iter().map(|b| volume(&b.tris)).sum();
+    let length = 4000.0 + 2.0 * t - (hole.s1 - hole.s0);
+    assert!((volume_of - 100.0 * 200.0 * length).abs() < 1.0, "{volume_of} against {}", 100.0 * 200.0 * length);
+    // Over the door: one piece, the door under it.
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 2900}));
+    assert_eq!(crate::walls::sweeps::built(&s.model, ids[0], None).len(), 3);
+    // The plan sees the two pieces at the floor and not the door's width.
+    let view = crate::render::View { angle: 0.0, scale: 0.2, cx: 0.0, cy: 2000.0, width: 1600, height: 1200 };
+    let d = crate::render::draw(&s.model, s.model.levels()[0].0, view);
+    use crate::geom::P2;
+    assert!(drawn_at(&d, ids[0], P2(-t - 100.0, (hole.s0 / 2.0).max(300.0))).is_some());
+    assert!(drawn_at(&d, ids[0], P2(-t - 100.0, (hole.s0 + hole.s1) / 2.0)).is_none(), "nothing seen across the door");
+}
+
+#[test]
+fn a_free_end_returns_into_the_wall_mitred_on_itself_and_stays_within_its_end() {
+    let mut s = Session::new();
+    band(&mut s);
+    // One wall on its own, west to east: its exterior is north (left of its way), its sweep's run east to west.
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    // What the tool shows before the click is what the click makes.
+    assert_eq!(crate::walls::sweeps::profiles(&s.model), [("Band".to_string(), vec!["Large".to_string(), "Small".to_string()])]);
+    let ghost = crate::walls::sweeps::WallSweep {
+        profile: "Band".into(),
+        type_name: "Small".into(),
+        face: crate::walls::sweeps::SweepFace::Exterior,
+        height: 1000.0,
+        offset: 0.0,
+        flip: false,
+        material: String::new(),
+        returns: Default::default(),
+    };
+    let shown = volume(&crate::walls::sweeps::preview(&s.model, w, &ghost));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000, "returns": true}));
+    assert!((shown - volume(&sweeps(&s.model, w).concat())).abs() < 1.0, "{shown}");
+    let t = face(&s.model, w);
+    let all: Vec<[P3; 3]> = crate::walls::sweeps::built(&s.model, w, None).into_iter().flat_map(|b| b.tris).collect();
+    // A 90° return takes what the square end held, turned: the run stops short by the profile's depth, mitred, and a wedge
+    // of the profile turned against the wall fills to the end. A band's volume is the same; its corners are not.
+    let (area, depth) = (100.0 * 200.0, 100.0);
+    assert!((volume(&all) - area * 5000.0).abs() < 1.0, "{}", volume(&all));
+    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 3, "the run and a wedge at each end");
+    // Within the wall's ends, its outer corner at each end mitred back to the face.
+    assert!(all.iter().flatten().all(|p| p[0] >= -1e-6 && p[0] <= 5000.0 + 1e-6), "past an end");
+    for x in [0.0, 5000.0] {
+        assert!(has(&all, [x, t, 1000.0]) && has(&all, [x, t + 100.0, 1200.0]), "the return at {x}");
+    }
+    // The run stops short by the profile's depth, where the mitre starts at the face.
+    assert!(has(&all, [100.0, t, 1000.0]) && has(&all, [4900.0, t, 1000.0]));
+    // Modify Returns: back to square at the start (the wall's west end); the east end still returns.
+    run(&mut s, "wall_sweep_returns", json!({"wall": w, "sweep": 0, "start": false}));
+    let all: Vec<[P3; 3]> = crate::walls::sweeps::built(&s.model, w, None).into_iter().flat_map(|b| b.tris).collect();
+    assert!(!has(&all, [100.0, t, 1000.0]) && has(&all, [0.0, t + 100.0, 1000.0]), "square at the start");
+    assert!(has(&all, [4900.0, t, 1000.0]), "returned at the end");
+    assert!((volume(&all) - area * 5000.0).abs() < 1.0);
+    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 2, "the run and a wedge at the east end");
+    // At an opening's jambs too, when asked.
+    run(&mut s, "door", json!({"wall": w, "offset": 2500}));
+    run(&mut s, "wall_sweep_returns", json!({"wall": w, "sweep": 0, "openings": true}));
+    let pieces = crate::walls::sweeps::built(&s.model, w, None);
+    assert_eq!(pieces.iter().filter(|b| volume(&b.tris) > area * depth).count(), 2, "two runs either side of the door");
+    assert_eq!(pieces.len(), 5, "and a wedge at each jamb and at the east end");
+    let e = err(&mut s, "wall_sweep_returns", json!({"wall": w, "sweep": 3, "end": true}));
+    assert!(e.contains("sweep"), "{e}");
+}
+
+#[test]
 fn a_sweep_draws_on_a_wall_another_program_drew() {
     use crate::model::{Element, ImportedPart, ImportedShape};
     let (mut s, ids) = room();

@@ -215,6 +215,8 @@ pub enum Tool {
     Wall(Vec<P2>),
     Door,
     Window,
+    /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
+    WallSweep,
     Room,
     /// Room separation lines, one a click from the point before: the last point clicked, while the chain goes on.
     RoomSeparator(Option<P2>),
@@ -1405,6 +1407,8 @@ pub struct BimApp {
     rehost: Option<rehost::Pending>,
     /// Face for this run of the Window tool, over the one the pointer's side picks.
     window_flip_facing: bool,
+    /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
+    sweep_pick: Option<(String, String)>,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -2045,6 +2049,9 @@ fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
 
 /// The ribbon's name for the Wall tool drawing a curtain wall type.
 const CURTAIN_TOOL: &str = msg!("Curtain Wall");
+/// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
+/// width to spare for it.
+const SWEEP_TOOL: &str = msg!("Wall: Sweep");
 
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
@@ -2427,6 +2434,7 @@ impl BimApp {
             door_flip_hand: false,
             rehost: None,
             window_flip_facing: false,
+            sweep_pick: None,
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -2669,6 +2677,7 @@ impl BimApp {
             Tool::PickNewHost => Some(msg!("Pick New Host")),
             Tool::Door => Some(msg!("Place Door")),
             Tool::Window => Some(msg!("Place Window")),
+            Tool::WallSweep => Some(msg!("Place Wall Sweep")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
             Tool::Level => Some(msg!("Place Level")),
@@ -5929,7 +5938,7 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if *label == CURTAIN_TOOL && !ribbon::listing() {
+                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL) && !ribbon::listing() {
                     continue;
                 }
                 // Wall and Curtain Wall are one tool, told apart by the type it draws.
@@ -6044,6 +6053,12 @@ impl BimApp {
                     CURTAIN_TOOL,
                     msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions"),
                     Tool::Wall(Vec::new()),
+                ),
+                (
+                    Icon::Wall,
+                    SWEEP_TOOL,
+                    msg!("Wall: Sweep: in a 3D view, click a wall to run a profile along it at the cursor's height"),
+                    Tool::WallSweep,
                 ),
                 (Icon::Door, "Door", msg!("Door (DR): click a wall"), Tool::Door),
                 (Icon::Window, "Window", msg!("Window (WN): click a wall"), Tool::Window),
@@ -7758,6 +7773,7 @@ impl BimApp {
                         self.attach_base = true;
                     }
                 }
+                Tool::WallSweep => self.sweep_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
@@ -8117,6 +8133,9 @@ impl BimApp {
             }
             Tool::Window => {
                 msg!("Click a wall to place the window. Space flips its face; the pointer's side sets which face is out.")
+            }
+            Tool::WallSweep => {
+                msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
