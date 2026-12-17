@@ -119,8 +119,7 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 - **Settings that are one item stay one item.** `units`, `phases`, `classification`, `georeference` and the like conflict
   as a whole. An entry name holding `/` can meet another it is not (`materials/A` and `materials/A/B`): a false conflict,
   never a missed one.
-- **Borrows have no expiry yet.** A borrow lasts until it is released; leases that expire belong to the folder step,
-  which must not trust each client's clock.
+- **In-memory borrows** last until released. The shared folder also supports recovery through writer heartbeats.
 - **The full check costs a pass over the model** on every submit.
 - **No undo through Central.** Each version is a kept model; the scratch's undo step is dropped.
 - **A number, or a string of digits, in pending params that happens to equal the id of an element the pending work made**
@@ -132,19 +131,40 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 
 ## Two modes
 
-A project is in one mode at a time, chosen from Co-Work:
+Choose **Collaborate → Co-Work** (shortcut **CW**) in the desktop. A window uses one mode at a time.
 
-- **Host-server:** live, as Co-Work is today, and later a BIMCraft with no window that only hosts a model.
-- **Central model:** each person or agent has a local copy, borrows what they edit, and syncs when they choose, offline
-  included. It adds to live Co-Work and does not replace it.
+- **Live session** hosts the project or joins another person's session by code. Everyone sees changes as they happen.
+- **Central model** opens a private working copy on a shared filesystem. Each window has its own writer ID,
+  even when two people enter the same name. The first edit to an existing element borrows it.
 
-The desktop does not offer central mode to people until borrowing is in.
+### Working with a central model in the desktop
+
+1. Close family documents and finish any sketch or group edit. Enter your name and choose a trusted shared
+   folder with **Browse…** or enter its full path. Avoid folders replicated by cloud sync.
+2. **Create Central** publishes a snapshot of the current project, including unsaved edits, in a new or
+   empty folder. The original project file stays as it was. **Open Central** opens an existing folder.
+   Save any changes to the current project before opening another one.
+3. Edit as usual. Another person's borrow can block an edit, including a change to a dependent element.
+   A batch or script succeeds as a unit and counts as one Undo step. Only unpublished steps can be undone.
+   Redo is unavailable. Save or undo pending changes before switching the phase or design option used for edits.
+4. **Save** (Ctrl+S) submits pending commands, adopts the accepted model and gives back borrowed elements.
+   With no pending edits, Save refreshes the copy. A rejected submission keeps your work in the window.
+   If a write is uncertain, retry Save in this window. If publishing succeeded but release failed,
+   Save retries the release without sending the edits again.
+5. Use **CW** to see the folder, writer name, base version and number of unpublished steps.
+   **Leave Central** keeps an independent copy in the window. If asked, choose **Save** to publish your
+   edits or **Don't Save** to discard them. After leaving, save the copy to a file or open another project.
+
+Local autosave protects the working model like an untitled project. A recovered snapshot opens as a
+standalone copy and has no central writer or pending command log. Desktop control clients, the assistant
+and Python add-ins have read-only access while attached. Run shared scripts from **Manage → Run Script**.
+A paste in a separate command needs the clipboard text. A script can also copy and paste in one operation.
 
 ## Central folder
 
 The core can persist one authority in an existing directory. Call `Folder::create_at` once with a model, then
 `Folder::open_at` from each process. Use `refresh` to poll and `submit_in` to publish a batch. There is no server,
-network client or watcher. The CLI offers the share probe and headless MCP sessions. Desktop editing is a later step.
+network client or watcher. The CLI offers the share probe and headless MCP sessions.
 
 Give write access only to trusted people and agents, and keep backups of the entire directory. Any writer can edit
 or delete history, use another author's name, or publish a result inconsistent with its commands. The digests
@@ -233,6 +253,39 @@ timestamp or user-specified expiry interval is needed.
 An interrupted or sleeping writer may lose a lease. Its next refresh records which grants were broken, available
 through `take_breaks`. Its pending edits still have their original base. An overlapping edit accepted in the
 meantime causes a conflict, including when a replacement writer has already given the element back.
+
+### Automatic borrowing for a person
+
+Use `central::BorrowingReplica::create_at(path, author, model)` to initialize a folder and join it with
+the same writer, or `open_at(path, author)` to join an existing folder. Each copy has its own writer ID.
+Use `replica()` to read the working model and pending lines, and `folder()` for the last observed head and grants.
+The ordinary `Replica` used by MCP still edits optimistically.
+
+A command (`run`) or a whole `script` runs once in a local transaction. Before keeping the result the copy asks
+for all existing elements that changed, including deletions, replaced GUIDs and changes to dependent elements.
+For example, if someone holds a door, deleting its wall fails before the wall disappears from the working copy.
+The refusal leaves the previous pending lines, results, model, phase, option and clipboard intact. A read, a no-op,
+a settings-only change or work on a locally created element needs no grant. Settings still use the ordinary
+conflict check at sync.
+
+A first borrow needs access to the folder. The folder checks for overlapping commits since the copy's base,
+including after a lost publication race. A grant advances the log. The copy keeps the version of the model
+it actually saw. Further edits covered by its known grants can continue locally during an outage. Those edits
+remain provisional. Poll `refresh()` for broken grants and check `folder().heartbeat_health()` for renewal failures.
+Polling leaves pending edits on their original base. Use `reborrow()` to request their grants again.
+
+- `undo_pending()` drops one line and retains grants. It checks any edits that become active again before
+  adopting the result. `release(guids)` returns clean grants. An empty selection means all grants, so any
+  outstanding change to an existing element blocks that request.
+- `sync()` replays the batch on the latest head. Every existing element changed by that replay must still
+  belong to the writer, including a new dependent element that the local copy never saw. A rejection keeps the
+  pending work. If publication is uncertain, retry `sync()` on the same copy before editing or releasing.
+- On acceptance the copy adopts the committed model and clears pending work. `Synced::accepted` records
+  the commit. `Synced::release` separately reports the result of returning this writer's grants. If only
+  that step failed, retry `release(&[])` without resending the edits.
+- `discard()` drops pending work, takes the latest observed model and releases the grants. A release failure
+  leaves the edits discarded. If a first borrow had an uncertain outcome, release resolves that log entry
+  before reporting success. Retry any uncertain release with the same selection on the same copy.
 
 ### Working through MCP
 
@@ -324,8 +377,8 @@ A race during the version-100 checkpoint tests replay with a hidden snapshot or 
 
 ## Follow-ups
 
-1. **Borrowing for people** in the desktop: borrow on first edit, release on sync or by hand, leases on a level, a workset
-   or a list of GUIDs for agents' long jobs.
+1. **Desktop central mode.** Add dedicated sync, reload and relinquish actions, conflict resolution and
+   ownership indicators. Larger lease scopes such as a level or a workset remain open for long jobs.
 2. **`bimcraft-server`:** Co-Work's host with no window (#710) running this authority, rather than a second stack. It
    still needs saving, user access and administration without a window, and a change to the rule that Co-Work never uses
    a server.

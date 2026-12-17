@@ -104,6 +104,9 @@ pub enum Live {
 /// The Co-Work dialog, while it is open.
 #[derive(Default)]
 pub struct Dialog {
+    pub(crate) central: bool,
+    pub(crate) folder: String,
+    pub(crate) opening: Option<crate::central::Opening>,
     pub(crate) code: String,
     pub(crate) address: String,
     /// The hosts that answered last, and the asking under way.
@@ -143,7 +146,7 @@ impl BimApp {
     /// Collaborate > Co-Work (CW).
     pub(crate) fn open_cowork(&mut self) {
         if self.cowork_dialog.is_none() {
-            self.cowork_dialog = Some(Dialog::default());
+            self.cowork_dialog = Some(Dialog { central: self.central.is_some(), ..Dialog::default() });
         }
     }
 
@@ -495,7 +498,10 @@ impl BimApp {
         let text = match &self.cowork {
             Some(Live::Host(h)) => tf("Co-Work: hosting, {} in", &[&h.people().len().to_string()]),
             Some(Live::Guest(j)) => tf("Co-Work: {}'s session", &[j.host()]),
-            None => return,
+            None => match &self.central {
+                Some(project) => project.title(),
+                None => return,
+            },
         };
         ui.separator();
         let button = egui::Button::new(RichText::new(text).size(12.0).color(pal().accent)).frame(false).min_size(egui::vec2(0.0, 25.0));
@@ -530,7 +536,7 @@ impl BimApp {
         match &self.cowork {
             Some(Live::Host(_)) => format!("{} · ", t("Co-Work")),
             Some(Live::Guest(j)) => format!("{} · ", tf("{}'s Co-Work", &[j.host()])),
-            None => String::new(),
+            None => self.central.as_ref().map_or_else(String::new, |c| format!("{} · ", c.title())),
         }
     }
 
@@ -540,6 +546,9 @@ impl BimApp {
 
     /// Hosts the window's project, as Settings > Co-Work says.
     fn start_hosting(&mut self, ctx: &Context) -> Result<(), String> {
+        if self.central.is_some() {
+            return Err(t("Leave Central before starting a live session.").to_string());
+        }
         let p = &self.cowork_prefs;
         let ip: IpAddr = p.addr.parse().map_err(|_| tf("{} is no address to listen on", &[&p.addr]))?;
         let name = if p.name.trim().is_empty() { t("Host").to_string() } else { p.name.trim().to_string() };
@@ -572,6 +581,10 @@ impl BimApp {
 
     /// Joins as the dialog says, on a thread, whatever is in the window: a session that moved replaces its copy with the new host's.
     fn join_now(&mut self, d: &mut Dialog, ctx: &Context) {
+        if self.central.is_some() {
+            d.error = Some(t("Leave Central before starting a live session.").to_string());
+            return;
+        }
         let code = match Code::parse(&d.code) {
             Ok(c) => c,
             Err(e) => return d.error = Some(e),
@@ -604,6 +617,9 @@ impl BimApp {
     /// The Co-Work dialog: host this project or join another's, and, in a session, who is in it.
     pub(crate) fn cowork_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.cowork_dialog.take() else { return };
+        if self.poll_central(&mut d) {
+            return;
+        }
         // What the network said since the last pass.
         if let Some(found) = d.looking.as_ref().and_then(|r| r.try_recv().ok()) {
             (d.found, d.looking) = (found, None);
@@ -622,7 +638,7 @@ impl BimApp {
                 Err(e) => d.error = Some(e),
             }
         }
-        if self.cowork.is_none() && d.looking.is_none() && d.looked.is_none_or(|at| at.elapsed() > LOOK_EVERY) {
+        if !d.central && self.cowork.is_none() && d.looking.is_none() && d.looked.is_none_or(|at| at.elapsed() > LOOK_EVERY) {
             let (tx, rx) = channel();
             let wake = ctx.clone();
             let targets =
@@ -638,12 +654,26 @@ impl BimApp {
         }
         let (mut close, mut start, mut join, mut end, mut ask) = (false, false, false, false, false);
         let (mut kick, mut make_host) = (None, None);
+        let mut leave_central = false;
         if let Some(digits) = d.digits.as_ref().and_then(|r| r.try_recv().ok()) {
             d.shown = Some(digits);
         }
         let r = Modal::new(UiId::new("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
+                if self.cowork.is_none() && self.central.is_none() && d.joining.is_none() && d.opening.is_none() {
+                    let before = d.central;
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut d.central, false, t("Live session"));
+                        ui.selectable_value(&mut d.central, true, t("Central model"));
+                    });
+                    if d.central != before {
+                        d.error = None;
+                    }
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+                }
                 match &mut self.cowork {
                     Some(Live::Host(h)) => {
                         ui.label(t("You host this project. Others join with this code; on another network they need this machine's address and port too."));
@@ -694,6 +724,7 @@ impl BimApp {
                         ui.add_space(6.0);
                         ui.label(tf("In it: {} and {}", &[j.host(), &j.people().join(", ")]));
                     }
+                    None if d.central => self.central_body(ui, &mut d),
                     None => {
                         ui.heading(t("Host this project"));
                         ui.label(t("Others on this network find it; on another, they join with this machine's address and port."));
@@ -741,9 +772,10 @@ impl BimApp {
                     match &self.cowork {
                         Some(Live::Host(_)) => end = ui.button(t("End Session")).clicked(),
                         Some(Live::Guest(_)) => end = ui.button(t("Leave")).clicked(),
+                        None if d.central => leave_central = self.central_actions(ui, &mut d),
                         None => {}
                     }
-                    close = ui.button(t("Close")).clicked();
+                    close = ui.add_enabled(d.opening.is_none(), egui::Button::new(t("Close"))).clicked();
                 });
             });
         });
@@ -779,7 +811,9 @@ impl BimApp {
                 None => {}
             }
         }
-        if !(close || r.should_close()) {
+        if leave_central {
+            self.guard(crate::Pending::LeaveCentral, ctx);
+        } else if d.opening.is_some() || !(close || r.should_close()) {
             self.cowork_dialog = Some(d);
         }
     }

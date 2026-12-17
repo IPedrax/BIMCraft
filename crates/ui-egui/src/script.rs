@@ -99,9 +99,9 @@ impl BimApp {
     /// command done in order and never taken back. What it did, or why not, in the status box; whether it replaced the project,
     /// so the window starts its views and autosave over on the new one.
     pub(crate) fn run_script_text(&mut self, text: &str) -> Result<(String, bool), String> {
-        // A guest's script runs on the host and may not touch its files: the old path says so before anything runs.
-        if matches!(self.cowork, Some(crate::cowork::Live::Guest(_))) {
-            let dry = self.session.script_dry_run(text)?;
+        // Both shared modes run a script as one undo step. Preview against the writer's folder when attached.
+        if self.central.is_some() || self.guest() {
+            let dry = self.preview_shared_script(text)?;
             let lines = self.exec_script(text)?.len();
             let done = tf("Ran {} lines as one undo step. {}", &[&lines.to_string(), &summary(&dry)]);
             self.status = Status { text: done.clone(), error: false };
@@ -117,6 +117,14 @@ impl BimApp {
         let done = run_said(&report);
         self.status = Status { text: done.clone(), error: false };
         Ok((done, report.replaced))
+    }
+
+    fn preview_shared_script(&mut self, text: &str) -> Result<Value, String> {
+        self.made_in();
+        match &mut self.central {
+            Some(project) => project.preview(&self.session, text),
+            None => self.session.script_dry_run(text),
+        }
     }
 
     pub(crate) fn run_script_window(&mut self, ctx: &Context) {
@@ -171,9 +179,9 @@ impl BimApp {
         });
         if try_it {
             let text = d.text.clone();
-            let guest = matches!(self.cowork, Some(crate::cowork::Live::Guest(_)));
-            let said = if guest {
-                match self.session.script_dry_run(&text) {
+            let shared = self.central.is_some() || matches!(self.cowork, Some(crate::cowork::Live::Guest(_)));
+            let said = if shared {
+                match self.preview_shared_script(&text) {
                     Ok(dry) => (summary(&dry), false),
                     Err(e) => (e, true),
                 }

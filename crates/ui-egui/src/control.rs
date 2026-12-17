@@ -505,6 +505,9 @@ impl BimApp {
             }
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
+            } else if self.central.is_some() {
+                self.made_in();
+                crate::central::inspect(&mut self.session, &request)
             } else if matches!(&request, Request::Lifecycle { action: Lifecycle::Open, file: Some(file), .. } if crate::revit::is_revit(file))
             {
                 self.open_lifecycle_revit(&request)
