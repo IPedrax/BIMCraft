@@ -187,7 +187,10 @@ impl Modal {
             d.insert_temp(shown_id, frame);
             last
         });
-        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame);
+        // No dialog window on the window's first frame: the font atlas has not reached the card yet, and a dialog's window
+        // applies its share of the atlas before the main window's frame does — egui-wgpu panics on a partial atlas update
+        // for a texture not yet made. Measured there, it opens on the frame after.
+        let fresh = last.is_none_or(|last| last != frame && last.wrapping_add(1) != frame) || frame == 0;
         if fresh {
             let open = Rect::from_min_size(Pos2::ZERO, vec2(width, room.y));
             let layer = egui::LayerId::new(Order::Background, self.id.with("measure"));

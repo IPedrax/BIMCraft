@@ -3006,6 +3006,20 @@ impl BimApp {
         self.show_with_parent(ui, None);
     }
 
+    /// The fonts, the look and the fonts with the hanzi and the Hangul, set before the window's first frame.
+    ///
+    /// Set inside a frame, the fonts make egui build a new atlas at the next pass: a pass egui discards (a grid being
+    /// laid out anew, say) restarts in the same frame. The dialog's viewport, run in the discarded pass, has already sent
+    /// its atlas out — and it is painted over the new one, so every glyph is drawn from the old atlas for good.
+    pub fn prepare(&mut self, ctx: &Context) {
+        if self.styled {
+            return;
+        }
+        style::apply(ctx);
+        lang::use_cjk_font(ctx, self.font_finder);
+        self.styled = true;
+    }
+
     /// The whole window, parented to the frame it is drawn in: a file dialog is opened over it.
     fn show_with_parent(&mut self, ui: &mut Ui, frame: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
@@ -3032,13 +3046,13 @@ impl BimApp {
             canvas_colour: self.canvas_colour,
             text_colour: self.text_colour,
         };
+        // The fonts with the hanzi and the Hangul go behind the window's own whatever language it speaks: content — a floor's
+        // name from a Korean file — is not the interface's. Chinese needs its glyphs, which the system may not have: then the
+        // window stays in English and says why. Added before the look is put on, so the fonts are set once, together.
+        let hanzi = lang::use_cjk_font(&ctx, self.font_finder);
         style::follow(&ctx, look);
         ribbon::tool_rules(self.tools_hidden.clone(), self.scale, self.editing_tools);
         ribbon::panel_rules(self.panels_hidden.clone(), self.panel_groups());
-        // The fonts with the hanzi and the Hangul go behind the window's own whatever language it speaks: content — a floor's
-        // name from a Korean file — is not the interface's. Chinese needs its glyphs, which the system may not have: then the
-        // window stays in English and says why.
-        let hanzi = lang::use_cjk_font(&ctx, self.font_finder);
         if self.lang.is_chinese() && !hanzi {
             self.lang = Lang::English;
             self.status = updates::failed(t(lang::NO_CHINESE_FONT).to_string());

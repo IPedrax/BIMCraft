@@ -418,6 +418,8 @@ impl Up {
     /// The window is up, drawn on `drawn_on`: the log says so, and the app's background work starts. The update check runs on a
     /// thread of its own: it never delays the start.
     fn window_up(self, app: &mut BimApp, ctx: &eframe::egui::Context, drawn_on: &str) {
+        // The fonts before the first frame: set in a frame they'd rebuild the atlas after a discarded pass, and the stale atlas of a dialog's pass would be painted over it.
+        app.prepare(ctx);
         app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), ctx);
         if let Some(project) = self.failed_project {
             app.inspect_recovery(project);

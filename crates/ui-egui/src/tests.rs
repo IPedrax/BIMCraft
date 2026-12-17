@@ -8771,3 +8771,71 @@ fn the_3d_memory_note_in_three_looks() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
     }
 }
+
+/// The window with a glyph our own faces haven't got — the arrow the assistant's answers are full of. The system's CJK font behind
+/// ours has one, and drawing it must not disturb the letters around it: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes what it draws.
+#[test]
+fn a_glyph_from_the_fallback_font_leaves_the_rest_of_the_text_alone() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    // The window's own look: Revit's profile, with the ribbon across the top (`harness` does the same for the Rev tests).
+    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let mut h = Harness::builder()
+        .with_size([1452.0, 861.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The real system fonts, as a window has them: `assume_cjk_font` only says one exists.
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    // The assistant open, with the line whose arrow and check mark come from the fallback.
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback.png")).unwrap();
+}
+
+/// The same window at one pixel to the point, to compare against the Retina one: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes it too.
+#[test]
+fn a_glyph_from_the_fallback_font_at_one_pixel_to_the_point() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder().with_size([1280.0, 800.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback-1x.png")).unwrap();
+}
+#[test]
+fn the_window_at_a_retina_scale() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RETINA_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The window's own font path: the system's CJK fonts put behind ours (`assume_cjk_font` only says one exists, which is why a
+    // test has never seen what a machine with real ones draws).
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
+}
