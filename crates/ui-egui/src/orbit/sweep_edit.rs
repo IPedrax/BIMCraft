@@ -41,15 +41,38 @@ pub(crate) struct Grip {
     out: P2,
     /// Its offset from the wall's end now, mm.
     offset: f64,
+    /// The wall's length, and the other end's offset from the wall's other end.
+    length: f64,
+    other: f64,
 }
 
+/// How close, mm, a dragged end may come to the other before the two would be one point (1/16"), which is refused.
+const NEAREST: f64 = 1.6;
+
 impl Grip {
-    /// The offset the end would have with the pointer at `q` (on the plane of the sweep's origin): moved along the wall, out
-    /// lengthening it, never past the wall's end; whole millimetres.
+    /// Where the end would be with the pointer at `q` (on the plane of the sweep's origin), as an offset from its own wall
+    /// end: moved along the wall, out lengthening it, never past either of the wall's ends; whole millimetres. Past the other
+    /// end it may go, as in Revit: the sweep then runs between the two.
     pub(super) fn offset_to(&self, q: P3) -> f64 {
         let moved = (q[0] - self.at[0]) * self.out.0 + (q[1] - self.at[1]) * self.out.1;
-        let to = (self.offset - moved).max(0.0).round();
+        let to = (self.offset - moved).clamp(0.0, self.length.max(0.0)).round();
         if to.is_finite() { to } else { self.offset }
+    }
+
+    /// Both offsets the sweep would have with this end dragged to `to`, by their keys: this end's and the other's. Dragged
+    /// past the other end, the two swap sides and the sweep runs between them. None where the two would be one point.
+    pub(super) fn offsets(&self, to: f64) -> Option<[(&'static str, f64); 2]> {
+        let other_key = if self.key == "start_offset" { "end_offset" } else { "start_offset" };
+        // The other end, as an offset from this end's wall end.
+        let far = self.length - self.other;
+        if (to - far).abs() < NEAREST {
+            return None;
+        }
+        Some(if to < far {
+            [(self.key, to), (other_key, self.other)]
+        } else {
+            [(self.key, far.round()), (other_key, (self.length - to).max(0.0).round())]
+        })
     }
 
     /// Where the end would stand at offset `to`.
@@ -58,26 +81,28 @@ impl Grip {
         [self.at[0] + self.out.0 * by, self.at[1] + self.out.1 * by, self.at[2]]
     }
 
-    /// What `wall_sweep_extent` is given to leave the end at offset `to`.
-    pub(super) fn command(&self, to: f64) -> Value {
-        json!({"wall": self.wall, "sweep": self.sweep, self.key: to})
+    /// What `wall_sweep_extent` is given to leave the end at offset `to`: none where it would meet the other end.
+    pub(super) fn command(&self, to: f64) -> Option<Value> {
+        let [(k0, v0), (k1, v1)] = self.offsets(to)?;
+        Some(json!({"wall": self.wall, "sweep": self.sweep, k0: v0, k1: v1}))
     }
 }
 
 /// The grips of sweep `sel` (its wall and index): its ends at the wall's start and end. None for no sweep, or a vertical one.
 pub(super) fn grips(m: &Model, sel: Option<(Id, usize)>) -> Vec<Grip> {
     let Some((wall, sweep)) = sel else { return Vec::new() };
-    let Some(s) = m.wall(wall).and_then(|w| w.sweeps.get(sweep)) else { return Vec::new() };
+    let Some((w, s)) = m.wall(wall).and_then(|w| Some((w, w.sweeps.get(sweep)?))) else { return Vec::new() };
+    let length = w.start.dist(w.end);
     sweep_ends::ends(m, wall)
         .into_iter()
         .filter(|e| e.sweep == sweep)
         .filter_map(|e| {
-            let (key, offset) = match e.kind {
-                EndKind::Start => ("start_offset", s.start_offset),
-                EndKind::End => ("end_offset", s.end_offset),
+            let (key, offset, other) = match e.kind {
+                EndKind::Start => ("start_offset", s.start_offset, s.end_offset),
+                EndKind::End => ("end_offset", s.end_offset, s.start_offset),
                 EndKind::Jamb => return None,
             };
-            Some(Grip { wall, sweep, key, at: e.at, out: e.out, offset })
+            Some(Grip { wall, sweep, key, at: e.at, out: e.out, offset, length, other })
         })
         .collect()
 }
@@ -190,8 +215,8 @@ impl BimApp {
         }
         let ReturnOptions { returned, angle } = self.sweep_return;
         let mut p = json!({"wall": wall, "sweep": sweep, end_key(end.kind): returned});
-        // The engine turns returns square; another angle is asked for only where one is set.
-        if returned && (angle - 90.0).abs() > 1e-9 {
+        // A return at the angle shown, 90 too: an end returned at another before turns square again.
+        if returned {
             p["angle"] = json!(angle);
         }
         self.run("wall_sweep_returns", p);
@@ -260,6 +285,8 @@ impl BimApp {
         aim.params["height"] = json!(height);
         let face = if aim.params["face"] == "interior" { SweepFace::Interior } else { SweepFace::Exterior };
         let sweep = WallSweep {
+            id: 0,
+            guid: Default::default(),
             profile: aim.params["profile"].as_str().unwrap_or_default().to_string(),
             type_name: aim.params["type"].as_str().unwrap_or_default().to_string(),
             face,
@@ -286,10 +313,14 @@ impl BimApp {
         let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
         // While an end grip is dragged, the sweep as the drag would leave it.
         let mut shown = s.clone();
-        if let (Some(g), Some(to)) = (&self.orbit.sweep_edit.grip, self.orbit.sweep_edit.held) {
-            match g.key {
-                "start_offset" => shown.start_offset = to,
-                _ => shown.end_offset = to,
+        if let (Some(g), Some(to)) = (&self.orbit.sweep_edit.grip, self.orbit.sweep_edit.held)
+            && let Some(both) = g.offsets(to)
+        {
+            for (k, v) in both {
+                match k {
+                    "start_offset" => shown.start_offset = v,
+                    _ => shown.end_offset = v,
+                }
             }
         }
         for t in sweeps::preview(m, wall, &shown) {

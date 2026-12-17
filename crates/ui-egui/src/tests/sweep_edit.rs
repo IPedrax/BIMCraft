@@ -232,6 +232,46 @@ fn modify_returns_sends_the_angle_typed() {
 }
 
 #[test]
+fn delete_with_a_sweep_picked_takes_the_sweep_off_and_leaves_the_wall() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    key(&mut h, egui::Key::Delete);
+    let w = h.state().session.model.wall(front).cloned();
+    assert!(w.as_ref().is_some_and(|w| w.sweeps.is_empty()), "the wall stays, without its band");
+}
+
+#[test]
+fn modify_returns_at_90_turns_an_end_returned_at_another_angle_square_again() {
+    let (mut h, front, _) = swept();
+    let r = h.state_mut().session.execute("wall_sweep_returns", &json!({"wall": front, "sweep": 0, "end": true, "angle": 45}));
+    assert!(r.is_ok(), "{r:?}");
+    pick_band(&mut h, front);
+    press(&mut h, "Modify Returns");
+    assert_eq!(h.state().return_options(), (true, 90.0));
+    let q = on_band(&h, front, 7850.0);
+    let at = hover(&mut h, q);
+    click_at(&mut h, at);
+    let r = h.state().session.model.wall(front).map(|w| w.sweeps[0].returns).expect("the band");
+    assert!(r.end && r.end_angle.is_none(), "square again: {r:?}");
+}
+
+#[test]
+fn an_end_grip_dragged_past_the_other_end_goes_past_it_and_the_sweep_runs_between_the_two() {
+    let (mut h, front, _) = swept();
+    let r = h.state_mut().session.execute("wall_sweep_extent", &json!({"wall": front, "sweep": 0, "end_offset": 2000}));
+    assert!(r.is_ok(), "{r:?}");
+    pick_band(&mut h, front);
+    // The band runs from the wall's start to 6000; its start dragged 7000 east, past its end.
+    let start = sweep_ends::ends(&h.state().session.model, front).into_iter().find(|e| e.kind == EndKind::Start).expect("the start end");
+    let from = h.state().screen3(start.at);
+    let to = h.state().screen3([start.at[0] + 7000.0, start.at[1], start.at[2]]);
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let s = h.state().session.model.wall(front).map(|w| w.sweeps[0].clone()).expect("the band, still there");
+    assert!((s.start_offset - 6000.0).abs() < 1.0, "from where its end was: {}", s.start_offset);
+    assert!((s.end_offset - 1000.0).abs() < 60.0, "to where the drag left it: {}", s.end_offset);
+}
+
+#[test]
 fn the_ribbons_vertical_is_the_options_bars() {
     let mut h = app(SWEPT);
     press(&mut h, "Default 3D View");
