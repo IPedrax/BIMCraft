@@ -99,6 +99,24 @@ fn the_browsers_menu_moves_a_form_down_and_up_deletes_it_and_edits_its_sketch() 
 }
 
 #[test]
+fn ctrl_u_in_family_symbol_text_keeps_its_prefix_and_backspace_still_edits() {
+    let mut h = document(Category::Generic);
+    press(&mut h, "Annotate");
+    press(&mut h, "Text");
+    let field = "Symbol Text 1";
+    type_into(&mut h, field, "styles");
+    key(&mut h, Key::Home);
+    for _ in 0..3 {
+        key(&mut h, Key::ArrowRight);
+    }
+    h.key_press_modifiers(Modifiers::CTRL, Key::U);
+    h.run();
+    assert_eq!(h.get_by_label(field).value().as_deref(), Some("styles"));
+    key(&mut h, Key::Backspace);
+    assert_eq!(h.get_by_label(field).value().as_deref(), Some("stles"));
+}
+
+#[test]
 fn annotates_detail_panel_makes_symbols_the_browser_lists_and_selects_and_deletes() {
     let mut h = document(Category::Door);
     press(&mut h, "Annotate");
