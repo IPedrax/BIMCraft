@@ -149,14 +149,26 @@ impl Family {
         nested: &Family,
         values: &BTreeMap<String, Val>,
     ) -> Result<BTreeMap<String, Val>, String> {
+        self.seeds(&inst.params, &inst.family, nested, values)
+    }
+
+    /// `params`, the values a use of nested family `family` (`nested`) sets its parameters to, worked out over the host's
+    /// `values`: a placed instance's, or a sweep's profile's ([`super::profile::ProfileUse`]).
+    pub(super) fn seeds(
+        &self,
+        params: &BTreeMap<String, Expr>,
+        family: &str,
+        nested: &Family,
+        values: &BTreeMap<String, Val>,
+    ) -> Result<BTreeMap<String, Val>, String> {
         let mut out = BTreeMap::new();
         let mut read = HashMap::new();
-        for (name, e) in &inst.params {
+        for (name, e) in params {
             let p = nested
                 .parameters
                 .iter()
                 .find(|p| p.name == *name)
-                .ok_or_else(|| format!("`{name}` isn't a parameter of nested family `{}`", inst.family))?;
+                .ok_or_else(|| format!("`{name}` isn't a parameter of nested family `{family}`"))?;
             let v = if p.kind.text() {
                 match e {
                     Expr::Formula(s) => match values.get(s.as_str()) {

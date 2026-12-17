@@ -53,6 +53,8 @@ pub fn label(c: Category) -> &'static str {
         Category::Annotation => "Generic Annotation",
         // Not offered either: a title block is a paper family too.
         Category::TitleBlock => "Title Block",
+        // Not offered either: a profile is drawn as sketch lines, which Rune's family editor doesn't edit yet.
+        Category::Profile => "Profile",
     }
 }
 

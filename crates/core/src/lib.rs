@@ -127,6 +127,8 @@ mod family_pivot_tests;
 #[cfg(test)]
 mod family_plane_tests;
 #[cfg(test)]
+mod family_profile_tests;
+#[cfg(test)]
 mod family_purge_tests;
 #[cfg(test)]
 mod family_section_tests;
@@ -395,6 +397,8 @@ pub mod view_range;
 mod view_range_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
+#[cfg(test)]
+mod wall_sweep_tests;
 #[cfg(test)]
 mod wall_top_offset_tests;
 pub mod walls;

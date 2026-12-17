@@ -1394,6 +1394,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
         Category::TitleBlock => msg!("Title Blocks"),
+        Category::Profile => msg!("Profiles"),
     })
     .to_string()
 }

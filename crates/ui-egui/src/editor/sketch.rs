@@ -1178,6 +1178,8 @@ impl FamilyEditor {
             let sweep = kind.swept().then(|| Swept {
                 profile: keep(&was.profile, 2),
                 end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
+                // A profile family's sweep keeps it: its profile isn't drawn here.
+                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&s.from), text_expr(&s.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };
