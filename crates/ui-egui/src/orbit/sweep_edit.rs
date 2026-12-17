@@ -48,6 +48,7 @@ fn end_key(kind: EndKind) -> &'static str {
 
 impl BimApp {
     /// The sweep selected: its wall and its index in the wall's sweeps.
+    #[cfg(test)]
     pub(crate) fn sweep_selected(&self) -> Option<(Id, usize)> {
         self.sweep_sel
     }
@@ -61,6 +62,7 @@ impl BimApp {
     }
 
     /// Return Options as they stand: Return (else Straight Cut), and the angle.
+    #[cfg(test)]
     pub(crate) fn return_options(&self) -> (bool, f64) {
         (self.sweep_return.returned, self.sweep_return.angle)
     }
@@ -71,11 +73,13 @@ impl BimApp {
     }
 
     /// The end Modify Returns would change, under the cutter.
+    #[cfg(test)]
     pub(crate) fn sweep_end_hot(&self) -> Option<&SweepEnd> {
         self.orbit.sweep_edit.end.as_ref()
     }
 
     /// Whether the cutter stood for the pointer in the last frame.
+    #[cfg(test)]
     pub(crate) fn cutter_shown(&self) -> bool {
         self.orbit.sweep_edit.cutter
     }
@@ -276,4 +280,74 @@ pub(crate) fn cutter(p: &egui::Painter, at: Pos2) {
     p.line_segment([heel + along * 4.0 - side * 2.0, heel + along * 10.0 - side * 2.0], Stroke::new(2.0, ink));
     // A ring round the point, so it reads on dark pictures too.
     p.circle_stroke(at, 2.0, Stroke::new(1.2, Color32::WHITE));
+}
+
+impl BimApp {
+    /// Modify | Wall Sweeps' panels while a sweep is in hand (Wall Sweep; Return Options under Modify Returns), and Place
+    /// Wall Sweep's Placement panel while Wall: Sweep is on.
+    pub(crate) fn sweep_panels(&mut self, ui: &mut Ui) {
+        if self.tool == Tool::WallSweep {
+            crate::ribbon::panel(ui, msg!("Placement"), |ui| {
+                let tip = msg!("Horizontal: the sweep runs along the wall at the cursor's height");
+                let _ = crate::big_button(ui, Icon::CurtainGridHorizontal, msg!("Horizontal"), true, tip);
+                let tip = msg!("Vertical: the sweep runs up the wall where the cursor is (not built yet)");
+                ui.add_enabled_ui(false, |ui| crate::big_button(ui, Icon::CurtainGridVertical, msg!("Vertical"), false, tip));
+                let tip = msg!(
+                    "Restart Wall Sweep: the next click starts a new sweep at the cursor's height, rather than going on at the last one's"
+                );
+                if crate::big_button(ui, Icon::Reload, msg!("Restart Wall Sweep"), false, tip).clicked() {
+                    self.sweep_lock = None;
+                }
+            });
+            return;
+        }
+        let Some((wall, sweep)) = self.sweep_in_hand() else { return };
+        crate::ribbon::panel(ui, msg!("Wall Sweep"), |ui| {
+            let tip =
+                msg!("Add/Remove Walls: click a wall to run this sweep along it at the same height, or one that has it to take it off");
+            let on = matches!(self.tool, Tool::SweepWalls { .. });
+            if crate::big_button(ui, Icon::AddToGroup, msg!("Add/Remove Walls"), on, tip).clicked() {
+                self.set_tool(Tool::SweepWalls { wall, sweep });
+                self.sweep_sel = Some((wall, sweep));
+            }
+            let tip = msg!("Modify Returns: click an end of the sweep to turn it back into the wall, or to cut it straight");
+            let on = matches!(self.tool, Tool::SweepReturns { .. });
+            if crate::big_button(ui, Icon::TrimSingle, msg!("Modify Returns"), on, tip).clicked() {
+                self.set_tool(Tool::SweepReturns { wall, sweep });
+                self.sweep_sel = Some((wall, sweep));
+            }
+        });
+        if !matches!(self.tool, Tool::SweepReturns { .. }) {
+            return;
+        }
+        crate::ribbon::panel(ui, msg!("Return Options"), |ui| {
+            ui.vertical(|ui| {
+                if ui.selectable_label(!self.sweep_return.returned, t("Straight Cut")).clicked() {
+                    self.sweep_return.returned = false;
+                }
+                if ui.selectable_label(self.sweep_return.returned, t("Return")).clicked() {
+                    self.sweep_return.returned = true;
+                }
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Angle:"));
+                    let r = ui.add_enabled(
+                        self.sweep_return.returned,
+                        egui::TextEdit::singleline(&mut self.sweep_angle_text).desired_width(64.0),
+                    );
+                    let r = r.labelled_by(l.id);
+                    if r.lost_focus() {
+                        let typed = self.sweep_angle_text.trim().trim_end_matches('°').trim();
+                        match typed.parse::<f64>() {
+                            Ok(a) if a.is_finite() && a > 0.0 && a < 180.0 => self.sweep_return.angle = a,
+                            _ => {
+                                self.status =
+                                    Status { text: t("A return's angle is more than 0° and less than 180°.").into(), error: true };
+                            }
+                        }
+                        self.sweep_angle_text = format!("{:.2}°", self.sweep_return.angle);
+                    }
+                });
+            });
+        });
+    }
 }

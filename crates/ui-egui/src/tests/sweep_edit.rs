@@ -90,7 +90,7 @@ fn modify_returns_marks_the_end_under_the_cutter_and_a_click_returns_it_or_cuts_
     assert!(w.sweeps[0].returns.start && !w.sweeps[0].returns.end, "{:?}", w.sweeps[0].returns);
     // Straight Cut takes it back.
     press(&mut h, "Straight Cut");
-    assert_eq!(h.state().return_options().0, false);
+    assert!(!h.state().return_options().0);
     let at = hover(&mut h, q);
     click_at(&mut h, at);
     let w = h.state().session.model.wall(front).cloned().expect("the wall");
