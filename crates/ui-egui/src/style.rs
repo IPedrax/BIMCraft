@@ -607,10 +607,12 @@ pub const ERROR_HEIGHT: f32 = 40.0;
 
 /// The height a dialog gives a part of it that scrolls: the window's, less the dialog's frame, what `ui` has drawn so far, and
 /// `below`, what the dialog draws under that part (its notes, its row of buttons: [`dialog_row`] is one). Never under a few rows, so
-/// a window too small for a dialog scrolls it, and its buttons stay in reach.
+/// a window too small for a dialog scrolls it, and its buttons stay in reach. The window is the main one, also for a dialog in a
+/// window of its own ([`crate::popup::room`]): that window is only as tall as the dialog, so a part sized from it came out a
+/// little shorter each frame, the window was asked for that much less, and the dialog folded up row by row.
 pub fn dialog_room(ui: &Ui, below: f32) -> f32 {
     let used = ui.cursor().top() - ui.min_rect().top();
-    (ui.ctx().content_rect().height() - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
+    (crate::popup::room(ui.ctx()).y - DIALOG_MARGIN - used - below).min(ui.available_height() - below).max(80.0)
 }
 
 /// The height of a row of buttons or fields in a dialog, with the gap above it.

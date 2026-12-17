@@ -20,6 +20,8 @@ startup, tags) is [the desktop](../../docs/areas/desktop.md).
   what it holds (at least its `min_height`, at most the window less a margin, the body scrolling past that), measured each
   frame, so it shrinks when its content does: never size it from what its area took last frame. Its content may run more than
   once a frame (egui's passes, in a window of its own too), so it borrows what it shows and never moves it out.
+  A part of it that scrolls takes its height from `style::dialog_room` or `popup::room` (the main window's room), never
+  `ctx.content_rect()`: in a window of its own that is the dialog's window, only as tall as the dialog, and it folds up a row a frame.
 - **A colour** is edited through `colour::srgb` (or `colour::srgba`), never egui's `color_edit_button_*`: its swatch opens
   the Color dialog, a dialog of its own, where egui's would drop its picker down inside the dialog the swatch stands in.
 - **A palette or a window** that docks or floats goes through `dock.rs`; settings the user keeps go in `settings.rs`

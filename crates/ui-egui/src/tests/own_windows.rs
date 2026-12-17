@@ -314,3 +314,39 @@ fn a_dialog_of_its_own_is_drawn_in_the_pass_that_is_shown_when_a_grid_comes_into
     }
     assert!(window_rect(window).height() > before + 100.0, "the window grows to the grid: {before} then {:?}", window_rect(window));
 }
+
+#[test]
+fn every_kind_of_type_properties_in_a_window_of_its_own_keeps_its_table() {
+    // A table under the dialog's head took the head for room the window had used, though the window is only as tall as
+    // the dialog: each frame it came out a row shorter, the window was asked for that much less, and the dialog folded up
+    // row by row to the last.
+    let script = format!(
+        "{BOX}\n{}\ndoor {{\"at\": [2000, 0]}}",
+        r#"family {"name": "Chair", "category": "furniture", "parameters": [{"name": "Seat", "kind": "length", "value": 450}], "types": {"Small": {}}, "forms": [{"plane": "xy", "profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 450}]}
+component {"family": "Chair", "type": "Small", "at": [2000, 2000]}
+text {"text": "Note", "at": [5000, 3000]}"#
+    );
+    for category in ["wall", "door", "component", "text"] {
+        let mut h = app(&script);
+        own_windows(&mut h);
+        let of = h.state().session.model.elements.iter().find(|(_, e)| e.category() == category).map(|(id, _)| *id).unwrap();
+        h.state_mut().selection = vec![of];
+        h.state_mut().edit_type();
+        let seen = sizes(&mut h, "Type Properties", 16);
+        let Some(first) = seen.first() else { panic!("{category}: no window of its own is called Type Properties") };
+        assert!(first.y > 450.0, "a {category}'s type opens with its table whole: {seen:?}");
+        assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "a {category}'s type keeps its size: {seen:?}");
+        SHOWN.with(|s| s.borrow_mut().clear());
+    }
+}
+
+#[test]
+fn standard_colors_in_a_window_of_its_own_keeps_its_list() {
+    // Its list was as tall as the window it stands in let it, and that window is only as tall as the dialog.
+    let mut h = app(BOX);
+    own_windows(&mut h);
+    h.state_mut().open_standard_colors();
+    let seen = sizes(&mut h, "Standard Colors", 16);
+    let Some(first) = seen.first() else { panic!("no window of its own is called Standard Colors") };
+    assert!(seen.iter().all(|s| (*s - *first).length() < 0.5), "it keeps its size: {seen:?}");
+}
