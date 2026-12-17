@@ -1,0 +1,175 @@
+//! A wall sweep picked in the 3D view, and Modify | Wall Sweeps: Add/Remove Walls, Modify Returns with its Return Options
+//! (Straight Cut or Return), the end it would change marked under the cutter; and Place Wall Sweep's Restart Wall Sweep.
+use super::*;
+use bimcraft_core::walls::sweep_ends::{self, EndKind};
+
+/// Two walls 8 m long east, 3 m apart, and a 100 by 200 profile "Band"; [`swept`] runs it 1 m up the first's south face, its
+/// interior, which the default 3D view looks at.
+const SWEPT: &str = r#"wall {"points": [[0,0],[8000,0]], "height": 3000}
+wall {"points": [[0,3000],[8000,3000]], "height": 3000}
+family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}"#;
+
+/// The app on [`SWEPT`] with the band on the first wall, in the 3D view: the app and the two walls.
+fn swept() -> (Harness<'static, BimApp>, Id, Id) {
+    let mut h = app(SWEPT);
+    let walls = ids(&h, "wall");
+    let (front, back) = (walls[0], walls[1]);
+    let r = h
+        .state_mut()
+        .session
+        .execute("wall_sweep", &json!({"walls": [front], "profile": "Band", "type": "Small", "height": 1000, "face": "interior"}));
+    assert!(r.is_ok(), "{r:?}");
+    press(&mut h, "Default 3D View");
+    (h, front, back)
+}
+
+/// A point on the band's outer face of wall `id`'s sweep, `x` along the wall.
+fn on_band(h: &Harness<BimApp>, id: Id, x: f64) -> [f64; 3] {
+    let e = sweep_ends::ends(&h.state().session.model, id);
+    let end = e.first().expect("the band's ends");
+    let face = end.at[1] + end.across.1 * 100.0;
+    [x, face, 1100.0]
+}
+
+/// Hover `q`'s point on screen for a few frames, so the picture under it is drawn.
+fn hover(h: &mut Harness<BimApp>, q: [f64; 3]) -> egui::Pos2 {
+    let at = h.state().screen3(q);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    at
+}
+
+/// Click the band in Modify: the wall is selected, and the band in it.
+fn pick_band(h: &mut Harness<BimApp>, front: Id) {
+    let q = on_band(h, front, 4000.0);
+    let at = hover(h, q);
+    click_at(h, at);
+    assert_eq!(h.state().selection, vec![front]);
+    assert_eq!(h.state().sweep_selected(), Some((front, 0)), "the band, not only the wall");
+}
+
+#[test]
+fn a_click_on_a_sweep_selects_it_and_brings_modify_wall_sweeps() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    assert_eq!(h.state().context().as_deref(), Some("Modify | Wall Sweeps"));
+    // Revit's Wall Sweep panel.
+    let _ = h.get_by_label("Add/Remove Walls");
+    let _ = h.get_by_label("Modify Returns");
+    // A click on the wall away from the band selects the wall alone.
+    let q = [2000.0, on_band(&h, front, 0.0)[1], 2500.0];
+    let at = hover(&mut h, q);
+    click_at(&mut h, at);
+    assert_eq!(h.state().sweep_selected(), None);
+    assert_eq!(h.state().context().as_deref(), Some("Modify | Walls"));
+}
+
+#[test]
+fn modify_returns_marks_the_end_under_the_cutter_and_a_click_returns_it_or_cuts_it_straight() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    press(&mut h, "Modify Returns");
+    assert!(matches!(h.state().tool, Tool::SweepReturns { wall, sweep: 0 } if wall == front));
+    // Return Options, Return on by default at 90°.
+    let _ = h.get_by_label("Straight Cut");
+    let _ = h.get_by_label("Return");
+    assert_eq!(h.state().return_options(), (true, 90.0));
+    // Near the wall's start (x 0) the start end is marked.
+    let q = on_band(&h, front, 150.0);
+    hover(&mut h, q);
+    let hot = h.state().sweep_end_hot().expect("an end under the cutter");
+    assert_eq!(hot.kind, EndKind::Start);
+    assert!(h.state().cutter_shown(), "the cutter stands for the pointer");
+    let undo = h.state().session.history().len();
+    let at = h.state().screen3(on_band(&h, front, 150.0));
+    click_at(&mut h, at);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one command");
+    let w = h.state().session.model.wall(front).cloned().expect("the wall");
+    assert!(w.sweeps[0].returns.start && !w.sweeps[0].returns.end, "{:?}", w.sweeps[0].returns);
+    // Straight Cut takes it back.
+    press(&mut h, "Straight Cut");
+    assert_eq!(h.state().return_options().0, false);
+    let at = hover(&mut h, q);
+    click_at(&mut h, at);
+    let w = h.state().session.model.wall(front).cloned().expect("the wall");
+    assert!(!w.sweeps[0].returns.start, "{:?}", w.sweeps[0].returns);
+    // Still Modify Returns, on the same sweep; Escape goes back to it selected.
+    assert!(matches!(h.state().tool, Tool::SweepReturns { .. }));
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert_eq!(h.state().sweep_selected(), Some((front, 0)));
+}
+
+#[test]
+fn add_remove_walls_runs_the_same_sweep_onto_a_wall_and_takes_it_off_again() {
+    let (mut h, front, back) = swept();
+    pick_band(&mut h, front);
+    press(&mut h, "Add/Remove Walls");
+    assert!(matches!(h.state().tool, Tool::SweepWalls { wall, sweep: 0 } if wall == front));
+    // The back wall's south face, where it faces the front one: any of its faces takes the sweep on the same face as the first.
+    let at = hover(&mut h, [4000.0, 3000.0 - 100.0, 2950.0]);
+    assert_eq!(h.state().orbit_sweep_under().map(|u| u.0), Some(back), "the back wall is under the cursor");
+    click_at(&mut h, at);
+    let m = &h.state().session.model;
+    let s = m.wall(back).map(|w| w.sweeps.clone()).unwrap_or_default();
+    assert_eq!(s.len(), 1, "added");
+    let first = m.wall(front).map(|w| w.sweeps[0].clone()).expect("the first");
+    assert_eq!((s[0].profile.as_str(), s[0].type_name.as_str(), s[0].face, s[0].height), ("Band", "Small", first.face, 1000.0));
+    click_at(&mut h, at);
+    assert!(h.state().session.model.wall(back).is_some_and(|w| w.sweeps.is_empty()), "removed");
+}
+
+#[test]
+fn place_wall_sweep_keeps_its_height_from_wall_to_wall_until_restart() {
+    let mut h = app(SWEPT);
+    press(&mut h, "Default 3D View");
+    let walls = ids(&h, "wall");
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    let _ = h.get_by_label("Restart Wall Sweep");
+    let at = hover(&mut h, [4000.0, -100.0, 1500.0]);
+    click_at(&mut h, at);
+    let z0 = h.state().session.model.wall(walls[0]).map(|w| w.sweeps[0].height).expect("placed");
+    // On the next wall, or the same one, the sweep stays at the first one's height, wherever the cursor is on it, so their corners can meet.
+    hover(&mut h, [6000.0, -100.0, 2200.0]);
+    let ghost = h.state().sweep_ghost().expect("the sweep to come").to_vec();
+    let lowest = ghost.iter().flatten().map(|q| q[2]).fold(f64::INFINITY, f64::min);
+    assert!((lowest - z0).abs() < 1.0, "at {z0}, not the cursor's height: {lowest}");
+    press(&mut h, "Restart Wall Sweep");
+    hover(&mut h, [6000.0, -100.0, 2200.0]);
+    hover(&mut h, [6000.0, -100.0, 2210.0]);
+    let ghost = h.state().sweep_ghost().expect("the sweep to come").to_vec();
+    let lowest = ghost.iter().flatten().map(|q| q[2]).fold(f64::INFINITY, f64::min);
+    assert!((lowest - 2210.0).abs() < 60.0, "a new sweep follows the cursor again: {lowest}");
+}
+
+/// Pictures of the sweep tools for a write-up: `BIMCRAFT_SWEEP_UI_DUMP=<folder>`.
+#[test]
+fn sweep_ui_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SWEEP_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |h: &mut Harness<BimApp>, name: &str| {
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}.png"))).unwrap();
+    };
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    save(&mut h, "1-modify-wall-sweeps");
+    press(&mut h, "Modify Returns");
+    let q = on_band(&h, front, 150.0);
+    hover(&mut h, q);
+    save(&mut h, "2-modify-returns-hover");
+    let at = h.state().screen3(q);
+    click_at(&mut h, at);
+    hover(&mut h, q);
+    save(&mut h, "3-returned");
+    let mut h = app(SWEPT);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    hover(&mut h, [4000.0, -100.0, 1500.0]);
+    save(&mut h, "4-place-wall-sweep");
+}

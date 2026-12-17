@@ -24,6 +24,8 @@
 
 mod openings;
 mod placement;
+mod sweep_edit;
+pub(crate) use sweep_edit::ReturnOptions;
 mod sweeps;
 mod tools3d;
 use placement::PlacementDrag;
@@ -575,6 +577,8 @@ pub struct Orbit {
     opening: Option<openings::OpeningAim>,
     /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
     sweep: Option<sweeps::SweepAim>,
+    /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
+    sweep_edit: sweep_edit::Hover,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -676,6 +680,7 @@ impl Default for Orbit {
             placement_drag: None,
             opening: None,
             sweep: None,
+            sweep_edit: Default::default(),
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -1996,6 +2001,8 @@ impl BimApp {
         if !placement_captured {
             self.opening_hover(&model, on_view);
             self.sweep_hover(&model, on_view);
+            self.hold_sweep_height(&model);
+            self.sweep_edit_hover(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2070,6 +2077,10 @@ impl BimApp {
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
         let mut lit_ids = self.lit_selection();
+        // A sweep picked is lit alone, over its wall (`sweep_edit.rs`).
+        if let Some((wall, _)) = self.sweep_in_hand() {
+            lit_ids.retain(|id| *id != wall);
+        }
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -2242,7 +2253,8 @@ impl BimApp {
         // The wall or column selected alone has handles: its ends or its place, and arrows on its top and under its base. A drag
         // from one changes that, and the command runs when the drag ends (`handles.rs`).
         let single = match selection.as_slice() {
-            &[id] if modify && !lifting && sketch_z.is_none() => Some(id),
+            // A sweep picked is what's selected, not its wall: the wall's handles stay away.
+            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() => Some(id),
             _ => None,
         };
         let wall_line = single.filter(|id| !picking && self.sketch.is_none() && self.session.model.wall(*id).is_some()).and_then(|id| {
@@ -3159,7 +3171,8 @@ impl BimApp {
                 let chain = self.canvas.chain_members();
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
-                self.pick_up(found, click_modifiers(ui));
+                self.pick_up(found.clone(), click_modifiers(ui));
+                self.sweep_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -3186,7 +3199,9 @@ impl BimApp {
             Some(_) if trimming => {}
             Some(_) if attaching => {}
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
-            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_3d(),
+            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
+            Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
+            Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
                 self.status =
@@ -3252,6 +3267,7 @@ impl BimApp {
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
         self.paint_sweep(&p, &screen);
+        self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);
